@@ -1,4 +1,4 @@
-//! SQL 缓存后端：基于 `SeaOrmPlugin` 连接，兼容 SQLite / PostgreSQL / MySQL。
+//! SQL 缓存后端：基于 `SeaOrmPlugin` 连接，兼容 SQLite / PostgreSQL / MySQL，支持自定义 [`CacheTables`]。
 
 mod counter;
 mod lock;
@@ -6,10 +6,10 @@ mod ops;
 mod schema;
 mod sorted;
 
-pub use schema::cache_migrations;
+pub use schema::{cache_migrations, cache_migrations_for};
+pub(crate) use schema::cache_migrations_unchecked;
 
-use crate::cache::{CacheError, CacheValue};
-use schema::{ENTRIES_TABLE, META_TABLE};
+use crate::cache::{CacheBackend, CacheError, CacheFuture, CacheKey, CacheTables, CacheValue};
 use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,8 +26,12 @@ pub struct SqlCacheStore {
     inner: Arc<Inner>,
 }
 
+/// [`SqlCacheStore`] 的统一后端命名别名。
+pub type SqlCacheBackend = SqlCacheStore;
+
 struct Inner {
     database: DatabaseConnection,
+    tables: CacheTables,
     namespace: String,
     live: Option<Duration>,
     idle: Option<Duration>,
@@ -40,6 +44,7 @@ impl std::fmt::Debug for SqlCacheStore {
         formatter
             .debug_struct("SqlCacheStore")
             .field("backend", &self.inner.database.get_database_backend())
+            .field("tables", &self.inner.tables)
             .field("namespace", &self.inner.namespace)
             .field("max_value_bytes", &self.inner.max_value_bytes)
             .finish()
@@ -47,7 +52,7 @@ impl std::fmt::Debug for SqlCacheStore {
 }
 
 impl SqlCacheStore {
-    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 缓存存储。
+    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 缓存存储（使用默认 `kxed_cache_*` 表名）。
     pub fn new(database: DatabaseConnection) -> Result<Self, CacheError> {
         if matches!(database.inner, DatabaseConnectionType::Disconnected) {
             return Err(CacheError::Unavailable);
@@ -55,6 +60,7 @@ impl SqlCacheStore {
         Ok(Self {
             inner: Arc::new(Inner {
                 database,
+                tables: CacheTables::default(),
                 namespace: "default".to_owned(),
                 live: None,
                 idle: None,
@@ -62,6 +68,26 @@ impl SqlCacheStore {
                 writes: AtomicU64::new(0),
             }),
         })
+    }
+
+    /// 绑定自定义物理表名配置并校验合法性与互不重复。
+    pub fn with_tables(self, tables: CacheTables) -> Result<Self, CacheError> {
+        tables.validate().map_err(|_| CacheError::InvalidArgument)?;
+        let mut inner = self.inner.clone_inner();
+        inner.tables = tables;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
+    /// 按统一前缀绑定物理表名配置（如 `"app_"` -> `app_cache_*`）。
+    pub fn with_table_prefix(self, prefix: &str) -> Result<Self, CacheError> {
+        let tables = CacheTables::with_prefix(prefix).map_err(|_| CacheError::InvalidArgument)?;
+        self.with_tables(tables)
+    }
+
+    pub fn tables(&self) -> &CacheTables {
+        &self.inner.tables
     }
 
     /// 绑定逻辑命名空间前缀；同库内不同命名空间彼此隔离，`invalidate_all` 仅作用于当前命名空间。
@@ -97,9 +123,18 @@ impl SqlCacheStore {
         }
     }
 
-    /// 幂等创建 SQL 缓存所需的表与索引；PostgreSQL 下并发迁移由 advisory lock 串行化。
+    /// 幂等创建默认 SQL 缓存表与索引；PostgreSQL 下并发迁移由 advisory lock 串行化。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), CacheError> {
-        schema::migrate(database).await
+        schema::migrate(database, &CacheTables::default()).await
+    }
+
+    /// 幂等创建指定 [`CacheTables`] 的 SQL 缓存表与索引。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        tables: &CacheTables,
+    ) -> Result<(), CacheError> {
+        tables.validate().map_err(|_| CacheError::InvalidArgument)?;
+        schema::migrate(database, tables).await
     }
 
     pub(super) fn database(&self) -> &DatabaseConnection {
@@ -129,7 +164,7 @@ impl SqlCacheStore {
     pub(super) async fn current_generation(&self) -> Result<i64, CacheError> {
         let select = Query::select()
             .column(Alias::new("generation"))
-            .from(Alias::new(META_TABLE))
+            .from(Alias::new(&self.inner.tables.meta))
             .and_where(Expr::col(Alias::new("namespace")).eq(self.inner.namespace.clone()))
             .to_owned();
         let row = self
@@ -147,13 +182,14 @@ impl SqlCacheStore {
         let now = now_unix_ms();
         let generation = self.current_generation().await?;
         let storage_key = self.storage_key(key);
+        let entries_table = &self.inner.tables.entries;
         let select = Query::select()
             .columns([
                 Alias::new("kind"),
                 Alias::new("value"),
                 Alias::new("deadline_at"),
             ])
-            .from(Alias::new(ENTRIES_TABLE))
+            .from(Alias::new(entries_table))
             .and_where(Expr::col(Alias::new("key")).eq(storage_key.clone()))
             .and_where(Expr::col(Alias::new("generation")).eq(generation))
             .cond_where(active_condition(now))
@@ -180,7 +216,7 @@ impl SqlCacheStore {
             let next_expiry =
                 deadline_at.map_or(idle_end, |deadline| std::cmp::min(deadline, idle_end));
             let update = Query::update()
-                .table(Alias::new(ENTRIES_TABLE))
+                .table(Alias::new(entries_table))
                 .value(Alias::new("expires_at"), next_expiry)
                 .and_where(Expr::col(Alias::new("key")).eq(storage_key))
                 .and_where(Expr::col(Alias::new("generation")).eq(generation))
@@ -217,7 +253,7 @@ impl SqlCacheStore {
         let generation = self.current_generation().await?;
         let (expires_at, deadline_at) = self.compute_expiry(now, ttl);
         let insert = Query::insert()
-            .into_table(Alias::new(ENTRIES_TABLE))
+            .into_table(Alias::new(&self.inner.tables.entries))
             .columns([
                 Alias::new("key"),
                 Alias::new("kind"),
@@ -277,10 +313,166 @@ impl SqlCacheStore {
     }
 }
 
+impl CacheBackend for SqlCacheStore {
+    fn get<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<Option<CacheValue>, CacheError>> {
+        Box::pin(Self::get(self, key))
+    }
+
+    fn insert<'a>(
+        &'a self,
+        key: CacheKey,
+        value: CacheValue,
+        ttl: Option<Duration>,
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(async move { Self::insert(self, &key, &value, ttl).await })
+    }
+
+    fn insert_if_absent<'a>(
+        &'a self,
+        key: CacheKey,
+        value: CacheValue,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(async move { Self::insert_if_absent(self, &key, &value, ttl).await })
+    }
+
+    fn increment<'a>(
+        &'a self,
+        key: CacheKey,
+        delta: i64,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<i64, CacheError>> {
+        Box::pin(async move { Self::increment(self, &key, delta, ttl).await })
+    }
+
+    fn touch<'a>(
+        &'a self,
+        key: &'a str,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::touch(self, key, ttl))
+    }
+
+    fn invalidate<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(Self::invalidate(self, key))
+    }
+
+    fn remove_if_equal<'a>(
+        &'a self,
+        key: &'a str,
+        expected: &'a [u8],
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::remove_if_equal_bytes(self, key, expected))
+    }
+
+    fn compare_and_swap<'a>(
+        &'a self,
+        key: CacheKey,
+        expected: Option<&'a [u8]>,
+        new: CacheValue,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(async move { Self::compare_and_swap(self, &key, expected, &new, ttl).await })
+    }
+
+    fn invalidate_all(&self) -> CacheFuture<'_, Result<(), CacheError>> {
+        Box::pin(Self::invalidate_all(self))
+    }
+
+    fn lock<'a>(
+        &'a self,
+        key: CacheKey,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(async move { Self::lock(self, &key, owner, ttl).await })
+    }
+
+    fn renew<'a>(
+        &'a self,
+        key: &'a str,
+        owner: &'a str,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::renew(self, key, owner, ttl))
+    }
+
+    fn unlock<'a>(
+        &'a self,
+        key: &'a str,
+        owner: &'a str,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::unlock(self, key, owner))
+    }
+
+    fn sorted_add<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+        score: i64,
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(Self::sorted_add(self, key, member, score))
+    }
+
+    fn sorted_incr<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+        delta: i64,
+    ) -> CacheFuture<'a, Result<i64, CacheError>> {
+        Box::pin(Self::sorted_incr(self, key, member, delta))
+    }
+
+    fn sorted_top<'a>(
+        &'a self,
+        key: &'a str,
+        n: usize,
+    ) -> CacheFuture<'a, Result<Vec<(String, i64)>, CacheError>> {
+        Box::pin(Self::sorted_top(self, key, n))
+    }
+
+    fn sorted_rank<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+    ) -> CacheFuture<'a, Result<Option<usize>, CacheError>> {
+        Box::pin(Self::sorted_rank(self, key, member))
+    }
+
+    fn sorted_score<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+    ) -> CacheFuture<'a, Result<Option<i64>, CacheError>> {
+        Box::pin(Self::sorted_score(self, key, member))
+    }
+
+    fn sorted_remove<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::sorted_remove(self, key, member))
+    }
+
+    fn sorted_expire<'a>(
+        &'a self,
+        key: &'a str,
+        ttl: Duration,
+    ) -> CacheFuture<'a, Result<bool, CacheError>> {
+        Box::pin(Self::sorted_expire(self, key, ttl))
+    }
+
+    fn sorted_clear<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(Self::sorted_clear(self, key))
+    }
+}
+
 impl Inner {
     fn clone_inner(&self) -> Self {
         Self {
             database: self.database.clone(),
+            tables: self.tables.clone(),
             namespace: self.namespace.clone(),
             live: self.live,
             idle: self.idle,

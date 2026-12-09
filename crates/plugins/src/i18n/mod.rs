@@ -36,8 +36,9 @@ pub use ctx::AppCtxI18n;
 #[cfg(feature = "i18n-db")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
 pub use db::{
-    translations_migrations, DynamicTranslations, TranslationEntry, TranslationUpdated,
-    TRANSLATIONS_TABLE,
+    translations_migrations, translations_migrations_for, DynamicTranslations, I18nTables,
+    SqlTranslationStore, TranslationEntry, TranslationStore, TranslationStoreFuture,
+    TranslationUpdated, TRANSLATIONS_TABLE, TRANSLATIONS_TABLE_SUFFIX,
 };
 pub use kxed_i18n::{
     check_catalog_integrity, check_setup, cookie_locale, cookie_locale_named, load_dir,

@@ -12,9 +12,9 @@ mod tests;
 
 pub use report::RelayReport;
 
-use super::outbox::{self, Claimed};
-use super::progress;
+use super::outbox::ClaimedChange;
 use super::sql::{millis, now_ms};
+use super::store::{SearchSyncStore, SqlSearchSyncStore};
 use super::{SyncRegistry, SyncSettings};
 use crate::outbox::{LeaseOwner, StopGate};
 use crate::search::{ConfiguredSearchEngine, IndexWriter, Search, SearchError};
@@ -37,6 +37,7 @@ pub(crate) struct Pending {
 pub struct SyncRelay<E = ConfiguredSearchEngine> {
     pub(super) search: Arc<Search<E>>,
     pub(super) registry: Arc<SyncRegistry>,
+    pub(super) store: Arc<dyn SearchSyncStore>,
     owner: LeaseOwner,
     unavailable: Mutex<HashMap<String, u32>>,
     prepared: Mutex<HashSet<String>>,
@@ -52,9 +53,21 @@ pub struct SyncRelay<E = ConfiguredSearchEngine> {
 impl<E: IndexWriter> SyncRelay<E> {
     /// 运行参数取自 `search.sync_settings()`。同一进程可以有多个 relay，各自持有独立的租约令牌。
     pub fn new(search: Arc<Search<E>>, registry: Arc<SyncRegistry>) -> Self {
+        let store: Arc<dyn SearchSyncStore> =
+            Arc::new(SqlSearchSyncStore::with_default_tables(search.database().clone()));
+        Self::with_store(search, registry, store)
+    }
+
+    /// 使用自定义 [`SearchSyncStore`] 构造 relay。
+    pub fn with_store(
+        search: Arc<Search<E>>,
+        registry: Arc<SyncRegistry>,
+        store: Arc<dyn SearchSyncStore>,
+    ) -> Self {
         Self {
             search,
             registry,
+            store,
             owner: LeaseOwner::generated(""),
             unavailable: Mutex::new(HashMap::new()),
             prepared: Mutex::new(HashSet::new()),
@@ -64,6 +77,10 @@ impl<E: IndexWriter> SyncRelay<E> {
             stop_gate: StopGate::new(),
             held: Mutex::new(Vec::new()),
         }
+    }
+
+    pub fn store(&self) -> &Arc<dyn SearchSyncStore> {
+        &self.store
     }
 
     /// 积压统计的最小刷新间隔，默认 5 秒；`Duration::ZERO` 让每个成功的轮次都刷新。
@@ -97,7 +114,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         }
         let token = self.next_token();
         let mut claim = RoundClaim::new(
-            self.search.database().clone(),
+            self.store.clone(),
             token.clone(),
             self.settings().lease / 4,
         );
@@ -159,9 +176,12 @@ impl<E: IndexWriter> SyncRelay<E> {
         let settings = self.settings();
         let now = now_ms();
         let lease_until = now.saturating_add(millis(settings.lease));
-        let rows = outbox::claim(&*db, token, now, lease_until, settings.batch_size).await?;
+        let rows = self
+            .store
+            .claim(token, now, lease_until, settings.batch_size)
+            .await?;
         // 导入进度必须在领取之后读：领到的行都已提交，读不到的导入必然晚于这些行开始扫描。
-        let fences = progress::fences(&*db).await?;
+        let fences = self.store.fences().await?;
         let mut report = RelayReport {
             claimed: rows.len() as u64,
             ..RelayReport::default()
@@ -195,7 +215,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 }
 
-fn group(rows: Vec<Claimed>) -> BTreeMap<String, BTreeMap<String, Pending>> {
+fn group(rows: Vec<ClaimedChange>) -> BTreeMap<String, BTreeMap<String, Pending>> {
     let mut groups: BTreeMap<String, BTreeMap<String, Pending>> = BTreeMap::new();
     for row in rows {
         let pending = groups

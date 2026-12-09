@@ -49,8 +49,23 @@ impl FlyPanels {
         self.notifications.clone()
     }
 
-    /// 操作审计日志只读数据面，直接读已有 `kxed_audit_log` 表，供 `ops::AuditLogResource` 使用。
+    /// 操作审计日志只读数据面，优先使用 `AppState` 中注入的 [`AuditLogSource`] / [`AuditLogStore`] 或 [`AuditTables`]，供 `ops::AuditLogResource` 使用。
     pub fn audit_log(&self) -> Arc<dyn AuditLogSource> {
+        if let Some(source) = self.ctx.state::<Arc<dyn AuditLogSource>>() {
+            return (*source).clone();
+        }
+        if let Some(store) = self
+            .ctx
+            .state::<Arc<dyn crate::seaorm::audit::history::AuditLogStore>>()
+        {
+            return Arc::new(SeaOrmAuditLog::with_store((*store).clone()));
+        }
+        if let Some(tables) = self.ctx.state::<crate::seaorm::audit::history::AuditTables>() {
+            return Arc::new(SeaOrmAuditLog::with_tables(
+                self.connection.clone(),
+                (*tables).clone(),
+            ));
+        }
         Arc::new(SeaOrmAuditLog::new(self.connection.clone()))
     }
 

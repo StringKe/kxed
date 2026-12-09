@@ -1,5 +1,6 @@
 use super::outbox;
-use super::sql::{begin, bounded, failed, int, now_ms, placeholders, statement, text, DEAD_LETTER};
+use super::sql::{begin, bounded, failed, int, now_ms, placeholders, statement, text};
+use super::tables::SearchSyncTables;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 use crate::search::SearchError;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -22,7 +23,9 @@ pub struct DeadLetter {
     pub failed_at: SystemTime,
 }
 
-pub(crate) struct Entry {
+/// 写入 dead letter 表的待落库条目。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadLetterEntry {
     pub index: String,
     pub key: String,
     pub seq: i64,
@@ -32,17 +35,19 @@ pub(crate) struct Entry {
 
 pub(crate) async fn insert<C: ConnectionTrait>(
     db: &C,
-    entries: &[Entry],
+    tables: &SearchSyncTables,
+    entries: &[DeadLetterEntry],
 ) -> Result<(), SearchError> {
     if entries.is_empty() {
         return Ok(());
     }
+    let dead_letter = &tables.dead_letter;
     let backend = db.get_database_backend();
     let failed_at = now_ms();
     for chunk in entries.chunks(100) {
         let rows = vec!["(?, ?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
         let sql = format!(
-            "INSERT INTO {DEAD_LETTER} (id, index_name, item_key, seq, reason, attempts, failed_at) VALUES {rows}"
+            "INSERT INTO {dead_letter} (id, index_name, item_key, seq, reason, attempts, failed_at) VALUES {rows}"
         );
         let mut values = Vec::with_capacity(chunk.len() * 7);
         for entry in chunk {
@@ -64,19 +69,19 @@ pub(crate) async fn insert<C: ConnectionTrait>(
 }
 
 /// `insert` 所在事务提交之后调用，回滚的写入不计数。
-pub(crate) fn counted(entries: &[Entry]) {
+pub(crate) fn counted(entries: &[DeadLetterEntry]) {
     for entry in entries {
         metrics::counter!("kxed_search_dead_letters_total", "index" => entry.index.clone())
             .increment(1);
     }
 }
 
-/// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。租约到期后已被他人接手的条目删除 0 行，去向由接手者决定，这里不为它写 dead letter。
-/// 常见情况是全部仍持有，一条整批 DELETE 就够；逐 key 删除只在有行被接手时执行，慢库上满批不会拖过租约。
+/// 把仍由本令牌持有的 outbox 行移入 dead letter，删除与写入在同一事务里完成。
 pub(crate) async fn move_claimed(
     db: &DatabaseConnection,
+    tables: &SearchSyncTables,
     token: &str,
-    dead: Vec<(Entry, Vec<i64>)>,
+    dead: Vec<(DeadLetterEntry, Vec<i64>)>,
 ) -> Result<(), SearchError> {
     if dead.is_empty() {
         return Ok(());
@@ -86,9 +91,9 @@ pub(crate) async fn move_claimed(
         .flat_map(|(_, ids)| ids.iter().copied())
         .collect();
     let transaction = begin(db).await?;
-    if outbox::delete(&transaction, token, &ids).await? == ids.len() as u64 {
-        let held: Vec<Entry> = dead.into_iter().map(|(entry, _)| entry).collect();
-        insert(&transaction, &held).await?;
+    if outbox::delete(&transaction, tables, token, &ids).await? == ids.len() as u64 {
+        let held: Vec<DeadLetterEntry> = dead.into_iter().map(|(entry, _)| entry).collect();
+        insert(&transaction, tables, &held).await?;
         transaction
             .commit()
             .await
@@ -103,11 +108,11 @@ pub(crate) async fn move_claimed(
     let transaction = begin(db).await?;
     let mut held = Vec::with_capacity(dead.len());
     for (entry, ids) in dead {
-        if outbox::delete(&transaction, token, &ids).await? > 0 {
+        if outbox::delete(&transaction, tables, token, &ids).await? > 0 {
             held.push(entry);
         }
     }
-    insert(&transaction, &held).await?;
+    insert(&transaction, tables, &held).await?;
     transaction
         .commit()
         .await
@@ -118,6 +123,7 @@ pub(crate) async fn move_claimed(
 
 pub(crate) async fn list<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     index: &str,
     after: Option<u64>,
     limit: u64,
@@ -125,12 +131,12 @@ pub(crate) async fn list<C: ConnectionTrait>(
     let after = i64::try_from(after.unwrap_or(0)).unwrap_or(i64::MAX);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let values = vec![index.into(), after.into(), limit.into()];
-    select(db, "id > ? ORDER BY id LIMIT ?", values).await
+    select(db, tables, "id > ? ORDER BY id LIMIT ?", values).await
 }
 
-/// 按 id 读出 `index` 里的死信，不存在或属于别的索引的 id 不报错。
 async fn by_id<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     index: &str,
     ids: &[u64],
 ) -> Result<Vec<DeadLetter>, SearchError> {
@@ -140,17 +146,19 @@ async fn by_id<C: ConnectionTrait>(
             .map(|id| Value::from(i64::try_from(*id).unwrap_or(i64::MAX))),
     );
     let filter = format!("id IN ({}) ORDER BY id", placeholders(ids.len()));
-    select(db, &filter, values).await
+    select(db, tables, &filter, values).await
 }
 
 async fn select<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     filter: &str,
     values: Vec<Value>,
 ) -> Result<Vec<DeadLetter>, SearchError> {
+    let dead_letter = &tables.dead_letter;
     let backend = db.get_database_backend();
     let sql = format!(
-        "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {DEAD_LETTER} \
+        "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {dead_letter} \
          WHERE index_name = ? AND {filter}"
     );
     let rows = db
@@ -176,9 +184,14 @@ async fn select<C: ConnectionTrait>(
         .collect()
 }
 
-pub(crate) async fn count<C: ConnectionTrait>(db: &C, index: &str) -> Result<u64, SearchError> {
+pub(crate) async fn count<C: ConnectionTrait>(
+    db: &C,
+    tables: &SearchSyncTables,
+    index: &str,
+) -> Result<u64, SearchError> {
+    let dead_letter = &tables.dead_letter;
     let backend = db.get_database_backend();
-    let sql = format!("SELECT COUNT(*) FROM {DEAD_LETTER} WHERE index_name = ?");
+    let sql = format!("SELECT COUNT(*) FROM {dead_letter} WHERE index_name = ?");
     let row = db
         .query_one_raw(statement(backend, &sql, vec![index.into()]))
         .await
@@ -190,7 +203,7 @@ pub(crate) async fn count<C: ConnectionTrait>(db: &C, index: &str) -> Result<u64
     Ok(u64::try_from(count).unwrap_or_default())
 }
 
-/// 一次重放的结果。`replayed` 是重新入队的 key 数；`next` 非空表示因单次上界停下、后面还有死信，把它传给下一次的 `after`；`interrupted` 是中途的存储错误：此前各批已经提交并从死信表删除，`replayed` 仍然有效，`next` 为空，同样的参数再调用一次即续接。
+/// 一次重放的结果。`replayed` 是重新入队的 key 数；`next` 非空表示因单次上界停下、后面还有死信，把它传给下一次的 `after`；`interrupted` 是中途的存储错误。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeadLetterReplay {
     pub replayed: u64,
@@ -198,32 +211,31 @@ pub struct DeadLetterReplay {
     pub interrupted: Option<SearchError>,
 }
 
-/// 重放按新序号重新入队：relay 回读当前业务行，所以重放的是最新状态而不是失败时的快照。
-/// 只处理调用开始时已有的死信，至多读 `max_rows` 条：重放后再次失败的行 id 更大，不会被同一次调用再读到。
 pub(crate) async fn replay(
     db: &DatabaseConnection,
+    tables: &SearchSyncTables,
     index: &str,
     after: Option<u64>,
     max_rows: u64,
 ) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
-    if let Err(error) = replay_until(db, index, after, max_rows, &mut done).await {
+    if let Err(error) = replay_until(db, tables, index, after, max_rows, &mut done).await {
         done.interrupted = Some(error);
     }
     done
 }
 
-/// 按 id 重放；不存在或属于别的索引的 id 跳过，`next` 总是空。
 pub(crate) async fn replay_ids(
     db: &DatabaseConnection,
+    tables: &SearchSyncTables,
     index: &str,
     ids: &[u64],
 ) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
     for chunk in ids.chunks(REPLAY_CHUNK as usize) {
-        let requeued = match by_id(db, index, chunk).await {
+        let requeued = match by_id(db, tables, index, chunk).await {
             Ok(batch) if batch.is_empty() => continue,
-            Ok(batch) => requeue(db, &batch).await,
+            Ok(batch) => requeue(db, tables, &batch).await,
             Err(error) => Err(error),
         };
         match requeued {
@@ -239,41 +251,44 @@ pub(crate) async fn replay_ids(
 
 async fn replay_until(
     db: &DatabaseConnection,
+    tables: &SearchSyncTables,
     index: &str,
     after: Option<u64>,
     max_rows: u64,
     done: &mut DeadLetterReplay,
 ) -> Result<(), SearchError> {
-    let Some(newest) = newest_id(db, index).await? else {
+    let Some(newest) = newest_id(db, tables, index).await? else {
         return Ok(());
     };
     let mut cursor = after;
     let mut read = 0_u64;
     while read < max_rows {
         let wanted = REPLAY_CHUNK.min(max_rows - read);
-        let mut batch = list(db, index, cursor, wanted).await?;
+        let mut batch = list(db, tables, index, cursor, wanted).await?;
         let full = batch.len() as u64 == wanted;
         batch.retain(|letter| letter.id <= newest);
         let Some(last) = batch.last().map(|letter| letter.id) else {
             return Ok(());
         };
-        done.replayed += requeue(db, &batch).await?;
+        done.replayed += requeue(db, tables, &batch).await?;
         read += batch.len() as u64;
         cursor = Some(last);
         if !full || last >= newest {
             return Ok(());
         }
     }
-    // 读满上界不等于后面还有：再探一条，`next` 只在确有剩余时给出。
-    let rest = list(db, index, cursor, 1).await?;
+    let rest = list(db, tables, index, cursor, 1).await?;
     if rest.first().is_some_and(|letter| letter.id <= newest) {
         done.next = cursor;
     }
     Ok(())
 }
 
-/// 一批死信在一个事务里放回 outbox 并删除，返回重新入队的 key 数。
-async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<u64, SearchError> {
+async fn requeue(
+    db: &DatabaseConnection,
+    tables: &SearchSyncTables,
+    batch: &[DeadLetter],
+) -> Result<u64, SearchError> {
     let mut changes: Vec<(String, String)> = Vec::with_capacity(batch.len());
     for letter in batch {
         if !changes.iter().any(|(_, key)| key == &letter.key) {
@@ -284,12 +299,13 @@ async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<u64, S
         .iter()
         .map(|letter| Value::from(i64::try_from(letter.id).unwrap_or(i64::MAX)))
         .collect();
+    let dead_letter = &tables.dead_letter;
     let sql = format!(
-        "DELETE FROM {DEAD_LETTER} WHERE id IN ({})",
+        "DELETE FROM {dead_letter} WHERE id IN ({})",
         placeholders(ids.len())
     );
     let transaction = begin(db).await?;
-    outbox::record(&transaction, &changes).await?;
+    outbox::record(&transaction, tables, &changes).await?;
     transaction
         .execute_raw(statement(db.get_database_backend(), &sql, ids))
         .await
@@ -301,9 +317,14 @@ async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<u64, S
     Ok(changes.len() as u64)
 }
 
-async fn newest_id(db: &DatabaseConnection, index: &str) -> Result<Option<u64>, SearchError> {
+async fn newest_id(
+    db: &DatabaseConnection,
+    tables: &SearchSyncTables,
+    index: &str,
+) -> Result<Option<u64>, SearchError> {
+    let dead_letter = &tables.dead_letter;
     let backend = db.get_database_backend();
-    let sql = format!("SELECT id FROM {DEAD_LETTER} WHERE index_name = ? ORDER BY id DESC LIMIT 1");
+    let sql = format!("SELECT id FROM {dead_letter} WHERE index_name = ? ORDER BY id DESC LIMIT 1");
     let row = db
         .query_one_raw(statement(backend, &sql, vec![index.into()]))
         .await

@@ -39,6 +39,7 @@ pub mod flags;
 mod fly;
 pub mod groups;
 mod plugin;
+mod tables;
 
 /// `#[derive(SettingsGroup)]` 展开时引用的路径，应用不直接使用。
 #[doc(hidden)]
@@ -49,10 +50,11 @@ pub mod __private {
 
 pub use config::SettingsConfig;
 pub use flags::{
-    require_feature, AppCtxFeatures, FeatureMeta, FeatureRollout, FeatureScopeConfig,
-    FeatureScopeLoader, FeatureScopeOverride, FeatureSnapshot, FeatureSummary, Features,
-    FeaturesError, RequireFeature, RequireFeatureService, ScopeOption, ScopeOptionsFuture,
-    FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    require_feature, AppCtxFeatures, FeatureFlagStore, FeatureMeta, FeatureOverrideRow,
+    FeatureRollout, FeatureScopeConfig, FeatureScopeLoader, FeatureScopeOverride, FeatureSnapshot,
+    FeatureStoreFuture, FeatureSummary, Features, FeaturesError, RequireFeature,
+    RequireFeatureService, ScopeOption, ScopeOptionsFuture, SqlFeatureFlagStore, FEATURES_TABLE,
+    MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };
 #[cfg(any(
     feature = "settings-fly",
@@ -67,10 +69,14 @@ pub use flags::{
 )]
 pub use fly::{FeaturesPage, SettingsPage};
 pub use groups::{
-    AppCtxSettings, SettingsError, SettingsField, SettingsFieldKind, SettingsGroup,
-    MAX_SETTINGS_BYTES, SETTINGS_TABLE,
+    AppCtxSettings, SettingsError, SettingsField, SettingsFieldKind, SettingsGroup, SettingsRow,
+    SettingsStore, SettingsStoreFuture, SqlSettingsStore, MAX_SETTINGS_BYTES, SETTINGS_TABLE,
 };
 pub use plugin::SettingsPlugin;
+pub use tables::{
+    SettingsTables, SettingsTablesError, DEFAULT_FEATURES_TABLE,
+    DEFAULT_FEATURES_WRITE_LOCK_TABLE, DEFAULT_SETTINGS_TABLE,
+};
 
 #[cfg(doctest)]
 mod readme_examples {}

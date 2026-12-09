@@ -1,10 +1,11 @@
 mod page;
 
 use super::config::MAX_IMPORT_PAGE_SIZE;
-use super::dead_letter::Entry;
+use super::dead_letter::DeadLetterEntry;
 use super::detached;
-use super::progress::{self, ImportState, PREPARING};
+use super::progress::{ImportState, PREPARING};
 use super::snapshot::Rows;
+use super::store::SearchSyncStore;
 use crate::seaorm::sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
 use crate::search::hydrate::key_value;
 use crate::search::{IndexSchema, IndexWriter, Search, SearchError, Searchable};
@@ -41,6 +42,7 @@ pub struct ImportReport {
 /// `resume` 是调用方读到的进行中导入的 `started_seq`，只续传这一次导入，不重新登记进度。
 pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     search: &Arc<Search<E>>,
+    store: &Arc<dyn SearchSyncStore>,
     options: ImportOptions,
     finish: bool,
     resume: Option<u64>,
@@ -63,7 +65,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         M::schema().with_index(target.clone())
     };
     // 先登记进度再创建索引，确保中断残留的物理索引可续传或清理；已有写入页后跳过 ensure，避免表名互换后对被替换表重复校验。
-    let loaded = progress::load(&*db, &target).await?;
+    let loaded = store.load_progress(&target).await?;
     if let Some(seq) = resume {
         let current = loaded
             .as_ref()
@@ -89,9 +91,9 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     }
     let progress = match loaded {
         Some(progress) if progress.state == ImportState::Running && progress.index == M::INDEX => {
-            let stage = progress::stage(&*db, &target).await?;
+            let stage = store.progress_stage(&target).await?;
             if stage.as_deref() == Some(PREPARING) {
-                prepare::<E, M>(search, &schema, &target).await?;
+                prepare::<E, M>(search, store, &schema, &target).await?;
             } else if progress.last_key.is_none()
                 && stage.as_deref() == Some(ImportState::Running.as_str())
             {
@@ -101,8 +103,8 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             progress
         }
         _ => {
-            let progress = progress::start(&db, M::INDEX, &target).await?;
-            prepare::<E, M>(search, &schema, &target).await?;
+            let progress = store.start_import(M::INDEX, &target).await?;
+            prepare::<E, M>(search, store, &schema, &target).await?;
             progress
         }
     };
@@ -144,7 +146,9 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
         let Some(last) = models.last() else {
             if finish {
                 let running = ImportState::Running.as_str();
-                progress::transition(&*db, &target, running, ImportState::Done.as_str()).await?;
+                store
+                    .transition_progress(&target, running, ImportState::Done.as_str())
+                    .await?;
             }
             report.completed = true;
             return Ok(report);
@@ -168,14 +172,14 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             read,
             scanned,
         };
-        match detached(commit_page(search.clone(), rows.clone(), page)).await?? {
+        match detached(commit_page(search.clone(), store.clone(), rows.clone(), page)).await?? {
             Some(failed) => {
                 report.failed += failed;
                 report.rows = scanned;
                 last_key = Some(next_key);
             }
             None => {
-                let current = progress::load(&*db, &target).await?;
+                let current = store.load_progress(&target).await?;
                 let Some(current) = current.filter(|current| current.started_seq == version) else {
                     return Err(SearchError::Engine(format!(
                         "import into {target} was restarted by another call"
@@ -192,19 +196,24 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
 /// 建好索引才把进度改为 running，relay 从此对目标双写。此前只写主索引的变更都提交在改进度之前（relay 领取之后才读进度），导入之后扫描到的已是它们的结果。进度已被放弃时删除刚建的目标；整段在独立 task 里，调用方被丢弃时建好的目标也不残留。
 async fn prepare<E: IndexWriter, M: Searchable + 'static>(
     search: &Arc<Search<E>>,
+    store: &Arc<dyn SearchSyncStore>,
     schema: &IndexSchema,
     target: &str,
 ) -> Result<(), SearchError> {
-    let (search, schema, target) = (search.clone(), schema.clone(), target.to_owned());
+    let (search, store, schema, target) = (
+        search.clone(),
+        store.clone(),
+        schema.clone(),
+        target.to_owned(),
+    );
     detached(async move {
         search.engine().ensure_index(&schema).await?;
         search.mark_prepared(schema.index());
-        let db = search.database().clone();
         let running = ImportState::Running.as_str();
-        if progress::transition(&*db, &target, PREPARING, running).await? {
+        if store.transition_progress(&target, PREPARING, running).await? {
             return Ok(());
         }
-        match progress::stage(&*db, &target).await? {
+        match store.progress_stage(&target).await? {
             Some(stage) if stage == ImportState::Failed.as_str() => {
                 if target != M::INDEX {
                     if let Err(error) = search.engine().drop_index(&target).await {
@@ -224,8 +233,8 @@ async fn prepare<E: IndexWriter, M: Searchable + 'static>(
     .await?
 }
 
-fn entry<M: Searchable>(key: String, version: u64, reason: &str, attempts: u32) -> Entry {
-    Entry {
+fn entry<M: Searchable>(key: String, version: u64, reason: &str, attempts: u32) -> DeadLetterEntry {
+    DeadLetterEntry {
         index: M::INDEX.to_owned(),
         key,
         seq: i64::try_from(version).unwrap_or(i64::MAX),

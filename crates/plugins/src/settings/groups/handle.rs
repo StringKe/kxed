@@ -1,4 +1,4 @@
-use crate::settings::groups::store::{Row, SettingsRows};
+use crate::settings::groups::store::{SettingsRow, SettingsStore};
 use crate::settings::groups::{SettingsError, SettingsGroup, MAX_SETTINGS_BYTES};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -7,7 +7,7 @@ use tokio::sync::Mutex;
 
 /// 进程内的设置快照与写入口，经 `AppCtxSettings` 使用。读取看最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
 pub(crate) struct Groups {
-    rows: SettingsRows,
+    store: Arc<dyn SettingsStore>,
     snapshot: RwLock<Option<Arc<Snapshot>>>,
     reload: Mutex<()>,
 }
@@ -20,9 +20,9 @@ struct Stored {
 }
 
 impl Groups {
-    pub(crate) fn new(rows: SettingsRows) -> Self {
+    pub(crate) fn new(store: Arc<dyn SettingsStore>) -> Self {
         Self {
-            rows,
+            store,
             snapshot: RwLock::new(None),
             reload: Mutex::new(()),
         }
@@ -59,7 +59,7 @@ impl Groups {
         if payload.len() > MAX_SETTINGS_BYTES {
             return Err(SettingsError::TooLarge(T::NAME.to_owned()));
         }
-        let saved = self.rows.save(T::NAME, payload, version, changed).await;
+        let saved = self.store.save(T::NAME, payload, version, changed).await;
         // 重读失败保留旧快照，不能覆盖已确定的写入或冲突结果。
         if let Err(error) = self.refresh().await {
             tracing::warn!(%error, group = T::NAME, "settings saved but not reloaded yet");
@@ -70,7 +70,7 @@ impl Groups {
     /// 重读整张表并换上新快照；重读串行进行，后完成的一次读到的不比先完成的旧。
     pub(crate) async fn refresh(&self) -> Result<(), SettingsError> {
         let _serial = self.reload.lock().await;
-        let snapshot = from_rows(self.rows.load().await?);
+        let snapshot = from_rows(self.store.load().await?);
         *self
             .snapshot
             .write()
@@ -119,7 +119,7 @@ impl Groups {
 }
 
 /// 解析失败的行保留版本、取值记为 `null`，读取时回到缺省值，下一次保存覆盖它。
-fn from_rows(rows: Vec<Row>) -> Snapshot {
+fn from_rows(rows: Vec<SettingsRow>) -> Snapshot {
     rows.into_iter()
         .map(|row| {
             let value = serde_json::from_str(&row.payload).unwrap_or_else(|_| {

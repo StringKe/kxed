@@ -64,7 +64,10 @@ impl<E: IndexWriter> SyncRelay<E> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let refresh = status::publish(&**self.search.database(), &self.registry, previous);
+        let refresh = async {
+            let seen = self.store.outbox_backlogs().await?;
+            Ok::<_, SearchError>(status::publish_metrics(seen, &self.registry, previous))
+        };
         let refreshed = tokio::time::timeout(budget, refresh)
             .await
             .unwrap_or(Err(SearchError::Unavailable));

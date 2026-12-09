@@ -6,13 +6,13 @@ use crate::rollups::clock::UtcDay;
 use crate::rollups::error::RollupError;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::snapshot::SnapshotBackend;
-use crate::rollups::store::{RollupStore, WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{RollupLedgerStore, WindowRow, APP_WINDOW_KEY};
 use sea_orm::prelude::DateTimeUtc;
 
 /// 同步刷新指定切片集合并推进全局与该表水位线至 `cutoff`，返回净写入行数。
 pub async fn refresh_rollup_slices<R: RollupSpec>(
     spec: &R,
-    store: &RollupStore,
+    store: &(impl RollupLedgerStore + ?Sized),
     slices: &[R::Slice],
     cutoff: DateTimeUtc,
 ) -> Result<u64, RollupError> {
@@ -35,21 +35,21 @@ pub async fn refresh_rollup_slices<R: RollupSpec>(
     let txn = begin_write_tx(store.db()).await?;
     let written = upsert_typed_rows_within(&txn, &changes).await?;
     let mut table_row = store
-        .window_row_within(&txn, R::NAME)
+        .window_row_within_tx(&txn, R::NAME)
         .await?
         .unwrap_or_else(|| WindowRow::empty(R::NAME, R::VERSION, cutoff));
     table_row.version = R::VERSION;
     table_row.published_at = Some(cutoff);
     table_row.updated_at = cutoff;
-    store.upsert_window_within(&txn, &table_row).await?;
+    store.upsert_window_within_tx(&txn, &table_row).await?;
 
     let mut app_row = store
-        .window_row_within(&txn, APP_WINDOW_KEY)
+        .window_row_within_tx(&txn, APP_WINDOW_KEY)
         .await?
         .unwrap_or_else(|| WindowRow::empty(APP_WINDOW_KEY, 1, cutoff));
     app_row.published_at = Some(cutoff);
     app_row.updated_at = cutoff;
-    store.upsert_window_within(&txn, &app_row).await?;
+    store.upsert_window_within_tx(&txn, &app_row).await?;
     txn.commit()
         .await
         .map_err(|error| RollupError::database("commit refresh_rollup", &error))?;
@@ -59,7 +59,7 @@ pub async fn refresh_rollup_slices<R: RollupSpec>(
 /// 同步刷新指定 UTC 日的全部切片并发布水位线 `cutoff`，返回净写入行数。
 pub async fn refresh_rollup_day<R: RollupSpec>(
     spec: &R,
-    store: &RollupStore,
+    store: &(impl RollupLedgerStore + ?Sized),
     day: UtcDay,
     cutoff: DateTimeUtc,
 ) -> Result<u64, RollupError> {
@@ -80,7 +80,7 @@ pub async fn refresh_rollup_day<R: RollupSpec>(
 /// 便捷别名：直接按单个 UTC 日或切片集合刷新汇总并发布 `cutoff`。
 pub async fn refresh_rollup<R: RollupSpec>(
     spec: &R,
-    store: &RollupStore,
+    store: &(impl RollupLedgerStore + ?Sized),
     slices: &[R::Slice],
     cutoff: DateTimeUtc,
 ) -> Result<u64, RollupError> {

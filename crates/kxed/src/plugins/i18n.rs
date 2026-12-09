@@ -11,6 +11,7 @@ pub use kxed_plugins::i18n::{
 #[cfg(feature = "i18n-db")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
 pub use kxed_plugins::i18n::{
-    translations_migrations, DynamicTranslations, I18nDbConfig, TranslationEntry,
-    TranslationUpdated, TRANSLATIONS_TABLE,
+    translations_migrations, translations_migrations_for, DynamicTranslations, I18nDbConfig,
+    I18nTables, SqlTranslationStore, TranslationEntry, TranslationStore, TranslationStoreFuture,
+    TranslationUpdated, TRANSLATIONS_TABLE, TRANSLATIONS_TABLE_SUFFIX,
 };

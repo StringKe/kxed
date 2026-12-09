@@ -1,6 +1,6 @@
-use super::outbox::{self, read_row, row_values, Delivery};
+use super::outbox::{self, read_row, row_values, OutboxDelivery};
 use super::sql::{begin, bounded, failed, int, int32, now_ms, placeholders, statement, text};
-use super::DEAD_LETTER_TABLE;
+use super::NotifyTables;
 use crate::notify::{NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -29,21 +29,23 @@ pub struct DeadLetter {
 /// 把仍由本令牌持有的 outbox 行移入死信，删除与写入在同一事务里完成。租约到期后已被他人接手的行删除 0 行，去向由接手者决定，这里不为它写死信。返回写入的条数。
 pub(crate) async fn move_claimed(
     db: &DatabaseConnection,
+    tables: &NotifyTables,
     token: &str,
-    dead: &[(Delivery, String)],
+    dead: &[(OutboxDelivery, String)],
 ) -> Result<u64, NotifyError> {
     if dead.is_empty() {
         return Ok(0);
     }
+    let dead_letter_table = &tables.dead_letter;
     let sql = format!(
-        "INSERT INTO {DEAD_LETTER_TABLE} (id, notification_id, channel, recipient_kind, recipient_id, \
+        "INSERT INTO {dead_letter_table} (id, notification_id, channel, recipient_kind, recipient_id, \
          name, body, outbox_id, reason, attempts, failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     let failed_at = now_ms();
     let transaction = begin(db).await?;
     let mut moved = Vec::new();
     for (row, reason) in dead {
-        if outbox::delete(&transaction, token, &[row.id]).await? == 0 {
+        if outbox::delete(&transaction, &tables.outbox, token, &[row.id]).await? == 0 {
             continue;
         }
         let mut values = Vec::with_capacity(11);
@@ -72,6 +74,7 @@ pub(crate) async fn move_claimed(
 
 pub(crate) async fn list<C: ConnectionTrait>(
     db: &C,
+    dead_letter_table: &str,
     channel: Option<&str>,
     after: Option<u64>,
     limit: u64,
@@ -86,27 +89,38 @@ pub(crate) async fn list<C: ConnectionTrait>(
     )];
     values.extend(channel.map(Value::from));
     values.push(i64::try_from(limit).unwrap_or(i64::MAX).into());
-    select(db, &format!("id > ?{filter} ORDER BY id LIMIT ?"), values).await
+    select(
+        db,
+        dead_letter_table,
+        &format!("id > ?{filter} ORDER BY id LIMIT ?"),
+        values,
+    )
+    .await
 }
 
 /// 按 id 读出死信，不存在的 id 不报错。
-async fn by_id<C: ConnectionTrait>(db: &C, ids: &[u64]) -> Result<Vec<DeadLetter>, NotifyError> {
+async fn by_id<C: ConnectionTrait>(
+    db: &C,
+    dead_letter_table: &str,
+    ids: &[u64],
+) -> Result<Vec<DeadLetter>, NotifyError> {
     let values: Vec<Value> = ids
         .iter()
         .map(|id| Value::from(i64::try_from(*id).unwrap_or(i64::MAX)))
         .collect();
     let filter = format!("id IN ({}) ORDER BY id", placeholders(values.len()));
-    select(db, &filter, values).await
+    select(db, dead_letter_table, &filter, values).await
 }
 
 async fn select<C: ConnectionTrait>(
     db: &C,
+    dead_letter_table: &str,
     filter: &str,
     values: Vec<Value>,
 ) -> Result<Vec<DeadLetter>, NotifyError> {
     let sql = format!(
         "SELECT id, outbox_id, reason, attempts, failed_at, notification_id, channel, \
-         recipient_kind, recipient_id, name, body FROM {DEAD_LETTER_TABLE} WHERE {filter}"
+         recipient_kind, recipient_id, name, body FROM {dead_letter_table} WHERE {filter}"
     );
     let rows = db
         .query_all_raw(statement(db.get_database_backend(), &sql, values))
@@ -143,24 +157,29 @@ pub struct DeadLetterReplay {
 /// 重放按新的 outbox 序号重新入队，尝试次数从零开始。只处理调用开始时已有的死信，至多 `max_rows` 条：重放后再次失败的行 id 更大，不会被同一次调用再读到。
 pub(crate) async fn replay(
     db: &DatabaseConnection,
+    tables: &NotifyTables,
     channel: Option<&str>,
     after: Option<u64>,
     max_rows: u64,
 ) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
-    if let Err(error) = replay_until(db, channel, after, max_rows, &mut done).await {
+    if let Err(error) = replay_until(db, tables, channel, after, max_rows, &mut done).await {
         done.interrupted = Some(error);
     }
     done
 }
 
 /// 按 id 重放；不存在的 id 跳过，`next` 总是空。
-pub(crate) async fn replay_ids(db: &DatabaseConnection, ids: &[u64]) -> DeadLetterReplay {
+pub(crate) async fn replay_ids(
+    db: &DatabaseConnection,
+    tables: &NotifyTables,
+    ids: &[u64],
+) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
     for chunk in ids.chunks(REPLAY_CHUNK as usize) {
-        let requeued = match by_id(db, chunk).await {
+        let requeued = match by_id(db, &tables.dead_letter, chunk).await {
             Ok(batch) if batch.is_empty() => continue,
-            Ok(batch) => requeue(db, &batch).await.map(|()| batch.len() as u64),
+            Ok(batch) => requeue(db, tables, &batch).await.map(|()| batch.len() as u64),
             Err(error) => Err(error),
         };
         match requeued {
@@ -176,25 +195,26 @@ pub(crate) async fn replay_ids(db: &DatabaseConnection, ids: &[u64]) -> DeadLett
 
 async fn replay_until(
     db: &DatabaseConnection,
+    tables: &NotifyTables,
     channel: Option<&str>,
     after: Option<u64>,
     max_rows: u64,
     done: &mut DeadLetterReplay,
 ) -> Result<(), NotifyError> {
-    let Some(newest) = newest_id(db).await? else {
+    let Some(newest) = newest_id(db, &tables.dead_letter).await? else {
         return Ok(());
     };
     let mut cursor = after;
     let mut read = 0_u64;
     while read < max_rows {
         let wanted = REPLAY_CHUNK.min(max_rows - read);
-        let mut batch = list(db, channel, cursor, wanted).await?;
+        let mut batch = list(db, &tables.dead_letter, channel, cursor, wanted).await?;
         let full = batch.len() as u64 == wanted;
         batch.retain(|letter| letter.id <= newest);
         let Some(last) = batch.last().map(|letter| letter.id) else {
             return Ok(());
         };
-        requeue(db, &batch).await?;
+        requeue(db, tables, &batch).await?;
         done.replayed += batch.len() as u64;
         read += batch.len() as u64;
         cursor = Some(last);
@@ -203,7 +223,7 @@ async fn replay_until(
         }
     }
     // 读满上界不等于后面还有：再探一条，`next` 只在确有剩余时给出。
-    let rest = list(db, channel, cursor, 1).await?;
+    let rest = list(db, &tables.dead_letter, channel, cursor, 1).await?;
     if rest.first().is_some_and(|letter| letter.id <= newest) {
         done.next = cursor;
     }
@@ -211,11 +231,15 @@ async fn replay_until(
 }
 
 /// 一批死信在一个事务里放回 outbox 并删除。
-async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<(), NotifyError> {
+async fn requeue(
+    db: &DatabaseConnection,
+    tables: &NotifyTables,
+    batch: &[DeadLetter],
+) -> Result<(), NotifyError> {
     let created_at = now_ms();
     let transaction = begin(db).await?;
     for letter in batch {
-        let row = Delivery {
+        let row = OutboxDelivery {
             id: 0,
             notification_id: letter.notification_id.clone(),
             channel: letter.channel.clone(),
@@ -224,14 +248,15 @@ async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<(), No
             body: letter.body.clone(),
             attempts: 0,
         };
-        outbox::insert(&transaction, &row, created_at).await?;
+        outbox::insert(&transaction, &tables.outbox, &row, created_at).await?;
     }
     let ids: Vec<Value> = batch
         .iter()
         .map(|letter| Value::from(i64::try_from(letter.id).unwrap_or(i64::MAX)))
         .collect();
     let sql = format!(
-        "DELETE FROM {DEAD_LETTER_TABLE} WHERE id IN ({})",
+        "DELETE FROM {} WHERE id IN ({})",
+        tables.dead_letter,
         placeholders(ids.len())
     );
     transaction
@@ -244,8 +269,8 @@ async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<(), No
         .map_err(failed("notify dead letter replay"))
 }
 
-async fn newest_id(db: &DatabaseConnection) -> Result<Option<u64>, NotifyError> {
-    let sql = format!("SELECT id FROM {DEAD_LETTER_TABLE} ORDER BY id DESC LIMIT 1");
+async fn newest_id(db: &DatabaseConnection, dead_letter_table: &str) -> Result<Option<u64>, NotifyError> {
+    let sql = format!("SELECT id FROM {dead_letter_table} ORDER BY id DESC LIMIT 1");
     let row = db
         .query_one_raw(statement(db.get_database_backend(), &sql, Vec::new()))
         .await

@@ -1,6 +1,7 @@
 use super::{ImportProgress, ImportState, PREPARING};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
-use crate::search::sync::sql::{begin, failed, now_ms, statement, PROGRESS};
+use crate::search::sync::sql::{begin, failed, now_ms, statement};
+use crate::search::sync::tables::SearchSyncTables;
 use crate::search::SearchError;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -22,20 +23,22 @@ pub(crate) async fn allocate_seq(db: &DatabaseConnection) -> Result<i64, SearchE
 /// 新导入：序号分配与进度行写入同一事务，relay 看到进度行时序号已经确定。进度从 `PREPARING` 开始。
 pub(crate) async fn start(
     db: &DatabaseConnection,
+    tables: &SearchSyncTables,
     index: &str,
     target: &str,
 ) -> Result<ImportProgress, SearchError> {
+    let progress = &tables.progress;
     let transaction = begin(db).await?;
     let seq = allocate(&transaction).await?;
     let backend = transaction.get_database_backend();
     let now = now_ms();
-    let remove = format!("DELETE FROM {PROGRESS} WHERE target_index = ?");
+    let remove = format!("DELETE FROM {progress} WHERE target_index = ?");
     transaction
         .execute_raw(statement(backend, &remove, vec![target.into()]))
         .await
         .map_err(failed("search import progress write"))?;
     let insert = format!(
-        "INSERT INTO {PROGRESS} (target_index, index_name, last_key, started_seq, rows_done, state, updated_at) \
+        "INSERT INTO {progress} (target_index, index_name, last_key, started_seq, rows_done, state, updated_at) \
          VALUES (?, ?, NULL, ?, 0, ?, ?)"
     );
     let values = vec![

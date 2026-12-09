@@ -1,24 +1,47 @@
-use super::{append_only, table};
+use super::{append_only, table, AuditTables, DEFAULT_AUDIT_LOG_TABLE};
 use sea_orm::DbErr;
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
-/// `kxed_audit_log` 审计日志表迁移：并入应用 `Migrator::migrations()` 最前面，与业务表在同一迁移锁下执行；`down` 删除该表及全部审计日志。
+/// 默认表名（`kxed_audit_log`）的审计日志表迁移：并入应用 `Migrator::migrations()` 最前面，与业务表在同一迁移锁下执行；`down` 删除该表及全部审计日志。
 pub fn history_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(AuditLogTable)]
+    history_migrations_with(AuditTables::default())
 }
 
-/// 为 `kxed_audit_log` 安装只追加触发器的迁移，置于 [`history_migrations`] 之后：拦截 UPDATE 与 DELETE（PostgreSQL 同时拦截 TRUNCATE）。
+/// 指定 [`AuditTables`] 的审计日志表迁移。
+pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrait>> {
+    let name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+        "m20261022_000001_kxed_audit_log".to_owned()
+    } else {
+        format!("m20261022_000001_{}", tables.audit_log)
+    };
+    vec![Box::new(AuditLogTable { tables, name })]
+}
+
+/// 为默认 `kxed_audit_log` 安装只追加触发器的迁移，置于 [`history_migrations`] 之后：拦截 UPDATE 与 DELETE（PostgreSQL 同时拦截 TRUNCATE）。
 /// 支持 PostgreSQL、MySQL 与 SQLite，TiDB 上 `up` 返回错误；`down` 仅移除触发器并保留表与审计日志。
 pub fn append_only_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(AppendOnly)]
+    append_only_migrations_with(AuditTables::default())
 }
 
-struct AuditLogTable;
+/// 为指定 [`AuditTables`] 安装只追加触发器的迁移。
+pub fn append_only_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrait>> {
+    let name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+        "m20261125_000001_kxed_audit_log_append_only".to_owned()
+    } else {
+        format!("m20261125_000001_{}_append_only", tables.audit_log)
+    };
+    vec![Box::new(AppendOnly { tables, name })]
+}
+
+struct AuditLogTable {
+    tables: AuditTables,
+    name: String,
+}
 
 impl MigrationName for AuditLogTable {
     fn name(&self) -> &str {
-        "m20261022_000001_kxed_audit_log"
+        &self.name
     }
 }
 
@@ -27,19 +50,22 @@ impl MigrationTrait for AuditLogTable {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::connection::dialect::detect(db).await?;
-        table::create(db, dialect).await
+        table::create_with(db, dialect, &self.tables).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        table::drop_table(manager.get_connection()).await
+        table::drop_table_with(manager.get_connection(), &self.tables).await
     }
 }
 
-struct AppendOnly;
+struct AppendOnly {
+    tables: AuditTables,
+    name: String,
+}
 
 impl MigrationName for AppendOnly {
     fn name(&self) -> &str {
-        "m20261125_000001_kxed_audit_log_append_only"
+        &self.name
     }
 }
 
@@ -47,11 +73,13 @@ impl MigrationName for AppendOnly {
 impl MigrationTrait for AppendOnly {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
-        append_only::create(db, crate::seaorm::connection::dialect::detect(db).await?).await
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        append_only::create_with(db, dialect, &self.tables).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
-        append_only::drop_triggers(db, crate::seaorm::connection::dialect::detect(db).await?).await
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        append_only::drop_triggers_with(db, dialect, &self.tables).await
     }
 }

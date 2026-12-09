@@ -12,8 +12,15 @@ pub use batch::{
 };
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
-pub use history::{append_only_migrations, history_migrations};
-pub use history::{history, history_in, record, records, AuditLogEntry};
+pub use history::{
+    append_only_migrations, append_only_migrations_with, history_migrations,
+    history_migrations_with,
+};
+pub use history::{
+    history, history_in, history_in_with, history_with, record, record_with, records, records_with,
+    AuditLogEntry, AuditLogQuery, AuditLogStore, AuditStoreFuture, AuditTables, AuditTablesError,
+    SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
+};
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
 pub use schema::{add_columns, columns};

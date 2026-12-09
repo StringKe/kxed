@@ -1,10 +1,9 @@
 use crate::notify::channel::{ChannelRegistry, PUSH};
 use crate::notify::notification::{encode_body, validate_name};
-use crate::notify::store::outbox::{self, Delivery};
-use crate::notify::store::sql::{begin, failed, now_ms};
-use crate::notify::store::{notifications, NotifyStore};
+use crate::notify::store::sql::now_ms;
+use crate::notify::store::{NewNotification, NotifyStore, OutboxDelivery};
 use crate::notify::{Channels, Notification, NotifyError, Recipient};
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseTransaction};
+use crate::seaorm::sea_orm::DatabaseTransaction;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -27,6 +26,37 @@ struct Prepared {
     push: Option<String>,
     /// 应用通道的名字与正文。
     custom: Vec<(String, String)>,
+}
+
+impl Prepared {
+    fn to_batch(&self, created_at_ms: i64) -> NewNotification {
+        let push = self.push.as_ref().map(|body| (PUSH, body));
+        let custom = self
+            .custom
+            .iter()
+            .map(|(channel, body)| (channel.as_str(), body));
+        let deliveries = push
+            .into_iter()
+            .chain(custom)
+            .map(|(channel, body)| OutboxDelivery {
+                id: 0,
+                notification_id: self.id.clone(),
+                channel: channel.to_owned(),
+                recipient: self.to.clone(),
+                name: self.name.to_owned(),
+                body: body.clone(),
+                attempts: 0,
+            })
+            .collect();
+        NewNotification {
+            id: self.id.clone(),
+            recipient: self.to.clone(),
+            name: self.name.to_owned(),
+            database_body: self.database.clone(),
+            deliveries,
+            created_at_ms,
+        }
+    }
 }
 
 /// `ctx.notify(..)` 的结果，`.await` 时才写入。不带 `.within` 时站内信与待投递行在一个事务里自行提交；带 `.within` 时随调用方的事务提交或回滚。
@@ -84,15 +114,16 @@ impl<'a> IntoFuture for Notify<'a> {
                     channels: prepared.channels,
                 });
             }
+            let batch = prepared.to_batch(now_ms());
             match self.transaction {
-                Some(transaction) => write(transaction, &prepared).await?,
+                Some(transaction) => {
+                    store
+                        .backend()
+                        .insert_notification_batch_in_txn(transaction, batch)
+                        .await?;
+                }
                 None => {
-                    let transaction = begin(store.database()).await?;
-                    write(&transaction, &prepared).await?;
-                    transaction
-                        .commit()
-                        .await
-                        .map_err(failed("notification commit"))?;
+                    store.backend().insert_notification_batch(batch).await?;
                     // 带 `.within` 时提交时刻在调用方手里，那些行由 relay 的轮询领取。
                     if prepared.push.is_some() || !prepared.custom.is_empty() {
                         store.wake();
@@ -155,30 +186,4 @@ fn prepare<N: Notification>(
         push,
         custom,
     })
-}
-
-async fn write<C: ConnectionTrait>(db: &C, prepared: &Prepared) -> Result<(), NotifyError> {
-    let created_at = now_ms();
-    if let Some(body) = &prepared.database {
-        let (id, to, name) = (&prepared.id, &prepared.to, prepared.name);
-        notifications::insert(db, id, to, name, body, created_at).await?;
-    }
-    let push = prepared.push.as_ref().map(|body| (PUSH, body));
-    let custom = prepared
-        .custom
-        .iter()
-        .map(|(channel, body)| (channel.as_str(), body));
-    for (channel, body) in push.into_iter().chain(custom) {
-        let row = Delivery {
-            id: 0,
-            notification_id: prepared.id.clone(),
-            channel: channel.to_owned(),
-            recipient: prepared.to.clone(),
-            name: prepared.name.to_owned(),
-            body: body.clone(),
-            attempts: 0,
-        };
-        outbox::insert(db, &row, created_at).await?;
-    }
-    Ok(())
 }

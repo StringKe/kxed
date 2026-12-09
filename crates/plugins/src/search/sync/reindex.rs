@@ -1,6 +1,5 @@
 use super::import::{self, ImportOptions};
-use super::outbox;
-use super::progress::{self, ImportState, PREPARING, SWITCHING};
+use super::progress::{ImportState, PREPARING, SWITCHING};
 use super::sql::now_ms;
 use super::{detached, SyncRelay};
 use crate::search::{IndexWriter, SearchError, Searchable};
@@ -43,8 +42,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         &self,
         options: ReindexOptions,
     ) -> Result<ReindexReport, SearchError> {
-        let db = self.search.database().clone();
-        let (physical, resume) = match progress::running_rebuild(&*db, M::INDEX).await? {
+        let (physical, resume) = match self.store.running_rebuild(M::INDEX).await? {
             Some(progress) => (progress.target, Some(progress.started_seq)),
             None => (format!("{}__{}", M::INDEX, now_ms()), None),
         };
@@ -53,8 +51,8 @@ impl<E: IndexWriter> SyncRelay<E> {
             page_size: options.page_size,
             max_pages: None,
         };
-        let imported = import::run::<E, M>(&self.search, import, false, resume).await?;
-        let horizon = progress::allocate_seq(&db).await?;
+        let imported = import::run::<E, M>(&self.search, &self.store, import, false, resume).await?;
+        let horizon = self.store.allocate_seq().await?;
         let caught_up = self
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
             .await?;
@@ -67,10 +65,16 @@ impl<E: IndexWriter> SyncRelay<E> {
             caught_up,
         };
         let (running, done) = (ImportState::Running.as_str(), ImportState::Done.as_str());
-        if !progress::transition(&*db, &physical, running, SWITCHING).await? {
-            let stage = progress::stage(&*db, &physical).await?;
+        if !self
+            .store
+            .transition_progress(&physical, running, SWITCHING)
+            .await?
+        {
+            let stage = self.store.progress_stage(&physical).await?;
             if stage.as_deref() == Some(done) {
-                report.previous = progress::previous(&*db, &physical)
+                report.previous = self
+                    .store
+                    .previous_index(&physical)
                     .await?
                     .flatten()
                     .filter(|name| *name != physical);
@@ -93,21 +97,21 @@ impl<E: IndexWriter> SyncRelay<E> {
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
         // 别名切换、标记 done 与回收被替换索引置于同一独立任务内，确保调用方中途取消时切换流程仍完整收口。
-        let (search, keep_previous) = (self.search.clone(), options.keep_previous);
+        let (search, store, keep_previous) =
+            (self.search.clone(), self.store.clone(), options.keep_previous);
         report.previous = detached(async move {
-            let db = search.database().clone();
             let engine = search.engine();
             let swapped = match engine.swap_alias(M::INDEX, &physical).await {
                 Ok(swapped) => swapped,
                 Err(error) => {
                     if matches!(error, SearchError::Unsupported(_)) {
                         let failed = ImportState::Failed.as_str();
-                        let transition = progress::transition(&*db, &physical, SWITCHING, failed);
+                        let transition = store.transition_progress(&physical, SWITCHING, failed);
                         let abandoned = match transition.await {
                             Ok(_) => true,
                             Err(write) => {
                                 tracing::warn!(error = %write, "search reindex could not mark the unsupported rebuild failed");
-                                let stage = progress::stage(&*db, &physical).await;
+                                let stage = store.progress_stage(&physical).await;
                                 matches!(stage, Ok(Some(stage)) if stage == failed)
                             }
                         };
@@ -129,9 +133,9 @@ impl<E: IndexWriter> SyncRelay<E> {
                 !keep_previous && prior.as_str() != M::INDEX && prior.as_str() != live
             });
             // 并发调用已率先写入 done 时直接返回；写入回执丢失时通过重读状态确认当次切换已完成。
-            let switched = match progress::transition(&*db, &physical, SWITCHING, done).await {
+            let switched = match store.transition_progress(&physical, SWITCHING, done).await {
                 Ok(switched) => switched,
-                Err(error) => match progress::stage(&*db, &physical).await {
+                Err(error) => match store.progress_stage(&physical).await {
                     Ok(Some(stage)) if stage == done => true,
                     _ => return Err(error),
                 },
@@ -156,8 +160,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     /// 放弃 `index` 进行中的重建：进度改为 failed，relay 停止双写，未切换的物理索引被删除。
     /// 返回被放弃的物理索引；没有进行中的重建时返回 `None`。别名已服务该索引、或别名名下什么都没有时拒绝，再次 `reindex` 即可完成它。
     pub async fn abandon_rebuild(&self, index: &str) -> Result<Option<String>, SearchError> {
-        let db = self.search.database().clone();
-        let Some(rebuild) = progress::running_rebuild(&*db, index).await? else {
+        let Some(rebuild) = self.store.running_rebuild(index).await? else {
             return Ok(None);
         };
         let engine = self.search.engine();
@@ -179,10 +182,13 @@ impl<E: IndexWriter> SyncRelay<E> {
             Err(error) => return Err(error),
         }
         let failed = ImportState::Failed.as_str();
-        if !progress::abandon(&*db, &rebuild.target).await?
-            && !progress::transition(&*db, &rebuild.target, PREPARING, failed).await?
+        if !self.store.abandon_rebuild(&rebuild.target).await?
+            && !self
+                .store
+                .transition_progress(&rebuild.target, PREPARING, failed)
+                .await?
         {
-            if progress::stage(&*db, &rebuild.target).await?.as_deref() == Some(SWITCHING) {
+            if self.store.progress_stage(&rebuild.target).await?.as_deref() == Some(SWITCHING) {
                 return Err(SearchError::invalid(format!(
                     "index {index} is switching to {}; run reindex again to finish the rebuild",
                     rebuild.target
@@ -207,8 +213,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         alias: &str,
         physical: &str,
     ) -> Result<Option<Option<String>>, SearchError> {
-        let db = self.search.database().clone();
-        if let Some(recorded) = progress::previous(&*db, physical).await? {
+        if let Some(recorded) = self.store.previous_index(physical).await? {
             return Ok(Some(recorded));
         }
         let target = match self.search.engine().alias_target(alias).await {
@@ -216,8 +221,10 @@ impl<E: IndexWriter> SyncRelay<E> {
             Err(SearchError::Unsupported(_)) => return Ok(None),
             Err(error) => return Err(error),
         };
-        progress::record_previous(&*db, physical, target.as_deref()).await?;
-        Ok(progress::previous(&*db, physical).await?.or(Some(target)))
+        self.store
+            .record_previous_index(physical, target.as_deref())
+            .await?;
+        Ok(self.store.previous_index(physical).await?.or(Some(target)))
     }
 
     /// 等到序号不超过 `horizon` 的变更全部处理完。本 relay 参与处理，其他进程的 relay 同时推进。
@@ -228,12 +235,11 @@ impl<E: IndexWriter> SyncRelay<E> {
         horizon: i64,
         timeout: Duration,
     ) -> Result<bool, SearchError> {
-        let db = self.search.database().clone();
         let deadline = Instant::now() + timeout;
         let mut failures = 0_u32;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let count = outbox::pending_upto(&*db, index, horizon);
+            let count = self.store.pending_upto(index, horizon);
             match tokio::time::timeout(remaining, count).await {
                 Ok(Ok(0)) => return Ok(true),
                 Ok(Ok(_) | Err(SearchError::Unavailable)) | Err(_) => {}

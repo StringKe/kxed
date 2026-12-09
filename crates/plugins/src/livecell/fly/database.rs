@@ -31,6 +31,8 @@ pub struct FlyDatabaseAccountPlugin {
     panels: Option<Panels>,
     export_audit: bool,
     audit_log: bool,
+    audit_tables: Option<crate::seaorm::audit::history::AuditTables>,
+    audit_store: Option<Arc<dyn crate::seaorm::audit::history::AuditLogStore>>,
 }
 
 impl FlyDatabaseAccountPlugin {
@@ -45,6 +47,8 @@ impl FlyDatabaseAccountPlugin {
             panels: None,
             export_audit: false,
             audit_log: false,
+            audit_tables: None,
+            audit_store: None,
         };
         plugin.assemble();
         plugin
@@ -115,10 +119,38 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_api_tokens(abilities))
     }
 
-    /// 同 `AuthPlugin::with_audit_log`：将登录、登出、个人 API Token 签发与吊销等认证事件写入 `kxed_audit_log` 表（`kind = "auth"`）。
+    /// 同 `AuthPlugin::with_audit_log`：将登录、登出、个人 API Token 签发与吊销等认证事件写入审计日志表（`kind = "auth"`）。
     pub fn with_audit_log(mut self) -> Self {
         self.audit_log = true;
         self.assemble();
+        self
+    }
+
+    /// 指定操作审计日志页与默认 `SqlAuditLogStore` 使用的自定义 [`AuditTables`]。
+    pub fn with_audit_tables(
+        mut self,
+        tables: crate::seaorm::audit::history::AuditTables,
+    ) -> Self {
+        self.audit_tables = Some(tables);
+        self
+    }
+
+    /// 按统一表前缀指定审计日志表名（如 `"app"` -> `app_audit_log`）。
+    pub fn with_audit_table_prefix(
+        self,
+        prefix: &str,
+    ) -> Result<Self, crate::seaorm::audit::history::AuditTablesError> {
+        Ok(self.with_audit_tables(crate::seaorm::audit::history::AuditTables::with_prefix(
+            prefix,
+        )?))
+    }
+
+    /// 注入自定义 [`AuditLogStore`]，供 `ops::AuditLogResource` 与 `AppState` 共用。
+    pub fn with_audit_log_store(
+        mut self,
+        store: Arc<dyn crate::seaorm::audit::history::AuditLogStore>,
+    ) -> Self {
+        self.audit_store = Some(store);
         self
     }
 
@@ -346,6 +378,25 @@ impl Plugin for FlyDatabaseAccountPlugin {
             seaorm::install_service(self.accounts(), &context, tables).await?;
         }
         self.routes.start(context.clone()).await?;
+        if let Some(tables) = self.audit_tables.clone() {
+            tables.validate().map_err(PluginError::config)?;
+            if context
+                .app_state()
+                .get::<crate::seaorm::audit::history::AuditTables>()
+                .is_none()
+            {
+                context.provide(tables)?;
+            }
+        }
+        if let Some(store) = self.audit_store.clone() {
+            if context
+                .app_state()
+                .get::<Arc<dyn crate::seaorm::audit::history::AuditLogStore>>()
+                .is_none()
+            {
+                context.provide(store)?;
+            }
+        }
         super::SeaOrmAuditLog::install_default(&context)?;
         match self.panels.take() {
             Some(panels) => {

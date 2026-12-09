@@ -1,7 +1,6 @@
 //! 站内信表的读写。每条语句都带收件人条件：别人的通知读不到、标不了已读、删不掉。
 
 use super::sql::{count, failed, int, optional_int, statement, text};
-use super::NOTIFICATIONS_TABLE;
 use crate::notify::{DatabaseNotification, NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, Value};
 use jiff::Timestamp;
@@ -14,6 +13,7 @@ fn owner(of: &Recipient) -> Vec<Value> {
 
 pub(crate) async fn insert<C: ConnectionTrait>(
     db: &C,
+    table: &str,
     id: &str,
     to: &Recipient,
     name: &str,
@@ -21,7 +21,7 @@ pub(crate) async fn insert<C: ConnectionTrait>(
     created_at: i64,
 ) -> Result<(), NotifyError> {
     let sql = format!(
-        "INSERT INTO {NOTIFICATIONS_TABLE} (id, recipient_kind, recipient_id, name, body, created_at) \
+        "INSERT INTO {table} (id, recipient_kind, recipient_id, name, body, created_at) \
          VALUES (?, ?, ?, ?, ?, ?)"
     );
     let mut values = vec![Value::from(id)];
@@ -36,14 +36,14 @@ pub(crate) async fn insert<C: ConnectionTrait>(
 /// 新的在前。id 是按时间有序的 19 位补零 64 位 SnowflakeId，所以游标就是上一页最后一条的 id。
 pub(crate) async fn page<C: ConnectionTrait>(
     db: &C,
+    table: &str,
     of: &Recipient,
     unread_only: bool,
     before: Option<&str>,
     limit: u64,
 ) -> Result<Vec<DatabaseNotification>, NotifyError> {
-    let mut sql = format!(
-        "SELECT id, name, body, read_at, created_at FROM {NOTIFICATIONS_TABLE} WHERE {OWNED}"
-    );
+    let mut sql =
+        format!("SELECT id, name, body, read_at, created_at FROM {table} WHERE {OWNED}");
     let mut values = owner(of);
     if unread_only {
         sql.push_str(" AND read_at IS NULL");
@@ -79,10 +79,10 @@ fn timestamp(millis: i64) -> Timestamp {
 
 pub(crate) async fn unread_count<C: ConnectionTrait>(
     db: &C,
+    table: &str,
     of: &Recipient,
 ) -> Result<u64, NotifyError> {
-    let sql =
-        format!("SELECT COUNT(*) FROM {NOTIFICATIONS_TABLE} WHERE {OWNED} AND read_at IS NULL");
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE {OWNED} AND read_at IS NULL");
     let row = db
         .query_one_raw(statement(db.get_database_backend(), &sql, owner(of)))
         .await
@@ -93,12 +93,13 @@ pub(crate) async fn unread_count<C: ConnectionTrait>(
 /// `id` 为空时标记该收件人的全部未读。已标记为已读的行跳过更新，`read_at` 保持首次读取时间。
 pub(crate) async fn mark_read<C: ConnectionTrait>(
     db: &C,
+    table: &str,
     of: &Recipient,
     id: Option<&str>,
     now: i64,
 ) -> Result<u64, NotifyError> {
     let mut sql =
-        format!("UPDATE {NOTIFICATIONS_TABLE} SET read_at = ? WHERE {OWNED} AND read_at IS NULL");
+        format!("UPDATE {table} SET read_at = ? WHERE {OWNED} AND read_at IS NULL");
     let mut values = vec![Value::from(now)];
     values.extend(owner(of));
     if let Some(id) = id {
@@ -114,10 +115,11 @@ pub(crate) async fn mark_read<C: ConnectionTrait>(
 
 pub(crate) async fn delete<C: ConnectionTrait>(
     db: &C,
+    table: &str,
     of: &Recipient,
     id: &str,
 ) -> Result<u64, NotifyError> {
-    let sql = format!("DELETE FROM {NOTIFICATIONS_TABLE} WHERE {OWNED} AND id = ?");
+    let sql = format!("DELETE FROM {table} WHERE {OWNED} AND id = ?");
     let mut values = owner(of);
     values.push(id.into());
     let result = db

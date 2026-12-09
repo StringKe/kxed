@@ -81,7 +81,8 @@ pub use send::{Notify, Sent};
 #[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
 pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};
 pub use store::{
-    ChannelStatus, DeadLetter, DeadLetterReplay, NotifyStore, DEAD_LETTER_TABLE,
+    ChannelStatus, DeadLetter, DeadLetterReplay, NewNotification, NotifyStore, NotifyStoreBackend,
+    NotifyStoreFuture, NotifyTables, OutboxDelivery, SqlNotifyStore, DEAD_LETTER_TABLE,
     MAX_COUNTED_PENDING_ROWS, MAX_PURGE_IDS, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
 #[cfg(feature = "notify-webpush")]

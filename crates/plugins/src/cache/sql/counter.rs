@@ -1,4 +1,3 @@
-use super::schema::ENTRIES_TABLE;
 use super::{
     active_condition, duration_ms, now_unix_ms, stale_condition, unavailable, SqlCacheStore,
     KIND_COUNTER,
@@ -42,10 +41,11 @@ impl SqlCacheStore {
         let now = now_unix_ms();
         let generation = self.current_generation().await?;
         let expires_at = now.saturating_add(duration_ms(ttl));
+        let entries_table = &self.tables().entries;
         let tx = self.database().begin().await.map_err(map_db_err)?;
 
         let cleanup = Query::delete()
-            .from_table(Alias::new(ENTRIES_TABLE))
+            .from_table(Alias::new(entries_table))
             .and_where(Expr::col(Alias::new("key")).eq(storage_key))
             .cond_where(stale_condition(now, generation))
             .to_owned();
@@ -54,6 +54,7 @@ impl SqlCacheStore {
         if insert_counter_if_absent(
             &tx,
             self.backend(),
+            entries_table,
             storage_key,
             delta,
             expires_at,
@@ -65,7 +66,15 @@ impl SqlCacheStore {
             return Ok(Some(delta));
         }
 
-        let row = select_counter_row(&tx, self.backend(), storage_key, generation, now).await?;
+        let row = select_counter_row(
+            &tx,
+            self.backend(),
+            entries_table,
+            storage_key,
+            generation,
+            now,
+        )
+        .await?;
         let Some(row) = row else {
             tx.rollback().await.map_err(map_db_err)?;
             return Ok(None);
@@ -84,7 +93,7 @@ impl SqlCacheStore {
             .ok_or(AttemptError::Cache(CacheError::NotACounter))?;
 
         let update = Query::update()
-            .table(Alias::new(ENTRIES_TABLE))
+            .table(Alias::new(entries_table))
             .value(Alias::new("counter"), next)
             .and_where(Expr::col(Alias::new("key")).eq(storage_key))
             .and_where(Expr::col(Alias::new("kind")).eq(KIND_COUNTER))
@@ -101,9 +110,11 @@ impl SqlCacheStore {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn insert_counter_if_absent(
     conn: &impl ConnectionTrait,
     backend: DbBackend,
+    entries_table: &str,
     storage_key: &str,
     delta: i64,
     expires_at: i64,
@@ -113,7 +124,7 @@ async fn insert_counter_if_absent(
         let statement = Statement::from_sql_and_values(
             DbBackend::MySql,
             format!(
-                "INSERT IGNORE INTO {ENTRIES_TABLE} \
+                "INSERT IGNORE INTO {entries_table} \
                  (`key`, kind, value, counter, expires_at, deadline_at, generation) \
                  VALUES (?, ?, ?, ?, ?, ?, ?)"
             ),
@@ -130,7 +141,7 @@ async fn insert_counter_if_absent(
         conn.execute_raw(statement).await
     } else {
         let insert = Query::insert()
-            .into_table(Alias::new(ENTRIES_TABLE))
+            .into_table(Alias::new(entries_table))
             .columns([
                 Alias::new("key"),
                 Alias::new("kind"),
@@ -163,6 +174,7 @@ async fn insert_counter_if_absent(
 async fn select_counter_row(
     conn: &impl ConnectionTrait,
     backend: DbBackend,
+    entries_table: &str,
     storage_key: &str,
     generation: i64,
     now: i64,
@@ -171,7 +183,7 @@ async fn select_counter_row(
         DbBackend::Postgres => Statement::from_sql_and_values(
             DbBackend::Postgres,
             format!(
-                "SELECT kind, counter FROM {ENTRIES_TABLE} \
+                "SELECT kind, counter FROM {entries_table} \
                  WHERE \"key\" = $1 AND generation = $2 \
                  AND (expires_at IS NULL OR expires_at > $3) FOR UPDATE"
             ),
@@ -180,7 +192,7 @@ async fn select_counter_row(
         DbBackend::MySql => Statement::from_sql_and_values(
             DbBackend::MySql,
             format!(
-                "SELECT kind, counter FROM {ENTRIES_TABLE} \
+                "SELECT kind, counter FROM {entries_table} \
                  WHERE `key` = ? AND generation = ? \
                  AND (expires_at IS NULL OR expires_at > ?) FOR UPDATE"
             ),
@@ -189,7 +201,7 @@ async fn select_counter_row(
         _ => Statement::from_sql_and_values(
             backend,
             format!(
-                "SELECT kind, counter FROM {ENTRIES_TABLE} \
+                "SELECT kind, counter FROM {entries_table} \
                  WHERE \"key\" = ? AND generation = ? \
                  AND (expires_at IS NULL OR expires_at > ?)"
             ),

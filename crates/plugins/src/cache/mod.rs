@@ -1,5 +1,6 @@
 //! 统一缓存与互斥锁插件：支持进程内有界 Moka 后端、基于 SeaORM 的 SQL 后端与基于 Redis/Valkey 连接池的跨进程共享后端。
 
+mod backend;
 mod claim;
 mod config;
 mod cooldown;
@@ -18,11 +19,13 @@ mod redis;
 mod sorted;
 #[cfg(feature = "cache-sql")]
 mod sql;
+mod tables;
 mod tags;
 mod topology;
 
 use std::sync::Arc;
 
+pub use backend::{CacheBackend, CacheFuture};
 pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use cooldown::CooldownDeduper;
 pub use ctx::AppCtxCache;
@@ -47,7 +50,11 @@ pub use plugin::{CacheCapability, CachePlugin};
 pub use sorted::SortedSet;
 #[cfg(feature = "cache-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-sql")))]
-pub use sql::{cache_migrations, SqlCacheStore};
+pub use sql::{cache_migrations, cache_migrations_for, SqlCacheBackend, SqlCacheStore};
+pub use tables::{
+    CacheTables, DEFAULT_ENTRIES_TABLE, DEFAULT_LOCKS_TABLE, DEFAULT_META_TABLE,
+    DEFAULT_SORTED_SETS_TABLE,
+};
 pub use tags::{TaggedCache, TAG_GENERATION_TTL};
 pub use topology::{CacheLocality, CacheScope};
 

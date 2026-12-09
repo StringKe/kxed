@@ -1,10 +1,9 @@
 //! plugin 托管的 relay 循环与平滑停止：停机时给进行中的一轮一段宽限，随后交还它仍持有的行。
 
 use super::NotifyRelay;
-use crate::notify::store::outbox;
 use crate::notify::store::sql::now_ms;
+use crate::notify::store::NotifyStoreBackend;
 use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome};
-use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::plugin::{AppState, PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::future::Future;
@@ -54,7 +53,7 @@ impl NotifyRelay {
                 async move {
                     let fallback = Instant::now() + policy.release_fallback();
                     let deadline = relay.stop_gate.wait_release_deadline(fallback);
-                    surrender_by(relay.store.database(), &[token], deadline).await;
+                    surrender_by(relay.store.backend().as_ref(), &[token], deadline).await;
                 }
             },
             || self.store.woken(),
@@ -65,7 +64,7 @@ impl NotifyRelay {
 
     pub(super) async fn surrender(&self, tokens: &[String], until: Instant) {
         let deadline = tokio::time::sleep_until(until.into());
-        surrender_by(self.store.database(), tokens, deadline).await;
+        surrender_by(self.store.backend().as_ref(), tokens, deadline).await;
     }
 
     /// stop 之后手动推进拒绝领取，防止新领取的行在进程退出后停滞一个租约。
@@ -77,39 +76,48 @@ impl NotifyRelay {
 /// 一条语句交还全部令牌，并受 `deadline` 约束：慢库不能把退出拖到托管任务超时。
 /// 交还失败的行在租约到期后被重领，并保留本次尝试计数。
 async fn surrender_by(
-    db: &DatabaseConnection,
+    backend: &dyn NotifyStoreBackend,
     tokens: &[String],
     deadline: impl Future<Output = ()>,
 ) {
     static GATE: LogWindow = LogWindow::default_window();
-    surrender_with_deadline(outbox::surrender(db, tokens, now_ms()), deadline, &GATE, "notify")
-        .await;
+    surrender_with_deadline(
+        backend.surrender_outbox(tokens, now_ms()),
+        deadline,
+        &GATE,
+        "notify",
+    )
+    .await;
 }
 
 /// 手动推进的一轮被调用方丢弃（HTTP 连接取消、命令被中断）时交还本轮的行并退还尝试次数，与托管循环停止时一致；正常结束的一轮先 `settle`，那时行已经逐条结算。
 pub(super) struct RoundClaim {
-    db: Option<Arc<DatabaseConnection>>,
+    backend: Option<Arc<dyn NotifyStoreBackend>>,
     token: String,
     within: Duration,
 }
 
 impl RoundClaim {
-    pub(super) fn new(db: Arc<DatabaseConnection>, token: String, within: Duration) -> Self {
+    pub(super) fn new(
+        backend: Arc<dyn NotifyStoreBackend>,
+        token: String,
+        within: Duration,
+    ) -> Self {
         Self {
-            db: Some(db),
+            backend: Some(backend),
             token,
             within,
         }
     }
 
     pub(super) fn settle(mut self) {
-        self.db = None;
+        self.backend = None;
     }
 }
 
 impl Drop for RoundClaim {
     fn drop(&mut self) {
-        let Some(db) = self.db.take() else {
+        let Some(backend) = self.backend.take() else {
             return;
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -119,7 +127,7 @@ impl Drop for RoundClaim {
         let until = Instant::now() + self.within;
         runtime.spawn(async move {
             let deadline = tokio::time::sleep_until(until.into());
-            surrender_by(&db, &tokens, deadline).await;
+            surrender_by(backend.as_ref(), &tokens, deadline).await;
         });
     }
 }

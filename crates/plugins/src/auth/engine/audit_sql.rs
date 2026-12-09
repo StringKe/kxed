@@ -1,22 +1,26 @@
 //! 内置 SQL 授权审计接收器（[`SqlAuthzAuditSink`]）：将 `authz_decision` 与 `authz_change`
-//! 全量持久化到标准 `kxed_audit_log` 表，支持同事务写入 `authz_change`、SeaORM 迁移与按类型查询。
+//! 全量持久化到标准审计日志表（默认 `kxed_audit_log`，可通过 [`AuditTables`] 或自定义 [`AuditLogStore`] 定制），
+//! 支持同事务写入 `authz_change`、SeaORM 迁移与按类型查询。
 
 use crate::auth::engine::audit::AuthzAuditSink;
-use crate::seaorm::audit::__private::{write_log, LogLine};
+use crate::seaorm::audit::history::{
+    table, write_log_to, AuditLogQuery, AuditLogStore, AuditTables, AuditTablesError, LogLine,
+    SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
+};
 use kxed_core::audit::{
     Actor, AuthzChangeEvent, AuthzDecisionEvent, AuthzDecisionOutcome, AUDIT_KIND_AUTHZ_CHANGE,
     AUDIT_KIND_AUTHZ_DECISION,
 };
 use kxed_core::auth::AuthzError;
 use parking_lot::Mutex;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, Value as SeaValue};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-/// 授权审计写入的标准表名（与 `#[audit(history)]`、`AuthPlugin::with_audit_log` 共用 `kxed_audit_log`）。
-pub const AUTHZ_AUDIT_LOG_TABLE: &str = "kxed_audit_log";
+/// 授权审计写入的默认表名（与 `#[audit(history)]`、`AuthPlugin::with_audit_log` 共用 `kxed_audit_log`）。
+pub const AUTHZ_AUDIT_LOG_TABLE: &str = DEFAULT_AUDIT_LOG_TABLE;
 
 /// 授权审计异步写入队列默认容量（有界背压，防止慢查询或高 QPS 下无限堆积导致 OOM）。
 pub const DEFAULT_AUDIT_QUEUE_CAPACITY: usize = 4096;
@@ -48,6 +52,8 @@ struct AuditWorker {
 
 struct AuditSinkInner {
     db: DatabaseConnection,
+    tables: AuditTables,
+    store: Arc<dyn AuditLogStore>,
     capacity: usize,
     worker: Mutex<Option<AuditWorker>>,
     dropped_events: AtomicU64,
@@ -63,7 +69,7 @@ impl Drop for AuditSinkInner {
     }
 }
 
-/// 基于 SeaORM 的内置授权审计接收器（落库 `kxed_audit_log`）。
+/// 基于 SeaORM / [`AuditLogStore`] 的内置授权审计接收器（默认落库 `kxed_audit_log`）。
 ///
 /// - 实现 [`AuthzAuditSink`]：同步接口通过有界有序后台队列异步落库（不阻塞授权热路径），
 ///   队列满时显式记录错误日志并递增丢弃计数（可通过 [`Self::dropped_events`] 观测），
@@ -77,14 +83,40 @@ pub struct SqlAuthzAuditSink {
 
 impl SqlAuthzAuditSink {
     pub fn new(db: DatabaseConnection) -> Self {
-        Self::with_capacity(db, DEFAULT_AUDIT_QUEUE_CAPACITY)
+        Self::with_tables(db, AuditTables::default())
     }
 
     /// 使用指定有界队列容量创建授权审计接收器（最小为 `1`）。
     pub fn with_capacity(db: DatabaseConnection, capacity: usize) -> Self {
+        Self::with_tables_and_capacity(db, AuditTables::default(), capacity)
+    }
+
+    /// 使用自定义 [`AuditTables`] 创建授权审计接收器。
+    pub fn with_tables(db: DatabaseConnection, tables: AuditTables) -> Self {
+        Self::with_tables_and_capacity(db, tables, DEFAULT_AUDIT_QUEUE_CAPACITY)
+    }
+
+    /// 按统一前缀创建授权审计接收器（如 `"app"` -> `app_audit_log`）。
+    pub fn with_table_prefix(
+        db: DatabaseConnection,
+        prefix: &str,
+    ) -> Result<Self, AuditTablesError> {
+        Ok(Self::with_tables(db, AuditTables::with_prefix(prefix)?))
+    }
+
+    /// 使用自定义 [`AuditTables`] 与有界队列容量创建授权审计接收器。
+    pub fn with_tables_and_capacity(
+        db: DatabaseConnection,
+        tables: AuditTables,
+        capacity: usize,
+    ) -> Self {
+        let store: Arc<dyn AuditLogStore> =
+            Arc::new(SqlAuditLogStore::new(db.clone(), tables.clone()));
         let sink = Self {
             inner: Arc::new(AuditSinkInner {
                 db,
+                tables,
+                store,
                 capacity: capacity.max(1),
                 worker: Mutex::new(None),
                 dropped_events: AtomicU64::new(0),
@@ -94,52 +126,53 @@ impl SqlAuthzAuditSink {
         sink
     }
 
+    /// 注入自定义 [`AuditLogStore`] 创建授权审计接收器。
+    pub fn with_store(db: DatabaseConnection, store: Arc<dyn AuditLogStore>) -> Self {
+        Self::with_store_and_capacity(db, store, DEFAULT_AUDIT_QUEUE_CAPACITY)
+    }
+
+    /// 注入自定义 [`AuditLogStore`] 与队列容量创建授权审计接收器。
+    pub fn with_store_and_capacity(
+        db: DatabaseConnection,
+        store: Arc<dyn AuditLogStore>,
+        capacity: usize,
+    ) -> Self {
+        let sink = Self {
+            inner: Arc::new(AuditSinkInner {
+                db,
+                tables: AuditTables::default(),
+                store,
+                capacity: capacity.max(1),
+                worker: Mutex::new(None),
+                dropped_events: AtomicU64::new(0),
+            }),
+        };
+        sink.ensure_worker();
+        sink
+    }
+
+    /// 当前配置的审计日志表名。
+    pub fn tables(&self) -> &AuditTables {
+        &self.inner.tables
+    }
+
     /// 返回因队列已满、worker 通道关闭或缺少 Tokio 运行时而丢弃的审计事件总数。
     pub fn dropped_events(&self) -> u64 {
         self.inner.dropped_events.load(Ordering::Relaxed)
     }
 
-    /// 幂等建表（与 `audit::history_migrations()` 创建同一 `kxed_audit_log` 表）。
+    /// 幂等建表（与 `audit::history_migrations_with(tables)` 同源）。
     pub async fn ensure_schema(&self) -> Result<(), AuthzError> {
         let dialect = crate::seaorm::dialect(&self.inner.db)
             .await
             .map_err(|err| AuthzError::Unavailable(format!("detect sql dialect failed: {err}")))?;
-        let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
-        let changes_col = if dialect.is_mysql_family() {
-            "changes MEDIUMTEXT NOT NULL"
-        } else {
-            "changes TEXT NOT NULL"
-        };
-        let ts_col = kxed_core::audit::timestamp_type(dialect);
-        let inline_idx = if dialect.is_mysql_family() {
-            ", INDEX kxed_audit_log_subject (kind, subject, tenant_id, subject_id, created_at)"
-        } else {
-            ""
-        };
-        let mut stmts = vec![format!(
-            "CREATE TABLE IF NOT EXISTS {AUTHZ_AUDIT_LOG_TABLE} (\
-                {id}, \
-                kind VARCHAR(16) NOT NULL, \
-                subject VARCHAR(64) NOT NULL, \
-                subject_id VARCHAR(255) NOT NULL, \
-                tenant_id VARCHAR(255) NOT NULL, \
-                action VARCHAR(32) NOT NULL, \
-                {changes_col}, \
-                actor_type VARCHAR(64) NOT NULL, \
-                actor_id VARCHAR(255) NOT NULL, \
-                created_at {ts_col} NOT NULL\
-                {inline_idx}\
-            ){options}"
-        )];
-        if !dialect.is_mysql_family() {
-            stmts.push(format!(
-                "CREATE INDEX IF NOT EXISTS kxed_audit_log_subject ON {AUTHZ_AUDIT_LOG_TABLE} (kind, subject, tenant_id, subject_id, created_at)"
-            ));
-        }
-        crate::seaorm::sql::execute_statements(&self.inner.db, &stmts)
+        table::create_with(&self.inner.db, dialect, &self.inner.tables)
             .await
             .map_err(|err| {
-                AuthzError::Unavailable(format!("failed to create kxed_audit_log table: {err}"))
+                AuthzError::Unavailable(format!(
+                    "failed to create {} table: {err}",
+                    self.inner.tables.audit_log
+                ))
             })
     }
 
@@ -152,12 +185,12 @@ impl SqlAuthzAuditSink {
         }
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         let (tx, mut rx) = mpsc::channel::<AuditCommand>(self.inner.capacity);
-        let db = self.inner.db.clone();
+        let store = self.inner.store.clone();
         let handle = runtime.spawn(async move {
             while let Some(cmd) = rx.recv().await {
                 match cmd {
                     AuditCommand::Decision(event) => {
-                        if let Err(err) = Self::record_decision_on(&db, &event).await {
+                        if let Err(err) = write_decision_to_store(&*store, &event).await {
                             tracing::error!(
                                 target: "kxed::audit::sql",
                                 error = %err,
@@ -166,7 +199,7 @@ impl SqlAuthzAuditSink {
                         }
                     }
                     AuditCommand::Change(event) => {
-                        if let Err(err) = Self::record_change_on(&db, &event).await {
+                        if let Err(err) = write_change_to_store(&*store, &event).await {
                             tracing::error!(
                                 target: "kxed::audit::sql",
                                 error = %err,
@@ -274,88 +307,54 @@ impl SqlAuthzAuditSink {
         flush_res
     }
 
-    /// 在指定连接或事务上写入一条 `authz_decision` 到 `kxed_audit_log`。
+    /// 在指定连接或事务上写入一条 `authz_decision` 到默认审计日志表。
     pub async fn record_decision_on<C: ConnectionTrait>(
         conn: &C,
         event: &AuthzDecisionEvent,
     ) -> Result<(), AuthzError> {
-        let changes = serde_json::to_value(event)
-            .map_err(|err| AuthzError::Internal(format!("serialize authz_decision: {err}")))?;
-        let action = match event.outcome {
-            AuthzDecisionOutcome::Allow => "allow",
-            AuthzDecisionOutcome::Deny => "deny",
-            AuthzDecisionOutcome::EvaluationError => "evaluation_error",
-        };
-        let subject = truncate_ascii(
-            event
-                .resource_type
-                .as_deref()
-                .unwrap_or_else(|| event.principal.entity_type()),
-            64,
-        );
-        let subject_id = truncate_ascii(
-            &event
-                .resource
-                .as_ref()
-                .map(ToString::to_string)
-                .unwrap_or_else(|| event.principal.to_string()),
-            255,
-        );
-        let actor = Actor::new(event.principal.entity_type(), event.principal.id())
-            .unwrap_or_else(|_| Actor::system());
-        let line = LogLine {
-            kind: AUDIT_KIND_AUTHZ_DECISION,
-            subject: &subject,
-            subject_id: &subject_id,
-            tenant_id: event.tenant.as_deref().unwrap_or(""),
-            action,
-            changes,
-            actor: &actor,
-        };
-        write_log(conn, line)
+        Self::record_decision_on_tables(conn, &AuditTables::default(), event).await
+    }
+
+    /// 在指定连接或事务上写入一条 `authz_decision` 到指定 [`AuditTables`]。
+    pub async fn record_decision_on_tables<C: ConnectionTrait>(
+        conn: &C,
+        tables: &AuditTables,
+        event: &AuthzDecisionEvent,
+    ) -> Result<(), AuthzError> {
+        let prepared = prepare_decision(event)?;
+        write_log_to(conn, tables, prepared.as_line())
             .await
             .map_err(|err| AuthzError::Unavailable(format!("insert authz_decision failed: {err}")))
     }
 
-    /// 在指定连接或事务上写入一条 `authz_change` 到 `kxed_audit_log`（供 `SqlEntityStore` 同事务落库）。
+    /// 在指定连接或事务上写入一条 `authz_change` 到默认审计日志表（供 `SqlEntityStore` 同事务落库）。
     pub async fn record_change_on<C: ConnectionTrait>(
         conn: &C,
         event: &AuthzChangeEvent,
     ) -> Result<(), AuthzError> {
-        let changes = serde_json::to_value(event)
-            .map_err(|err| AuthzError::Internal(format!("serialize authz_change: {err}")))?;
-        let action = serde_json::to_value(event.change_kind)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| format!("{:?}", event.change_kind));
-        let subject = truncate_ascii(event.target.entity_type(), 64);
-        let subject_id = truncate_ascii(&event.target.to_string(), 255);
-        let actor = match event.actor_id.as_deref() {
-            Some(id) => Actor::new(event.actor_type.as_str(), id).unwrap_or_else(|_| Actor::system()),
-            None => Actor::system(),
-        };
-        let line = LogLine {
-            kind: AUDIT_KIND_AUTHZ_CHANGE,
-            subject: &subject,
-            subject_id: &subject_id,
-            tenant_id: "",
-            action: &truncate_ascii(&action, 32),
-            changes,
-            actor: &actor,
-        };
-        write_log(conn, line)
+        Self::record_change_on_tables(conn, &AuditTables::default(), event).await
+    }
+
+    /// 在指定连接或事务上写入一条 `authz_change` 到指定 [`AuditTables`]。
+    pub async fn record_change_on_tables<C: ConnectionTrait>(
+        conn: &C,
+        tables: &AuditTables,
+        event: &AuthzChangeEvent,
+    ) -> Result<(), AuthzError> {
+        let prepared = prepare_change(event)?;
+        write_log_to(conn, tables, prepared.as_line())
             .await
             .map_err(|err| AuthzError::Unavailable(format!("insert authz_change failed: {err}")))
     }
 
     /// 直接异步写入一条 `authz_decision` 审计记录。
     pub async fn record_decision_async(&self, event: &AuthzDecisionEvent) -> Result<(), AuthzError> {
-        Self::record_decision_on(&self.inner.db, event).await
+        write_decision_to_store(&*self.inner.store, event).await
     }
 
     /// 直接异步写入一条 `authz_change` 审计记录。
     pub async fn record_change_async(&self, event: &AuthzChangeEvent) -> Result<(), AuthzError> {
-        Self::record_change_on(&self.inner.db, event).await
+        write_change_to_store(&*self.inner.store, event).await
     }
 
     /// 按 `kind` 查询最近 `limit` 条审计原始行（按 `id ASC` 返回）。
@@ -364,41 +363,31 @@ impl SqlAuthzAuditSink {
         kind: &str,
         limit: u64,
     ) -> Result<Vec<AuthzAuditRow>, AuthzError> {
-        let backend = self.inner.db.get_database_backend();
-        let p1 = placeholder(backend, 1);
-        let p2 = placeholder(backend, 2);
-        let sql = format!(
-            "SELECT id, kind, subject, subject_id, tenant_id, action, changes, actor_type, actor_id \
-             FROM {AUTHZ_AUDIT_LOG_TABLE} WHERE kind = {p1} ORDER BY id DESC LIMIT {p2}"
-        );
         let rows = self
             .inner
-            .db
-            .query_all_raw(Statement::from_sql_and_values(
-                backend,
-                sql,
-                vec![
-                    SeaValue::from(kind.to_owned()),
-                    SeaValue::from(limit.min(i64::MAX as u64) as i64),
-                ],
-            ))
+            .store
+            .query(AuditLogQuery {
+                kind: Some(kind.to_owned()),
+                limit: Some(limit.min(i64::MAX as u64)),
+                ..AuditLogQuery::default()
+            })
             .await
             .map_err(|err| AuthzError::Unavailable(format!("query authz audit failed: {err}")))?;
 
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            out.push(AuthzAuditRow {
-                id: row.try_get("", "id").unwrap_or(0),
-                kind: row.try_get("", "kind").unwrap_or_default(),
-                subject: row.try_get("", "subject").unwrap_or_default(),
-                subject_id: row.try_get("", "subject_id").unwrap_or_default(),
-                tenant_id: row.try_get("", "tenant_id").unwrap_or_default(),
-                action: row.try_get("", "action").unwrap_or_default(),
-                changes_json: row.try_get("", "changes").unwrap_or_default(),
-                actor_type: row.try_get("", "actor_type").unwrap_or_default(),
-                actor_id: row.try_get("", "actor_id").unwrap_or_default(),
-            });
-        }
+        let mut out: Vec<AuthzAuditRow> = rows
+            .into_iter()
+            .map(|entry| AuthzAuditRow {
+                id: entry.id,
+                kind: entry.kind,
+                subject: entry.subject,
+                subject_id: entry.subject_id,
+                tenant_id: entry.tenant_id.unwrap_or_default(),
+                action: entry.action,
+                changes_json: entry.changes.to_string(),
+                actor_type: entry.actor_type,
+                actor_id: entry.actor_id.unwrap_or_default(),
+            })
+            .collect();
         out.reverse();
         Ok(out)
     }
@@ -444,11 +433,110 @@ impl AuthzAuditSink for SqlAuthzAuditSink {
     }
 }
 
-fn placeholder(backend: DbBackend, idx: usize) -> String {
-    match backend {
-        DbBackend::Postgres => format!("${idx}"),
-        _ => "?".to_owned(),
+struct PreparedLine {
+    kind: &'static str,
+    subject: String,
+    subject_id: String,
+    tenant_id: String,
+    action: String,
+    changes: serde_json::Value,
+    actor: Actor,
+}
+
+impl PreparedLine {
+    fn as_line(&self) -> LogLine<'_> {
+        LogLine {
+            kind: self.kind,
+            subject: &self.subject,
+            subject_id: &self.subject_id,
+            tenant_id: &self.tenant_id,
+            action: &self.action,
+            changes: self.changes.clone(),
+            actor: &self.actor,
+        }
     }
+}
+
+fn prepare_decision(event: &AuthzDecisionEvent) -> Result<PreparedLine, AuthzError> {
+    let changes = serde_json::to_value(event)
+        .map_err(|err| AuthzError::Internal(format!("serialize authz_decision: {err}")))?;
+    let action = match event.outcome {
+        AuthzDecisionOutcome::Allow => "allow",
+        AuthzDecisionOutcome::Deny => "deny",
+        AuthzDecisionOutcome::EvaluationError => "evaluation_error",
+    };
+    let subject = truncate_ascii(
+        event
+            .resource_type
+            .as_deref()
+            .unwrap_or_else(|| event.principal.entity_type()),
+        64,
+    );
+    let subject_id = truncate_ascii(
+        &event
+            .resource
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_else(|| event.principal.to_string()),
+        255,
+    );
+    let actor = Actor::new(event.principal.entity_type(), event.principal.id())
+        .unwrap_or_else(|_| Actor::system());
+    Ok(PreparedLine {
+        kind: AUDIT_KIND_AUTHZ_DECISION,
+        subject,
+        subject_id,
+        tenant_id: event.tenant.clone().unwrap_or_default(),
+        action: action.to_owned(),
+        changes,
+        actor,
+    })
+}
+
+fn prepare_change(event: &AuthzChangeEvent) -> Result<PreparedLine, AuthzError> {
+    let changes = serde_json::to_value(event)
+        .map_err(|err| AuthzError::Internal(format!("serialize authz_change: {err}")))?;
+    let action = serde_json::to_value(event.change_kind)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| format!("{:?}", event.change_kind));
+    let subject = truncate_ascii(event.target.entity_type(), 64);
+    let subject_id = truncate_ascii(&event.target.to_string(), 255);
+    let actor = match event.actor_id.as_deref() {
+        Some(id) => Actor::new(event.actor_type.as_str(), id).unwrap_or_else(|_| Actor::system()),
+        None => Actor::system(),
+    };
+    Ok(PreparedLine {
+        kind: AUDIT_KIND_AUTHZ_CHANGE,
+        subject,
+        subject_id,
+        tenant_id: String::new(),
+        action: truncate_ascii(&action, 32),
+        changes,
+        actor,
+    })
+}
+
+async fn write_decision_to_store(
+    store: &dyn AuditLogStore,
+    event: &AuthzDecisionEvent,
+) -> Result<(), AuthzError> {
+    let prepared = prepare_decision(event)?;
+    store
+        .write(prepared.as_line())
+        .await
+        .map_err(|err| AuthzError::Unavailable(format!("insert authz_decision failed: {err}")))
+}
+
+async fn write_change_to_store(
+    store: &dyn AuditLogStore,
+    event: &AuthzChangeEvent,
+) -> Result<(), AuthzError> {
+    let prepared = prepare_change(event)?;
+    store
+        .write(prepared.as_line())
+        .await
+        .map_err(|err| AuthzError::Unavailable(format!("insert authz_change failed: {err}")))
 }
 
 fn truncate_ascii(s: &str, max_bytes: usize) -> String {
@@ -462,9 +550,64 @@ fn truncate_ascii(s: &str, max_bytes: usize) -> String {
     s[..end].to_owned()
 }
 
-/// 返回授权审计依赖的 `kxed_audit_log` SeaORM 迁移集合（与 `seaorm::audit::history_migrations()` 同源）。
+/// 返回授权审计依赖的默认 `kxed_audit_log` SeaORM 迁移集合（与 `seaorm::audit::history_migrations()` 同源）。
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub fn authz_audit_migrations() -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
     crate::seaorm::audit::history_migrations()
+}
+
+/// 返回授权审计依赖的自定义 [`AuditTables`] SeaORM 迁移集合。
+#[cfg(feature = "seaorm-migration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+pub fn authz_audit_migrations_with(
+    tables: AuditTables,
+) -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+    crate::seaorm::audit::history::history_migrations_with(tables)
+}
+
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod tests {
+    use super::*;
+    use kxed_core::audit::{AuthzDecisionEvent, AuthzDecisionOutcome};
+    use kxed_core::auth::EntityUid;
+    use sea_orm::Database;
+
+    #[tokio::test]
+    async fn sql_authz_audit_sink_supports_custom_table_prefix() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        let sink = SqlAuthzAuditSink::with_table_prefix(db.clone(), "iam").unwrap();
+        assert_eq!(sink.tables().audit_log, "iam_audit_log");
+        sink.ensure_schema().await.unwrap();
+
+        let event = AuthzDecisionEvent {
+            kind: std::borrow::Cow::Borrowed(AUDIT_KIND_AUTHZ_DECISION),
+            request_id: Some("req-1".to_owned()),
+            principal: EntityUid::new("User", "u1").unwrap(),
+            impersonator: None,
+            on_behalf_of: None,
+            credential_id: None,
+            tenant: Some("t1".to_owned()),
+            action: "read".to_owned(),
+            resource: Some(EntityUid::new("Doc", "d1").unwrap()),
+            resource_type: Some("Doc".to_owned()),
+            outcome: AuthzDecisionOutcome::Allow,
+            determining_policies: vec!["p1".to_owned()],
+            reason_code: "allow".to_owned(),
+            errors: vec![],
+            duration_us: 42,
+            auth_scheme: None,
+            is_restricted_token: false,
+            client_ip: None,
+            metadata: std::collections::BTreeMap::new(),
+        };
+        sink.record_decision(event);
+        sink.flush().await.unwrap();
+
+        let decisions = sink.query_decisions(10).await.unwrap();
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(decisions[0].action, "read");
+        assert_eq!(decisions[0].tenant.as_deref(), Some("t1"));
+        sink.shutdown().await.unwrap();
+    }
 }

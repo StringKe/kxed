@@ -1,11 +1,10 @@
 use super::{Pending, RelayReport};
-use crate::seaorm::sea_orm::DatabaseConnection;
-use kxed_utils::log_gate::LogWindow;
-use crate::search::sync::dead_letter::{self, Entry};
-use crate::search::sync::outbox;
+use crate::search::sync::dead_letter::DeadLetterEntry;
 use crate::search::sync::sql::{millis, now_ms};
+use crate::search::sync::store::SearchSyncStore;
 use crate::search::sync::SyncSettings;
 use crate::search::SearchError;
+use kxed_utils::log_gate::LogWindow;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -20,7 +19,7 @@ pub(super) struct Settle {
     unavailable: Vec<i64>,
     unavailable_keys: u64,
     unregistered: bool,
-    dead: Vec<(Entry, Vec<i64>)>,
+    dead: Vec<(DeadLetterEntry, Vec<i64>)>,
 }
 
 const UNAVAILABLE: &str = "search engine is unavailable";
@@ -54,7 +53,7 @@ impl Settle {
     }
 
     pub fn dead(&mut self, index: &str, key: &str, pending: &Pending, reason: String) {
-        let entry = Entry {
+        let entry = DeadLetterEntry {
             index: index.to_owned(),
             key: key.to_owned(),
             seq: pending.seq,
@@ -118,17 +117,19 @@ impl Settle {
 
     pub async fn commit(
         self,
-        db: &DatabaseConnection,
+        store: &dyn SearchSyncStore,
         token: &str,
         settings: &SyncSettings,
         unavailable_backoff: Duration,
     ) -> Result<(), SearchError> {
-        outbox::delete(db, token, &self.done).await?;
+        store.delete_claimed(token, &self.done).await?;
         let now = now_ms();
         for (attempts, (ids, error)) in &self.retry {
             let attempts = u32::try_from(*attempts).unwrap_or(u32::MAX);
             let retry_at = now.saturating_add(millis(settings.backoff(attempts)));
-            outbox::release(db, token, ids, retry_at, error, false).await?;
+            store
+                .release_claimed(token, ids, retry_at, error, false)
+                .await?;
         }
         let retry_at = now.saturating_add(millis(unavailable_backoff));
         let error = if self.unregistered {
@@ -136,7 +137,9 @@ impl Settle {
         } else {
             UNAVAILABLE
         };
-        outbox::release(db, token, &self.unavailable, retry_at, error, true).await?;
-        dead_letter::move_claimed(db, token, self.dead).await
+        store
+            .release_claimed(token, &self.unavailable, retry_at, error, true)
+            .await?;
+        store.move_claimed_to_dead_letter(token, self.dead).await
     }
 }

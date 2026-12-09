@@ -41,6 +41,7 @@ impl Cache {
             Backend::Redis(redis) => redis.lock(&key, &owner, ttl).await?,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.lock(&key, &owner, ttl).await?,
+            Backend::Custom(custom) => custom.lock(key.clone(), &owner, ttl).await?,
         };
         Ok(held.then(|| CacheLock {
             cache: self.clone(),
@@ -89,6 +90,7 @@ pub(super) async fn renew_lock(
         Backend::Redis(redis) => redis.renew(key, owner, ttl).await,
         #[cfg(feature = "cache-sql")]
         Backend::Sql(sql) => sql.renew(key, owner, ttl).await,
+        Backend::Custom(custom) => custom.renew(key, owner, ttl).await,
     }
 }
 
@@ -99,6 +101,7 @@ async fn unlock(cache: &Cache, key: &str, owner: &str) -> Result<bool, CacheErro
         Backend::Redis(redis) => redis.unlock(key, owner).await,
         #[cfg(feature = "cache-sql")]
         Backend::Sql(sql) => sql.unlock(key, owner).await,
+        Backend::Custom(custom) => custom.unlock(key, owner).await,
     }
 }
 
@@ -116,11 +119,11 @@ impl Drop for CacheLock {
             Backend::Redis(_) => release_later(self.cache.clone(), self.key.clone(), owner),
             #[cfg(feature = "cache-sql")]
             Backend::Sql(_) => release_later(self.cache.clone(), self.key.clone(), owner),
+            Backend::Custom(_) => release_later(self.cache.clone(), self.key.clone(), owner),
         }
     }
 }
 
-#[cfg(any(feature = "cache-redis", feature = "cache-sql"))]
 fn release_later(cache: Cache, key: CacheKey, owner: String) {
     match tokio::runtime::Handle::try_current() {
         Ok(runtime) => {

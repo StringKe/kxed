@@ -1,5 +1,5 @@
 use crate::notify::store::sql::now_ms;
-use crate::notify::store::{notifications, NotifyStore};
+use crate::notify::store::NotifyStore;
 use crate::notify::{NotifyError, Recipient};
 use jiff::Timestamp;
 use kxed_core::{Collection, Cursor, CursorQuery};
@@ -65,14 +65,10 @@ impl Notifications {
         let limit = query.limit();
         // 多取一条只为判断后面还有没有。
         let wanted = limit.saturating_add(1);
-        let mut rows = notifications::page(
-            &**store.database(),
-            &self.of,
-            self.unread_only,
-            before,
-            wanted,
-        )
-        .await?;
+        let mut rows = store
+            .backend()
+            .page_notifications(&self.of, self.unread_only, before, wanted)
+            .await?;
         let more = rows.len() as u64 > limit;
         rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
         let next = rows
@@ -84,25 +80,28 @@ impl Notifications {
 
     pub async fn unread_count(&self) -> Result<u64, NotifyError> {
         let store = self.store()?;
-        notifications::unread_count(&**store.database(), &self.of).await
+        store.backend().unread_count(&self.of).await
     }
 
     /// 把一条通知标为已读。`Ok(false)` 表示它不属于这个收件人、不存在或已经读过。
     pub async fn mark_read(&self, id: &str) -> Result<bool, NotifyError> {
         let store = self.store()?;
-        let db = &**store.database();
-        Ok(notifications::mark_read(db, &self.of, Some(id), now_ms()).await? > 0)
+        Ok(store
+            .backend()
+            .mark_read(&self.of, Some(id), now_ms())
+            .await?
+            > 0)
     }
 
     /// 把这个收件人的全部未读标为已读，返回标记的条数。
     pub async fn mark_all_read(&self) -> Result<u64, NotifyError> {
         let store = self.store()?;
-        notifications::mark_read(&**store.database(), &self.of, None, now_ms()).await
+        store.backend().mark_read(&self.of, None, now_ms()).await
     }
 
     /// 删除一条通知。`Ok(false)` 表示它不属于这个收件人或不存在。
     pub async fn delete(&self, id: &str) -> Result<bool, NotifyError> {
         let store = self.store()?;
-        Ok(notifications::delete(&**store.database(), &self.of, id).await? > 0)
+        Ok(store.backend().delete_notification(&self.of, id).await? > 0)
     }
 }

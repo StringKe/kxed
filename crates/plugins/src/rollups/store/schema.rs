@@ -1,15 +1,15 @@
-use super::{MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX};
+use super::tables::RollupTables;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
 
-pub(super) fn migrations(prefix: String) -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(RollupLedgerTables { prefix })]
+pub(super) fn migrations(tables: RollupTables) -> Vec<Box<dyn MigrationTrait>> {
+    vec![Box::new(RollupLedgerTables { tables })]
 }
 
 struct RollupLedgerTables {
-    prefix: String,
+    tables: RollupTables,
 }
 
 impl MigrationName for RollupLedgerTables {
@@ -23,9 +23,7 @@ impl MigrationTrait for RollupLedgerTables {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        let windows = format!("{}{WINDOWS_TABLE_SUFFIX}", self.prefix);
-        let marks = format!("{}{MARKS_TABLE_SUFFIX}", self.prefix);
-        for statement in create_statements(dialect, &windows, &marks) {
+        for statement in create_statements(dialect, &self.tables) {
             db.execute_unprepared(&statement).await?;
         }
         Ok(())
@@ -33,9 +31,7 @@ impl MigrationTrait for RollupLedgerTables {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
-        let windows = format!("{}{WINDOWS_TABLE_SUFFIX}", self.prefix);
-        let marks = format!("{}{MARKS_TABLE_SUFFIX}", self.prefix);
-        for table in [marks, windows] {
+        for table in [&self.tables.marks, &self.tables.windows] {
             db.execute_unprepared(&format!("DROP TABLE IF EXISTS {table}"))
                 .await?;
         }
@@ -43,15 +39,13 @@ impl MigrationTrait for RollupLedgerTables {
     }
 }
 
-pub(super) fn create_statements(
-    dialect: SqlDialect,
-    windows_table: &str,
-    marks_table: &str,
-) -> Vec<String> {
+pub(super) fn create_statements(dialect: SqlDialect, tables: &RollupTables) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
     let (id_col, options) = crate::seaorm::sql::snowflake_pk(dialect);
-    let idx_rollup_created = format!("idx_{marks_table}_rollup_created");
-    let idx_created = format!("idx_{marks_table}_created");
+    let windows_table = &tables.windows;
+    let marks_table = &tables.marks;
+    let idx_rollup_created = tables.marks_rollup_created_index();
+    let idx_created = tables.marks_created_index();
     let inline_marks = if mysql {
         format!(
             ", INDEX {idx_rollup_created} (rollup, created_at), INDEX {idx_created} (created_at)"
@@ -98,7 +92,9 @@ pub(super) fn create_statements(
     statements
 }
 
-pub(super) fn probes(windows_table: &str, marks_table: &str) -> [String; 2] {
+pub(super) fn probes(tables: &RollupTables) -> [String; 2] {
+    let windows_table = &tables.windows;
+    let marks_table = &tables.marks;
     [
         format!(
             "SELECT rollup, version, published_at, schema_changed_at, rescanned_on, \
@@ -113,22 +109,30 @@ pub(super) fn probes(windows_table: &str, marks_table: &str) -> [String; 2] {
 #[cfg(test)]
 mod tests {
     use super::create_statements;
+    use crate::rollups::store::tables::RollupTables;
     use crate::seaorm::SqlDialect;
 
     #[test]
     fn ledger_ddl_inlines_indexes_only_on_mysql_and_tidb() {
+        let tables = RollupTables::default();
         for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
-            let statements = create_statements(dialect, "kxed_rollup_windows", "kxed_rollup_marks");
+            let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 2, "{dialect:?}");
             assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY"));
             assert!(!statements[1].contains("AUTO_INCREMENT"));
             assert!(statements[1].contains("INDEX idx_kxed_rollup_marks_rollup_created"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
-            let statements = create_statements(dialect, "kxed_rollup_windows", "kxed_rollup_marks");
+            let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 4, "{dialect:?}");
             assert!(statements[2].starts_with("CREATE INDEX IF NOT EXISTS"));
             assert!(statements[3].starts_with("CREATE INDEX IF NOT EXISTS"));
         }
+        let custom = RollupTables::new("biz_windows", "biz_marks").unwrap();
+        let statements = create_statements(SqlDialect::Postgres, &custom);
+        assert!(statements[0].contains("CREATE TABLE IF NOT EXISTS biz_windows"));
+        assert!(statements[1].contains("CREATE TABLE IF NOT EXISTS biz_marks"));
+        assert!(statements[2].contains("idx_biz_marks_rollup_created ON biz_marks"));
+        assert!(statements[3].contains("idx_biz_marks_created ON biz_marks"));
     }
 }

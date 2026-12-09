@@ -1,4 +1,4 @@
-use crate::settings::flags::store::{FeatureStore, OverrideRow};
+use crate::settings::flags::store::{FeatureFlagStore, OverrideRow};
 use crate::settings::flags::{FeatureMeta, FeatureRollout, FeaturesError};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -66,7 +66,7 @@ impl FeatureSnapshot {
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
 pub struct Features {
     declared: HashMap<Arc<str>, DeclaredFeature>,
-    store: FeatureStore,
+    store: Arc<dyn FeatureFlagStore>,
     snapshot: RwLock<Option<Arc<Overrides>>>,
     global_snapshot: FeatureSnapshot,
     reload: Mutex<()>,
@@ -75,7 +75,7 @@ pub struct Features {
 impl Features {
     pub(crate) fn new(
         declared: HashMap<Arc<str>, DeclaredFeature>,
-        store: FeatureStore,
+        store: Arc<dyn FeatureFlagStore>,
         global_snapshot: FeatureSnapshot,
     ) -> Self {
         let initial = declared

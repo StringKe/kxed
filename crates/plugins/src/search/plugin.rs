@@ -1,6 +1,8 @@
 use crate::seaorm::sea_orm::{Database, DatabaseConnection};
 use crate::seaorm::{close_budget, DatabaseCapability, SeaOrmPlugin};
-use crate::search::sync::{self, SyncRegistry, SyncRelay};
+use crate::search::sync::{
+    SearchSyncStore, SearchSyncTables, SqlSearchSyncStore, SyncRegistry, SyncRelay,
+};
 use crate::search::{ConfiguredSearchEngine, SearchConfig, SearchError};
 use crate::search::{
     DatabaseEngine, IndexSchema, IndexWriter, MemoryEngine, Search, SearchEngineKind,
@@ -35,6 +37,9 @@ pub struct SearchPlugin {
     analytics: Option<Arc<DatabaseConnection>>,
     registry: Option<Arc<SyncRegistry>>,
     relay: Option<Arc<SyncRelay>>,
+    sync_store: Option<Arc<dyn SearchSyncStore>>,
+    sync_tables: Option<SearchSyncTables>,
+    sync_tables_error: Option<String>,
 }
 
 impl SearchPlugin {
@@ -45,6 +50,43 @@ impl SearchPlugin {
     /// relay 据此把 outbox 里的索引名映射到实体；`search.sync.enabled` 为 true 时必需。
     pub fn with_sync(mut self, registry: SyncRegistry) -> Self {
         self.registry = Some(Arc::new(registry));
+        self
+    }
+
+    /// 注入自定义同步存储实现，替代默认 SQL `SqlSearchSyncStore`。
+    #[must_use]
+    pub fn with_sync_store(mut self, store: Arc<dyn SearchSyncStore>) -> Self {
+        self.sync_store = Some(store);
+        self
+    }
+
+    /// 为默认 SQL 同步表指定统一前缀（如 `"app"` 或 `"app_"` -> `app_search_outbox` / `app_search_dead_letter` / `app_search_import_progress`）。
+    #[must_use]
+    pub fn with_sync_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        match SearchSyncTables::with_prefix(prefix.as_ref()) {
+            Ok(tables) => {
+                self.sync_tables = Some(tables);
+                self.sync_tables_error = None;
+            }
+            Err(error) => {
+                self.sync_tables_error = Some(error.to_string());
+            }
+        }
+        self
+    }
+
+    /// 显式覆写默认 SQL 同步三张表名配置。
+    #[must_use]
+    pub fn with_sync_tables(mut self, tables: SearchSyncTables) -> Self {
+        match tables.validate() {
+            Ok(()) => {
+                self.sync_tables = Some(tables);
+                self.sync_tables_error = None;
+            }
+            Err(error) => {
+                self.sync_tables_error = Some(error.to_string());
+            }
+        }
         self
     }
 }
@@ -70,6 +112,9 @@ impl Plugin for SearchPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        if let Some(error) = &self.sync_tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         if probe.config::<SearchConfig>()?.sync.enabled && self.registry.is_none() {
             return Err(PluginError::message(
                 "search.sync.enabled requires SearchPlugin::with_sync(registry)",
@@ -79,6 +124,9 @@ impl Plugin for SearchPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        if let Some(error) = &self.sync_tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         let config = ctx.config::<SearchConfig>()?;
         let db = ctx.require_state::<DatabaseConnection>()?;
         let registry = self.registry.clone().filter(|_| config.sync.enabled);
@@ -149,10 +197,19 @@ impl Plugin for SearchPlugin {
                 .with_unprepared(unprepared),
         )?;
         if let Some(registry) = registry {
-            sync::migrate(&db).await.map_err(|error| {
+            let store: Arc<dyn SearchSyncStore> = if let Some(custom) = self.sync_store.clone() {
+                custom
+            } else {
+                let tables = self.sync_tables.clone().unwrap_or_default();
+                Arc::new(
+                    SqlSearchSyncStore::new(db.clone(), tables)
+                        .map_err(|error| PluginError::config(error.to_string()))?,
+                )
+            };
+            store.migrate().await.map_err(|error| {
                 PluginError::message(format!("search sync migration failed: {error}"))
             })?;
-            let relay = ctx.provide(SyncRelay::new(search, registry))?;
+            let relay = ctx.provide(SyncRelay::with_store(search, registry, store))?;
             // 命令进程只为 `search` 命令提供句柄，后台 relay 归服务进程，`search relay run` 手动推进一轮。
             if !CommandProcess::is_active(&ctx.app_state()) {
                 ctx.spawn("search-sync-relay", relay.clone().run(ctx.stop_token()))?;

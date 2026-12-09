@@ -84,6 +84,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_add(key, member, score).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_add(key, member, score).await,
+            Backend::Custom(custom) => custom.sorted_add(key, member, score).await,
         }
     }
 
@@ -100,6 +101,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_incr(key, member, delta).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_incr(key, member, delta).await,
+            Backend::Custom(custom) => custom.sorted_incr(key, member, delta).await,
         }
     }
 
@@ -115,6 +117,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_top(key, n).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_top(key, n).await,
+            Backend::Custom(custom) => custom.sorted_top(key, n).await,
         }
     }
 
@@ -130,6 +133,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_rank(key, member).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_rank(key, member).await,
+            Backend::Custom(custom) => custom.sorted_rank(key, member).await,
         }
     }
 
@@ -145,6 +149,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_score(key, member).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_score(key, member).await,
+            Backend::Custom(custom) => custom.sorted_score(key, member).await,
         }
     }
 
@@ -156,6 +161,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_remove(key, member).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_remove(key, member).await,
+            Backend::Custom(custom) => custom.sorted_remove(key, member).await,
         }
     }
 
@@ -167,6 +173,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_expire(key, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_expire(key, ttl).await,
+            Backend::Custom(custom) => custom.sorted_expire(key, ttl).await,
         }
     }
 
@@ -178,6 +185,7 @@ impl Cache {
             Backend::Redis(redis) => redis.sorted_clear(key).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_clear(key).await,
+            Backend::Custom(custom) => custom.sorted_clear(key).await,
         }
     }
 }

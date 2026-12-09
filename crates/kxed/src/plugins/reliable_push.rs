@@ -1,6 +1,6 @@
 pub use kxed_plugins::reliable_push::{
     ReliablePushBackendKind, ReliablePushConfig, ReliablePushPlugin, ReliablePushTables,
-    ReliablePushTablesError,
+    ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,
 };
 #[cfg(feature = "reliable-push-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]

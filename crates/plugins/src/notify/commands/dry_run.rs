@@ -111,7 +111,7 @@ async fn count_ids(store: &NotifyStore, ids: &[u64]) -> Result<u64, NotifyError>
 mod tests {
     use super::{preview_purge, preview_retry};
     use crate::notify::store::schema::create_statements;
-    use crate::notify::store::{NotifyStore, DEAD_LETTER_TABLE};
+    use crate::notify::store::{NotifyStore, NotifyTables, DEAD_LETTER_TABLE};
     use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
     use crate::seaorm::SqlDialect;
     use kxed_core::command::Output;
@@ -133,7 +133,8 @@ mod tests {
         let mut options = ConnectOptions::new("sqlite::memory:");
         options.max_connections(1);
         let db = Arc::new(Database::connect(options).await.unwrap());
-        for sql in create_statements(SqlDialect::Sqlite) {
+        let tables = NotifyTables::default();
+        for sql in create_statements(SqlDialect::Sqlite, &tables) {
             db.execute_unprepared(&sql).await.unwrap();
         }
         for (id, channel) in [(10_i64, "email"), (20, "email"), (30, "sms")] {

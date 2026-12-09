@@ -1,16 +1,28 @@
-//! `kxed_audit_log` 的建表语句，迁移与测试建表共用。
+//! 审计日志表的建表语句，迁移、测试与授权审计建表共用，支持自定义 [`AuditTables`]。
 
+use super::AuditTables;
 use kxed_core::audit::{timestamp_type, SqlDialect, MAX_ACTOR_TYPE_BYTES};
 use sea_orm::sea_query::{ColumnDef, Index, Table};
 use sea_orm::{ConnectionTrait, DbErr};
 
-const TABLE: &str = "kxed_audit_log";
-const SUBJECT_INDEX: &str = "kxed_audit_log_subject";
 const MAX_SUBJECT_BYTES: u32 = 64;
 const MAX_KEY_BYTES: u32 = 255;
 
-/// 创建审计日志表及主体查询索引；已存在时跳过，供迁移与测试建表共用。
+/// 使用默认表名创建审计日志表及主体查询索引；已存在时跳过。
+#[cfg(test)]
 pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), DbErr> {
+    create_with(db, dialect, &AuditTables::default()).await
+}
+
+/// 使用指定 [`AuditTables`] 创建审计日志表及派生的主体查询索引；已存在时跳过。
+pub async fn create_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    let table = tables.audit_log_iden();
+    let index_name = tables.subject_index();
     let text = |bytes: u32| format!("VARCHAR({bytes})");
     let id = ColumnDef::new("id")
         .big_integer()
@@ -25,7 +37,7 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
     };
     let mut create = Table::create();
     create
-        .table(TABLE)
+        .table(table.clone())
         .if_not_exists()
         .col(id)
         .col(ColumnDef::new("kind").custom(text(16)).not_null())
@@ -67,8 +79,8 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
         );
     let mut index = Index::create();
     index
-        .name(SUBJECT_INDEX)
-        .table(TABLE)
+        .name(index_name)
+        .table(table)
         .col("kind")
         .col("subject")
         .col("tenant_id")
@@ -90,7 +102,17 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) async fn drop_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
-    db.execute(Table::drop().table(TABLE).if_exists()).await?;
+    drop_table_with(db, &AuditTables::default()).await
+}
+
+pub async fn drop_table_with(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    db.execute(Table::drop().table(tables.audit_log_iden()).if_exists())
+        .await?;
     Ok(())
 }

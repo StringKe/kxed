@@ -3,7 +3,7 @@ use crate::notify::channel::ChannelRegistry;
 use crate::notify::relay::NotifyRelay;
 use crate::notify::store::schema::create_statements;
 use crate::notify::store::sql::now_ms;
-use crate::notify::store::{NotifyStore, OUTBOX_TABLE};
+use crate::notify::store::{NotifyStore, NotifyTables, OUTBOX_TABLE};
 use crate::notify::{
     ChannelDelivery, ChannelOutcome, Channels, Notification, NotifyChannel, NotifyConfig, Recipient,
 };
@@ -92,7 +92,8 @@ async fn setup(
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).min_connections(1);
     let db = Arc::new(Database::connect(options).await.unwrap());
-    for sql in create_statements(SqlDialect::Sqlite) {
+    let tables = NotifyTables::default();
+    for sql in create_statements(SqlDialect::Sqlite, &tables) {
         db.execute_unprepared(&sql).await.unwrap();
     }
     let mut registry = ChannelRegistry::default();

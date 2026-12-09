@@ -21,7 +21,7 @@ use crate::rollups::error::RollupError;
 use crate::rollups::guard::WriteGuard;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsage};
-use crate::rollups::store::{RollupStore, WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{RollupLedgerStore, RollupStore, WindowRow, APP_WINDOW_KEY};
 use sea_orm::prelude::DateTimeUtc;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -123,7 +123,7 @@ pub struct RollupsStatusSnapshot {
 /// 增量预聚合核心运行时引擎。
 #[derive(Clone)]
 pub struct RollupEngine {
-    pub(crate) store: RollupStore,
+    pub(crate) store: Arc<dyn RollupLedgerStore>,
     pub(crate) config: RollupsConfig,
     pub(crate) snapshot: SnapshotBackend,
     pub(crate) rollups: Vec<Arc<dyn RegisteredRollup>>,
@@ -132,6 +132,14 @@ pub struct RollupEngine {
 
 impl RollupEngine {
     pub fn new(store: RollupStore, config: RollupsConfig, snapshot: SnapshotBackend) -> Self {
+        Self::with_ledger_store(Arc::new(store), config, snapshot)
+    }
+
+    pub fn with_ledger_store(
+        store: Arc<dyn RollupLedgerStore>,
+        config: RollupsConfig,
+        snapshot: SnapshotBackend,
+    ) -> Self {
         let guard = WriteGuard::new(config.write_guard_mode);
         Self {
             store,
@@ -162,8 +170,8 @@ impl RollupEngine {
         Ok(())
     }
 
-    pub fn store(&self) -> &RollupStore {
-        &self.store
+    pub fn store(&self) -> &dyn RollupLedgerStore {
+        self.store.as_ref()
     }
 
     pub fn config(&self) -> &RollupsConfig {

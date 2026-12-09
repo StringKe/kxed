@@ -1,6 +1,7 @@
 //! 改索引名或删掉实体后，旧名字下的 outbox 行没有进程会写入，一直计入积压；运维命令据此列出并清除它们。
 
-use super::sql::{failed, int, now_ms, placeholders, statement, text, DEAD_LETTER, OUTBOX};
+use super::sql::{failed, int, now_ms, placeholders, statement, text};
+use super::tables::SearchSyncTables;
 use crate::seaorm::sea_orm::{ConnectionTrait, Value};
 use crate::search::SearchError;
 use std::collections::BTreeMap;
@@ -16,13 +17,22 @@ pub(crate) struct NamedBacklog {
     pub dead_letters: u64,
 }
 
-/// 两张表里出现过的全部索引名，按名字排序。
+/// 默认表里出现过的全部索引名，按名字排序。
 pub(crate) async fn backlogs<C: ConnectionTrait>(
     db: &C,
 ) -> Result<BTreeMap<String, NamedBacklog>, SearchError> {
+    backlogs_in(db, &SearchSyncTables::default()).await
+}
+
+pub(crate) async fn backlogs_in<C: ConnectionTrait>(
+    db: &C,
+    tables: &SearchSyncTables,
+) -> Result<BTreeMap<String, NamedBacklog>, SearchError> {
     let backend = db.get_database_backend();
+    let outbox_table = &tables.outbox;
+    let dead_letter_table = &tables.dead_letter;
     let outbox = format!(
-        "SELECT index_name, COUNT(*), MIN(created_at) FROM {OUTBOX} WHERE index_name <> '' GROUP BY index_name"
+        "SELECT index_name, COUNT(*), MIN(created_at) FROM {outbox_table} WHERE index_name <> '' GROUP BY index_name"
     );
     let rows = db
         .query_all_raw(statement(backend, &outbox, Vec::new()))
@@ -45,7 +55,8 @@ pub(crate) async fn backlogs<C: ConnectionTrait>(
             },
         );
     }
-    let dead = format!("SELECT index_name, COUNT(*) FROM {DEAD_LETTER} GROUP BY index_name");
+    let dead =
+        format!("SELECT index_name, COUNT(*) FROM {dead_letter_table} GROUP BY index_name");
     let rows = db
         .query_all_raw(statement(backend, &dead, Vec::new()))
         .await
@@ -69,12 +80,20 @@ pub(crate) struct Purged {
     pub interrupted: Option<SearchError>,
 }
 
-/// 删除一个索引名下的全部 outbox 行与 dead letter，每批一条语句；同样的参数重跑会接着删。
+/// 删除默认表中一个索引名下的全部 outbox 行与 dead letter，每批一条语句；同样的参数重跑会接着删。
 pub(crate) async fn purge<C: ConnectionTrait>(db: &C, index: &str) -> Purged {
+    purge_in(db, &SearchSyncTables::default(), index).await
+}
+
+pub(crate) async fn purge_in<C: ConnectionTrait>(
+    db: &C,
+    tables: &SearchSyncTables,
+    index: &str,
+) -> Purged {
     let mut purged = Purged::default();
     for (table, deleted) in [
-        (OUTBOX, &mut purged.outbox),
-        (DEAD_LETTER, &mut purged.dead_letters),
+        (tables.outbox.as_str(), &mut purged.outbox),
+        (tables.dead_letter.as_str(), &mut purged.dead_letters),
     ] {
         if let Err(error) = purge_table(db, table, index, deleted).await {
             purged.interrupted = Some(error);

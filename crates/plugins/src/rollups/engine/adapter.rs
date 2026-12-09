@@ -6,7 +6,7 @@ use crate::rollups::clock::UtcDay;
 use crate::rollups::error::RollupError;
 use crate::rollups::model::{RollupMeasures, RollupSlice, RollupSpec, WatchedTableRule};
 use crate::rollups::snapshot::SnapshotCtx;
-use crate::rollups::store::{RollupStore, WindowRow};
+use crate::rollups::store::{RollupLedgerStore, WindowRow};
 use async_trait::async_trait;
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseConnection;
@@ -121,7 +121,7 @@ pub(crate) trait RegisteredRollup: Send + Sync {
     async fn recompute_tick_in_snapshot(
         &self,
         snapshot: &SnapshotCtx<'_>,
-        store: &RollupStore,
+        store: &dyn RollupLedgerStore,
         window_start: DateTimeUtc,
         window_end: DateTimeUtc,
         ledger_row: Option<&WindowRow>,
@@ -182,7 +182,7 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
     async fn recompute_tick_in_snapshot(
         &self,
         snapshot: &SnapshotCtx<'_>,
-        store: &RollupStore,
+        store: &dyn RollupLedgerStore,
         window_start: DateTimeUtc,
         window_end: DateTimeUtc,
         ledger_row: Option<&WindowRow>,
@@ -201,7 +201,7 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
             }
         }
         let marks = store
-            .load_marks_within(snapshot.txn(), R::NAME, Some(window_start), window_end)
+            .load_marks_within_tx(snapshot.txn(), R::NAME, Some(window_start), window_end)
             .await?;
         for mark in marks {
             match serde_json::from_str::<R::Slice>(&mark.slice_json) {
@@ -269,7 +269,7 @@ impl<R: RollupSpec> RegisteredRollup for TypedRollupAdapter<R> {
 async fn filter_rebuilding_slices<R: RollupSpec>(
     slices: Vec<R::Slice>,
     ledger_row: Option<&WindowRow>,
-    store: &RollupStore,
+    store: &dyn RollupLedgerStore,
 ) -> Vec<R::Slice> {
     if R::Slice::DAY_COLUMN.is_none() {
         return slices;

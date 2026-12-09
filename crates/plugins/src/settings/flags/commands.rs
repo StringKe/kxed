@@ -194,7 +194,7 @@ async fn preview_reset(
 mod tests {
     use super::{preview_reset, preview_set};
     use crate::settings::flags::handle::{DeclaredFeature, FeatureSnapshot};
-    use crate::settings::flags::store::FeatureStore;
+    use crate::settings::flags::store::SqlFeatureFlagStore;
     use crate::settings::{FeatureMeta, FeatureRollout, Features, SettingsPlugin};
     use crate::seaorm::sea_orm::{ConnectOptions, Database};
     use crate::seaorm::sea_orm_migration::SchemaManager;
@@ -230,7 +230,7 @@ mod tests {
         );
         let features = Features::new(
             declared,
-            FeatureStore::new(db, false),
+            Arc::new(SqlFeatureFlagStore::with_default_tables(db)),
             FeatureSnapshot::default(),
         );
 

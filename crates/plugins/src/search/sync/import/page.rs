@@ -1,21 +1,19 @@
 use super::{entry, UNSERIALIZABLE};
-use crate::seaorm::sea_orm::DatabaseConnection;
-use kxed_utils::log_gate::LogWindow;
-use crate::search::sync::dead_letter::{self, Entry};
-use crate::search::sync::progress;
+use crate::search::sync::batch;
+use crate::search::sync::dead_letter::DeadLetterEntry;
 use crate::search::sync::snapshot::Rows;
-use crate::search::sync::sql::{begin, failed};
-use crate::search::sync::{batch, outbox};
+use crate::search::sync::store::SearchSyncStore;
 use crate::search::{
     EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome, Search, SearchError,
     Searchable,
 };
+use kxed_utils::log_gate::LogWindow;
 use std::sync::Arc;
 
 pub(super) struct Page {
     pub target: String,
     pub ops: Vec<IndexOperation>,
-    pub dead: Vec<Entry>,
+    pub dead: Vec<DeadLetterEntry>,
     pub next_key: String,
     /// 本页扫描的业务行数。
     pub read: u64,
@@ -25,11 +23,12 @@ pub(super) struct Page {
 /// 写入、写后重读与断点在独立 task 里做完：调用方丢弃 future 时，已写进引擎的旧快照仍会把变化的 key 交给 relay，扫描行数照常计数，失败照常记日志。
 pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
     search: Arc<Search<E>>,
+    store: Arc<dyn SearchSyncStore>,
     rows: Arc<Rows<M>>,
     page: Page,
 ) -> Result<Option<u64>, SearchError> {
     let target = page.target.clone();
-    let committed = commit::<E, M>(search, rows, page).await;
+    let committed = commit::<E, M>(search, store, rows, page).await;
     if let Err(error) = &committed {
         static GATE: LogWindow = LogWindow::default_window();
         if let Some(suppressed) = GATE.admit_now() {
@@ -42,6 +41,7 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
 /// 断点与本页的 dead letter、重新入队的变更同一事务提交。断点已被同一导入的另一次提交推过本页时不写 dead letter、返回 `None`，写后重读发现变化的 key 仍在这个事务里交给 relay：本页的旧快照已经写进引擎。
 async fn commit<E: IndexWriter, M: Searchable>(
     search: Arc<Search<E>>,
+    store: Arc<dyn SearchSyncStore>,
     rows: Arc<Rows<M>>,
     page: Page,
 ) -> Result<Option<u64>, SearchError> {
@@ -54,35 +54,27 @@ async fn commit<E: IndexWriter, M: Searchable>(
         scanned,
     } = page;
     let db = search.database().clone();
-    let written = write_page::<E, M>(&search, &target, &rows, ops, &mut dead).await?;
+    let written = write_page::<E, M>(&search, store.as_ref(), &target, &rows, ops, &mut dead).await?;
     let changed = if search.engine().capabilities().external_versions {
         Vec::new()
     } else {
         rows.stale(&db, &written).await?
     };
-    let transaction = begin(&db).await?;
-    outbox::record(&transaction, &changed).await?;
     let from = scanned - read;
-    let advanced = progress::advance(
-        &transaction,
-        &target,
-        rows.version,
-        &next_key,
-        from,
-        scanned,
-    )
-    .await?;
-    if advanced {
-        dead_letter::insert(&transaction, &dead).await?;
-    }
-    transaction
-        .commit()
-        .await
-        .map_err(failed("search import progress write"))?;
+    let advanced = store
+        .commit_import_page(
+            &target,
+            rows.version,
+            &next_key,
+            from,
+            scanned,
+            &changed,
+            &dead,
+        )
+        .await?;
     if !advanced {
         return Ok(None);
     }
-    dead_letter::counted(&dead);
     metrics::counter!("kxed_search_import_rows_total", "index" => M::INDEX).increment(read);
     Ok(Some(dead.len() as u64))
 }
@@ -91,17 +83,18 @@ async fn commit<E: IndexWriter, M: Searchable>(
 /// 引擎不按版本拒绝旧写入时，每次重试前按 key 重读业务行，不把读页时的旧快照再写一遍。
 async fn write_page<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
+    store: &dyn SearchSyncStore,
     target: &str,
     rows: &Rows<M>,
     ops: Vec<IndexOperation>,
-    dead: &mut Vec<Entry>,
+    dead: &mut Vec<DeadLetterEntry>,
 ) -> Result<Vec<IndexOperation>, SearchError> {
     let mut written = Vec::with_capacity(ops.len());
     match retry_page(search, target, rows, ops, dead, &mut written).await {
         Ok(()) => Ok(written),
         Err(error) => {
             if !search.engine().capabilities().external_versions && !written.is_empty() {
-                if let Err(requeue) = requeue_stale(search, rows, &written).await {
+                if let Err(requeue) = requeue_stale(search, store, rows, &written).await {
                     tracing::warn!(error = %requeue, "search import could not requeue rows changed during a failed page");
                 }
             }
@@ -113,24 +106,16 @@ async fn write_page<E: IndexWriter, M: Searchable>(
 /// 失败的一页不推进断点，但已写入的 chunk 可能用旧快照覆盖了 relay 的新值：变化的 key 以新序号交给 relay。
 async fn requeue_stale<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
+    store: &dyn SearchSyncStore,
     rows: &Rows<M>,
     written: &[IndexOperation],
 ) -> Result<(), SearchError> {
     let db = search.database();
     let changed = rows.stale(db, written).await?;
-    requeue(db, &changed).await
-}
-
-async fn requeue(db: &DatabaseConnection, changed: &[(String, String)]) -> Result<(), SearchError> {
     if changed.is_empty() {
         return Ok(());
     }
-    let transaction = begin(db).await?;
-    outbox::record(&transaction, changed).await?;
-    transaction
-        .commit()
-        .await
-        .map_err(failed("search import requeue write"))
+    store.record_changes(&changed).await
 }
 
 async fn retry_page<E: IndexWriter, M: Searchable>(
@@ -138,7 +123,7 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
     target: &str,
     rows: &Rows<M>,
     ops: Vec<IndexOperation>,
-    dead: &mut Vec<Entry>,
+    dead: &mut Vec<DeadLetterEntry>,
     written: &mut Vec<IndexOperation>,
 ) -> Result<(), SearchError> {
     let settings = *search.sync_settings();
@@ -210,7 +195,7 @@ fn chunks<M: Searchable>(
     capabilities: EngineCapabilities,
     version: u64,
     attempt: u32,
-    dead: &mut Vec<Entry>,
+    dead: &mut Vec<DeadLetterEntry>,
 ) -> Vec<(Vec<IndexOperation>, u32)> {
     let mut items = Vec::with_capacity(ops.len());
     for op in ops {

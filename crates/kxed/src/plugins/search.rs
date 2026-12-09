@@ -9,9 +9,9 @@ pub use kxed_plugins::search::{
     DatabaseEngine, Engine, EngineCapabilities, FieldType, Filter, FilterValue, Hydrated,
     IndexOperation, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome, Scope, Search,
     SearchCapability, SearchConfig, SearchEngine, SearchEngineKind, SearchError, SearchHits,
-    SearchLimits, SearchPage, SearchPlugin, SearchRequest, Searchable, Sort, SortOrder, Total,
-    DEFAULT_LIMIT, DEFAULT_TEXT_SEARCH_CONFIG, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES,
-    MAX_WINDOW,
+    SearchLimits, SearchPage, SearchPlugin, SearchRequest, SearchSyncStore, SearchSyncTables,
+    Searchable, Sort, SortOrder, SqlSearchSyncStore, Total, DEFAULT_LIMIT,
+    DEFAULT_TEXT_SEARCH_CONFIG, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
 };
 #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]
 #[cfg_attr(

@@ -2,9 +2,8 @@
 
 use super::SyncRelay;
 use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome};
-use crate::seaorm::sea_orm::DatabaseConnection;
-use crate::search::sync::outbox;
 use crate::search::sync::sql::now_ms;
+use crate::search::sync::store::SearchSyncStore;
 use crate::search::IndexWriter;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
@@ -66,7 +65,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         let deadline = self
             .stop_gate
             .wait_release_deadline(Instant::now() + policy.release_fallback());
-        surrender_by(self.search.database(), &tokens, &kept, deadline).await;
+        surrender_by(self.store.as_ref(), &tokens, &kept, deadline).await;
         Ok(())
     }
 
@@ -89,7 +88,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     pub(super) async fn surrender(&self, tokens: &[String], kept: &[i64], until: Instant) {
         let deadline = tokio::time::sleep_until(until.into());
-        surrender_by(self.search.database(), tokens, kept, deadline).await;
+        surrender_by(self.store.as_ref(), tokens, kept, deadline).await;
     }
 
     /// 收到停止指令后拒绝手动推进领取，避免进程退出前产生新的占用租约。
@@ -100,7 +99,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
 /// 单条语句交还全部令牌并受 `deadline` 约束；交还超时或失败的行待租约到期后自动释放。
 async fn surrender_by(
-    db: &DatabaseConnection,
+    store: &dyn SearchSyncStore,
     tokens: &[String],
     kept: &[i64],
     deadline: impl Future<Output = ()>,
@@ -110,7 +109,7 @@ async fn surrender_by(
     }
     static GATE: LogWindow = LogWindow::default_window();
     surrender_with_deadline(
-        outbox::surrender(db, tokens, kept, now_ms()),
+        store.surrender(tokens, kept, now_ms()),
         deadline,
         &GATE,
         "search sync",
@@ -121,16 +120,20 @@ async fn surrender_by(
 /// 手动推进的一轮被调用方丢弃（HTTP 连接取消、Task drain 到期）时交还本轮租约并退还尝试次数，与托管循环停止时一致；正常结束的一轮先 `settle`，保留放弃写入时有意持有的租约。
 /// `kept` 由这一轮填入请求已发出但超时的行，交还时排除。
 pub(super) struct RoundClaim {
-    db: Option<Arc<DatabaseConnection>>,
+    store: Option<Arc<dyn SearchSyncStore>>,
     token: String,
     within: Duration,
     pub(super) kept: Vec<i64>,
 }
 
 impl RoundClaim {
-    pub(super) fn new(db: Arc<DatabaseConnection>, token: String, within: Duration) -> Self {
+    pub(super) fn new(
+        store: Arc<dyn SearchSyncStore>,
+        token: String,
+        within: Duration,
+    ) -> Self {
         Self {
-            db: Some(db),
+            store: Some(store),
             token,
             within,
             kept: Vec::new(),
@@ -138,13 +141,13 @@ impl RoundClaim {
     }
 
     pub(super) fn settle(mut self) {
-        self.db = None;
+        self.store = None;
     }
 }
 
 impl Drop for RoundClaim {
     fn drop(&mut self) {
-        let Some(db) = self.db.take() else {
+        let Some(store) = self.store.take() else {
             return;
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -155,7 +158,7 @@ impl Drop for RoundClaim {
         let until = Instant::now() + self.within;
         runtime.spawn(async move {
             let deadline = tokio::time::sleep_until(until.into());
-            surrender_by(&db, &tokens, &kept, deadline).await;
+            surrender_by(store.as_ref(), &tokens, &kept, deadline).await;
         });
     }
 }

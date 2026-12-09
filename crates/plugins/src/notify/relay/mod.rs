@@ -5,7 +5,7 @@ mod stop;
 
 use crate::notify::channel::{self, Outcome};
 use kxed_utils::log_gate::LogWindow;
-use crate::notify::store::outbox::{self, Delivery};
+use crate::notify::store::outbox::Delivery;
 use crate::notify::store::sql::{millis, now_ms};
 use crate::notify::store::{NotifyStore, MAX_PURGE_IDS};
 use crate::notify::{NotifyConfig, NotifyError, Recipient};
@@ -87,7 +87,7 @@ impl NotifyRelay {
         }
         let token = self.next_token();
         let within = self.settings.lease_duration / 4;
-        let claim = RoundClaim::new(self.store.database().clone(), token.clone(), within);
+        let claim = RoundClaim::new(self.store.backend().clone(), token.clone(), within);
         let result = self.round(state, &token, Instant::now()).await;
         claim.settle();
         result
@@ -136,11 +136,13 @@ impl NotifyRelay {
         token: &str,
         started: Instant,
     ) -> Result<RelayReport, NotifyError> {
-        let db = self.store.database();
+        let backend = self.store.backend();
         let settings = &*self.settings;
         let now = now_ms();
         let lease_until = now.saturating_add(millis(settings.lease_duration));
-        let rows = outbox::claim(&**db, token, now, lease_until, settings.batch_size).await?;
+        let rows = backend
+            .claim_outbox(token, now, lease_until, settings.batch_size)
+            .await?;
         let mut report = RelayReport {
             claimed: rows.len() as u64,
             ..RelayReport::default()
@@ -161,10 +163,10 @@ impl NotifyRelay {
         }
         let backoff = self.unavailable_backoff(settle.has_unavailable());
         settle
-            .commit(db, token, settings, backoff, &mut report)
+            .commit(backend.as_ref(), token, settings, backoff, &mut report)
             .await?;
         if report.released > 0 {
-            outbox::surrender(&**db, &[token.to_owned()], now_ms()).await?;
+            backend.surrender_outbox(&[token.to_owned()], now_ms()).await?;
         }
         Ok(report)
     }

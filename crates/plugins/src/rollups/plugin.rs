@@ -5,7 +5,7 @@ use crate::rollups::error::RollupError;
 use crate::rollups::handle::Rollups;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsageCollector};
-use crate::rollups::store::RollupStore;
+use crate::rollups::store::{RollupLedgerStore, RollupStore, RollupTables};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
@@ -36,6 +36,9 @@ pub struct RollupsPlugin {
     usage_collector: Option<Arc<dyn SnapshotUsageCollector>>,
     guard_mode_override: Option<RollupsGuardMode>,
     untracked_columns: Vec<(String, String)>,
+    custom_store: Option<Arc<dyn RollupLedgerStore>>,
+    tables: Option<RollupTables>,
+    tables_error: Option<String>,
 }
 
 impl RollupsPlugin {
@@ -81,6 +84,43 @@ impl RollupsPlugin {
         self.untracked_columns.push((table.into(), column.into()));
         self
     }
+
+    /// 注入自定义账本存储实现，替代默认 SQL `RollupStore`。
+    #[must_use]
+    pub fn with_store(mut self, store: Arc<dyn RollupLedgerStore>) -> Self {
+        self.custom_store = Some(store);
+        self
+    }
+
+    /// 为默认 SQL 账本表指定统一前缀（如 `"app"` 或 `"app_"` -> `app_rollup_windows` / `app_rollup_marks`）。
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        match RollupTables::with_prefix(prefix.as_ref()) {
+            Ok(tables) => {
+                self.tables = Some(tables);
+                self.tables_error = None;
+            }
+            Err(error) => {
+                self.tables_error = Some(error.to_string());
+            }
+        }
+        self
+    }
+
+    /// 显式覆写默认 SQL 账本表名配置。
+    #[must_use]
+    pub fn with_tables(mut self, tables: RollupTables) -> Self {
+        match tables.validate() {
+            Ok(()) => {
+                self.tables = Some(tables);
+                self.tables_error = None;
+            }
+            Err(error) => {
+                self.tables_error = Some(error.to_string());
+            }
+        }
+        self
+    }
 }
 
 impl Plugin for RollupsPlugin {
@@ -112,6 +152,9 @@ impl Plugin for RollupsPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        if let Some(error) = &self.tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         Self::check_type_config(probe)?;
         let mut names = std::collections::BTreeSet::new();
         for spec in &self.specs {
@@ -126,24 +169,35 @@ impl Plugin for RollupsPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        if let Some(error) = &self.tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         let mut config = (*ctx.config::<RollupsConfig>()?).clone();
         if let Some(mode) = self.guard_mode_override {
             config.write_guard_mode = mode;
         }
-        let db = ctx.require_state::<DatabaseConnection>()?;
-        let store =
-            RollupStore::new(db, &config.table_prefix).map_err(PluginError::message_from)?;
-
         #[cfg(feature = "cache")]
         let cache = ctx
             .app_state()
             .get::<crate::cache::Cache>()
             .map(|arc| (*arc).clone());
-        #[cfg(feature = "cache")]
-        let store = if let Some(cache) = cache.clone() {
-            store.with_cache(cache)
+
+        let store: Arc<dyn RollupLedgerStore> = if let Some(custom) = self.custom_store.clone() {
+            custom
         } else {
-            store
+            let db = ctx.require_state::<DatabaseConnection>()?;
+            let sql_store = if let Some(tables) = self.tables.clone() {
+                RollupStore::with_tables(db, tables).map_err(PluginError::message_from)?
+            } else {
+                RollupStore::new(db, &config.table_prefix).map_err(PluginError::message_from)?
+            };
+            #[cfg(feature = "cache")]
+            let sql_store = if let Some(cache) = cache.clone() {
+                sql_store.with_cache(cache)
+            } else {
+                sql_store
+            };
+            Arc::new(sql_store)
         };
 
         let mut snapshot = SnapshotBackend::new(config.tidb_as_of_enabled);
@@ -154,7 +208,7 @@ impl Plugin for RollupsPlugin {
             snapshot = snapshot.with_usage_collector(collector);
         }
 
-        let mut engine = RollupEngine::new(store.clone(), config.clone(), snapshot);
+        let mut engine = RollupEngine::with_ledger_store(store.clone(), config.clone(), snapshot);
         for spec in &self.specs {
             for rule in spec.watch_rules() {
                 engine.write_guard().register_rule(rule);

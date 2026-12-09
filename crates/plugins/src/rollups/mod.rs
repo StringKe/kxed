@@ -68,6 +68,6 @@ pub use snapshot::{
     SnapshotBackend, SnapshotCtx, SnapshotSession, SnapshotUsage, SnapshotUsageCollector,
 };
 pub use store::{
-    DoneDays, MarkRow, RollupStore, RollupWriteLock, WindowRow, WriteLockGuard, APP_WINDOW_KEY,
-    MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX,
+    DoneDays, MarkRow, RollupLedgerStore, RollupStore, RollupTables, RollupWriteLock, WindowRow,
+    WriteLockGuard, APP_WINDOW_KEY, MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX,
 };

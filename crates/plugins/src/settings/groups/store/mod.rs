@@ -1,19 +1,22 @@
-//! 设置表 `kxed_settings`：每行是一组设置的 JSON 与版本，没有写过的组没有行。表在 `SeaOrmPlugin` 的库里，全部进程读同一份。
+//! 设置组存储契约 [`SettingsStore`] 与默认 SeaORM 实现 [`SqlSettingsStore`]。
 
 mod schema;
 
-pub(crate) use schema::SettingsTables;
+pub(crate) use schema::create_settings_statement;
 
-use crate::seaorm::audit;
+use crate::seaorm::audit::history::{record_with, AuditTables};
 use crate::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, SqlErr, Statement, TransactionTrait,
     Value,
 };
+use crate::settings::tables::{SettingsTables, DEFAULT_SETTINGS_TABLE};
 use crate::settings::SettingsError;
 use serde_json::json;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
-pub const SETTINGS_TABLE: &str = "kxed_settings";
+pub const SETTINGS_TABLE: &str = DEFAULT_SETTINGS_TABLE;
 
 /// 一组设置序列化后的字节上限，等于 MySQL `TEXT` 列的容量；服务进程每次重读把全部组读进内存。
 pub const MAX_SETTINGS_BYTES: usize = 65_535;
@@ -21,25 +24,76 @@ pub const MAX_SETTINGS_BYTES: usize = 65_535;
 /// 组名列的宽度，与 `#[derive(SettingsGroup)]` 的编译期校验相同。
 pub(crate) const NAME_BYTES: usize = 64;
 
-pub(crate) struct Row {
+/// 持久化层返回的单组设置原始行。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsRow {
     pub name: String,
     pub payload: String,
     pub version: i64,
 }
 
-pub(crate) struct SettingsRows {
-    db: Arc<DatabaseConnection>,
-    audited: bool,
+/// [`SettingsStore`] 异步方法返回的装箱 Future。
+pub type SettingsStoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 运行期设置组存储契约。
+pub trait SettingsStore: Send + Sync {
+    /// 加载全部设置组原始行。
+    fn load(&self) -> SettingsStoreFuture<'_, Result<Vec<SettingsRow>, SettingsError>>;
+
+    /// 带乐观版本号保存设置组；`expected == 0` 表示首次写入，返回写入后的新版本号。
+    fn save(
+        &self,
+        name: &str,
+        payload: String,
+        expected: i64,
+        changed: Vec<String>,
+    ) -> SettingsStoreFuture<'_, Result<i64, SettingsError>>;
 }
 
-impl SettingsRows {
-    pub(crate) fn new(db: Arc<DatabaseConnection>, audited: bool) -> Self {
-        Self { db, audited }
+/// 基于 SeaORM 连接与可配 [`SettingsTables`] 的默认 [`SettingsStore`] 实现。
+#[derive(Clone)]
+pub struct SqlSettingsStore {
+    db: Arc<DatabaseConnection>,
+    tables: SettingsTables,
+    audited: bool,
+    audit_tables: AuditTables,
+}
+
+impl SqlSettingsStore {
+    pub fn new(db: Arc<DatabaseConnection>, tables: SettingsTables) -> Self {
+        Self {
+            db,
+            tables,
+            audited: false,
+            audit_tables: AuditTables::default(),
+        }
+    }
+
+    pub fn with_default_tables(db: Arc<DatabaseConnection>) -> Self {
+        Self::new(db, SettingsTables::default())
+    }
+
+    pub fn with_audit_log(mut self, audited: bool) -> Self {
+        self.audited = audited;
+        self
+    }
+
+    pub fn with_audit_tables(mut self, audit_tables: AuditTables) -> Self {
+        self.audit_tables = audit_tables;
+        self
+    }
+
+    pub fn tables(&self) -> &SettingsTables {
+        &self.tables
     }
 
     /// 缺表或缺列时语句失败，服务进程的启动据此指向迁移。
-    pub(crate) async fn load(&self) -> Result<Vec<Row>, SettingsError> {
-        let sql = format!("SELECT name, payload, version FROM {SETTINGS_TABLE} ORDER BY name");
+    async fn load_rows(&self) -> Result<Vec<SettingsRow>, SettingsError> {
+        self.tables
+            .validate()
+            .map_err(|err| SettingsError::Storage(err.to_string()))?;
+        let table = &self.tables.settings;
+        let sql = format!("SELECT name, payload, version FROM {table} ORDER BY name");
         let rows = self
             .db
             .query_all_raw(Statement::from_string(self.backend(), sql));
@@ -48,7 +102,7 @@ impl SettingsRows {
             .map(|row| {
                 let decode =
                     |error: DbErr| SettingsError::database("settings row decoding", &error);
-                Ok(Row {
+                Ok(SettingsRow {
                     name: row.try_get_by_index::<String>(0).map_err(decode)?,
                     payload: row.try_get_by_index::<String>(1).map_err(decode)?,
                     version: row.try_get_by_index::<i64>(2).map_err(decode)?,
@@ -57,14 +111,17 @@ impl SettingsRows {
             .collect()
     }
 
-    /// 开了审计时同一事务里写一条 `audit::record`，只记组名、新版本与改动的字段名，不记取值。
-    pub(crate) async fn save(
+    /// 开了审计时同一事务里写一条 `audit::record_with`，只记组名、新版本与改动的字段名，不记取值。
+    async fn save_row(
         &self,
         name: &str,
         payload: String,
         expected: i64,
         changed: Vec<String>,
     ) -> Result<i64, SettingsError> {
+        self.tables
+            .validate()
+            .map_err(|err| SettingsError::Storage(err.to_string()))?;
         if !self.audited {
             return self.write(&*self.db, name, payload, expected).await;
         }
@@ -75,9 +132,15 @@ impl SettingsRows {
             .map_err(failed("settings transaction"))?;
         let version = self.write(&transaction, name, payload, expected).await?;
         let detail = json!({"group": name, "version": version, "fields": changed});
-        audit::record(&transaction, SETTINGS_TABLE, "save", detail)
-            .await
-            .map_err(|error| SettingsError::write("settings audit record", &error))?;
+        record_with(
+            &transaction,
+            &self.audit_tables,
+            &self.tables.settings,
+            "save",
+            detail,
+        )
+        .await
+        .map_err(|error| SettingsError::write("settings audit record", &error))?;
         transaction
             .commit()
             .await
@@ -94,9 +157,12 @@ impl SettingsRows {
         expected: i64,
     ) -> Result<i64, SettingsError> {
         let conflict = || SettingsError::VersionConflict(name.to_owned());
+        let table = &self.tables.settings;
         let now = now_ms();
         if expected == 0 {
-            let insert = format!("INSERT INTO {SETTINGS_TABLE} (name, payload, version, updated_at) VALUES (?, ?, 1, ?)");
+            let insert = format!(
+                "INSERT INTO {table} (name, payload, version, updated_at) VALUES (?, ?, 1, ?)"
+            );
             let values = vec![name.into(), payload.into(), now.into()];
             return match db.execute_raw(self.statement(&insert, values)).await {
                 Ok(_) => Ok(1),
@@ -109,7 +175,9 @@ impl SettingsRows {
             };
         }
         let next = expected.checked_add(1).ok_or_else(conflict)?;
-        let update = format!("UPDATE {SETTINGS_TABLE} SET payload = ?, version = ?, updated_at = ? WHERE name = ? AND version = ?");
+        let update = format!(
+            "UPDATE {table} SET payload = ?, version = ?, updated_at = ? WHERE name = ? AND version = ?"
+        );
         let values = vec![
             payload.into(),
             next.into(),
@@ -134,6 +202,23 @@ impl SettingsRows {
     /// 语句统一用 `?` 书写，PostgreSQL 在这里改写为 `$n`；本模块语句的字面量里没有问号。
     fn statement(&self, sql: &str, values: Vec<Value>) -> Statement {
         crate::seaorm::sql::statement(self.backend(), sql, values)
+    }
+}
+
+impl SettingsStore for SqlSettingsStore {
+    fn load(&self) -> SettingsStoreFuture<'_, Result<Vec<SettingsRow>, SettingsError>> {
+        Box::pin(async move { self.load_rows().await })
+    }
+
+    fn save(
+        &self,
+        name: &str,
+        payload: String,
+        expected: i64,
+        changed: Vec<String>,
+    ) -> SettingsStoreFuture<'_, Result<i64, SettingsError>> {
+        let name = name.to_owned();
+        Box::pin(async move { self.save_row(&name, payload, expected, changed).await })
     }
 }
 

@@ -243,7 +243,7 @@ impl RollupEngine {
             if update_ledger {
                 ensure_lock_held(lock)?;
                 let txn = begin_write_tx(self.store.db()).await?;
-                self.store.upsert_window_within(&txn, window).await?;
+                self.store.upsert_window_within_tx(&txn, window).await?;
                 txn.commit()
                     .await
                     .map_err(|error| RollupError::database("commit empty day progress", &error))?;
@@ -258,7 +258,7 @@ impl RollupEngine {
             let txn = begin_write_tx(self.store.db()).await?;
             execute_staged_batch_within(&txn, batch).await?;
             if is_last && update_ledger {
-                self.store.upsert_window_within(&txn, window).await?;
+                self.store.upsert_window_within_tx(&txn, window).await?;
             }
             txn.commit()
                 .await

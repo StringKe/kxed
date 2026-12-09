@@ -1,0 +1,174 @@
+use std::collections::BTreeSet;
+
+pub const DEFAULT_ENTRIES_TABLE: &str = "kxed_cache_entries";
+pub const DEFAULT_LOCKS_TABLE: &str = "kxed_cache_locks";
+pub const DEFAULT_META_TABLE: &str = "kxed_cache_meta";
+pub const DEFAULT_SORTED_SETS_TABLE: &str = "kxed_cache_sorted_sets";
+
+const ENTRIES_SUFFIX: &str = "cache_entries";
+const LOCKS_SUFFIX: &str = "cache_locks";
+const META_SUFFIX: &str = "cache_meta";
+const SORTED_SETS_SUFFIX: &str = "cache_sorted_sets";
+
+/// `cache` SQL 后端使用的四张物理表名配置，默认为 `kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CacheTables {
+    pub entries: String,
+    pub locks: String,
+    pub meta: String,
+    pub sorted_sets: String,
+}
+
+impl Default for CacheTables {
+    fn default() -> Self {
+        Self {
+            entries: DEFAULT_ENTRIES_TABLE.to_owned(),
+            locks: DEFAULT_LOCKS_TABLE.to_owned(),
+            meta: DEFAULT_META_TABLE.to_owned(),
+            sorted_sets: DEFAULT_SORTED_SETS_TABLE.to_owned(),
+        }
+    }
+}
+
+impl CacheTables {
+    /// 显式指定四张表名并校验标识符格式与互不重复。
+    pub fn new(
+        entries: impl Into<String>,
+        locks: impl Into<String>,
+        meta: impl Into<String>,
+        sorted_sets: impl Into<String>,
+    ) -> Result<Self, String> {
+        let tables = Self {
+            entries: entries.into(),
+            locks: locks.into(),
+            meta: meta.into(),
+            sorted_sets: sorted_sets.into(),
+        };
+        tables.validate()?;
+        Ok(tables)
+    }
+
+    /// 按统一前缀派生四张表名（如 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
+    pub fn with_prefix(prefix: &str) -> Result<Self, String> {
+        Self::new(
+            format!("{prefix}{ENTRIES_SUFFIX}"),
+            format!("{prefix}{LOCKS_SUFFIX}"),
+            format!("{prefix}{META_SUFFIX}"),
+            format!("{prefix}{SORTED_SETS_SUFFIX}"),
+        )
+    }
+
+    /// 严格校验四张表名均满足 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
+    pub fn validate(&self) -> Result<(), String> {
+        validate_ident("entries", &self.entries)?;
+        validate_ident("locks", &self.locks)?;
+        validate_ident("meta", &self.meta)?;
+        validate_ident("sorted_sets", &self.sorted_sets)?;
+        let unique: BTreeSet<&str> = [
+            self.entries.as_str(),
+            self.locks.as_str(),
+            self.meta.as_str(),
+            self.sorted_sets.as_str(),
+        ]
+        .into_iter()
+        .collect();
+        if unique.len() != 4 {
+            return Err(
+                "cache table names must be distinct across entries, locks, meta and sorted_sets"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "cache-sql")]
+    pub(crate) fn entries_expiry_index(&self) -> String {
+        format!("{}_expiry", self.entries)
+    }
+
+    #[cfg(feature = "cache-sql")]
+    pub(crate) fn locks_expiry_index(&self) -> String {
+        format!("{}_expiry", self.locks)
+    }
+
+    #[cfg(feature = "cache-sql")]
+    pub(crate) fn sorted_rank_index(&self) -> String {
+        format!("{}_rank", self.sorted_sets)
+    }
+
+    #[cfg(feature = "cache-sql")]
+    pub(crate) fn index_names(&self) -> [String; 3] {
+        [
+            self.entries_expiry_index(),
+            self.locks_expiry_index(),
+            self.sorted_rank_index(),
+        ]
+    }
+}
+
+fn validate_ident(field: &str, name: &str) -> Result<(), String> {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 63 {
+        return Err(format!(
+            "cache {field} table name {name:?} must be 1..=63 ASCII bytes"
+        ));
+    }
+    let first = bytes[0];
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return Err(format!(
+            "cache {field} table name {name:?} must start with an ASCII letter or `_`"
+        ));
+    }
+    if !bytes[1..]
+        .iter()
+        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    {
+        return Err(format!(
+            "cache {field} table name {name:?} may only contain ASCII letters, digits and `_`"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_matches_kxed_prefix() {
+        assert_eq!(
+            CacheTables::default(),
+            CacheTables::with_prefix("kxed_").unwrap()
+        );
+        assert_eq!(
+            CacheTables::with_prefix("app_").unwrap(),
+            CacheTables {
+                entries: "app_cache_entries".to_owned(),
+                locks: "app_cache_locks".to_owned(),
+                meta: "app_cache_meta".to_owned(),
+                sorted_sets: "app_cache_sorted_sets".to_owned(),
+            }
+        );
+        assert_eq!(
+            CacheTables::with_prefix("").unwrap(),
+            CacheTables {
+                entries: "cache_entries".to_owned(),
+                locks: "cache_locks".to_owned(),
+                meta: "cache_meta".to_owned(),
+                sorted_sets: "cache_sorted_sets".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_identifiers_and_duplicates() {
+        assert!(CacheTables::with_prefix("1bad_").is_err());
+        assert!(CacheTables::with_prefix("bad-prefix_").is_err());
+        assert!(CacheTables::with_prefix("bad;drop_").is_err());
+        assert!(CacheTables::new("", "b", "c", "d").is_err());
+        assert!(CacheTables::new("a".repeat(64), "b", "c", "d").is_err());
+        assert!(CacheTables::new("a".repeat(63), "b", "c", "d").is_ok());
+        assert!(CacheTables::new("dup", "dup", "c", "d").is_err());
+        assert!(CacheTables::new("a", "b", "dup", "dup").is_err());
+    }
+}

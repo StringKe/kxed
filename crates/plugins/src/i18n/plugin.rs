@@ -21,7 +21,12 @@ use kxed_core::plugin::PluginError;
 use kxed_i18n::I18n;
 
 #[cfg(feature = "i18n-db")]
-use crate::i18n::db::{refresh_loop, translations_migrations, DynamicTranslations};
+use crate::i18n::db::{
+    refresh_loop, translations_migrations, translations_migrations_for,
+    translations_migrations_unchecked, DynamicTranslations, I18nTables, TranslationStore,
+};
+#[cfg(feature = "i18n-db")]
+use kxed_i18n::I18nError;
 #[cfg(feature = "i18n-db")]
 use crate::seaorm::sea_orm::DatabaseConnection;
 #[cfg(feature = "i18n-db")]
@@ -46,6 +51,12 @@ pub struct I18nPlugin {
     sites: BTreeMap<String, SiteCatalogSource>,
     #[cfg(feature = "i18n-db")]
     database_overrides: bool,
+    #[cfg(feature = "i18n-db")]
+    translation_store: Option<Arc<dyn TranslationStore>>,
+    #[cfg(feature = "i18n-db")]
+    tables: Option<I18nTables>,
+    #[cfg(feature = "i18n-db")]
+    tables_error: Option<String>,
 }
 
 impl I18nPlugin {
@@ -154,7 +165,7 @@ impl I18nPlugin {
         self
     }
 
-    /// 开启数据库动态覆盖翻译：启动时从 `kxed_translations` 表加载覆盖层，写入变更后通过 Fabric 广播全节点刷新并按 `i18n.db.refresh_interval` 兜底轮询。
+    /// 开启数据库动态覆盖翻译：启动时从动态翻译表加载覆盖层，写入变更后通过 Fabric 广播全节点刷新并按 `i18n.db.refresh_interval` 兜底轮询。
     #[cfg(feature = "i18n-db")]
     #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
     #[must_use]
@@ -163,11 +174,62 @@ impl I18nPlugin {
         self
     }
 
-    /// `kxed_translations` 表的迁移，供应用并入自己的 `Migrator::migrations()`。
+    /// 注入自定义动态翻译存储实现（如内存、Redis 或业务分表），自动启用动态覆盖层且不再要求 `SeaOrmPlugin`。
+    #[cfg(feature = "i18n-db")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+    #[must_use]
+    pub fn with_translation_store(mut self, store: Arc<dyn TranslationStore>) -> Self {
+        self.database_overrides = true;
+        self.translation_store = Some(store);
+        self
+    }
+
+    /// 为默认 SQL 动态翻译表指定统一前缀（如 `"app"` 或 `"app_"` -> `app_translations`）。
+    #[cfg(feature = "i18n-db")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        match I18nTables::with_prefix(prefix.as_ref()) {
+            Ok(tables) => {
+                self.tables = Some(tables);
+                self.tables_error = None;
+            }
+            Err(error) => {
+                self.tables_error = Some(error.to_string());
+            }
+        }
+        self
+    }
+
+    /// 显式覆写默认 SQL 动态翻译表名配置。
+    #[cfg(feature = "i18n-db")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+    #[must_use]
+    pub fn with_tables(mut self, tables: I18nTables) -> Self {
+        match tables.validate() {
+            Ok(()) => {
+                self.tables = Some(tables);
+                self.tables_error = None;
+            }
+            Err(error) => {
+                self.tables_error = Some(error.to_string());
+            }
+        }
+        self
+    }
+
+    /// 默认 `kxed_translations` 表的迁移，供应用并入自己的 `Migrator::migrations()`。
     #[cfg(feature = "i18n-db")]
     #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         translations_migrations()
+    }
+
+    /// 指定 [`I18nTables`] 的动态翻译表迁移，供应用并入自己的 `Migrator::migrations()`。
+    #[cfg(feature = "i18n-db")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+    pub fn migrations_for(tables: I18nTables) -> Result<Vec<Box<dyn MigrationTrait>>, I18nError> {
+        translations_migrations_for(tables)
     }
 }
 
@@ -176,18 +238,27 @@ impl Plugin for I18nPlugin {
         declaration.provide_capability::<I18nCapability>();
         #[cfg(feature = "i18n-db")]
         if self.database_overrides {
-            declaration.require::<SeaOrmPlugin>();
+            if self.translation_store.is_none() {
+                declaration.require::<SeaOrmPlugin>();
+                #[cfg(feature = "seaorm-migration")]
+                if self.tables_error.is_none() {
+                    let tables = self.tables.clone().unwrap_or_default();
+                    declaration.publish(crate::seaorm::PluginMigrations::new(
+                        "i18n",
+                        crate::seaorm::PRIORITY_PLUGIN,
+                        move || translations_migrations_unchecked(tables.clone()),
+                    ));
+                }
+            }
             declaration.after::<EventPlugin>();
-            #[cfg(feature = "seaorm-migration")]
-            declaration.publish(crate::seaorm::PluginMigrations::new(
-                "i18n",
-                crate::seaorm::PRIORITY_PLUGIN,
-                Self::migrations,
-            ));
         }
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        #[cfg(feature = "i18n-db")]
+        if let Some(error) = &self.tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         let config = probe.config::<I18nConfig>()?;
         self.source.load(&config)?;
         load_site_catalogs(&config, &self.sites).map(drop)
@@ -261,9 +332,19 @@ impl I18nPlugin {
         config: &I18nConfig,
         i18n: Arc<I18n>,
     ) -> PluginResult {
-        let db = ctx.require_state::<DatabaseConnection>()?;
+        if let Some(error) = &self.tables_error {
+            return Err(PluginError::config(error.clone()));
+        }
         let events = ctx.app_state().get::<EventService>();
-        let store = ctx.provide(DynamicTranslations::new(db, i18n, events))?;
+        let dynamic = if let Some(custom) = self.translation_store.clone() {
+            DynamicTranslations::with_store(custom, i18n, events)
+        } else {
+            let db = ctx.require_state::<DatabaseConnection>()?;
+            let tables = self.tables.clone().unwrap_or_default();
+            DynamicTranslations::with_tables(db, tables, i18n, events)
+                .map_err(|error| PluginError::config(error.to_string()))?
+        };
+        let store = ctx.provide(dynamic)?;
         // 命令进程执行 `migrate up` 时表尚未建立，只暴露句柄而不启动首次读取与后台刷新。
         if CommandProcess::is_active(&ctx.app_state()) {
             return Ok(());

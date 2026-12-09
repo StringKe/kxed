@@ -74,7 +74,7 @@ impl RollupStore {
     ) -> Result<Option<WindowRow>, RollupError> {
         let query = Query::select()
             .columns(window_columns())
-            .from(Alias::new(&self.windows_table))
+            .from(Alias::new(&self.tables.windows))
             .and_where(Expr::col(Alias::new("rollup")).eq(rollup))
             .to_owned();
         let stmt = build_select(conn.get_database_backend(), &query);
@@ -97,7 +97,7 @@ impl RollupStore {
     ) -> Result<BTreeMap<String, WindowRow>, RollupError> {
         let query = Query::select()
             .columns(window_columns())
-            .from(Alias::new(&self.windows_table))
+            .from(Alias::new(&self.tables.windows))
             .order_by(Alias::new("rollup"), Order::Asc)
             .to_owned();
         let stmt = build_select(conn.get_database_backend(), &query);
@@ -127,7 +127,7 @@ impl RollupStore {
         conn: &C,
         row: &WindowRow,
     ) -> Result<(), RollupError> {
-        let table = Alias::new(&self.windows_table);
+        let table = Alias::new(&self.tables.windows);
         let cols = window_columns();
         let update_cols: Vec<Alias> = cols.iter().skip(1).cloned().collect();
         let values: Vec<sea_orm::sea_query::SimpleExpr> = vec![

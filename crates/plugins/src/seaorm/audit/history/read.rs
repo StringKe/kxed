@@ -1,13 +1,13 @@
 use super::diff::{tuple_key, value_text};
-use super::{row, KIND_ENTITY};
+use super::{row, AuditTables, KIND_ENTITY};
 use crate::seaorm::audit::{Audited, DateTimeUtc};
 use crate::seaorm::tenant::{tenant_value, TenantScoped};
 use crate::seaorm::AsConnection;
 use kxed_core::{AppErr, TenantSource};
-use sea_orm::sea_query::IntoValueTuple;
-use sea_orm::{ColumnTrait, DbErr, EntityTrait, PrimaryKeyTrait, QueryFilter, QueryOrder, Select};
+use sea_orm::sea_query::{Expr, ExprTrait, IntoValueTuple, Order, Query};
+use sea_orm::{ConnectionTrait, DbErr, FromQueryResult, PrimaryKeyTrait};
 
-/// `kxed_audit_log` 的一行。实体变更的 `changes` 是 `{"before": {..}, "after": {..}, "redacted": [..]}`：update 只含变化的业务列，删除的 `before` 是删除前的整行业务列，`#[audit(redact)]` 的列只在 `redacted` 里出现列名；`audit::record` 的行是写入时的 payload。
+/// 审计日志表的一行。实体变更的 `changes` 是 `{"before": {..}, "after": {..}, "redacted": [..]}`：update 只含变化的业务列，删除的 `before` 是删除前的整行业务列，`#[audit(redact)]` 的列只在 `redacted` 里出现列名；`audit::record` 的行是写入时的 payload。
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct AuditLogEntry {
@@ -22,6 +22,21 @@ pub struct AuditLogEntry {
     pub actor_type: String,
     pub actor_id: Option<String>,
     pub created_at: DateTimeUtc,
+}
+
+/// 审计日志按条件查询参数，供 [`super::AuditLogStore::query`] 与 SQL 底层查询共用。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuditLogQuery {
+    pub kind: Option<String>,
+    pub exclude_kinds: Vec<String>,
+    pub subject: Option<String>,
+    pub subject_id: Option<String>,
+    pub tenant_id: Option<String>,
+    pub actor_id: Option<String>,
+    pub before_id: Option<i64>,
+    pub limit: Option<u64>,
+    /// 为 `true` 时按 `created_at DESC, id DESC` 排序；否则按 `id DESC` 排序。
+    pub order_by_created_at_desc: bool,
 }
 
 /// 只由不带 `#[tenant]` 的 `#[audit(history)]` 实体实现，[`history`] 据此在类型检查时拒绝其余实体。
@@ -47,11 +62,29 @@ pub async fn history<E: Recorded>(
     db: &impl AsConnection,
     id: impl Into<<E::PrimaryKey as PrimaryKeyTrait>::ValueType>,
 ) -> Result<Vec<AuditLogEntry>, DbErr> {
-    let rows = lines::<E>(id)
-        .filter(row::Column::TenantId.eq(""))
-        .all(db.as_connection())
-        .await?;
-    rows.into_iter().map(entry).collect()
+    history_with::<E>(db, &AuditTables::default(), id).await
+}
+
+/// 在指定 [`AuditTables`] 上查询不带 `#[tenant]` 的 `#[audit(history)]` 实体变更记录。
+pub async fn history_with<E: Recorded>(
+    db: &impl AsConnection,
+    tables: &AuditTables,
+    id: impl Into<<E::PrimaryKey as PrimaryKeyTrait>::ValueType>,
+) -> Result<Vec<AuditLogEntry>, DbErr> {
+    let key = tuple_key(id.into().into_value_tuple());
+    query_on(
+        db.as_connection(),
+        tables,
+        &AuditLogQuery {
+            kind: Some(KIND_ENTITY.to_owned()),
+            subject: Some(E::default().table_name().to_owned()),
+            subject_id: Some(key),
+            tenant_id: Some(String::new()),
+            order_by_created_at_desc: true,
+            ..AuditLogQuery::default()
+        },
+    )
+    .await
 }
 
 /// 查询带 `#[tenant]` 的 `#[audit(history)]` 实体在当前租户下的变更记录；跨租户主键返回空列表。错误同 `TenantScoped::scoped`。
@@ -60,29 +93,122 @@ pub async fn history_in<E: TenantRecorded>(
     db: &impl AsConnection,
     id: impl Into<<E::PrimaryKey as PrimaryKeyTrait>::ValueType>,
 ) -> Result<Vec<AuditLogEntry>, AppErr> {
-    let tenant = value_text(&tenant_value::<E>(tenant)?);
-    let rows = lines::<E>(id)
-        .filter(row::Column::TenantId.eq(tenant))
-        .all(db.as_connection())
-        .await?;
-    Ok(rows.into_iter().map(entry).collect::<Result<_, _>>()?)
+    history_in_with::<E>(tenant, db, &AuditTables::default(), id).await
 }
 
-fn lines<E: Audited>(
+/// 在指定 [`AuditTables`] 上查询带 `#[tenant]` 的 `#[audit(history)]` 实体在当前租户下的变更记录。
+pub async fn history_in_with<E: TenantRecorded>(
+    tenant: &impl TenantSource,
+    db: &impl AsConnection,
+    tables: &AuditTables,
     id: impl Into<<E::PrimaryKey as PrimaryKeyTrait>::ValueType>,
-) -> Select<row::Entity> {
+) -> Result<Vec<AuditLogEntry>, AppErr> {
+    let tenant = value_text(&tenant_value::<E>(tenant)?);
     let key = tuple_key(id.into().into_value_tuple());
-    row::Entity::find()
-        .filter(row::Column::Kind.eq(KIND_ENTITY))
-        .filter(row::Column::Subject.eq(E::default().table_name()))
-        .filter(row::Column::SubjectId.eq(key))
-        .order_by_desc(row::Column::CreatedAt)
-        .order_by_desc(row::Column::Id)
+    let rows = query_on(
+        db.as_connection(),
+        tables,
+        &AuditLogQuery {
+            kind: Some(KIND_ENTITY.to_owned()),
+            subject: Some(E::default().table_name().to_owned()),
+            subject_id: Some(key),
+            tenant_id: Some(tenant),
+            order_by_created_at_desc: true,
+            ..AuditLogQuery::default()
+        },
+    )
+    .await?;
+    Ok(rows)
+}
+
+/// 在指定连接与 [`AuditTables`] 上按 [`AuditLogQuery`] 查询审计日志。
+pub async fn query_on(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+    query: &AuditLogQuery,
+) -> Result<Vec<AuditLogEntry>, DbErr> {
+    tables.validate()?;
+    let mut select = Query::select();
+    select
+        .columns(row::Col::ALL)
+        .from(tables.audit_log_iden());
+    if let Some(kind) = query.kind.as_deref().filter(|value| !value.is_empty()) {
+        select.and_where(Expr::col(row::Col::Kind).eq(kind));
+    } else if !query.exclude_kinds.is_empty() {
+        select.and_where(Expr::col(row::Col::Kind).is_not_in(query.exclude_kinds.clone()));
+    }
+    if let Some(subject) = query.subject.as_deref().filter(|value| !value.is_empty()) {
+        select.and_where(Expr::col(row::Col::Subject).eq(subject));
+    }
+    if let Some(subject_id) = query.subject_id.as_deref() {
+        select.and_where(Expr::col(row::Col::SubjectId).eq(subject_id));
+    }
+    if let Some(tenant_id) = query.tenant_id.as_deref() {
+        select.and_where(Expr::col(row::Col::TenantId).eq(tenant_id));
+    }
+    if let Some(actor_id) = query.actor_id.as_deref().filter(|value| !value.is_empty()) {
+        select.and_where(Expr::col(row::Col::ActorId).eq(actor_id));
+    }
+    if let Some(before_id) = query.before_id {
+        select.and_where(Expr::col(row::Col::Id).lt(before_id));
+    }
+    if query.order_by_created_at_desc {
+        select
+            .order_by(row::Col::CreatedAt, Order::Desc)
+            .order_by(row::Col::Id, Order::Desc);
+    } else {
+        select.order_by(row::Col::Id, Order::Desc);
+    }
+    if let Some(limit) = query.limit {
+        select.limit(limit);
+    }
+    let statement = db.get_database_backend().build(&select);
+    let rows = db.query_all_raw(statement).await?;
+    rows.iter()
+        .map(|qr| row::Model::from_query_result(qr, "").and_then(entry))
+        .collect()
+}
+
+/// 在指定连接与 [`AuditTables`] 上按主键 `id` 查询单条审计日志。
+pub async fn find_by_id_on(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+    id: i64,
+) -> Result<Option<AuditLogEntry>, DbErr> {
+    tables.validate()?;
+    let select = Query::select()
+        .columns(row::Col::ALL)
+        .from(tables.audit_log_iden())
+        .and_where(Expr::col(row::Col::Id).eq(id))
+        .to_owned();
+    let statement = db.get_database_backend().build(&select);
+    let Some(qr) = db.query_one_raw(statement).await? else {
+        return Ok(None);
+    };
+    let model = row::Model::from_query_result(&qr, "")?;
+    entry(model).map(Some)
+}
+
+#[cfg(test)]
+pub(super) async fn select_all_models(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+) -> Result<Vec<row::Model>, DbErr> {
+    tables.validate()?;
+    let select = Query::select()
+        .columns(row::Col::ALL)
+        .from(tables.audit_log_iden())
+        .to_owned();
+    let statement = db.get_database_backend().build(&select);
+    let rows = db.query_all_raw(statement).await?;
+    rows.iter()
+        .map(|qr| row::Model::from_query_result(qr, ""))
+        .collect()
 }
 
 pub(super) fn entry(row: row::Model) -> Result<AuditLogEntry, DbErr> {
     let changes = serde_json::from_str(&row.changes)
-        .map_err(|error| DbErr::Custom(format!("kxed_audit_log.changes is not JSON: {error}")))?;
+        .map_err(|error| DbErr::Custom(format!("audit_log.changes is not JSON: {error}")))?;
     let present = |text: String| Some(text).filter(|text| !text.is_empty());
     Ok(AuditLogEntry {
         id: row.id,

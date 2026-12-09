@@ -1,6 +1,7 @@
 //! Fly 账户身份与成员读取辅助（不再承载 `TenantRoles` / `Operators` / `ManagerGuard` 独立授权体系）。
 
 use super::FlyAccounts;
+use crate::auth::AuthKind;
 use crate::livecell::fly::account_error::DENIED_CODE;
 use crate::livecell::fly::{account_error_of, FlyAdmin};
 use kxed_core::{AppErr, StatusCode};
@@ -34,6 +35,15 @@ impl FlyAccounts {
                 "the signed-in identity is not a Fly account of this guard",
             ));
         };
+        if !self
+            .has_account_scope(viewer)
+            .await
+            .map_err(account_error_of)?
+        {
+            return Err(denied(
+                "the API token abilities do not cover Fly account administration",
+            ));
+        }
         Ok(FlyActor::trusted_unchecked(actor))
     }
 
@@ -47,7 +57,22 @@ impl FlyAccounts {
         if user.is_none() {
             return Ok(None);
         }
+        if !self.has_account_scope(viewer).await? {
+            return Ok(None);
+        }
         self.role_in(user, viewer.tenant()).await
+    }
+
+    /// `AuthKind::Token` 的 `abilities` 不含 `*` 时只是收窄的 API token，不带账户范围。
+    async fn has_account_scope(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        let Some(session) = viewer.auth_session() else {
+            return Ok(true);
+        };
+        let auth = &self.installed()?.auth;
+        let record = auth.session(session).await.map_err(super::auth_error)?;
+        let record = record.ok_or(AccountError::SignedOut)?;
+        Ok(record.kind == AuthKind::Session
+            || record.abilities.iter().any(|ability| ability == "*"))
     }
 
     /// 只认账户所属 guard 的 viewer。

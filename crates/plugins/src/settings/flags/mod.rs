@@ -20,4 +20,7 @@ pub use meta::{
     FeatureMeta, FeatureScopeConfig, FeatureScopeLoader, ScopeOption, ScopeOptionsFuture,
 };
 pub use rollout::FeatureRollout;
-pub use store::{FEATURES_TABLE, MAX_OVERRIDES};
+pub use store::{
+    FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture, SqlFeatureFlagStore, FEATURES_TABLE,
+    MAX_OVERRIDES,
+};

@@ -106,7 +106,7 @@ impl RollupEngine {
             match rollup
                 .recompute_tick_in_snapshot(
                     &snapshot.ctx(),
-                    &self.store,
+                    self.store.as_ref(),
                     window_start,
                     cutoff,
                     ledger_row,
@@ -235,9 +235,9 @@ impl RollupEngine {
             ensure_lock_held(lock)?;
             let txn = begin_write_tx(self.store.db()).await?;
             for row in rollup_rows {
-                self.store.upsert_window_within(&txn, row).await?;
+                self.store.upsert_window_within_tx(&txn, row).await?;
             }
-            self.store.upsert_window_within(&txn, &app).await?;
+            self.store.upsert_window_within_tx(&txn, &app).await?;
             txn.commit()
                 .await
                 .map_err(|error| RollupError::database("commit empty rollup tick", &error))?;
@@ -252,9 +252,9 @@ impl RollupEngine {
             execute_staged_batch_within(&txn, batch).await?;
             if is_last {
                 for row in rollup_rows {
-                    self.store.upsert_window_within(&txn, row).await?;
+                    self.store.upsert_window_within_tx(&txn, row).await?;
                 }
-                self.store.upsert_window_within(&txn, &app).await?;
+                self.store.upsert_window_within_tx(&txn, &app).await?;
             }
             txn.commit()
                 .await

@@ -1,13 +1,13 @@
 use super::diff::{between, changed, row_key, snapshot, value_text, Changes};
-use super::{row, KIND_ENTITY};
+use super::{row, AuditTables, KIND_ENTITY};
 use crate::seaorm::audit::{current_actor, now, Actor, Audited};
-use sea_orm::sea_query::IntoCondition;
+use sea_orm::sea_query::{Expr, IntoCondition, Query};
 use sea_orm::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait,
-    Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QuerySelect,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, Iterable,
+    ModelTrait, PrimaryKeyToColumn, QueryFilter, QuerySelect, Value,
 };
 
-/// `kxed_audit_log` 的一行写入内容；`tenant_id` 是空串表示不属于租户。
+/// 审计日志表的一行写入内容；`tenant_id` 是空串表示不属于租户。
 #[doc(hidden)]
 pub struct LogLine<'a> {
     pub kind: &'a str,
@@ -19,24 +19,50 @@ pub struct LogLine<'a> {
     pub actor: &'a Actor,
 }
 
-/// 写一行日志，调用方传入的连接决定它与业务语句是否同事务；认证事件经它写入 `kind = KIND_AUTH` 的行。
+/// 写一行日志到默认审计日志表，调用方传入的连接决定它与业务语句是否同事务；认证事件经它写入 `kind = KIND_AUTH` 的行。
 #[doc(hidden)]
 pub async fn write_log(db: &impl ConnectionTrait, line: LogLine<'_>) -> Result<(), DbErr> {
-    let model = row::ActiveModel {
-        id: ActiveValue::Set(kxed_utils::id::next_id_i64()),
-        kind: ActiveValue::Set(line.kind.to_owned()),
-        subject: ActiveValue::Set(line.subject.to_owned()),
-        subject_id: ActiveValue::Set(line.subject_id.to_owned()),
-        tenant_id: ActiveValue::Set(line.tenant_id.to_owned()),
-        action: ActiveValue::Set(line.action.to_owned()),
-        changes: ActiveValue::Set(line.changes.to_string()),
-        actor_type: ActiveValue::Set(line.actor.actor_type().to_owned()),
-        actor_id: ActiveValue::Set(line.actor.id().unwrap_or_default().to_owned()),
-        created_at: ActiveValue::Set(now()),
-    };
-    row::Entity::insert(model)
-        .exec_without_returning(db)
-        .await?;
+    write_log_to(db, &AuditTables::default(), line).await
+}
+
+/// 写一行日志到指定的 [`AuditTables`]，调用方传入的连接决定它与业务语句是否同事务。
+pub async fn write_log_to(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+    line: LogLine<'_>,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    let insert = Query::insert()
+        .into_table(tables.audit_log_iden())
+        .columns(row::Col::ALL)
+        .values_panic([
+            Value::from(kxed_utils::id::next_id_i64()).into(),
+            Value::from(line.kind.to_owned()).into(),
+            Value::from(line.subject.to_owned()).into(),
+            Value::from(line.subject_id.to_owned()).into(),
+            Value::from(line.tenant_id.to_owned()).into(),
+            Value::from(line.action.to_owned()).into(),
+            Value::from(line.changes.to_string()).into(),
+            Value::from(line.actor.actor_type().to_owned()).into(),
+            Value::from(line.actor.id().unwrap_or_default().to_owned()).into(),
+            Value::from(now()).into(),
+        ])
+        .to_owned();
+    let statement = db.get_database_backend().build(&insert);
+    db.execute_raw(statement).await?;
+    Ok(())
+}
+
+/// 探测指定审计日志表是否存在且可读（`SELECT 1 FROM <table> WHERE 1 = 0`）。
+pub async fn probe_table(db: &impl ConnectionTrait, tables: &AuditTables) -> Result<(), DbErr> {
+    tables.validate()?;
+    let probe = Query::select()
+        .expr(Expr::val(1))
+        .from(tables.audit_log_iden())
+        .and_where(Expr::cust("1 = 0"))
+        .to_owned();
+    let statement = db.get_database_backend().build(&probe);
+    db.execute_raw(statement).await?;
     Ok(())
 }
 

@@ -3,12 +3,18 @@
 mod event;
 mod schema;
 mod store;
+mod tables;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
 
 pub use event::TranslationUpdated;
-pub use schema::{translations_migrations, TRANSLATIONS_TABLE};
-pub use store::{DynamicTranslations, TranslationEntry};
+pub(crate) use schema::translations_migrations_unchecked;
+pub use schema::{translations_migrations, translations_migrations_for, TRANSLATIONS_TABLE};
+pub use store::{
+    DynamicTranslations, SqlTranslationStore, TranslationEntry, TranslationStore,
+    TranslationStoreFuture,
+};
+pub use tables::{I18nTables, TRANSLATIONS_TABLE_SUFFIX};
 
 use kxed_core::plugin::{PluginResult, PluginStopToken};
 use kxed_i18n::I18nError;

@@ -33,6 +33,7 @@ fn local(cache: &Cache) -> Arc<LocalCache> {
         Backend::Redis(_) => panic!("expected the local backend"),
         #[cfg(feature = "cache-sql")]
         Backend::Sql(_) => panic!("expected the local backend"),
+        Backend::Custom(_) => panic!("expected the local backend"),
     }
 }
 

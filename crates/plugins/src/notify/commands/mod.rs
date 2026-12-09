@@ -285,10 +285,13 @@ fn purge_outcome(done: Purged) -> Result<Output, AppErr> {
     }
 }
 
-/// 三张表都在 `SeaOrmPlugin` 的库里：内存库上命令进程读到的是自己的空表。
+/// 默认 SQL 后端的三张表在 `SeaOrmPlugin` 的库里：内存库上命令进程读到的是自己的空表；自定义后端不强绑 `SeaOrmPlugin`。
 fn store(ctx: &AppCtx) -> Result<Arc<NotifyStore>, AppErr> {
-    DatabaseCapability::require_shared(ctx)?;
-    ctx.require_state::<NotifyStore>()
+    let store = ctx.require_state::<NotifyStore>()?;
+    if store.database().is_some() {
+        DatabaseCapability::require_shared(ctx)?;
+    }
+    Ok(store)
 }
 
 #[cfg(test)]

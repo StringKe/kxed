@@ -9,7 +9,7 @@ use crate::rollups::engine::{
 use crate::rollups::error::RollupError;
 use crate::rollups::guard::{is_within_migration, record_tx_mark, WriteGuard};
 use crate::rollups::model::RollupSpec;
-use crate::rollups::store::{RollupStore, WindowRow};
+use crate::rollups::store::{RollupLedgerStore, WindowRow};
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseTransaction;
 
@@ -43,7 +43,7 @@ impl Rollups {
         &self.engine
     }
 
-    pub fn store(&self) -> &RollupStore {
+    pub fn store(&self) -> &dyn RollupLedgerStore {
         self.engine.store()
     }
 
@@ -70,7 +70,7 @@ impl Rollups {
         let now = self.engine.snapshot().clock().now();
         self.engine
             .store()
-            .mark_within(txn, R::NAME, &encoded, now)
+            .mark_within_tx(txn, R::NAME, &encoded, now)
             .await?;
         record_tx_mark(R::NAME);
         Ok(())

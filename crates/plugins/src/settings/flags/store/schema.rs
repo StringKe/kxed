@@ -1,87 +1,32 @@
-use super::{FEATURES_TABLE, WRITE_LOCK_TABLE};
-use crate::settings::flags::{MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES};
-use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
-use crate::seaorm::sea_orm_migration::async_trait::async_trait;
-use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
+use crate::settings::flags::{MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES};
 
-/// 覆盖表的建表迁移，由 `SettingsPlugin::migrations()` 交给应用的 Migrator。
-pub(crate) struct FeaturesTables;
-
-impl MigrationName for FeaturesTables {
-    fn name(&self) -> &str {
-        "m20261023_000001_kxed_features"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for FeaturesTables {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        db.execute_unprepared(&create_statement(dialect)).await?;
-        Ok(())
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        db.execute_unprepared(&format!("DROP TABLE IF EXISTS {FEATURES_TABLE}"))
-            .await?;
-        Ok(())
-    }
-}
-
-pub(crate) struct FeaturesWriteLock;
-
-impl MigrationName for FeaturesWriteLock {
-    fn name(&self) -> &str {
-        "m20261115_000002_kxed_features_write_lock"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for FeaturesWriteLock {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        let options = crate::seaorm::sql::table_options(dialect);
-        db.execute_unprepared(&format!(
-            "CREATE TABLE IF NOT EXISTS {WRITE_LOCK_TABLE} (id INT NOT NULL PRIMARY KEY, revision INT NOT NULL){options}"
-        ))
-        .await?;
-        let conflict = if dialect.is_mysql_family() {
-            "ON DUPLICATE KEY UPDATE id = VALUES(id)"
-        } else {
-            "ON CONFLICT (id) DO NOTHING"
-        };
-        db.execute_unprepared(&format!(
-            "INSERT INTO {WRITE_LOCK_TABLE} (id, revision) VALUES (1, 0) {conflict}"
-        ))
-        .await?;
-        Ok(())
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        manager
-            .get_connection()
-            .execute_unprepared(&format!("DROP TABLE IF EXISTS {WRITE_LOCK_TABLE}"))
-            .await?;
-        Ok(())
-    }
-}
-
-pub(super) fn create_statement(dialect: SqlDialect) -> String {
+pub(crate) fn create_features_statement(dialect: SqlDialect, table: &str) -> String {
     let options = crate::seaorm::sql::table_options(dialect);
     format!(
-        "CREATE TABLE IF NOT EXISTS {FEATURES_TABLE} (feature VARCHAR({MAX_FEATURE_NAME_BYTES}) NOT NULL, \
+        "CREATE TABLE IF NOT EXISTS {table} (feature VARCHAR({MAX_FEATURE_NAME_BYTES}) NOT NULL, \
          scope VARCHAR({MAX_SCOPE_BYTES}) NOT NULL, active INT NOT NULL, updated_at BIGINT NOT NULL, \
          PRIMARY KEY (feature, scope)){options}"
     )
 }
 
+pub(crate) fn create_write_lock_statements(dialect: SqlDialect, lock_table: &str) -> [String; 2] {
+    let options = crate::seaorm::sql::table_options(dialect);
+    let create = format!(
+        "CREATE TABLE IF NOT EXISTS {lock_table} (id INT NOT NULL PRIMARY KEY, revision INT NOT NULL){options}"
+    );
+    let conflict = if dialect.is_mysql_family() {
+        "ON DUPLICATE KEY UPDATE id = VALUES(id)"
+    } else {
+        "ON CONFLICT (id) DO NOTHING"
+    };
+    let seed = format!("INSERT INTO {lock_table} (id, revision) VALUES (1, 0) {conflict}");
+    [create, seed]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::create_statement;
+    use super::{create_features_statement, create_write_lock_statements};
     use crate::seaorm::SqlDialect;
 
     /// 列宽与公开上限相同；只有 MySQL 族带字符集与按字节比较的排序规则。
@@ -93,7 +38,7 @@ mod tests {
             SqlDialect::MySql,
             SqlDialect::TiDb,
         ] {
-            let statement = create_statement(dialect);
+            let statement = create_features_statement(dialect, "kxed_features");
             assert!(
                 statement.contains("feature VARCHAR(64) NOT NULL"),
                 "{statement}"
@@ -107,6 +52,9 @@ mod tests {
                 dialect.is_mysql_family(),
                 "{dialect:?}"
             );
+            let lock_stmts = create_write_lock_statements(dialect, "custom_write_lock");
+            assert!(lock_stmts[0].contains("custom_write_lock"));
+            assert!(lock_stmts[1].contains("custom_write_lock"));
         }
     }
 }

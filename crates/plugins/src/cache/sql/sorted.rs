@@ -1,4 +1,3 @@
-use super::schema::SORTED_TABLE;
 use super::{active_condition, duration_ms, now_unix_ms, unavailable, SqlCacheStore};
 use crate::cache::CacheError;
 use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Order, Query};
@@ -12,7 +11,7 @@ impl SqlCacheStore {
 
     async fn purge_expired_sorted(&self, set_key: &str, now: i64) -> Result<(), CacheError> {
         let delete = Query::delete()
-            .from_table(Alias::new(SORTED_TABLE))
+            .from_table(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .cond_where(
                 Condition::all()
@@ -37,7 +36,7 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         self.purge_expired_sorted(&set_key, now).await?;
         let insert = Query::insert()
-            .into_table(Alias::new(SORTED_TABLE))
+            .into_table(Alias::new(&self.tables().sorted_sets))
             .columns([
                 Alias::new("set_key"),
                 Alias::new("member"),
@@ -71,9 +70,10 @@ impl SqlCacheStore {
     ) -> Result<i64, CacheError> {
         let now = now_unix_ms();
         let set_key = self.sorted_key(key);
+        let sorted_table = &self.tables().sorted_sets;
         let tx = self.database().begin().await.map_err(unavailable)?;
         let purge = Query::delete()
-            .from_table(Alias::new(SORTED_TABLE))
+            .from_table(Alias::new(sorted_table))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key.clone()))
             .cond_where(
                 Condition::all()
@@ -85,7 +85,7 @@ impl SqlCacheStore {
 
         let select = Query::select()
             .column(Alias::new("score"))
-            .from(Alias::new(SORTED_TABLE))
+            .from(Alias::new(sorted_table))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key.clone()))
             .and_where(Expr::col(Alias::new("member")).eq(member))
             .to_owned();
@@ -95,7 +95,7 @@ impl SqlCacheStore {
         };
         let next = current.checked_add(delta).ok_or(CacheError::NotACounter)?;
         let insert = Query::insert()
-            .into_table(Alias::new(SORTED_TABLE))
+            .into_table(Alias::new(sorted_table))
             .columns([
                 Alias::new("set_key"),
                 Alias::new("member"),
@@ -131,7 +131,7 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         let select = Query::select()
             .columns([Alias::new("member"), Alias::new("score")])
-            .from(Alias::new(SORTED_TABLE))
+            .from(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .cond_where(active_condition(now))
             .order_by(Alias::new("score"), Order::Desc)
@@ -161,7 +161,7 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         let select = Query::select()
             .column(Alias::new("member"))
-            .from(Alias::new(SORTED_TABLE))
+            .from(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .cond_where(active_condition(now))
             .order_by(Alias::new("score"), Order::Desc)
@@ -190,7 +190,7 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         let select = Query::select()
             .column(Alias::new("score"))
-            .from(Alias::new(SORTED_TABLE))
+            .from(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .and_where(Expr::col(Alias::new("member")).eq(member))
             .cond_where(active_condition(now))
@@ -212,7 +212,7 @@ impl SqlCacheStore {
         let now = now_unix_ms();
         let set_key = self.sorted_key(key);
         let delete = Query::delete()
-            .from_table(Alias::new(SORTED_TABLE))
+            .from_table(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .and_where(Expr::col(Alias::new("member")).eq(member))
             .cond_where(active_condition(now))
@@ -230,7 +230,7 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         let expires_at = now.saturating_add(duration_ms(ttl));
         let update = Query::update()
-            .table(Alias::new(SORTED_TABLE))
+            .table(Alias::new(&self.tables().sorted_sets))
             .value(Alias::new("expires_at"), expires_at)
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .cond_where(active_condition(now))
@@ -245,7 +245,7 @@ impl SqlCacheStore {
 
     pub(crate) async fn sorted_clear(&self, key: &str) -> Result<(), CacheError> {
         let delete = Query::delete()
-            .from_table(Alias::new(SORTED_TABLE))
+            .from_table(Alias::new(&self.tables().sorted_sets))
             .and_where(Expr::col(Alias::new("set_key")).eq(self.sorted_key(key)))
             .to_owned();
         self.database()

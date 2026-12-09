@@ -77,6 +77,7 @@ pub use request::{
 };
 pub use schema::{FieldType, IndexSchema};
 pub use searchable::Searchable;
+pub use sync::{SearchSyncStore, SearchSyncTables, SqlSearchSyncStore};
 #[cfg(feature = "search-typesense")]
 #[cfg_attr(docsrs, doc(cfg(feature = "search-typesense")))]
 pub use typesense::{TypesenseConfig, TypesenseEngine};

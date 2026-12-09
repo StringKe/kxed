@@ -1,4 +1,4 @@
-//! `#[audit(history)]` 审计日志与变更记录：update 与删除在同一事务内锁读修改前记录、执行语句并写入 `kxed_audit_log`，`audit::history` 与 `audit::history_in` 按时间倒序读取；`audit::record` 在同表写入业务审计记录。
+//! `#[audit(history)]` 审计日志与变更记录：update 与删除在同一事务内锁读修改前记录、执行语句并写入审计日志表，`audit::history` 与 `audit::history_in` 按时间倒序读取；`audit::record` 在同表写入业务审计记录。
 
 #[cfg(any(feature = "seaorm-migration", test))]
 pub(crate) mod append_only;
@@ -10,19 +10,37 @@ mod migration;
 mod read;
 mod record;
 pub(crate) mod row;
-#[cfg(any(feature = "seaorm-migration", test))]
+mod store;
 pub(crate) mod table;
+mod tables;
 mod write;
 
 pub(crate) use atomic::{finish, recorded};
 pub use atomic::{save_recorded, update_recorded};
 pub use encrypted::{EncryptedProbe, IsEncrypted, NotEncrypted};
 #[cfg(feature = "seaorm-migration")]
-pub use migration::{append_only_migrations, history_migrations};
-pub use read::{history, history_in, AuditLogEntry, Recorded, TenantRecorded};
-pub use record::{record, records, KIND_RECORD};
+#[allow(unused_imports)]
+pub use migration::{
+    append_only_migrations, append_only_migrations_with, history_migrations,
+    history_migrations_with,
+};
+#[allow(unused_imports)]
+pub use read::{
+    find_by_id_on, history, history_in, history_in_with, history_with, query_on, AuditLogEntry,
+    AuditLogQuery, Recorded, TenantRecorded,
+};
+#[allow(unused_imports)]
+pub use record::{record, record_with, records, records_with, KIND_RECORD};
+#[allow(unused_imports)]
+pub use store::{AuditLogStore, AuditStoreFuture, SqlAuditLogStore};
+#[allow(unused_imports)]
+pub use tables::{
+    is_valid_sql_identifier, AuditTables, AuditTablesError, DEFAULT_AUDIT_LOG_TABLE,
+    MAX_SQL_IDENTIFIER_LEN,
+};
 pub(crate) use write::{affected, record_changes, record_rows};
-pub use write::{recorded_save, write_log, LogLine};
+#[allow(unused_imports)]
+pub use write::{probe_table, recorded_save, write_log, write_log_to, LogLine};
 
 /// `kind` 列的取值：实体变更与认证事件写同一张表。
 pub const KIND_ENTITY: &str = "entity";

@@ -1,10 +1,9 @@
 use super::RelayReport;
 use crate::notify::channel::Outcome;
-use crate::notify::store::dead_letter;
-use crate::notify::store::outbox::{self, Delivery};
+use crate::notify::store::outbox::Delivery;
 use crate::notify::store::sql::{millis, now_ms};
+use crate::notify::store::NotifyStoreBackend;
 use crate::notify::{NotifyConfig, NotifyError};
-use crate::seaorm::sea_orm::DatabaseConnection;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -91,27 +90,35 @@ impl Settle {
     /// 每条语句都带租约令牌：租约到期后被他人接手的行这里改不动，去向由接手者决定。
     pub async fn commit(
         self,
-        db: &DatabaseConnection,
+        backend: &dyn NotifyStoreBackend,
         token: &str,
         settings: &NotifyConfig,
         unavailable_backoff: Duration,
         report: &mut RelayReport,
     ) -> Result<(), NotifyError> {
-        outbox::delete(db, token, &self.done).await?;
+        backend.delete_claimed_outbox(token, &self.done).await?;
         let now = now_ms();
         for (attempts, (ids, error)) in &self.retry {
             let attempts = u32::try_from(*attempts).unwrap_or(u32::MAX);
             let retry_at = now.saturating_add(millis(settings.backoff(attempts)));
-            outbox::release(db, token, ids, retry_at, error, false).await?;
+            backend
+                .release_claimed_outbox(token, ids, retry_at, error, false)
+                .await?;
         }
         for (wait_ms, (ids, error)) in &self.retry_after {
             let retry_at = now.saturating_add(*wait_ms);
-            outbox::release(db, token, ids, retry_at, error, false).await?;
+            backend
+                .release_claimed_outbox(token, ids, retry_at, error, false)
+                .await?;
         }
         let retry_at = now.saturating_add(millis(unavailable_backoff));
         let reason = &self.unavailable_reason;
-        outbox::release(db, token, &self.unavailable, retry_at, reason, true).await?;
-        report.dead_lettered += dead_letter::move_claimed(db, token, &self.dead).await?;
+        backend
+            .release_claimed_outbox(token, &self.unavailable, retry_at, reason, true)
+            .await?;
+        report.dead_lettered += backend
+            .move_claimed_to_dead_letter(token, &self.dead)
+            .await?;
         Ok(())
     }
 }

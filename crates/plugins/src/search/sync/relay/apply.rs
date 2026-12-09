@@ -3,8 +3,7 @@ use super::mirror::Mirror;
 use super::settle::Settle;
 use super::{Pending, RelayReport, SyncRelay};
 use crate::seaorm::sea_orm::DatabaseConnection;
-use crate::search::sync::outbox;
-use crate::search::sync::progress::Fence;
+use crate::search::sync::progress::SyncFence;
 use crate::search::{IndexOperation, IndexWriter, OperationOutcome, SearchError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -33,7 +32,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         round: &mut Round<'_>,
         index: &str,
         mut keys: BTreeMap<String, Pending>,
-        fence: Option<&Fence>,
+        fence: Option<&SyncFence>,
     ) -> Result<(), SearchError> {
         let max_attempts = self.settings().max_attempts;
         let mut settle = Settle::default();
@@ -170,7 +169,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 ids.extend(pending.ids);
             }
         }
-        outbox::reissue(&**round.db, round.token, index, &stale, &ids).await?;
+        self.store.reissue(round.token, index, &stale, &ids).await?;
         round.report.reissued += stale.len() as u64;
         metrics::counter!(
             "kxed_search_sync_operations_total",
@@ -223,7 +222,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             Duration::ZERO
         };
         settle
-            .commit(round.db, round.token, &self.settings(), backoff)
+            .commit(self.store.as_ref(), round.token, &self.settings(), backoff)
             .await
     }
 }

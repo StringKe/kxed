@@ -29,9 +29,7 @@ impl RollupEngine {
             row.rescan_next = Some(today);
         }
         row.updated_at = now;
-        self.store
-            .upsert_window_within(self.store.db(), &row)
-            .await?;
+        self.store.upsert_window(&row).await?;
         Ok(row)
     }
 
@@ -141,9 +139,7 @@ impl RollupEngine {
                 _ => {
                     clear_range_cursor(row, kind);
                     row.updated_at = now;
-                    self.store
-                        .upsert_window_within(self.store.db(), row)
-                        .await?;
+                    self.store.upsert_window(row).await?;
                     return Ok(None);
                 }
             }
@@ -151,9 +147,7 @@ impl RollupEngine {
         if changed {
             set_next_cursor(row, kind, next);
             row.updated_at = now;
-            self.store
-                .upsert_window_within(self.store.db(), row)
-                .await?;
+            self.store.upsert_window(row).await?;
         }
         Ok(Some(next))
     }

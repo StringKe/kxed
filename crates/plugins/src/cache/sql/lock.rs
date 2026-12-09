@@ -1,4 +1,3 @@
-use super::schema::LOCKS_TABLE;
 use super::{duration_ms, now_unix_ms, unavailable, SqlCacheStore};
 use crate::cache::CacheError;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
@@ -15,8 +14,9 @@ impl SqlCacheStore {
     ) -> Result<bool, CacheError> {
         let now = now_unix_ms();
         let storage_key = self.storage_key(key);
+        let locks_table = &self.tables().locks;
         let expired = Query::delete()
-            .from_table(Alias::new(LOCKS_TABLE))
+            .from_table(Alias::new(locks_table))
             .and_where(Expr::col(Alias::new("key")).eq(storage_key.clone()))
             .and_where(Expr::col(Alias::new("expires_at")).lte(now))
             .to_owned();
@@ -30,14 +30,14 @@ impl SqlCacheStore {
             let statement = Statement::from_sql_and_values(
                 DbBackend::MySql,
                 format!(
-                    "INSERT IGNORE INTO {LOCKS_TABLE} (`key`, owner, expires_at) VALUES (?, ?, ?)"
+                    "INSERT IGNORE INTO {locks_table} (`key`, owner, expires_at) VALUES (?, ?, ?)"
                 ),
                 [storage_key.into(), owner.into(), expires_at.into()],
             );
             self.database().execute_raw(statement).await
         } else {
             let insert = Query::insert()
-                .into_table(Alias::new(LOCKS_TABLE))
+                .into_table(Alias::new(locks_table))
                 .columns([
                     Alias::new("key"),
                     Alias::new("owner"),
@@ -64,7 +64,7 @@ impl SqlCacheStore {
         let now = now_unix_ms();
         let expires_at = now.saturating_add(duration_ms(ttl));
         let update = Query::update()
-            .table(Alias::new(LOCKS_TABLE))
+            .table(Alias::new(&self.tables().locks))
             .value(Alias::new("expires_at"), expires_at)
             .and_where(Expr::col(Alias::new("key")).eq(self.storage_key(key)))
             .and_where(Expr::col(Alias::new("owner")).eq(owner))
@@ -80,7 +80,7 @@ impl SqlCacheStore {
 
     pub(crate) async fn unlock(&self, key: &str, owner: &str) -> Result<bool, CacheError> {
         let delete = Query::delete()
-            .from_table(Alias::new(LOCKS_TABLE))
+            .from_table(Alias::new(&self.tables().locks))
             .and_where(Expr::col(Alias::new("key")).eq(self.storage_key(key)))
             .and_where(Expr::col(Alias::new("owner")).eq(owner))
             .to_owned();

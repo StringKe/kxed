@@ -221,3 +221,154 @@ async fn refresh_loop_stops_promptly_when_cancelled() {
         .await
         .expect("has table"));
 }
+
+#[derive(Default)]
+struct InMemoryTranslationStore {
+    entries: std::sync::Mutex<std::collections::BTreeMap<(String, String), super::TranslationEntry>>,
+}
+
+impl super::TranslationStore for InMemoryTranslationStore {
+    fn upsert<'a>(
+        &'a self,
+        locale: &'a str,
+        key: &'a str,
+        value: &'a str,
+        updated_at: i64,
+    ) -> super::TranslationStoreFuture<'a, Result<(), I18nError>> {
+        Box::pin(async move {
+            self.entries.lock().unwrap().insert(
+                (locale.to_owned(), key.to_owned()),
+                super::TranslationEntry {
+                    locale: locale.to_owned(),
+                    message_key: key.to_owned(),
+                    value: value.to_owned(),
+                    updated_at,
+                },
+            );
+            Ok(())
+        })
+    }
+
+    fn remove<'a>(
+        &'a self,
+        locale: &'a str,
+        key: &'a str,
+    ) -> super::TranslationStoreFuture<'a, Result<bool, I18nError>> {
+        Box::pin(async move {
+            Ok(self
+                .entries
+                .lock()
+                .unwrap()
+                .remove(&(locale.to_owned(), key.to_owned()))
+                .is_some())
+        })
+    }
+
+    fn list<'a>(
+        &'a self,
+        locale: Option<&'a str>,
+    ) -> super::TranslationStoreFuture<'a, Result<Vec<super::TranslationEntry>, I18nError>> {
+        Box::pin(async move {
+            let guard = self.entries.lock().unwrap();
+            Ok(guard
+                .values()
+                .filter(|entry| locale.is_none_or(|target| entry.locale == target))
+                .cloned()
+                .collect())
+        })
+    }
+}
+
+#[tokio::test]
+async fn custom_translation_store_works_via_i18n_plugin_without_seaorm() {
+    let custom_store = Arc::new(InMemoryTranslationStore::default());
+    super::TranslationStore::upsert(
+        custom_store.as_ref(),
+        "zh-CN",
+        "greeting",
+        "自定义存储问候",
+        1,
+    )
+    .await
+    .unwrap();
+
+    let mut running = PluginHarness::new()
+        .config_override("i18n.db.refresh_interval", "60s")
+        .plugin(
+            I18nPlugin::with_locales("en", ["en", "zh-CN"])
+                .with_bundle("en", "greeting = Static EN")
+                .with_bundle("zh-CN", "greeting = 静态中文")
+                .with_translation_store(custom_store.clone()),
+        )
+        .boot()
+        .await
+        .expect("boot without SeaOrmPlugin");
+
+    let app = running.app().clone();
+    let i18n = app.i18n().expect("i18n");
+    let dynamic = app.dynamic_translations().expect("dynamic translations");
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert_eq!(i18n.t(&zh, "greeting"), "自定义存储问候");
+
+    dynamic
+        .upsert("zh-CN", "greeting", "自定义存储热更新")
+        .await
+        .expect("upsert via custom store");
+    assert_eq!(i18n.t(&zh, "greeting"), "自定义存储热更新");
+    assert_eq!(dynamic.list(Some("zh-CN")).await.unwrap().len(), 1);
+
+    assert!(dynamic.remove("zh-CN", "greeting").await.unwrap());
+    assert_eq!(i18n.t(&zh, "greeting"), "静态中文");
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn custom_table_prefix_and_explicit_tables_isolate_sql_storage() {
+    struct PrefixedMigrator;
+    impl MigratorTrait for PrefixedMigrator {
+        fn migrations() -> Vec<Box<dyn crate::seaorm::sea_orm_migration::MigrationTrait>> {
+            super::translations_migrations_for(super::I18nTables::with_prefix("tenant").unwrap())
+                .unwrap()
+        }
+    }
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("i18n.db.refresh_interval", "60s")
+        .plugin(SeaOrmPlugin::new().migrate::<PrefixedMigrator>(MigrationLock::new("kxed-i18n-prefix")))
+        .plugin(
+            I18nPlugin::with_locales("en", ["en", "zh-CN"])
+                .with_bundle("en", "greeting = Static EN")
+                .with_bundle("zh-CN", "greeting = 静态中文")
+                .with_database_overrides()
+                .with_table_prefix("tenant"),
+        )
+        .boot()
+        .await
+        .expect("boot with custom prefix");
+
+    let app = running.app().clone();
+    let db = app.db().expect("db");
+    let manager = SchemaManager::new(&*db);
+    assert!(manager.has_table("tenant_translations").await.unwrap());
+    assert!(!manager.has_table(TRANSLATIONS_TABLE).await.unwrap());
+
+    let dynamic = app.dynamic_translations().expect("dynamic");
+    dynamic
+        .upsert("zh-CN", "greeting", "自定义前缀译文")
+        .await
+        .unwrap();
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert_eq!(app.i18n().unwrap().t(&zh, "greeting"), "自定义前缀译文");
+    running.shutdown().await.expect("shutdown");
+
+    let invalid = PluginHarness::new()
+        .plugin(
+            I18nPlugin::with_locales("en", ["en"])
+                .with_bundle("en", "greeting = Hello")
+                .with_table_prefix("1bad-prefix"),
+        )
+        .boot()
+        .await;
+    assert!(invalid.is_err(), "invalid table prefix must be rejected");
+}

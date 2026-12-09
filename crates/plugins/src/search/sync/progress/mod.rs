@@ -1,6 +1,7 @@
 mod seq;
 
-use super::sql::{failed, int, now_ms, optional_text, statement, text, PROGRESS};
+use super::sql::{failed, int, now_ms, optional_text, statement, text};
+use super::tables::SearchSyncTables;
 use crate::seaorm::sea_orm::{ConnectionTrait, QueryResult, Value};
 use crate::search::SearchError;
 use std::collections::HashMap;
@@ -50,8 +51,8 @@ pub struct ImportProgress {
 }
 
 /// relay 每轮读取的导入状态：`seq` 是该索引导入版本的最大值，不超过它的变更要换发新序号；`targets` 是已建好索引、进行中的重建目标，relay 对它们双写。
-#[derive(Default)]
-pub(crate) struct Fence {
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SyncFence {
     pub seq: i64,
     pub targets: Vec<String>,
 }
@@ -74,10 +75,12 @@ fn decode(row: &QueryResult) -> Result<ImportProgress, SearchError> {
 
 async fn select<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     filter: &str,
     values: Vec<Value>,
 ) -> Result<Vec<ImportProgress>, SearchError> {
-    let sql = format!("SELECT {COLUMNS} FROM {PROGRESS} {filter}");
+    let progress = &tables.progress;
+    let sql = format!("SELECT {COLUMNS} FROM {progress} {filter}");
     let rows = db
         .query_all_raw(statement(db.get_database_backend(), &sql, values))
         .await
@@ -87,13 +90,15 @@ async fn select<C: ConnectionTrait>(
 
 pub(crate) async fn fences<C: ConnectionTrait>(
     db: &C,
-) -> Result<HashMap<String, Fence>, SearchError> {
-    let sql = format!("SELECT index_name, target_index, started_seq, state FROM {PROGRESS}");
+    tables: &SearchSyncTables,
+) -> Result<HashMap<String, SyncFence>, SearchError> {
+    let progress = &tables.progress;
+    let sql = format!("SELECT index_name, target_index, started_seq, state FROM {progress}");
     let rows = db
         .query_all_raw(statement(db.get_database_backend(), &sql, Vec::new()))
         .await
         .map_err(failed("search import progress read"))?;
-    let mut fences: HashMap<String, Fence> = HashMap::new();
+    let mut fences: HashMap<String, SyncFence> = HashMap::new();
     for row in &rows {
         let (index, target, state) = (text(row, 0)?, text(row, 1)?, text(row, 3)?);
         let fence = fences.entry(index.clone()).or_default();
@@ -108,28 +113,32 @@ pub(crate) async fn fences<C: ConnectionTrait>(
 
 pub(crate) async fn load<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
 ) -> Result<Option<ImportProgress>, SearchError> {
-    let rows = select(db, "WHERE target_index = ?", vec![target.into()]).await?;
+    let rows = select(db, tables, "WHERE target_index = ?", vec![target.into()]).await?;
     Ok(rows.into_iter().next())
 }
 
 /// 进行中的导入优先，其次是最近更新的一条。
 pub(crate) async fn latest<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     index: &str,
 ) -> Result<Option<ImportProgress>, SearchError> {
-    let mut rows = select(db, "WHERE index_name = ?", vec![index.into()]).await?;
+    let mut rows = select(db, tables, "WHERE index_name = ?", vec![index.into()]).await?;
     rows.sort_by_key(|progress| (progress.state == ImportState::Running, progress.updated_at));
     Ok(rows.pop())
 }
 
 pub(crate) async fn running_rebuild<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     index: &str,
 ) -> Result<Option<ImportProgress>, SearchError> {
     let rows = select(
         db,
+        tables,
         "WHERE index_name = ? AND state IN (?, ?, ?) AND target_index <> index_name",
         vec![
             index.into(),
@@ -142,18 +151,18 @@ pub(crate) async fn running_rebuild<C: ConnectionTrait>(
     Ok(rows.into_iter().next())
 }
 
-/// 只在进度仍属于 `started_seq` 这次导入、且累计行数仍是本页开始时的 `from` 时推进到 `rows`，返回是否改动。
-/// 累计行数每页严格增加，比较它不依赖主键类型；改动时 `rows_done` 必然变化，MySQL 的影响行数也可靠。
 pub(crate) async fn advance<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
     started_seq: u64,
     last_key: &str,
     from: u64,
     rows: u64,
 ) -> Result<bool, SearchError> {
+    let progress = &tables.progress;
     let sql = format!(
-        "UPDATE {PROGRESS} SET last_key = ?, rows_done = ?, updated_at = ? \
+        "UPDATE {progress} SET last_key = ?, rows_done = ?, updated_at = ? \
          WHERE target_index = ? AND started_seq = ? AND rows_done = ?"
     );
     let column = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
@@ -172,12 +181,13 @@ pub(crate) async fn advance<C: ConnectionTrait>(
     Ok(result.rows_affected() > 0)
 }
 
-/// 重建切换前记下的别名指向。外层 `None` 表示尚未记录；空串列值表示记录时别名没有指向。
 pub(crate) async fn previous<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
 ) -> Result<Option<Option<String>>, SearchError> {
-    let sql = format!("SELECT previous_index FROM {PROGRESS} WHERE target_index = ?");
+    let progress = &tables.progress;
+    let sql = format!("SELECT previous_index FROM {progress} WHERE target_index = ?");
     let row = db
         .query_one_raw(statement(
             db.get_database_backend(),
@@ -192,14 +202,15 @@ pub(crate) async fn previous<C: ConnectionTrait>(
     Ok(optional_text(&row, 0)?.map(|name| Some(name).filter(|name| !name.is_empty())))
 }
 
-/// 只写入尚未记录的行：已记录的值来自首次切换之前，重试时别名可能已经指向新索引。
 pub(crate) async fn record_previous<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
     previous: Option<&str>,
 ) -> Result<(), SearchError> {
+    let progress = &tables.progress;
     let sql = format!(
-        "UPDATE {PROGRESS} SET previous_index = ?, updated_at = ? \
+        "UPDATE {progress} SET previous_index = ?, updated_at = ? \
          WHERE target_index = ? AND previous_index IS NULL"
     );
     let values = vec![
@@ -213,10 +224,14 @@ pub(crate) async fn record_previous<C: ConnectionTrait>(
     Ok(())
 }
 
-/// 只改仍在进行的重建，返回是否改动；已完成或已放弃的记录保持原状。
-pub(crate) async fn abandon<C: ConnectionTrait>(db: &C, target: &str) -> Result<bool, SearchError> {
+pub(crate) async fn abandon<C: ConnectionTrait>(
+    db: &C,
+    tables: &SearchSyncTables,
+    target: &str,
+) -> Result<bool, SearchError> {
+    let progress = &tables.progress;
     let sql = format!(
-        "UPDATE {PROGRESS} SET state = ?, updated_at = ? \
+        "UPDATE {progress} SET state = ?, updated_at = ? \
          WHERE target_index = ? AND state = ? AND target_index <> index_name"
     );
     let values = vec![
@@ -232,15 +247,16 @@ pub(crate) async fn abandon<C: ConnectionTrait>(db: &C, target: &str) -> Result<
     Ok(result.rows_affected() > 0)
 }
 
-/// 只在进度仍为 `from` 时改为 `to`，返回是否改动；`from` 与 `to` 不同，MySQL 的影响行数也可靠。
 pub(crate) async fn transition<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
     from: &str,
     to: &str,
 ) -> Result<bool, SearchError> {
+    let progress = &tables.progress;
     let sql = format!(
-        "UPDATE {PROGRESS} SET state = ?, updated_at = ? WHERE target_index = ? AND state = ?"
+        "UPDATE {progress} SET state = ?, updated_at = ? WHERE target_index = ? AND state = ?"
     );
     let values = vec![to.into(), now_ms().into(), target.into(), from.into()];
     let result = db
@@ -250,12 +266,13 @@ pub(crate) async fn transition<C: ConnectionTrait>(
     Ok(result.rows_affected() > 0)
 }
 
-/// 进度行的原始状态值，区分对外同为 `Running` 的 `preparing`、`running` 与 `switching`。
 pub(crate) async fn stage<C: ConnectionTrait>(
     db: &C,
+    tables: &SearchSyncTables,
     target: &str,
 ) -> Result<Option<String>, SearchError> {
-    let sql = format!("SELECT state FROM {PROGRESS} WHERE target_index = ?");
+    let progress = &tables.progress;
+    let sql = format!("SELECT state FROM {progress} WHERE target_index = ?");
     let row = db
         .query_one_raw(statement(
             db.get_database_backend(),

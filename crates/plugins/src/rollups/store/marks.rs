@@ -26,7 +26,7 @@ impl RollupStore {
     ) -> Result<(), RollupError> {
         let mut insert = Query::insert();
         insert
-            .into_table(Alias::new(&self.marks_table))
+            .into_table(Alias::new(&self.tables.marks))
             .columns([
                 Alias::new("id"),
                 Alias::new("rollup"),
@@ -62,7 +62,7 @@ impl RollupStore {
                 Alias::new("slice_json"),
                 Alias::new("created_at"),
             ])
-            .from(Alias::new(&self.marks_table))
+            .from(Alias::new(&self.tables.marks))
             .and_where(Expr::col(Alias::new("rollup")).eq(rollup))
             .and_where(Expr::col(Alias::new("created_at")).lt(datetime_to_micros(until)))
             .order_by(Alias::new("id"), Order::Asc);
@@ -96,7 +96,7 @@ impl RollupStore {
     pub async fn prune_marks_before(&self, before: DateTimeUtc) -> Result<u64, RollupError> {
         let mut delete = Query::delete();
         delete
-            .from_table(Alias::new(&self.marks_table))
+            .from_table(Alias::new(&self.tables.marks))
             .and_where(Expr::col(Alias::new("created_at")).lt(datetime_to_micros(before)));
         let stmt = build_delete(self.backend(), &delete);
         let result = self

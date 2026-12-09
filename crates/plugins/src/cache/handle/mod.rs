@@ -5,8 +5,9 @@ mod webhook;
 pub use webhook::WEBHOOK_PROCESSING_TTL;
 
 use crate::cache::local::LocalBackend;
-use crate::cache::{CacheError, CacheKey, CacheValue};
+use crate::cache::{CacheBackend, CacheError, CacheKey, CacheValue};
 use kxed_core::plugin::PluginTasks;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// 两种后端共用的缓存键最大字节数。
@@ -29,6 +30,7 @@ pub(crate) enum Backend {
     Redis(crate::cache::redis::RedisCache),
     #[cfg(feature = "cache-sql")]
     Sql(crate::cache::sql::SqlCacheStore),
+    Custom(Arc<dyn CacheBackend>),
 }
 
 /// Local 后端的瞬时占用：条目数与 weigher 计出的字节数，统计在维护结束时更新。
@@ -46,6 +48,11 @@ impl Cache {
             serde_json::from_value(crate::cache::CacheConfig::defaults())
                 .expect("CacheConfig::defaults() must be valid");
         Self::new(Backend::Local(config.local_backend()))
+    }
+
+    /// 基于自定义 [`CacheBackend`] 构造缓存句柄。
+    pub fn from_backend(backend: Arc<dyn CacheBackend>) -> Self {
+        Self::new(Backend::Custom(backend))
     }
 
     pub(crate) fn new(backend: Backend) -> Self {
@@ -77,6 +84,7 @@ impl Cache {
             Backend::Redis(redis) => redis.get(key).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.get(key).await,
+            Backend::Custom(custom) => custom.get(key).await,
         }
     }
 
@@ -112,6 +120,7 @@ impl Cache {
             Backend::Redis(redis) => redis.insert(&key, &value, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.insert(&key, &value, ttl).await,
+            Backend::Custom(custom) => custom.insert(key, value, ttl).await,
         }
     }
 
@@ -130,6 +139,7 @@ impl Cache {
             Backend::Redis(redis) => redis.insert_if_absent(&key, &value, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.insert_if_absent(&key, &value, ttl).await,
+            Backend::Custom(custom) => custom.insert_if_absent(key, value, ttl).await,
         }
     }
 
@@ -159,6 +169,7 @@ impl Cache {
             Backend::Redis(redis) => redis.increment(&key, delta, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.increment(&key, delta, ttl).await,
+            Backend::Custom(custom) => custom.increment(key, delta, ttl).await,
         }
     }
 
@@ -172,6 +183,7 @@ impl Cache {
             Backend::Redis(redis) => redis.touch(key, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.touch(key, ttl).await,
+            Backend::Custom(custom) => custom.touch(key, ttl).await,
         }
     }
 
@@ -186,6 +198,7 @@ impl Cache {
             Backend::Redis(redis) => redis.invalidate(key).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.invalidate(key).await,
+            Backend::Custom(custom) => custom.invalidate(key).await,
         }
     }
 
@@ -202,6 +215,7 @@ impl Cache {
             Backend::Redis(redis) => redis.remove_if_equal(key, expected).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.remove_if_equal(key, expected).await,
+            Backend::Custom(custom) => custom.remove_if_equal(key, expected.as_bytes()).await,
         }
     }
 
@@ -221,6 +235,7 @@ impl Cache {
             Backend::Redis(redis) => redis.compare_and_swap(&key, expected, &new, ttl).await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.compare_and_swap(&key, expected, &new, ttl).await,
+            Backend::Custom(custom) => custom.compare_and_swap(key, expected, new, ttl).await,
         }
     }
 
@@ -235,6 +250,7 @@ impl Cache {
             Backend::Redis(redis) => redis.invalidate_all().await,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.invalidate_all().await,
+            Backend::Custom(custom) => custom.invalidate_all().await,
         }
     }
 
@@ -253,6 +269,7 @@ impl Cache {
             Backend::Redis(_) => None,
             #[cfg(feature = "cache-sql")]
             Backend::Sql(_) => None,
+            Backend::Custom(custom) => custom.memory_usage().await,
         }
     }
 }
