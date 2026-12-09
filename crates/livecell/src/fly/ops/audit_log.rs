@@ -18,6 +18,7 @@ pub type AuditSubjectBatchResolver = Arc<
 #[derive(Clone, Default)]
 pub struct AuditLogPresenter {
     entity_labels: HashMap<String, String>,
+    action_labels: HashMap<String, String>,
     subject_resolver: Option<AuditSubjectBatchResolver>,
 }
 
@@ -25,6 +26,7 @@ impl std::fmt::Debug for AuditLogPresenter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuditLogPresenter")
             .field("entity_labels", &self.entity_labels)
+            .field("action_labels", &self.action_labels)
             .field("has_subject_resolver", &self.subject_resolver.is_some())
             .finish()
     }
@@ -55,6 +57,26 @@ impl AuditLogPresenter {
         self
     }
 
+    /// 登记单个业务审计动作的展示名（优先于内置默认映射，悬停仍保留原始值）。
+    #[must_use]
+    pub fn action_label(mut self, action: impl Into<String>, label: impl Into<String>) -> Self {
+        self.action_labels.insert(action.into(), label.into());
+        self
+    }
+
+    /// 批量登记业务审计动作的展示名。
+    #[must_use]
+    pub fn action_labels<K, V>(mut self, labels: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (action, label) in labels {
+            self.action_labels.insert(action.into(), label.into());
+        }
+        self
+    }
+
     /// 登记按页批量解析 `(entity, subject_id) -> 展示名` 的异步解析器。
     /// 每次翻页仅调用一次，传入本页去重后的 `(entity, subject_id)` 列表；未命中的条目自动回退原值。
     #[must_use]
@@ -69,6 +91,10 @@ impl AuditLogPresenter {
 
     pub fn entity_display(&self, entity: &str) -> Option<&str> {
         self.entity_labels.get(entity).map(String::as_str)
+    }
+
+    pub fn action_display(&self, action: &str) -> Option<&str> {
+        self.action_labels.get(action).map(String::as_str)
     }
 
     pub async fn resolve_subjects(

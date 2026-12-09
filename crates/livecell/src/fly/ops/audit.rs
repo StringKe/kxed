@@ -96,31 +96,14 @@ impl ResourceContract for AuditLogResource {
             .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
         let action = BadgeColumn::make("action")
             .label(msg("fly-audit-log-action"))
-            .labels([
-                ("create", msg("fly-audit-log-action-create")),
-                ("update", msg("fly-audit-log-action-update")),
-                ("delete", msg("fly-audit-log-action-delete")),
-                ("restore", msg("fly-audit-log-action-restore")),
-                ("enable", msg("fly-audit-log-action-enable")),
-                ("disable", msg("fly-audit-log-action-disable")),
-                ("reset", msg("fly-audit-log-action-reset")),
-                ("allow", msg("fly-audit-log-action-allow")),
-                ("deny", msg("fly-audit-log-action-deny")),
-                ("evaluation_error", msg("fly-audit-log-action-eval-error")),
-                ("login", msg("fly-audit-log-action-login")),
-                ("logout", msg("fly-audit-log-action-logout")),
-                ("export", msg("fly-audit-log-action-export")),
-                ("import", msg("fly-audit-log-action-import")),
-                ("policy_published", msg("fly-audit-log-action-policy-published")),
-                ("policy_deleted", msg("fly-audit-log-action-policy-deleted")),
-                ("entity_created", msg("fly-audit-log-action-entity-created")),
-                ("entity_updated", msg("fly-audit-log-action-entity-updated")),
-                ("entity_deleted", msg("fly-audit-log-action-entity-deleted")),
-                ("edge_granted", msg("fly-audit-log-action-edge-granted")),
-                ("edge_revoked", msg("fly-audit-log-action-edge-revoked")),
-                ("role_deprecated", msg("fly-audit-log-action-role-deprecated")),
-                ("role_migrated", msg("fly-audit-log-action-role-migrated")),
-            ])
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let custom = cell_text(ctx.get("action_label"));
+                if !custom.is_empty() {
+                    return custom;
+                }
+                let raw = cell_text(ctx.get("action"));
+                localized_action(ctx, &raw)
+            })
             .colors([
                 ("create", Color::Success),
                 ("enable", Color::Success),
@@ -326,8 +309,41 @@ fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
         "api_token" | "token" => Some("fly-audit-log-entity-api-token"),
         "fly_export" => Some("fly-audit-log-entity-export"),
         "fly_import" => Some("fly-audit-log-entity-import"),
-        "setting" | "settings" => Some("fly-audit-log-entity-settings"),
-        "feature" | "features" => Some("fly-audit-log-entity-features"),
+        "setting" | "settings" | "kxed_settings" => Some("fly-audit-log-entity-settings"),
+        "feature" | "features" | "kxed_features" => Some("fly-audit-log-entity-features"),
+        _ => None,
+    };
+    match key {
+        Some(key) => builtin().text(ctx, key),
+        None => raw.to_owned(),
+    }
+}
+
+fn localized_action(ctx: &ClosureCtx<'_>, raw: &str) -> String {
+    let key = match raw {
+        "create" => Some("fly-audit-log-action-create"),
+        "update" => Some("fly-audit-log-action-update"),
+        "delete" => Some("fly-audit-log-action-delete"),
+        "restore" => Some("fly-audit-log-action-restore"),
+        "enable" => Some("fly-audit-log-action-enable"),
+        "disable" => Some("fly-audit-log-action-disable"),
+        "reset" => Some("fly-audit-log-action-reset"),
+        "allow" => Some("fly-audit-log-action-allow"),
+        "deny" => Some("fly-audit-log-action-deny"),
+        "evaluation_error" => Some("fly-audit-log-action-eval-error"),
+        "login" => Some("fly-audit-log-action-login"),
+        "logout" => Some("fly-audit-log-action-logout"),
+        "export" => Some("fly-audit-log-action-export"),
+        "import" => Some("fly-audit-log-action-import"),
+        "policy_published" => Some("fly-audit-log-action-policy-published"),
+        "policy_deleted" => Some("fly-audit-log-action-policy-deleted"),
+        "entity_created" => Some("fly-audit-log-action-entity-created"),
+        "entity_updated" => Some("fly-audit-log-action-entity-updated"),
+        "entity_deleted" => Some("fly-audit-log-action-entity-deleted"),
+        "edge_granted" => Some("fly-audit-log-action-edge-granted"),
+        "edge_revoked" => Some("fly-audit-log-action-edge-revoked"),
+        "role_deprecated" => Some("fly-audit-log-action-role-deprecated"),
+        "role_migrated" => Some("fly-audit-log-action-role-migrated"),
         _ => None,
     };
     match key {

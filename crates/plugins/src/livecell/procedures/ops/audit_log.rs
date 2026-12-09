@@ -26,6 +26,7 @@ pub(crate) struct AuditLogView {
     subject_label: String,
     tenant_id: Option<String>,
     action: String,
+    action_label: Option<String>,
     actor_type: String,
     actor_id: Option<String>,
     actor: String,
@@ -233,6 +234,9 @@ pub(crate) fn view_with_names(
     let entity_label = presenter
         .and_then(|p| p.entity_display(&record.entity))
         .map(str::to_owned);
+    let action_label = presenter
+        .and_then(|p| p.action_display(&record.action))
+        .map(str::to_owned);
     let subject_label = subject_names
         .get(&(record.entity.clone(), record.subject_id.clone()))
         .filter(|name| !name.trim().is_empty())
@@ -252,6 +256,7 @@ pub(crate) fn view_with_names(
         subject_label,
         tenant_id: record.tenant_id.clone(),
         action: record.action.clone(),
+        action_label,
         actor_type: record.actor_type.clone(),
         actor_id: record.actor_id.clone(),
         actor,
@@ -304,6 +309,8 @@ mod tests {
         let presenter = AuditLogPresenter::new()
             .entity_label("Employee", "员工")
             .entity_label("Group", "权限组")
+            .action_label("edge_granted", "授权生效")
+            .action_labels([("force_logout", "强制下线")])
             .with_subject_resolver(move |pairs| {
                 let calls_ref = Arc::clone(&calls_ref);
                 async move {
@@ -336,6 +343,8 @@ mod tests {
         let v1 = view_with_names(&rows[0], &HashMap::new(), Some(&presenter), &subject_names);
         assert_eq!(v1.entity, "Employee");
         assert_eq!(v1.entity_label.as_deref(), Some("员工"));
+        assert_eq!(v1.action, "edge_granted");
+        assert_eq!(v1.action_label.as_deref(), Some("授权生效"));
         assert_eq!(v1.subject_id, "Employee::\"5\"");
         assert_eq!(v1.subject_label, "张三");
 
