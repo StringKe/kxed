@@ -181,6 +181,7 @@ impl SchemaFragment {
 pub struct SchemaRegistry {
     entities: BTreeMap<String, EntityTypeSchema>,
     actions: BTreeMap<String, ActionSchema>,
+    on_behalf_of_type: Option<String>,
 }
 
 impl SchemaRegistry {
@@ -249,6 +250,16 @@ impl SchemaRegistry {
 
     pub fn entity(&self, name: &str) -> Option<&EntityTypeSchema> {
         self.entities.get(name)
+    }
+
+    /// 显式指定 `context.on_behalf_of` 对应的 Cedar 实体类型（如 `"Employee"` / `"User"`）。
+    /// 未指定时由 Schema 合成器按已注册主体类型自动推断。
+    pub fn set_on_behalf_of_type(&mut self, entity_type: impl Into<String>) {
+        self.on_behalf_of_type = Some(entity_type.into());
+    }
+
+    pub fn on_behalf_of_type(&self) -> Option<&str> {
+        self.on_behalf_of_type.as_deref()
     }
 
     pub fn action(&self, id: &str) -> Option<&ActionSchema> {

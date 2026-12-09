@@ -1,10 +1,13 @@
 use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::sso::{b64_key, cookie_pair, csrf_of, send};
 use crate::auth::{AuthGuards, MemoryAuthStore, RevokeScope};
-use crate::livecell::{FlyAccountPlugin, FlySsoConfig, LivecellPlugin};
+use crate::livecell::{
+    fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, LivecellPlugin,
+};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::{header, StatusCode};
 use axum::Router;
+use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::SecretString;
 use kxed_livecell::fly::account::NewAccount;
@@ -34,6 +37,21 @@ async fn boot_seaorm_app(
     let runtime = livecell.runtime();
     let mut fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
         .unwrap()
+        .with_schema_fragment(
+            SchemaFragment::new(None)
+                .with_entity(EntityTypeSchema::new("user").with_member_of(["Role"])),
+        )
+        .with_schema_fragment(fly_access_schema_fragment())
+        .with_policies(
+            r#"
+@id("mini.panel.authenticated")
+permit(
+    principal is user,
+    action == Fly::Action::"Panel.Access",
+    resource
+);
+"#,
+        )
         .with_sso(sso)
         .with_panels(move |panels| {
             Panel::new("admin", "/admin", panels.accounts())

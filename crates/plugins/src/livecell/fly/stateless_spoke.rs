@@ -60,6 +60,15 @@ impl FlyStatelessSpokePlugin {
         self
     }
 
+    /// 同 [`FlyAccountPlugin::with_accessible_apps`]：登记跨应用切换器候选应用清单。
+    pub fn with_accessible_apps(
+        mut self,
+        apps: impl IntoIterator<Item = kxed_livecell::fly::AppLink>,
+    ) -> Self {
+        self.routes = self.routes.with_accessible_apps(apps);
+        self
+    }
+
     /// 账户就绪后在 `Plugin::start()` 阶段注册 Panel 与业务 Resource，直接传入已就绪的 [`AppCtx`]。
     pub fn with_panels_ctx(
         mut self,

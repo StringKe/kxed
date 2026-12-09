@@ -101,7 +101,10 @@ pub use oauth::{
 pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use pat::{AlwaysValidSession, PersonalAccessTokens};
-pub use plugin::{AuthCapability, AuthPlugin, BuiltinAccountsCapability, LoginPageRegistration};
+pub use plugin::{
+    AuthCapability, AuthPlugin, BuiltinAccountsCapability, DeactivatePrincipalReport,
+    LoginPageRegistration,
+};
 pub use rate_limit::{
     AuthRateLimiter, AuthRateQuotas, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA,
     AUTH_SOURCE_QUOTA,
@@ -140,11 +143,27 @@ pub use two_factor::{
 
 pub use engine::{
     AuthzAuditSink, CedarAuthorizer, EntityStatus, EntityStore, MemoryAuthzAuditSink,
-    MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, TracingAuthzAuditSink,
+    MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, TracingAuthzAuditSink,
 };
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use engine::{
+    AuthzAuditRow, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE, AUTH_EDGES_TABLE,
+    AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+};
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+pub use engine::authz_audit_migrations;
 pub use sync::{
     AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke,
-    AuthzDeltaSnapshot, AuthzInvalidationEvent,
+    AuthzDeltaSnapshot, AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck,
+    RoleTemplateManifest, MANIFEST_ENTITY_TYPE,
 };
 pub use argon2;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

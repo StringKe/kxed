@@ -44,11 +44,12 @@ pub use kxed_plugins::livecell::{
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
-    CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource, FlyAccountConfig,
-    FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyConfig,
-    FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor,
-    RequireTotpPolicy, SsoRevocationCheck, SsoStrictOriginCheck, StatelessSsoClaims, Tenancy,
-    USERNAME_TAKEN_CODE,
+    fly_access_schema_fragment, CronAdmin, CronSchedulePageView, CronScheduleView,
+    CronSchedulesResource, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError,
+    FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
+    FlyStatelessSpokePlugin, FlyTwoFactor, RequireTotpPolicy, SsoRevocationCheck,
+    SsoStrictOriginCheck, StatelessSsoClaims, Tenancy, FLY_APP_ACCESS_ACTION,
+    FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

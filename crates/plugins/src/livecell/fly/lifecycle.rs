@@ -71,6 +71,7 @@ impl FlyAccounts {
             ) {
                 if let Some(sso) = &installed.stateless_sso {
                     sso.evict_user(&uid);
+                    sso.revoke_synced_roles(&uid).await;
                 }
                 if let Err(error) = installed.auth.revoke(&uid, RevokeScope::All).await {
                     tracing::warn!(

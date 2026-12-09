@@ -61,8 +61,9 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         .collect();
     let effective_resources: Vec<String> = resource_types.iter().cloned().collect();
 
-    // 3. 标准 AuthContext 记录形状，注入到所有动作的 `appliesTo.context`。
-    let standard_context = standard_auth_context_json();
+    // 3. 推断 `context.on_behalf_of` 的 Cedar 实体类型并生成标准 AuthContext 记录形状。
+    let on_behalf_of_type = resolve_on_behalf_of_type(registry, &effective_principals);
+    let standard_context = standard_auth_context_json(&on_behalf_of_type);
 
     // 4. 注册业务动作。
     for action in registry.actions() {
@@ -195,13 +196,13 @@ fn action_to_cedar_json(
 /// - `tenant`: String
 /// - `recent_auth`: Record { verified: Boolean, age_secs: Long, factor: String }
 /// - `impersonator`: String（格式 `EntityType::"id"`，便于任意主体类型模拟）
-/// - `on_behalf_of`: String（格式 `EntityType::"id"`）
+/// - `on_behalf_of`: Entity（实体引用，如 `Employee` / `User` / `AdminUser`，并自动进入 `load_closure`）
 /// - `auth_scheme`: String
 /// - `client_ip`: String
 /// - `credential_id`: String
 /// - `request_id`: String
 /// - `system_call_reason`: String
-fn standard_auth_context_json() -> Value {
+fn standard_auth_context_json(on_behalf_of_type: &str) -> Value {
     json!({
         "type": "Record",
         "attributes": {
@@ -224,7 +225,7 @@ fn standard_auth_context_json() -> Value {
                 }
             },
             "impersonator": { "type": "String", "required": false },
-            "on_behalf_of": { "type": "String", "required": false },
+            "on_behalf_of": { "type": "Entity", "name": on_behalf_of_type, "required": false },
             "auth_scheme": { "type": "String", "required": false },
             "client_ip": { "type": "String", "required": false },
             "credential_id": { "type": "String", "required": false },
@@ -232,4 +233,25 @@ fn standard_auth_context_json() -> Value {
             "system_call_reason": { "type": "String", "required": false }
         }
     })
+}
+
+fn resolve_on_behalf_of_type(
+    registry: &SchemaRegistry,
+    effective_principals: &[String],
+) -> String {
+    if let Some(explicit) = registry.on_behalf_of_type() {
+        return explicit.to_owned();
+    }
+    for preferred in ["Employee", "User", "AdminUser"] {
+        if effective_principals.iter().any(|p| p == preferred) {
+            return preferred.to_owned();
+        }
+    }
+    if let Some(first_human) = effective_principals
+        .iter()
+        .find(|p| !matches!(p.as_str(), "System" | "Service" | "ServicePrincipal"))
+    {
+        return first_human.clone();
+    }
+    "System".to_owned()
 }

@@ -3,12 +3,14 @@ use crate::auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
 };
 use crate::session::Session;
+use kxed_core::auth::Authorizer;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
     AbilityOption, AccountError, AccountLifecycleSink, AccountService, SharedAccountService,
     Tenancy,
 };
+use kxed_livecell::fly::AppLink;
 use kxed_livecell::{Html, Text, Viewer};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
@@ -20,6 +22,7 @@ mod register;
 mod roles;
 mod sso;
 
+pub use access::{fly_access_schema_fragment, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION};
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::PendingChallenge;
 use paths::checked_account_paths;
@@ -45,6 +48,10 @@ pub(in crate::livecell::fly) struct Installed {
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
     pub theme: Option<kxed_livecell::HeadTag>,
     pub layout_head: Vec<kxed_livecell::HeadTag>,
+    /// 已注册的统一 `Authorizer`（未注册时 Spoke 访问与跨应用入口判定一律 fail-closed）。
+    pub authorizer: Option<Arc<dyn Authorizer>>,
+    /// 当前应用的 `app.slug`（用于在跨应用切换菜单中标记当前激活应用）。
+    pub app_slug: Option<String>,
     /// 应用已注册统一 `Authorizer`：用户管理页据此提供「以此用户身份」模拟入口。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,
@@ -67,6 +74,7 @@ pub struct FlyAccounts {
     service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
     lifecycle: Arc<RwLock<Vec<AccountLifecycleSink>>>,
+    registered_apps: Arc<RwLock<Vec<AppLink>>>,
 }
 
 impl FlyAccounts {
@@ -98,7 +106,36 @@ impl FlyAccounts {
             service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
             lifecycle: Arc::new(RwLock::new(Vec::new())),
+            registered_apps: Arc::new(RwLock::new(Vec::new())),
         })
+    }
+
+    /// 登记跨应用切换器候选应用清单（运行期按真实 `Authorizer` 对 `Fly::App.Access` 过滤后返回）。
+    #[must_use]
+    pub fn with_accessible_apps(self, apps: impl IntoIterator<Item = AppLink>) -> Self {
+        self.set_registered_apps(apps);
+        self
+    }
+
+    /// 替换当前已登记的跨应用切换器候选清单（供 Hub / Spoke 清单同步后热更新）。
+    pub fn set_registered_apps(&self, apps: impl IntoIterator<Item = AppLink>) {
+        if let Ok(mut guard) = self.registered_apps.write() {
+            *guard = apps.into_iter().collect();
+        }
+    }
+
+    /// 追加单个候选应用入口到跨应用切换器清单。
+    pub fn register_app(&self, app: AppLink) {
+        if let Ok(mut guard) = self.registered_apps.write() {
+            guard.push(app);
+        }
+    }
+
+    pub(super) fn registered_apps(&self) -> Vec<AppLink> {
+        self.registered_apps
+            .read()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
     }
 
     pub(in crate::livecell::fly) fn push_lifecycle_sink(&self, sink: AccountLifecycleSink) {

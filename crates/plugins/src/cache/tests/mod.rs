@@ -216,3 +216,14 @@ async fn a_cancelled_boot_rolls_back_the_started_cache() {
         .expect("the dependent saw the cache");
     assert_eq!(cache.memory_usage().await.unwrap().entries, 0);
 }
+
+#[tokio::test]
+async fn in_memory_constructor_provides_working_local_cache() {
+    let cache = Cache::in_memory();
+    assert!(cache.get("missing").await.unwrap().is_none());
+    cache.insert("k1", &b"hello"[..]).await.unwrap();
+    let val = cache.get("k1").await.unwrap().expect("value present");
+    assert_eq!(&val[..], b"hello");
+    cache.invalidate("k1").await.unwrap();
+    assert!(cache.get("k1").await.unwrap().is_none());
+}

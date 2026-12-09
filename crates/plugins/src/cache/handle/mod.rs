@@ -39,6 +39,15 @@ pub struct CacheUsage {
 }
 
 impl Cache {
+    /// 构造一个默认配置的进程内有界内存缓存实例（64 MiB / 65536 条 / 5 分钟 TTL），适合测试与轻量单机使用。
+    pub fn in_memory() -> Self {
+        use kxed_core::ConfigSection;
+        let config: crate::cache::CacheConfig =
+            serde_json::from_value(crate::cache::CacheConfig::defaults())
+                .expect("CacheConfig::defaults() must be valid");
+        Self::new(Backend::Local(config.local_backend()))
+    }
+
     pub(crate) fn new(backend: Backend) -> Self {
         Self {
             backend,

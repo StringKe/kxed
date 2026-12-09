@@ -1,5 +1,5 @@
 use super::FlyAccounts;
-use crate::auth::{AuthBackendKind, AuthConfig, StatelessCookieFallback};
+use crate::auth::{AuthBackendKind, AuthConfig, CedarAuthorizer, StatelessCookieFallback};
 use crate::livecell::fly::sso::{self, FlySsoConfig};
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
@@ -53,10 +53,13 @@ pub(in crate::livecell::fly) fn install_sso(
         let cookie_secure = session_cfg
             .cookie
             .effective_secure(explicit_secure, &app_cfg);
-        let runtime = Arc::new(
+        let mut runtime =
             StatelessSsoRuntime::from_config(sso, guard.clone(), cookie_secure, default_ttl)
-                .map_err(PluginError::config)?,
-        );
+                .map_err(PluginError::config)?;
+        if let Some(cedar) = context.app_state().get::<Arc<CedarAuthorizer>>() {
+            runtime = runtime.with_entity_store(cedar.store().clone());
+        }
+        let runtime = Arc::new(runtime);
         if let Some(fallback) = context.app_state().get::<StatelessCookieFallback>() {
             fallback.install(runtime.clone());
             *fallback_slot = Some(fallback);

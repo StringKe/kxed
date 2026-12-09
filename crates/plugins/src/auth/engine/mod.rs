@@ -1,6 +1,12 @@
 //! `plugins::auth::engine`：单机原生 Cedar 授权引擎、TPE 列表过滤器、统一 `EntityStore` 与全量审计。
 
 pub mod audit;
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub mod audit_sql;
 pub mod authorizer;
 pub mod builtin_policies;
 pub mod filter;
@@ -22,6 +28,18 @@ mod tests;
 mod tests_tidb;
 
 pub use audit::{AuthzAuditSink, MemoryAuthzAuditSink, TracingAuthzAuditSink};
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+pub use audit_sql::authz_audit_migrations;
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use audit_sql::{AuthzAuditRow, SqlAuthzAuditSink, AUTHZ_AUDIT_LOG_TABLE};
 pub use authorizer::CedarAuthorizer;
 pub use builtin_policies::{
     builtin_guardrail_policies, AUTH_ACTION_CHANGE_PASSWORD, AUTH_ACTION_DELETE_ACCOUNT,
@@ -32,7 +50,7 @@ pub use builtin_policies::{
 pub use filter::{filter_plan_to_sea_query, SqlFilterPlan};
 pub use schema::{build_cedar_schema, build_cedar_schema_json};
 pub use store::{
-    now_utc_us, EntityStatus, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity,
+    now_utc_us, EntityStatus, EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity,
     StoredPolicy,
 };
 #[cfg(feature = "auth-redis")]

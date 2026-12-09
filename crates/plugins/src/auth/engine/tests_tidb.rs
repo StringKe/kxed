@@ -549,7 +549,7 @@ async fn tidb_tpe_to_sea_query_full_parity() {
                 resource is Record
             ) when {
                 context has on_behalf_of &&
-                context.on_behalf_of == "AdminUser::\"alice\"" &&
+                context.on_behalf_of == AdminUser::"alice" &&
                 resource.tenant_id == "t1" &&
                 !resource.locked
             };

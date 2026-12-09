@@ -4,10 +4,13 @@ use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::sso::{b64_key, cookie_pair, csrf_of, send};
 use crate::auth::{TotpSecret, TOTP_STEP_SECONDS};
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
+use crate::livecell::{
+    fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin,
+};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::Router;
+use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, SecretString};
 use kxed_livecell::fly::account::NewAccount;
@@ -95,6 +98,21 @@ async fn boot_app(
     let runtime = livecell.runtime();
     let fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
         .unwrap()
+        .with_schema_fragment(
+            SchemaFragment::new(None)
+                .with_entity(EntityTypeSchema::new("user").with_member_of(["Role"])),
+        )
+        .with_schema_fragment(fly_access_schema_fragment())
+        .with_policies(
+            r#"
+@id("spoke.panel.owner")
+permit(
+    principal in Role::"owner",
+    action == Fly::Action::"Panel.Access",
+    resource
+);
+"#,
+        )
         .with_tenancy(crate::livecell::Tenancy::Multi)
         .with_sso(sso)
         .with_panels(move |panels| {
@@ -222,6 +240,18 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     let claims = verify_cookie(&spoke_sso, &chall_cookie).await;
     assert_eq!(claims.tenant.as_deref(), Some("acme"));
     assert_eq!(claims.roles, vec!["editor"]);
+
+    // Bob 角色是 editor，不在 Spoke 的 owner 放行策略内：fail-closed 拒绝（403）。
+    let (s, _, _, _) = send(
+        &spoke,
+        "GET",
+        "/admin/work",
+        Some(&chall_cookie),
+        &html_spoke,
+        String::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "editor must be denied by spoke Cedar policy");
 
     // 3. 多租户用户切换租户：重签带新 tenant 与新 roles 的 Cookie。
     let carol = admin

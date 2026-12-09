@@ -86,6 +86,7 @@ impl AuthPlugin {
     }
 
     /// 在组合插件重建内嵌 `AuthPlugin` 的守卫配置时，保留已设置的 Cedar 授权引擎、策略、Schema、实体存储、审计与观察者扩展。
+    #[cfg_attr(not(feature = "livecell-fly-seaorm"), allow(dead_code))]
     pub(crate) fn take_extensions_from(&mut self, prev: &mut Self) {
         self.observers.append(&mut prev.observers);
         self.schema_fragments.append(&mut prev.schema_fragments);
@@ -101,6 +102,9 @@ impl AuthPlugin {
         }
         if self.custom_authorizer.is_none() {
             self.custom_authorizer = prev.custom_authorizer.take();
+        }
+        if self.sync_manifest.is_none() {
+            self.sync_manifest = prev.sync_manifest.take();
         }
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         {
@@ -159,6 +163,12 @@ impl AuthPlugin {
     pub fn with_pat_guard(mut self, mut guard: AuthGuard) -> Self {
         guard.token_only = true;
         self.guards.push(guard);
+        self
+    }
+
+    /// 声明 Spoke 启动时上报给 Hub 的 [`crate::auth::AppAuthzManifest`]。
+    pub fn with_sync_manifest(mut self, manifest: crate::auth::AppAuthzManifest) -> Self {
+        self.sync_manifest = Some(manifest);
         self
     }
 

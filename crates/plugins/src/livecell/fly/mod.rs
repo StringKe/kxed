@@ -53,7 +53,10 @@ pub use kxed_livecell::fly::account::Tenancy;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
-pub use session::{FlyAccounts, FlyActor};
+pub use session::{
+    fly_access_schema_fragment, FlyAccounts, FlyActor, FLY_APP_ACCESS_ACTION,
+    FLY_PANEL_ACCESS_ACTION,
+};
 pub use sso::{FlySsoConfig, SsoStrictOriginCheck};
 pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
 pub use stateless_spoke::FlyStatelessSpokePlugin;
@@ -63,7 +66,6 @@ pub use two_factor::FlyTwoFactor;
 
 use crate::auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use crate::session::SessionCapability;
-#[cfg(feature = "livecell-fly-seaorm")]
 use kxed_core::auth::Authorizer;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
@@ -162,6 +164,15 @@ impl FlyAccountPlugin {
     /// 启用外部登录模式：校验 `login_url` 为合法站内路径，不挂载内置用户名+密码表单路由，未登录拦截与登出重定向到 `login_url`。
     pub fn with_external_login(self, login_url: impl Into<String>) -> Self {
         self.map_accounts(|a| a.with_external_login(login_url))
+    }
+
+    /// 登记跨应用切换器候选应用清单（运行期按真实 `Authorizer` 对 `Fly::App.Access` 过滤）。
+    pub fn with_accessible_apps(
+        self,
+        apps: impl IntoIterator<Item = kxed_livecell::fly::AppLink>,
+    ) -> Self {
+        let apps: Vec<_> = apps.into_iter().collect();
+        self.map_accounts(|a| a.with_accessible_apps(apps))
     }
 
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
@@ -264,6 +275,11 @@ impl Plugin for FlyAccountPlugin {
             &mut self.cookie_fallback,
         )?;
         let state = context.app_state();
+        let authorizer = state.get::<Arc<dyn Authorizer>>().map(|a| Arc::clone(&*a));
+        let app_slug = context
+            .config::<kxed_core::crypto::AppConfig>()
+            .ok()
+            .and_then(|cfg| cfg.slug().map(str::to_owned));
         self.accounts.install(session::Installed {
             auth: sessions,
             tenancy: self.accounts.resolve_tenancy(config.tenancy),
@@ -284,7 +300,9 @@ impl Plugin for FlyAccountPlugin {
                 .map(|h| h.0.clone())
                 .unwrap_or_default(),
             #[cfg(feature = "livecell-fly-seaorm")]
-            impersonation: state.get::<Arc<dyn Authorizer>>().is_some(),
+            impersonation: authorizer.is_some(),
+            authorizer,
+            app_slug,
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts.uninstall().map_err(|e| e.to_string())?;

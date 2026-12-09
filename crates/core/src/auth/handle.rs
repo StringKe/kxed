@@ -142,7 +142,7 @@ impl<'a> AuthHandle<'a> {
     {
         let context = self
             .auth_context()
-            .with_extra("system_call_reason", system_call.reason().to_owned());
+            .with_system_call_reason(system_call.reason().to_owned());
         self.authorize_as(system_call.principal_uid(), context, action, resource)
             .await
     }

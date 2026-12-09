@@ -10,14 +10,21 @@ use cleanup::Janitor;
 pub(crate) use login_pages::LoginPage;
 pub use login_pages::LoginPageRegistration;
 
-use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEntityStore};
+use crate::auth::engine::{
+    now_utc_us, AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEntityStore, StoredEntity,
+};
 use crate::auth::layer::{transform, AuthRuntime};
+use crate::auth::sync::{
+    AppAuthzManifest, AuthSyncHub, AuthSyncMode, AuthSyncSpoke, AuthzInvalidationEvent,
+};
 use crate::auth::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
-    PasswordVerifier,
+    PasswordVerifier, RevokeScope,
 };
 use kxed_core::audit::{within_actor, Actor, AuditConfig};
-use kxed_core::auth::{Authorizer, SchemaFragment, SchemaRegistry};
+use kxed_core::auth::{
+    AttrValue, Authorizer, AuthzError, EntityUid, SchemaFragment, SchemaRegistry,
+};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
@@ -58,8 +65,90 @@ pub struct AuthPlugin {
     pub(crate) authz_audit_sink: Option<Arc<dyn AuthzAuditSink>>,
     pub(crate) custom_cedar: Option<Arc<CedarAuthorizer>>,
     pub(crate) custom_authorizer: Option<Arc<dyn Authorizer>>,
+    pub(crate) sync_manifest: Option<AppAuthzManifest>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     audit_log: bool,
+}
+
+/// 主体停用结果汇总（会话/PAT 撤销总数与可选 Mesh 失效广播事件）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeactivatePrincipalReport {
+    pub principal: EntityUid,
+    pub revoked_sessions: u64,
+    pub invalidation: Option<AuthzInvalidationEvent>,
+}
+
+impl AuthPlugin {
+    /// 停用主体：串联全部守卫的会话撤销与 PAT 令牌吊销、`EntityStore` 停用标记（`active = false`），
+    /// 并在启用 `auth::sync`（Hub 模式）时构造并经 Mesh 广播版本化失效通知。
+    pub async fn deactivate_principal(
+        state: &kxed_core::plugin::AppState,
+        principal: &EntityUid,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<DeactivatePrincipalReport, AuthzError> {
+        if reason.trim().is_empty() {
+            return Err(AuthzError::Internal(
+                "authorization change requires a non-empty reason".to_owned(),
+            ));
+        }
+
+        let mut revoked_sessions = 0u64;
+        if let Some(guards) = state.get::<AuthGuards>() {
+            revoked_sessions = within_actor(actor.clone(), async {
+                let mut total = 0u64;
+                for sessions in guards.iter() {
+                    let count = sessions
+                        .revoke(principal.id(), RevokeScope::All)
+                        .await
+                        .map_err(|err| {
+                            AuthzError::Unavailable(format!(
+                                "failed to revoke sessions for {principal}: {err}"
+                            ))
+                        })?;
+                    total = total.saturating_add(count);
+                }
+                Ok::<u64, AuthzError>(total)
+            })
+            .await?;
+        }
+
+        let mut invalidation = None;
+        let cedar: Option<Arc<CedarAuthorizer>> = state
+            .get::<Arc<CedarAuthorizer>>()
+            .map(|c| Arc::clone(&*c))
+            .or_else(|| state.get::<CedarAuthorizer>());
+        if let Some(cedar) = cedar {
+            let store = cedar.store();
+            let mut entity = store
+                .load_closure(std::slice::from_ref(principal), now_utc_us())
+                .await?
+                .into_iter()
+                .find(|e| &e.uid == principal)
+                .unwrap_or_else(|| StoredEntity::new(principal.clone()));
+            entity
+                .attrs
+                .insert("active".to_owned(), AttrValue::Bool(false));
+            store.upsert_entity(entity, actor, reason).await?;
+
+            if let Some(hub) = state.get::<AuthSyncHub>() {
+                let event = hub
+                    .build_invalidation(vec![principal.clone()], false)
+                    .await?;
+                #[cfg(feature = "mesh")]
+                {
+                    let _ = hub.broadcast_invalidation(&event).await;
+                }
+                invalidation = Some(event);
+            }
+        }
+
+        Ok(DeactivatePrincipalReport {
+            principal: principal.clone(),
+            revoked_sessions,
+            invalidation,
+        })
+    }
 }
 
 impl Plugin for AuthPlugin {
@@ -83,6 +172,8 @@ impl Plugin for AuthPlugin {
         if self.uses_database() || self.uses_configured_backend() {
             dependencies.after::<crate::seaorm::SeaOrmPlugin>();
         }
+        #[cfg(feature = "mesh")]
+        dependencies.after::<crate::mesh::MeshPlugin>();
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
@@ -233,12 +324,16 @@ impl Plugin for AuthPlugin {
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
         // 装配唯一 Cedar 授权引擎并注册 `Arc<dyn Authorizer>` 到 `AppState`。
-        if let Some(custom) = self.custom_authorizer.clone() {
+        let resolved_cedar: Option<Arc<CedarAuthorizer>> = if let Some(custom) =
+            self.custom_authorizer.clone()
+        {
             ctx.provide::<Arc<dyn Authorizer>>(custom)?;
+            None
         } else if let Some(cedar) = self.custom_cedar.clone() {
             let dyn_authz: Arc<dyn Authorizer> = cedar.clone();
-            ctx.provide(cedar)?;
+            ctx.provide(cedar.clone())?;
             ctx.provide::<Arc<dyn Authorizer>>(dyn_authz)?;
+            Some(cedar)
         } else {
             let mut registry = SchemaRegistry::new();
             for fragment in &self.schema_fragments {
@@ -269,8 +364,79 @@ impl Plugin for AuthPlugin {
             }
             let cedar = Arc::new(cedar);
             let dyn_authz: Arc<dyn Authorizer> = cedar.clone();
-            ctx.provide(cedar)?;
+            ctx.provide(cedar.clone())?;
             ctx.provide::<Arc<dyn Authorizer>>(dyn_authz)?;
+            Some(cedar)
+        };
+
+        // 启用 `[auth.sync]`（Hub / Spoke）时自动注册同步协调器，并在 Mesh 可用时自动接线 RPC 与失效监听。
+        if let Some(cedar) = resolved_cedar {
+            match config.sync.mode {
+                AuthSyncMode::Standalone => {}
+                AuthSyncMode::Hub => {
+                    let hub = ctx.provide(AuthSyncHub::new(cedar))?;
+                    #[cfg(not(feature = "mesh"))]
+                    let _ = hub;
+                    #[cfg(feature = "mesh")]
+                    {
+                        use crate::mesh::AppCtxMesh;
+                        let mesh_client = kxed_core::AppCtx::new(ctx.app_state()).mesh();
+                        if mesh_client.local_instance_id().is_some() {
+                            hub.attach_mesh(mesh_client);
+                        }
+                        if let Some(registrar) =
+                            ctx.app_state().get::<crate::mesh::plugin::MeshHandlerRegistrar>()
+                        {
+                            AuthSyncHub::install_mesh_handlers(&hub, &registrar);
+                        }
+                    }
+                }
+                AuthSyncMode::Spoke => {
+                    let manifest = self.sync_manifest.clone().unwrap_or_else(|| {
+                        let mut combined = SchemaFragment::new(None);
+                        let mut action_ids = Vec::new();
+                        for frag in &self.schema_fragments {
+                            combined.entities.extend(frag.entities.clone());
+                            for act in &frag.actions {
+                                action_ids.push(act.id.clone());
+                                combined.actions.push(act.clone());
+                            }
+                        }
+                        AppAuthzManifest {
+                            app_slug: "spoke".to_owned(),
+                            build_version: env!("CARGO_PKG_VERSION").to_owned(),
+                            schema_fragment: combined,
+                            action_ids,
+                            display_name: None,
+                            admin_url: None,
+                            role_templates: Vec::new(),
+                        }
+                    });
+                    let hub_peer = config
+                        .sync
+                        .hub_peer
+                        .clone()
+                        .unwrap_or_else(|| "hub".to_owned());
+                    let spoke = ctx.provide(
+                        AuthSyncSpoke::new(manifest, cedar).with_hub_peer(hub_peer),
+                    )?;
+                    #[cfg(not(feature = "mesh"))]
+                    let _ = spoke;
+                    #[cfg(feature = "mesh")]
+                    {
+                        use crate::mesh::AppCtxMesh;
+                        let mesh_client = kxed_core::AppCtx::new(ctx.app_state()).mesh();
+                        if mesh_client.local_instance_id().is_some() {
+                            spoke.attach_mesh(mesh_client);
+                        }
+                        if let Some(registrar) =
+                            ctx.app_state().get::<crate::mesh::plugin::MeshHandlerRegistrar>()
+                        {
+                            AuthSyncSpoke::install_mesh_handlers(&spoke, &registrar);
+                        }
+                    }
+                }
+            }
         }
         ctx.provide(kxed_runtime::procedure::DelegationLifetimes::new(
             guards
@@ -335,6 +501,51 @@ impl Plugin for AuthPlugin {
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let guards = ctx.require_state::<AuthGuards>()?;
         let config = ctx.config::<AuthConfig>()?;
+
+        #[cfg(feature = "mesh")]
+        if config.sync.mode == AuthSyncMode::Spoke {
+            if let Some(spoke) = ctx.app_state().get::<AuthSyncSpoke>() {
+                if spoke.has_mesh() {
+                    let spoke = Arc::clone(&spoke);
+                    let stop = ctx.stop_token();
+                    let interval_secs = config.sync.reconcile_interval_secs.max(1);
+                    ctx.spawn("auth-sync-reconcile", async move {
+                        let mut registered = false;
+                        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(
+                            interval_secs,
+                        ));
+                        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        loop {
+                            tokio::select! {
+                                biased;
+                                _ = stop.cancelled() => return Ok(()),
+                                _ = ticker.tick() => {}
+                            }
+                            if !registered {
+                                match spoke.register_manifest_via_mesh().await {
+                                    Ok(_) => registered = true,
+                                    Err(err) => {
+                                        tracing::debug!(
+                                            target: "kxed::auth::sync",
+                                            error = %err,
+                                            "spoke manifest registration pending hub availability"
+                                        );
+                                    }
+                                }
+                            }
+                            if let Err(err) = spoke.sync_once_via_mesh().await {
+                                tracing::debug!(
+                                    target: "kxed::auth::sync",
+                                    error = %err,
+                                    "spoke periodic authz reconciliation failed"
+                                );
+                            }
+                        }
+                    })?;
+                }
+            }
+        }
+
         let Some(mut janitor) = Janitor::new(&guards, &config) else {
             return Ok(());
         };

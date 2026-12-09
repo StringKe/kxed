@@ -44,7 +44,11 @@ pub struct AuthContext {
     pub client_ip: Option<IpAddr>,
     pub credential_id: Option<String>,
     pub request_id: Option<String>,
-    pub extra: BTreeMap<String, AttrValue>,
+    /// 系统任务逃生口原因（由 `SystemCall` 强类型注入顶层上下文）。
+    pub system_call_reason: Option<String>,
+    /// 扩展杂项元数据：统一收口到独立 `metadata` 字段，不扁平化铺入 Cedar Context 顶层。
+    #[serde(default)]
+    pub metadata: BTreeMap<String, AttrValue>,
 }
 
 impl AuthContext {
@@ -76,7 +80,8 @@ impl AuthContext {
             client_ip: None,
             credential_id: identity.credential_id().map(str::to_owned),
             request_id: None,
-            extra: BTreeMap::new(),
+            system_call_reason: None,
+            metadata: BTreeMap::new(),
         }
     }
 
@@ -146,8 +151,15 @@ impl AuthContext {
     }
 
     #[must_use]
-    pub fn with_extra(mut self, key: impl Into<String>, value: impl Into<AttrValue>) -> Self {
-        self.extra.insert(key.into(), value.into());
+    pub fn with_system_call_reason(mut self, reason: impl Into<String>) -> Self {
+        self.system_call_reason = Some(reason.into());
+        self
+    }
+
+    /// 写入扩展杂项元数据（存入独立 `context.metadata` 字段，不扁平化进顶层上下文）。
+    #[must_use]
+    pub fn with_metadata(mut self, key: impl Into<String>, value: impl Into<AttrValue>) -> Self {
+        self.metadata.insert(key.into(), value.into());
         self
     }
 }

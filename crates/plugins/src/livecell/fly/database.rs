@@ -149,6 +149,15 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
+    /// 同 [`FlyAccountPlugin::with_accessible_apps`]：登记跨应用切换器候选应用清单。
+    pub fn with_accessible_apps(
+        mut self,
+        apps: impl IntoIterator<Item = kxed_livecell::fly::AppLink>,
+    ) -> Self {
+        self.routes = self.routes.with_accessible_apps(apps);
+        self
+    }
+
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
     fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);

@@ -1,4 +1,4 @@
-use crate::outbox::sql::{create_index_statements, inline_indexes, MYSQL_OPTIONS};
+use crate::outbox::sql::{create_index_statements, inline_indexes};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};

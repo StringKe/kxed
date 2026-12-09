@@ -503,6 +503,7 @@ flowchart LR
 | 治理维度 | 字段与机制 |
 | --- | --- |
 | **有效期（TTL）** | 成员归属边与直接授予边携带 `expires_at`（可空 UTC 微秒）；实体加载时自动过滤已过期边，后台清理任务定期归档 |
+| **展示/辅助元数据隔离（`metadata_json` / `context.metadata`）** | `StoredEntity` 与 `kxed_auth_entities` 表提供独立 `metadata_json` 字段/列，专门存放展示名、邮箱、URL、备注等不参与 Cedar 求值的展示与辅助信息，**绝不扁平化进 Cedar 实体顶层属性，也不参与 Cedar 策略求值**（`load_closure` / `build_cedar_entities` 仅读取强类型 `attrs`），并在 `EntityStore` 与 `auth::sync` 读写中完整保留；同理，`AuthContext` 的扩展杂项统一收口至独立 `context.metadata` 记录，不污染 Context 顶层强类型 Schema |
 | **授予人与理由** | 每条授权边与策略变更强制记录 `granted_by_type` / `granted_by_id` 与 `reason`（非空文本），支持按主体、按组、按应用反查每项权限的来源链路 |
 | **角色变更与弃用** | 角色具备 `status`（`active` / `deprecated`）与 `replaced_by` 字段；应用改版删除或替换角色时，Hub 在发布前执行影响面预检，支持将旧角色绑定显式平移至目标角色，拒绝静默丢权或静默扩权 |
 | **安全底线护栏** | 写路径事务内强校验不变式：禁止停用或降级最后两名全局管理员（可配置最小阈值）；禁止主体修改自身角色或授权边（内置 `forbid` + Store 写前断言双保险） |

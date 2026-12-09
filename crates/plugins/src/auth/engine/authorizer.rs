@@ -147,6 +147,14 @@ impl CedarAuthorizer {
         Ok(())
     }
 
+    /// 在仅同步实体/边（策略未变）时推进本地引擎版本号。
+    pub fn advance_revision(&self, revision: u64) {
+        let mut guard = self.compiled.write();
+        if revision > guard.revision {
+            guard.revision = revision;
+        }
+    }
+
     fn record_decision(&self, request: &AuthzRequest, decision: &AuthzDecision) {
         if self.audit_decisions {
             let event = AuthzDecisionEvent::from_request_and_decision(request, decision);
@@ -244,14 +252,17 @@ impl Authorizer for CedarAuthorizer {
                 AuthzError::Schema(format!("Cedar request failed schema validation: {err}"))
             })?;
 
-            // 收集根实体并从 EntityStore 加载闭包。
+            // 收集根实体并从 EntityStore 加载闭包（含 context.on_behalf_of 发起人实体与角色/组闭包）。
             let mut roots = vec![request.principal.clone(), effective_resource.clone()];
+            if let Some(on_behalf_of) = &request.context.on_behalf_of {
+                roots.push(on_behalf_of.clone());
+            }
             for val in request.resource_attrs.values() {
                 if let AttrValue::Entity(uid) = val {
                     roots.push(uid.clone());
                 }
             }
-            for val in request.context.extra.values() {
+            for val in request.context.metadata.values() {
                 if let AttrValue::Entity(uid) = val {
                     roots.push(uid.clone());
                 }
@@ -342,7 +353,10 @@ impl Authorizer for CedarAuthorizer {
     ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
         Box::pin(async move {
             let mut roots = vec![request.principal.clone()];
-            for val in request.context.extra.values() {
+            if let Some(on_behalf_of) = &request.context.on_behalf_of {
+                roots.push(on_behalf_of.clone());
+            }
+            for val in request.context.metadata.values() {
                 if let AttrValue::Entity(uid) = val {
                     roots.push(uid.clone());
                 }
