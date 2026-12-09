@@ -170,3 +170,78 @@ async fn sql_webhook_outbox_expired_lease_is_reclaimed_by_other_instance() {
     let done = store_b.get("wh_expire_1").await.unwrap().unwrap();
     assert_eq!(done.status, WebhookDeliveryStatus::Delivered);
 }
+
+#[tokio::test]
+async fn legacy_webhook_outbox_migration_upgrade_adds_trace_columns() {
+    use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbErr};
+    use sea_orm_migration::async_trait::async_trait;
+    use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+    struct LegacyWebhookOutboxTable;
+
+    impl MigrationName for LegacyWebhookOutboxTable {
+        fn name(&self) -> &str {
+            "m20261206_000001_kxed_webhook_outbox"
+        }
+    }
+
+    #[async_trait]
+    impl MigrationTrait for LegacyWebhookOutboxTable {
+        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+            manager
+                .get_connection()
+                .execute_unprepared(&format!(
+                    "CREATE TABLE IF NOT EXISTS {WEBHOOK_OUTBOX_TABLE} (\
+                        id TEXT NOT NULL PRIMARY KEY, \
+                        url TEXT NOT NULL, \
+                        event_type TEXT NOT NULL, \
+                        payload BLOB NOT NULL, \
+                        headers_masked TEXT NOT NULL, \
+                        status TEXT NOT NULL, \
+                        attempts INTEGER NOT NULL DEFAULT 0, \
+                        next_attempt_at_ms BIGINT NOT NULL, \
+                        lease_owner TEXT NULL, \
+                        lease_until_ms BIGINT NULL, \
+                        last_status_code INTEGER NULL, \
+                        last_error TEXT NULL, \
+                        attempt_history TEXT NOT NULL, \
+                        created_at_ms BIGINT NOT NULL, \
+                        updated_at_ms BIGINT NOT NULL\
+                    )"
+                ))
+                .await?;
+            Ok(())
+        }
+    }
+
+    struct LegacyMigrator;
+    impl MigratorTrait for LegacyMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            vec![Box::new(LegacyWebhookOutboxTable)]
+        }
+    }
+
+    struct UpgradedMigrator;
+    impl MigratorTrait for UpgradedMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            webhook_outbox_migrations()
+        }
+    }
+
+    let mut opts = ConnectOptions::new("sqlite::memory:");
+    opts.max_connections(1).min_connections(1);
+    let db = Database::connect(opts).await.unwrap();
+
+    LegacyMigrator::up(&db, None).await.unwrap();
+    UpgradedMigrator::up(&db, None).await.unwrap();
+
+    let store = SqlWebhookOutboxStore::new(db);
+    let mut rec = sample_record("wh_trace_1", 1_700_000_002_000);
+    rec.request_id = Some("req-wh-01".to_owned());
+    rec.traceparent = Some("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01".to_owned());
+    store.enqueue(rec.clone()).await.unwrap();
+
+    let loaded = store.get("wh_trace_1").await.unwrap().unwrap();
+    assert_eq!(loaded.request_id, rec.request_id);
+    assert_eq!(loaded.traceparent, rec.traceparent);
+}

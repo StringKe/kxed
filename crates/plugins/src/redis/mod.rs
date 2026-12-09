@@ -4,6 +4,11 @@ mod config;
 mod ctx;
 mod error;
 mod plugin;
+#[cfg(any(
+    feature = "session-redis",
+    feature = "cache-redis",
+    feature = "batch-ingest-redis"
+))]
 pub(crate) mod script;
 mod tls;
 mod url;

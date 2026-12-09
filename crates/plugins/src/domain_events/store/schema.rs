@@ -36,7 +36,10 @@ const TABLES: [&str; 3] = [
 
 /// 返回领域事件插件的托管 SeaORM 迁移集合。
 pub fn domain_events_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(DomainEventsTables)]
+    vec![
+        Box::new(DomainEventsTables),
+        Box::new(DomainOutboxTraceColumns),
+    ]
 }
 
 struct DomainEventsTables;
@@ -52,8 +55,7 @@ impl MigrationTrait for DomainEventsTables {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        crate::seaorm::sql::execute_statements(db, &create_statements(dialect)).await?;
-        ensure_trace_columns(db, dialect).await
+        crate::seaorm::sql::execute_statements(db, &create_statements(dialect)).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -62,6 +64,27 @@ impl MigrationTrait for DomainEventsTables {
             db.execute_unprepared(&format!("DROP TABLE IF EXISTS {table}"))
                 .await?;
         }
+        Ok(())
+    }
+}
+
+struct DomainOutboxTraceColumns;
+
+impl MigrationName for DomainOutboxTraceColumns {
+    fn name(&self) -> &str {
+        "m20261209_000001_kxed_domain_outbox_trace_columns"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for DomainOutboxTraceColumns {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::dialect(db).await?;
+        ensure_trace_columns(db, dialect).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
 }

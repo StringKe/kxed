@@ -27,12 +27,16 @@ pub(super) async fn migrate_table(database: &DatabaseConnection) -> Result<(), D
     if schema_current(database, &probes, &[OUTBOX_DUE_INDEX, OUTBOX_OWNER_INDEX]).await? {
         return Ok(());
     }
-    execute_create(database, sql_dialect).await
+    execute_create(database, sql_dialect).await?;
+    ensure_trace_columns(database, sql_dialect.is_mysql_family()).await
 }
 
 /// 返回 Webhook Outbox 表的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()`。
 pub fn webhook_outbox_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(WebhookOutboxTable)]
+    vec![
+        Box::new(WebhookOutboxTable),
+        Box::new(WebhookOutboxTraceColumns),
+    ]
 }
 
 struct WebhookOutboxTable;
@@ -56,6 +60,27 @@ impl MigrationTrait for WebhookOutboxTable {
             .get_connection()
             .execute_unprepared(&format!("DROP TABLE IF EXISTS {WEBHOOK_OUTBOX_TABLE}"))
             .await?;
+        Ok(())
+    }
+}
+
+struct WebhookOutboxTraceColumns;
+
+impl MigrationName for WebhookOutboxTraceColumns {
+    fn name(&self) -> &str {
+        "m20261209_000001_kxed_webhook_outbox_trace_columns"
+    }
+}
+
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for WebhookOutboxTraceColumns {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let sql_dialect = dialect(db).await?;
+        ensure_trace_columns(db, sql_dialect.is_mysql_family()).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
 }
@@ -161,6 +186,13 @@ async fn ensure_lease_columns(connection: &impl ConnectionTrait, mysql: bool) ->
             ))
             .await?;
     }
+    Ok(())
+}
+
+async fn ensure_trace_columns(
+    connection: &impl ConnectionTrait,
+    mysql: bool,
+) -> Result<(), DbErr> {
     let trace_col_type = if mysql { "VARCHAR(128)" } else { "TEXT" };
     for col in ["request_id", "traceparent"] {
         if connection
