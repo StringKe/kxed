@@ -21,6 +21,21 @@ pub(crate) fn within_turn<F: std::future::Future>(
     TURN.scope(Mutex::new(None), future)
 }
 
+/// 校验无 `auth_session` 的 `Viewer` 是否来自经 HMAC 验签且未吊销的 Fly 无状态 SSO Cookie。
+#[cfg(feature = "livecell-fly")]
+pub(crate) async fn is_verified_stateless_sso(state: &AppState, viewer: &Viewer) -> bool {
+    let Some(accounts) = state.get::<crate::livecell::fly::FlyAccounts>() else {
+        return false;
+    };
+    accounts.stateless_claims(viewer).is_some()
+        && accounts.is_session_valid(viewer).await.unwrap_or(false)
+}
+
+#[cfg(not(feature = "livecell-fly"))]
+pub(crate) async fn is_verified_stateless_sso(_state: &AppState, _viewer: &Viewer) -> bool {
+    false
+}
+
 /// `guard` 为 None 时用 viewer 的 guard；导航授权在 viewer 没有 guard 时传 authz 的默认 guard。
 /// 匿名、guard 不合规则与凭据已失效都是 `Ok(None)`；认证存储不可用是错误，调用方不能当成拒绝。
 pub(crate) async fn resolve(

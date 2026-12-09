@@ -306,12 +306,10 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         .map(|i| i.wrapping_mul(37).wrapping_add(11))
         .collect();
     let shared_key = base64::engine::general_purpose::STANDARD.encode(raw_key);
-    let sso = FlySsoConfig {
-        enabled: true,
-        cookie_name: Some("growth_admin_session".to_owned()),
-        shared_key: Some(SecretString::from(shared_key)),
-        ..FlySsoConfig::default()
-    };
+    let sso = FlySsoConfig::enabled()
+        .with_stateless(true)
+        .with_cookie_name("growth_admin_session")
+        .with_cookie_key(SecretString::from(shared_key.clone()));
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
 
@@ -373,7 +371,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         .find(|pair| pair.starts_with("growth_admin_session="))
         .expect("login must set growth_admin_session cookie")
         .to_owned();
-    browser.cookie = Some(sso_only);
+    browser.cookie = Some(sso_only.clone());
 
     for path in ["/account/profile", "/account/sessions", "/account/tokens"] {
         let reply = browser.get(path).await;
@@ -455,6 +453,82 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
     );
 
     running.shutdown().await.unwrap();
+
+    // 模拟真实重启：全新空 Session/AuthStore 实例，仅凭上次签发的无状态 SSO Cookie
+    // 访问 /account/* 时 viewer.auth_session() 必为 None，验证 HostProcedures 仍透传 Identity
+    // 让 ops.audit_log.access (ctx.auth().principal()) 判定通过并渲染侧栏「Audit logs」。
+    let directory2 = Arc::new(Directory::default());
+    let accounts2 =
+        Arc::new(FlyAccounts::new("/account", "/admin", directory2).expect("valid accounts"));
+    let sso2 = FlySsoConfig::enabled()
+        .with_stateless(true)
+        .with_cookie_name("growth_admin_session")
+        .with_cookie_key(SecretString::from(shared_key));
+    let livecell2 = LivecellPlugin::new();
+    let runtime2 = livecell2.runtime();
+    let mut restarted = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts2.clone())
+                .with_authorizer(Arc::new(AllowAllAuthorizer))
+                .with_sessions(),
+        )
+        .plugin(
+            FlyAccountPlugin::new(accounts2.clone())
+                .with_sso(sso2)
+                .with_api_tokens(Vec::new())
+                .with_panels_ctx(move |accounts, _ctx| {
+                    Panel::new("admin", "/admin", accounts)
+                        .brand(Brand::make("Growth Hub").url("/admin"))
+                        .page("", "Workbench", || Work)
+                        .authorized_page(
+                            "/secure",
+                            "Secure Ops",
+                            || Work,
+                            |viewer| async move {
+                                viewer
+                                    .can_action("ops.manage")
+                                    .await
+                                    .map_err(|err| err.to_string())
+                            },
+                        )
+                        .resource(AuditLogResource::new())
+                        .register(&runtime2)?;
+                    Ok(())
+                }),
+        )
+        .plugin(livecell2)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot restarted sso app");
+
+    let mut browser2 = Browser {
+        router: restarted.http().expect("restarted http router"),
+        cookie: Some(sso_only),
+    };
+    for path in ["/account/profile", "/account/sessions", "/account/tokens"] {
+        let reply = browser2.get(path).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::OK,
+            "restarted {path} with pure SSO cookie must return 200: {}",
+            reply.html
+        );
+        assert!(
+            reply.html.contains("id=\"kxed-panel-sidebar\"")
+                && reply.html.contains("Audit logs")
+                && reply.html.contains("Secure Ops")
+                && reply.html.contains("kxed-user-menu"),
+            "restarted {path} with pure SSO cookie must pass ops.audit_log.access and render Audit logs in sidebar: {}",
+            reply.html
+        );
+    }
+    restarted.shutdown().await.unwrap();
 }
 
 fn assert_unified_head(html: &str, expected_title: &str, expect_runtime: bool) {

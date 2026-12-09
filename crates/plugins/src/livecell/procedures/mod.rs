@@ -62,10 +62,12 @@ impl HostProcedures {
     ) -> LiveResult<Result<T, AppErr>> {
         let app = self.app.require()?;
         let state = app.app_state();
-        // 有认证存储却没有会话（JWT guard 的 viewer）时无从核对，按 401 拒绝，不用 viewer 字段拼身份。
+        // 有认证存储却没有会话（JWT guard 的 viewer）时无从核对，按 401 拒绝，不用 viewer 字段拼身份；
+        // 经 Fly 无状态 SSO Cookie 验签且未吊销的访客放行，由 `viewer_identity::resolve` 构造同源 `Identity` 透传给 `ctx.auth()`。
         let unverifiable = viewer.subject().is_some()
             && viewer.auth_session().is_none()
-            && state.get::<IdentityResolution>().is_some();
+            && state.get::<IdentityResolution>().is_some()
+            && !viewer_identity::is_verified_stateless_sso(&state, viewer).await;
         if unverifiable {
             return Err(into_live_error(AppErr::unauthorized()));
         }

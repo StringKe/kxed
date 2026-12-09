@@ -243,9 +243,12 @@ async fn actor_of(state: Option<&kxed_core::plugin::AppState>, viewer: &Viewer) 
     }) else {
         return Actor::new(guard, subject).unwrap_or_else(|_| Actor::system());
     };
-    let verified = match viewer.auth_session() {
-        Some(_) => crate::livecell::viewer_identity::resolve(state, viewer, None).await,
-        None => Ok(None),
+    let verified = if viewer.auth_session().is_some()
+        || crate::livecell::viewer_identity::is_verified_stateless_sso(state, viewer).await
+    {
+        crate::livecell::viewer_identity::resolve(state, viewer, None).await
+    } else {
+        Ok(None)
     };
     match verified {
         Ok(Some(identity)) => Actor::from_identity(&identity),
