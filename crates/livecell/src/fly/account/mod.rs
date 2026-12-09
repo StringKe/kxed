@@ -3,6 +3,7 @@ mod admin;
 mod admin_ref;
 mod guard_binding;
 mod lifecycle;
+mod membership_hook;
 mod model;
 mod names;
 mod resources;
@@ -17,6 +18,7 @@ pub use admin::{AccountAdmin, AccountRecord, MemberRecord, NewAccount, TotpRekey
 pub use admin_ref::AccountAdminRef;
 pub use guard_binding::GuardBinding;
 pub use lifecycle::{AccountLifecycleEvent, AccountLifecycleSink};
+pub use membership_hook::{MembershipChange, MembershipSyncHook};
 pub use model::{
     AccountCompliance, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
     PendingTotp,

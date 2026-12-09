@@ -4,9 +4,10 @@
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlySsoConfig};
 use crate::auth::{
     AlwaysValidSession, AuthAudit, AuthCapability, AuthError, AuthGuard, AuthPlugin, AuthStore,
-    LoginPolicy, RevokeScope, StoredAuthSession,
+    AuthzAuditSink, CedarAuthorizer, EntityStore, LoginPolicy, RevokeScope, StoredAuthSession,
 };
 use crate::session::SessionPlugin;
+use kxed_core::auth::{Authorizer, SchemaFragment};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
@@ -89,6 +90,48 @@ impl FlyStatelessSpokePlugin {
         self
     }
 
+    /// 同 [`AuthPlugin::with_schema_fragment`]：注册 Cedar Schema 片段。
+    pub fn with_schema_fragment(mut self, fragment: SchemaFragment) -> Self {
+        self.auth = self.auth.with_schema_fragment(fragment);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_policies`]：追加内联 Cedar 策略源码。
+    pub fn with_policies(mut self, policies: impl Into<String>) -> Self {
+        self.auth = self.auth.with_policies(policies);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_entity_store`]：指定内嵌 Cedar 授权引擎使用的 [`EntityStore`]。
+    pub fn with_entity_store(mut self, store: Arc<dyn EntityStore>) -> Self {
+        self.auth = self.auth.with_entity_store(store);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_authz_audit_sink`]：指定授权决策与变更审计接收器。
+    pub fn with_authz_audit_sink(mut self, sink: Arc<dyn AuthzAuditSink>) -> Self {
+        self.auth = self.auth.with_authz_audit_sink(sink);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_cedar_authorizer`]：直接注入外部预构建的 [`CedarAuthorizer`] 实例。
+    pub fn with_cedar_authorizer(mut self, authorizer: Arc<CedarAuthorizer>) -> Self {
+        self.auth = self.auth.with_cedar_authorizer(authorizer);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_authorizer`]：直接注入自定义 [`Authorizer`] 实现。
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn Authorizer>) -> Self {
+        self.auth = self.auth.with_authorizer(authorizer);
+        self
+    }
+
+    /// 对内嵌 [`AuthPlugin`] 施加自定义配置，后续 builder 重建时自动保留。
+    pub fn with_auth(mut self, configure: impl FnOnce(AuthPlugin) -> AuthPlugin) -> Self {
+        self.auth = configure(self.auth);
+        self
+    }
+
     fn accounts(&self) -> &Arc<FlyAccounts> {
         &self.routes.accounts
     }
@@ -107,7 +150,9 @@ impl FlyStatelessSpokePlugin {
             }
             Some(name) => AuthPlugin::new().guard(make_guard(AuthGuard::from(name.clone()))),
         };
-        self.auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
+        let mut next = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
+        next.take_extensions_from(&mut self.auth);
+        self.auth = next;
     }
 
     fn validate_spoke_sso(&self, config: &FlyAccountConfig) -> PluginResult {

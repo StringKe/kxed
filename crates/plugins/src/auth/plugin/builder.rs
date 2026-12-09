@@ -85,6 +85,29 @@ impl AuthPlugin {
         self
     }
 
+    /// 在组合插件重建内嵌 `AuthPlugin` 的守卫配置时，保留已设置的 Cedar 授权引擎、策略、Schema、实体存储、审计与观察者扩展。
+    pub(crate) fn take_extensions_from(&mut self, prev: &mut Self) {
+        self.observers.append(&mut prev.observers);
+        self.schema_fragments.append(&mut prev.schema_fragments);
+        self.inline_policies.append(&mut prev.inline_policies);
+        if self.entity_store.is_none() {
+            self.entity_store = prev.entity_store.take();
+        }
+        if self.authz_audit_sink.is_none() {
+            self.authz_audit_sink = prev.authz_audit_sink.take();
+        }
+        if self.custom_cedar.is_none() {
+            self.custom_cedar = prev.custom_cedar.take();
+        }
+        if self.custom_authorizer.is_none() {
+            self.custom_authorizer = prev.custom_authorizer.take();
+        }
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        {
+            self.audit_log = self.audit_log || prev.audit_log;
+        }
+    }
+
     /// 为默认 guard 启用基于 HTTP-only 会话 Cookie 的有状态登录，详见 [`AuthGuard::with_sessions`]。
     #[cfg(feature = "auth-session")]
     #[cfg_attr(docsrs, doc(cfg(feature = "auth-session")))]

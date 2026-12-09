@@ -4,9 +4,11 @@ use super::database_session::{check_database_session_backend, check_session_plug
 use super::seaorm::{self, FlyPanels, Panels};
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlySsoConfig};
 use crate::auth::{
-    AuthBackendKind, AuthCapability, AuthConfig, AuthGuard, AuthPlugin, AuthStore, SharedAuthStore,
+    AuthBackendKind, AuthCapability, AuthConfig, AuthGuard, AuthPlugin, AuthStore, AuthzAuditSink,
+    CedarAuthorizer, EntityStore, SharedAuthStore,
 };
 use crate::session::SessionPlugin;
+use kxed_core::auth::{Authorizer, SchemaFragment};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
@@ -162,17 +164,61 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
+    /// 同 [`AuthPlugin::with_schema_fragment`]：注册 Cedar Schema 片段（主体、资源与动作声明），启动期汇总并严格校验。
+    pub fn with_schema_fragment(mut self, fragment: SchemaFragment) -> Self {
+        self.auth = self.auth.with_schema_fragment(fragment);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_policies`]：追加内联 Cedar 策略源码（与 `auth.policies_dir` 中的 `*.cedar` 文件合并编译）。
+    pub fn with_policies(mut self, policies: impl Into<String>) -> Self {
+        self.auth = self.auth.with_policies(policies);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_entity_store`]：指定内嵌 Cedar 授权引擎使用的 [`EntityStore`]。
+    pub fn with_entity_store(mut self, store: Arc<dyn EntityStore>) -> Self {
+        self.auth = self.auth.with_entity_store(store);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_authz_audit_sink`]：指定授权决策与变更审计接收器。
+    pub fn with_authz_audit_sink(mut self, sink: Arc<dyn AuthzAuditSink>) -> Self {
+        self.auth = self.auth.with_authz_audit_sink(sink);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_cedar_authorizer`]：直接注入外部预构建的 [`CedarAuthorizer`] 实例。
+    pub fn with_cedar_authorizer(mut self, authorizer: Arc<CedarAuthorizer>) -> Self {
+        self.auth = self.auth.with_cedar_authorizer(authorizer);
+        self
+    }
+
+    /// 同 [`AuthPlugin::with_authorizer`]：直接注入自定义 [`Authorizer`] 实现。
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn Authorizer>) -> Self {
+        self.auth = self.auth.with_authorizer(authorizer);
+        self
+    }
+
+    /// 对内嵌 [`AuthPlugin`] 施加自定义配置（如观察者、策略、Schema、EntityStore 等），后续 builder 重建时自动保留。
+    pub fn with_auth(mut self, configure: impl FnOnce(AuthPlugin) -> AuthPlugin) -> Self {
+        self.auth = configure(self.auth);
+        self
+    }
+
     fn accounts(&self) -> &Arc<FlyAccounts> {
         &self.routes.accounts
     }
 
-    /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建，调用顺序因此不影响结果。
+    /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建并保留已设置的授权与扩展配置，调用顺序因此不影响结果。
     fn assemble(&mut self) {
-        self.auth = self.session_mode.assemble_auth(
+        let mut next = self.session_mode.assemble_auth(
             self.accounts(),
             &self.guards,
             self.audit_log,
         );
+        next.take_extensions_from(&mut self.auth);
+        self.auth = next;
     }
 }
 
@@ -277,11 +323,11 @@ impl Plugin for FlyDatabaseAccountPlugin {
                 "auth.backend = \"redis\" requires the kxed feature `auth-redis` or `cluster-backends`",
             ));
         }
+        self.session.start(context.clone()).await?;
+        self.auth.start(context.clone()).await?;
         if self.builds_service {
             seaorm::install_service(self.accounts(), &context).await?;
         }
-        self.session.start(context.clone()).await?;
-        self.auth.start(context.clone()).await?;
         self.routes.start(context.clone()).await?;
         super::SeaOrmAuditLog::install_default(&context)?;
         match self.panels.take() {

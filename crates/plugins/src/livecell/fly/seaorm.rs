@@ -4,14 +4,20 @@ use super::audit_log::SeaOrmAuditLog;
 use super::config::TOTP_KEY_RULE;
 use super::TotpVault;
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use crate::auth::{AuthGuards, CedarAuthorizer, EntityStore, StoredEdge};
 use crate::seaorm::sea_orm::DatabaseConnection;
+use kxed_core::audit::Actor;
+use kxed_core::auth::EntityUid;
+use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppConfig, AppKey, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
-use kxed_livecell::fly::account::AccountError;
+use kxed_livecell::fly::account::{AccountError, MembershipChange, MembershipSyncHook};
 use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
 use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::fly::PanelNotificationSource;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -135,6 +141,116 @@ fn expanded(key: [u8; 32]) -> PluginResult<AppKey> {
     AppKey::from_bytes(&bytes).map_err(|_| PluginError::config(TOTP_KEY_RULE))
 }
 
+/// 将 `SeaOrmAccountService` 的成员增删改实时同步到 Cedar [`EntityStore`]，
+/// 维护 `<guard>::"<user_id>" -> Role::"<role>"` 归属边，使登录后 `ctx.auth().authorize_action(...)` 实时生效。
+struct EntityStoreMembershipHook {
+    guard: String,
+    store: Arc<dyn EntityStore>,
+}
+
+impl EntityStoreMembershipHook {
+    fn new(guard: impl Into<String>, store: Arc<dyn EntityStore>) -> Self {
+        Self {
+            guard: guard.into(),
+            store,
+        }
+    }
+
+    async fn grant_role(&self, user_id: i64, tenant_id: &str, role: &str, reason: &str) {
+        let Ok(child) = EntityUid::new(self.guard.as_str(), user_id.to_string()) else {
+            return;
+        };
+        let Ok(parent) = EntityUid::new("Role", role) else {
+            return;
+        };
+        let actor = Actor::system();
+        let full_reason = format!("{reason}:{tenant_id}");
+        let edge = StoredEdge::new(child, parent, &actor, &full_reason);
+        if let Err(error) = self.store.grant_edge(edge, &actor, &full_reason).await {
+            tracing::warn!(
+                target: "kxed::livecell",
+                user_id,
+                tenant_id,
+                role,
+                %error,
+                "failed to sync Fly member role grant into Cedar EntityStore"
+            );
+        }
+    }
+
+    async fn revoke_role(&self, user_id: i64, tenant_id: &str, role: &str, reason: &str) {
+        let Ok(child) = EntityUid::new(self.guard.as_str(), user_id.to_string()) else {
+            return;
+        };
+        let Ok(parent) = EntityUid::new("Role", role) else {
+            return;
+        };
+        let actor = Actor::system();
+        let full_reason = format!("{reason}:{tenant_id}");
+        if let Err(error) = self
+            .store
+            .revoke_edge(&child, &parent, &actor, &full_reason)
+            .await
+        {
+            tracing::warn!(
+                target: "kxed::livecell",
+                user_id,
+                tenant_id,
+                role,
+                %error,
+                "failed to sync Fly member role revocation into Cedar EntityStore"
+            );
+        }
+    }
+
+    async fn apply(&self, change: MembershipChange) {
+        match change {
+            MembershipChange::Added {
+                user_id,
+                tenant_id,
+                role,
+            } => {
+                self.grant_role(user_id, &tenant_id, &role, "fly.member.add")
+                    .await;
+            }
+            MembershipChange::Updated {
+                user_id,
+                tenant_id,
+                previous_role,
+                role,
+                previous_role_still_held,
+            } => {
+                if previous_role != role && !previous_role_still_held {
+                    self.revoke_role(user_id, &tenant_id, &previous_role, "fly.member.update")
+                        .await;
+                }
+                self.grant_role(user_id, &tenant_id, &role, "fly.member.update")
+                    .await;
+            }
+            MembershipChange::Removed {
+                user_id,
+                tenant_id,
+                previous_role,
+                previous_role_still_held,
+            } => {
+                if !previous_role_still_held {
+                    self.revoke_role(user_id, &tenant_id, &previous_role, "fly.member.remove")
+                        .await;
+                }
+            }
+        }
+    }
+}
+
+impl MembershipSyncHook for EntityStoreMembershipHook {
+    fn on_change<'a>(
+        &'a self,
+        change: MembershipChange,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(self.apply(change))
+    }
+}
+
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；JSON 两步登录的 `FlyTwoFactor` 每次从账户句柄取它，argon2 的并发名额（缺省至多 8）对网页登录与 JSON 登录合计。
 pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
@@ -150,6 +266,37 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
         .with_force_password_change_on_reset(config.force_password_change_on_reset);
     if let Some(min_chars) = config.min_password_chars {
         service = service.with_min_password_chars(min_chars);
+    }
+    if let Some(cedar) = context.app_state().get::<Arc<CedarAuthorizer>>() {
+        let guards = context.require_state::<AuthGuards>()?;
+        let guard = accounts
+            .guard()
+            .unwrap_or_else(|| guards.default_guard())
+            .as_str()
+            .to_owned();
+        let hook = Arc::new(EntityStoreMembershipHook::new(guard, cedar.store().clone()));
+        service = service.with_membership_hook(hook.clone());
+        match service.list_all_memberships().await {
+            Ok(rows) => {
+                for (user_id, tenant_id, role) in rows {
+                    hook.grant_role(user_id, &tenant_id, &role, "fly.member.sync")
+                        .await;
+                }
+            }
+            Err(_) if CommandProcess::is_active(&context.app_state()) => {
+                tracing::debug!(
+                    target: "kxed::livecell",
+                    "skipping initial Fly membership sync to Cedar EntityStore in command process"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    %error,
+                    "failed to load initial Fly memberships for Cedar EntityStore sync"
+                );
+            }
+        }
     }
     accounts
         .provide_service(service)

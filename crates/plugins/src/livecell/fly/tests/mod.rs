@@ -6,6 +6,12 @@ mod api_tokens;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod api_tokens_seaorm;
 mod audit;
+#[cfg(all(
+    feature = "livecell-fly-seaorm",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration"
+))]
+mod cedar_bridge;
 mod challenge;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod commands;

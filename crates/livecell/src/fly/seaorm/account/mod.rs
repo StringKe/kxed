@@ -27,7 +27,8 @@ pub use secrets::TotpSealer;
 use super::error::log_cause;
 use crate::fly::account::{
     AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountService, AccountTenant, GuardBinding, NewAccount, PendingTotp,
+    AccountProfile, AccountService, AccountTenant, GuardBinding, MembershipChange,
+    MembershipSyncHook, NewAccount, PendingTotp,
 };
 use crate::sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -55,6 +56,8 @@ pub struct SeaOrmAccountService {
     guard: GuardBinding,
     /// 开启后管理员开户或重置密码时自动置位 `must_change_password = true`。
     force_password_change_on_reset: bool,
+    /// 可选成员角色变更同步钩子（例如桥接 Cedar `EntityStore`）。
+    membership_hook: Option<Arc<dyn MembershipSyncHook>>,
 }
 
 impl SeaOrmAccountService {
@@ -74,6 +77,7 @@ impl SeaOrmAccountService {
             table: OnceLock::new(),
             guard: GuardBinding::default(),
             force_password_change_on_reset: false,
+            membership_hook: None,
         };
         service.table_identity().await?;
         Ok(service)
@@ -103,6 +107,18 @@ impl SeaOrmAccountService {
     pub fn with_min_password_chars(mut self, min_chars: usize) -> Self {
         self.passwords = self.passwords.with_min_chars(min_chars);
         self
+    }
+
+    /// 挂载成员角色变更同步钩子（在 `provision_tenant` / `add_member` / `update_member` / `remove_member` / `delete_user` 提交后触发）。
+    pub fn with_membership_hook(mut self, hook: Arc<dyn MembershipSyncHook>) -> Self {
+        self.membership_hook = Some(hook);
+        self
+    }
+
+    pub(super) async fn notify_membership(&self, change: MembershipChange) {
+        if let Some(hook) = &self.membership_hook {
+            hook.on_change(change).await;
+        }
     }
 
     async fn user(&self, id: i64) -> Result<tables::user::Model, AccountError> {

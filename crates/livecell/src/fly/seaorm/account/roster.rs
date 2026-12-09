@@ -4,7 +4,7 @@ use super::limits::{account_bucket, reauth_bucket};
 use super::tables::{login_limit, membership, recovery_code, user};
 use super::username::{escape_like, normalized, LIKE_ESCAPE};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::fly::account::{AccountError, AccountRecord};
+use crate::fly::account::{AccountError, AccountRecord, MembershipChange};
 use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, Order,
@@ -151,9 +151,28 @@ impl SeaOrmAccountService {
     /// 账户行、成员关系、恢复码与这个账户的失败计数在一个事务里删除，用户名随即可以重新开户。账户不存在返回 `NotFound`，业务表经外键引用它时返回 `Referenced`、什么都不删。
     /// 认证记录不在这几张表里：账户行没了，validator 在下一次校验时让它们失效，`fly user delete` 另外按 `RevokeScope::All` 立即撤销。
     pub async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
+        let memberships = if self.membership_hook.is_some() {
+            membership::Entity::find()
+                .filter(membership::Column::UserId.eq(user))
+                .all(&self.db)
+                .await
+                .map_err(unavailable)?
+        } else {
+            Vec::new()
+        };
         let txn = self.db.begin().await.map_err(unavailable)?;
         remove(&txn, user).await?;
-        txn.commit().await.map_err(unavailable)
+        txn.commit().await.map_err(unavailable)?;
+        for row in memberships {
+            self.notify_membership(MembershipChange::Removed {
+                user_id: user,
+                tenant_id: row.tenant_id,
+                previous_role: row.role,
+                previous_role_still_held: false,
+            })
+            .await;
+        }
+        Ok(())
     }
 
     /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚；事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回 `WrongDatabase`、什么都不删；TiDB 两个集群上的同名库无法区分，由部署保证。

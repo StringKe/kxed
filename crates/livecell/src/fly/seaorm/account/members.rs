@@ -5,7 +5,7 @@ use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, MemberRecord,
-    DEFAULT_TENANT,
+    MembershipChange, DEFAULT_TENANT,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
@@ -95,6 +95,12 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?;
         txn.commit().await.map_err(unavailable)?;
+        self.notify_membership(MembershipChange::Added {
+            user_id: user,
+            tenant_id: id.to_owned(),
+            role: role.to_owned(),
+        })
+        .await;
         Ok(true)
     }
 
@@ -123,7 +129,15 @@ impl SeaOrmAccountService {
             .exec_without_returning(&self.db)
             .await
         {
-            Ok(_) => Ok(true),
+            Ok(_) => {
+                self.notify_membership(MembershipChange::Added {
+                    user_id: user,
+                    tenant_id: tenant.to_owned(),
+                    role: role.to_owned(),
+                })
+                .await;
+                Ok(true)
+            }
             Err(error) if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
                 Ok(false)
             }
@@ -147,6 +161,7 @@ impl SeaOrmAccountService {
         if !is_valid_account_name(role) {
             return Err(AccountError::InvalidName);
         }
+        let previous_role = self.find_role_in_tenant(user, tenant).await?;
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
@@ -158,6 +173,21 @@ impl SeaOrmAccountService {
             .map_err(unavailable)?;
         if res.rows_affected == 0 {
             return Err(AccountError::NotMember);
+        }
+        if let Some(previous_role) = previous_role {
+            let previous_role_still_held = if previous_role == role {
+                true
+            } else {
+                self.has_role_in_any_tenant(user, &previous_role).await?
+            };
+            self.notify_membership(MembershipChange::Updated {
+                user_id: user,
+                tenant_id: tenant.to_owned(),
+                previous_role,
+                role: role.to_owned(),
+                previous_role_still_held,
+            })
+            .await;
         }
         Ok(())
     }
@@ -173,6 +203,7 @@ impl SeaOrmAccountService {
         user: i64,
         tenant: &str,
     ) -> Result<(), AccountError> {
+        let previous_role = self.find_role_in_tenant(user, tenant).await?;
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
@@ -183,6 +214,17 @@ impl SeaOrmAccountService {
             .map_err(unavailable)?;
         if res.rows_affected == 0 {
             return Err(AccountError::NotMember);
+        }
+        if let Some(previous_role) = previous_role {
+            let previous_role_still_held =
+                self.has_role_in_any_tenant(user, &previous_role).await?;
+            self.notify_membership(MembershipChange::Removed {
+                user_id: user,
+                tenant_id: tenant.to_owned(),
+                previous_role,
+                previous_role_still_held,
+            })
+            .await;
         }
         Ok(())
     }
@@ -249,5 +291,29 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?;
         Ok(found.map(|row| row.role))
+    }
+
+    async fn has_role_in_any_tenant(&self, user: i64, role: &str) -> Result<bool, AccountError> {
+        let found = membership::Entity::find()
+            .filter(membership::Column::UserId.eq(user))
+            .filter(membership::Column::Role.eq(role))
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(found.is_some())
+    }
+
+    /// 读取全部成员关系 `(user_id, tenant_id, role)`，供启动期将既有成员一次性同步至授权实体存储。
+    pub async fn list_all_memberships(&self) -> Result<Vec<(i64, String, String)>, AccountError> {
+        let rows = membership::Entity::find()
+            .order_by_asc(membership::Column::UserId)
+            .order_by_asc(membership::Column::TenantId)
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.user_id, row.tenant_id, row.role))
+            .collect())
     }
 }
