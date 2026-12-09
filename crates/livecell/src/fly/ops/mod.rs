@@ -13,7 +13,9 @@ mod tests;
 
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 pub use audit::AuditLogResource;
-pub use audit_log::{AuditLogFilter, AuditLogRecord, AuditLogSource};
+pub use audit_log::{
+    AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource, AuditSubjectBatchResolver,
+};
 pub use dead_letters::DeadLettersResource;
 pub use queues::QueuesResource;
 pub use request_log::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};

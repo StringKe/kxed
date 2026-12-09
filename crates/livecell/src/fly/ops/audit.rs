@@ -86,6 +86,10 @@ impl ResourceContract for AuditLogResource {
         let entity = TextColumn::make("entity")
             .label(msg("fly-audit-log-entity"))
             .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let custom = cell_text(ctx.get("entity_label"));
+                if !custom.is_empty() {
+                    return custom;
+                }
                 let raw = cell_text(ctx.get("entity"));
                 localized_entity(ctx, &raw)
             })
@@ -198,16 +202,25 @@ impl ResourceContract for AuditLogResource {
                 )
             });
 
+        let subject = TextColumn::make("subject_label")
+            .label(msg("fly-audit-log-subject-id"))
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let label = cell_text(ctx.get("subject_label"));
+                if !label.is_empty() {
+                    label
+                } else {
+                    cell_text(ctx.get("subject_id"))
+                }
+            })
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
+            .nowrap();
+
         Table::make(state)
             .column(created_at)
             .column(kind)
             .column(entity)
             .column(action)
-            .column(
-                TextColumn::make("subject_id")
-                    .label(msg("fly-audit-log-subject-id"))
-                    .nowrap(),
-            )
+            .column(subject)
             .column(actor)
             .column(tenant)
             .filter(kind_filter)

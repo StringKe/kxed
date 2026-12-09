@@ -2,7 +2,7 @@
 
 use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
-use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogRecord, AuditLogSource};
+use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource};
 use kxed_runtime::procedure::{query, FilterValue, ListInput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,7 +21,9 @@ pub(crate) struct AuditLogView {
     created_at: String,
     kind: String,
     entity: String,
+    entity_label: Option<String>,
     subject_id: String,
+    subject_label: String,
     tenant_id: Option<String>,
     action: String,
     actor_type: String,
@@ -83,10 +85,12 @@ pub(super) async fn list(
         rows.last().map(|row| row.id.to_string())
     });
     let actor_names = resolve_actor_names(ctx, &rows).await;
+    let presenter = ctx.state::<AuditLogPresenter>();
+    let subject_names = resolve_subject_names(presenter.as_deref(), &rows).await;
     Ok(Collection {
         data: rows
             .iter()
-            .map(|row| view_with_names(row, &actor_names))
+            .map(|row| view_with_names(row, &actor_names, presenter.as_deref(), &subject_names))
             .collect(),
         meta: PageMeta::Cursor {
             limit: limit as u64,
@@ -111,7 +115,15 @@ pub(super) async fn find(ctx: &AppCtx, input: Target) -> Result<AuditLogView, Ap
         .map_err(app_err)?
         .ok_or_else(AppErr::not_found)?;
     let actor_names = resolve_actor_names(ctx, std::slice::from_ref(&row)).await;
-    Ok(view_with_names(&row, &actor_names))
+    let presenter = ctx.state::<AuditLogPresenter>();
+    let subject_names =
+        resolve_subject_names(presenter.as_deref(), std::slice::from_ref(&row)).await;
+    Ok(view_with_names(
+        &row,
+        &actor_names,
+        presenter.as_deref(),
+        &subject_names,
+    ))
 }
 
 fn source(ctx: &AppCtx) -> Result<Arc<dyn AuditLogSource>, AppErr> {
@@ -173,14 +185,34 @@ async fn resolve_actor_names(ctx: &AppCtx, rows: &[AuditLogRecord]) -> HashMap<i
     names
 }
 
+async fn resolve_subject_names(
+    presenter: Option<&AuditLogPresenter>,
+    rows: &[AuditLogRecord],
+) -> HashMap<(String, String), String> {
+    let Some(presenter) = presenter else {
+        return HashMap::new();
+    };
+    let pairs: BTreeSet<(String, String)> = rows
+        .iter()
+        .filter(|row| !row.subject_id.trim().is_empty())
+        .map(|row| (row.entity.clone(), row.subject_id.clone()))
+        .collect();
+    if pairs.is_empty() {
+        return HashMap::new();
+    }
+    presenter.resolve_subjects(pairs.into_iter().collect()).await
+}
+
 #[cfg(test)]
 pub(crate) fn view(record: &AuditLogRecord) -> AuditLogView {
-    view_with_names(record, &HashMap::new())
+    view_with_names(record, &HashMap::new(), None, &HashMap::new())
 }
 
 pub(crate) fn view_with_names(
     record: &AuditLogRecord,
     actor_names: &HashMap<i64, String>,
+    presenter: Option<&AuditLogPresenter>,
+    subject_names: &HashMap<(String, String), String>,
 ) -> AuditLogView {
     let actor = match record.actor_id.as_deref() {
         Some(id) if !id.is_empty() => format!("{}:{id}", record.actor_type),
@@ -198,6 +230,14 @@ pub(crate) fn view_with_names(
     } else {
         actor.clone()
     };
+    let entity_label = presenter
+        .and_then(|p| p.entity_display(&record.entity))
+        .map(str::to_owned);
+    let subject_label = subject_names
+        .get(&(record.entity.clone(), record.subject_id.clone()))
+        .filter(|name| !name.trim().is_empty())
+        .cloned()
+        .unwrap_or_else(|| record.subject_id.clone());
     let redacted_fields = redacted_fields(&record.changes);
     let redacted_summary = (!redacted_fields.is_empty()).then(|| redacted_fields.join(", "));
     let changes_pretty = serde_json::to_string_pretty(&record.changes)
@@ -207,7 +247,9 @@ pub(crate) fn view_with_names(
         created_at: record.created_at.clone(),
         kind: record.kind.clone(),
         entity: record.entity.clone(),
+        entity_label,
         subject_id: record.subject_id.clone(),
+        subject_label,
         tenant_id: record.tenant_id.clone(),
         action: record.action.clone(),
         actor_type: record.actor_type.clone(),
@@ -233,4 +275,75 @@ fn redacted_fields(changes: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn sample_record(id: i64, entity: &str, subject_id: &str) -> AuditLogRecord {
+        AuditLogRecord {
+            id,
+            kind: "authz_change".to_owned(),
+            entity: entity.to_owned(),
+            subject_id: subject_id.to_owned(),
+            tenant_id: Some("default".to_owned()),
+            action: "edge_granted".to_owned(),
+            changes: Value::Null,
+            actor_type: "user".to_owned(),
+            actor_id: Some("23".to_owned()),
+            created_at: "2026-12-09T16:26:05.142Z".to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_batch() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = Arc::clone(&calls);
+        let presenter = AuditLogPresenter::new()
+            .entity_label("Employee", "员工")
+            .entity_label("Group", "权限组")
+            .with_subject_resolver(move |pairs| {
+                let calls_ref = Arc::clone(&calls_ref);
+                async move {
+                    calls_ref.fetch_add(1, Ordering::SeqCst);
+                    let mut out = HashMap::new();
+                    for (entity, subject_id) in pairs {
+                        match (entity.as_str(), subject_id.as_str()) {
+                            ("Employee", "Employee::\"5\"") => {
+                                out.insert((entity, subject_id), "张三".to_owned());
+                            }
+                            ("Group", "Group::\"media_ops\"") => {
+                                out.insert((entity, subject_id), "媒体运营组".to_owned());
+                            }
+                            _ => {}
+                        }
+                    }
+                    out
+                }
+            });
+
+        let rows = vec![
+            sample_record(1, "Employee", "Employee::\"5\""),
+            sample_record(2, "Employee", "Employee::\"5\""),
+            sample_record(3, "Group", "Group::\"media_ops\""),
+            sample_record(4, "Group", "Group::\"unknown\""),
+        ];
+        let subject_names = resolve_subject_names(Some(&presenter), &rows).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let v1 = view_with_names(&rows[0], &HashMap::new(), Some(&presenter), &subject_names);
+        assert_eq!(v1.entity, "Employee");
+        assert_eq!(v1.entity_label.as_deref(), Some("员工"));
+        assert_eq!(v1.subject_id, "Employee::\"5\"");
+        assert_eq!(v1.subject_label, "张三");
+
+        let v3 = view_with_names(&rows[2], &HashMap::new(), Some(&presenter), &subject_names);
+        assert_eq!(v3.entity_label.as_deref(), Some("权限组"));
+        assert_eq!(v3.subject_label, "媒体运营组");
+
+        let v4 = view_with_names(&rows[3], &HashMap::new(), Some(&presenter), &subject_names);
+        assert_eq!(v4.subject_label, "Group::\"unknown\"");
+    }
 }

@@ -42,6 +42,18 @@ pub use admin::FlyAdmin;
 pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
+pub use kxed_livecell::fly::ops::AuditLogPresenter;
+
+/// 向宿主 [`kxed_core::AppCtx`] 登记审计日志展示配置（业务实体类型显示名与按页批量记录标识解析器）。
+/// 通常在 `FlyAccountPlugin::with_panels_ctx` 内与 `AuditLogResource::new()` 一并登记。
+pub fn register_audit_log_presenter(
+    ctx: &kxed_core::AppCtx,
+    presenter: AuditLogPresenter,
+) -> kxed_core::plugin::PluginResult {
+    ctx.app_state()
+        .insert("kxed::fly::audit_log_presenter", presenter)?;
+    Ok(())
+}
 pub use call_failure::into_resource_error;
 pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]

@@ -1,6 +1,89 @@
 use crate::fly::ResourceError;
 use crate::sdui::ComponentFuture;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::Arc;
+
+/// 按页批量把审计日志的 `(entity, subject_id)` 解析为可读展示名的异步回调。
+pub type AuditSubjectBatchResolver = Arc<
+    dyn Fn(Vec<(String, String)>) -> ComponentFuture<'static, HashMap<(String, String), String>>
+        + Send
+        + Sync,
+>;
+
+/// 审计日志业务展示登记：声明业务实体类型的展示名（如 `"Employee" -> "员工"`）与按页批量记录标识解析器
+/// （如 `("Employee", "Employee::\"5\"") -> "张三"`、`("Group", "Group::\"media_ops\"") -> "媒体运营组"`）。
+/// 列表与详情展示解析后的名称，悬停 `tooltip` 始终保留原始机器值。
+#[derive(Clone, Default)]
+pub struct AuditLogPresenter {
+    entity_labels: HashMap<String, String>,
+    subject_resolver: Option<AuditSubjectBatchResolver>,
+}
+
+impl std::fmt::Debug for AuditLogPresenter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuditLogPresenter")
+            .field("entity_labels", &self.entity_labels)
+            .field("has_subject_resolver", &self.subject_resolver.is_some())
+            .finish()
+    }
+}
+
+impl AuditLogPresenter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 登记单个实体类型的展示名（优先于内置默认映射）。
+    #[must_use]
+    pub fn entity_label(mut self, entity: impl Into<String>, label: impl Into<String>) -> Self {
+        self.entity_labels.insert(entity.into(), label.into());
+        self
+    }
+
+    /// 批量登记实体类型的展示名。
+    #[must_use]
+    pub fn entity_labels<K, V>(mut self, labels: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (entity, label) in labels {
+            self.entity_labels.insert(entity.into(), label.into());
+        }
+        self
+    }
+
+    /// 登记按页批量解析 `(entity, subject_id) -> 展示名` 的异步解析器。
+    /// 每次翻页仅调用一次，传入本页去重后的 `(entity, subject_id)` 列表；未命中的条目自动回退原值。
+    #[must_use]
+    pub fn with_subject_resolver<F, Fut>(mut self, resolver: F) -> Self
+    where
+        F: Fn(Vec<(String, String)>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = HashMap<(String, String), String>> + Send + 'static,
+    {
+        self.subject_resolver = Some(Arc::new(move |pairs| Box::pin(resolver(pairs))));
+        self
+    }
+
+    pub fn entity_display(&self, entity: &str) -> Option<&str> {
+        self.entity_labels.get(entity).map(String::as_str)
+    }
+
+    pub async fn resolve_subjects(
+        &self,
+        pairs: Vec<(String, String)>,
+    ) -> HashMap<(String, String), String> {
+        let Some(resolver) = &self.subject_resolver else {
+            return HashMap::new();
+        };
+        if pairs.is_empty() {
+            return HashMap::new();
+        }
+        resolver(pairs).await
+    }
+}
 
 /// `kxed_audit_log` 表的一行只读摘要。
 /// 实体变更行的 `changes` 形状为 `{"before": {..}, "after": {..}, "redacted": [..]}`，敏感列仅在 `redacted` 中列出列名而不落明文；业务审计行与认证事件行为写入时的 payload。
