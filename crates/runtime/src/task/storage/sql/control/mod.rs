@@ -13,7 +13,6 @@ use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
 
-pub(super) const CONTROL: &str = "kxed_task_control";
 const COLUMNS: [&str; 6] = [
     "namespace",
     "kind",
@@ -26,10 +25,11 @@ const KEY: [&str; 3] = ["namespace", "kind", "name"];
 
 impl SqlTaskStore {
     pub(super) fn build_control_insert_ignore(
+        &self,
         values: [Expr; 6],
     ) -> Result<sea_orm::sea_query::InsertStatement, TaskStoreError> {
         Ok(Query::insert()
-            .into_table(CONTROL)
+            .into_table(self.control_table())
             .columns(COLUMNS)
             .values(values)
             .map_err(|_| TaskStoreError::InvalidRecord)?
@@ -41,7 +41,7 @@ impl SqlTaskStore {
         &self,
         values: [Expr; 6],
     ) -> Result<(), TaskStoreError> {
-        let insert = Self::build_control_insert_ignore(values)?;
+        let insert = self.build_control_insert_ignore(values)?;
         self.execute_write(&insert)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?;
@@ -65,7 +65,7 @@ impl SqlTaskStore {
             .add(Expr::col("kind").eq(ControlKind::PeerSeed.code()));
         let query = Query::select()
             .columns(["kind", "name", "state", "until_unix_ms", "payload"])
-            .from(CONTROL)
+            .from(self.control_table())
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .cond_where(public_kind)
             .cond_where(live)
@@ -116,7 +116,7 @@ impl SqlTaskStore {
         ];
         self.insert_control_ignore(values).await?;
         let update = Query::update()
-            .table(CONTROL)
+            .table(self.control_table())
             .value("state", row.state)
             .value("until_unix_ms", until())
             .value("payload", row.payload)
@@ -134,7 +134,7 @@ impl SqlTaskStore {
         name: String,
     ) -> Result<(), TaskStoreError> {
         let delete = Query::delete()
-            .from_table(CONTROL)
+            .from_table(self.control_table())
             .cond_where(self.control_row(kind.code(), &name))
             .to_owned();
         self.execute_write(&delete)
@@ -147,7 +147,7 @@ impl SqlTaskStore {
     pub(super) async fn prune_control(&self, unique_page: Option<usize>) {
         self.exclusive.forget_expired();
         let delete = Query::delete()
-            .from_table(CONTROL)
+            .from_table(self.control_table())
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("until_unix_ms").gt(0_i64))
             .and_where(Expr::col("until_unix_ms").lte(self.now()))

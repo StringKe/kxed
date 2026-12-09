@@ -1,4 +1,4 @@
-use super::{SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
+use super::{SqlTaskStore, TaskStoreError, FORMAT};
 use crate::task::storage::MAX_STORE_CLAIM_BATCH;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
 use sea_orm::ConnectionTrait;
@@ -35,7 +35,7 @@ impl SqlTaskStore {
             .add(Expr::col("expires").lte(self.now()));
         let query = Query::select()
             .column("id")
-            .from(SCHEDULES)
+            .from(self.cron_schedules_table())
             .cond_where(expired.clone())
             .order_by("expires", Order::Asc)
             .order_by("id", Order::Asc)
@@ -55,7 +55,7 @@ impl SqlTaskStore {
             return Ok(0);
         }
         let statement = Query::delete()
-            .from_table(SCHEDULES)
+            .from_table(self.cron_schedules_table())
             .cond_where(expired)
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();
@@ -73,7 +73,7 @@ impl SqlTaskStore {
             .add(Expr::exists(self.retained_cron_task()).not());
         let query = Query::select()
             .columns(["schedule_id", "incarnation", "scheduled_at"])
-            .from(OCCURRENCES)
+            .from(self.cron_occurrences_table())
             .cond_where(expired.clone())
             .order_by("scheduled_at", Order::Asc)
             .order_by("schedule_id", Order::Asc)
@@ -106,7 +106,7 @@ impl SqlTaskStore {
             );
         }
         let statement = Query::delete()
-            .from_table(OCCURRENCES)
+            .from_table(self.cron_occurrences_table())
             .cond_where(expired)
             .cond_where(selected)
             .to_owned();

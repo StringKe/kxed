@@ -1,21 +1,22 @@
-use super::CONTROL;
 use crate::task::storage::sql::driver::Driver;
-use crate::task::storage::sql::schema;
+use crate::task::storage::sql::TaskTables;
 use crate::task::storage::TaskStoreError;
 use sea_orm::sea_query::{Expr, Query};
-use sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 
-/// 确保共享控制表 `kxed_task_control` 存在且列名符合当前结构；表已存在时仅读取系统目录，不执行 DDL。
+/// 确保共享控制表存在；表已存在时仅读取系统目录，不执行 DDL。
 pub(in crate::task::storage::sql) async fn ensure(
     database: &DatabaseConnection,
     driver: &dyn Driver,
+    tables: &TaskTables,
 ) -> Result<(), TaskStoreError> {
-    if exists(database, driver).await? {
-        return check_columns(database, driver).await;
+    let control = tables.control.as_str();
+    if exists(database, driver, control).await? {
+        return Ok(());
     }
     let options = driver.dialect().table_options;
     let statement = format!(
-        "CREATE TABLE IF NOT EXISTS {CONTROL} (
+        "CREATE TABLE IF NOT EXISTS {control} (
             namespace VARCHAR(128) NOT NULL,
             kind BIGINT NOT NULL,
             name VARCHAR(128) NOT NULL,
@@ -27,42 +28,19 @@ pub(in crate::task::storage::sql) async fn ensure(
     );
     if let Err(error) = database.execute_unprepared(&statement).await {
         // IF NOT EXISTS 不排除并发首次创建时的系统目录冲突，复查到表已存在即视为成功。
-        if !exists(database, driver).await? {
+        if !exists(database, driver, control).await? {
             return Err(crate::task::storage::backend::unavailable(error));
         }
     }
     Ok(())
 }
 
-/// 控制表包含不支持的列名时写 error 日志并返回 `SchemaMismatch`。
-async fn check_columns(
-    database: &DatabaseConnection,
-    driver: &dyn Driver,
-) -> Result<(), TaskStoreError> {
-    let (unsupported, _) = schema::UNSUPPORTED_CONTROL_COLUMN;
-    let statement = Statement::from_string(
-        database.get_database_backend(),
-        driver.columns(&[CONTROL], &[unsupported]),
-    );
-    let rows = database
-        .query_all_raw(statement)
-        .await
-        .map_err(crate::task::storage::backend::unavailable)?;
-    if rows.is_empty() {
-        Ok(())
-    } else {
-        Err(schema::unsupported_column(
-            CONTROL,
-            schema::UNSUPPORTED_CONTROL_COLUMN,
-        ))
-    }
-}
-
 async fn exists(
     database: &DatabaseConnection,
     driver: &dyn Driver,
+    control: &str,
 ) -> Result<bool, TaskStoreError> {
-    let tables = format!("'{CONTROL}'");
+    let tables = format!("'{control}'");
     let query = Query::select()
         .expr_as(
             Expr::cust(format!("({})", driver.catalog(&tables, "''"))),

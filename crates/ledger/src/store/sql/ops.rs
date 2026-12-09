@@ -14,31 +14,37 @@ use super::codec::{
     map_db_err, sql_stmt, to_i64,
 };
 use super::query::decode_event_row;
+use super::tables::LedgerTables;
 
 pub(super) async fn claim_group(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     fence: u64,
 ) -> Result<GroupState, StoreError> {
     let backend = db.get_database_backend();
+    let groups = &tables.groups;
+    let events = &tables.events;
     let fence_i64 = to_i64(fence)?;
     let txn = db.begin().await.map_err(map_db_err)?;
 
     let insert = sql_stmt(
         backend,
-        "INSERT INTO kxed_ledger_groups (group_id, fence, commit_seq, snapshot_seq, snapshot_blob, updated_at_ms) VALUES (?, ?, 0, 0, NULL, 0) ON CONFLICT (group_id) DO NOTHING",
+        &format!(
+            "INSERT INTO {groups} (group_id, fence, commit_seq, snapshot_seq, snapshot_blob, updated_at_ms) VALUES (?, ?, 0, 0, NULL, 0) ON CONFLICT (group_id) DO NOTHING"
+        ),
         vec![group_id.into(), fence_i64.into()],
     );
     txn.execute_raw(insert).await.map_err(map_db_err)?;
 
     let update = sql_stmt(
         backend,
-        "UPDATE kxed_ledger_groups SET fence = ? WHERE group_id = ? AND fence <= ?",
+        &format!("UPDATE {groups} SET fence = ? WHERE group_id = ? AND fence <= ?"),
         vec![fence_i64.into(), group_id.into(), fence_i64.into()],
     );
     let res = txn.execute_raw(update).await.map_err(map_db_err)?;
     if res.rows_affected() == 0 {
-        let actual_fence = fetch_group_fence(&txn, backend, group_id).await?;
+        let actual_fence = fetch_group_fence(&txn, backend, tables, group_id).await?;
         txn.rollback().await.map_err(map_db_err)?;
         return Err(StoreError::FenceStale {
             expected: actual_fence.unwrap_or(1),
@@ -49,7 +55,9 @@ pub(super) async fn claim_group(
     let row = txn
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT commit_seq, snapshot_seq, snapshot_blob FROM kxed_ledger_groups WHERE group_id = ?",
+            &format!(
+                "SELECT commit_seq, snapshot_seq, snapshot_blob FROM {groups} WHERE group_id = ?"
+            ),
             vec![group_id.into()],
         ))
         .await
@@ -69,7 +77,9 @@ pub(super) async fn claim_group(
     let event_rows = txn
         .query_all_raw(sql_stmt(
             backend,
-            "SELECT commit_seq, fence, timestamp_ms, payload FROM kxed_ledger_events WHERE group_id = ? AND commit_seq > ? ORDER BY commit_seq ASC",
+            &format!(
+                "SELECT commit_seq, fence, timestamp_ms, payload FROM {events} WHERE group_id = ? AND commit_seq > ? ORDER BY commit_seq ASC"
+            ),
             vec![group_id.into(), to_i64(snapshot_seq)?.into()],
         ))
         .await
@@ -92,23 +102,31 @@ pub(super) async fn claim_group(
 
 pub(super) async fn commit_batch(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     fence: u64,
     batch: &CommittedBatch,
 ) -> Result<CommitReceipt, StoreError> {
     let backend = db.get_database_backend();
+    let groups = &tables.groups;
+    let accounts = &tables.accounts;
+    let events = &tables.events;
+    let transfers = &tables.transfers;
+    let tombstones = &tables.tombstones;
     let fence_i64 = to_i64(fence)?;
     let ts_i64 = to_i64(batch.timestamp_ms)?;
     let txn = db.begin().await.map_err(map_db_err)?;
 
     let bump = sql_stmt(
         backend,
-        "UPDATE kxed_ledger_groups SET commit_seq = commit_seq + 1, updated_at_ms = ? WHERE group_id = ? AND fence = ?",
+        &format!(
+            "UPDATE {groups} SET commit_seq = commit_seq + 1, updated_at_ms = ? WHERE group_id = ? AND fence = ?"
+        ),
         vec![ts_i64.into(), group_id.into(), fence_i64.into()],
     );
     let res = txn.execute_raw(bump).await.map_err(map_db_err)?;
     if res.rows_affected() == 0 {
-        let actual_fence = fetch_group_fence(&txn, backend, group_id).await?;
+        let actual_fence = fetch_group_fence(&txn, backend, tables, group_id).await?;
         txn.rollback().await.map_err(map_db_err)?;
         return Err(StoreError::FenceStale {
             expected: actual_fence.unwrap_or(1),
@@ -119,7 +137,7 @@ pub(super) async fn commit_batch(
     let seq_row = txn
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT commit_seq FROM kxed_ledger_groups WHERE group_id = ?",
+            &format!("SELECT commit_seq FROM {groups} WHERE group_id = ?"),
             vec![group_id.into()],
         ))
         .await
@@ -135,7 +153,9 @@ pub(super) async fn commit_batch(
     let batch_blob = encode_postcard(batch)?;
     txn.execute_raw(sql_stmt(
         backend,
-        "INSERT INTO kxed_ledger_events (group_id, commit_seq, fence, timestamp_ms, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT (group_id, commit_seq) DO NOTHING",
+        &format!(
+            "INSERT INTO {events} (group_id, commit_seq, fence, timestamp_ms, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT (group_id, commit_seq) DO NOTHING"
+        ),
         vec![
             group_id.into(),
             seq_i64.into(),
@@ -151,7 +171,9 @@ pub(super) async fn commit_batch(
         let acc_blob = encode_postcard(acc)?;
         txn.execute_raw(sql_stmt(
             backend,
-            "INSERT INTO kxed_ledger_accounts (group_id, account_id, ledger, code, flags, payload) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (group_id, account_id) DO UPDATE SET ledger = excluded.ledger, code = excluded.code, flags = excluded.flags, payload = excluded.payload",
+            &format!(
+                "INSERT INTO {accounts} (group_id, account_id, ledger, code, flags, payload) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (group_id, account_id) DO UPDATE SET ledger = excluded.ledger, code = excluded.code, flags = excluded.flags, payload = excluded.payload"
+            ),
             vec![
                 group_id.into(),
                 encode_u128(acc.id).into(),
@@ -176,7 +198,9 @@ pub(super) async fn commit_batch(
         // 批内逐条 ON CONFLICT DO NOTHING，历史重复单静默跳过，绝不连坐回滚同批其余新流水。
         let insert = sql_stmt(
             backend,
-            "INSERT INTO kxed_ledger_transfers (group_id, transfer_id, commit_seq, effective_amount, status, pending_state, expires_at_ms, voided, refunded_amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT (group_id, transfer_id) DO NOTHING",
+            &format!(
+                "INSERT INTO {transfers} (group_id, transfer_id, commit_seq, effective_amount, status, pending_state, expires_at_ms, voided, refunded_amount, payload) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT (group_id, transfer_id) DO NOTHING"
+            ),
             vec![
                 group_id.into(),
                 encode_u128(stored.transfer.id).into(),
@@ -195,7 +219,9 @@ pub(super) async fn commit_batch(
             if stored.status == TransferStatus::VoidedOriginal && stored.transfer.pending_id != 0 {
                 txn.execute_raw(sql_stmt(
                     backend,
-                    "UPDATE kxed_ledger_transfers SET voided = 1 WHERE group_id = ? AND transfer_id = ?",
+                    &format!(
+                        "UPDATE {transfers} SET voided = 1 WHERE group_id = ? AND transfer_id = ?"
+                    ),
                     vec![group_id.into(), encode_u128(stored.transfer.pending_id).into()],
                 ))
                 .await
@@ -207,7 +233,9 @@ pub(super) async fn commit_batch(
     for tomb in &batch.tombstones {
         txn.execute_raw(sql_stmt(
             backend,
-            "INSERT INTO kxed_ledger_tombstones (group_id, target_transfer_id, void_transfer_id, timestamp_ms) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, target_transfer_id) DO NOTHING",
+            &format!(
+                "INSERT INTO {tombstones} (group_id, target_transfer_id, void_transfer_id, timestamp_ms) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, target_transfer_id) DO NOTHING"
+            ),
             vec![
                 group_id.into(),
                 encode_u128(tomb.target_transfer_id).into(),
@@ -223,7 +251,9 @@ pub(super) async fn commit_batch(
         let total_hex = encode_u128(delta.refunded_total);
         txn.execute_raw(sql_stmt(
             backend,
-            "UPDATE kxed_ledger_transfers SET refunded_amount = ? WHERE group_id = ? AND transfer_id = ? AND refunded_amount < ?",
+            &format!(
+                "UPDATE {transfers} SET refunded_amount = ? WHERE group_id = ? AND transfer_id = ? AND refunded_amount < ?"
+            ),
             vec![
                 total_hex.clone().into(),
                 group_id.into(),
@@ -243,7 +273,9 @@ pub(super) async fn commit_batch(
         });
         txn.execute_raw(sql_stmt(
             backend,
-            "UPDATE kxed_ledger_transfers SET pending_state = ? WHERE group_id = ? AND transfer_id = ?",
+            &format!(
+                "UPDATE {transfers} SET pending_state = ? WHERE group_id = ? AND transfer_id = ?"
+            ),
             vec![
                 next_state.into(),
                 group_id.into(),
@@ -263,17 +295,19 @@ pub(super) async fn commit_batch(
 
 pub(super) async fn save_snapshot(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     fence: u64,
     snapshot: &GroupSnapshot,
 ) -> Result<(), StoreError> {
     let backend = db.get_database_backend();
+    let groups = &tables.groups;
     let blob = encode_postcard(snapshot)?;
     let txn = db.begin().await.map_err(map_db_err)?;
     let Some(row) = txn
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT fence, commit_seq, snapshot_seq FROM kxed_ledger_groups WHERE group_id = ?",
+            &format!("SELECT fence, commit_seq, snapshot_seq FROM {groups} WHERE group_id = ?"),
             vec![group_id.into()],
         ))
         .await
@@ -304,7 +338,9 @@ pub(super) async fn save_snapshot(
     }
     txn.execute_raw(sql_stmt(
         backend,
-        "UPDATE kxed_ledger_groups SET snapshot_seq = ?, snapshot_blob = ?, updated_at_ms = ? WHERE group_id = ? AND fence = ?",
+        &format!(
+            "UPDATE {groups} SET snapshot_seq = ?, snapshot_blob = ?, updated_at_ms = ? WHERE group_id = ? AND fence = ?"
+        ),
         vec![
             to_i64(snapshot.commit_seq)?.into(),
             Value::Bytes(Some(blob)),
@@ -321,12 +357,14 @@ pub(super) async fn save_snapshot(
 async fn fetch_group_fence(
     conn: &impl ConnectionTrait,
     backend: DbBackend,
+    tables: &LedgerTables,
     group_id: &str,
 ) -> Result<Option<u64>, StoreError> {
+    let groups = &tables.groups;
     let Some(row) = conn
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT fence FROM kxed_ledger_groups WHERE group_id = ?",
+            &format!("SELECT fence FROM {groups} WHERE group_id = ?"),
             vec![group_id.into()],
         ))
         .await

@@ -1,36 +1,35 @@
 use super::TaskStoreError;
 use crate::task::storage::sql::driver::{Driver, Index};
+use crate::task::storage::sql::TaskTables;
 use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::ConnectionTrait;
-
-pub(in crate::task::storage::sql) const TABLE: &str = "kxed_cron_schedules";
-
-/// 覆盖 `list_cron` 的谓词与 `ORDER BY id`：按声明翻页时每页只读本声明的 Active 行。
-pub(in crate::task::storage::sql) const DECLARED_INDEX: Index = Index::new(
-    "kxed_cron_declared",
-    "namespace, kind, name, version, state, id",
-);
 
 pub(in crate::task::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
     kind: ActorIdKind,
+    tables: &TaskTables,
 ) -> Result<(), TaskStoreError> {
     let dialect = driver.dialect();
     let binary = dialect.binary;
     let options = dialect.table_options;
     let audit = audit_column_definitions(dialect.audit, kind);
+    let schedules = tables.cron_schedules.as_str();
+    let occurrences = tables.cron_occurrences.as_str();
     let (indexes, statements) = driver.indexes(
-        TABLE,
+        schedules,
         &[
-            Index::new("kxed_cron_due", "namespace, state, next_due, id"),
-            Index::new("kxed_cron_expiry", "namespace, state, expires, id"),
-            DECLARED_INDEX,
+            Index::new(tables.cron_due_index(), "namespace, state, next_due, id"),
+            Index::new(tables.cron_expiry_index(), "namespace, state, expires, id"),
+            Index::new(
+                tables.cron_declared_index(),
+                "namespace, kind, name, version, state, id",
+            ),
         ],
     );
     database
         .execute_unprepared(&format!(
-            "CREATE TABLE IF NOT EXISTS kxed_cron_schedules (
+            "CREATE TABLE IF NOT EXISTS {schedules} (
             namespace VARCHAR(128) NOT NULL,
             id VARCHAR(32) NOT NULL,
             incarnation VARCHAR(32) NOT NULL,
@@ -52,7 +51,7 @@ pub(in crate::task::storage::sql) async fn migrate(
         .map_err(crate::task::storage::backend::unavailable)?;
     database
         .execute_unprepared(&format!(
-            "CREATE TABLE IF NOT EXISTS kxed_cron_occurrences (
+            "CREATE TABLE IF NOT EXISTS {occurrences} (
             namespace VARCHAR(128) NOT NULL,
             schedule_id VARCHAR(32) NOT NULL,
             incarnation VARCHAR(32) NOT NULL,

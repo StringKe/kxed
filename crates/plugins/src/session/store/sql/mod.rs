@@ -1,5 +1,6 @@
 use crate::session::layer::announce::Announce;
-use crate::session::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
+use crate::session::{LoadedRecord, SessionBackend, SessionKey, SessionTables, StoredRecord};
+use kxed_core::database::TableNameError;
 use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
@@ -15,17 +16,17 @@ use tower_sessions::session_store::{self, Error};
 mod lease;
 mod schema;
 
-const TABLE: &str = "kxed_session_records";
 /// 每次新建会话顺带清理的过期行批次上限，避免独立后台任务或一次性锁住整张表。
 const EXPIRED_SWEEP_BATCH: u64 = 64;
 
 /// 基于 SQL 数据库（SQLite、PostgreSQL、MySQL）的会话存储后端。
-/// 表结构由 [`SqlSessionStore::migrate`] 初始化，到期判定基于应用时钟，过期行在新建会话时分批回收。
+/// 表结构由 [`SqlSessionStore::migrate`] 或 [`SqlSessionStore::migrate_with_tables`] 初始化，到期判定基于应用时钟，过期行在新建会话时分批回收。
 #[derive(Clone)]
 pub struct SqlSessionStore {
     database: DatabaseConnection,
     process_local: bool,
     namespace: Option<String>,
+    tables: SessionTables,
 }
 
 impl std::fmt::Debug for SqlSessionStore {
@@ -35,6 +36,7 @@ impl std::fmt::Debug for SqlSessionStore {
             .field("backend", &self.database.get_database_backend())
             .field("process_local", &self.process_local)
             .field("namespace", &self.namespace)
+            .field("tables", &self.tables)
             .finish()
     }
 }
@@ -55,7 +57,25 @@ impl SqlSessionStore {
             database,
             process_local,
             namespace: None,
+            tables: SessionTables::default(),
         })
+    }
+
+    /// 绑定自定义物理表名（逐表覆写并校验合法性与互异性）。
+    pub fn with_tables(mut self, tables: SessionTables) -> Result<Self, TableNameError> {
+        tables.validate()?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 按统一前缀生成会话物理表名（`<prefix>_session_records` 与 `<prefix>_session_leases`）。
+    pub fn with_table_prefix(self, prefix: impl AsRef<str>) -> Result<Self, TableNameError> {
+        self.with_tables(SessionTables::with_prefix(prefix.as_ref())?)
+    }
+
+    /// 返回当前生效的物理表名配置。
+    pub fn tables(&self) -> &SessionTables {
+        &self.tables
     }
 
     /// 为 SQL 会话存储绑定逻辑命名空间；同一命名空间共享记录，不同命名空间经 SHA-256 哈希后互不冲突且保持 64 位主键长度。
@@ -78,9 +98,22 @@ impl SqlSessionStore {
         }
     }
 
-    /// 幂等创建会话记录表、并发租约表及其过期时间索引；PostgreSQL 下多实例并发迁移由 advisory lock 串行化。
+    /// 使用默认表名幂等创建会话记录表、并发租约表及其过期时间索引；PostgreSQL 下多实例并发迁移由 advisory lock 串行化。
     pub async fn migrate(database: &DatabaseConnection) -> session_store::Result<()> {
-        schema::migrate(database).await
+        schema::migrate(database, &SessionTables::default()).await
+    }
+
+    /// 使用自定义表名配置幂等创建会话记录表、并发租约表及其过期时间索引。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        tables: &SessionTables,
+    ) -> session_store::Result<()> {
+        schema::migrate(database, tables).await
+    }
+
+    /// 使用当前 store 绑定的表名配置幂等执行建表迁移。
+    pub async fn migrate_tables(&self) -> session_store::Result<()> {
+        schema::migrate(&self.database, &self.tables).await
     }
 
     /// 底层连接为进程内内存 SQLite 数据库时返回 `true`。
@@ -93,8 +126,9 @@ impl SqlSessionStore {
     }
 
     async fn sweep(&self) -> session_store::Result<()> {
-        self.sweep_table(TABLE, "expires_at", now()).await?;
-        self.sweep_table(lease::LEASE_TABLE, "expires_unix_ms", lease::now_unix_ms())
+        self.sweep_table(&self.tables.records, "expires_at", now())
+            .await?;
+        self.sweep_table(&self.tables.leases, "expires_unix_ms", lease::now_unix_ms())
             .await
     }
 
@@ -188,15 +222,15 @@ impl SessionBackend for SqlSessionStore {
             stored_expiry(record.expiry).into(),
         ];
         let result = if self.backend() == DbBackend::MySql {
-            let statement = Statement::from_sql_and_values(
-                DbBackend::MySql,
-                "INSERT IGNORE INTO kxed_session_records (id, bytes, expires_at) VALUES (?, ?, ?)",
-                values,
+            let sql = format!(
+                "INSERT IGNORE INTO {} (id, bytes, expires_at) VALUES (?, ?, ?)",
+                self.tables.records
             );
+            let statement = Statement::from_sql_and_values(DbBackend::MySql, sql, values);
             self.database.execute_raw(statement).await
         } else {
             let insert = Query::insert()
-                .into_table(TABLE)
+                .into_table(self.tables.records.clone())
                 .columns(["id", "bytes", "expires_at"])
                 .values_panic(values.map(Expr::val))
                 .on_conflict(OnConflict::column("id").do_nothing().to_owned())
@@ -209,7 +243,7 @@ impl SessionBackend for SqlSessionStore {
     /// 仅更新仍未过期的记录行，防止已注销或过期会话被晚到的并发保存恢复。
     async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         let update = Query::update()
-            .table(TABLE)
+            .table(self.tables.records.clone())
             .value("bytes", record.bytes.clone())
             .value("expires_at", stored_expiry(record.expiry))
             .and_where(Expr::col("id").eq(self.storage_id(key)))
@@ -233,7 +267,7 @@ impl SessionBackend for SqlSessionStore {
         .finally(Expr::null());
         let select = Query::select()
             .expr_as(bounded, "bytes")
-            .from(TABLE)
+            .from(self.tables.records.clone())
             .and_where(Expr::col("id").eq(self.storage_id(key)))
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
@@ -258,7 +292,7 @@ impl SessionBackend for SqlSessionStore {
 
     async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         let delete = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.tables.records.clone())
             .and_where(Expr::col("id").eq(self.storage_id(key)))
             .to_owned();
         self.database.execute(&delete).await.map_err(unavailable)?;
@@ -268,7 +302,7 @@ impl SessionBackend for SqlSessionStore {
     async fn count(&self) -> session_store::Result<Option<u64>> {
         let select = Query::select()
             .expr_as(Func::count(Expr::col("id")), "live")
-            .from(TABLE)
+            .from(self.tables.records.clone())
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
         let row = self

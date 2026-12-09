@@ -3,8 +3,10 @@ use crate::domain_events::consumer::DomainEventDispatcher;
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::relay::OutboxRelay;
 #[cfg(feature = "domain-events-sql")]
-use crate::domain_events::store::insert_outbox_in_tx;
+use crate::domain_events::store::insert_outbox_in_tx_with_table;
 use crate::domain_events::store::DomainEventStore;
+#[cfg(feature = "domain-events-sql")]
+use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxMeta, OutboxRecord, RelayTickReport,
@@ -29,6 +31,8 @@ pub(crate) struct DomainEventsInner {
     pub(crate) dispatcher: DomainEventDispatcher,
     pub(crate) relay: Arc<OutboxRelay>,
     pub(crate) wake: Arc<Notify>,
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) tables: DomainEventTables,
     #[cfg(feature = "domain-events-mesh")]
     pub(crate) mesh: Option<MeshClient>,
 }
@@ -86,7 +90,7 @@ impl DomainEvents {
     {
         let inner = self.require()?;
         let new_record = build_new_record(inner, event, meta)?;
-        let saved = insert_outbox_in_tx(tx, &new_record).await?;
+        let saved = insert_outbox_in_tx_with_table(tx, &inner.tables.outbox, &new_record).await?;
         inner.wake.notify_one();
         Ok(saved)
     }

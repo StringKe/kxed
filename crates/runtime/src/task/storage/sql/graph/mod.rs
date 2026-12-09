@@ -24,9 +24,6 @@ mod stats;
 mod summaries;
 mod transaction;
 
-const GRAPHS: &str = "kxed_task_graphs";
-const CHILDREN: &str = "kxed_task_graph_children";
-
 impl GraphStore for SqlTaskStore {
     fn open_graph(
         &self,

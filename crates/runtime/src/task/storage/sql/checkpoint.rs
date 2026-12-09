@@ -1,5 +1,5 @@
 use super::audit::UpdatedBy;
-use super::{record, SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError, TABLE};
+use super::{record, SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError};
 use crate::task::storage::MAX_STORED_TASK_BYTES;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
@@ -41,7 +41,7 @@ impl SqlTaskStore {
                     .add(Expr::col("cp_sequence").lte(sequence)),
             );
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("input", checkpoint.input.to_vec())
             .value("due_unix_ms", checkpoint.due_unix_ms)
             .value("state", state)
@@ -66,7 +66,7 @@ impl SqlTaskStore {
         // MySQL 可把重复写入报告为零行，需要确认检查点仍属于有效租约。
         let query = Query::select()
             .column("id")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(condition)
             .and_where(Expr::col("input").eq(checkpoint.input.to_vec()))
             .and_where(Expr::col("due_unix_ms").eq(checkpoint.due_unix_ms))

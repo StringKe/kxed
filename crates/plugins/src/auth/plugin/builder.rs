@@ -109,6 +109,15 @@ impl AuthPlugin {
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         {
             self.audit_log = self.audit_log || prev.audit_log;
+            if self.table_prefix.is_none() {
+                self.table_prefix = prev.table_prefix.take();
+            }
+            if self.auth_tables.is_none() {
+                self.auth_tables = prev.auth_tables.take();
+            }
+            if self.authz_tables.is_none() {
+                self.authz_tables = prev.authz_tables.take();
+            }
         }
     }
 
@@ -151,6 +160,74 @@ impl AuthPlugin {
     pub fn with_audit_log(mut self) -> Self {
         self.audit_log = true;
         self
+    }
+
+    /// 为 SQL 有状态认证表（`AuthTables`）与 Cedar 授权表（`AuthzTables`）统一设置表名前缀（如 `"app"` -> `app_auth_subjects` / `app_auth_records` / `app_auth_entities` / `app_auth_edges` / `app_auth_policies`）。
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+    )]
+    pub fn with_table_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.table_prefix = Some(prefix.into());
+        self
+    }
+
+    /// 逐表覆写 SQL 有状态认证表名（优先级高于 [`Self::with_table_prefix`]）。
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+    )]
+    pub fn with_auth_tables(mut self, tables: crate::auth::stateful::AuthTables) -> Self {
+        self.auth_tables = Some(tables);
+        self
+    }
+
+    /// 逐表覆写 SQL Cedar 授权表名（优先级高于 [`Self::with_table_prefix`]）。
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+    )]
+    pub fn with_authz_tables(
+        mut self,
+        tables: crate::auth::engine::store_sql::AuthzTables,
+    ) -> Self {
+        self.authz_tables = Some(tables);
+        self
+    }
+
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) fn resolved_auth_tables(&self) -> PluginResult<crate::auth::stateful::AuthTables> {
+        if let Some(tables) = &self.auth_tables {
+            tables
+                .validate()
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()))?;
+            return Ok(tables.clone());
+        }
+        if let Some(prefix) = &self.table_prefix {
+            return crate::auth::stateful::AuthTables::with_prefix(prefix)
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()));
+        }
+        Ok(crate::auth::stateful::AuthTables::default())
+    }
+
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) fn resolved_authz_tables(
+        &self,
+    ) -> PluginResult<crate::auth::engine::store_sql::AuthzTables> {
+        if let Some(tables) = &self.authz_tables {
+            tables
+                .validate()
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()))?;
+            return Ok(tables.clone());
+        }
+        if let Some(prefix) = &self.table_prefix {
+            return crate::auth::engine::store_sql::AuthzTables::with_prefix(prefix)
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()));
+        }
+        Ok(crate::auth::engine::store_sql::AuthzTables::default())
     }
 
     /// 追加一套独立的用户身份体系守卫。
@@ -289,5 +366,41 @@ impl AuthPlugin {
             }
         }
         Ok(declared)
+    }
+}
+
+#[cfg(all(
+    test,
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
+))]
+mod table_prefix_tests {
+    use super::AuthPlugin;
+    use crate::auth::engine::store_sql::AuthzTables;
+    use crate::auth::stateful::AuthTables;
+
+    #[test]
+    fn table_prefix_links_auth_and_authz_tables_and_allows_per_table_override() {
+        let plugin = AuthPlugin::new().with_table_prefix("acme");
+        let auth_tables = plugin.resolved_auth_tables().unwrap();
+        let authz_tables = plugin.resolved_authz_tables().unwrap();
+        assert_eq!(auth_tables.subjects, "acme_auth_subjects");
+        assert_eq!(auth_tables.records, "acme_auth_records");
+        assert_eq!(authz_tables.entities, "acme_auth_entities");
+        assert_eq!(authz_tables.edges, "acme_auth_edges");
+        assert_eq!(authz_tables.policies, "acme_auth_policies");
+
+        let custom_auth = AuthTables::new("custom_subjects", "custom_records").unwrap();
+        let custom_authz =
+            AuthzTables::new("custom_entities", "custom_edges", "custom_policies").unwrap();
+        let overridden = AuthPlugin::new()
+            .with_table_prefix("acme")
+            .with_auth_tables(custom_auth.clone())
+            .with_authz_tables(custom_authz.clone());
+        assert_eq!(overridden.resolved_auth_tables().unwrap(), custom_auth);
+        assert_eq!(overridden.resolved_authz_tables().unwrap(), custom_authz);
+
+        let invalid = AuthPlugin::new().with_table_prefix("1invalid");
+        assert!(invalid.resolved_auth_tables().is_err());
+        assert!(invalid.resolved_authz_tables().is_err());
     }
 }

@@ -14,10 +14,11 @@ mod audit;
 mod health;
 mod locality;
 mod schema;
+mod tables;
 mod write;
 
-const TABLE: &str = "kxed_auth_records";
-const SUBJECTS: &str = "kxed_auth_subjects";
+pub use tables::{AuthTables, AuthTablesError};
+
 /// 续期写入的预算上限；实际预算再扣到外层期限前 `RENEW_MARGIN`，读取偏慢时已确认的认证也不被拖成超时。
 const RENEW_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
 const RENEW_MARGIN: std::time::Duration = std::time::Duration::from_millis(100);
@@ -29,6 +30,7 @@ pub struct SqlAuthStore {
     database: DatabaseConnection,
     probe: Option<DatabaseConnection>,
     namespace: String,
+    tables: AuthTables,
     dialect: SqlDialect,
     process_local: bool,
     renewals: std::sync::Arc<tokio::sync::Semaphore>,
@@ -40,6 +42,16 @@ impl SqlAuthStore {
         database: DatabaseConnection,
         namespace: impl Into<String>,
     ) -> Result<Self, AuthError> {
+        Self::new_with_tables(database, namespace, AuthTables::default()).await
+    }
+
+    /// 使用自定义 [`AuthTables`] 构造有状态认证 SQL 存储。
+    pub async fn new_with_tables(
+        database: DatabaseConnection,
+        namespace: impl Into<String>,
+        tables: AuthTables,
+    ) -> Result<Self, AuthError> {
+        tables.validate().map_err(|_| AuthError::Invalid)?;
         let namespace = namespace.into();
         if namespace.is_empty()
             || namespace.len() > 64
@@ -56,10 +68,23 @@ impl SqlAuthStore {
             probe: health::probe_pool(&database),
             database,
             namespace,
+            tables,
             dialect,
             process_local,
             renewals: std::sync::Arc::new(tokio::sync::Semaphore::new(RENEW_CONCURRENCY)),
         })
+    }
+
+    /// 覆写当前存储使用的表名配置；表名不合法或重复时返回 [`AuthError::Invalid`]。
+    pub fn with_tables(mut self, tables: AuthTables) -> Result<Self, AuthError> {
+        tables.validate().map_err(|_| AuthError::Invalid)?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 返回当前存储绑定的表名配置。
+    pub fn tables(&self) -> &AuthTables {
+        &self.tables
     }
 
     /// 审计 id 列按 `kind` 建表，必须与应用 `audit.actor_id_type` 一致。
@@ -67,17 +92,27 @@ impl SqlAuthStore {
         database: &DatabaseConnection,
         kind: ActorIdKind,
     ) -> Result<(), AuthError> {
-        schema::migrate(database, kind)
+        Self::migrate_with_tables(database, kind, &AuthTables::default()).await
+    }
+
+    /// 使用自定义 [`AuthTables`] 建表，审计 id 列按 `kind` 生成。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        kind: ActorIdKind,
+        tables: &AuthTables,
+    ) -> Result<(), AuthError> {
+        schema::migrate(database, kind, tables)
             .await
             .map_err(schema::MigrateError::into_auth)
     }
 
-    /// 同 `migrate`，结构不符时错误文本点名表与列，供启动失败信息使用。
-    pub(crate) async fn migrate_explained(
+    /// 同 `migrate_with_tables`，结构不符时错误文本点名表与列，供启动失败信息使用。
+    pub(crate) async fn migrate_explained_with_tables(
         database: &DatabaseConnection,
         kind: ActorIdKind,
+        tables: &AuthTables,
     ) -> Result<(), schema::MigrateError> {
-        schema::migrate(database, kind).await
+        schema::migrate(database, kind, tables).await
     }
 
     #[cfg(test)]
@@ -96,7 +131,7 @@ impl SqlAuthStore {
 
     fn select(&self) -> SelectStatement {
         Query::select()
-            .from(TABLE)
+            .from(self.tables.records_iden())
             .columns(["id", "body", "last_seen_at", "cookie_id"])
             .cond_where(self.scope())
             .to_owned()
@@ -117,7 +152,7 @@ impl SqlAuthStore {
         // 活动时间按整秒记录，同一秒内重复认证不写库；更新条件仅命中现存活跃行，并发撤销后不会被复活。
         if touch && record.info.last_seen_at < now {
             let query = Query::update()
-                .table(TABLE)
+                .table(self.tables.records_iden())
                 .value("last_seen_at", now)
                 .value("expires_at", inactive_at(&record.info, now))
                 .cond_where(condition)
@@ -325,5 +360,118 @@ impl AuthStore for SqlAuthStore {
     }
     fn is_process_local(&self) -> bool {
         self.process_local
+    }
+}
+
+#[cfg(all(test, feature = "auth-sqlite"))]
+mod custom_prefix_tests {
+    use super::{AuthTables, SqlAuthStore};
+    use crate::auth::{
+        AuthAudit, AuthKind, AuthPrincipal, AuthSessionInfo, AuthStore, LoginPolicy, RevokeScope,
+        StoredAuthSession,
+    };
+    use kxed_core::audit::{Actor, ActorIdKind};
+    use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
+
+    fn sample_session(id: &str, subject: &str, now: i64) -> StoredAuthSession {
+        StoredAuthSession {
+            info: AuthSessionInfo {
+                id: id.to_owned(),
+                guard: kxed_core::GuardName::new("web").unwrap(),
+                subject: subject.to_owned(),
+                tenant: None,
+                kind: AuthKind::Session,
+                device: "browser".to_owned(),
+                abilities: Vec::new(),
+                created_at: now,
+                last_seen_at: now,
+                expires_at: now + 3_600,
+                idle_secs: 600,
+                remember: false,
+                impersonator: None,
+                ip: None,
+                user_agent: None,
+            },
+            principal: AuthPrincipal::new(subject),
+            token_hash: None,
+            cookie_id: Some("cookie-a".to_owned()),
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_prefix_tables_support_full_lifecycle_without_default_tables() {
+        let mut options = ConnectOptions::new("sqlite::memory:");
+        options.max_connections(1).sqlx_logging(false);
+        let db = Database::connect(options).await.unwrap();
+
+        let tables = AuthTables::with_prefix("tenant_a").unwrap();
+        let kind = ActorIdKind::Varchar(64);
+        SqlAuthStore::migrate_with_tables(&db, kind, &tables)
+            .await
+            .unwrap();
+        // 幂等二次迁移必须成功
+        SqlAuthStore::migrate_with_tables(&db, kind, &tables)
+            .await
+            .unwrap();
+
+        let store = SqlAuthStore::new_with_tables(db.clone(), "web", tables.clone())
+            .await
+            .unwrap();
+        store.health().await.unwrap();
+
+        let audit = AuthAudit {
+            now: 1_000,
+            by: Actor::system().stamp(kind).unwrap(),
+            retention_secs: 0,
+        };
+        store
+            .issue(
+                sample_session("sess-1", "alice", 1_000),
+                LoginPolicy::Concurrent,
+                4,
+                &audit,
+            )
+            .await
+            .unwrap();
+
+        let loaded = store.load("sess-1", 1_005, true).await.unwrap().unwrap();
+        assert_eq!(loaded.info.last_seen_at, 1_005);
+
+        assert!(store
+            .rebind("sess-1", "cookie-a", "cookie-b", 1_006)
+            .await
+            .unwrap());
+        let listed = store.list("alice", 1_007).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].cookie_id.as_deref(), Some("cookie-b"));
+
+        let replaced = store
+            .replace("sess-1", sample_session("sess-2", "alice", 1_010), &audit)
+            .await
+            .unwrap();
+        assert!(replaced);
+
+        let revoked = store
+            .revoke("alice", RevokeScope::All, &audit)
+            .await
+            .unwrap();
+        assert_eq!(revoked, 1);
+        assert!(store.load("sess-2", 1_011, false).await.unwrap().is_none());
+
+        // 确认仅创建了自定义前缀表，默认 kxed_auth_* 表不存在。
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+            ))
+            .await
+            .unwrap();
+        let names: Vec<String> = rows
+            .into_iter()
+            .map(|r| r.try_get("", "name").unwrap())
+            .collect();
+        assert!(names.contains(&tables.subjects), "{names:?}");
+        assert!(names.contains(&tables.records), "{names:?}");
+        assert!(!names.iter().any(|n| n.starts_with("kxed_auth_")), "{names:?}");
     }
 }

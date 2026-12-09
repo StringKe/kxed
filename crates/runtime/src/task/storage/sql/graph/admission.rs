@@ -1,7 +1,6 @@
 use super::super::audit::UpdatedBy;
 use super::{
     transaction, GraphAppendOutcome, GraphChildBatch, GraphPhase, SqlTaskStore, TaskStoreError,
-    CHILDREN, GRAPHS,
 };
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -131,13 +130,15 @@ impl SqlTaskStore {
                 ];
                 (link, self.audit.by(by))
             });
-        let links = self.audit.insert(CHILDREN, &LINK_COLUMNS, rows)?;
+        let links = self
+            .audit
+            .insert(self.graph_children_table(), &LINK_COLUMNS, rows)?;
         transaction
             .execute(&links)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?;
         let advance = Query::update()
-            .table(GRAPHS)
+            .table(self.graphs_table())
             .value("emitted", i64::from(emitted))
             .value("reserved_bytes", reserved as i64)
             .values(self.audit.updated(UpdatedBy::Creator))
@@ -171,7 +172,7 @@ impl SqlTaskStore {
                 "task_id",
                 "input_digest",
             ])
-            .from(CHILDREN)
+            .from(self.graph_children_table())
             .cond_where(self.graph_by_root(batch.root.id, batch.root.incarnation))
             .cond_where(
                 Cond::any()

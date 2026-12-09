@@ -1,6 +1,6 @@
 use super::super::audit::UpdatedBy;
 use super::{
-    transaction, GraphMapCheckpoint, GraphPhase, SqlTaskStore, TaskLease, TaskStoreError, GRAPHS,
+    transaction, GraphMapCheckpoint, GraphPhase, SqlTaskStore, TaskLease, TaskStoreError,
 };
 use crate::task::TaskMode;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -24,7 +24,7 @@ impl SqlTaskStore {
                 return Err(TaskStoreError::IdempotencyConflict);
             }
             let query = Query::update()
-                .table(GRAPHS)
+                .table(self.graphs_table())
                 .value("sealed", 1_i64)
                 .values(self.audit.updated(UpdatedBy::Creator))
                 .cond_where(self.graph_by_root(root.id, root.incarnation))
@@ -70,7 +70,7 @@ impl SqlTaskStore {
                 };
             }
             let query = Query::update()
-                .table(GRAPHS)
+                .table(self.graphs_table())
                 .value("phase", 1_i64)
                 .value(
                     "mapper_state",
@@ -112,7 +112,7 @@ impl SqlTaskStore {
                 return Err(TaskStoreError::InvalidRecord);
             }
             let query = Query::update()
-                .table(GRAPHS)
+                .table(self.graphs_table())
                 .value("phase", 2_i64)
                 .values(self.audit.updated(UpdatedBy::Creator))
                 .cond_where(self.graph_by_root(root.id, root.incarnation))
@@ -136,7 +136,7 @@ impl SqlTaskStore {
     ) -> Result<(), TaskStoreError> {
         // 租约已在事务入口验证并锁定；不在事务中途用新时刻再次拒绝同一状态转换。
         let query = Query::update()
-            .table(super::super::TABLE)
+            .table(self.records_table())
             .value("state", phase)
             .values(self.audit.updated(UpdatedBy::Creator))
             .cond_where(self.by_id(root.id))

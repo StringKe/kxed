@@ -1,7 +1,7 @@
 use super::{quoted, Dialect, Driver};
 use crate::task::storage::sql::claim::{decode_rows, ClaimCandidate, WindowKey};
 use crate::task::storage::sql::group::{GroupCommit, GroupMode};
-use crate::task::storage::sql::{SqlTaskStore, TaskStoreError, TABLE};
+use crate::task::storage::sql::{SqlTaskStore, TaskStoreError};
 use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
@@ -79,12 +79,15 @@ impl Driver for Sqlite {
         limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
         Box::pin(async move {
+            let table = store.records_table();
             let query = store
                 .select()
-                .and_where(Expr::col((TABLE, "id")).is_in(keys.iter().map(|key| key.id.clone())))
-                .order_by((TABLE, "priority"), Order::Asc)
-                .order_by((TABLE, "due_unix_ms"), Order::Asc)
-                .order_by((TABLE, "id"), Order::Asc)
+                .and_where(
+                    Expr::col((table.clone(), "id")).is_in(keys.iter().map(|key| key.id.clone())),
+                )
+                .order_by((table.clone(), "priority"), Order::Asc)
+                .order_by((table.clone(), "due_unix_ms"), Order::Asc)
+                .order_by((table, "id"), Order::Asc)
                 .to_owned();
             decode_rows(
                 transaction

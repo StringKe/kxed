@@ -21,7 +21,7 @@ pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use error::AuthError;
 pub use model::*;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-pub use store::SqlAuthStore;
+pub use store::{AuthTables, SqlAuthStore};
 pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
 pub(crate) use token::token_guard;
 pub use unavailable::UnavailableCause;

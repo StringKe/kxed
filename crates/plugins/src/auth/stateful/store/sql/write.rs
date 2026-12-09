@@ -1,6 +1,6 @@
 use super::{
     active, begin_detached, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope,
-    SqlAuthStore, StoredAuthSession, SUBJECTS, TABLE,
+    SqlAuthStore, StoredAuthSession,
 };
 use crate::auth::{AuthAudit, UnavailableCause};
 use kxed_core::audit::SqlDialect;
@@ -41,7 +41,7 @@ impl SqlAuthStore {
         // 固定账户行使首次登录、替换登录和全端撤销也能在多个进程间串行化。
         let (columns, values): (Vec<_>, Vec<_>) = self.created(&audit.by).into_iter().unzip();
         let query = Query::insert()
-            .into_table(SUBJECTS)
+            .into_table(self.tables.subjects_iden())
             .columns(["namespace", "account"].into_iter().chain(columns))
             .values_panic(
                 [
@@ -78,7 +78,7 @@ impl SqlAuthStore {
         let row = self.row(session, audit)?;
         let transaction = self.lock_account(&subject, audit).await?;
         let query = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.tables.records_iden())
             .cond_where(self.account(&subject))
             .and_where(Expr::col("deleted_at").is_null())
             .cond_where(live(now).not())
@@ -94,7 +94,7 @@ impl SqlAuthStore {
             self.retire(&transaction, condition, audit).await?;
         }
         let query = Query::select()
-            .from(TABLE)
+            .from(self.tables.records_iden())
             .expr_as(Expr::col("id").count(), "count")
             .cond_where(self.account(&subject))
             .cond_where(active(now))
@@ -147,7 +147,7 @@ impl SqlAuthStore {
         now: i64,
     ) -> Result<bool, AuthError> {
         let query = Query::update()
-            .table(TABLE)
+            .table(self.tables.records_iden())
             .value("cookie_id", to)
             .cond_where(self.scope())
             .and_where(Expr::col("id").eq(id))
@@ -173,7 +173,7 @@ impl SqlAuthStore {
         let inactive_at = inactive_at(&session.info, session.info.last_seen_at);
         let (columns, values): (Vec<_>, Vec<_>) = self.created(&audit.by).into_iter().unzip();
         Ok(Query::insert()
-            .into_table(TABLE)
+            .into_table(self.tables.records_iden())
             .columns(
                 [
                     "namespace",
@@ -235,7 +235,7 @@ impl SqlAuthStore {
 
     pub(super) async fn prune_records(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
         let query = Query::select()
-            .from(TABLE)
+            .from(self.tables.records_iden())
             .columns(["id", "account"])
             .cond_where(self.scope())
             .and_where(Expr::col("expires_at").lte(now))
@@ -255,7 +255,7 @@ impl SqlAuthStore {
         let transaction = self.begin().await?;
         // 登录与撤销先锁账户行再经账户索引改会话；清理按账户排序先锁同一批账户行，按主键删除才不会与之形成相反的加锁顺序。
         let query = Query::select()
-            .from(SUBJECTS)
+            .from(self.tables.subjects_iden())
             .column("account")
             .cond_where(self.scope())
             .and_where(Expr::col("account").is_in(accounts))
@@ -264,7 +264,7 @@ impl SqlAuthStore {
             .to_owned();
         transaction.query_all(&query).await.map_err(unavailable)?;
         let query = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.tables.records_iden())
             .cond_where(self.scope())
             .cond_where(active(now).not())
             .and_where(Expr::col("expires_at").lte(now))

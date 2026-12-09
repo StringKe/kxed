@@ -1,0 +1,127 @@
+#[cfg(feature = "domain-events-sql")]
+use kxed_core::database::derived_index_name;
+use kxed_core::database::{prefixed_table_name, validate_distinct_table_names, TableNameError};
+
+/// 默认事务 Outbox 表名。
+pub const DOMAIN_OUTBOX_TABLE: &str = "kxed_domain_outbox";
+/// 默认消费端幂等 Inbox 表名。
+pub const DOMAIN_INBOX_TABLE: &str = "kxed_domain_inbox";
+/// 默认消费端乱序版本裁决水位表名。
+pub const DOMAIN_WATERMARK_TABLE: &str = "kxed_domain_watermark";
+
+/// SQL 领域事件存储使用的三张物理表名，默认 `kxed_domain_outbox`、`kxed_domain_inbox` 与 `kxed_domain_watermark`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DomainEventTables {
+    /// 事务 Outbox 表名。
+    pub outbox: String,
+    /// 消费端幂等 Inbox 表名。
+    pub inbox: String,
+    /// 消费端版本裁决水位表名。
+    pub watermark: String,
+}
+
+impl Default for DomainEventTables {
+    fn default() -> Self {
+        Self {
+            outbox: DOMAIN_OUTBOX_TABLE.to_owned(),
+            inbox: DOMAIN_INBOX_TABLE.to_owned(),
+            watermark: DOMAIN_WATERMARK_TABLE.to_owned(),
+        }
+    }
+}
+
+impl DomainEventTables {
+    /// 逐表指定表名并校验合法性与互异性。
+    pub fn new(
+        outbox: impl Into<String>,
+        inbox: impl Into<String>,
+        watermark: impl Into<String>,
+    ) -> Result<Self, TableNameError> {
+        let tables = Self {
+            outbox: outbox.into(),
+            inbox: inbox.into(),
+            watermark: watermark.into(),
+        };
+        tables.validate()?;
+        Ok(tables)
+    }
+
+    /// 按统一前缀生成表名：`<prefix>_domain_outbox`、`<prefix>_domain_inbox` 与 `<prefix>_domain_watermark`（若前缀已带 `_` 则不重复添加）。
+    pub fn with_prefix(prefix: &str) -> Result<Self, TableNameError> {
+        let outbox = prefixed_table_name(prefix, "domain_outbox")?;
+        let inbox = prefixed_table_name(prefix, "domain_inbox")?;
+        let watermark = prefixed_table_name(prefix, "domain_watermark")?;
+        Self::new(outbox, inbox, watermark)
+    }
+
+    /// 校验全部表名均符合 SQL 标识符规范且互不重复。
+    pub fn validate(&self) -> Result<(), TableNameError> {
+        validate_distinct_table_names(&[
+            self.outbox.as_str(),
+            self.inbox.as_str(),
+            self.watermark.as_str(),
+        ])
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 3] {
+        if self.outbox == DOMAIN_OUTBOX_TABLE {
+            [
+                (
+                    "kxed_domain_outbox_claim".to_owned(),
+                    "status, next_attempt_at_ms, lease_until_ms, id",
+                ),
+                ("kxed_domain_outbox_owner".to_owned(), "lease_owner"),
+                (
+                    "kxed_domain_outbox_replay".to_owned(),
+                    "status, event_name, occurred_at_ms, id",
+                ),
+            ]
+        } else {
+            [
+                (
+                    derived_index_name(&self.outbox, "claim"),
+                    "status, next_attempt_at_ms, lease_until_ms, id",
+                ),
+                (derived_index_name(&self.outbox, "owner"), "lease_owner"),
+                (
+                    derived_index_name(&self.outbox, "replay"),
+                    "status, event_name, occurred_at_ms, id",
+                ),
+            ]
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn inbox_indexes(&self) -> [(String, &'static str); 1] {
+        if self.inbox == DOMAIN_INBOX_TABLE {
+            [(
+                "kxed_domain_inbox_processed_idx".to_owned(),
+                "consumer_group, processed_at_ms",
+            )]
+        } else {
+            [(
+                derived_index_name(&self.inbox, "processed_idx"),
+                "consumer_group, processed_at_ms",
+            )]
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn outbox_event_id_unique(&self) -> String {
+        if self.outbox == DOMAIN_OUTBOX_TABLE {
+            "kxed_domain_outbox_event_id_uq".to_owned()
+        } else {
+            derived_index_name(&self.outbox, "event_id_uq")
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn inbox_dedup_unique(&self) -> String {
+        if self.inbox == DOMAIN_INBOX_TABLE {
+            "kxed_domain_inbox_dedup_uq".to_owned()
+        } else {
+            derived_index_name(&self.inbox, "dedup_uq")
+        }
+    }
+}

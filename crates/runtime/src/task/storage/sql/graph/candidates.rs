@@ -1,7 +1,7 @@
 use super::blocked::BlockedChildren;
 use super::claim::{graph_key, ChildPlacement};
 use super::links::{GraphKey, TaskKey};
-use super::{SqlTaskStore, TaskStoreError, GRAPHS};
+use super::{SqlTaskStore, TaskStoreError};
 use crate::task::storage::sql::claim::WindowKey;
 use sea_orm::sea_query::Query;
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -87,6 +87,7 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         roots: &[GraphKey],
     ) -> Result<HashMap<GraphKey, (u32, u32)>, TaskStoreError> {
+        let graphs = self.graphs_table();
         let query = Query::select()
             .columns(
                 [
@@ -95,10 +96,10 @@ impl SqlTaskStore {
                     "max_in_flight",
                     "reorder_window",
                 ]
-                .map(|column| (GRAPHS, column)),
+                .map(|column| (graphs.clone(), column)),
             )
-            .from(GRAPHS)
-            .cond_where(self.graph_keys(GRAPHS, roots))
+            .from(graphs.clone())
+            .cond_where(self.graph_keys(graphs, roots))
             .to_owned();
         let corrupt = |_| TaskStoreError::CorruptRecord;
         let mut limits = HashMap::with_capacity(roots.len());

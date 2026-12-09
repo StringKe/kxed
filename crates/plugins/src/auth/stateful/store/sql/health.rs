@@ -1,4 +1,4 @@
-use super::{unavailable, SqlAuthStore, SUBJECTS};
+use super::{unavailable, SqlAuthStore};
 use crate::auth::AuthError;
 use kxed_core::audit::AUDIT_COLUMNS;
 use sea_orm::sea_query::Query;
@@ -47,7 +47,7 @@ impl SqlAuthStore {
             row.try_get::<Option<String>>("", "cookie_id")?;
         }
         let query = Query::select()
-            .from(SUBJECTS)
+            .from(self.tables.subjects_iden())
             .column("account")
             .columns(AUDIT_COLUMNS)
             .cond_where(self.scope())

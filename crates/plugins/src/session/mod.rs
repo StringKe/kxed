@@ -19,6 +19,7 @@ pub(crate) mod overrides;
 mod plugin;
 pub(crate) mod sso_url;
 mod store;
+mod tables;
 mod topology;
 
 pub use config::{
@@ -54,6 +55,7 @@ pub use store::backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecor
 pub use store::memory::MemorySessionStore;
 pub use store::reader::SessionReader;
 pub use store::SessionRecords;
+pub use tables::SessionTables;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, SessionStore};
 

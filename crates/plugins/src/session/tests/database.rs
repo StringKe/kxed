@@ -159,3 +159,92 @@ async fn the_database_store_session_block_lease_contract() {
     super::lease::lease_contract(&store).await;
     running.shutdown().await.unwrap();
 }
+
+/// 自定义表前缀时，SessionPlugin 仅创建前缀表并完整跑通 HTTP 会话往返与租约契约，不创建默认 `kxed_session_*` 表。
+#[tokio::test]
+async fn custom_table_prefix_creates_prefixed_tables_and_roundtrips_sessions() {
+    use crate::session::tests::support::{body, counter, request};
+    use axum::http::header::SET_COOKIE;
+    use tower::ServiceExt;
+
+    let mut running = PluginHarness::new()
+        .config_override("session.backend", "database")
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SessionPlugin::new().with_table_prefix("acme"))
+        .boot_http(
+            axum::Router::new().route("/", axum::routing::get(counter)),
+            None,
+        )
+        .await
+        .unwrap();
+
+    let router = running.http().unwrap();
+    let first = router.clone().oneshot(request(None)).await.unwrap();
+    let cookie = first.headers().get(SET_COOKIE).unwrap().to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    assert_eq!(body(first.into_body()).await, "0");
+    let second = router.oneshot(request(Some(&cookie))).await.unwrap();
+    assert_eq!(body(second.into_body()).await, "1");
+
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    database
+        .execute_unprepared("SELECT COUNT(*) FROM acme_session_records")
+        .await
+        .unwrap();
+    database
+        .execute_unprepared("SELECT COUNT(*) FROM acme_session_leases")
+        .await
+        .unwrap();
+    assert!(
+        database
+            .execute_unprepared("SELECT COUNT(*) FROM kxed_session_records")
+            .await
+            .is_err(),
+        "default table must not be created when prefix is overridden"
+    );
+
+    let store = crate::session::SqlSessionStore::new((*database).clone())
+        .await
+        .unwrap()
+        .with_table_prefix("acme")
+        .unwrap();
+    super::lease::lease_contract(&store).await;
+    running.shutdown().await.unwrap();
+}
+
+/// 逐表覆写与非法表名/重复表名均在配置校验期被正确处理。
+#[tokio::test]
+async fn custom_tables_and_invalid_table_names_are_validated() {
+    let tables =
+        crate::session::SessionTables::new("custom_sess_rec", "custom_sess_lease").unwrap();
+    let mut running = PluginHarness::new()
+        .config_override("session.backend", "database")
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SessionPlugin::new().with_tables(tables))
+        .boot()
+        .await
+        .unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    database
+        .execute_unprepared("SELECT COUNT(*) FROM custom_sess_rec")
+        .await
+        .unwrap();
+    database
+        .execute_unprepared("SELECT COUNT(*) FROM custom_sess_lease")
+        .await
+        .unwrap();
+    running.shutdown().await.unwrap();
+
+    assert!(crate::session::SessionTables::new("same_table", "same_table").is_err());
+    assert!(crate::session::SessionTables::with_prefix("bad-prefix").is_err());
+
+    let bad_harness = PluginHarness::new()
+        .config_override("session.backend", "database")
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SessionPlugin::new().with_table_prefix("bad;drop"));
+    let error = boot(bad_harness).await.expect_err("must reject invalid prefix");
+    assert!(error.contains("invalid character"), "{error}");
+}

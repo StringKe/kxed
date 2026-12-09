@@ -1,6 +1,8 @@
 use crate::state_machine::config::{StateMachineBackendKind, StateMachineConfig};
 use crate::state_machine::runtime::StateMachineHandle;
 use crate::state_machine::store::{MemoryStateMachineStore, StateMachineStore};
+use crate::state_machine::StateMachineTables;
+use kxed_core::database::TableNameError;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
@@ -23,6 +25,7 @@ impl PluginCapability for StateMachineCapability {}
 /// 状态机插件，负责按配置或显式适配器装配 [`StateMachineHandle`] 并注入应用状态。
 pub struct StateMachinePlugin {
     source: StoreSource,
+    tables: Result<StateMachineTables, TableNameError>,
 }
 
 impl StateMachinePlugin {
@@ -30,6 +33,7 @@ impl StateMachinePlugin {
     pub fn new() -> Self {
         Self {
             source: StoreSource::Configured,
+            tables: Ok(StateMachineTables::default()),
         }
     }
 
@@ -37,7 +41,28 @@ impl StateMachinePlugin {
     pub fn adapter(store: impl StateMachineStore) -> Self {
         Self {
             source: StoreSource::Adapter(Some(Arc::new(store))),
+            tables: Ok(StateMachineTables::default()),
         }
+    }
+
+    /// 为 SQL 状态机后端配置统一表名前缀（`<prefix>_sm_instances` 与 `<prefix>_sm_transitions`）；非法前缀将在配置校验与启动阶段被拒绝。
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        self.tables = StateMachineTables::with_prefix(prefix.as_ref());
+        self
+    }
+
+    /// 为 SQL 状态机后端逐表覆写物理表名；非法或重复表名将在配置校验与启动阶段被拒绝。
+    #[must_use]
+    pub fn with_tables(mut self, tables: StateMachineTables) -> Self {
+        self.tables = tables.validate().map(|()| tables);
+        self
+    }
+
+    fn resolve_tables(&self) -> PluginResult<&StateMachineTables> {
+        self.tables
+            .as_ref()
+            .map_err(|error| PluginError::config(error.to_string()))
     }
 }
 
@@ -86,6 +111,7 @@ impl Plugin for StateMachinePlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        self.resolve_tables()?;
         let config = probe.config::<StateMachineConfig>()?;
         match &self.source {
             StoreSource::Configured => validate_backend_requirements(probe, config.backend),
@@ -98,6 +124,7 @@ impl Plugin for StateMachinePlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<StateMachineConfig>()?;
+        let tables = self.resolve_tables()?.clone();
         let handle = match &mut self.source {
             StoreSource::Adapter(slot) => {
                 let store = slot.take().ok_or_else(|| {
@@ -105,7 +132,7 @@ impl Plugin for StateMachinePlugin {
                 })?;
                 StateMachineHandle::new(store, config.backend_timeout)
             }
-            StoreSource::Configured => install_configured(&ctx, &config).await?,
+            StoreSource::Configured => install_configured(&ctx, &config, &tables).await?,
         };
         ctx.provide(handle)?;
         Ok(())
@@ -166,6 +193,14 @@ fn check_database(_: &ProcessLocalProbe) -> PluginResult {
 async fn install_configured(
     ctx: &PluginRun,
     config: &StateMachineConfig,
+    #[cfg_attr(
+        not(any(
+            feature = "state-machine-sql",
+            all(feature = "state-machine", feature = "seaorm")
+        )),
+        expect(unused_variables)
+    )]
+    tables: &StateMachineTables,
 ) -> PluginResult<StateMachineHandle> {
     match config.backend {
         StateMachineBackendKind::Memory => {
@@ -216,11 +251,13 @@ async fn install_configured(
         ))]
         StateMachineBackendKind::Database => {
             let db = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-            crate::state_machine::store::SqlStateMachineStore::migrate(&db)
+            crate::state_machine::store::SqlStateMachineStore::migrate_with_tables(&db, tables)
                 .await
                 .map_err(|error| PluginError::context("state machine migration", error))?;
             let store = crate::state_machine::store::SqlStateMachineStore::new((*db).clone())
-                .map_err(|error| PluginError::context("state machine sql store", error))?;
+                .map_err(|error| PluginError::context("state machine sql store", error))?
+                .with_tables(tables.clone())
+                .map_err(|error| PluginError::config(error.to_string()))?;
             Ok(StateMachineHandle::with_sql(store, config.backend_timeout))
         }
         #[cfg(not(any(

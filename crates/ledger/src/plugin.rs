@@ -31,6 +31,10 @@ pub struct LedgerPlugin {
     placement: Option<Arc<dyn LedgerPlacement>>,
     policy: Option<Arc<dyn LedgerPolicy>>,
     service: Option<LedgerService>,
+    #[cfg(feature = "storage-sql")]
+    table_prefix: Option<String>,
+    #[cfg(feature = "storage-sql")]
+    tables: Option<crate::store::sql::LedgerTables>,
 }
 
 impl LedgerPlugin {
@@ -55,6 +59,37 @@ impl LedgerPlugin {
     pub fn with_policy(mut self, policy: Arc<dyn LedgerPolicy>) -> Self {
         self.policy = Some(policy);
         self
+    }
+
+    /// 为 SQL 账本存储设置统一表名前缀（如 `"app"` -> `app_ledger_groups` 等 5 张表）。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_table_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.table_prefix = Some(prefix.into());
+        self
+    }
+
+    /// 逐表覆写 SQL 账本存储使用的 5 张核心表名（优先级高于 [`Self::with_table_prefix`]）。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_tables(mut self, tables: crate::store::sql::LedgerTables) -> Self {
+        self.tables = Some(tables);
+        self
+    }
+
+    #[cfg(feature = "storage-sql")]
+    fn resolved_tables(&self) -> PluginResult<crate::store::sql::LedgerTables> {
+        if let Some(tables) = &self.tables {
+            tables
+                .validate()
+                .map_err(|err| PluginError::config(err.to_string()))?;
+            return Ok(tables.clone());
+        }
+        if let Some(prefix) = &self.table_prefix {
+            return crate::store::sql::LedgerTables::with_prefix(prefix)
+                .map_err(|err| PluginError::config(err.to_string()));
+        }
+        Ok(crate::store::sql::LedgerTables::default())
     }
 }
 
@@ -95,6 +130,8 @@ impl Plugin for LedgerPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        #[cfg(feature = "storage-sql")]
+        self.resolved_tables()?;
         if self.store.is_some() {
             return Ok(());
         }
@@ -105,7 +142,18 @@ impl Plugin for LedgerPlugin {
         let config = ctx.config::<LedgerConfig>()?;
         let store = match &self.store {
             Some(store) => Arc::clone(store),
-            None => build_store(&config, &ctx).await?,
+            None => {
+                #[cfg(feature = "storage-sql")]
+                let tables = self.resolved_tables()?;
+                #[cfg(feature = "storage-sql")]
+                {
+                    build_store(&config, &ctx, tables).await?
+                }
+                #[cfg(not(feature = "storage-sql"))]
+                {
+                    build_store(&config, &ctx).await?
+                }
+            }
         };
         let placement = self
             .placement
@@ -149,7 +197,11 @@ impl Plugin for LedgerPlugin {
     }
 }
 
-async fn build_store(config: &LedgerConfig, ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>> {
+async fn build_store(
+    config: &LedgerConfig,
+    ctx: &PluginRun,
+    #[cfg(feature = "storage-sql")] tables: crate::store::sql::LedgerTables,
+) -> PluginResult<Arc<dyn LedgerStore>> {
     match config.backend {
         LedgerBackendKind::Memory => Ok(Arc::new(MemoryLedgerStore::new())),
         LedgerBackendKind::Wal => {
@@ -157,7 +209,16 @@ async fn build_store(config: &LedgerConfig, ctx: &PluginRun) -> PluginResult<Arc
                 .map_err(|err| PluginError::message(format!("ledger wal open failed: {err}")))?;
             Ok(Arc::new(store))
         }
-        LedgerBackendKind::Sql => build_sql_store(ctx).await,
+        LedgerBackendKind::Sql => {
+            #[cfg(feature = "storage-sql")]
+            {
+                build_sql_store(ctx, tables).await
+            }
+            #[cfg(not(feature = "storage-sql"))]
+            {
+                build_sql_store(ctx).await
+            }
+        }
     }
 }
 
@@ -179,9 +240,13 @@ fn check_sql_prerequisites(_probe: &ProcessLocalProbe) -> PluginResult {
 }
 
 #[cfg(feature = "storage-sql")]
-async fn build_sql_store(ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>> {
+async fn build_sql_store(
+    ctx: &PluginRun,
+    tables: crate::store::sql::LedgerTables,
+) -> PluginResult<Arc<dyn LedgerStore>> {
     let conn = ctx.require_state::<kxed_plugins::seaorm::DatabaseConnection>()?;
     let store = crate::store::SqlLedgerStore::new((*conn).clone())
+        .and_then(|store| store.with_tables(tables))
         .map_err(|err| PluginError::message(err.to_string()))?;
     store
         .ensure_schema()
@@ -195,4 +260,30 @@ async fn build_sql_store(_ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>>
     Err(PluginError::config(
         "ledger.backend = \"sql\" requires the kxed feature `ledger-sql` (kxed-plugins feature `ledger-sql`)",
     ))
+}
+
+#[cfg(all(test, feature = "storage-sql"))]
+mod table_prefix_tests {
+    use super::LedgerPlugin;
+    use crate::store::sql::LedgerTables;
+
+    #[test]
+    fn plugin_resolves_prefix_and_explicit_table_override() {
+        let plugin = LedgerPlugin::new().with_table_prefix("pay");
+        let tables = plugin.resolved_tables().unwrap();
+        assert_eq!(tables.groups, "pay_ledger_groups");
+        assert_eq!(tables.accounts, "pay_ledger_accounts");
+        assert_eq!(tables.events, "pay_ledger_events");
+        assert_eq!(tables.transfers, "pay_ledger_transfers");
+        assert_eq!(tables.tombstones, "pay_ledger_tombstones");
+
+        let custom = LedgerTables::new("g1", "a1", "e1", "tr1", "tb1").unwrap();
+        let overridden = LedgerPlugin::new()
+            .with_table_prefix("pay")
+            .with_tables(custom.clone());
+        assert_eq!(overridden.resolved_tables().unwrap(), custom);
+
+        let invalid = LedgerPlugin::new().with_table_prefix("1bad");
+        assert!(invalid.resolved_tables().is_err());
+    }
 }

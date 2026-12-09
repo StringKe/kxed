@@ -1,7 +1,7 @@
 use super::audit::UpdatedBy;
 use super::schema::RETAINED;
 use super::transaction::SqlTransaction;
-use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
+use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT};
 use crate::task::storage::{retention_ms, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use kxed_core::audit::{Actor, Stamp};
@@ -32,7 +32,7 @@ impl SqlTaskStore {
             return Err(TaskStoreError::InvalidRecord);
         }
         let mut statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("state", record::code(status))
             .value("result", result.to_vec())
             .value("owner", Option::<String>::None)
@@ -207,7 +207,7 @@ impl SqlTaskStore {
         if updated {
             let query = Query::select()
                 .column("incarnation")
-                .from(TABLE)
+                .from(self.records_table())
                 .cond_where(self.by_id(id))
                 .to_owned();
             let row = transaction
@@ -255,7 +255,7 @@ impl SqlTaskStore {
             .add(Expr::exists(self.graph_child_link()).not());
         let query = Query::select()
             .column("id")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(expired.clone())
             .order_by("expires", Order::Asc)
             .order_by("id", Order::Asc)
@@ -275,7 +275,7 @@ impl SqlTaskStore {
             return Ok(0);
         }
         let statement = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.records_table())
             .cond_where(expired)
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();

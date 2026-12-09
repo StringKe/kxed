@@ -40,7 +40,7 @@ pub(in crate::task::storage::sql) struct UnboundedDdl {
 }
 
 pub(in crate::task::storage::sql) struct Index {
-    pub name: &'static str,
+    pub name: String,
     pub columns: &'static str,
     pub unique: bool,
     /// 部分索引只收录满足谓词的行，查询须带同一字面谓词才会选用；不支持部分索引的数据库建完整索引。
@@ -50,7 +50,7 @@ pub(in crate::task::storage::sql) struct Index {
 }
 
 impl Index {
-    pub const fn new(name: &'static str, columns: &'static str) -> Self {
+    pub fn new(name: String, columns: &'static str) -> Self {
         Self {
             name,
             columns,
@@ -121,23 +121,12 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
     fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let statements = indexes
             .iter()
-            .map(|index| self.add_index(table, index))
+            .map(|index| create_index(table, index))
             .collect();
         (String::new(), statements)
     }
 
-    /// 在已存在的表上补建一个索引；调用方已从目录确认它缺失。
-    fn add_index(&self, table: &str, index: &Index) -> String {
-        create_index(table, index, false)
-    }
-
-    /// 已有表上的补建是否在迁移事务外用 `CREATE INDEX CONCURRENTLY` 执行。
-    #[cfg(feature = "task-postgres")]
-    fn concurrent_indexes(&self) -> bool {
-        false
-    }
-
-    /// 迁移取锁前解除等待上限：大表补建索引与等待它的其他进程都会超过语句与锁等待上限，启动因此永远失败。
+    /// 迁移取锁前解除等待上限：大表迁移与等待它的其他进程都会超过语句与锁等待上限，启动因此永远失败。
     fn unbounded_ddl(&self) -> Option<UnboundedDdl> {
         None
     }
@@ -151,11 +140,6 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
     /// 并发首次建表前在同一事务中执行的互斥语句。
     fn migration_lock(&self) -> Option<&'static str> {
         None
-    }
-
-    /// 补建列或索引时的「同名对象已存在」错误；没有迁移锁时它可能来自另一进程尚未在目录可见的同名 DDL。
-    fn duplicate_object(&self, _error: &sea_orm::DbErr) -> bool {
-        false
     }
 
     fn group(&self) -> Option<&Arc<GroupCommit>> {
@@ -191,25 +175,20 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>>;
 }
 
-pub(in crate::task::storage::sql) fn create_index(
-    table: &str,
-    index: &Index,
-    concurrently: bool,
-) -> String {
+pub(in crate::task::storage::sql) fn create_index(table: &str, index: &Index) -> String {
     let unique = if index.unique { "UNIQUE " } else { "" };
-    let concurrently = if concurrently { "CONCURRENTLY " } else { "" };
     let only = index
         .only
         .map(|predicate| format!(" WHERE {predicate}"))
         .unwrap_or_default();
     format!(
-        "CREATE {unique}INDEX {concurrently}IF NOT EXISTS {} ON {table} ({}){only}",
+        "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
         index.name, index.columns
     )
 }
 
-/// 只用于框架常量名，调用方不传入外部输入。
-fn quoted(names: &[&str]) -> String {
+/// 仅用于已通过标识符校验的表名与框架常量列名。
+pub(in crate::task::storage::sql) fn quoted(names: &[&str]) -> String {
     names
         .iter()
         .map(|name| format!("'{name}'"))

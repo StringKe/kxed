@@ -1,4 +1,4 @@
-use super::{SqlTaskStore, TaskStoreError, CHILDREN, GRAPHS};
+use super::{SqlTaskStore, TaskStoreError};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
 use sea_orm::ConnectionTrait;
 
@@ -7,36 +7,45 @@ impl SqlTaskStore {
         &self,
         limit: usize,
     ) -> Result<u64, TaskStoreError> {
+        let children_table = self.graph_children_table();
+        let graphs_table = self.graphs_table();
         let mut removed = 0;
-        for table in [CHILDREN, GRAPHS] {
+        for (table, is_children) in [(children_table.clone(), true), (graphs_table.clone(), false)]
+        {
             if removed == limit as u64 {
                 break;
             }
             let mut expired = self
                 .scope()
                 .add(Expr::col("format_version").eq(super::super::FORMAT))
-                .add(Expr::exists(self.retained_graph_root(table)).not());
-            if table == GRAPHS {
+                .add(Expr::exists(self.retained_graph_root(table.clone())).not());
+            if !is_children {
                 let children = Query::select()
                     .expr(Expr::val(1_i64))
-                    .from(CHILDREN)
-                    .and_where(Expr::col((CHILDREN, "namespace")).equals((GRAPHS, "namespace")))
-                    .and_where(Expr::col((CHILDREN, "root_id")).equals((GRAPHS, "root_id")))
+                    .from(children_table.clone())
                     .and_where(
-                        Expr::col((CHILDREN, "root_incarnation"))
-                            .equals((GRAPHS, "root_incarnation")),
+                        Expr::col((children_table.clone(), "namespace"))
+                            .equals((graphs_table.clone(), "namespace")),
+                    )
+                    .and_where(
+                        Expr::col((children_table.clone(), "root_id"))
+                            .equals((graphs_table.clone(), "root_id")),
+                    )
+                    .and_where(
+                        Expr::col((children_table.clone(), "root_incarnation"))
+                            .equals((graphs_table.clone(), "root_incarnation")),
                     )
                     .to_owned();
                 expired = expired.add(Expr::exists(children).not());
             }
             let mut query = Query::select()
                 .columns(["root_id", "root_incarnation"])
-                .from(table)
+                .from(table.clone())
                 .cond_where(expired.clone())
                 .order_by("root_id", Order::Asc)
                 .order_by("root_incarnation", Order::Asc)
                 .to_owned();
-            if table == CHILDREN {
+            if is_children {
                 query.column("ordinal").order_by("ordinal", Order::Asc);
             }
             let rows = self
@@ -60,7 +69,7 @@ impl SqlTaskStore {
                             .try_get::<String>("", "root_incarnation")
                             .map_err(corrupt)?),
                     );
-                if table == CHILDREN {
+                if is_children {
                     key = key.add(
                         Expr::col("ordinal")
                             .eq(row.try_get::<i64>("", "ordinal").map_err(corrupt)?),

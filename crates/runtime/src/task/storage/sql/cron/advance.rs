@@ -1,5 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
+use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT};
 use crate::task::storage::cron::retention_ms;
 use crate::task::CronScheduleId;
 use kxed_core::audit::{Actor, Stamp};
@@ -63,7 +63,7 @@ impl SqlTaskStore {
             Expr::val(0_i64)
         };
         let statement = Query::update()
-            .table(SCHEDULES)
+            .table(self.cron_schedules_table())
             .value("next_due", advance.next_due_unix_ms)
             .value(
                 "state",
@@ -104,7 +104,7 @@ impl SqlTaskStore {
         // occurrence 的 task id 由代次与计划时刻确定，游标仍在此刻却已有同 id 记录只能是身份冲突，重试不会改变结局。
         let occupied = Query::select()
             .column("id")
-            .from(super::super::TABLE)
+            .from(self.records_table())
             .cond_where(self.by_id(advance.task.id))
             .to_owned();
         if transaction
@@ -130,7 +130,7 @@ impl SqlTaskStore {
             const_hex::encode(incarnation).into(),
         ];
         let occurrence = self.audit.insert(
-            OCCURRENCES,
+            self.cron_occurrences_table(),
             &OCCURRENCE_COLUMNS,
             [(values, self.audit.by(task))],
         )?;
@@ -151,7 +151,7 @@ impl SqlTaskStore {
         let retention = retention_ms(retention)?;
         let by = self.audit.stamp(&actor)?;
         let statement = Query::update()
-            .table(SCHEDULES)
+            .table(self.cron_schedules_table())
             .value("state", 1_i64)
             .value("next_due", Option::<i64>::None)
             .value("expires", self.now().add(retention))

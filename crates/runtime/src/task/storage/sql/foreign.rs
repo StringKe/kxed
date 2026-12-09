@@ -1,4 +1,4 @@
-use super::{record, schema, SqlTaskStore, TaskStoreError, TABLE};
+use super::{record, schema, SqlTaskStore, TaskStoreError};
 use crate::task::storage::{ForeignFormatRecord, StoredTask, StoredTaskType};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -15,7 +15,7 @@ impl SqlTaskStore {
         let mut query: SelectStatement = Query::select()
             .columns(["id", "kind", "name", "version", "state"])
             .expr_as(Expr::cust(FIRST_BYTE), "format")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.scope())
             .and_where(Expr::cust(schema::PENDING))
             .and_where(Expr::cust("LENGTH(input) > 0"))
@@ -39,11 +39,12 @@ impl SqlTaskStore {
         name: String,
         limit: usize,
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        let table = self.records_table();
         let query = self
             .select()
-            .and_where(Expr::col((TABLE, "name")).eq(name))
+            .and_where(Expr::col((table.clone(), "name")).eq(name))
             .and_where(Expr::cust(schema::PENDING))
-            .order_by((TABLE, "id"), Order::Asc)
+            .order_by((table, "id"), Order::Asc)
             .to_owned();
         let rows = self
             .database

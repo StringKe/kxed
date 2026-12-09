@@ -62,7 +62,7 @@ pub use store_redis::RedisEntityStore;
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use store_sql::{
-    SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AuthzTables, SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
 };
 
 pub use cedar_policy;

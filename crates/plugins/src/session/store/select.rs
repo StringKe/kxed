@@ -2,7 +2,7 @@ use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::{CookieKeys, CookieSessionKeys};
 use crate::session::layer::{build_transform, InstalledStore};
 use crate::session::store::cookie::build_cookie_transform;
-use crate::session::{SessionBackendKind, SessionConfig, SessionStoreLocality};
+use crate::session::{SessionBackendKind, SessionConfig, SessionStoreLocality, SessionTables};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 
 /// `SessionPlugin::new()` 根据 `session.backend` 解析出的后端及拓扑局域性。
@@ -97,6 +97,7 @@ pub(crate) fn check_embedded_database(
     Ok(())
 }
 
+#[expect(clippy::too_many_arguments)]
 pub(crate) async fn install(
     choice: Choice,
     ctx: &PluginRun,
@@ -105,6 +106,7 @@ pub(crate) async fn install(
     keys: Option<CookieKeys>,
     cookie_keys: Option<(usize, CookieSessionKeys)>,
     session_namespace: Option<&str>,
+    tables: &SessionTables,
 ) -> PluginResult<InstalledStore> {
     match choice {
         Choice::Memory => install_memory(config, base_cookie, keys),
@@ -127,11 +129,11 @@ pub(crate) async fn install(
         Choice::Redis => Err(redis_missing()),
         #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
         Choice::Database(_) => {
-            install_database(ctx, config, base_cookie, keys, session_namespace).await
+            install_database(ctx, config, base_cookie, keys, session_namespace, tables).await
         }
         #[cfg(not(any(feature = "session-sql", all(feature = "session", feature = "seaorm"))))]
         Choice::Database(_) => {
-            let _ = (ctx, base_cookie, keys, session_namespace);
+            let _ = (ctx, base_cookie, keys, session_namespace, tables);
             Err(database_missing())
         }
         Choice::Cookie => {
@@ -150,14 +152,17 @@ pub(crate) async fn install_database(
     base_cookie: CookieSpec,
     keys: Option<CookieKeys>,
     session_namespace: Option<&str>,
+    tables: &SessionTables,
 ) -> PluginResult<InstalledStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-    crate::session::SqlSessionStore::migrate(&database)
+    crate::session::SqlSessionStore::migrate_with_tables(&database, tables)
         .await
         .map_err(|error| PluginError::context("session table migration", error))?;
     let store = crate::session::SqlSessionStore::new((*database).clone())
         .await
-        .map_err(|error| PluginError::context("session store", error))?;
+        .map_err(|error| PluginError::context("session store", error))?
+        .with_tables(tables.clone())
+        .map_err(|error| PluginError::config(error.to_string()))?;
     let store = match session_namespace {
         Some(ns) => store.with_namespace(ns),
         None => store,

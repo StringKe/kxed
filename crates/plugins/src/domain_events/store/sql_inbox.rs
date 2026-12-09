@@ -1,5 +1,4 @@
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::{DOMAIN_INBOX_TABLE, DOMAIN_WATERMARK_TABLE};
 use crate::domain_events::store::sql_query::{col_i64, col_text, col_u32};
 use crate::domain_events::store::{is_stale_version, InboxCommit};
 use crate::domain_events::types::{InboxOutcome, WatermarkRecord};
@@ -8,12 +7,13 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Value};
 
 pub(crate) async fn has_inbox_sql(
     db: &DatabaseConnection,
+    inbox_table: &str,
     consumer_group: &str,
     source_service: &str,
     event_id: &str,
 ) -> Result<bool, DomainEventError> {
     let sql = format!(
-        "SELECT 1 FROM {DOMAIN_INBOX_TABLE} \
+        "SELECT 1 FROM {inbox_table} \
          WHERE consumer_group = ? AND source_service = ? AND event_id = ? LIMIT 1"
     );
     let row = db
@@ -33,12 +33,13 @@ pub(crate) async fn has_inbox_sql(
 
 pub(crate) async fn get_watermark_sql(
     db: &impl ConnectionTrait,
+    watermark_table: &str,
     consumer_group: &str,
     entity_key: &str,
 ) -> Result<Option<WatermarkRecord>, DomainEventError> {
     let sql = format!(
         "SELECT consumer_group, entity_key, schema_version, source_updated_at_ms, updated_at_ms \
-         FROM {DOMAIN_WATERMARK_TABLE} WHERE consumer_group = ? AND entity_key = ?"
+         FROM {watermark_table} WHERE consumer_group = ? AND entity_key = ?"
     );
     let row = db
         .query_one_raw(statement(
@@ -62,6 +63,8 @@ pub(crate) async fn get_watermark_sql(
 
 pub(crate) async fn commit_inbox_sql(
     db: &DatabaseConnection,
+    inbox_table: &str,
+    watermark_table: &str,
     commit: InboxCommit,
 ) -> Result<bool, DomainEventError> {
     let tx = begin_cancel_safe(
@@ -74,12 +77,12 @@ pub(crate) async fn commit_inbox_sql(
     let id = kxed_utils::id::next_id_i64();
     let insert_sql = match backend {
         DbBackend::MySql => format!(
-            "INSERT IGNORE INTO {DOMAIN_INBOX_TABLE} \
+            "INSERT IGNORE INTO {inbox_table} \
              (id, consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
              VALUES (?, ?, ?, ?, ?, ?, ?)"
         ),
         _ => format!(
-            "INSERT INTO {DOMAIN_INBOX_TABLE} \
+            "INSERT INTO {inbox_table} \
              (id, consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
              VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT (consumer_group, source_service, event_id) DO NOTHING"
@@ -110,11 +113,13 @@ pub(crate) async fn commit_inbox_sql(
 
     if commit.outcome == InboxOutcome::Processed {
         if let Some(vk) = commit.versioned_key {
-            let existing = get_watermark_sql(&tx, &commit.consumer_group, &vk.entity_key).await?;
+            let existing =
+                get_watermark_sql(&tx, watermark_table, &commit.consumer_group, &vk.entity_key)
+                    .await?;
             match existing {
                 None => {
                     let sql = format!(
-                        "INSERT INTO {DOMAIN_WATERMARK_TABLE} \
+                        "INSERT INTO {watermark_table} \
                          (consumer_group, entity_key, schema_version, source_updated_at_ms, updated_at_ms) \
                          VALUES (?, ?, ?, ?, ?)"
                     );
@@ -137,7 +142,7 @@ pub(crate) async fn commit_inbox_sql(
                         || !is_stale_version(vk.schema_version, vk.source_updated_at_ms, wm) =>
                 {
                     let sql = format!(
-                        "UPDATE {DOMAIN_WATERMARK_TABLE} \
+                        "UPDATE {watermark_table} \
                          SET schema_version = ?, source_updated_at_ms = ?, updated_at_ms = ? \
                          WHERE consumer_group = ? AND entity_key = ?"
                     );

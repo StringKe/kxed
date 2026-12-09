@@ -20,6 +20,11 @@ use crate::state_machine::core::{EventKey, MachineDefinition, StateKey};
 ))]
 use crate::state_machine::store::SqlStateMachineStore;
 use crate::state_machine::store::StateMachineStore;
+#[cfg(any(
+    feature = "state-machine-sql",
+    all(feature = "state-machine", feature = "seaorm")
+))]
+use crate::state_machine::StateMachineTables;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::sync::Arc;
@@ -129,6 +134,15 @@ impl StateMachineHandle {
         BoundMachine {
             definition,
             store: Arc::clone(&self.store),
+            #[cfg(any(
+                feature = "state-machine-sql",
+                all(feature = "state-machine", feature = "seaorm")
+            ))]
+            sql_tables: self
+                .sql_store
+                .as_ref()
+                .map(|store| store.tables().clone())
+                .unwrap_or_default(),
             backend_timeout: self.backend_timeout,
         }
     }
@@ -138,6 +152,11 @@ impl StateMachineHandle {
 pub struct BoundMachine<S, E, C = serde_json::Value> {
     pub(crate) definition: MachineDefinition<S, E, C>,
     pub(crate) store: Arc<dyn StateMachineStore>,
+    #[cfg(any(
+        feature = "state-machine-sql",
+        all(feature = "state-machine", feature = "seaorm")
+    ))]
+    pub(crate) sql_tables: StateMachineTables,
     pub(crate) backend_timeout: Duration,
 }
 
@@ -146,6 +165,11 @@ impl<S: Clone, E, C> Clone for BoundMachine<S, E, C> {
         Self {
             definition: self.definition.clone(),
             store: Arc::clone(&self.store),
+            #[cfg(any(
+                feature = "state-machine-sql",
+                all(feature = "state-machine", feature = "seaorm")
+            ))]
+            sql_tables: self.sql_tables.clone(),
             backend_timeout: self.backend_timeout,
         }
     }

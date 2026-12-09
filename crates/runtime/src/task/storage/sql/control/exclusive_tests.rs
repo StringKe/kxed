@@ -1,4 +1,3 @@
-use super::CONTROL;
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{
     Exclusive, ExclusivePolicy, StoredTaskType, TaskAdmission, TaskClaim, TaskStore,
@@ -72,7 +71,7 @@ async fn renewing_a_lease_whose_exclusive_key_was_taken_reports_the_lease_lost()
     assert!(store.renew(lease, LEASE).await.unwrap());
 
     let taken = Query::update()
-        .table(CONTROL)
+        .table(store.control_table())
         .value("payload", TaskId::from_bytes([7; 16]).to_string())
         .and_where(Expr::col("name").eq("account:9"))
         .to_owned();

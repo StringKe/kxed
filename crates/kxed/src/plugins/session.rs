@@ -31,6 +31,6 @@ pub use kxed_plugins::session::{
     SessionBackend, SessionBackendKind, SessionBackendOperation, SessionBlock, SessionBlockService,
     SessionCapability, SessionClass, SessionConfig, SessionCookieConfig, SessionError,
     SessionExpiry, SessionKey, SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader,
-    SessionRecords, SessionStore, SessionStoreLocality, SessionStoreScope, StoredRecord,
-    AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
+    SessionRecords, SessionStore, SessionStoreLocality, SessionStoreScope, SessionTables,
+    StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
 };

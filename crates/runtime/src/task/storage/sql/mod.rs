@@ -4,7 +4,7 @@ use super::{
 };
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::ActorIdKind;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
+use sea_orm::sea_query::{Alias, Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, QueryResult, Statement,
 };
@@ -36,6 +36,7 @@ mod pending;
 mod record;
 mod schema;
 mod settlement;
+mod tables;
 mod task_store;
 mod transaction;
 mod upkeep;
@@ -44,9 +45,9 @@ mod write;
 pub use connection::SqlTaskStoreConfig;
 pub(super) use driver::read_only::observe as observe_read_only;
 pub use outbox::within_one_transaction;
+pub use tables::TaskTables;
 pub use write::BeginWrite;
 
-const TABLE: &str = "kxed_task_records";
 const FORMAT: i64 = 1;
 
 /// 基于 SQLite、PostgreSQL、MySQL 或 TiDB 的持久化任务存储后端。
@@ -54,6 +55,7 @@ const FORMAT: i64 = 1;
 pub struct SqlTaskStore {
     database: DatabaseConnection,
     namespace: String,
+    tables: Arc<TaskTables>,
     driver: Arc<dyn driver::Driver>,
     audit: audit::Audit,
     settled_prefixes: graph::frontier::SettledPrefixes,
@@ -100,6 +102,7 @@ impl SqlTaskStore {
             due_skew_ms: Default::default(),
             database,
             namespace,
+            tables: Arc::new(TaskTables::default()),
             driver,
             audit,
             settled_prefixes: Default::default(),
@@ -115,14 +118,66 @@ impl SqlTaskStore {
         })
     }
 
+    /// 返回当前存储使用的 6 张 SQL 表名配置。
+    pub fn tables(&self) -> &TaskTables {
+        &self.tables
+    }
+
+    /// 逐表覆写 SQL 任务存储使用的 6 张表名。
+    pub fn with_tables(mut self, tables: TaskTables) -> Result<Self, TaskStoreError> {
+        tables.validate()?;
+        self.tables = Arc::new(tables);
+        self.identity = Default::default();
+        Ok(self)
+    }
+
+    /// 按前缀派生 SQL 任务存储使用的 6 张表名。
+    pub fn with_table_prefix(self, prefix: impl AsRef<str>) -> Result<Self, TaskStoreError> {
+        self.with_tables(TaskTables::with_prefix(prefix)?)
+    }
+
     /// 已有表的审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行任何 DDL。
     pub async fn migrate(
         database: &DatabaseConnection,
         actor_id: ActorIdKind,
     ) -> Result<(), TaskStoreError> {
+        Self::migrate_with_tables(database, actor_id, &TaskTables::default()).await
+    }
+
+    /// 使用自定义表名初始化或校验任务表与控制表；已有表的审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行任何 DDL。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        actor_id: ActorIdKind,
+        tables: &TaskTables,
+    ) -> Result<(), TaskStoreError> {
+        tables.validate()?;
         let driver = driver::detect(database, driver::pool_size(database)).await?;
-        schema::initialize(database, driver.as_ref(), actor_id).await?;
-        control::schema::ensure(database, driver.as_ref()).await
+        schema::initialize(database, driver.as_ref(), actor_id, tables).await?;
+        control::schema::ensure(database, driver.as_ref(), tables).await
+    }
+
+    pub(super) fn records_table(&self) -> Alias {
+        Alias::new(&self.tables.records)
+    }
+
+    pub(super) fn cron_schedules_table(&self) -> Alias {
+        Alias::new(&self.tables.cron_schedules)
+    }
+
+    pub(super) fn cron_occurrences_table(&self) -> Alias {
+        Alias::new(&self.tables.cron_occurrences)
+    }
+
+    pub(super) fn graphs_table(&self) -> Alias {
+        Alias::new(&self.tables.graphs)
+    }
+
+    pub(super) fn graph_children_table(&self) -> Alias {
+        Alias::new(&self.tables.graph_children)
+    }
+
+    pub(super) fn control_table(&self) -> Alias {
+        Alias::new(&self.tables.control)
     }
 
     fn scope(&self) -> Cond {
@@ -147,11 +202,12 @@ impl SqlTaskStore {
     }
 
     fn select(&self) -> SelectStatement {
+        let table = self.records_table();
         Query::select()
-            .from(TABLE)
-            .columns(record::COLUMNS.map(|column| (TABLE, column)))
-            .columns(audit::CREATOR.map(|column| (TABLE, column)))
-            .and_where(Expr::col((TABLE, "namespace")).eq(self.namespace.clone()))
+            .from(table.clone())
+            .columns(record::COLUMNS.map(|column| (table.clone(), column)))
+            .columns(audit::CREATOR.map(|column| (table.clone(), column)))
+            .and_where(Expr::col((table, "namespace")).eq(self.namespace.clone()))
             .to_owned()
     }
 
@@ -242,7 +298,7 @@ impl SqlTaskStore {
             .columns(record::SNAPSHOT_COLUMNS)
             .column("expires")
             .expr_as(self.now(), "clock")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.by_id(id))
             .to_owned();
         let Some(row) = self
@@ -276,7 +332,7 @@ impl SqlTaskStore {
         }
         let query = Query::select()
             .column("id")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.scope())
             .and_where(Expr::col("id").is_in(ids.iter().map(ToString::to_string)))
             .and_where(Expr::col("format_version").eq(FORMAT))

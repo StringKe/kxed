@@ -6,8 +6,6 @@ use std::time::Duration;
 use time::OffsetDateTime;
 use tower_sessions::session_store;
 
-pub(super) const LEASE_TABLE: &str = "kxed_session_leases";
-
 pub(super) fn now_unix_ms() -> i64 {
     i64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
 }
@@ -23,7 +21,7 @@ impl SqlSessionStore {
         let now = now_unix_ms();
         let storage_id = self.storage_id(key);
         let expired = Query::delete()
-            .from_table(LEASE_TABLE)
+            .from_table(self.tables.leases.clone())
             .and_where(Expr::col("id").eq(storage_id.clone()))
             .and_where(Expr::col("expires_unix_ms").lte(now))
             .to_owned();
@@ -35,11 +33,15 @@ impl SqlSessionStore {
             now.saturating_add(lease_ms).into(),
         ];
         let result = if self.backend() == DbBackend::MySql {
-            let statement = Statement::from_sql_and_values(DbBackend::MySql, "INSERT IGNORE INTO kxed_session_leases (id, owner, expires_unix_ms) VALUES (?, ?, ?)", values);
+            let sql = format!(
+                "INSERT IGNORE INTO {} (id, owner, expires_unix_ms) VALUES (?, ?, ?)",
+                self.tables.leases
+            );
+            let statement = Statement::from_sql_and_values(DbBackend::MySql, sql, values);
             self.database.execute_raw(statement).await
         } else {
             let insert = Query::insert()
-                .into_table(LEASE_TABLE)
+                .into_table(self.tables.leases.clone())
                 .columns(["id", "owner", "expires_unix_ms"])
                 .values_panic(values.map(Expr::val))
                 .on_conflict(OnConflict::column("id").do_nothing().to_owned())
@@ -55,7 +57,7 @@ impl SqlSessionStore {
         owner: u128,
     ) -> session_store::Result<()> {
         let delete = Query::delete()
-            .from_table(LEASE_TABLE)
+            .from_table(self.tables.leases.clone())
             .and_where(Expr::col("id").eq(self.storage_id(key)))
             .and_where(Expr::col("owner").eq(owner_text(owner)))
             .to_owned();

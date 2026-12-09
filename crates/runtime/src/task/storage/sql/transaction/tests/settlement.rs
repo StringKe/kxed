@@ -1,4 +1,4 @@
-use super::super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
+use super::super::super::{SqlTaskStore, SqlTaskStoreConfig};
 use super::{admission, database_url};
 use crate::task::storage::{TaskClaim, TaskStore};
 use crate::task::TaskStatus;
@@ -38,7 +38,7 @@ async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one
     let lease = claimed[0].lease.unwrap();
     let lock = store.database.begin().await.unwrap();
     let statement = Query::update()
-        .table(TABLE)
+        .table(store.records_table())
         .value("input", b"locked".to_vec())
         .cond_where(store.by_id(blocked.id))
         .to_owned();

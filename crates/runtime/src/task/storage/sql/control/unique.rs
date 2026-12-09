@@ -1,9 +1,8 @@
 //! 唯一键控制行以 `(namespace, UNIQUE, 摘要)` 为主键并在 `payload` 记录持有者 `TaskId`；准入阻塞仅由持有者当前状态与窗口截止时刻决定，结算或取消无需回写控制行。
 
-use super::CONTROL;
 use crate::task::storage::sql::audit::UpdatedBy;
 use crate::task::storage::sql::outbox::On;
-use crate::task::storage::sql::{SqlTaskStore, FORMAT, TABLE};
+use crate::task::storage::sql::{SqlTaskStore, FORMAT};
 use crate::task::storage::{cancelled_result, TaskAdmission, TaskStoreError, UniqueKey};
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Stamp;
@@ -49,12 +48,12 @@ impl SqlTaskStore {
                 until()?,
                 own.clone().into(),
             ];
-            let insert = Self::build_control_insert_ignore(values)?;
+            let insert = self.build_control_insert_ignore(values)?;
             connection.execute(&insert).await.map_err(failed)?;
             let read = Query::select()
                 .columns(["payload", "until_unix_ms"])
                 .expr_as(self.now(), "clock")
-                .from(CONTROL)
+                .from(self.control_table())
                 .cond_where(row.clone())
                 .to_owned();
             let Some(found) = connection.query_one(&read).await.map_err(failed)? else {
@@ -76,7 +75,7 @@ impl SqlTaskStore {
                 };
                 let blocking = Query::select()
                     .expr(Expr::val(1_i64))
-                    .from(TABLE)
+                    .from(self.records_table())
                     .cond_where(self.scope())
                     .and_where(Expr::col("id").eq(holder.clone()))
                     .and_where(Expr::col("format_version").eq(FORMAT))
@@ -93,7 +92,7 @@ impl SqlTaskStore {
                 }
             }
             let take = Query::update()
-                .table(CONTROL)
+                .table(self.control_table())
                 .value("payload", own.clone())
                 .value("until_unix_ms", until()?)
                 .cond_where(row.clone())
@@ -139,7 +138,7 @@ impl SqlTaskStore {
         }
         let incarnation = Query::select()
             .column("incarnation")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.by_id(id))
             .to_owned();
         let row = connection
@@ -170,7 +169,7 @@ impl SqlTaskStore {
         let after = self.unique_cursor.get();
         let mut page = Query::select()
             .column("name")
-            .from(CONTROL)
+            .from(self.control_table())
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").eq(UNIQUE))
             .order_by("name", Order::Asc)
@@ -190,15 +189,19 @@ impl SqlTaskStore {
         if names.is_empty() {
             return Ok(());
         }
+        let records = self.records_table();
+        let control = self.control_table();
         let live = Query::select()
             .expr(Expr::val(1_i64))
-            .from(TABLE)
-            .and_where(Expr::col((TABLE, "namespace")).equals((CONTROL, "namespace")))
-            .and_where(Expr::col((TABLE, "id")).equals((CONTROL, "payload")))
-            .and_where(Expr::col((TABLE, "state")).lte(5_i64))
+            .from(records.clone())
+            .and_where(
+                Expr::col((records.clone(), "namespace")).equals((control.clone(), "namespace")),
+            )
+            .and_where(Expr::col((records.clone(), "id")).equals((control.clone(), "payload")))
+            .and_where(Expr::col((records, "state")).lte(5_i64))
             .to_owned();
         let delete = Query::delete()
-            .from_table(CONTROL)
+            .from_table(control)
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").eq(UNIQUE))
             .and_where(Expr::col("name").is_in(names))

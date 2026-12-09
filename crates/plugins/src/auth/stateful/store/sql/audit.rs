@@ -1,4 +1,4 @@
-use super::{unavailable, AuthError, SqlAuthStore, TABLE};
+use super::{unavailable, AuthError, SqlAuthStore};
 use crate::auth::AuthAudit;
 use kxed_core::audit::{now_expr, ActorIdValue, SqlDialect, Stamp};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
@@ -46,7 +46,7 @@ impl SqlAuthStore {
         let condition = condition.add(Expr::col("deleted_at").is_null());
         let result = if audit.retention_secs == 0 {
             let query = Query::delete()
-                .from_table(TABLE)
+                .from_table(self.tables.records_iden())
                 .cond_where(condition)
                 .to_owned();
             connection.execute(&query).await
@@ -57,7 +57,7 @@ impl SqlAuthStore {
             let id = self.actor_id(&audit.by.id);
             let kind = audit.by.actor_type.to_string();
             let query = Query::update()
-                .table(TABLE)
+                .table(self.tables.records_iden())
                 .value("updated_at", self.now())
                 .value("updated_by_id", id.clone())
                 .value("updated_by_type", kind.clone())

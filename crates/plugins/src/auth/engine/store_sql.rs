@@ -19,6 +19,106 @@ pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
 pub const AUTH_EDGES_TABLE: &str = "kxed_auth_edges";
 pub const AUTH_POLICIES_TABLE: &str = "kxed_auth_policies";
 
+const MAX_SQL_IDENTIFIER_LEN: usize = 63;
+
+/// [`AuthzTables`] 校验错误。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum AuthzTablesError {
+    #[error("authz table prefix must not be empty")]
+    EmptyPrefix,
+    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
+    InvalidIdentifier { field: &'static str, value: String },
+    #[error("duplicate authz table name: {name:?} (entities, edges and policies must be distinct)")]
+    DuplicateTableName { name: String },
+}
+
+fn is_valid_sql_identifier(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
+        return false;
+    }
+    let first = bytes[0];
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return false;
+    }
+    bytes[1..]
+        .iter()
+        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+}
+
+/// `SqlEntityStore` 使用的 3 张表名配置；默认使用 `kxed_auth_entities` / `kxed_auth_edges` / `kxed_auth_policies`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthzTables {
+    pub entities: String,
+    pub edges: String,
+    pub policies: String,
+}
+
+impl Default for AuthzTables {
+    fn default() -> Self {
+        Self {
+            entities: AUTH_ENTITIES_TABLE.to_owned(),
+            edges: AUTH_EDGES_TABLE.to_owned(),
+            policies: AUTH_POLICIES_TABLE.to_owned(),
+        }
+    }
+}
+
+impl AuthzTables {
+    /// 显式指定 3 张表名；严格校验每张表名符合 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
+    pub fn new(
+        entities: impl Into<String>,
+        edges: impl Into<String>,
+        policies: impl Into<String>,
+    ) -> Result<Self, AuthzTablesError> {
+        let tables = Self {
+            entities: entities.into(),
+            edges: edges.into(),
+            policies: policies.into(),
+        };
+        tables.validate()?;
+        Ok(tables)
+    }
+
+    /// 按统一前缀生成 3 张表名（如 `"app"` 或 `"app_"` -> `app_auth_entities` / `app_auth_edges` / `app_auth_policies`）。
+    pub fn with_prefix(prefix: &str) -> Result<Self, AuthzTablesError> {
+        if prefix.is_empty() {
+            return Err(AuthzTablesError::EmptyPrefix);
+        }
+        let sep = if prefix.ends_with('_') { "" } else { "_" };
+        Self::new(
+            format!("{prefix}{sep}auth_entities"),
+            format!("{prefix}{sep}auth_edges"),
+            format!("{prefix}{sep}auth_policies"),
+        )
+    }
+
+    /// 校验当前配置中的 3 张表名均合法且互不重复。
+    pub fn validate(&self) -> Result<(), AuthzTablesError> {
+        let entries = [
+            ("entities", &self.entities),
+            ("edges", &self.edges),
+            ("policies", &self.policies),
+        ];
+        let mut seen = HashSet::with_capacity(entries.len());
+        for (field, value) in entries {
+            if !is_valid_sql_identifier(value) {
+                return Err(AuthzTablesError::InvalidIdentifier {
+                    field,
+                    value: value.clone(),
+                });
+            }
+            if !seen.insert(value.as_str()) {
+                return Err(AuthzTablesError::DuplicateTableName {
+                    name: value.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// 基于 SeaORM 的权威 SQL `EntityStore`（支持 SQLite / PostgreSQL / MySQL）。
 ///
 /// 全部 3 张表均包含标准 9 列审计字段：
@@ -27,6 +127,7 @@ pub const AUTH_POLICIES_TABLE: &str = "kxed_auth_policies";
 /// `deleted_at`, `deleted_by_id`, `deleted_by_type`。
 pub struct SqlEntityStore {
     db: DatabaseConnection,
+    tables: AuthzTables,
     audit: Arc<dyn AuthzAuditSink>,
     transactional_audit: bool,
 }
@@ -35,9 +136,40 @@ impl SqlEntityStore {
     pub fn new(db: DatabaseConnection) -> Self {
         Self {
             db,
+            tables: AuthzTables::default(),
             audit: Arc::new(TracingAuthzAuditSink),
             transactional_audit: false,
         }
+    }
+
+    /// 使用自定义 [`AuthzTables`] 构造 SQL `EntityStore`。
+    pub fn new_with_tables(
+        db: DatabaseConnection,
+        tables: AuthzTables,
+    ) -> Result<Self, AuthzError> {
+        tables
+            .validate()
+            .map_err(|err| AuthzError::Internal(err.to_string()))?;
+        Ok(Self {
+            db,
+            tables,
+            audit: Arc::new(TracingAuthzAuditSink),
+            transactional_audit: false,
+        })
+    }
+
+    /// 覆写当前存储使用的表名配置。
+    pub fn with_tables(mut self, tables: AuthzTables) -> Result<Self, AuthzError> {
+        tables
+            .validate()
+            .map_err(|err| AuthzError::Internal(err.to_string()))?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 返回当前存储绑定的表名配置。
+    pub fn tables(&self) -> &AuthzTables {
+        &self.tables
     }
 
     pub fn with_audit_sink(mut self, audit: Arc<dyn AuthzAuditSink>) -> Self {
@@ -61,9 +193,12 @@ impl SqlEntityStore {
     /// 幂等建表（含 9 列审计字段、独立 `metadata_json` 列与单调递增 `revision` 列）。
     pub async fn ensure_schema(&self) -> Result<(), AuthzError> {
         let backend = self.db.get_database_backend();
+        let entities = &self.tables.entities;
+        let edges = &self.tables.edges;
+        let policies = &self.tables.policies;
         let stmts = [
             format!(
-                r#"CREATE TABLE IF NOT EXISTS {AUTH_ENTITIES_TABLE} (
+                r#"CREATE TABLE IF NOT EXISTS {entities} (
                     entity_type VARCHAR(128) NOT NULL,
                     entity_id VARCHAR(256) NOT NULL,
                     attrs_json TEXT NOT NULL,
@@ -85,7 +220,7 @@ impl SqlEntityStore {
                 )"#
             ),
             format!(
-                r#"CREATE TABLE IF NOT EXISTS {AUTH_EDGES_TABLE} (
+                r#"CREATE TABLE IF NOT EXISTS {edges} (
                     child_type VARCHAR(128) NOT NULL,
                     child_id VARCHAR(256) NOT NULL,
                     parent_type VARCHAR(128) NOT NULL,
@@ -108,7 +243,7 @@ impl SqlEntityStore {
                 )"#
             ),
             format!(
-                r#"CREATE TABLE IF NOT EXISTS {AUTH_POLICIES_TABLE} (
+                r#"CREATE TABLE IF NOT EXISTS {policies} (
                     policy_id VARCHAR(191) NOT NULL PRIMARY KEY,
                     source TEXT NOT NULL,
                     revision BIGINT NOT NULL,
@@ -145,11 +280,16 @@ impl SqlEntityStore {
     }
 
     async fn current_revision_on<C: ConnectionTrait>(
+        &self,
         conn: &C,
         backend: DbBackend,
     ) -> Result<u64, AuthzError> {
         let mut max_rev: i64 = 0;
-        for table in [AUTH_ENTITIES_TABLE, AUTH_EDGES_TABLE, AUTH_POLICIES_TABLE] {
+        for table in [
+            self.tables.entities.as_str(),
+            self.tables.edges.as_str(),
+            self.tables.policies.as_str(),
+        ] {
             let sql = format!("SELECT COALESCE(MAX(revision), 0) AS rev FROM {table}");
             let row = conn
                 .query_one_raw(Statement::from_string(backend, sql))
@@ -240,6 +380,8 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<Vec<StoredEntity>, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let entities = &self.tables.entities;
+            let edges = &self.tables.edges;
             let p1 = Self::placeholder(backend, 1);
             let p2 = Self::placeholder(backend, 2);
             let p3 = Self::placeholder(backend, 3);
@@ -254,7 +396,7 @@ impl EntityStore for SqlEntityStore {
                 }
                 let entity_sql = format!(
                     "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id \
-                     FROM {AUTH_ENTITIES_TABLE} WHERE entity_type = {p1} AND entity_id = {p2} AND deleted_at IS NULL"
+                     FROM {entities} WHERE entity_type = {p1} AND entity_id = {p2} AND deleted_at IS NULL"
                 );
                 let row = self
                     .db
@@ -275,7 +417,7 @@ impl EntityStore for SqlEntityStore {
                 };
 
                 let edge_sql = format!(
-                    "SELECT parent_type, parent_id FROM {AUTH_EDGES_TABLE} WHERE child_type = {p1} AND child_id = {p2} AND deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p3})"
+                    "SELECT parent_type, parent_id FROM {edges} WHERE child_type = {p1} AND child_id = {p2} AND deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p3})"
                 );
                 let edge_rows = self
                     .db
@@ -346,10 +488,11 @@ impl EntityStore for SqlEntityStore {
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin upsert_entity tx failed: {err}"))
             })?;
-            let rev = Self::current_revision_on(&tx, backend).await? + 1;
+            let rev = self.current_revision_on(&tx, backend).await? + 1;
+            let entities = &self.tables.entities;
 
             let del_sql = format!(
-                "DELETE FROM {AUTH_ENTITIES_TABLE} WHERE entity_type = {} AND entity_id = {}",
+                "DELETE FROM {entities} WHERE entity_type = {} AND entity_id = {}",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2)
             );
@@ -368,7 +511,7 @@ impl EntityStore for SqlEntityStore {
 
             let placeholders: Vec<String> = (1..=14).map(|i| Self::placeholder(backend, i)).collect();
             let ins_sql = format!(
-                "INSERT INTO {AUTH_ENTITIES_TABLE} (entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                "INSERT INTO {entities} (entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                 placeholders.join(", ")
             );
             tx.execute_raw(Statement::from_sql_and_values(
@@ -449,10 +592,12 @@ impl EntityStore for SqlEntityStore {
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin delete_entity tx failed: {err}"))
             })?;
-            let rev = Self::current_revision_on(&tx, backend).await? + 1;
+            let rev = self.current_revision_on(&tx, backend).await? + 1;
+            let entities = &self.tables.entities;
+            let edges = &self.tables.edges;
 
             let sql = format!(
-                "UPDATE {AUTH_ENTITIES_TABLE} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} WHERE entity_type = {} AND entity_id = {} AND deleted_at IS NULL",
+                "UPDATE {entities} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} WHERE entity_type = {} AND entity_id = {} AND deleted_at IS NULL",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
                 Self::placeholder(backend, 3),
@@ -480,7 +625,7 @@ impl EntityStore for SqlEntityStore {
             })?;
 
             let edge_sql = format!(
-                "UPDATE {AUTH_EDGES_TABLE} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
+                "UPDATE {edges} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
                  WHERE ((child_type = {} AND child_id = {}) OR (parent_type = {} AND parent_id = {})) AND deleted_at IS NULL",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
@@ -550,10 +695,11 @@ impl EntityStore for SqlEntityStore {
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin grant_edge tx failed: {err}"))
             })?;
-            let rev = Self::current_revision_on(&tx, backend).await? + 1;
+            let rev = self.current_revision_on(&tx, backend).await? + 1;
+            let edges = &self.tables.edges;
 
             let del_sql = format!(
-                "DELETE FROM {AUTH_EDGES_TABLE} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {}",
+                "DELETE FROM {edges} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {}",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
                 Self::placeholder(backend, 3),
@@ -576,7 +722,7 @@ impl EntityStore for SqlEntityStore {
 
             let placeholders: Vec<String> = (1..=15).map(|i| Self::placeholder(backend, i)).collect();
             let ins_sql = format!(
-                "INSERT INTO {AUTH_EDGES_TABLE} (child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                "INSERT INTO {edges} (child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                 placeholders.join(", ")
             );
             tx.execute_raw(Statement::from_sql_and_values(
@@ -650,10 +796,11 @@ impl EntityStore for SqlEntityStore {
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin revoke_edge tx failed: {err}"))
             })?;
-            let rev = Self::current_revision_on(&tx, backend).await? + 1;
+            let rev = self.current_revision_on(&tx, backend).await? + 1;
+            let edges = &self.tables.edges;
 
             let sql = format!(
-                "UPDATE {AUTH_EDGES_TABLE} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {} AND deleted_at IS NULL",
+                "UPDATE {edges} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {} AND deleted_at IS NULL",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
                 Self::placeholder(backend, 3),
@@ -707,8 +854,9 @@ impl EntityStore for SqlEntityStore {
     fn list_policies<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredPolicy>, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let policies = &self.tables.policies;
             let sql = format!(
-                "SELECT policy_id, source, revision, enabled FROM {AUTH_POLICIES_TABLE} WHERE deleted_at IS NULL AND enabled = TRUE ORDER BY policy_id ASC"
+                "SELECT policy_id, source, revision, enabled FROM {policies} WHERE deleted_at IS NULL AND enabled = TRUE ORDER BY policy_id ASC"
             );
             let rows = self
                 .db
@@ -761,10 +909,11 @@ impl EntityStore for SqlEntityStore {
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin put_policy tx failed: {err}"))
             })?;
-            let rev = Self::current_revision_on(&tx, backend).await? + 1;
+            let rev = self.current_revision_on(&tx, backend).await? + 1;
+            let policies = &self.tables.policies;
 
             let del_sql = format!(
-                "DELETE FROM {AUTH_POLICIES_TABLE} WHERE policy_id = {}",
+                "DELETE FROM {policies} WHERE policy_id = {}",
                 Self::placeholder(backend, 1)
             );
             tx.execute_raw(Statement::from_sql_and_values(
@@ -779,7 +928,7 @@ impl EntityStore for SqlEntityStore {
 
             let placeholders: Vec<String> = (1..=10).map(|i| Self::placeholder(backend, i)).collect();
             let ins_sql = format!(
-                "INSERT INTO {AUTH_POLICIES_TABLE} (policy_id, source, revision, enabled, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                "INSERT INTO {policies} (policy_id, source, revision, enabled, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                 placeholders.join(", ")
             );
             tx.execute_raw(Statement::from_sql_and_values(
@@ -828,7 +977,7 @@ impl EntityStore for SqlEntityStore {
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
-            Self::current_revision_on(&self.db, backend).await
+            self.current_revision_on(&self.db, backend).await
         })
     }
 
@@ -838,10 +987,11 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<Vec<StoredEntity>, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let entities = &self.tables.entities;
             let p1 = Self::placeholder(backend, 1);
             let sql = format!(
                 "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id \
-                 FROM {AUTH_ENTITIES_TABLE} \
+                 FROM {entities} \
                  WHERE entity_type = {p1} AND deleted_at IS NULL \
                  ORDER BY entity_id ASC"
             );
@@ -872,12 +1022,13 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let edges = &self.tables.edges;
             let p1 = Self::placeholder(backend, 1);
             let p2 = Self::placeholder(backend, 2);
             let p3 = Self::placeholder(backend, 3);
             let sql = format!(
                 "SELECT child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason \
-                 FROM {AUTH_EDGES_TABLE} \
+                 FROM {edges} \
                  WHERE child_type = {p1} AND child_id = {p2} AND deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p3}) \
                  ORDER BY parent_type ASC, parent_id ASC"
             );
@@ -912,12 +1063,13 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let edges = &self.tables.edges;
             let p1 = Self::placeholder(backend, 1);
             let p2 = Self::placeholder(backend, 2);
             let p3 = Self::placeholder(backend, 3);
             let sql = format!(
                 "SELECT child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason \
-                 FROM {AUTH_EDGES_TABLE} \
+                 FROM {edges} \
                  WHERE parent_type = {p1} AND parent_id = {p2} AND deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p3}) \
                  ORDER BY child_type ASC, child_id ASC"
             );
@@ -952,7 +1104,10 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<StoreDelta, AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
-            let revision = Self::current_revision_on(&self.db, backend).await?;
+            let entities_table = &self.tables.entities;
+            let edges_table = &self.tables.edges;
+            let policies_table = &self.tables.policies;
+            let revision = self.current_revision_on(&self.db, backend).await?;
             if revision <= since_revision {
                 return Ok(StoreDelta {
                     revision,
@@ -963,7 +1118,7 @@ impl EntityStore for SqlEntityStore {
             if since_revision == 0 {
                 let ent_sql = format!(
                     "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id \
-                     FROM {AUTH_ENTITIES_TABLE} WHERE deleted_at IS NULL ORDER BY entity_type ASC, entity_id ASC"
+                     FROM {entities_table} WHERE deleted_at IS NULL ORDER BY entity_type ASC, entity_id ASC"
                 );
                 let ent_rows = self
                     .db
@@ -980,7 +1135,7 @@ impl EntityStore for SqlEntityStore {
                 let p1 = Self::placeholder(backend, 1);
                 let edge_sql = format!(
                     "SELECT child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason \
-                     FROM {AUTH_EDGES_TABLE} WHERE deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p1}) \
+                     FROM {edges_table} WHERE deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p1}) \
                      ORDER BY child_type ASC, child_id ASC, parent_type ASC, parent_id ASC"
                 );
                 let edge_rows = self
@@ -1016,7 +1171,7 @@ impl EntityStore for SqlEntityStore {
 
             let ent_sql = format!(
                 "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, deleted_at \
-                 FROM {AUTH_ENTITIES_TABLE} WHERE revision > {p1} ORDER BY entity_type ASC, entity_id ASC"
+                 FROM {entities_table} WHERE revision > {p1} ORDER BY entity_type ASC, entity_id ASC"
             );
             let ent_rows = self
                 .db
@@ -1044,7 +1199,7 @@ impl EntityStore for SqlEntityStore {
 
             let edge_sql = format!(
                 "SELECT child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason, deleted_at \
-                 FROM {AUTH_EDGES_TABLE} WHERE revision > {p1} AND (deleted_at IS NOT NULL OR expires_at_us IS NULL OR expires_at_us > {p2}) \
+                 FROM {edges_table} WHERE revision > {p1} AND (deleted_at IS NOT NULL OR expires_at_us IS NULL OR expires_at_us > {p2}) \
                  ORDER BY child_type ASC, child_id ASC, parent_type ASC, parent_id ASC"
             );
             let edge_rows = self
@@ -1077,7 +1232,7 @@ impl EntityStore for SqlEntityStore {
             }
 
             let policy_changed_sql = format!(
-                "SELECT COUNT(*) AS cnt FROM {AUTH_POLICIES_TABLE} WHERE revision > {p1}"
+                "SELECT COUNT(*) AS cnt FROM {policies_table} WHERE revision > {p1}"
             );
             let p_row = self
                 .db
@@ -1115,10 +1270,13 @@ impl EntityStore for SqlEntityStore {
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
+            let entities_table = &self.tables.entities;
+            let edges_table = &self.tables.edges;
+            let policies_table = &self.tables.policies;
             let tx = self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin apply_delta tx failed: {err}"))
             })?;
-            let current = Self::current_revision_on(&tx, backend).await?;
+            let current = self.current_revision_on(&tx, backend).await?;
             if delta.revision <= current {
                 tx.commit().await.map_err(|err| {
                     AuthzError::Unavailable(format!("commit noop apply_delta tx failed: {err}"))
@@ -1132,7 +1290,7 @@ impl EntityStore for SqlEntityStore {
             if delta.is_full {
                 tx.execute_raw(Statement::from_string(
                     backend,
-                    format!("DELETE FROM {AUTH_ENTITIES_TABLE}"),
+                    format!("DELETE FROM {entities_table}"),
                 ))
                 .await
                 .map_err(|err| {
@@ -1140,7 +1298,7 @@ impl EntityStore for SqlEntityStore {
                 })?;
                 tx.execute_raw(Statement::from_string(
                     backend,
-                    format!("DELETE FROM {AUTH_EDGES_TABLE}"),
+                    format!("DELETE FROM {edges_table}"),
                 ))
                 .await
                 .map_err(|err| {
@@ -1149,7 +1307,7 @@ impl EntityStore for SqlEntityStore {
                 if !delta.policies.is_empty() {
                     tx.execute_raw(Statement::from_string(
                         backend,
-                        format!("DELETE FROM {AUTH_POLICIES_TABLE}"),
+                        format!("DELETE FROM {policies_table}"),
                     ))
                     .await
                     .map_err(|err| {
@@ -1158,7 +1316,7 @@ impl EntityStore for SqlEntityStore {
                 }
             } else {
                 let del_ent_sql = format!(
-                    "UPDATE {AUTH_ENTITIES_TABLE} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
+                    "UPDATE {entities_table} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
                      WHERE entity_type = {} AND entity_id = {}",
                     Self::placeholder(backend, 1),
                     Self::placeholder(backend, 2),
@@ -1188,7 +1346,7 @@ impl EntityStore for SqlEntityStore {
                     })?;
                 }
                 let del_edge_sql = format!(
-                    "UPDATE {AUTH_EDGES_TABLE} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
+                    "UPDATE {edges_table} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
                      WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {}",
                     Self::placeholder(backend, 1),
                     Self::placeholder(backend, 2),
@@ -1222,13 +1380,13 @@ impl EntityStore for SqlEntityStore {
             }
 
             let del_ent_pk = format!(
-                "DELETE FROM {AUTH_ENTITIES_TABLE} WHERE entity_type = {} AND entity_id = {}",
+                "DELETE FROM {entities_table} WHERE entity_type = {} AND entity_id = {}",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
             );
             let ent_ph: Vec<String> = (1..=14).map(|i| Self::placeholder(backend, i)).collect();
             let ins_ent_sql = format!(
-                "INSERT INTO {AUTH_ENTITIES_TABLE} (entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                "INSERT INTO {entities_table} (entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                 ent_ph.join(", ")
             );
             for entity in &delta.entities {
@@ -1287,7 +1445,7 @@ impl EntityStore for SqlEntityStore {
             }
 
             let del_edge_pk = format!(
-                "DELETE FROM {AUTH_EDGES_TABLE} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {}",
+                "DELETE FROM {edges_table} WHERE child_type = {} AND child_id = {} AND parent_type = {} AND parent_id = {}",
                 Self::placeholder(backend, 1),
                 Self::placeholder(backend, 2),
                 Self::placeholder(backend, 3),
@@ -1295,7 +1453,7 @@ impl EntityStore for SqlEntityStore {
             );
             let edge_ph: Vec<String> = (1..=15).map(|i| Self::placeholder(backend, i)).collect();
             let ins_edge_sql = format!(
-                "INSERT INTO {AUTH_EDGES_TABLE} (child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                "INSERT INTO {edges_table} (child_type, child_id, parent_type, parent_id, expires_at_us, granted_by_type, granted_by_id, reason, revision, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                 edge_ph.join(", ")
             );
             for edge in &delta.edges {
@@ -1343,7 +1501,7 @@ impl EntityStore for SqlEntityStore {
             if !delta.policies.is_empty() {
                 tx.execute_raw(Statement::from_string(
                     backend,
-                    format!("DELETE FROM {AUTH_POLICIES_TABLE}"),
+                    format!("DELETE FROM {policies_table}"),
                 ))
                 .await
                 .map_err(|err| {
@@ -1351,7 +1509,7 @@ impl EntityStore for SqlEntityStore {
                 })?;
                 let pol_ph: Vec<String> = (1..=10).map(|i| Self::placeholder(backend, i)).collect();
                 let ins_pol_sql = format!(
-                    "INSERT INTO {AUTH_POLICIES_TABLE} (policy_id, source, revision, enabled, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
+                    "INSERT INTO {policies_table} (policy_id, source, revision, enabled, created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type) VALUES ({})",
                     pol_ph.join(", ")
                 );
                 for policy in &delta.policies {
@@ -1388,9 +1546,131 @@ impl EntityStore for SqlEntityStore {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntityStore, SqlEntityStore, AUTH_POLICIES_TABLE};
-    use kxed_core::auth::AuthzError;
+    use super::{
+        AuthzTables, AuthzTablesError, EntityStore, SqlEntityStore, StoredEdge, StoredEntity,
+        StoredPolicy, AUTH_POLICIES_TABLE,
+    };
+    use kxed_core::audit::Actor;
+    use kxed_core::auth::{AuthzError, EntityUid};
     use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
+
+    #[test]
+    fn authz_tables_validation_and_prefix() {
+        let def = AuthzTables::default();
+        assert_eq!(def.entities, "kxed_auth_entities");
+        assert_eq!(def.edges, "kxed_auth_edges");
+        assert_eq!(def.policies, "kxed_auth_policies");
+        assert!(def.validate().is_ok());
+
+        let a = AuthzTables::with_prefix("app").unwrap();
+        let b = AuthzTables::with_prefix("app_").unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.entities, "app_auth_entities");
+        assert_eq!(a.edges, "app_auth_edges");
+        assert_eq!(a.policies, "app_auth_policies");
+
+        assert_eq!(
+            AuthzTables::with_prefix(""),
+            Err(AuthzTablesError::EmptyPrefix)
+        );
+        assert!(matches!(
+            AuthzTables::with_prefix("9bad"),
+            Err(AuthzTablesError::InvalidIdentifier { .. })
+        ));
+        assert!(matches!(
+            AuthzTables::new("same", "same", "other"),
+            Err(AuthzTablesError::DuplicateTableName { name }) if name == "same"
+        ));
+    }
+
+    #[tokio::test]
+    async fn custom_prefix_authz_tables_full_lifecycle() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        let tables = AuthzTables::with_prefix("crm").unwrap();
+        let store = SqlEntityStore::new_with_tables(db.clone(), tables.clone()).unwrap();
+        store.ensure_schema().await.unwrap();
+
+        let actor = Actor::system();
+        let user = EntityUid::new("User", "u1").unwrap();
+        let role = EntityUid::new("Role", "admin").unwrap();
+        store
+            .upsert_entity(StoredEntity::new(user.clone()), &actor, "seed user")
+            .await
+            .unwrap();
+        store
+            .upsert_entity(StoredEntity::new(role.clone()), &actor, "seed role")
+            .await
+            .unwrap();
+        store
+            .grant_edge(
+                StoredEdge {
+                    child: user.clone(),
+                    parent: role.clone(),
+                    expires_at_us: None,
+                    granted_by_type: "system".to_owned(),
+                    granted_by_id: "0".to_owned(),
+                    reason: "grant admin".to_owned(),
+                },
+                &actor,
+                "grant admin",
+            )
+            .await
+            .unwrap();
+        store
+            .put_policy(
+                StoredPolicy {
+                    id: "p1".to_owned(),
+                    source: "permit(principal, action, resource);".to_owned(),
+                    revision: 0,
+                    enabled: true,
+                },
+                &actor,
+                "publish policy",
+            )
+            .await
+            .unwrap();
+
+        let closure = store
+            .load_closure(std::slice::from_ref(&user), 0)
+            .await
+            .unwrap();
+        assert_eq!(closure.len(), 2);
+        assert_eq!(store.list_policies().await.unwrap().len(), 1);
+        let delta = store.export_delta(0, 0).await.unwrap();
+        assert!(delta.is_full);
+        assert_eq!(delta.entities.len(), 2);
+        assert_eq!(delta.edges.len(), 1);
+        assert_eq!(delta.policies.len(), 1);
+
+        let mirror_db = Database::connect("sqlite::memory:").await.unwrap();
+        let mirror_tables = AuthzTables::with_prefix("crm_mirror").unwrap();
+        let mirror = SqlEntityStore::new_with_tables(mirror_db, mirror_tables).unwrap();
+        mirror.ensure_schema().await.unwrap();
+        mirror.apply_delta(&delta).await.unwrap();
+        assert_eq!(mirror.list_policies().await.unwrap().len(), 1);
+
+        store
+            .revoke_edge(&user, &role, &actor, "revoke")
+            .await
+            .unwrap();
+        store.delete_entity(&user, &actor, "delete").await.unwrap();
+
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+            ))
+            .await
+            .unwrap();
+        let names: Vec<String> = rows
+            .into_iter()
+            .map(|r| r.try_get("", "name").unwrap())
+            .collect();
+        assert!(names.contains(&tables.entities), "{names:?}");
+        assert!(names.contains(&tables.edges), "{names:?}");
+        assert!(names.contains(&tables.policies), "{names:?}");
+        assert!(!names.iter().any(|n| n.starts_with("kxed_auth_")), "{names:?}");
+    }
 
     #[tokio::test]
     async fn list_policies_propagates_column_decode_error() {

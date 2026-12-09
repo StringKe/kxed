@@ -1,6 +1,5 @@
 use super::{
     outbox::On, record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT,
-    TABLE,
 };
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
@@ -108,7 +107,7 @@ impl SqlTaskStore {
             identity = identity.add(Expr::col("idempotency").eq(key.clone()));
             // 同幂等键重提仅解除已过期原记录上的幂等键，原记录保留至 prune 宽限期结束（期间按 expired 读取）。
             let released = Query::update()
-                .table(TABLE)
+                .table(self.records_table())
                 .value("idempotency", Option::<String>::None)
                 .cond_where(expired.clone())
                 .and_where(Expr::col("idempotency").eq(key))
@@ -120,7 +119,7 @@ impl SqlTaskStore {
                 .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
         }
         let replaced = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.records_table())
             .cond_where(expired)
             .and_where(Expr::col("id").eq(task.id.to_string()))
             .to_owned();
@@ -211,7 +210,8 @@ impl SqlTaskStore {
                 self.audit.by(by),
             )
         });
-        self.audit.insert(TABLE, &record::COLUMNS, rows)
+        self.audit
+            .insert(self.records_table(), &record::COLUMNS, rows)
     }
 
     /// 立即任务的到期时刻取本机与数据库时钟的较小值，使数据库时钟落后时唤醒领取立即可见、超前时执行端无需额外等待。

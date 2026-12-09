@@ -1,7 +1,6 @@
 //! 互斥键与全局并发名额占用：以控制表 `(namespace, kind, key)` 主键行存储持有者 `TaskId`、租约 `generation` 与随续租延长的 `until_unix_ms`，凭单条 `UPDATE` 原子判定。
 
-use super::CONTROL;
-use crate::task::storage::sql::{SqlTaskStore, TABLE};
+use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{lease_ms, ClaimedTasks, TaskLease, TaskStoreError};
 use crate::task::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
@@ -88,17 +87,21 @@ fn owns(hold: &Hold, lease: TaskLease) -> bool {
 impl SqlTaskStore {
     /// 领取条件再排除互斥键被别的记录占用的候选，它们留在原位等占用让出；`Skip` 的记录照常领出，由调用方结算。
     pub(in crate::task::storage::sql) fn unexcluded(&self, declarations: Cond) -> Cond {
+        let control = self.control_table();
+        let records = self.records_table();
         let held = Query::select()
             .expr(Expr::val(1_i64))
-            .from(CONTROL)
-            .and_where(Expr::col((CONTROL, "namespace")).eq(self.namespace.clone()))
-            .and_where(Expr::col((CONTROL, "kind")).eq(EXCLUSIVE))
-            .and_where(Expr::col((CONTROL, "name")).equals((TABLE, "exclusive_key")))
-            .and_where(Expr::col((CONTROL, "payload")).not_equals((TABLE, "id")))
-            .and_where(Expr::col((CONTROL, "until_unix_ms")).gt(self.now()))
+            .from(control.clone())
+            .and_where(Expr::col((control.clone(), "namespace")).eq(self.namespace.clone()))
+            .and_where(Expr::col((control.clone(), "kind")).eq(EXCLUSIVE))
+            .and_where(
+                Expr::col((control.clone(), "name")).equals((records.clone(), "exclusive_key")),
+            )
+            .and_where(Expr::col((control.clone(), "payload")).not_equals((records.clone(), "id")))
+            .and_where(Expr::col((control, "until_unix_ms")).gt(self.now()))
             .to_owned();
         let free = Cond::any()
-            .add(Expr::col((TABLE, "exclusive_mode")).eq(1_i64))
+            .add(Expr::col((records, "exclusive_mode")).eq(1_i64))
             .add(Expr::exists(held).not());
         Cond::all().add(declarations).add(free)
     }
@@ -154,7 +157,7 @@ impl SqlTaskStore {
             .add(Expr::col("until_unix_ms").lte(self.now()))
             .add(Expr::col("payload").eq(id.clone()));
         let take = Query::update()
-            .table(CONTROL)
+            .table(self.control_table())
             .value("payload", id.clone())
             .value("state", generation)
             .value("until_unix_ms", self.now().add(millis))
@@ -199,7 +202,7 @@ impl SqlTaskStore {
         self.insert_control_ignore(values).await?;
         let query = Query::select()
             .columns(["payload", "state"])
-            .from(CONTROL)
+            .from(self.control_table())
             .cond_where(row)
             .to_owned();
         let Some(found) = self
@@ -234,7 +237,7 @@ impl SqlTaskStore {
         for (kind, key) in rows {
             let held = self.held_row(kind, &key, lease, generation);
             let renew = Query::update()
-                .table(CONTROL)
+                .table(self.control_table())
                 .value("until_unix_ms", self.now().add(millis))
                 .cond_where(held.clone())
                 .to_owned();
@@ -255,7 +258,7 @@ impl SqlTaskStore {
     async fn still_held(&self, held: Cond) -> Result<bool, TaskStoreError> {
         let query = Query::select()
             .expr(Expr::val(1_i64))
-            .from(CONTROL)
+            .from(self.control_table())
             .cond_where(held)
             .to_owned();
         self.database
@@ -272,7 +275,7 @@ impl SqlTaskStore {
         };
         for (kind, key) in rows {
             let delete = Query::delete()
-                .from_table(CONTROL)
+                .from_table(self.control_table())
                 .cond_where(self.held_row(kind, &key, lease, generation))
                 .to_owned();
             if let Err(error) = self.execute_write(&delete).await {

@@ -52,13 +52,15 @@ impl GuardStore {
         ctx: &PluginRun,
         guard: &GuardName,
         actor_id: ActorIdKind,
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        auth_tables: &crate::auth::stateful::AuthTables,
     ) -> PluginResult<SharedAuthStore> {
         match self {
             Self::Ready(store) => Ok(store.clone()),
             #[cfg(feature = "auth-redis")]
             Self::Redis => redis_store(ctx, guard),
             #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Database => database_store(ctx, guard, actor_id).await,
+            Self::Database => database_store(ctx, guard, actor_id, auth_tables).await,
             Self::Configured => match ctx.config::<AuthConfig>()?.backend {
                 AuthBackendKind::Memory => {
                     let store = MemoryAuthStore::new(DEFAULT_MEMORY_CAPACITY)
@@ -66,7 +68,16 @@ impl GuardStore {
                     Ok(SharedAuthStore::new(store))
                 }
                 AuthBackendKind::Redis => resolve_redis(ctx, guard),
-                AuthBackendKind::Database => resolve_database(ctx, guard, actor_id).await,
+                AuthBackendKind::Database => {
+                    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+                    {
+                        resolve_database(ctx, guard, actor_id, auth_tables).await
+                    }
+                    #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
+                    {
+                        resolve_database(ctx, guard, actor_id).await
+                    }
+                }
             },
         }
     }
@@ -150,14 +161,19 @@ async fn database_store(
     ctx: &PluginRun,
     guard: &GuardName,
     actor_id: ActorIdKind,
+    auth_tables: &crate::auth::stateful::AuthTables,
 ) -> PluginResult<SharedAuthStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-    crate::auth::SqlAuthStore::migrate_explained(&database, actor_id)
+    crate::auth::SqlAuthStore::migrate_explained_with_tables(&database, actor_id, auth_tables)
         .await
         .map_err(|error| PluginError::context("authentication table migration", error))?;
-    let store = crate::auth::SqlAuthStore::new((*database).clone(), guard.as_str())
-        .await
-        .map_err(|error| PluginError::context("authentication store", error))?;
+    let store = crate::auth::SqlAuthStore::new_with_tables(
+        (*database).clone(),
+        guard.as_str(),
+        auth_tables.clone(),
+    )
+    .await
+    .map_err(|error| PluginError::context("authentication store", error))?;
     Ok(SharedAuthStore::new(store))
 }
 
@@ -165,10 +181,12 @@ async fn resolve_database(
     ctx: &PluginRun,
     guard: &GuardName,
     actor_id: ActorIdKind,
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    auth_tables: &crate::auth::stateful::AuthTables,
 ) -> PluginResult<SharedAuthStore> {
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     {
-        database_store(ctx, guard, actor_id).await
+        database_store(ctx, guard, actor_id, auth_tables).await
     }
     #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
     {

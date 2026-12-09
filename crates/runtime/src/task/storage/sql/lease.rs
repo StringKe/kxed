@@ -1,5 +1,5 @@
 use super::audit::UpdatedBy;
-use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT, TABLE};
+use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT};
 use crate::task::storage::{lease_ms, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
@@ -14,7 +14,7 @@ impl SqlTaskStore {
         let query = Query::select()
             .columns(["input", "due_unix_ms", "state", "kind", "name", "version"])
             .expr_as(Expr::col("lease_until").sub(self.now()), "remaining")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.live_lease(lease)?)
             .to_owned();
         let Some(row) = self
@@ -82,7 +82,7 @@ impl SqlTaskStore {
         let duration = lease_ms(duration)?;
         let condition = self.live_lease(lease)?;
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("lease_until", self.now().add(duration))
             .cond_where(condition.clone())
             .to_owned();
@@ -97,7 +97,7 @@ impl SqlTaskStore {
         }
         let query = Query::select()
             .column("id")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(condition)
             .to_owned();
         Ok(self
@@ -111,7 +111,7 @@ impl SqlTaskStore {
     pub(super) async fn release_lease(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
         let scheduler = self.audit.stamp(&Actor::scheduler())?;
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("owner", Option::<String>::None)
             .value("lease_until", 0_i64)
             .value(

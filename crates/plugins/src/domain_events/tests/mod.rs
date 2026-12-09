@@ -113,6 +113,8 @@ pub(super) fn build_service(
         dispatcher,
         relay,
         wake,
+        #[cfg(feature = "domain-events-sql")]
+        tables: crate::domain_events::DomainEventTables::default(),
         #[cfg(feature = "domain-events-mesh")]
         mesh: None,
     })

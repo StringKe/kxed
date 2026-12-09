@@ -1,15 +1,16 @@
-use super::{SqlTaskStore, CHILDREN};
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
+use super::SqlTaskStore;
+use sea_orm::sea_query::{Alias, Cond, Expr, ExprTrait, Query, SelectStatement};
 
 impl SqlTaskStore {
     pub(in crate::task::storage::sql) fn graph_child_link(&self) -> SelectStatement {
-        let table = super::super::TABLE;
+        let table = self.records_table();
+        let children = self.graph_children_table();
         Query::select()
             .expr(Expr::val(1_i64))
-            .from(CHILDREN)
-            .and_where(Expr::col((CHILDREN, "namespace")).equals((table, "namespace")))
-            .and_where(Expr::col((CHILDREN, "task_id")).equals((table, "id")))
-            .and_where(Expr::col((CHILDREN, "task_incarnation")).equals((table, "incarnation")))
+            .from(children.clone())
+            .and_where(Expr::col((children.clone(), "namespace")).equals((table.clone(), "namespace")))
+            .and_where(Expr::col((children.clone(), "task_id")).equals((table.clone(), "id")))
+            .and_where(Expr::col((children, "task_incarnation")).equals((table, "incarnation")))
             .to_owned()
     }
 
@@ -19,22 +20,23 @@ impl SqlTaskStore {
         id: &str,
         incarnation: &str,
     ) -> SelectStatement {
+        let children = self.graph_children_table();
         Query::select()
             .expr(Expr::val(1_i64))
-            .from(CHILDREN)
-            .and_where(Expr::col((CHILDREN, "namespace")).eq(self.namespace.clone()))
-            .and_where(Expr::col((CHILDREN, "task_id")).eq(id))
-            .and_where(Expr::col((CHILDREN, "task_incarnation")).eq(incarnation))
-            .and_where(Expr::exists(self.retained_graph_root(CHILDREN)))
+            .from(children.clone())
+            .and_where(Expr::col((children.clone(), "namespace")).eq(self.namespace.clone()))
+            .and_where(Expr::col((children.clone(), "task_id")).eq(id))
+            .and_where(Expr::col((children.clone(), "task_incarnation")).eq(incarnation))
+            .and_where(Expr::exists(self.retained_graph_root(children)))
             .to_owned()
     }
 
-    pub(super) fn retained_graph_root(&self, outer: &'static str) -> SelectStatement {
+    pub(super) fn retained_graph_root(&self, outer: Alias) -> SelectStatement {
         Query::select()
             .expr(Expr::val(1_i64))
-            .from_as(super::super::TABLE, "graph_root")
-            .and_where(Expr::col(("graph_root", "namespace")).equals((outer, "namespace")))
-            .and_where(Expr::col(("graph_root", "id")).equals((outer, "root_id")))
+            .from_as(self.records_table(), "graph_root")
+            .and_where(Expr::col(("graph_root", "namespace")).equals((outer.clone(), "namespace")))
+            .and_where(Expr::col(("graph_root", "id")).equals((outer.clone(), "root_id")))
             .and_where(Expr::col(("graph_root", "incarnation")).equals((outer, "root_incarnation")))
             .cond_where(
                 Cond::any()

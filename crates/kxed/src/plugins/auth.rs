@@ -96,8 +96,8 @@ pub use kxed_plugins::auth::{
     )))
 )]
 pub use kxed_plugins::auth::{
-    AuthzAuditRow, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE, AUTH_EDGES_TABLE,
-    AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
+    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
 };
 #[cfg(all(
     feature = "seaorm-migration",
@@ -190,4 +190,4 @@ pub use kxed_plugins::auth::{
         feature = "seaorm-mysql"
     )))
 )]
-pub use kxed_plugins::auth::{sea_orm, SqlAuthStore};
+pub use kxed_plugins::auth::{sea_orm, AuthTables, SqlAuthStore};

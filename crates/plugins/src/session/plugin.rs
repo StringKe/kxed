@@ -5,8 +5,10 @@ use crate::session::overrides::{resolve_overrides, wrap_login_redirect, SessionO
 use crate::session::store::select;
 use crate::session::{
     SessionBackend, SessionBackendKind, SessionConfig, SessionStoreLocality, SessionStoreScope,
+    SessionTables,
 };
 use kxed_core::crypto::AppConfig;
+use kxed_core::database::TableNameError;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
@@ -79,6 +81,7 @@ impl PluginCapability for SessionCapability {
 pub struct SessionPlugin {
     source: StoreSource,
     scope: Option<SessionStoreScope>,
+    tables: Result<SessionTables, TableNameError>,
 }
 
 impl SessionPlugin {
@@ -87,7 +90,22 @@ impl SessionPlugin {
         Self {
             source: StoreSource::Configured,
             scope: None,
+            tables: Ok(SessionTables::default()),
         }
+    }
+
+    /// 为 SQL 会话后端配置统一表名前缀（`<prefix>_session_records` 与 `<prefix>_session_leases`）；非法前缀将在配置校验与启动阶段被拒绝。
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        self.tables = SessionTables::with_prefix(prefix.as_ref());
+        self
+    }
+
+    /// 为 SQL 会话后端逐表覆写物理表名；非法或重复表名将在配置校验与启动阶段被拒绝。
+    #[must_use]
+    pub fn with_tables(mut self, tables: SessionTables) -> Self {
+        self.tables = tables.validate().map(|()| tables);
+        self
     }
 
     /// 使用调用方提供的自定义 [`SessionBackend`]，其多进程共享语义由调用方自行保证，插件不做集群降级判定。
@@ -105,6 +123,7 @@ impl SessionPlugin {
         Self {
             source: StoreSource::Cookie,
             scope: None,
+            tables: Ok(SessionTables::default()),
         }
     }
 
@@ -114,6 +133,7 @@ impl SessionPlugin {
         Self {
             source: StoreSource::Database,
             scope: None,
+            tables: Ok(SessionTables::default()),
         }
     }
 
@@ -144,7 +164,14 @@ impl SessionPlugin {
                 locality,
             },
             scope: None,
+            tables: Ok(SessionTables::default()),
         }
+    }
+
+    fn resolve_tables(&self) -> PluginResult<&SessionTables> {
+        self.tables
+            .as_ref()
+            .map_err(|error| PluginError::config(error.to_string()))
     }
 
     fn known_locality(
@@ -215,6 +242,7 @@ impl Plugin for SessionPlugin {
 
     /// 显式注入存储实例的构造方式不读取 `session.backend`；若同时配置该键则按配置冲突拒绝启动。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        self.resolve_tables()?;
         match &self.source {
             StoreSource::Configured => Self::check_type_config(probe),
             StoreSource::Provided { .. } => {
@@ -270,6 +298,7 @@ impl Plugin for SessionPlugin {
         let base_cookie = resolve_effective_cookie(&probe, &config, &app, &overrides)?;
         let shared_key = overrides.shared_key.as_ref();
         let namespace = overrides.session_namespace.as_deref();
+        let tables = self.resolve_tables()?.clone();
         let (installed, scope) = match &mut self.source {
             StoreSource::Configured => {
                 let choice = select::choose(&probe, config.backend)?;
@@ -290,6 +319,7 @@ impl Plugin for SessionPlugin {
                         keys,
                         cookie_keys,
                         namespace,
+                        &tables,
                     )
                     .await?,
                     scope,
@@ -309,8 +339,15 @@ impl Plugin for SessionPlugin {
             StoreSource::Database => {
                 let keys = resolve_keys(&config, &app, shared_key)?;
                 (
-                    select::install_database(&ctx, config.as_ref(), base_cookie, keys, namespace)
-                        .await?,
+                    select::install_database(
+                        &ctx,
+                        config.as_ref(),
+                        base_cookie,
+                        keys,
+                        namespace,
+                        &tables,
+                    )
+                    .await?,
                     evaluated(&mut self.scope)?,
                 )
             }
@@ -324,6 +361,7 @@ impl Plugin for SessionPlugin {
                     None,
                     Some(ck),
                     namespace,
+                    &tables,
                 )
                 .await?;
                 (store, evaluated(&mut self.scope)?)

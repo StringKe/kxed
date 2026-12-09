@@ -16,9 +16,6 @@ mod record;
 mod registration;
 pub(super) mod schema;
 
-const SCHEDULES: &str = "kxed_cron_schedules";
-const OCCURRENCES: &str = "kxed_cron_occurrences";
-
 impl SqlTaskStore {
     fn cron_by_id(&self, id: CronScheduleId) -> Cond {
         self.scope().add(Expr::col("id").eq(id.to_string()))
@@ -26,7 +23,7 @@ impl SqlTaskStore {
 
     fn select_cron(&self) -> SelectStatement {
         Query::select()
-            .from(SCHEDULES)
+            .from(self.cron_schedules_table())
             .columns(record::COLUMNS)
             .columns(super::audit::CREATOR)
             .cond_where(self.scope())
@@ -44,9 +41,11 @@ impl SqlTaskStore {
     }
 
     pub(super) async fn check_cron_health(&self) -> Result<(), TaskStoreError> {
-        for table in [SCHEDULES, OCCURRENCES] {
+        let schedules = self.cron_schedules_table();
+        let occurrences = self.cron_occurrences_table();
+        for (table, is_schedules) in [(schedules, true), (occurrences, false)] {
             let mut invalid = Cond::any().add(Expr::col("format_version").ne(FORMAT));
-            if table == SCHEDULES {
+            if is_schedules {
                 invalid = invalid
                     .add(Expr::col("state").is_not_in(0_i64..3))
                     .add(Expr::col("first_due").lt(0_i64))

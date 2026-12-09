@@ -1,5 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::{GraphPhase, SqlTaskStore, TaskStoreError, CHILDREN};
+use super::{GraphPhase, SqlTaskStore, TaskStoreError};
 use crate::task::storage::MAX_STORE_CLAIM_BATCH;
 use crate::task::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -36,7 +36,7 @@ impl SqlTaskStore {
         // 先按 root 主键读出 child 键，再按任务主键关闭：关联 EXISTS 会扫描整个 namespace 的活动行，MySQL 在可重复读下还会逐行加锁。
         let query = Query::select()
             .columns(["task_id", "task_incarnation"])
-            .from(CHILDREN)
+            .from(self.graph_children_table())
             .cond_where(self.graph_by_root(id, incarnation))
             .to_owned();
         let children = transaction

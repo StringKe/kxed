@@ -1,6 +1,6 @@
 use super::TaskStoreError;
 use kxed_core::audit::{now_expr, Actor, ActorIdKind, ActorIdValue, SqlDialect, Stamp};
-use sea_orm::sea_query::{Expr, ExprTrait, InsertStatement, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, InsertStatement, IntoTableRef, Query};
 use sea_orm::QueryResult;
 use std::sync::Arc;
 
@@ -64,7 +64,7 @@ impl Audit {
     /// 构造多行 `INSERT` 并在业务列后追加 `CREATED` 审计列，每行的创建与更新列共享同一数据库时刻与操作者（使用 `VALUES` 避免 SQLite 为逐行子查询增加编译开销）。
     pub fn insert(
         self,
-        table: &'static str,
+        table: impl IntoTableRef,
         columns: &[&'static str],
         rows: impl IntoIterator<Item = (Vec<Expr>, [Expr; 2])>,
     ) -> Result<InsertStatement, TaskStoreError> {

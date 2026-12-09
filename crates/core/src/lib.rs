@@ -13,6 +13,7 @@ pub mod crypto;
 mod ctx;
 #[cfg(test)]
 mod ctx_tests;
+pub mod database;
 mod execution;
 pub mod fs_watch;
 mod handler;
@@ -77,10 +78,6 @@ pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
 pub use garde;
 #[doc(hidden)]
 pub use garde as __garde;
-/// SeaORM 错误分类：`DbErr` 经 `From<DbErr> for AppErr` 直接 `?`，[`database::ErrorCause`] 给日志用。
-#[cfg(feature = "sea-orm")]
-#[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
-pub use handler::database;
 #[doc(hidden)]
 pub use handler::AfterWork;
 pub use handler::{

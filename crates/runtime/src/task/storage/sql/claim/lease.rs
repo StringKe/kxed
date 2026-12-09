@@ -1,5 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::super::{record, SqlTaskStore, StoredTask, TaskLease, TaskStoreError, FORMAT, TABLE};
+use super::super::{record, SqlTaskStore, StoredTask, TaskLease, TaskStoreError, FORMAT};
 use super::ClaimCandidate;
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Actor;
@@ -41,7 +41,7 @@ impl SqlTaskStore {
         let scheduler = self.audit.stamp(&Actor::scheduler())?;
         // 单条 UPDATE 凭 (id, incarnation, generation) 围栏批量写入租约；省略状态与时间谓词以避免 SQLite 优化器改走状态索引扫描全量积压。
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("owner", const_hex::encode(owner))
             .value("generation", Expr::col("generation").add(1_i64))
             .value("lease_until", self.now().add(duration))

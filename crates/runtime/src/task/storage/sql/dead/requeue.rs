@@ -1,5 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::super::{SqlTaskStore, TaskAdmission, TaskStoreError, TABLE};
+use super::super::{SqlTaskStore, TaskAdmission, TaskStoreError};
 use crate::task::storage::MAX_DEAD_LETTER_PAGE;
 use crate::task::TaskId;
 use kxed_core::audit::Actor;
@@ -17,7 +17,7 @@ impl SqlTaskStore {
         let by = self.audit.stamp(&replacement.actor)?;
         let insert = self.insert_task(&replacement, *uuid::Uuid::new_v4().as_bytes(), &by)?;
         let removed = Query::delete()
-            .from_table(TABLE)
+            .from_table(self.records_table())
             .cond_where(self.dead())
             .and_where(Expr::col("id").eq(id.to_string()))
             .to_owned();
@@ -60,7 +60,7 @@ impl SqlTaskStore {
         }
         let by = self.audit.stamp(&actor)?;
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("expires", self.now())
             .values(self.audit.updated(UpdatedBy::Actor(&by)))
             .cond_where(self.dead())

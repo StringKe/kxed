@@ -6,6 +6,7 @@ mod config;
 mod ctx;
 mod error;
 mod plugin;
+mod tables;
 
 #[cfg(test)]
 mod tests;
@@ -19,6 +20,7 @@ pub use core::{
 pub use ctx::AppCtxStateMachine;
 pub use error::StateMachineError;
 pub use plugin::{StateMachineCapability, StateMachinePlugin};
+pub use tables::StateMachineTables;
 #[cfg(any(
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")

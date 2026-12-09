@@ -1,7 +1,7 @@
 use super::claim::graph_key;
 use super::links::{ChildLink, GraphKey, TaskKey};
-use super::{SqlTaskStore, TaskStoreError, CHILDREN};
-use crate::task::storage::sql::{FORMAT, TABLE};
+use super::{SqlTaskStore, TaskStoreError};
+use crate::task::storage::sql::FORMAT;
 use sea_orm::sea_query::{Cond, Expr, Query};
 use sea_orm::{ConnectionTrait, QueryResult};
 use std::cmp;
@@ -54,8 +54,11 @@ impl SqlTaskStore {
             let tasks = self.child_tasks(connection, &links).await?;
             return Ok(summarize(&links, &tasks));
         }
-        self.aggregate_children(connection, self.graph_keys(CHILDREN, roots))
-            .await
+        self.aggregate_children(
+            connection,
+            self.graph_keys(self.graph_children_table(), roots),
+        )
+        .await
     }
 
     /// 一条语句按 root 汇总满足 `children` 条件的 child；只用于 `aggregates_child_stats` 的后端。
@@ -65,8 +68,12 @@ impl SqlTaskStore {
         children: Cond,
     ) -> Result<HashMap<GraphKey, ChildSummary>, TaskStoreError> {
         let dialect = self.driver.dialect();
-        let child = |column: &str| format!("{CHILDREN}.{column}");
-        let task = |column: &str| format!("{TABLE}.{column}");
+        let children_table = self.graph_children_table();
+        let records = self.records_table();
+        let children_name = self.tables.graph_children.as_str();
+        let records_name = self.tables.records.as_str();
+        let child = |column: &str| format!("{children_name}.{column}");
+        let task = |column: &str| format!("{records_name}.{column}");
         let valid = format!("{} = {FORMAT}", task("format_version"));
         let pending = format!("{valid} AND {} BETWEEN 0 AND 5", task("state"));
         let ordinal = child("ordinal");
@@ -80,8 +87,8 @@ impl SqlTaskStore {
         let integer =
             |expression: String| Expr::cust(format!("CAST({expression} AS {})", dialect.integer));
         let query = Query::select()
-            .column((CHILDREN, "root_id"))
-            .column((CHILDREN, "root_incarnation"))
+            .column((children_table.clone(), "root_id"))
+            .column((children_table.clone(), "root_incarnation"))
             .expr_as(integer("COUNT(*)".to_owned()), "total")
             .expr_as(integer(format!("MIN({ordinal})")), "first_ordinal")
             .expr_as(integer(format!("MAX({ordinal})")), "last_ordinal")
@@ -110,9 +117,9 @@ impl SqlTaskStore {
                 )),
                 "first_pending",
             )
-            .from(CHILDREN)
+            .from(children_table.clone())
             .left_join(
-                TABLE,
+                records,
                 Expr::cust(format!(
                     "{} = {} AND {} = {} AND {} = {}",
                     task("namespace"),
@@ -124,8 +131,8 @@ impl SqlTaskStore {
                 )),
             )
             .cond_where(children)
-            .group_by_col((CHILDREN, "root_id"))
-            .group_by_col((CHILDREN, "root_incarnation"))
+            .group_by_col((children_table.clone(), "root_id"))
+            .group_by_col((children_table, "root_incarnation"))
             .to_owned();
         connection
             .query_all(&query)

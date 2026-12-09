@@ -146,113 +146,28 @@ async fn multi_instance_lease_is_exclusive_and_recovers_after_expiry_or_surrende
 }
 
 #[tokio::test]
-async fn legacy_migration_upgrade_adds_trace_columns_and_roundtrips() {
-    use crate::domain_events::store::{
-        domain_events_migrations, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
-    };
-    use crate::seaorm::sea_orm_migration::async_trait::async_trait;
-    use crate::seaorm::sea_orm_migration::{
-        MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
-    };
-    use sea_orm::{ConnectOptions, Database, DbErr};
+async fn single_clean_migration_includes_trace_columns_and_roundtrips() {
+    use crate::domain_events::store::domain_events_migrations;
+    use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+    use sea_orm::{ConnectOptions, Database};
 
-    struct LegacyDomainEventsTables;
-
-    impl MigrationName for LegacyDomainEventsTables {
-        fn name(&self) -> &str {
-            "m20261208_000001_kxed_domain_events_tables"
-        }
-    }
-
-    #[async_trait]
-    impl MigrationTrait for LegacyDomainEventsTables {
-        async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-            let db = manager.get_connection();
-            db.execute_unprepared(&format!(
-                "CREATE TABLE IF NOT EXISTS {DOMAIN_OUTBOX_TABLE} (\
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, \
-                    event_id VARCHAR(128) NOT NULL, \
-                    source_service VARCHAR(128) NOT NULL, \
-                    event_name VARCHAR(255) NOT NULL, \
-                    schema_version INT NOT NULL DEFAULT 1, \
-                    idempotency_key VARCHAR(128) NOT NULL, \
-                    partition_key VARCHAR(128) NOT NULL, \
-                    entity_key VARCHAR(255) NULL, \
-                    payload_json TEXT NOT NULL, \
-                    occurred_at_ms BIGINT NOT NULL, \
-                    source_updated_at_ms BIGINT NOT NULL, \
-                    status VARCHAR(32) NOT NULL DEFAULT 'pending', \
-                    attempts INT NOT NULL DEFAULT 0, \
-                    max_attempts INT NOT NULL DEFAULT 8, \
-                    next_attempt_at_ms BIGINT NOT NULL DEFAULT 0, \
-                    lease_owner VARCHAR(128) NULL, \
-                    lease_until_ms BIGINT NOT NULL DEFAULT 0, \
-                    last_error VARCHAR(512) NULL, \
-                    created_at_ms BIGINT NOT NULL, \
-                    sent_at_ms BIGINT NULL, \
-                    UNIQUE (event_id)\
-                )"
-            ))
-            .await?;
-            db.execute_unprepared(&format!(
-                "CREATE TABLE IF NOT EXISTS {DOMAIN_INBOX_TABLE} (\
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, \
-                    consumer_group VARCHAR(128) NOT NULL, \
-                    source_service VARCHAR(128) NOT NULL, \
-                    event_id VARCHAR(128) NOT NULL, \
-                    event_name VARCHAR(255) NOT NULL, \
-                    status VARCHAR(32) NOT NULL, \
-                    processed_at_ms BIGINT NOT NULL, \
-                    UNIQUE (consumer_group, source_service, event_id)\
-                )"
-            ))
-            .await?;
-            db.execute_unprepared(&format!(
-                "CREATE TABLE IF NOT EXISTS {DOMAIN_WATERMARK_TABLE} (\
-                    consumer_group VARCHAR(128) NOT NULL, \
-                    entity_key VARCHAR(255) NOT NULL, \
-                    schema_version INT NOT NULL, \
-                    source_updated_at_ms BIGINT NOT NULL, \
-                    updated_at_ms BIGINT NOT NULL, \
-                    PRIMARY KEY (consumer_group, entity_key)\
-                )"
-            ))
-            .await?;
-            Ok(())
-        }
-    }
-
-    struct LegacyMigrator;
-    impl MigratorTrait for LegacyMigrator {
-        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-            vec![Box::new(LegacyDomainEventsTables)]
-        }
-    }
-
-    struct UpgradedMigrator;
-    impl MigratorTrait for UpgradedMigrator {
+    struct CleanMigrator;
+    impl MigratorTrait for CleanMigrator {
         fn migrations() -> Vec<Box<dyn MigrationTrait>> {
             domain_events_migrations()
         }
     }
 
+    assert_eq!(domain_events_migrations().len(), 1);
+
     let mut opts = ConnectOptions::new("sqlite::memory:");
     opts.max_connections(1).min_connections(1);
     let db = Database::connect(opts).await.unwrap();
 
-    // 模拟已执行过旧迁移的持久库：三张表存在，但 outbox 缺少 request_id / traceparent 列。
-    LegacyMigrator::up(&db, None).await.unwrap();
+    CleanMigrator::up(&db, None).await.unwrap();
     let store = Arc::new(SqlDomainEventStore::new(db.clone()));
-    assert!(
-        store.check_tables().await.is_err(),
-        "旧库尚未补列前 check_tables 应失败"
-    );
-
-    // 升级执行完整 domain_events_migrations()：旧迁移被跳过，新迁移幂等补齐两列。
-    UpgradedMigrator::up(&db, None).await.unwrap();
     store.check_tables().await.unwrap();
 
-    // 验证升级后读写 request_id 与 traceparent 正常。
     let svc = build_service(
         "gw-orders",
         Arc::clone(&store) as Arc<dyn DomainEventStore>,
@@ -269,7 +184,7 @@ async fn legacy_migration_upgrade_adds_trace_columns_and_roundtrips() {
         },
         OutboxMeta {
             event_id: Some("evt-trace-1".to_owned()),
-            request_id: Some("req-upgrade-01".to_owned()),
+            request_id: Some("req-clean-01".to_owned()),
             traceparent: Some(traceparent.to_owned()),
             ..Default::default()
         },
@@ -279,11 +194,162 @@ async fn legacy_migration_upgrade_adds_trace_columns_and_roundtrips() {
 
     let now = kxed_utils::time::now_unix_ms_i64() + 10_000;
     let claimed = store
-        .claim_outbox("relay-upgrade", now, now + 30_000, 10)
+        .claim_outbox("relay-clean", now, now + 30_000, 10)
         .await
         .unwrap();
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].event_id, "evt-trace-1");
-    assert_eq!(claimed[0].request_id.as_deref(), Some("req-upgrade-01"));
+    assert_eq!(claimed[0].request_id.as_deref(), Some("req-clean-01"));
     assert_eq!(claimed[0].traceparent.as_deref(), Some(traceparent));
+}
+
+#[tokio::test]
+async fn custom_table_prefix_and_override_tables_roundtrip_end_to_end() {
+    use crate::domain_events::store::InboxCommit;
+    use crate::domain_events::types::{InboxOutcome, VersionedKey};
+    use crate::domain_events::{DomainEventTables, DomainEvents, DomainEventsPlugin};
+    use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+    use crate::seaorm::{MigrationLock, SeaOrmPlugin};
+    use kxed_core::testing::PluginHarness;
+    use sea_orm::DatabaseConnection;
+
+    struct EmptyAppMigrator;
+    impl MigratorTrait for EmptyAppMigrator {
+        fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+            Vec::new()
+        }
+    }
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(
+            SeaOrmPlugin::new().migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_test")),
+        )
+        .plugin(
+            DomainEventsPlugin::new("gw-orders")
+                .with_config(DomainEventsConfig {
+                    enabled: false,
+                    ..Default::default()
+                })
+                .with_table_prefix("acme"),
+        )
+        .boot()
+        .await
+        .unwrap();
+
+    let db = running.require_state::<DatabaseConnection>().unwrap();
+    let svc = running.require_state::<DomainEvents>().unwrap();
+
+    let tx = db.begin().await.unwrap();
+    svc.emit_in_tx_with(
+        &tx,
+        &OrderCreated {
+            order_id: "ord-pref-1".to_owned(),
+            amount_cents: 999,
+            revoked: false,
+        },
+        OutboxMeta {
+            event_id: Some("evt-pref-1".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    db.execute_unprepared("SELECT COUNT(*) FROM acme_domain_outbox")
+        .await
+        .unwrap();
+    db.execute_unprepared("SELECT COUNT(*) FROM acme_domain_inbox")
+        .await
+        .unwrap();
+    db.execute_unprepared("SELECT COUNT(*) FROM acme_domain_watermark")
+        .await
+        .unwrap();
+    assert!(
+        db.execute_unprepared("SELECT COUNT(*) FROM kxed_domain_outbox")
+            .await
+            .is_err(),
+        "default outbox table must not be created when prefix is overridden"
+    );
+
+    let store = SqlDomainEventStore::new((*db).clone())
+        .with_table_prefix("acme")
+        .unwrap();
+    let now = kxed_utils::time::now_unix_ms_i64() + 10_000;
+    let claimed = store
+        .claim_outbox("relay-acme", now, now + 30_000, 10)
+        .await
+        .unwrap();
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].event_id, "evt-pref-1");
+    assert!(store
+        .mark_sent("relay-acme", claimed[0].id, now + 100)
+        .await
+        .unwrap());
+
+    assert!(store
+        .commit_inbox(InboxCommit {
+            consumer_group: "cg-acme".to_owned(),
+            source_service: "gw-orders".to_owned(),
+            event_id: "evt-pref-1".to_owned(),
+            event_name: "orders.created".to_owned(),
+            outcome: InboxOutcome::Processed,
+            versioned_key: Some(VersionedKey {
+                entity_key: "ord-pref-1".to_owned(),
+                schema_version: 1,
+                source_updated_at_ms: now,
+                force_override: false,
+            }),
+            processed_at_ms: now + 200,
+        })
+        .await
+        .unwrap());
+    assert!(store
+        .has_inbox_event("cg-acme", "gw-orders", "evt-pref-1")
+        .await
+        .unwrap());
+    assert!(store
+        .get_watermark("cg-acme", "ord-pref-1")
+        .await
+        .unwrap()
+        .is_some());
+    running.shutdown().await.unwrap();
+
+    let custom =
+        DomainEventTables::new("my_outbox", "my_inbox", "my_watermark").unwrap();
+    let mut custom_run = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(
+            SeaOrmPlugin::new().migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_custom")),
+        )
+        .plugin(DomainEventsPlugin::new("gw-orders").with_tables(custom))
+        .boot()
+        .await
+        .unwrap();
+    let custom_db = custom_run.require_state::<DatabaseConnection>().unwrap();
+    custom_db
+        .execute_unprepared("SELECT COUNT(*) FROM my_outbox")
+        .await
+        .unwrap();
+    custom_db
+        .execute_unprepared("SELECT COUNT(*) FROM my_inbox")
+        .await
+        .unwrap();
+    custom_db
+        .execute_unprepared("SELECT COUNT(*) FROM my_watermark")
+        .await
+        .unwrap();
+    custom_run.shutdown().await.unwrap();
+
+    assert!(DomainEventTables::new("a", "b", "A").is_err());
+    let err = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(DomainEventsPlugin::new("gw-orders").with_table_prefix("bad-prefix"))
+        .boot()
+        .await
+        .err()
+        .expect("must reject invalid prefix");
+    assert!(err.is_configuration(), "{err}");
 }

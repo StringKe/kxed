@@ -14,7 +14,8 @@ pub(crate) mod timed;
 pub use memory::MemoryAuthStore;
 pub use shared::SharedAuthStore;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-pub use sql::SqlAuthStore;
+#[allow(unused_imports)]
+pub use sql::{AuthTables, AuthTablesError, SqlAuthStore};
 #[cfg(all(
     feature = "auth-oauth",
     any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))

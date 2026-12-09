@@ -1,4 +1,4 @@
-use super::{record, schema, SqlTaskStore, TaskStoreError, TABLE};
+use super::{record, schema, SqlTaskStore, TaskStoreError};
 use crate::task::storage::{NameCount, StatusCount};
 use crate::task::TaskStatus;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Func, Query, SelectStatement};
@@ -46,7 +46,7 @@ impl SqlTaskStore {
             .columns(columns.iter().copied())
             .expr_as(Expr::cust("COUNT(*)"), "records")
             .expr_as(Func::count(due_now(self.due_horizon())), "due")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.scope())
             .and_where(Expr::cust(schema::PENDING))
             .group_by_columns(columns.iter().copied())

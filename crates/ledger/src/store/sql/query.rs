@@ -10,17 +10,20 @@ use super::codec::{
     decode_pending_state, decode_postcard, decode_status, decode_u128, encode_u128, from_i64,
     map_db_err, sql_stmt, to_i64,
 };
+use super::tables::LedgerTables;
 
 pub(super) async fn load_account(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     account_id: u128,
 ) -> Result<Option<Account>, StoreError> {
     let backend = db.get_database_backend();
+    let accounts = &tables.accounts;
     let Some(row) = db
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT payload FROM kxed_ledger_accounts WHERE group_id = ? AND account_id = ?",
+            &format!("SELECT payload FROM {accounts} WHERE group_id = ? AND account_id = ?"),
             vec![group_id.into(), encode_u128(account_id).into()],
         ))
         .await
@@ -34,16 +37,21 @@ pub(super) async fn load_account(
 
 pub(super) async fn load_transfer(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     transfer_id: u128,
 ) -> Result<ColdTransferLookup, StoreError> {
     let backend = db.get_database_backend();
+    let transfers = &tables.transfers;
+    let tombstones = &tables.tombstones;
     let tx_id_hex = encode_u128(transfer_id);
 
     let tx_row = db
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT effective_amount, status, pending_state, expires_at_ms, voided, refunded_amount, payload FROM kxed_ledger_transfers WHERE group_id = ? AND transfer_id = ?",
+            &format!(
+                "SELECT effective_amount, status, pending_state, expires_at_ms, voided, refunded_amount, payload FROM {transfers} WHERE group_id = ? AND transfer_id = ?"
+            ),
             vec![group_id.into(), tx_id_hex.clone().into()],
         ))
         .await
@@ -84,7 +92,9 @@ pub(super) async fn load_transfer(
     let tomb_row = db
         .query_one_raw(sql_stmt(
             backend,
-            "SELECT void_transfer_id, timestamp_ms FROM kxed_ledger_tombstones WHERE group_id = ? AND target_transfer_id = ?",
+            &format!(
+                "SELECT void_transfer_id, timestamp_ms FROM {tombstones} WHERE group_id = ? AND target_transfer_id = ?"
+            ),
             vec![group_id.into(), tx_id_hex.into()],
         ))
         .await
@@ -113,6 +123,7 @@ pub(super) async fn load_transfer(
 
 pub(super) async fn load_events_since(
     db: &DatabaseConnection,
+    tables: &LedgerTables,
     group_id: &str,
     after_seq: u64,
     limit: usize,
@@ -121,11 +132,14 @@ pub(super) async fn load_events_since(
         return Ok(Vec::new());
     }
     let backend = db.get_database_backend();
+    let events = &tables.events;
     let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
     let rows = db
         .query_all_raw(sql_stmt(
             backend,
-            "SELECT commit_seq, fence, timestamp_ms, payload FROM kxed_ledger_events WHERE group_id = ? AND commit_seq > ? ORDER BY commit_seq ASC LIMIT ?",
+            &format!(
+                "SELECT commit_seq, fence, timestamp_ms, payload FROM {events} WHERE group_id = ? AND commit_seq > ? ORDER BY commit_seq ASC LIMIT ?"
+            ),
             vec![group_id.into(), to_i64(after_seq)?.into(), limit_i64.into()],
         ))
         .await

@@ -1,5 +1,4 @@
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::DOMAIN_OUTBOX_TABLE;
 use crate::domain_events::types::{OutboxRecord, OutboxStatus};
 use crate::seaorm::sql::statement;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, Value};
@@ -11,10 +10,11 @@ pub(crate) const OUTBOX_SELECT_COLS: &str = "id, event_id, source_service, event
 
 pub(crate) async fn list_dead_letters_sql(
     db: &DatabaseConnection,
+    outbox_table: &str,
     limit: u32,
 ) -> Result<Vec<OutboxRecord>, DomainEventError> {
     let sql = format!(
-        "SELECT {OUTBOX_SELECT_COLS} FROM {DOMAIN_OUTBOX_TABLE} \
+        "SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} \
          WHERE status = 'dead_letter' ORDER BY id LIMIT ?"
     );
     let rows = db
@@ -30,11 +30,12 @@ pub(crate) async fn list_dead_letters_sql(
 
 pub(crate) async fn retry_dead_letter_sql(
     db: &DatabaseConnection,
+    outbox_table: &str,
     event_id: &str,
     now_ms: i64,
 ) -> Result<bool, DomainEventError> {
     let sql = format!(
-        "UPDATE {DOMAIN_OUTBOX_TABLE} \
+        "UPDATE {outbox_table} \
          SET status = 'pending', attempts = 0, next_attempt_at_ms = ?, \
          lease_owner = NULL, lease_until_ms = 0, last_error = NULL \
          WHERE status = 'dead_letter' AND event_id = ?"
@@ -52,10 +53,11 @@ pub(crate) async fn retry_dead_letter_sql(
 
 pub(crate) async fn retry_all_dead_letters_sql(
     db: &DatabaseConnection,
+    outbox_table: &str,
     now_ms: i64,
 ) -> Result<u64, DomainEventError> {
     let sql = format!(
-        "UPDATE {DOMAIN_OUTBOX_TABLE} \
+        "UPDATE {outbox_table} \
          SET status = 'pending', attempts = 0, next_attempt_at_ms = ?, \
          lease_owner = NULL, lease_until_ms = 0, last_error = NULL \
          WHERE status = 'dead_letter'"
@@ -73,13 +75,14 @@ pub(crate) async fn retry_all_dead_letters_sql(
 
 pub(crate) async fn list_sent_for_replay_sql(
     db: &DatabaseConnection,
+    outbox_table: &str,
     event_name: &str,
     from_occurred_at_ms: Option<i64>,
     to_occurred_at_ms: Option<i64>,
     limit: u32,
 ) -> Result<Vec<OutboxRecord>, DomainEventError> {
     let mut sql = format!(
-        "SELECT {OUTBOX_SELECT_COLS} FROM {DOMAIN_OUTBOX_TABLE} \
+        "SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} \
          WHERE status = 'sent' AND event_name = ?"
     );
     let mut values = vec![Value::from(event_name)];

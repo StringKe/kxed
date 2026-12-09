@@ -1,4 +1,4 @@
-use super::{record, schema, SqlTaskStore, TaskAdmission, TaskStoreError, FORMAT, TABLE};
+use super::{record, schema, SqlTaskStore, TaskAdmission, TaskStoreError, FORMAT};
 use crate::task::storage::{
     DeadCount, DeadLetterScan, DeadLetterStore, StoredDeadLetter, StoredTaskType,
 };
@@ -50,7 +50,7 @@ impl SqlTaskStore {
         scan.validate()?;
         let mut query = Query::select()
             .columns(["id", "kind", "name", "version", "dead_unix_ms"])
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.dead())
             .order_by("dead_unix_ms", Order::Asc)
             .order_by("id", Order::Asc)
@@ -83,7 +83,7 @@ impl SqlTaskStore {
         let query = Query::select()
             .columns(["kind", "name", "version"])
             .expr_as(Expr::cust("COUNT(*)"), "records")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.dead())
             .group_by_columns(["kind", "name", "version"])
             .to_owned();

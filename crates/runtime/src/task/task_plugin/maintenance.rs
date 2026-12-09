@@ -41,6 +41,9 @@ impl TaskPlugin {
         #[cfg(feature = "task-sql")]
         if !self.durable() {
             if let Fallback::Database(config, store) = &mut self.maintenance {
+                if let Some(tables) = &self.tables {
+                    config.tables = tables.clone();
+                }
                 if kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
                     if let Some(file) = config.missing_relative_file() {
                         return Err(format!("maintenance storage file {} does not exist: database.url is a SQLite path relative to the working directory, and a command does not create an empty database; run it in the service's working directory or set an absolute path", file.display()).into());

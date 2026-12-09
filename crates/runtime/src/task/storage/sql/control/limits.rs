@@ -1,7 +1,6 @@
 //! 声明级跨进程限额：全局并发名额使用 `SLOT` 占用行并与互斥键共用续期和释放；时间窗限速使用 `RATE` 行记录当前窗口计数 `state` 与截止时刻 `until_unix_ms`。
 
 use super::exclusive::SLOT;
-use super::CONTROL;
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{
     ClaimLimit, ClaimedTasks, StoredTask, TaskClaim, TaskRate, TaskStoreError,
@@ -128,7 +127,7 @@ impl SqlTaskStore {
     async fn held_slots(&self, limit: &ClaimLimit) -> Result<HashSet<String>, TaskStoreError> {
         let query = Query::select()
             .column("name")
-            .from(CONTROL)
+            .from(self.control_table())
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").eq(SLOT))
             .and_where(Expr::col("name").like(LikeExpr::new(format!("{}#%", limit.name()))))
@@ -150,7 +149,7 @@ impl SqlTaskStore {
     async fn rate_used(&self, limit: &ClaimLimit) -> Result<u64, TaskStoreError> {
         let query = Query::select()
             .column("state")
-            .from(CONTROL)
+            .from(self.control_table())
             .cond_where(self.control_row(RATE, &limit.name()))
             .and_where(Expr::col("until_unix_ms").gt(self.now()))
             .to_owned();
@@ -234,7 +233,7 @@ impl SqlTaskStore {
             .finally(Expr::col("until_unix_ms"))
             .into();
         let take = Query::update()
-            .table(CONTROL)
+            .table(self.control_table())
             .value("state", count)
             .value("until_unix_ms", until)
             .cond_where(self.control_row(RATE, &name))

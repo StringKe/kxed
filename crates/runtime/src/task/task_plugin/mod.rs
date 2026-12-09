@@ -27,6 +27,10 @@ pub struct TaskPlugin {
     #[cfg(feature = "task-sql")]
     sql: Option<crate::task::storage::SqlTaskStoreConfig>,
     #[cfg(feature = "task-sql")]
+    tables: Option<crate::task::storage::TaskTables>,
+    #[cfg(feature = "task-sql")]
+    table_error: Option<crate::task::storage::TaskStoreError>,
+    #[cfg(feature = "task-sql")]
     owned_store: Option<crate::task::storage::SqlTaskStore>,
     #[cfg(feature = "task-redis")]
     redis: Option<crate::task::storage::RedisTaskStoreConfig>,
@@ -49,6 +53,10 @@ impl TaskPlugin {
             middleware: Vec::new(),
             #[cfg(feature = "task-sql")]
             sql: None,
+            #[cfg(feature = "task-sql")]
+            tables: None,
+            #[cfg(feature = "task-sql")]
+            table_error: None,
             #[cfg(feature = "task-sql")]
             owned_store: None,
             #[cfg(feature = "task-redis")]
@@ -88,6 +96,32 @@ impl TaskPlugin {
         }
         self.sql = Some(config);
         self.store = None;
+        self
+    }
+
+    /// 为插件托管的 SQL 任务存储（含维护控制表）按前缀派生 6 张表名。
+    #[cfg(feature = "task-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        match crate::task::storage::TaskTables::with_prefix(prefix) {
+            Ok(tables) => {
+                self.tables = Some(tables);
+                self.table_error = None;
+            }
+            Err(error) => {
+                self.tables = None;
+                self.table_error = Some(error);
+            }
+        }
+        self
+    }
+
+    /// 为插件托管的 SQL 任务存储（含维护控制表）逐表覆写 6 张表名。
+    #[cfg(feature = "task-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
+    pub fn with_tables(mut self, tables: crate::task::storage::TaskTables) -> Self {
+        self.tables = Some(tables);
+        self.table_error = None;
         self
     }
 
@@ -132,13 +166,21 @@ impl TaskPlugin {
     }
 
     /// 校验运行配置与全局任务声明表，供 `build` 与配置预检共用。
-    fn check_settings(&self) -> kxed_core::plugin::PluginResult {
+    pub(crate) fn check_settings(&self) -> kxed_core::plugin::PluginResult {
         if self.durable() {
             self.settings.validate_durable()
         } else {
             self.settings.validate()
         }
         .map_err(|error| error.to_string())?;
+        #[cfg(feature = "task-sql")]
+        if let Some(error) = &self.table_error {
+            return Err(error.to_string().into());
+        }
+        #[cfg(feature = "task-sql")]
+        if let Some(tables) = &self.tables {
+            tables.validate().map_err(|error| error.to_string())?;
+        }
         #[cfg(feature = "task-sql")]
         if let Some(config) = &self.sql {
             config.validate().map_err(|error| error.to_string())?;

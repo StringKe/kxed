@@ -101,7 +101,7 @@ pub use scope::TokenScope;
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
-pub use stateful::SqlAuthStore;
+pub use stateful::{AuthTables, SqlAuthStore};
 pub use stateful::{
     AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
     AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
@@ -129,8 +129,8 @@ pub use engine::{
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use engine::{
-    AuthzAuditRow, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE, AUTH_EDGES_TABLE,
-    AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
+    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
 };
 #[cfg(all(
     any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),

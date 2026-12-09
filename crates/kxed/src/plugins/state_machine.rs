@@ -6,8 +6,8 @@ pub use kxed_plugins::state_machine::{
     CommitRequest, CommitResult, CreateResult, EventKey, FireOptions, GuardCtx, HistoryQuery,
     MachineBuilder, MachineDefinition, MachineRecord, MemoryStateMachineStore, StateKey,
     StateMachineBackendKind, StateMachineCapability, StateMachineConfig, StateMachineError,
-    StateMachineHandle, StateMachinePlugin, StateMachineStore, StoreError, StoreFuture,
-    TransitionGuard, TransitionOutcome, TransitionRecord, TransitionRule, TypedRecord,
+    StateMachineHandle, StateMachinePlugin, StateMachineStore, StateMachineTables, StoreError,
+    StoreFuture, TransitionGuard, TransitionOutcome, TransitionRecord, TransitionRule, TypedRecord,
 };
 #[cfg(any(
     feature = "state-machine-sql",

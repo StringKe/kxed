@@ -1,6 +1,6 @@
 use super::{quoted, Dialect, Driver, UnboundedDdl};
 use crate::task::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey};
-use crate::task::storage::sql::{SqlTaskStore, TABLE};
+use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::TaskStoreError;
 use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
@@ -56,14 +56,6 @@ pub(in crate::task::storage::sql) fn connect_options(
     });
 }
 
-/// 与 `migration_lock` 是同一把锁的会话级写法，事务外的 `CONCURRENTLY` 补建持有它直到显式释放。
-#[cfg_attr(not(feature = "task-postgres"), allow(dead_code))]
-pub(in crate::task::storage::sql) const SESSION_MIGRATION_LOCK: &str =
-    "SELECT pg_try_advisory_lock(1803052388, 1952543595)";
-#[cfg_attr(not(feature = "task-postgres"), allow(dead_code))]
-pub(in crate::task::storage::sql) const SESSION_MIGRATION_UNLOCK: &str =
-    "SELECT pg_advisory_unlock(1803052388, 1952543595)";
-
 pub(in crate::task::storage::sql) struct Postgres;
 
 impl Driver for Postgres {
@@ -112,11 +104,6 @@ impl Driver for Postgres {
         Some("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
     }
 
-    #[cfg(feature = "task-postgres")]
-    fn concurrent_indexes(&self) -> bool {
-        true
-    }
-
     /// PostgreSQL 的 `LIMIT` 位于 `LockRows` 之上，有序扫描可以跳过被持有的行继续取候选。
     fn candidates<'a>(
         &'a self,
@@ -127,13 +114,14 @@ impl Driver for Postgres {
         limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
         Box::pin(async move {
+            let table = store.records_table();
             let query = store
                 .select()
                 .cond_where(eligible)
-                .cond_where(window_keys(keys))
-                .order_by((TABLE, "priority"), Order::Asc)
-                .order_by((TABLE, "due_unix_ms"), Order::Asc)
-                .order_by((TABLE, "id"), Order::Asc)
+                .cond_where(window_keys(table.clone(), keys))
+                .order_by((table.clone(), "priority"), Order::Asc)
+                .order_by((table.clone(), "due_unix_ms"), Order::Asc)
+                .order_by((table, "id"), Order::Asc)
                 .limit(limit as u64)
                 .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                 .to_owned();

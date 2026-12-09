@@ -57,6 +57,12 @@ pub struct AuthPlugin {
     pub(crate) sync_manifest: Option<AppAuthzManifest>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     audit_log: bool,
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) table_prefix: Option<String>,
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) auth_tables: Option<crate::auth::stateful::AuthTables>,
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) authz_tables: Option<crate::auth::engine::store_sql::AuthzTables>,
 }
 
 /// 主体停用结果汇总（会话/PAT 撤销总数与可选 Mesh 失效广播事件）。
@@ -173,6 +179,11 @@ impl Plugin for AuthPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        {
+            self.resolved_auth_tables()?;
+            self.resolved_authz_tables()?;
+        }
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         if self.uses_database() && !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message(if self.uses_database_records() {
                 "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
@@ -247,11 +258,16 @@ impl Plugin for AuthPlugin {
             let dispatch = crate::auth::observer::dispatch(observers, queue, ctx.stop_token());
             ctx.spawn("auth-observer", dispatch)?;
         }
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        let auth_tables = self.resolved_auth_tables()?;
         let mut built = BTreeMap::new();
         for (name, guard) in declared {
             let Some((store, validator)) = &guard.store else {
                 continue;
             };
+            #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+            let store = store.resolve(&ctx, &name, actor_id, &auth_tables).await?;
+            #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
             let store = store.resolve(&ctx, &name, actor_id).await?;
             if let Some(topology) = topology.as_ref().filter(|_| store.is_process_local()) {
                 topology::warn_when_clustered(topology, &name);
@@ -364,8 +380,17 @@ impl Plugin for AuthPlugin {
                         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
                         {
                             if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
+                                let authz_tables = self.resolved_authz_tables()?;
                                 let mut sql_store =
-                                    crate::auth::engine::SqlEntityStore::new((*db).clone());
+                                    crate::auth::engine::SqlEntityStore::new_with_tables(
+                                        (*db).clone(),
+                                        authz_tables,
+                                    )
+                                    .map_err(|err| {
+                                        PluginError::config(format!(
+                                            "invalid authz table configuration: {err}"
+                                        ))
+                                    })?;
                                 sql_store.ensure_schema().await.map_err(|err| {
                                     PluginError::context("authz entity schema", err)
                                 })?;

@@ -1,6 +1,5 @@
 use super::links::GraphKey;
-use super::{SqlTaskStore, CHILDREN};
-use crate::task::storage::sql::TABLE;
+use super::SqlTaskStore;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use std::collections::BTreeMap;
 
@@ -35,29 +34,34 @@ impl SqlTaskStore {
         if blocked.0.is_empty() {
             return None;
         }
+        let children_table = self.graph_children_table();
+        let records = self.records_table();
         let roots = blocked
             .0
             .iter()
             .fold(Cond::any(), |roots, ((id, incarnation), from)| {
                 roots.add(
                     Cond::all()
-                        .add(Expr::col((CHILDREN, "root_id")).eq(id.to_string()))
+                        .add(Expr::col((children_table.clone(), "root_id")).eq(id.to_string()))
                         .add(
-                            Expr::col((CHILDREN, "root_incarnation"))
+                            Expr::col((children_table.clone(), "root_incarnation"))
                                 .eq(const_hex::encode(incarnation)),
                         )
-                        .add(Expr::col((CHILDREN, "ordinal")).gte(i64::from(*from))),
+                        .add(Expr::col((children_table.clone(), "ordinal")).gte(i64::from(*from))),
                 )
             });
         let children = Query::select()
-            .columns(["task_id", "task_incarnation"].map(|column| (CHILDREN, column)))
-            .from(CHILDREN)
-            .and_where(Expr::col((CHILDREN, "namespace")).eq(self.namespace.clone()))
+            .columns(["task_id", "task_incarnation"].map(|column| (children_table.clone(), column)))
+            .from(children_table.clone())
+            .and_where(Expr::col((children_table, "namespace")).eq(self.namespace.clone()))
             .cond_where(roots)
             .to_owned();
         Some(
-            Expr::tuple([Expr::col((TABLE, "id")), Expr::col((TABLE, "incarnation"))])
-                .not_in_subquery(children),
+            Expr::tuple([
+                Expr::col((records.clone(), "id")),
+                Expr::col((records, "incarnation")),
+            ])
+            .not_in_subquery(children),
         )
     }
 }

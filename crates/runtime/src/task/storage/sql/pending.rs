@@ -1,4 +1,4 @@
-use super::{condition, record, SqlTaskStore, TaskStoreError, FORMAT, TABLE};
+use super::{condition, record, SqlTaskStore, TaskStoreError, FORMAT};
 use crate::task::storage::{StoredTaskType, MAX_STORE_CLAIM_BATCH, MAX_STORE_DECLARATIONS};
 use crate::task::{TaskId, TaskStatus};
 use bytes::Bytes;
@@ -25,7 +25,7 @@ impl SqlTaskStore {
         let types = targets.iter().map(|(target, _)| target.clone()).collect();
         let query = Query::select()
             .columns(["id", "kind", "name", "version"])
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.scope())
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(record::PENDING_STATES))

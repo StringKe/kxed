@@ -24,6 +24,9 @@ pub use crate::runtime::{
 };
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+pub use crate::store::sql::{LedgerTables, LedgerTablesError};
+#[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use crate::store::SqlLedgerStore;
 pub use crate::store::{
     ColdTransferLookup, CommitReceipt, GroupSnapshot, GroupState, LedgerCommitEvent, LedgerStore,

@@ -47,6 +47,9 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         check_encryption(|| ctx.config::<kxed_core::crypto::AppConfig>())?;
         #[cfg(feature = "task-sql")]
         if let Some(config) = &mut self.sql {
+            if let Some(tables) = &self.tables {
+                config.tables = tables.clone();
+            }
             config.actor_id = ctx
                 .config::<kxed_core::audit::AuditConfig>()?
                 .actor_id_kind();

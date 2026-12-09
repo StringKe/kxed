@@ -1,6 +1,6 @@
 use super::super::record::PRIORITY_CODES;
 use super::super::schema::{LEASED, PENDING};
-use super::super::{SqlTaskStore, TaskStoreError, TABLE};
+use super::super::{SqlTaskStore, TaskStoreError};
 use sea_orm::sea_query::{
     Alias, Asterisk, Cond, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
 };
@@ -97,7 +97,7 @@ impl SqlTaskStore {
         };
         let mut select = Query::select()
             .columns(["id", "incarnation", "priority", "due_unix_ms"])
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(self.scope())
             .and_where(Expr::col("state").eq(state))
             .and_where(Expr::cust(PENDING))
@@ -162,13 +162,14 @@ fn bounded_arm(mut select: SelectStatement, arm: Arm, limit: Option<usize>) -> S
         .to_owned()
 }
 
-pub(in crate::task::storage::sql) fn window_keys(keys: &[WindowKey]) -> Cond {
+pub(in crate::task::storage::sql) fn window_keys(table: Alias, keys: &[WindowKey]) -> Cond {
     Cond::all()
-        .add(Expr::col((TABLE, "id")).is_in(keys.iter().map(|key| key.id.clone())))
+        .add(Expr::col((table.clone(), "id")).is_in(keys.iter().map(|key| key.id.clone())))
         .add(
-            Expr::tuple([Expr::col((TABLE, "id")), Expr::col((TABLE, "incarnation"))]).in_tuples(
-                keys.iter()
-                    .map(|key| (key.id.clone(), key.incarnation.clone())),
-            ),
+            Expr::tuple([Expr::col((table.clone(), "id")), Expr::col((table, "incarnation"))])
+                .in_tuples(
+                    keys.iter()
+                        .map(|key| (key.id.clone(), key.incarnation.clone())),
+                ),
         )
 }

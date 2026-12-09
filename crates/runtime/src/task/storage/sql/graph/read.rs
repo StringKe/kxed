@@ -1,6 +1,6 @@
 use super::{
     transaction, GraphChildrenQuery, GraphProgress, SqlTaskStore, StoredGraphChild, TaskLease,
-    TaskStoreError, CHILDREN,
+    TaskStoreError,
 };
 use crate::task::ChildKey;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
@@ -54,7 +54,7 @@ impl SqlTaskStore {
                     "task_id",
                     "task_incarnation",
                 ])
-                .from(CHILDREN)
+                .from(self.graph_children_table())
                 .cond_where(self.graph_by_root(query.root.id, query.root.incarnation))
                 .order_by("ordinal", Order::Asc)
                 .to_owned();
@@ -125,11 +125,15 @@ impl SqlTaskStore {
         &self,
         root: crate::task::TaskId,
     ) -> Result<Option<crate::task::storage::BatchProgress>, TaskStoreError> {
-        use crate::task::storage::sql::{FORMAT, TABLE};
+        use crate::task::storage::sql::FORMAT;
+        let records = self.records_table();
+        let children = self.graph_children_table();
+        let records_name = self.tables.records.as_str();
+        let children_name = self.tables.graph_children.as_str();
         let corrupt = |_| TaskStoreError::CorruptRecord;
         let query = Query::select()
             .column("incarnation")
-            .from(TABLE)
+            .from(records.clone())
             .cond_where(self.by_id(root))
             .and_where(Expr::col("format_version").eq(FORMAT))
             .to_owned();
@@ -150,18 +154,18 @@ impl SqlTaskStore {
         else {
             return Ok(None);
         };
-        let task = |column: &str| format!("{TABLE}.{column}");
-        let child = |column: &str| format!("{CHILDREN}.{column}");
+        let task = |column: &str| format!("{records_name}.{column}");
+        let child = |column: &str| format!("{children_name}.{column}");
         let integer = self.driver.dialect().integer;
         let states = Query::select()
-            .column((TABLE, "state"))
+            .column((records.clone(), "state"))
             .expr_as(
                 Expr::cust(format!("CAST(COUNT(*) AS {integer})")),
                 "children",
             )
-            .from(CHILDREN)
+            .from(children.clone())
             .left_join(
-                TABLE,
+                records.clone(),
                 Expr::cust(format!(
                     "{} = {} AND {} = {} AND {} = {}",
                     task("namespace"),
@@ -172,10 +176,10 @@ impl SqlTaskStore {
                     child("task_incarnation"),
                 )),
             )
-            .and_where(Expr::col((CHILDREN, "namespace")).eq(self.namespace.clone()))
-            .and_where(Expr::col((CHILDREN, "root_id")).eq(root.to_string()))
-            .and_where(Expr::col((CHILDREN, "root_incarnation")).eq(const_hex::encode(incarnation)))
-            .group_by_col((TABLE, "state"))
+            .and_where(Expr::col((children.clone(), "namespace")).eq(self.namespace.clone()))
+            .and_where(Expr::col((children.clone(), "root_id")).eq(root.to_string()))
+            .and_where(Expr::col((children, "root_incarnation")).eq(const_hex::encode(incarnation)))
+            .group_by_col((records, "state"))
             .to_owned();
         let rows = self
             .database

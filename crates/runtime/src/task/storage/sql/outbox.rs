@@ -1,4 +1,4 @@
-use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError, TABLE};
+use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
 use kxed_core::database::{same_table, table_identity, ErrorCause};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
 use sea_orm::{ConnectionTrait, DbErr};
@@ -26,8 +26,11 @@ pub async fn within_one_transaction<F: Future>(fresh_keys: bool, future: F) -> F
 }
 
 /// 读取不带库与 schema 限定的任务表物理身份以防范跨库同名表误写；内存 SQLite 无文件名返回 `None`，仅凭错误码判定。
-async fn identity<C: ConnectionTrait>(connection: &C) -> Result<Option<Arc<str>>, DbErr> {
-    Ok(table_identity(connection, TABLE).await?.map(Arc::from))
+async fn identity<C: ConnectionTrait>(
+    connection: &C,
+    table: &str,
+) -> Result<Option<Arc<str>>, DbErr> {
+    Ok(table_identity(connection, table).await?.map(Arc::from))
 }
 
 /// 接纳语句在谁的连接上执行：只有调用方事务里被拒的语句说明事务开在别的库上。
@@ -111,7 +114,7 @@ impl SqlTaskStore {
         connection: &C,
     ) -> Result<(), TaskStoreError> {
         let store = self.store_identity().await?;
-        let same = same_table(connection, TABLE, store.as_deref())
+        let same = same_table(connection, &self.tables.records, store.as_deref())
             .await
             .map_err(|error| {
                 On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
@@ -128,7 +131,7 @@ impl SqlTaskStore {
     /// 健康检查时就取好：`admit_within` 若在调用方事务占着同一个池的连接时才取，小连接池会等不到连接。
     pub(super) async fn store_identity(&self) -> Result<&Option<Arc<str>>, TaskStoreError> {
         self.identity
-            .get_or_try_init(|| identity(&self.database))
+            .get_or_try_init(|| identity(&self.database, &self.tables.records))
             .await
             .map_err(|error| self.acquire_or_unavailable(error))
     }

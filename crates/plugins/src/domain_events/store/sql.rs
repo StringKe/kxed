@@ -1,60 +1,86 @@
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::{
-    create_statements, ensure_trace_columns, probes, DOMAIN_OUTBOX_TABLE,
-};
+use crate::domain_events::store::schema::{create_statements, probes, DOMAIN_OUTBOX_TABLE};
 use crate::domain_events::store::sql_inbox::{commit_inbox_sql, get_watermark_sql, has_inbox_sql};
 use crate::domain_events::store::sql_query::{
     decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
     retry_dead_letter_sql, OUTBOX_SELECT_COLS,
 };
 use crate::domain_events::store::{DomainEventStore, InboxCommit};
+use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{NewOutboxRecord, OutboxRecord, WatermarkRecord};
-use crate::outbox::sql::{bounded_error, SqlLeaseTable};
-use crate::seaorm::sql::{execute_statements, statement};
+use crate::outbox::sql::bounded_error;
+use crate::seaorm::sql::{execute_statements, placeholders, statement};
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};
-
-const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
-    table: DOMAIN_OUTBOX_TABLE,
-    lease_until_col: "lease_until_ms",
-    lease_until_nullable: false,
-    next_attempt_col: Some("next_attempt_at_ms"),
-    pending_status: Some("pending"),
-    increment_attempts_on_claim: true,
-    order_by: "id",
-};
+use kxed_core::database::{validate_table_name, TableNameError};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Value};
 
 /// 基于 SeaORM 的跨方言（SQLite / PG / MySQL / TiDB）领域事件存储。
 #[derive(Clone, Debug)]
 pub struct SqlDomainEventStore {
     db: DatabaseConnection,
+    tables: DomainEventTables,
 }
 
 impl SqlDomainEventStore {
     pub fn new(db: DatabaseConnection) -> Self {
-        Self { db }
+        Self {
+            db,
+            tables: DomainEventTables::default(),
+        }
+    }
+
+    /// 绑定自定义物理表名（逐表覆写并校验合法性与互异性）。
+    pub fn with_tables(mut self, tables: DomainEventTables) -> Result<Self, TableNameError> {
+        tables.validate()?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 按统一前缀生成领域事件物理表名（`<prefix>_domain_outbox` / `<prefix>_domain_inbox` / `<prefix>_domain_watermark`）。
+    pub fn with_table_prefix(self, prefix: impl AsRef<str>) -> Result<Self, TableNameError> {
+        self.with_tables(DomainEventTables::with_prefix(prefix.as_ref())?)
+    }
+
+    /// 返回当前生效的物理表名配置。
+    pub fn tables(&self) -> &DomainEventTables {
+        &self.tables
     }
 
     pub fn connection(&self) -> &DatabaseConnection {
         &self.db
     }
 
-    /// 幂等建表与索引，适用于测试或独立初始化场景。
+    /// 使用默认表名幂等建表与索引，适用于测试或独立初始化场景。
     pub async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
+        Self::migrate_with_tables(db, &DomainEventTables::default()).await
+    }
+
+    /// 使用自定义表名配置幂等建表与索引。
+    pub async fn migrate_with_tables(
+        db: &DatabaseConnection,
+        tables: &DomainEventTables,
+    ) -> Result<(), DbErr> {
+        tables
+            .validate()
+            .map_err(|err| DbErr::Custom(err.to_string()))?;
         let sql_dialect = dialect(db).await?;
-        let probe_list = probes();
+        let probe_list = probes(tables);
         let probe_refs: Vec<&str> = probe_list.iter().map(String::as_str).collect();
         if schema_current(db, &probe_refs, &[] as &[&str]).await? {
             return Ok(());
         }
-        execute_statements(db, &create_statements(sql_dialect)).await?;
-        ensure_trace_columns(db, sql_dialect).await
+        execute_statements(db, &create_statements(sql_dialect, tables)).await
+    }
+
+    /// 使用当前 store 绑定的表名配置幂等建表与索引。
+    pub async fn migrate_tables(&self) -> Result<(), DbErr> {
+        Self::migrate_with_tables(&self.db, &self.tables).await
     }
 
     /// 探测三张托管表与列是否就绪。
     pub async fn check_tables(&self) -> Result<(), DomainEventError> {
-        for sql in probes() {
+        for sql in probes(&self.tables) {
             self.db
                 .query_one_raw(statement(self.db.get_database_backend(), &sql, vec![]))
                 .await
@@ -62,17 +88,37 @@ impl SqlDomainEventStore {
         }
         Ok(())
     }
+
+    /// 在调用方的数据库连接或事务内写入当前 store 对应的 Outbox 表。
+    pub async fn insert_outbox_in_tx_on<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        record: &NewOutboxRecord,
+    ) -> Result<OutboxRecord, DomainEventError> {
+        insert_outbox_in_tx_with_table(db, &self.tables.outbox, record).await
+    }
 }
 
-/// 在调用方的数据库连接或事务内写入 Outbox 记录，保证与业务写库同事务原子提交或回滚。
+/// 在调用方的数据库连接或事务内写入默认 Outbox 表（`kxed_domain_outbox`），保证与业务写库同事务原子提交或回滚。
 pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
     db: &C,
     record: &NewOutboxRecord,
 ) -> Result<OutboxRecord, DomainEventError> {
+    insert_outbox_in_tx_with_table(db, DOMAIN_OUTBOX_TABLE, record).await
+}
+
+/// 在调用方的数据库连接或事务内写入指定 Outbox 表，保证与业务写库同事务原子提交或回滚。
+pub async fn insert_outbox_in_tx_with_table<C: ConnectionTrait>(
+    db: &C,
+    outbox_table: &str,
+    record: &NewOutboxRecord,
+) -> Result<OutboxRecord, DomainEventError> {
+    validate_table_name(outbox_table)
+        .map_err(|err| DomainEventError::InvalidArgument(err.to_string()))?;
     let backend = db.get_database_backend();
     let id = kxed_utils::id::next_id_i64();
     let sql = format!(
-        "INSERT INTO {DOMAIN_OUTBOX_TABLE} (\
+        "INSERT INTO {outbox_table} (\
             id, event_id, source_service, event_name, schema_version, idempotency_key, \
             partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
             status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
@@ -102,7 +148,7 @@ pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
         .map_err(|err| DomainEventError::store("insert_outbox", err))?;
 
     let select_sql =
-        format!("SELECT {OUTBOX_SELECT_COLS} FROM {DOMAIN_OUTBOX_TABLE} WHERE event_id = ?");
+        format!("SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} WHERE event_id = ?");
     let row = db
         .query_one_raw(statement(
             backend,
@@ -115,12 +161,105 @@ pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
     decode_outbox_row(&row)
 }
 
+async fn claim_outbox_sql(
+    db: &DatabaseConnection,
+    outbox_table: &str,
+    owner: &str,
+    now_ms: i64,
+    lease_until_ms: i64,
+    limit: u32,
+) -> Result<Vec<QueryResult>, DbErr> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let backend = db.get_database_backend();
+    let cand_sql = format!(
+        "SELECT id FROM {outbox_table} \
+         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
+         ORDER BY id LIMIT ?"
+    );
+    let cand_vals = vec![
+        Value::from("pending"),
+        Value::from(now_ms),
+        Value::from(now_ms),
+        Value::from(i64::from(limit)),
+    ];
+    let rows = db
+        .query_all_raw(statement(backend, &cand_sql, cand_vals))
+        .await?;
+    let ids: Vec<Value> = rows
+        .iter()
+        .map(|row| row.try_get_by_index::<i64>(0).map(Value::from))
+        .collect::<Result<_, _>>()?;
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let update_sql = format!(
+        "UPDATE {outbox_table} \
+         SET lease_owner = ?, lease_until_ms = ?, attempts = attempts + 1 \
+         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? AND id IN ({})",
+        placeholders(ids.len())
+    );
+    let mut update_vals = Vec::with_capacity(5 + ids.len());
+    update_vals.push(Value::from(owner));
+    update_vals.push(Value::from(lease_until_ms));
+    update_vals.push(Value::from("pending"));
+    update_vals.push(Value::from(now_ms));
+    update_vals.push(Value::from(now_ms));
+    update_vals.extend(ids);
+    let updated = db
+        .execute_raw(statement(backend, &update_sql, update_vals))
+        .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(Vec::new());
+    }
+
+    let read_sql = format!(
+        "SELECT {OUTBOX_SELECT_COLS} FROM {outbox_table} \
+         WHERE status = ? AND lease_owner = ? ORDER BY id"
+    );
+    db.query_all_raw(statement(
+        backend,
+        &read_sql,
+        vec![Value::from("pending"), Value::from(owner)],
+    ))
+    .await
+}
+
+async fn surrender_leases_sql(
+    db: &DatabaseConnection,
+    outbox_table: &str,
+    owner: &str,
+) -> Result<u64, DbErr> {
+    let sql = format!(
+        "UPDATE {outbox_table} \
+         SET lease_owner = NULL, lease_until_ms = ?, \
+             attempts = CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END \
+         WHERE status = ? AND lease_owner = ?"
+    );
+    let result = db
+        .execute_raw(statement(
+            db.get_database_backend(),
+            &sql,
+            vec![
+                Value::from(0_i64),
+                Value::from("pending"),
+                Value::from(owner),
+            ],
+        ))
+        .await?;
+    Ok(result.rows_affected())
+}
+
 impl DomainEventStore for SqlDomainEventStore {
     fn insert_outbox(
         &self,
         record: NewOutboxRecord,
     ) -> BoxFuture<'_, Result<OutboxRecord, DomainEventError>> {
-        Box::pin(async move { insert_outbox_in_tx(&self.db, &record).await })
+        Box::pin(async move {
+            insert_outbox_in_tx_with_table(&self.db, &self.tables.outbox, &record).await
+        })
     }
 
     fn claim_outbox(
@@ -132,17 +271,16 @@ impl DomainEventStore for SqlDomainEventStore {
     ) -> BoxFuture<'_, Result<Vec<OutboxRecord>, DomainEventError>> {
         let owner = owner.to_owned();
         Box::pin(async move {
-            let claimed = LEASE_TABLE
-                .claim_i64(
-                    &self.db,
-                    OUTBOX_SELECT_COLS,
-                    &owner,
-                    now_ms,
-                    lease_until_ms,
-                    limit,
-                )
-                .await
-                .map_err(|err| DomainEventError::store("claim_outbox", err))?;
+            let claimed = claim_outbox_sql(
+                &self.db,
+                &self.tables.outbox,
+                &owner,
+                now_ms,
+                lease_until_ms,
+                limit,
+            )
+            .await
+            .map_err(|err| DomainEventError::store("claim_outbox", err))?;
             claimed.iter().map(decode_outbox_row).collect()
         })
     }
@@ -154,9 +292,10 @@ impl DomainEventStore for SqlDomainEventStore {
         sent_at_ms: i64,
     ) -> BoxFuture<'_, Result<bool, DomainEventError>> {
         let sql = format!(
-            "UPDATE {DOMAIN_OUTBOX_TABLE} \
+            "UPDATE {} \
              SET status = 'sent', lease_owner = NULL, lease_until_ms = 0, \
-             last_error = NULL, sent_at_ms = ? WHERE id = ? AND lease_owner = ?"
+             last_error = NULL, sent_at_ms = ? WHERE id = ? AND lease_owner = ?",
+            self.tables.outbox
         );
         let vals = vec![
             Value::from(sent_at_ms),
@@ -174,9 +313,10 @@ impl DomainEventStore for SqlDomainEventStore {
         error: &str,
     ) -> BoxFuture<'_, Result<bool, DomainEventError>> {
         let sql = format!(
-            "UPDATE {DOMAIN_OUTBOX_TABLE} \
+            "UPDATE {} \
              SET lease_owner = NULL, lease_until_ms = 0, next_attempt_at_ms = ?, \
-             last_error = ? WHERE id = ? AND lease_owner = ?"
+             last_error = ? WHERE id = ? AND lease_owner = ?",
+            self.tables.outbox
         );
         let vals = vec![
             Value::from(next_attempt_at_ms),
@@ -194,9 +334,10 @@ impl DomainEventStore for SqlDomainEventStore {
         error: &str,
     ) -> BoxFuture<'_, Result<bool, DomainEventError>> {
         let sql = format!(
-            "UPDATE {DOMAIN_OUTBOX_TABLE} \
+            "UPDATE {} \
              SET status = 'dead_letter', lease_owner = NULL, lease_until_ms = 0, \
-             last_error = ? WHERE id = ? AND lease_owner = ?"
+             last_error = ? WHERE id = ? AND lease_owner = ?",
+            self.tables.outbox
         );
         let vals = vec![
             Value::from(bounded_error(error)),
@@ -213,8 +354,7 @@ impl DomainEventStore for SqlDomainEventStore {
     ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
         let owner = owner.to_owned();
         Box::pin(async move {
-            LEASE_TABLE
-                .surrender_leases(&self.db, &[owner], Value::from(0_i64), true)
+            surrender_leases_sql(&self.db, &self.tables.outbox, &owner)
                 .await
                 .map_err(|err| DomainEventError::store("surrender_leases", err))
         })
@@ -224,7 +364,7 @@ impl DomainEventStore for SqlDomainEventStore {
         &self,
         limit: u32,
     ) -> BoxFuture<'_, Result<Vec<OutboxRecord>, DomainEventError>> {
-        Box::pin(async move { list_dead_letters_sql(&self.db, limit).await })
+        Box::pin(async move { list_dead_letters_sql(&self.db, &self.tables.outbox, limit).await })
     }
 
     fn retry_dead_letter(
@@ -233,11 +373,15 @@ impl DomainEventStore for SqlDomainEventStore {
         now_ms: i64,
     ) -> BoxFuture<'_, Result<bool, DomainEventError>> {
         let event_id = event_id.to_owned();
-        Box::pin(async move { retry_dead_letter_sql(&self.db, &event_id, now_ms).await })
+        Box::pin(async move {
+            retry_dead_letter_sql(&self.db, &self.tables.outbox, &event_id, now_ms).await
+        })
     }
 
     fn retry_all_dead_letters(&self, now_ms: i64) -> BoxFuture<'_, Result<u64, DomainEventError>> {
-        Box::pin(async move { retry_all_dead_letters_sql(&self.db, now_ms).await })
+        Box::pin(
+            async move { retry_all_dead_letters_sql(&self.db, &self.tables.outbox, now_ms).await },
+        )
     }
 
     fn list_sent_for_replay(
@@ -251,6 +395,7 @@ impl DomainEventStore for SqlDomainEventStore {
         Box::pin(async move {
             list_sent_for_replay_sql(
                 &self.db,
+                &self.tables.outbox,
                 &event_name,
                 from_occurred_at_ms,
                 to_occurred_at_ms,
@@ -271,7 +416,7 @@ impl DomainEventStore for SqlDomainEventStore {
             source_service.to_owned(),
             event_id.to_owned(),
         );
-        Box::pin(async move { has_inbox_sql(&self.db, &cg, &src, &eid).await })
+        Box::pin(async move { has_inbox_sql(&self.db, &self.tables.inbox, &cg, &src, &eid).await })
     }
 
     fn get_watermark(
@@ -280,11 +425,21 @@ impl DomainEventStore for SqlDomainEventStore {
         entity_key: &str,
     ) -> BoxFuture<'_, Result<Option<WatermarkRecord>, DomainEventError>> {
         let (cg, ek) = (consumer_group.to_owned(), entity_key.to_owned());
-        Box::pin(async move { get_watermark_sql(&self.db, &cg, &ek).await })
+        Box::pin(async move {
+            get_watermark_sql(&self.db, &self.tables.watermark, &cg, &ek).await
+        })
     }
 
     fn commit_inbox(&self, commit: InboxCommit) -> BoxFuture<'_, Result<bool, DomainEventError>> {
-        Box::pin(async move { commit_inbox_sql(&self.db, commit).await })
+        Box::pin(async move {
+            commit_inbox_sql(
+                &self.db,
+                &self.tables.inbox,
+                &self.tables.watermark,
+                commit,
+            )
+            .await
+        })
     }
 }
 

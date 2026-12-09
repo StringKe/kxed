@@ -1,4 +1,4 @@
-use super::super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
+use super::super::super::{SqlTaskStore, SqlTaskStoreConfig};
 use super::{admission, database_url};
 use crate::task::storage::{TaskStore, TaskStoreError};
 use sea_orm::sea_query::Query;
@@ -26,7 +26,7 @@ async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_per
     store.admit(blocked.clone()).await.unwrap();
     let lock = store.database.begin().await.unwrap();
     let statement = Query::update()
-        .table(TABLE)
+        .table(store.records_table())
         .value("input", b"locked".to_vec())
         .cond_where(store.by_id(blocked.id))
         .to_owned();

@@ -3,7 +3,7 @@ use crate::task::storage::sql::claim::{
     decode_rows, window_keys, ClaimCandidate, WindowKey, WINDOW,
 };
 use crate::task::storage::sql::group::{GroupCommit, GroupMode};
-use crate::task::storage::sql::{SqlTaskStore, TABLE};
+use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::TaskStoreError;
 use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
@@ -22,21 +22,6 @@ const UNBOUNDED_DDL: UnboundedDdl = UnboundedDdl {
     enter: "SET SESSION lock_wait_timeout = 31536000",
     leave: Some(SESSION_LIMITS),
 };
-
-/// 1060 是重复列名，1061 是重复索引名；TiDB 在另一会话的同名作业仍在后台推进时就报它们。
-#[cfg_attr(not(feature = "task-mysql"), allow(unused_variables))]
-pub(super) fn duplicate_object(error: &sea_orm::DbErr) -> bool {
-    #[cfg(feature = "task-mysql")]
-    if let sea_orm::DbErr::Exec(sea_orm::RuntimeErr::SqlxError(error))
-    | sea_orm::DbErr::Query(sea_orm::RuntimeErr::SqlxError(error)) = error
-    {
-        return error
-            .as_database_error()
-            .and_then(|error| error.try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>())
-            .is_some_and(|error| matches!(error.number(), 1060 | 1061));
-    }
-    false
-}
 
 /// 自建连接池在连接建立时一次性设置会话级超时上限，并仅对空闲满 1 秒的连接执行取用前探活；归还连接时经 `release_mysql` 回滚残留事务并校验回包序号。
 #[cfg_attr(not(feature = "task-mysql"), allow(unused_variables))]
@@ -148,10 +133,6 @@ impl Driver for MySql {
         Some(UNBOUNDED_DDL)
     }
 
-    fn duplicate_object(&self, error: &sea_orm::DbErr) -> bool {
-        duplicate_object(error)
-    }
-
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
         let mut query = query.clone();
         query.limit(limit);
@@ -184,17 +165,9 @@ impl Driver for MySql {
         (inline, Vec::new())
     }
 
-    fn add_index(&self, table: &str, index: &Index) -> String {
-        let unique = if index.unique { "UNIQUE " } else { "" };
-        format!(
-            "CREATE {unique}INDEX {} ON {table} ({})",
-            index.name, index.columns
-        )
-    }
-
     fn catalog(&self, tables: &str, indexes: &str) -> String {
         format!(
-            "SELECT CAST((SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME IN ({tables})) + (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('kxed_task_records', 'kxed_cron_schedules') AND INDEX_NAME IN ({indexes})) AS SIGNED)"
+            "SELECT CAST((SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME IN ({tables})) + (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ({tables}) AND INDEX_NAME IN ({indexes})) AS SIGNED)"
         )
     }
 
@@ -248,13 +221,14 @@ pub(super) async fn lock_by_keys(
             continue;
         }
         let chunk = chunk.as_slice();
+        let table = store.records_table();
         let base = store.select().cond_where(eligible.clone()).to_owned();
         let rows = chunk
             .iter()
-            .map(|key| window_keys(std::slice::from_ref(key)))
+            .map(|key| window_keys(table.clone(), std::slice::from_ref(key)))
             .collect();
         let found = driver
-            .lock_skipping(transaction, base, window_keys(chunk), rows)
+            .lock_skipping(transaction, base, window_keys(table, chunk), rows)
             .await;
         locked.extend(decode_rows(found, store)?);
     }
@@ -268,12 +242,13 @@ async fn still_claimable(
     eligible: &Cond,
     chunk: &[WindowKey],
 ) -> Result<Vec<WindowKey>, TaskStoreError> {
+    let table = store.records_table();
     let query = Query::select()
-        .column((TABLE, "id"))
-        .from(TABLE)
+        .column((table.clone(), "id"))
+        .from(table.clone())
         .cond_where(store.scope())
         .cond_where(eligible.clone())
-        .cond_where(window_keys(chunk))
+        .cond_where(window_keys(table, chunk))
         .to_owned();
     let rows = transaction
         .query_all(&query)

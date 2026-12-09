@@ -267,6 +267,9 @@ pub mod procedure {
 pub mod task {
     pub use crate::position::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};
     pub use kxed_runtime::task::storage;
+    #[cfg(feature = "task-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
+    pub use kxed_runtime::task::TaskTables;
     pub use kxed_runtime::task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
     pub use kxed_runtime::task::{
         AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,

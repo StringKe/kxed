@@ -1,7 +1,6 @@
-use super::schema::{DECLARED_INDEX, TABLE};
 use super::{
     record, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan, SqlTaskStore,
-    StoredCronOccurrence, StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
+    StoredCronOccurrence, StoredCronSchedule, TaskStoreError, FORMAT,
 };
 use crate::task::storage::sql::condition::{declared, excluded_rows};
 use crate::task::{CronOccurrenceId, CronScheduleId};
@@ -88,7 +87,11 @@ impl SqlTaskStore {
         }
         let mut statement = self.limited(&query, request.limit as u64);
         if self.driver.prefers_ordered_primary_key() {
-            let hint = format!("SELECT /*+ USE_INDEX({TABLE}, {}) */", DECLARED_INDEX.name);
+            let hint = format!(
+                "SELECT /*+ USE_INDEX({}, {}) */",
+                self.tables.cron_schedules,
+                self.tables.cron_declared_index()
+            );
             statement.sql = statement.sql.replacen("SELECT", &hint, 1);
         }
         self.database
@@ -127,12 +130,13 @@ impl SqlTaskStore {
     }
 
     pub(super) fn retained_cron_task(&self) -> SelectStatement {
+        let occurrences = self.cron_occurrences_table();
         Query::select()
             .expr(Expr::val(1_i64))
-            .from_as(super::super::TABLE, "task")
-            .and_where(Expr::col(("task", "namespace")).equals((OCCURRENCES, "namespace")))
-            .and_where(Expr::col(("task", "id")).equals((OCCURRENCES, "task_id")))
-            .and_where(Expr::col(("task", "incarnation")).equals((OCCURRENCES, "task_incarnation")))
+            .from_as(self.records_table(), "task")
+            .and_where(Expr::col(("task", "namespace")).equals((occurrences.clone(), "namespace")))
+            .and_where(Expr::col(("task", "id")).equals((occurrences.clone(), "task_id")))
+            .and_where(Expr::col(("task", "incarnation")).equals((occurrences, "task_incarnation")))
             .cond_where(
                 Cond::any()
                     .add(Expr::col(("task", "format_version")).ne(FORMAT))
@@ -153,7 +157,7 @@ impl SqlTaskStore {
     ) -> Result<Option<StoredCronOccurrence>, TaskStoreError> {
         let query = Query::select()
             .columns(["format_version", "scheduled_at", "task_id"])
-            .from(OCCURRENCES)
+            .from(self.cron_occurrences_table())
             .cond_where(self.scope())
             .and_where(Expr::col("schedule_id").eq(id.to_string()))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
@@ -174,7 +178,7 @@ impl SqlTaskStore {
         request.validate()?;
         let mut query = Query::select()
             .columns(["format_version", "scheduled_at", "task_id"])
-            .from(OCCURRENCES)
+            .from(self.cron_occurrences_table())
             .cond_where(self.scope())
             .and_where(Expr::col("schedule_id").eq(request.id.to_string()))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(request.incarnation)))

@@ -28,7 +28,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     store.admit(original).await.unwrap();
     let transaction = store.begin_transaction().await.unwrap();
     let statement = Query::update()
-        .table(super::super::super::TABLE)
+        .table(store.records_table())
         .value("input", b"uncommitted".to_vec())
         .cond_where(store.by_id(id))
         .to_owned();
@@ -56,7 +56,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     );
     assert!(transaction.commit().await.is_err());
     let cleanup = Query::delete()
-        .from_table(super::super::super::TABLE)
+        .from_table(store.records_table())
         .cond_where(store.by_id(id))
         .to_owned();
     database.execute(&cleanup).await.unwrap();
@@ -144,7 +144,7 @@ async fn postgres_released_connection_never_carries_an_uncounted_transaction() {
         assert_ne!(connection().await, clean);
     }
     let write = Query::update()
-        .table(super::super::super::TABLE)
+        .table(store.records_table())
         .value("input", b"carried".to_vec())
         .cond_where(store.by_id(id))
         .to_owned();
@@ -152,7 +152,7 @@ async fn postgres_released_connection_never_carries_an_uncounted_transaction() {
     let observer = Database::connect(ConnectOptions::new(url)).await.unwrap();
     let read = Query::select()
         .column("input")
-        .from(super::super::super::TABLE)
+        .from(store.records_table())
         .cond_where(store.by_id(id))
         .to_owned();
     let row = observer.query_one(&read).await.unwrap().unwrap();

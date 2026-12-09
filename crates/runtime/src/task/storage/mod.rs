@@ -87,7 +87,7 @@ mod sql;
 pub use sql::within_one_transaction;
 #[cfg(feature = "task-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
-pub use sql::{BeginWrite, SqlTaskStore, SqlTaskStoreConfig};
+pub use sql::{BeginWrite, SqlTaskStore, SqlTaskStoreConfig, TaskTables};
 
 #[cfg(feature = "task-redis")]
 mod redis;

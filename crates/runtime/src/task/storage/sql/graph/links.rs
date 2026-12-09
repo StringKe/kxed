@@ -1,8 +1,8 @@
 use super::claim::ChildPlacement;
 use super::summaries::ChildTask;
-use super::{SqlTaskStore, TaskStoreError, CHILDREN};
+use super::{SqlTaskStore, TaskStoreError};
 use crate::task::TaskId;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
+use sea_orm::sea_query::{Alias, Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, QueryResult};
 use std::collections::HashMap;
 
@@ -34,13 +34,16 @@ impl ChildLink {
 }
 
 impl SqlTaskStore {
-    pub(super) fn graph_keys(&self, table: &'static str, roots: &[GraphKey]) -> Cond {
+    pub(super) fn graph_keys(&self, table: Alias, roots: &[GraphKey]) -> Cond {
         Cond::all()
-            .add(Expr::col((table, "namespace")).eq(self.namespace.clone()))
-            .add(Expr::col((table, "root_id")).is_in(roots.iter().map(|(id, _)| id.to_string())))
+            .add(Expr::col((table.clone(), "namespace")).eq(self.namespace.clone()))
+            .add(
+                Expr::col((table.clone(), "root_id"))
+                    .is_in(roots.iter().map(|(id, _)| id.to_string())),
+            )
             .add(
                 Expr::tuple([
-                    Expr::col((table, "root_id")),
+                    Expr::col((table.clone(), "root_id")),
                     Expr::col((table, "root_incarnation")),
                 ])
                 .in_tuples(
@@ -74,8 +77,11 @@ impl SqlTaskStore {
         if roots.is_empty() {
             return Ok(Vec::new());
         }
-        self.read_links(connection, self.graph_keys(CHILDREN, roots))
-            .await
+        self.read_links(
+            connection,
+            self.graph_keys(self.graph_children_table(), roots),
+        )
+        .await
     }
 
     pub(super) async fn links_in_ranges<C: ConnectionTrait>(
@@ -91,22 +97,23 @@ impl SqlTaskStore {
 
     /// 每项是一张图的 `[from, until)` ordinal 范围，条件沿 child 主键展开。
     pub(super) fn child_ranges(&self, ranges: &[(GraphKey, u32, u32)]) -> Cond {
+        let children = self.graph_children_table();
         let roots = ranges.iter().map(|(root, _, _)| *root).collect::<Vec<_>>();
         let spans = ranges
             .iter()
             .fold(Cond::any(), |spans, ((id, incarnation), from, until)| {
                 spans.add(
                     Cond::all()
-                        .add(Expr::col((CHILDREN, "root_id")).eq(id.to_string()))
+                        .add(Expr::col((children.clone(), "root_id")).eq(id.to_string()))
                         .add(
-                            Expr::col((CHILDREN, "root_incarnation"))
+                            Expr::col((children.clone(), "root_incarnation"))
                                 .eq(const_hex::encode(incarnation)),
                         )
-                        .add(Expr::col((CHILDREN, "ordinal")).gte(i64::from(*from)))
-                        .add(Expr::col((CHILDREN, "ordinal")).lt(i64::from(*until))),
+                        .add(Expr::col((children.clone(), "ordinal")).gte(i64::from(*from)))
+                        .add(Expr::col((children.clone(), "ordinal")).lt(i64::from(*until))),
                 )
             });
-        self.graph_keys(CHILDREN, &roots).add(spans)
+        self.graph_keys(children, &roots).add(spans)
     }
 
     async fn read_links<C: ConnectionTrait>(
@@ -114,6 +121,7 @@ impl SqlTaskStore {
         connection: &C,
         condition: Cond,
     ) -> Result<Vec<ChildLink>, TaskStoreError> {
+        let children = self.graph_children_table();
         let query = Query::select()
             .columns(
                 [
@@ -124,9 +132,9 @@ impl SqlTaskStore {
                     "task_id",
                     "task_incarnation",
                 ]
-                .map(|column| (CHILDREN, column)),
+                .map(|column| (children.clone(), column)),
             )
-            .from(CHILDREN)
+            .from(children)
             .cond_where(condition)
             .to_owned();
         connection
@@ -156,7 +164,7 @@ impl SqlTaskStore {
                     )),
                     "leased",
                 )
-                .from(super::super::TABLE)
+                .from(self.records_table())
                 .cond_where(self.scope())
                 .and_where(Expr::col("id").is_in(chunk.iter().map(|link| link.task.0.clone())))
                 .to_owned();
@@ -191,7 +199,7 @@ impl SqlTaskStore {
         for chunk in ids.chunks(KEYS_PER_STATEMENT) {
             let query = self
                 .select()
-                .and_where(Expr::col((super::super::TABLE, "id")).is_in(chunk.iter().cloned()))
+                .and_where(Expr::col((self.records_table(), "id")).is_in(chunk.iter().cloned()))
                 .to_owned();
             for row in connection
                 .query_all(&query)

@@ -1,4 +1,4 @@
-use super::{SqlTaskStore, TaskStoreError, CHILDREN, GRAPHS};
+use super::{SqlTaskStore, TaskStoreError};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 
@@ -6,9 +6,11 @@ impl SqlTaskStore {
     pub(in crate::task::storage::sql) async fn check_graph_health(
         &self,
     ) -> Result<(), TaskStoreError> {
-        for table in [GRAPHS, CHILDREN] {
+        let graphs = self.graphs_table();
+        let children = self.graph_children_table();
+        for (table, is_graphs) in [(graphs, true), (children, false)] {
             let mut invalid = Cond::any().add(Expr::col("format_version").ne(super::super::FORMAT));
-            if table == GRAPHS {
+            if is_graphs {
                 invalid = invalid
                     .add(Expr::col("mode").is_not_in([1_i64, 2_i64]))
                     .add(Expr::col("phase").is_not_in(0_i64..3))

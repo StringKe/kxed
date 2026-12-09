@@ -1,0 +1,12 @@
+//! 数据库通用契约：SQL 表名校验基座，以及启用 `sea-orm` 特性时的错误分类与库身份识别。
+
+mod table_name;
+
+pub use table_name::{
+    derived_index_name, prefixed_table_name, validate_distinct_table_names, validate_table_name,
+    validate_table_prefix, TableNameError, MAX_TABLE_NAME_LEN,
+};
+
+#[cfg(feature = "sea-orm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
+pub use crate::handler::database::*;

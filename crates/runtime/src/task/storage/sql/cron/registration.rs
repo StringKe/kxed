@@ -1,7 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::{
-    record, CronAdmission, SqlTaskStore, StoredCronSchedule, TaskStoreError, FORMAT, SCHEDULES,
-};
+use super::{record, CronAdmission, SqlTaskStore, StoredCronSchedule, TaskStoreError, FORMAT};
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Expr, ExprTrait, LockType, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -56,7 +54,11 @@ impl SqlTaskStore {
         ];
         let insert = self
             .audit
-            .insert(SCHEDULES, &record::COLUMNS, [(values, self.audit.by(by))])?
+            .insert(
+                self.cron_schedules_table(),
+                &record::COLUMNS,
+                [(values, self.audit.by(by))],
+            )?
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         transaction
@@ -86,7 +88,7 @@ impl SqlTaskStore {
         }
         if record.cancelled {
             let statement = Query::update()
-                .table(SCHEDULES)
+                .table(self.cron_schedules_table())
                 .value("incarnation", const_hex::encode(incarnation))
                 .value("input", schedule.input.to_vec())
                 .value("fingerprint", const_hex::encode(schedule.fingerprint))
@@ -131,7 +133,7 @@ impl SqlTaskStore {
         let by = self.audit.stamp(&schedule.actor)?;
         let incarnation = *uuid::Uuid::new_v4().as_bytes();
         let statement = Query::update()
-            .table(SCHEDULES)
+            .table(self.cron_schedules_table())
             .value("incarnation", const_hex::encode(incarnation))
             .value("input", schedule.input.to_vec())
             .value("fingerprint", const_hex::encode(schedule.fingerprint))

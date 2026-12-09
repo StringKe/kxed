@@ -1,4 +1,4 @@
-use super::{SqlTaskStore, TaskLease, TaskStoreError, TABLE};
+use super::{SqlTaskStore, TaskLease, TaskStoreError};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 
@@ -10,7 +10,7 @@ impl SqlTaskStore {
     ) -> Result<Option<u32>, TaskStoreError> {
         let condition = self.live_lease(lease)?;
         let statement = Query::update()
-            .table(TABLE)
+            .table(self.records_table())
             .value("unexplained", Expr::col("unexplained").add(1))
             .cond_where(condition.clone())
             .to_owned();
@@ -24,7 +24,7 @@ impl SqlTaskStore {
         }
         let query = Query::select()
             .column("unexplained")
-            .from(TABLE)
+            .from(self.records_table())
             .cond_where(condition)
             .to_owned();
         let Some(row) = self

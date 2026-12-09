@@ -1,5 +1,5 @@
 use super::super::connection_rules;
-use super::{SqlTaskStore, TaskStoreError};
+use super::{SqlTaskStore, TaskStoreError, TaskTables};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
@@ -29,6 +29,9 @@ pub struct SqlTaskStoreConfig {
     /// 标记业务写者与 Task 共享同一 SQLite 文件，使持续负载下的批次写入按时间片主动让出单写锁。
     #[serde(skip)]
     pub shared_file: bool,
+    /// SQL 任务存储使用的 6 张表名配置；默认沿用 `kxed_*`。
+    #[serde(default)]
+    pub tables: TaskTables,
 }
 
 impl Default for SqlTaskStoreConfig {
@@ -41,6 +44,7 @@ impl Default for SqlTaskStoreConfig {
             connect_timeout: Duration::from_secs(5),
             actor_id: bigint(),
             shared_file: false,
+            tables: TaskTables::default(),
         }
     }
 }
@@ -107,6 +111,18 @@ impl SqlTaskStoreConfig {
         self
     }
 
+    /// 逐表覆写 SQL 任务存储使用的 6 张表名。
+    pub fn with_tables(mut self, tables: TaskTables) -> Self {
+        self.tables = tables;
+        self
+    }
+
+    /// 按前缀派生 SQL 任务存储使用的 6 张表名。
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Result<Self, TaskStoreError> {
+        self.tables = TaskTables::with_prefix(prefix)?;
+        Ok(self)
+    }
+
     /// 两个连接串是同一个 SQLite 文件（查询参数不同也算）：显式写了与业务库相同的 `tasks.storage.url` 时，业务写者与 Task 共用写锁。
     pub fn is_same_sqlite_file(&self, other: &str) -> bool {
         let file = |url: &str| {
@@ -138,6 +154,7 @@ impl SqlTaskStoreConfig {
             self.startup_timeout,
             self.connect_timeout,
         )?;
+        self.tables.validate()?;
         super::locality::check_scheme(url)?;
         // 驱动在连接时做同样的解析，失败的错误文本带整条连接串（含密码），必须在这里先拒绝。
         url::Url::parse(url)
@@ -233,7 +250,8 @@ impl SqlTaskStore {
             Self::new(database, &config.namespace, config.actor_id),
         )
         .await
-        .map_err(crate::task::storage::backend::unavailable)??;
+        .map_err(crate::task::storage::backend::unavailable)??
+        .with_tables(config.tables.clone())?;
         store.sessions_limited = !sqlite;
         store.begin_limit = (!sqlite).then_some(config.connect_timeout);
         store.control_gate = Some(super::gate::ControlGate::new(control_reads(
@@ -256,10 +274,14 @@ impl SqlTaskStore {
                 store.keepalive = Some(std::sync::Arc::new(std::sync::Mutex::new(Some(keepalive))));
             }
             if !tasks {
-                return super::control::schema::ensure(&store.database, store.driver.as_ref())
-                    .await;
+                return super::control::schema::ensure(
+                    &store.database,
+                    store.driver.as_ref(),
+                    &store.tables,
+                )
+                .await;
             }
-            Self::migrate(&store.database, config.actor_id).await?;
+            Self::migrate_with_tables(&store.database, config.actor_id, &store.tables).await?;
             store.check_health().await
         })
         .await

@@ -1,5 +1,5 @@
 use super::links::GraphKey;
-use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
+use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError};
 use crate::task::storage::sql::transaction::{Cutoff, SqlTransaction};
 use crate::task::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, UpdateStatement};
@@ -22,7 +22,7 @@ impl SqlTaskStore {
     ) -> UpdateStatement {
         let graph = Query::select()
             .expr(Expr::val(1_i64))
-            .from(GRAPHS)
+            .from(self.graphs_table())
             .cond_where(self.graph_by_root(id, incarnation))
             .to_owned();
         statement
@@ -82,7 +82,7 @@ impl SqlTaskStore {
         if !self.driver.row_locks() {
             // SQLite 先取得写锁，避免两个读事务同时升级。
             let lock = Query::update()
-                .table(super::super::TABLE)
+                .table(self.records_table())
                 .value("lease_until", Expr::col("lease_until"))
                 .cond_where(condition.clone())
                 .to_owned();
@@ -94,7 +94,7 @@ impl SqlTaskStore {
             // 行锁不需要制造一份新行版本；图快照也不能为了互斥产生无效 UPDATE。
             let lock = Query::select()
                 .column("id")
-                .from(super::super::TABLE)
+                .from(self.records_table())
                 .cond_where(condition.clone())
                 .lock_exclusive()
                 .to_owned();
@@ -114,7 +114,7 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         let query = Query::select()
             .column("id")
-            .from(super::super::TABLE)
+            .from(self.records_table())
             .cond_where(condition)
             .to_owned();
         Ok(transaction
@@ -133,7 +133,7 @@ impl SqlTaskStore {
         if !self.driver.row_locks() {
             // SQLite 先取得写锁，root 状态与图统计都在串行化的写事务中读取。
             let lock = Query::update()
-                .table(super::super::TABLE)
+                .table(self.records_table())
                 .value("lease_until", Expr::col("lease_until"))
                 .cond_where(self.claim_roots(roots))
                 .to_owned();
@@ -142,18 +142,19 @@ impl SqlTaskStore {
                 .await
                 .map_err(|error| self.acquire_or_unavailable(error))?;
         }
+        let graphs = self.graphs_table();
         let base = Query::select()
-            .columns(record::COLUMNS.map(|column| (GRAPHS, column)))
-            .from(GRAPHS)
+            .columns(record::COLUMNS.map(|column| (graphs.clone(), column)))
+            .from(graphs.clone())
             .to_owned();
         let rows = roots
             .iter()
-            .map(|root| self.graph_keys(GRAPHS, std::slice::from_ref(root)))
+            .map(|root| self.graph_keys(graphs.clone(), std::slice::from_ref(root)))
             .collect();
         let mut locked = HashMap::with_capacity(roots.len());
         for row in self
             .driver
-            .lock_skipping(transaction, base, self.graph_keys(GRAPHS, roots), rows)
+            .lock_skipping(transaction, base, self.graph_keys(graphs, roots), rows)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?
         {
@@ -176,7 +177,7 @@ impl SqlTaskStore {
     ) -> Result<HashSet<GraphKey>, TaskStoreError> {
         let query = Query::select()
             .columns(["id", "incarnation"])
-            .from(super::super::TABLE)
+            .from(self.records_table())
             .cond_where(self.claim_roots(roots))
             .to_owned();
         transaction
@@ -201,10 +202,11 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         roots: &[GraphKey],
     ) -> Result<HashSet<GraphKey>, TaskStoreError> {
+        let graphs = self.graphs_table();
         let query = Query::select()
             .columns(["root_id", "root_incarnation"])
-            .from(GRAPHS)
-            .cond_where(self.graph_keys(GRAPHS, roots))
+            .from(graphs.clone())
+            .cond_where(self.graph_keys(graphs, roots))
             .to_owned();
         transaction
             .query_all(&query)
@@ -237,7 +239,7 @@ impl SqlTaskStore {
     ) -> Result<Option<StoredGraph>, TaskStoreError> {
         let query = Query::select()
             .columns(record::COLUMNS)
-            .from(GRAPHS)
+            .from(self.graphs_table())
             .cond_where(self.graph_by_root(id, incarnation))
             .to_owned();
         connection

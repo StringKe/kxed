@@ -1,5 +1,5 @@
 use super::super::super::gate::ControlGate;
-use super::super::super::{SqlTaskStore, SqlTaskStoreConfig, TABLE};
+use super::super::super::{SqlTaskStore, SqlTaskStoreConfig};
 use super::admission;
 use crate::task::storage::{TaskStore, TaskStoreError};
 use crate::task::TaskId;
@@ -114,7 +114,7 @@ async fn an_abandoned_cancel_keeps_its_permit_until_its_begin_ends() {
     let id = store.admit(admission(b"cancel")).await.unwrap();
     let lock = store.database.begin().await.unwrap();
     let statement = Query::update()
-        .table(TABLE)
+        .table(store.records_table())
         .value("input", b"locked".to_vec())
         .cond_where(store.by_id(id))
         .to_owned();

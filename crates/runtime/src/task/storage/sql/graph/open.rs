@@ -1,6 +1,5 @@
 use super::{
     record, transaction, GraphDefinition, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError,
-    GRAPHS,
 };
 use crate::task::TaskMode;
 use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};
@@ -60,7 +59,11 @@ impl SqlTaskStore {
         ];
         let insert = self
             .audit
-            .insert(GRAPHS, &record::COLUMNS, [(definition_values, creator)])?
+            .insert(
+                self.graphs_table(),
+                &record::COLUMNS,
+                [(definition_values, creator)],
+            )?
             .on_conflict(OnConflict::new().do_nothing_on(["root_id"]).to_owned())
             .to_owned();
         transaction
@@ -91,7 +94,7 @@ impl SqlTaskStore {
     fn root_column(&self, root: TaskLease, column: &'static str) -> Expr {
         Query::select()
             .column(column)
-            .from(super::super::TABLE)
+            .from(self.records_table())
             .cond_where(self.by_id(root.id))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(root.incarnation)))
             .to_owned()

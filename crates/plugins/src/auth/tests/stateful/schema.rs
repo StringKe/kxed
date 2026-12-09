@@ -54,7 +54,7 @@ async fn sqlite_schema_with_an_old_column_name_fails_start() {
         .err()
         .expect("start fails on the old table")
         .to_string();
-    for name in ["kxed_auth_records", "idle_seconds", "idle_secs"] {
+    for name in ["kxed_auth_records", "idle_secs"] {
         assert!(error.contains(name), "{error}");
     }
     std::fs::remove_file(path).unwrap();
