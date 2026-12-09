@@ -1,9 +1,8 @@
 //! 开户校验、改显示名与改密码：重名、短密码与不合规的名字各自报错，改密码后已有会话失效、原密码作废。
 
-use super::{fixture, source, Fixture, PASSWORD};
+use super::{all_user_rows, fixture, source, Fixture, PASSWORD};
 use crate::fly::account::{AccountError, AccountLogin, AccountService, NewAccount};
-use crate::fly::seaorm::account::tables::user;
-use sea_orm::{DatabaseConnection, EntityTrait};
+use sea_orm::DatabaseConnection;
 
 pub(super) async fn administration(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
@@ -69,7 +68,7 @@ pub(super) async fn administration(db: &DatabaseConnection) {
     let profile = accounts.profile(&alice).await.unwrap();
     assert_eq!(
         (
-            profile.username.as_str(),
+            profile.identifier.as_str(),
             profile.display_name.as_str(),
             profile.totp_enabled
         ),
@@ -122,7 +121,7 @@ pub(super) async fn administration(db: &DatabaseConnection) {
         accounts.login("alice", replaced, source(1)).await,
         Ok(AccountLogin::Authenticated(_))
     ));
-    let rows = user::Entity::find().all(&fixture.db).await.unwrap();
+    let rows = all_user_rows(&fixture.db).await;
     assert!(rows
         .iter()
         .all(|row| row.password_hash.starts_with("$argon2id$")

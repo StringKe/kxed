@@ -1,240 +1,291 @@
-use super::indexes::{AccountIndexes, AccountLookupIndexes};
-use super::tables::user;
-use super::username::normalized;
-use super::SeaOrmAccountService;
-use sea_orm::sea_query::Expr;
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, Statement, TryGetable,
+//! 账户脚手架单条干净建表迁移：一次建齐 5 张表（含 `utf8mb4_bin`、`must_change_password`、`BIGINT NOT NULL PRIMARY KEY` 非自增主键）与全部查询索引。
+
+use super::tables::{
+    AccountTables, LoginLimitCol, MembershipCol, RecoveryCodeCol, TenantCol, UserCol,
 };
+use super::SeaOrmAccountService;
+use sea_orm::sea_query::{ColumnDef, Index, Table};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl SeaOrmAccountService {
-    /// 账户存储五张表的迁移序列：建表、用户名规整与两批查询索引各占一条，应用并入自身 `Migrator::migrations()` 后与业务表共用同一把迁移锁执行。
-    /// `migrate down` 依次删除索引、跳过不可逆的用户名规整，最后删除五张表及其中数据。
-    pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![
-            Box::new(AccountTables),
-            Box::new(NormalizedUsernames),
-            Box::new(AccountIndexes),
-            Box::new(AccountLookupIndexes),
-        ]
+    /// 返回账户存储 5 张表与全部索引的单条干净迁移，应用并入自身 `Migrator::migrations()` 或经 `FlyAccountPlugin::seaorm` 自动发布。
+    pub fn migrations(tables: AccountTables) -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(AccountSchemaMigration::new(tables))]
     }
 }
 
-struct AccountTables;
+struct AccountSchemaMigration {
+    name: String,
+    tables: AccountTables,
+}
 
-impl MigrationName for AccountTables {
+impl AccountSchemaMigration {
+    fn new(tables: AccountTables) -> Self {
+        let name = format!("m20261209_000001_account_tables_{}", tables.users);
+        Self { name, tables }
+    }
+}
+
+impl MigrationName for AccountSchemaMigration {
     fn name(&self) -> &str {
-        "m20261011_000001_fly_account_tables"
+        &self.name
     }
 }
 
 #[async_trait]
-impl MigrationTrait for AccountTables {
+impl MigrationTrait for AccountSchemaMigration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        SeaOrmAccountService::create_tables(manager.get_connection()).await
+        create_tables_and_indexes(manager.get_connection(), &self.tables).await
     }
 
-    /// 账户、租户、成员关系与恢复码随表一起删除，只在这些数据可以丢弃的库上回滚。
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        SeaOrmAccountService::drop_tables(manager.get_connection()).await
+        drop_tables_and_indexes(manager.get_connection(), &self.tables).await
     }
 }
 
-/// 将 MySQL 与 TiDB 的 `fly_users` 转为 `utf8mb4_bin`，并将存量用户名改写为规整形式。
-struct NormalizedUsernames;
-
-impl MigrationName for NormalizedUsernames {
-    fn name(&self) -> &str {
-        "m20261015_000001_fly_usernames"
+fn mysql_options(table: &mut sea_orm::sea_query::TableCreateStatement, backend: DbBackend) {
+    if backend == DbBackend::MySql {
+        table
+            .engine("InnoDB")
+            .character_set("utf8mb4")
+            .collate("utf8mb4_bin");
     }
 }
 
-#[async_trait]
-impl MigrationTrait for NormalizedUsernames {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        binary_usernames(db).await?;
-        normalize_rows(db).await
-    }
-
-    /// 用户名规整不可逆，回滚不改动已存的用户名与排序规则。
-    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        Ok(())
+async fn create_index_portable<C: ConnectionTrait>(
+    db: &C,
+    table_name: &str,
+    index: sea_orm::sea_query::IndexCreateStatement,
+) -> Result<(), DbErr> {
+    let backend = db.get_database_backend();
+    if backend == DbBackend::MySql {
+        // MySQL 不支持 CREATE INDEX IF NOT EXISTS，先查 information_schema.statistics。
+        let idx_name = index.get_index_spec().get_name().unwrap_or_default();
+        let exists_sql = format!(
+            "SELECT COUNT(*) FROM information_schema.statistics \
+             WHERE table_schema = DATABASE() AND table_name = '{table_name}' AND index_name = '{idx_name}'"
+        );
+        let stmt = sea_orm::Statement::from_string(backend, exists_sql);
+        let count = db
+            .query_one_raw(stmt)
+            .await?
+            .and_then(|row| row.try_get_by_index::<i64>(0).ok())
+            .unwrap_or(0);
+        if count > 0 {
+            return Ok(());
+        }
+        db.execute(&index).await.map(drop)
+    } else {
+        let mut index = index;
+        index.if_not_exists();
+        db.execute(&index).await.map(drop)
     }
 }
 
-async fn scalar<T: TryGetable, C: ConnectionTrait>(db: &C, sql: &str) -> Result<Option<T>, DbErr> {
-    let statement = Statement::from_string(db.get_database_backend(), sql);
-    match db.query_one_raw(statement).await? {
-        Some(row) => Ok(Some(row.try_get_by_index::<T>(0)?)),
-        None => Ok(None),
-    }
-}
+pub(crate) async fn create_tables_and_indexes<C: ConnectionTrait>(
+    db: &C,
+    tables: &AccountTables,
+) -> Result<(), DbErr> {
+    let backend = db.get_database_backend();
 
-/// 已有的表在服务器缺省排序规则（MySQL 8 是 `utf8mb4_0900_ai_ci`）下建出时就地转换。迁移锁已串行同时启动的进程；
-/// MySQL 上转换前把 `lock_wait_timeout` 设成 5 秒，业务事务持有表的元数据锁时迁移失败而不是让此后的写入排在 DDL 后面。
-async fn binary_usernames<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-    if db.get_database_backend() != DbBackend::MySql {
-        return Ok(());
-    }
-    let binary = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() \
-                  AND table_name = 'fly_users' AND column_name = 'username' AND collation_name = 'utf8mb4_bin'";
-    if scalar::<i64, _>(db, binary).await? == Some(1) {
-        return Ok(());
-    }
-    let version = scalar::<String, _>(db, "SELECT VERSION()").await?;
-    let mysql = !version.unwrap_or_default().contains("TiDB");
-    if mysql {
-        db.execute_unprepared("SET SESSION lock_wait_timeout = 5")
-            .await?;
-    }
-    let converted = db
-        .execute_unprepared(
-            "ALTER TABLE fly_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+    // 1. tenants
+    let mut tenants = Table::create();
+    tenants
+        .table(tables.tenants_iden())
+        .if_not_exists()
+        .col(
+            ColumnDef::new(TenantCol::Id)
+                .string_len(191)
+                .not_null()
+                .primary_key(),
         )
-        .await
-        .map(drop);
-    if !mysql {
-        return converted;
+        .col(ColumnDef::new(TenantCol::Name).string().not_null());
+    mysql_options(&mut tenants, backend);
+    db.execute(&tenants).await?;
+
+    // 2. users (BIGINT NOT NULL PRIMARY KEY, auto_increment = false, SnowflakeId)
+    let mut users = Table::create();
+    users
+        .table(tables.users_iden())
+        .if_not_exists()
+        .col(
+            ColumnDef::new(UserCol::Id)
+                .big_integer()
+                .not_null()
+                .primary_key(),
+        )
+        .col(
+            ColumnDef::new(UserCol::Username)
+                .string_len(191)
+                .not_null()
+                .unique_key(),
+        )
+        .col(ColumnDef::new(UserCol::DisplayName).string().not_null())
+        .col(ColumnDef::new(UserCol::PasswordHash).text().not_null())
+        .col(ColumnDef::new(UserCol::Stamp).string().not_null())
+        .col(ColumnDef::new(UserCol::Disabled).boolean().not_null())
+        .col(
+            ColumnDef::new(UserCol::MustChangePassword)
+                .boolean()
+                .not_null()
+                .default(false),
+        )
+        .col(
+            ColumnDef::new(UserCol::ChallengeFailures)
+                .big_integer()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(UserCol::ChallengeWindow)
+                .big_integer()
+                .not_null(),
+        )
+        .col(ColumnDef::new(UserCol::TotpSecret).text().null())
+        .col(ColumnDef::new(UserCol::TotpPending).text().null())
+        .col(
+            ColumnDef::new(UserCol::TotpPendingExpires)
+                .big_integer()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(UserCol::TotpLastStep)
+                .big_integer()
+                .not_null(),
+        );
+    mysql_options(&mut users, backend);
+    db.execute(&users).await?;
+
+    // 3. memberships
+    let mut memberships = Table::create();
+    memberships
+        .table(tables.memberships_iden())
+        .if_not_exists()
+        .col(ColumnDef::new(MembershipCol::UserId).big_integer().not_null())
+        .col(
+            ColumnDef::new(MembershipCol::TenantId)
+                .string_len(191)
+                .not_null(),
+        )
+        .col(ColumnDef::new(MembershipCol::Role).string().not_null())
+        .primary_key(
+            Index::create()
+                .col(MembershipCol::UserId)
+                .col(MembershipCol::TenantId),
+        );
+    mysql_options(&mut memberships, backend);
+    db.execute(&memberships).await?;
+
+    // 4. login_limits
+    let mut login_limits = Table::create();
+    login_limits
+        .table(tables.login_limits_iden())
+        .if_not_exists()
+        .col(
+            ColumnDef::new(LoginLimitCol::Bucket)
+                .string_len(191)
+                .not_null()
+                .primary_key(),
+        )
+        .col(
+            ColumnDef::new(LoginLimitCol::Failures)
+                .big_integer()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(LoginLimitCol::WindowStart)
+                .big_integer()
+                .not_null(),
+        );
+    mysql_options(&mut login_limits, backend);
+    db.execute(&login_limits).await?;
+
+    // 5. recovery_codes (BIGINT NOT NULL PRIMARY KEY, auto_increment = false, SnowflakeId)
+    let mut recovery_codes = Table::create();
+    recovery_codes
+        .table(tables.recovery_codes_iden())
+        .if_not_exists()
+        .col(
+            ColumnDef::new(RecoveryCodeCol::Id)
+                .big_integer()
+                .not_null()
+                .primary_key(),
+        )
+        .col(
+            ColumnDef::new(RecoveryCodeCol::UserId)
+                .big_integer()
+                .not_null(),
+        )
+        .col(ColumnDef::new(RecoveryCodeCol::Salt).string().not_null())
+        .col(ColumnDef::new(RecoveryCodeCol::CodeHash).string().not_null())
+        .col(ColumnDef::new(RecoveryCodeCol::Pending).boolean().not_null());
+    mysql_options(&mut recovery_codes, backend);
+    db.execute(&recovery_codes).await?;
+
+    // 6. Secondary indexes
+    let mut idx_members_tenant = Index::create();
+    idx_members_tenant
+        .name(tables.members_by_tenant_index())
+        .table(tables.memberships_iden())
+        .col(MembershipCol::TenantId)
+        .col(MembershipCol::UserId);
+    create_index_portable(db, &tables.memberships, idx_members_tenant).await?;
+
+    let mut idx_members_role = Index::create();
+    idx_members_role
+        .name(tables.members_by_role_index())
+        .table(tables.memberships_iden())
+        .col(MembershipCol::TenantId)
+        .col(MembershipCol::Role);
+    create_index_portable(db, &tables.memberships, idx_members_role).await?;
+
+    let mut idx_limits_window = Index::create();
+    idx_limits_window
+        .name(tables.login_limits_window_index())
+        .table(tables.login_limits_iden())
+        .col(LoginLimitCol::WindowStart);
+    create_index_portable(db, &tables.login_limits, idx_limits_window).await?;
+
+    let mut idx_recovery_user = Index::create();
+    idx_recovery_user
+        .name(tables.recovery_codes_user_index())
+        .table(tables.recovery_codes_iden())
+        .col(RecoveryCodeCol::UserId);
+    create_index_portable(db, &tables.recovery_codes, idx_recovery_user).await?;
+
+    // PostgreSQL 字节序前缀索引
+    if backend == DbBackend::Postgres {
+        let idx = tables.users_username_bytes_index();
+        let sql = format!(
+            r#"CREATE INDEX IF NOT EXISTS "{idx}" ON "{}" ((username COLLATE "C"))"#,
+            tables.users
+        );
+        db.execute_unprepared(&sql).await?;
     }
-    let restored = db
-        .execute_unprepared("SET SESSION lock_wait_timeout = DEFAULT")
-        .await
-        .map(drop);
-    converted.and(restored)
-}
 
-const PAGE: u64 = 500;
-
-async fn page<C: ConnectionTrait>(db: &C, after: i64) -> Result<Vec<(i64, String)>, DbErr> {
-    user::Entity::find()
-        .select_only()
-        .columns([user::Column::Id, user::Column::Username])
-        .filter(user::Column::Id.gt(after))
-        .order_by_asc(user::Column::Id)
-        .limit(PAGE)
-        .into_tuple()
-        .all(db)
-        .await
-}
-
-fn fingerprint(folded: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    folded.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// 第一遍的冲突表：每行只留规整名的 64 位指纹与 id（约 16 字节）。指纹相同而规整名不同的行都留在同一个桶里，后来的行逐个回表核对桶里的每一行，指纹碰撞不会挡住之后真正的重名。
-#[derive(Default)]
-struct Seen(HashMap<u64, Vec<i64>>);
-
-impl Seen {
-    /// 桶里有规整名相同的行时返回它的 id 与原写法，否则登记这一行；`original` 按 id 回表取原写法。
-    async fn admit<F, Fut>(
-        &mut self,
-        key: u64,
-        id: i64,
-        folded: &str,
-        mut original: F,
-    ) -> Result<Option<(i64, String)>, DbErr>
-    where
-        F: FnMut(i64) -> Fut,
-        Fut: std::future::Future<Output = Result<String, DbErr>>,
-    {
-        let bucket = self.0.entry(key).or_default();
-        for &other in bucket.iter() {
-            let name = original(other).await?;
-            if normalized(&name) == folded {
-                return Ok(Some((other, name)));
-            }
-        }
-        bucket.push(id);
-        Ok(None)
-    }
-}
-
-async fn username_of<C: ConnectionTrait>(db: &C, id: i64) -> Result<String, DbErr> {
-    let found = user::Entity::find_by_id(id)
-        .select_only()
-        .column(user::Column::Username)
-        .into_tuple::<String>()
-        .one(db)
-        .await?;
-    Ok(found.unwrap_or_default())
-}
-
-/// 两遍分页：第一遍查冲突，第二遍逐页改写。两行用户名规整后相同时（例如 PostgreSQL 上的 `Alice` 与 `alice`），在改写任何一行前失败，报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。
-async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-    let mut seen = Seen::default();
-    let mut after = i64::MIN;
-    loop {
-        let rows = page(db, after).await?;
-        let Some(&(last, _)) = rows.last() else {
-            break;
-        };
-        for (id, username) in rows {
-            let folded = normalized(&username);
-            let key = fingerprint(&folded);
-            let found = seen.admit(key, id, &folded, |other| username_of(db, other));
-            if let Some((other, original)) = found.await? {
-                let message = collision(other, &original, id, &username, &folded);
-                return Err(DbErr::Custom(message));
-            }
-        }
-        after = last;
-    }
-    drop(seen);
-    let mut after = i64::MIN;
-    loop {
-        let rows = page(db, after).await?;
-        let Some(&(last, _)) = rows.last() else {
-            break;
-        };
-        for (id, username) in rows {
-            let folded = normalized(&username);
-            if folded != username {
-                user::Entity::update_many()
-                    .col_expr(user::Column::Username, Expr::val(folded))
-                    .filter(user::Column::Id.eq(id))
-                    .exec(db)
-                    .await?;
-            }
-        }
-        after = last;
-    }
     Ok(())
 }
 
-fn collision(first: i64, first_name: &str, second: i64, second_name: &str, folded: &str) -> String {
-    format!(
-        "fly_users id {first} {first_name:?} and id {second} {second_name:?} both normalize to {folded:?}; \
-         keep one of them: delete the other with `fly user delete --id <ID>`, or rename it with \
-         UPDATE fly_users SET username = '<new name>' WHERE id = <ID>, then run the migration again"
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{normalized, Seen};
-    use std::collections::HashMap;
-
-    /// 让三行的指纹全部相同：`bob` 与 `alice` 只是指纹碰撞，第三行 `Alice` 仍要与第二行 `alice` 比出重名。
-    #[tokio::test]
-    async fn a_fingerprint_collision_does_not_hide_a_later_duplicate() {
-        let rows = [(1, "bob"), (2, "alice"), (3, "Alice")];
-        let names: HashMap<i64, &str> = rows.into_iter().collect();
-        let mut seen = Seen::default();
-        let mut found = Vec::new();
-        for (id, username) in rows {
-            let folded = normalized(username);
-            let original = |other: i64| std::future::ready(Ok(names[&other].to_owned()));
-            found.push(seen.admit(0, id, &folded, original).await.unwrap());
-        }
-        assert_eq!(found, [None, None, Some((2, "alice".to_owned()))]);
+pub(crate) async fn drop_tables_and_indexes<C: ConnectionTrait>(
+    db: &C,
+    tables: &AccountTables,
+) -> Result<(), DbErr> {
+    if db.get_database_backend() == DbBackend::Postgres {
+        let idx = tables.users_username_bytes_index();
+        db.execute_unprepared(&format!(r#"DROP INDEX IF EXISTS "{idx}""#))
+            .await?;
     }
+    for table in [
+        tables.recovery_codes_iden(),
+        tables.login_limits_iden(),
+        tables.memberships_iden(),
+        tables.users_iden(),
+        tables.tenants_iden(),
+    ] {
+        let mut drop = Table::drop();
+        drop.table(table).if_exists();
+        db.execute(&drop).await?;
+    }
+    Ok(())
 }

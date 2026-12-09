@@ -110,10 +110,6 @@ impl Server {
         address
     }
 
-    pub fn url(&self) -> String {
-        self.engine.url(&self.address)
-    }
-
     pub async fn connect(&self) -> DatabaseConnection {
         self.connect_to(&self.address).await
     }

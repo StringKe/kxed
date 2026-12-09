@@ -2,7 +2,7 @@
 //! `database.connections.reports`。冻结 reports 库时请求能过认证层走到卡片取数，卡片数多于并发上限 `WIDGET_LOAD_CONCURRENCY`。
 
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
 use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, Panel, ResourceError, WidgetData,
     WIDGET_LOAD_CONCURRENCY,
@@ -20,6 +20,10 @@ use std::sync::Arc;
 const REPORTS: &str = "reports";
 const CARDS: usize = WIDGET_LOAD_CONCURRENCY + 2;
 
+fn account_tables() -> AccountTables {
+    AccountTables::with_prefix("dashboard_account").expect("valid account table prefix")
+}
+
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
@@ -28,7 +32,11 @@ async fn main() -> kxed::Result<()> {
         .plugin(
             SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly_dashboard.migrations")),
         )
-        .plugin(FlyAccountPlugin::seaorm("/account", "/t/{tenant}")?)
+        .plugin(FlyAccountPlugin::seaorm(
+            "/account",
+            "/t/{tenant}",
+            account_tables(),
+        )?)
         .plugin(Reports)
         .run()
         .await
@@ -39,7 +47,7 @@ struct Migrator;
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SeaOrmAccountService::migrations()
+        SeaOrmAccountService::migrations(account_tables())
     }
 }
 

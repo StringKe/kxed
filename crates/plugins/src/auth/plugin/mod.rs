@@ -1,6 +1,4 @@
 mod builder;
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-mod builtins;
 mod cleanup;
 mod login_pages;
 pub(crate) mod store_select;
@@ -39,15 +37,6 @@ pub struct AuthCapability;
 impl PluginCapability for AuthCapability {
     const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
         kxed_core::plugin::CapabilityHint::new("AuthPlugin::new(...) or FlyAccountPlugin", "auth"),
-    );
-}
-
-/// 内置密码账户表能力标记：仅在显式调用 `AuthPlugin::with_accounts` 时声明与发布，用于按需激活 `auth.login` 与 `auth.login_two_factor` 等内置账户 procedure。
-pub struct BuiltinAccountsCapability;
-
-impl PluginCapability for BuiltinAccountsCapability {
-    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
-        kxed_core::plugin::CapabilityHint::new("AuthPlugin::accounts()", "auth-accounts"),
     );
 }
 
@@ -154,11 +143,6 @@ impl AuthPlugin {
 impl Plugin for AuthPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
-        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        if self.uses_builtin_accounts() {
-            dependencies.provide_capability::<BuiltinAccountsCapability>();
-            dependencies.publish(BuiltinAccountsCapability);
-        }
         #[cfg(feature = "auth-session")]
         if self.uses_sessions() {
             dependencies.require_capability::<crate::session::SessionCapability>();
@@ -191,13 +175,11 @@ impl Plugin for AuthPlugin {
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         if self.uses_database() && !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message(if self.uses_database_records() {
-                "AuthPlugin::with_database or with_accounts requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
+                "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
             } else {
                 "AuthPlugin::with_audit_log requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
             }));
         }
-        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        crate::auth::accounts::require_app_key(&self.default, probe)?;
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
         for guard in declared.values() {

@@ -30,11 +30,7 @@ impl AccountService for Directory {
     }
 
     async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
-        Ok(AccountProfile {
-            username: "alice".into(),
-            display_name: "Alice".into(),
-            totp_enabled: false,
-        })
+        Ok(AccountProfile::with_identifier("alice", "Alice", false))
     }
 
     async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {

@@ -9,13 +9,7 @@ async fn auth_database_fails_closed_and_recovers_without_reopening() {
 }
 
 #[tokio::test]
-#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
-async fn accounts_fail_closed_and_recover_without_restart() {
-    super::accounts::scenario(Fault::Blackhole).await;
-}
-
-#[tokio::test]
-#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL, MySQL or TiDB round"]
 async fn link_of_one_instance_keeps_a_revocation_made_by_another() {
     super::partition::scenario().await;
 }

@@ -15,8 +15,19 @@ pub use memory::MemoryAuthStore;
 pub use shared::SharedAuthStore;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 pub use sql::SqlAuthStore;
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-pub(crate) use sql::{begin_detached, db_error_cause};
+#[cfg(all(
+    feature = "auth-oauth",
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
+))]
+pub(crate) use sql::begin_detached;
+#[cfg(any(
+    all(
+        feature = "auth-oauth",
+        any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
+    ),
+    all(test, feature = "auth-sqlite")
+))]
+pub(crate) use sql::db_error_cause;
 
 /// 有状态认证记录存储后端契约：`issue`、`replace` 与 `revoke` 须按 `subject` 串行化，`load` 续期仅更新仍有效的现存记录，持久化实现按 `AuthAudit` 记录软删除并在保留期后物理清理。
 pub trait AuthStore: Send + Sync + 'static {

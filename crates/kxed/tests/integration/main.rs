@@ -120,8 +120,6 @@ mod livecell_upload;
 mod log_redaction;
 mod logging_init;
 mod logging_layer;
-#[cfg(all(feature = "auth", feature = "testing", feature = "seaorm-sqlite"))]
-mod login_procedure;
 mod long_response_quota;
 #[cfg(feature = "testing")]
 mod maintenance;

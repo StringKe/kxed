@@ -121,7 +121,6 @@
 | acting_as | 集成测试一键模拟登录：`TestApp::acting_as(principal).await` 直接签发真实凭证并返回带登录态的 `TestClient`，免去每次测试手写登录请求 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
 | Accepts、not_acceptable | HTTP `Accept` 请求头内容协商提取器：handler 参数写 `Accepts` 并调 `negotiate(&["application/json", "text/csv"])` 选出匹配格式，均不匹配时自动回 406 `not_acceptable` | [多语言、模板与 SSE 教程](guide/21-i18n-templates.md) |
 | AssetManifest、asset_url | 静态资源 `blake3` 8 位十六进制内容指纹表：由 `static-files` 启动扫描注入 `AppState`，模板内建 `asset_url(path)` 自动拼接 `?h=<8hex>`，命中时下发一年 `immutable` 缓存头 | [HTTP 参考](HTTP.md) |
-| AccountApiPlugin | 开箱即用的 JSON 账户接口插件：`AccountApiPlugin::new("/api/auth")` 自动为内置账户表挂载登录、两步验证、登出、密码确认与 TOTP 绑定接口 | [auth README 的账户 JSON 路由](../crates/plugins/docs/AUTH-README.md#账户-json-路由) |
 | AddrFile、Exit、PluginSet、Supervised | 应用启动辅助类型：`AddrFile` 读回随机绑定的实际端口文件；`Exit` 携带 CLI 非零退出码；`PluginSet` 支持 `App::plugins_with` 一次返回多个插件元组；`Supervised` 供自定义前置流程接管退出信号 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | after_response | 响应写完后再顺手执行的轻量收尾闭包：`ctx.after_response(\|ctx\| async move { .. })?` 在 HTTP 非 5xx 响应发出后本机串行执行（进程崩溃不恢复，关键任务请用 Task） | [HTTP 进阶教程](guide/19-http-advanced.md) |
 | AfterTrigger、AtTrigger、InstanceTrigger、TriggerError | 后台任务的触发时间设置：`InstanceTrigger` 支持立即执行 `Now`、指定绝对时刻 `At(AtTrigger)` 或延迟一段时间 `After(AfterTrigger)`（不合法返 `TriggerError`；定时计划用 `CronSchedule`，运行时查来源用 `TaskOrigin`） | [TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence) |
@@ -146,7 +145,6 @@
 | AuthSessions::record_login_rejection | 供自定义登录入口（如 Fly 登录页与 `FlyTwoFactor`）上报登录失败或限流的方法：按 `AppErr` 状态码自动发出 `LoginFailed`（401）或 `LoginRateLimited`（429）审计事件 | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
 | AuthObserver、AuthEvent、AuthPlugin::with_observer | 登录与会话安全事件监听器：实现 `AuthObserver` 并挂到 `AuthPlugin::with_observer`，即可异步接收登录、登出、撤销与限流等 `AuthEvent`（或用 `with_audit_log()` 直接落库） | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
 | AuthRateLimiter、AuthRateQuotas | 身份无关的三维登录与校验防撞库限流器：按来源（IP）、`(identifier, source)` 与 `identifier` 分别限流，供手机、邮箱、OAuth 或自定义凭证登录复用 | [AUTH 合同](../crates/plugins/docs/AUTH.md) |
-| BuiltinAccountsCapability | 内建账户表的能力标记：仅在显式启用 `AuthPlugin::with_accounts()` 或注册 `AccountApiPlugin` 时提供，用于控制内置 `auth.login` 与 `auth.login_two_factor` procedure 是否对外暴露 | [AUTH 合同](../crates/plugins/docs/AUTH.md) |
 | AuthSessions::impersonate、stop_impersonating、Identity::impersonator | 管理员模拟用户登录排障：经 `Policy<AuthPrincipal>` 授权后以目标用户身份操作，审计日志通过 `Identity::impersonator()`（Livecell 为 `Viewer::impersonator()`）如实记录真实管理员；Fly 用户页由 `UsersResource` 与 `AccountLinks` 内置支持 | [AUTH 模拟登录](../crates/plugins/docs/AUTH.md#模拟登录) |
 | AuthSessions、PasswordVerifier | 登录会话管理与密码哈希工具：`ctx.auth_sessions()?` 签发和撤销登录凭证；`ctx.password_verifier()?` 执行 Argon2id 密码哈希与校验，返回 `PasswordCheck`（`Invalid`、`Valid`、`Rehashed`）或 `PasswordVerifyError` | [认证教程](guide/07-auth.md#编写登录登出与二次密码确认) |
 | AuthStore、MemoryAuthStore、RedisAuthStore、SqlAuthStore、SharedAuthStore、AuthBackendKind | 登录会话与可撤销 Token 的底层存储：`AuthStore`（包装为 `SharedAuthStore`）内置内存版 `MemoryAuthStore`、Redis / Valkey 共享版 `RedisAuthStore` 与数据库版 `SqlAuthStore`（带 `AuthAudit`），`AuthBackendKind` 对应配置后端（`memory`、`redis`/`valkey`、`database`/`sql`）；配套类型含 `AuthSessionInfo`（`AuthKind`）、`IssuedToken`、`LoginOptions`（`LoginPolicy`）、`RevokeScope`、`AuthSessionValidator` 及 `AuthError`（`UnavailableCause`） | [AUTH 存储与生命周期](../crates/plugins/docs/AUTH.md#存储与生命周期) |
@@ -285,7 +283,6 @@
 | RouteGroup::deprecated、RouteGroup::sunset | 为即将下线的待淘汰接口组自动添加标准 HTTP 弃用预告响应头（`Deprecation` 与 `Sunset`），提醒调用方平滑迁移 | [HTTP 进阶教程](guide/19-http-advanced.md) |
 | RouteInfo、RouteKind、StatFn、StatSections | 插件向 `./app routes` 命令与运维 `/stat` 端点汇报信息的结构：`Plugin::routes` 返回带 `RouteKind`（`Http`、`Ws`、`Mount`、`Grpc`、`Management`）的 `RouteInfo`；`StatSections` 收集各插件的无阻塞统计函数 `StatFn` | [PLUGIN 第 13 节](../crates/core/docs/PLUGIN.md#13-贡献运维命令) |
 | Router | `App::routes` 注册 HTTP 路由的核心路由器（泛型区分顶层 `TopLevel` 与分组 `Grouped` / `RouteGroup`）：单路径多方法组合为 `MethodRoute`（较 axum `MethodRouter` 多记录方法清单，支持任何 `IntoMethodRoute`） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
-| SeaOrmAccounts、with_accounts | 框架开箱即用的数据库用户账号表：写 `AuthPlugin::new().with_accounts()` 自动在 `SeaOrmPlugin` 库中管理 `kxed_users` 与两步验证恢复码，业务代码用 `ctx.accounts()?` 获取 `SeaOrmAccounts`（Fly 后台账号另用 `SeaOrmAccountService`） | [用户账户与登录教程](guide/08-accounts.md) |
 | SeaOrmMigrations、MigrationLock | 数据库表结构迁移组件：`SeaOrmPlugin::migrate::<M>(lock)` 注册迁移后发布 `SeaOrmMigrations`（查询每步 `MigrationState`，回滚报错 `RollbackError`），多节点同时启动时通过分布式锁 `MigrationLock`（持有锁事务为 `SerializedMigration`）保证串行安全迁移 | [迁移与演示数据教程](guide/06-migrations.md) |
 | Searchable | 让数据库实体支持全文检索与聚合分析的 trait：实现 `Searchable` 声明索引字段与文档结构，每次检索自动带上多租户与权限过滤条件 `Scope` | [search README](../crates/plugins/docs/SEARCH.md#接入) |
 | SearchEngine、AnalyticsEngine、IndexWriter | 检索引擎的能力分层 trait：基础 `Engine`（含 `EngineCapabilities`）之上分全文检索 `SearchEngine`、聚合分析 `AnalyticsEngine` 与索引写入 `IndexWriter`（写入操作 `IndexOperation` 返回 `OperationOutcome`；按配置选出的实例为 `ConfiguredSearchEngine`，如 `DatabaseEngine`） | [search README](../crates/plugins/docs/SEARCH.md#引擎) |
@@ -604,13 +601,9 @@
 
 由于底层模块之间保持解耦（例如 `kxed-livecell` 不直接依赖 `kxed-core`、`kxed-runtime` 或 `kxed-plugins`），少数相同概念在两个独立模块中各有自己的同名或对应类型。同时通配导入时请带模块路径区分。
 
-**1. 两步验证密钥重加密结果（字段完全一致）：**
+**1. 两步登录返回类型：**
 
-| 类型名 | `kxed::plugins::auth` | `kxed::plugins::livecell::fly::account` |
-| --- | --- | --- |
-| `TotpRekey` | `SeaOrmAccounts::rekey_totp` 返回值（`auth totp rekey` 命令输出） | `AccountAdmin::rekey_totp` 返回值（`fly totp rekey` 命令输出） |
-
-注：JSON 两步登录统一返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipal)` 或 `Challenge(String)`）；Fly 原生页面登录则使用返回 `AccountPrincipal` 的 `AccountLogin`（两套账户表完整对照见 [LAYOUT](LAYOUT.md#两套账户表对照)）。
+JSON 两步登录统一返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipal)` 或 `Challenge(String)`）；Fly 原生页面登录则使用返回 `AccountPrincipal` 的 `AccountLogin`（账户契约与可选脚手架说明见 [LAYOUT](LAYOUT.md#账户契约与可选脚手架)）。
 
 **2. 死信与后台异步投递报告（Task、Notify 与 Search 各自独立落盘）：**
 
@@ -779,10 +772,13 @@
 
 ### 删除账户
 
-两套内置账户表的删号方法同名但细节不同（有业务外键关联时均安全拦截并返回 409 `account_referenced`，详见 [两套账户表对照](LAYOUT.md#两套账户表对照)）：
+Fly 后台账户表（`AccountAdmin::delete_user` 与 `SeaOrmAccountService::delete_user_within` / `FlyAdmin::delete_user_within`）在有业务外键关联时安全拦截并返回 409 `account_referenced`；账号不存在返回 404 `NotFound`（传错数据库事务报 500 `WrongDatabase` / `account_transaction_database_mismatch`），删除账号与成员关系后原会话在下一次请求复查时自动失效；CLI 命令 `./app fly user delete` 会立即同步撤销会话。
 
-- **JSON 认证账户表（`SeaOrmAccounts::delete_user` / `delete_current` 及 `*_within`）**：账号不存在返回 `Ok(false)`；非事务版调用会自动顺带撤销该账号的所有登录会话，CLI 命令为 `./app auth user delete`。
-- **Fly 后台账户表（`AccountAdmin::delete_user` 与 `SeaOrmAccountService::delete_user_within` / `FlyAdmin::delete_user_within`）**：账号不存在返回 404 `NotFound`（传错数据库事务报 500 `WrongDatabase` / `account_transaction_database_mismatch`），删除账号与成员关系后原会话在下一次请求复查时自动失效；CLI 命令 `./app fly user delete` 会立即同步撤销会话。
+### 账户契约、安全原语与可选脚手架
+
+- **多登录标识与表单配置**：`AccountIdentifier` 表示单个已绑定登录标识（如用户名、邮箱、手机号、工号），`LoginFieldConfig` 配置登录页主标识输入项的标签、占位提示、`type` 与 `autocomplete`。
+- **安全原语复用**：`PasswordHasher`、`PasswordParams`、`SecurityStamp`、`TotpEngine`、`TotpSealer` 与 `RecoveryCodeEntry` 面向自定义业务账户表导出，供任意 `AccountService` 实现复用 Argon2id 哈希、安全戳与 TOTP/恢复码能力。
+- **可选 SeaORM 账户脚手架**：`AccountTables` 显式声明 5 张账户表名（无默认 `fly_*` 表名兜底），表名非法或重复时返回 `AccountTablesError`。
 
 ### push、broadcast 与 notify
 

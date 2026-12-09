@@ -74,11 +74,11 @@ impl AccountService for Directory {
     }
 
     async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
-        Ok(AccountProfile {
-            username: "alice".to_string(),
-            display_name: "Alice".to_string(),
-            totp_enabled: *self.totp.lock().unwrap(),
-        })
+        Ok(AccountProfile::with_identifier(
+            "alice",
+            "Alice",
+            *self.totp.lock().unwrap(),
+        ))
     }
 
     async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {

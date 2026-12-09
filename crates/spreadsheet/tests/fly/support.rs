@@ -22,12 +22,16 @@ use tower::ServiceExt;
 pub const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 pub const PASSWORD: &str = "fly-spreadsheet-password";
 
+pub fn account_tables() -> kxed_livecell::fly::seaorm::AccountTables {
+    kxed_livecell::fly::seaorm::AccountTables::with_prefix("test_xlsx").unwrap()
+}
+
 pub struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = kxed_plugins::seaorm::audit::history_migrations();
-        migrations.extend(SeaOrmAccountService::migrations());
+        migrations.extend(SeaOrmAccountService::migrations(account_tables()));
         migrations
     }
 }
@@ -244,7 +248,7 @@ pub async fn boot_signed_in(items: &Items) -> (RunningPluginHarness, Browser) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let resource = items.clone();
-    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin")
+    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin", account_tables())
         .unwrap()
         .with_export_audit()
         .with_panels(move |ready| {

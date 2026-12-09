@@ -43,7 +43,7 @@ mod seaorm_dry_run {
     use kxed_core::testing::{PluginHarness, RunningPluginHarness};
     use kxed_core::{AppCtx, AppErr, StatusCode};
     use kxed_livecell::fly::account::NewAccount;
-    use kxed_livecell::fly::seaorm::SeaOrmAccountService;
+    use kxed_livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,11 +51,15 @@ mod seaorm_dry_run {
 
     const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
+    fn test_tables() -> AccountTables {
+        AccountTables::with_prefix("test_dry").unwrap()
+    }
+
     struct Migrator;
 
     impl MigratorTrait for Migrator {
         fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-            SeaOrmAccountService::migrations()
+            SeaOrmAccountService::migrations(test_tables())
         }
     }
 
@@ -92,7 +96,8 @@ mod seaorm_dry_run {
 
     async fn boot(dir: &std::path::Path) -> RunningPluginHarness {
         let url = format!("sqlite://{}?mode=rwc", dir.join("fly.sqlite").display());
-        let plugin = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap();
+        let plugin =
+            FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin", test_tables()).unwrap();
         let running = PluginHarness::new()
             .config_override("database.url", url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)

@@ -87,9 +87,9 @@ const REMEDY: &str = "Use RedisAuthStore on a shared Redis or Valkey instance (k
      `auth-postgres` or `auth-mysql`), or set `fabric.allow_process_local = [\"auth\"]` to record that \
      per-process authentication records are intended.";
 
-const TWO_FACTOR_COUNTS: &str = "without SecurityPlugin the failure counts of account-table login, custom auth rate limiting, JSON \
-     two-factor login, TOTP setup and recent authentication (ctx.accounts(), ctx.auth_rate_limiter(), ctx.two_factor_login(), ctx.totp_setup(..), \
-     ctx.recent_auth()) are kept in process memory, so each process allows LOGIN_QUOTA, ACCOUNT_LOGIN_QUOTA, \
+const TWO_FACTOR_COUNTS: &str = "without SecurityPlugin the failure counts of custom auth rate limiting, JSON \
+     two-factor login, TOTP setup and recent authentication (ctx.auth_rate_limiter(), ctx.two_factor_login(), ctx.totp_setup(..), \
+     ctx.recent_auth()) are kept in process memory, so each process allows \
      TWO_FACTOR_QUOTA and RECENT_AUTH_QUOTA on its own.";
 
 const TWO_FACTOR_REMEDY: &str = "Register SecurityPlugin with security.rate_limit.backend = \"redis\" \

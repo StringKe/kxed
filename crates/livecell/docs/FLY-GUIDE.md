@@ -1036,15 +1036,11 @@ m20261006_000001_create_articles
 cargo run -- migrate status
 ```
 
-预期输出（5 张账户系统表保持 `applied`，文章表变为 `pending`）：
+预期输出（可选账户脚手架表保持 `applied`，文章表变为 `pending`）：
 
 ```text output
 MIGRATION                             STATUS
-m20261011_000001_fly_account_tables   applied
-m20261012_000001_fly_users_disabled   applied
-m20261015_000001_fly_usernames        applied
-m20261019_000001_fly_account_indexes  applied
-m20261019_000002_fly_lookup_indexes   applied
+m20261011_000001_account_tables       applied
 m20261006_000001_create_articles      pending
 ```
 

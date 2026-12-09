@@ -432,25 +432,12 @@ kxed-runtime = { version = "0.0.19-alpha", features = ["procedure"] }
 kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "seaorm-postgres"] }
 ```
 
-### 两套账户表对照
+### 账户契约与可选脚手架
 
-因 `kxed-livecell` 不依赖 `kxed-core` 与 `kxed-plugins`，`AuthPlugin::with_accounts()`（`crates/plugins/src/auth/accounts`）与 Fly `SeaOrmAccountService`（`crates/livecell/src/fly/seaorm/account`）在最短密码长度（12 字符）、RFC 6238 TOTP 步长与窗口、Argon2id 参数升级写回、以及用户名 NFKC 小写规整与禁字清单上保持双向同步，修改任一侧必须在同一提交同步另一侧：
+框架不再内置重复的 `kxed_users` 账户栈，账户能力统一收敛至 `kxed-livecell` 的契约与安全原语：
 
-| 合同维度 | auth `with_accounts()` | Fly `SeaOrmAccountService` | 差异原因与同步约束 |
-|---|---|---|---|
-| 句柄获取入口 | `ctx.accounts()?` 返回 `SeaOrmAccounts` | `ctx.fly_accounts()?` 取 `FlyAccounts`（管理写取 `.admin_of(&viewer)` 或 `.admin()?`），JSON 两步登录用 `ctx.fly_two_factor()?` | 两端统一走 `ctx` 访问器，业务代码不直接调 `require_state` |
-| 核心管理方法名 | 按 ID：`find_by_id`、`find_by_username`、`list_users`、`set_disabled`、`set_password`、`reset_totp`、`delete_user[_within]`、`rekey_totp`；当前户：`current`、`change_password`、`confirm_password`、`delete_current[_within]` | 同名按 ID 管理方法，另增 `find_user_id`、`require_user_id`、`list_users_by_prefix` 及租户成员管理方法；当前户确认密码在 `AccountService::confirm_password` | 同类操作方法同名同参；auth 缺记录回 `Option`/`bool`，Fly 管理面走 `AccountError` |
-| 自助注册入口 | `register(username, password)` 仅建户并返回 `AuthPrincipal` | `FlyAccounts::register` 先扣来源限流配额、建户并写入 cookie 登录态 | Fly 服务现成注册页需内置限流与建会话；auth 交由业务 handler 选择签发方式 |
-| 登录返回类型 | `LoginStep::{Authenticated(AuthPrincipal), Challenge(String)}` 与 `TotpRekey` | `FlyTwoFactor::login` 多收 `tenant` 并返回同形 `LoginStep`；页面登录返回 `AccountLogin` | Fly 具备多租户维度；平行类型字段保持一一对应，见 [GLOSSARY](GLOSSARY.md#平行类型) |
-| 用户名规整与禁字 | NFKC、转小写、去首尾空白；拒绝控制字符、双向控制符与不可见码位 | 用户名、显示名、租户 ID/名称与角色均执行同一规整与禁字校验 | 两侧单测共同对齐 `crates/livecell/src/fly/account/invisible.txt` |
-| 登录失败限流 | 查库前扣 `SecurityPlugin` 的 `RateLimiter` 三维配额 | 写入数据库 `fly_login_limits` 表统计三维配额（窗口 300s） | Fly 不依赖 `kxed-core` 与 Security，计数落在自有业务表 |
-| 外键冲突与跨库保护 | 删除被引用的账户回 409 `account_referenced`；跨库事务回 500 `account_transaction_database_mismatch` | 返回对应 `AccountError` 并映射为完全相同的 HTTP 状态码与错误码 | 库身份比对 SQL 共同对齐 `crates/core/src/handler/error/database/table_identity.txt` |
-| 目标账户不存在 | 按 ID 查询或修改返回 `Ok(None)` 或 `Ok(false)`，不中断调用方事务 | `AccountAdmin` 返回 `NotFound`，`FlyAdmin` 映射为 404（非成员回 404 `fly_member_not_found`） | trait 错误模型差异；两侧 CLI 命令均在确认提示前统一以 404 退出 |
-| 删户撤销会话 | `delete_current` 与 `delete_user` 方法内自动按 `RevokeScope::All` 撤销（`_within` 变体除外） | `delete_user` 仅删业务行，由宿主 `fly user delete` 命令提交后调用撤销 | Fly 层不依赖 auth 插件，会话撤销由宿主适配器执行 |
-| CLI 参数与确认目标 | 支持 `--id <ID>`，破坏性命令确认提示输出清理控制字符后的 `user <id> "<username>"` | 完全相同，共用 `kxed_core::username_or_id_command!` 声明 | 无差异 |
-| TOTP 迁入与密钥重加密 | 迁入在迁移或 Seeder 中调 `TotpAccounts::enable_totp`；重加密用 `auth totp rekey` | 提供 `fly totp import` 与 `fly totp rekey`（额外支持 `fly.accounts.totp_key`） | Fly 支持独立配置 TOTP 专有加密密钥 |
-| 建表迁移与锁超时 | 启动期自动建表，PostgreSQL 设 5s `lock_timeout` 加 advisory lock，MySQL/TiDB 设 5s `lock_wait_timeout` 加 `GET_LOCK` | 并入应用 `Migrator`，由 SeaORM 迁移锁统一串行 | 适配独立使用与随业务表统一迁移两种接入习惯 |
-| 错误码命名 | 共用 `username_taken`、`password_too_short`、`account_referenced`、`invalid_login_challenge`、`invalid_two_factor` 等基础码 | 共用全部同名基础码；多租户与角色专属错误带 `fly_` 前缀（如 `fly_invalid_name`、`fly_account_denied`） | 相同语义错误码完全一致，仅 Fly 独有领域带 `fly_` 前缀 |
+- **业务自有账户表（一等公民）**：业务通过实现 `AccountService` + `AccountAdmin` 接入 `FlyAccountPlugin::database(...)`，可复用框架导出的 `PasswordHasher`、`PasswordParams`、`SecurityStamp`、`TotpEngine`、`TotpSealer` 与 `RecoveryCodeEntry` 安全原语，支持 `AccountIdentifier` 多登录标识与 `LoginFieldConfig` 自定义登录表单。
+- **可选 SeaORM 脚手架（`SeaOrmAccountService`）**：通过 `FlyAccountPlugin::seaorm(base, home, tables)` 启用，强制显式传入 `AccountTables`（无默认 `fly_*` 表名），全表主键采用 `SnowflakeId(i64)`，并提供 NFKC 用户名规整、三维防撞库限流与 `fly user` / `fly totp` / `fly member` 运维命令。
 
 ## 9. Examples、benchmark 与部署示例
 

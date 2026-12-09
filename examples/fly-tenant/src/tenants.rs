@@ -5,7 +5,7 @@ use crate::db::Db;
 use crate::i18n::MESSAGES;
 use crate::roles::OPERATOR;
 use crate::seed::OPERATIONS;
-use kxed::plugins::livecell::fly::seaorm::account::tables::tenant;
+use crate::db::accounts::tenant;
 use kxed::plugins::livecell::fly::{
     into_resource_error, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
     ResourceOperation, ResourceRoutes,

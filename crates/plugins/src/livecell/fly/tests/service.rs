@@ -185,11 +185,11 @@ impl AccountService for Directory {
     async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
         Self::known(viewer)?;
         let state = self.state.lock().unwrap();
-        Ok(AccountProfile {
-            username: "alice".to_string(),
-            display_name: state.display_name.clone(),
-            totp_enabled: state.totp,
-        })
+        Ok(AccountProfile::with_identifier(
+            "alice",
+            state.display_name.clone(),
+            state.totp,
+        ))
     }
 
     async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {

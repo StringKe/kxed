@@ -94,17 +94,6 @@ impl AuthGuard {
         self
     }
 
-    /// 仅用于默认 guard（`AuthPlugin::with_accounts`）：在数据库上创建账户表并将账户句柄注册到应用状态。
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-    pub(crate) fn with_accounts(mut self) -> Self {
-        let slot = crate::auth::accounts::AccountSlot::default();
-        self.store = Some((
-            GuardStore::Accounts(slot.clone()),
-            crate::auth::stateful::share(slot),
-        ));
-        self
-    }
-
     #[cfg(feature = "auth-redis")]
     pub(crate) fn uses_configured_backend(&self) -> bool {
         matches!(self.store, Some((GuardStore::Configured, _)))
@@ -116,16 +105,8 @@ impl AuthGuard {
     }
 
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-    pub(crate) fn uses_accounts(&self) -> bool {
-        matches!(self.store, Some((GuardStore::Accounts(_), _)))
-    }
-
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     pub(crate) fn uses_database(&self) -> bool {
-        matches!(
-            self.store,
-            Some((GuardStore::Database | GuardStore::Accounts(_), _))
-        )
+        matches!(self.store, Some((GuardStore::Database, _)))
     }
 
     /// 允许该 guard 使用 HTTP-only 会话 Cookie 承载有状态登录记录。

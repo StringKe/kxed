@@ -1,41 +1,40 @@
-//! `AccountService` 的 SeaORM 参考实现，覆盖 SQLite、PostgreSQL、MySQL 与 TiDB。所有计数、一次性码与安全戳都用带条件的单条 UPDATE 或 DELETE 原子推进，多个进程共用同一个库时不会各自放行同一次尝试。
+//! `AccountService` 的可选 SeaORM 脚手架实现，覆盖 SQLite、PostgreSQL、MySQL 与 TiDB。
+//! 所有计数、一次性码与安全戳都用带条件的单条 UPDATE 或 DELETE 原子推进，多个进程共用同一个库时不会各自放行同一次尝试。
+//! 表名完全由调用方经 [`AccountTables`] 显式注入，不存在默认表名或 `fly_*` 硬编码兜底。
 
 mod admin;
-mod codes;
 mod enroll;
-mod indexes;
 mod limits;
 mod login;
 mod members;
 mod migration;
-mod password;
 mod profile;
 mod rekey;
 mod roster;
-mod secrets;
 pub mod tables;
 mod username;
 
-pub use argon2::Params as PasswordParams;
-pub use codes::{totp_code, STEP_SECONDS};
+pub use crate::fly::account::primitives::{
+    totp_code, PasswordHasher, PasswordParams, TotpSealer, MIN_PASSWORD_CHARS, STEP_SECONDS,
+};
 pub use limits::{
     MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
-pub use password::MIN_PASSWORD_CHARS;
-pub use secrets::TotpSealer;
+pub use tables::{AccountTables, AccountTablesError};
 
 use super::error::log_cause;
 use crate::fly::account::{
     AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
     AccountProfile, AccountService, AccountTenant, GuardBinding, MembershipChange,
-    MembershipSyncHook, NewAccount, PendingTotp,
+    MembershipSyncHook, NewAccount, PendingTotp, SecurityStamp,
 };
 use crate::sdui::{Viewer, WarnWindow};
-use password::Passwords;
-use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tables::{decode_row, UserCol, UserRow};
 
 /// 失败计数的窗口。窗口过后计数从头开始。
 pub const FAILURE_WINDOW_SECONDS: i64 = 300;
@@ -44,7 +43,8 @@ pub const TOTP_ENROLLMENT_SECONDS: i64 = 600;
 
 pub struct SeaOrmAccountService {
     db: DatabaseConnection,
-    passwords: Passwords,
+    tables: AccountTables,
+    passwords: PasswordHasher,
     sealer: Arc<dyn TotpSealer>,
     issuer: String,
     /// 满额 warn 的触发次数由攻击者控制，按调用点每窗口只写一条，省略次数随下一条带出。
@@ -61,15 +61,18 @@ pub struct SeaOrmAccountService {
 }
 
 impl SeaOrmAccountService {
-    /// `issuer` 是验证器 App 里显示的服务名。表由 `migrate` 建出。构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`。
+    /// `issuer` 是验证器 App 里显示的服务名，`tables` 是显式声明的 5 张表名。
+    /// 构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`。
     pub async fn new(
         db: DatabaseConnection,
         sealer: impl TotpSealer,
         issuer: impl Into<String>,
+        tables: AccountTables,
     ) -> Result<Self, AccountError> {
         let service = Self {
             db,
-            passwords: Passwords::new(PasswordParams::default(), password::default_concurrency()),
+            tables,
+            passwords: PasswordHasher::new(),
             sealer: Arc::new(sealer),
             issuer: issuer.into(),
             account_saturated_warnings: WarnWindow::default(),
@@ -81,6 +84,11 @@ impl SeaOrmAccountService {
         };
         service.table_identity().await?;
         Ok(service)
+    }
+
+    /// 返回该服务绑定的 5 张表名配置。
+    pub fn tables(&self) -> &AccountTables {
+        &self.tables
     }
 
     /// 新哈希使用的 argon2 参数，默认 `Params::default()`。已有哈希按各自记录的参数校验，登录成功时升级到这组参数。
@@ -121,15 +129,26 @@ impl SeaOrmAccountService {
         }
     }
 
-    async fn user(&self, id: i64) -> Result<tables::user::Model, AccountError> {
-        tables::user::Entity::find_by_id(id)
-            .one(&self.db)
+    pub(super) async fn find_user_row(&self, id: i64) -> Result<Option<UserRow>, AccountError> {
+        let query = Query::select()
+            .columns(UserCol::ALL)
+            .from(self.tables.users_iden())
+            .and_where(Expr::col(UserCol::Id).eq(id))
+            .to_owned();
+        self.db
+            .query_one(&query)
             .await
             .map_err(unavailable)?
-            .ok_or(AccountError::NotFound)
+            .map(decode_row)
+            .transpose()
+            .map_err(unavailable)
     }
 
-    pub(super) async fn active_user(&self, id: i64) -> Result<tables::user::Model, AccountError> {
+    async fn user(&self, id: i64) -> Result<UserRow, AccountError> {
+        self.find_user_row(id).await?.ok_or(AccountError::NotFound)
+    }
+
+    pub(super) async fn active_user(&self, id: i64) -> Result<UserRow, AccountError> {
         let found = self.user(id).await?;
         if found.disabled {
             return Err(AccountError::Denied);
@@ -180,7 +199,7 @@ pub(super) fn warn_store_failure(error: &DbErr, suppressed: u64) {
 /// SQLite 的这两类错误没有专用错误码，不在这里判定。
 fn schema_hint(code: Option<&str>) -> Option<&'static str> {
     matches!(code, Some("42P01" | "42703" | "42S02" | "42S22")).then_some(
-        "a Fly account table or column is missing; run the migrations of SeaOrmAccountService::migrations() (migrate up)",
+        "a Fly account table or column is missing; run the migrations of SeaOrmAccountService::migrations(tables) (migrate up)",
     )
 }
 
@@ -197,25 +216,18 @@ fn now() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-/// 安全戳、TOTP 密钥与恢复码共用同一随机源，取不到系统随机数时拒绝服务而不是退回弱随机。
-fn random_bytes<const N: usize>() -> Option<[u8; N]> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes).ok()?;
-    Some(bytes)
-}
-
-fn new_stamp() -> Option<String> {
-    random_bytes::<16>().map(const_hex::encode)
+fn new_stamp() -> Result<String, AccountError> {
+    SecurityStamp::generate()
 }
 
 impl AccountService for SeaOrmAccountService {
     async fn login(
         &self,
-        username: &str,
+        identifier: &str,
         password: &str,
         source: Option<IpAddr>,
     ) -> Result<AccountLogin, AccountError> {
-        self.sign_in(username, password, source).await
+        self.sign_in(identifier, password, source).await
     }
 
     async fn challenge(

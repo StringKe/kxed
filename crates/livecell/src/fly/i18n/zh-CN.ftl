@@ -196,6 +196,7 @@ fly-account-title = 账户
 fly-account-center-title = 个人中心
 fly-account-overview = 账户设置
 fly-account-profile = 个人资料
+fly-account-identifiers = 登录标识
 fly-account-display-name = 显示名
 fly-account-save-profile = 保存资料
 fly-account-profile-saved = 资料已保存

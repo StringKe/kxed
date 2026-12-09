@@ -59,7 +59,12 @@ pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
 pub use dev_login::FlyDevLoginConfig;
-pub use kxed_livecell::fly::account::Tenancy;
+pub use kxed_livecell::fly::account::{
+    AccountIdentifier, LoginFieldConfig, PasswordHasher, PasswordParams, RecoveryCodeEntry,
+    SecurityStamp, Tenancy, TotpEngine, TotpSealer,
+};
+#[cfg(feature = "livecell-fly-seaorm")]
+pub use kxed_livecell::fly::seaorm::{AccountTables, AccountTablesError};
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
@@ -133,7 +138,7 @@ impl FlyAccountPlugin {
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
     pub fn database(accounts: Arc<FlyAccounts>) -> FlyDatabaseAccountPlugin {
-        FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
+        FlyDatabaseAccountPlugin::new(Self::new(accounts), None)
     }
 
     fn map_accounts(mut self, f: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
@@ -154,6 +159,11 @@ impl FlyAccountPlugin {
         abilities: impl IntoIterator<Item = kxed_livecell::fly::account::AbilityOption>,
     ) -> Self {
         self.map_accounts(|a| a.with_api_tokens(abilities))
+    }
+
+    /// 自定义登录页主标识输入框的标签、占位提示、HTML `type` 与 `autocomplete`。
+    pub fn with_login_field(self, config: LoginFieldConfig) -> Self {
+        self.map_accounts(|a| a.with_login_field(config))
     }
 
     /// 登录页标题下的一段说明，例如演示账号或「忘记密码请联系管理员」；`Text::msg` 按登录页协商出的语言取应用目录。

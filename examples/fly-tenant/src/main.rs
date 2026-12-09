@@ -50,7 +50,11 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
-    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
+    let accounts = FlyAccountPlugin::seaorm(
+        "/account",
+        "/t/{tenant}/orders",
+        db::account_tables(),
+    )?
         .with_tenancy(Tenancy::Multi)
         .with_registration()
         .with_account_brand(brand::account_brand("kxed"))

@@ -122,7 +122,7 @@ pub(super) fn render_guidelines(app: &App) -> Result<String, AppErr> {
         if has("testing") {
             let _ = writeln!(
                 out,
-                "- In `TestApp`, authenticate requests with `let user = app.acting_as(principal).await;` (for `with_accounts()`, call `app.create_account(username, password).await` first)."
+                "- In `TestApp`, authenticate requests with `let user = app.acting_as(principal).await;`."
             );
         }
         out.push('\n');

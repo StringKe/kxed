@@ -111,11 +111,12 @@ fn app_keys_support_rotation_via_previous_keys() {
 #[tokio::test]
 async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     use super::commands::scratch;
-    use super::seaorm::{Migrator, PASSWORD};
-    use crate::seaorm::sea_orm::{Database, EntityTrait};
+    use super::seaorm::{tables, Migrator, PASSWORD};
+    use crate::seaorm::sea_orm::sea_query::{Alias, Expr, ExprTrait, Query};
+    use crate::seaorm::sea_orm::{ConnectionTrait, Database};
     use crate::seaorm::sea_orm_migration::MigratorTrait;
     use kxed_livecell::fly::account::{NewAccount, TotpRekey};
-    use kxed_livecell::fly::seaorm::account::tables::user;
+    use kxed_livecell::fly::seaorm::account::tables::UserCol;
     use kxed_livecell::fly::seaorm::account::PasswordParams;
     use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 
@@ -127,10 +128,15 @@ async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     let db = Database::connect(url.as_str()).await.unwrap();
     Migrator::up(&db, None).await.unwrap();
 
-    let old_service = SeaOrmAccountService::new(db.clone(), TotpVault::new(app_key(2)), "kxed")
-        .await
-        .unwrap()
-        .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
+    let old_service = SeaOrmAccountService::new(
+        db.clone(),
+        TotpVault::new(app_key(2)),
+        "kxed",
+        tables(),
+    )
+    .await
+    .unwrap()
+    .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
     let account = NewAccount {
         username: "erin",
         display_name: "Erin",
@@ -138,14 +144,19 @@ async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     };
     let id = old_service.create_user(account).await.unwrap();
     old_service.import_totp(id, SECRET).await.unwrap();
-    let stored = |db| async move {
-        let row = user::Entity::find_by_id(id).one(&db).await.unwrap();
-        row.unwrap().totp_secret.unwrap()
+    let stored = |db: crate::seaorm::sea_orm::DatabaseConnection| async move {
+        let q = Query::select()
+            .column(UserCol::TotpSecret)
+            .from(Alias::new(&tables().users))
+            .and_where(Expr::col(UserCol::Id).eq(id))
+            .to_owned();
+        let row = db.query_one(&q).await.unwrap().unwrap();
+        row.try_get_by_index::<Option<String>>(0).unwrap().unwrap()
     };
     let before = stored(db.clone()).await;
 
     let rotated = TotpVault::new(app_key(1)).with_previous(app_key(2));
-    let service = SeaOrmAccountService::new(db.clone(), rotated, "kxed")
+    let service = SeaOrmAccountService::new(db.clone(), rotated, "kxed", tables())
         .await
         .unwrap()
         .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());

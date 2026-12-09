@@ -1,11 +1,12 @@
 //! 轮换 TOTP 加密密钥后的批量重加密：没登录过的账户与进行中的启用在删掉旧 key 后仍然可用。
 
 use super::sealer::TestSealer;
-use super::{challenge, current_code, fixture, Fixture, DAVE_SECRET, PASSWORD};
+use super::{
+    challenge, current_code, find_user_row, fixture, test_tables, Fixture, DAVE_SECRET, PASSWORD,
+};
 use crate::fly::account::{AccountError, AccountService, TotpRekey};
-use crate::fly::seaorm::account::tables::user;
 use crate::fly::seaorm::account::{PasswordParams, SeaOrmAccountService};
-use sea_orm::{DatabaseConnection, EntityTrait};
+use sea_orm::DatabaseConnection;
 
 /// 与 `TOTP_KEY` 相同的 32 字节：fixture 用它加密已存密钥。
 fn old_key() -> [u8; 32] {
@@ -17,15 +18,14 @@ const FOREIGN_KEY: [u8; 32] = [9; 32];
 
 async fn service(db: &DatabaseConnection, key: TestSealer) -> SeaOrmAccountService {
     let params = PasswordParams::new(8, 1, 1, None).unwrap();
-    SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
+    SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test", test_tables())
         .await
         .unwrap()
         .with_password_params(params)
 }
 
 async fn stored_secret(db: &DatabaseConnection, id: i64) -> Option<String> {
-    let row = user::Entity::find_by_id(id).one(db).await.unwrap();
-    row.unwrap().totp_secret
+    find_user_row(db, id).await.totp_secret
 }
 
 pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnection) {

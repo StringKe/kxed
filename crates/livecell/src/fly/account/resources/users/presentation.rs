@@ -36,8 +36,8 @@ pub(super) fn value(account: &AccountRecord, actor: i64, impersonate: Option<&st
         .filter(|_| account.id != actor && !account.disabled)
         .map(|path| format!("{path}?user={}", account.id));
     json!({
-        "id": account.id,
-        "username": account.username,
+        "id": account.id.to_string(),
+        "username": account.identifier,
         "display_name": account.display_name,
         "disabled": account.disabled,
         "totp_enabled": account.totp_enabled,

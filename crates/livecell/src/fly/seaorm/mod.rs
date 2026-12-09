@@ -20,7 +20,7 @@ mod scope;
 mod tests;
 mod trash;
 
-pub use account::SeaOrmAccountService;
+pub use account::{AccountTables, AccountTablesError, SeaOrmAccountService};
 pub use bulk::BulkWrite;
 pub use columns::ColumnRule;
 pub use error::{StoreError, StoreResult};

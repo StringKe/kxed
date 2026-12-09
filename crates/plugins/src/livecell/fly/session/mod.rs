@@ -7,8 +7,8 @@ use kxed_core::auth::Authorizer;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
-    AbilityOption, AccountError, AccountLifecycleSink, AccountService, SharedAccountService,
-    Tenancy,
+    AbilityOption, AccountError, AccountLifecycleSink, AccountService, LoginFieldConfig,
+    SharedAccountService, Tenancy,
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::sdui::{Brand, SchemaRender};
@@ -67,6 +67,7 @@ pub struct FlyAccounts {
     tenancy_override: Option<Tenancy>,
     self_signup: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
+    login_field: LoginFieldConfig,
     login_subheading: Option<Text>,
     /// 账户页顶栏与登录页面板上的品牌标识，应用不给时账户页不带品牌。
     account_brand: Option<Html>,
@@ -102,6 +103,7 @@ impl FlyAccounts {
             tenancy_override: None,
             self_signup: false,
             api_token_abilities: None,
+            login_field: LoginFieldConfig::default(),
             login_subheading: None,
             account_brand: None,
             service: Arc::new(OnceLock::new()),

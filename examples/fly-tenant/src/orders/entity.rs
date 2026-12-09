@@ -1,4 +1,4 @@
-use kxed::plugins::livecell::fly::seaorm::account::tables::{tenant, user};
+use crate::db::accounts::{tenant, user};
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
 use kxed::serde::{Deserialize, Serialize};

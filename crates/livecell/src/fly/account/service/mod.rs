@@ -2,7 +2,7 @@ mod arc;
 
 use super::{
     AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountTenant, NewAccount, PendingTotp,
+    AccountProfile, AccountTenant, NewAccount, PendingTotp, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
 };
 use crate::sdui::Viewer;
 use std::future::Future;
@@ -10,12 +10,13 @@ use std::net::IpAddr;
 
 /// service 拥有账户存储、密码哈希和跨实例限流；身份变更必须原子更新安全戳。实现方把方法写成 `async fn`。
 pub trait AccountService: Send + Sync + 'static {
-    /// `source` 是 host 解析出的请求来源。失败必须同时按（用户名, 来源）、来源与账户计数：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
-    /// 不存在的用户名同样计数并做同成本的密码校验，否则响应序列会透露用户名是否存在。
+    /// `identifier` 是用户提交的登录标识（应用可按用户名、邮箱、手机号、工号等任意唯一字段匹配）。
+    /// `source` 是 host 解析出的请求来源。失败必须同时按（标识, 来源）、来源与账户计数：只按账户计数时，任何人对已知标识连错几次就能把它锁住。
+    /// 不存在的标识同样计数并做同成本的密码校验，否则响应序列会透露账户是否存在。
     /// 缺省返回 `Denied`：无密码或外部 SSO 账户服务不必实现它。
     fn login(
         &self,
-        _username: &str,
+        _identifier: &str,
         _password: &str,
         _source: Option<IpAddr>,
     ) -> impl Future<Output = Result<AccountLogin, AccountError>> + Send {
@@ -80,10 +81,18 @@ pub trait AccountService: Send + Sync + 'static {
         async { Err(AccountError::Denied) }
     }
 
+    /// 缺省返回单租户默认组织（`default`），无需多租户的自定义业务表不必覆写。
     fn tenants(
         &self,
-        viewer: &Viewer,
-    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send {
+        async {
+            Ok(vec![AccountTenant {
+                id: DEFAULT_TENANT.to_owned(),
+                name: DEFAULT_TENANT_NAME.to_owned(),
+            }])
+        }
+    }
 
     /// `tenants` 的同一顺序里至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；顶栏、登录落点与账户页只要一部分时用它。
     /// 缺省取 `tenants` 再截取，成员很多的 service 应当覆写成带上限的查询。
@@ -110,11 +119,21 @@ pub trait AccountService: Send + Sync + 'static {
     }
 
     /// 列表展示不是授权，切换和每次业务操作都必须重新确认成员关系。
+    /// 缺省仅放行默认组织（`default`），其余返回 `NotMember`，无需多租户的自定义业务表不必覆写。
     fn select_tenant(
         &self,
-        viewer: &Viewer,
+        _viewer: &Viewer,
         tenant: &str,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        let allowed = tenant == DEFAULT_TENANT;
+        async move {
+            if allowed {
+                Ok(())
+            } else {
+                Err(AccountError::NotMember)
+            }
+        }
+    }
 
     /// 待启用的密钥要有期限；TOTP 密钥加密存储，恢复码要有足够的熵并加盐摘要后保存。
     /// 缺省返回 `Denied`：无密码或未启用 Fly 内置 TOTP 的账户服务不必实现它。

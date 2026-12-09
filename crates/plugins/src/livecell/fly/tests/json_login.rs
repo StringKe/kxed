@@ -143,7 +143,7 @@ async fn the_database_entry_serves_json_login_on_the_guard_written_once() {
         directory.join("fly.sqlite").display()
     );
     let db = Database::connect(url.as_str()).await.unwrap();
-    let service = SeaOrmAccountService::new(db.clone(), vault(), "kxed")
+    let service = SeaOrmAccountService::new(db.clone(), vault(), "kxed", super::seaorm::tables())
         .await
         .unwrap();
     let accounts = FlyAccounts::new("/account", "/t/{tenant}/admin", service).unwrap();

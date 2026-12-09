@@ -151,6 +151,7 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
     let runtime = livecell.runtime();
     let panel_runtime = runtime.clone();
     let fly = plugin()
+        .with_authorizer(authorizer)
         .with_api_tokens(catalog())
         .with_audit_log()
         .with_panels(move |panels| {
@@ -166,7 +167,6 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("auth.default_policy", "required")
         .config_override("auth.stateful.token_lifetime", "365d")
-        .state(authorizer)
         .plugin(livecell)
         .plugin(fly)
         .boot_http(Router::new().route("/api/check", get(api_check)), None)

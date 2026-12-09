@@ -7,7 +7,7 @@ use crate::build_app;
 use crate::seed::demo_accounts;
 use crate::tests::{loader, runtime};
 use garde::Validate;
-use kxed::plugins::livecell::fly::seaorm::account::tables::membership;
+use crate::db::accounts::membership;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{Language, RecordPage, TableQuery, Viewer};
 use kxed::plugins::livecell::{AppCtxLivecell, FlyAccounts, LivecellRuntime};

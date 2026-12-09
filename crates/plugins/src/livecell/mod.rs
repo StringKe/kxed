@@ -58,15 +58,19 @@ mod fly;
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use fly::{
     fly_access_schema_fragment, into_resource_error, register_audit_log_presenter,
-    AuditLogPresenter, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
-    FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
-    FlyStatelessSpokePlugin, FlyTwoFactor, RequireTotpPolicy, SsoRevocationCheck,
-    SsoStrictOriginCheck, StatelessSsoClaims, Tenancy, FLY_APP_ACCESS_ACTION,
-    FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
+    AccountIdentifier, AuditLogPresenter, FlyAccountConfig, FlyAccountPlugin,
+    FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig,
+    FlyRecordAudit, FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
+    PasswordHasher, PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp,
+    SsoRevocationCheck, SsoStrictOriginCheck, StatelessSsoClaims, Tenancy, TotpEngine, TotpSealer,
+    FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, SeaOrmAuditLog, TotpVault};
+pub use fly::{
+    AccountTables, AccountTablesError, FlyDatabaseAccountPlugin, FlyPanels, SeaOrmAuditLog,
+    TotpVault,
+};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

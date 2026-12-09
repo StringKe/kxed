@@ -9,7 +9,7 @@ use kxed_core::plugin::{Plugin, PluginError, PluginId, PluginResult, ProcessLoca
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_livecell::fly::account::{AccountError, NewAccount};
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
+use kxed_livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
 use kxed_livecell::Viewer;
 use std::sync::{Arc, Mutex};
 
@@ -22,18 +22,22 @@ pub(super) fn vault() -> crate::livecell::TotpVault {
     crate::livecell::TotpVault::new(kxed_core::crypto::AppKey::from_bytes(&[7; 64]).unwrap())
 }
 
+pub(super) fn tables() -> AccountTables {
+    AccountTables::with_prefix("test_fly").unwrap()
+}
+
 pub(super) struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = crate::seaorm::audit::history_migrations();
-        migrations.extend(SeaOrmAccountService::migrations());
+        migrations.extend(SeaOrmAccountService::migrations(tables()));
         migrations
     }
 }
 
 pub(super) fn plugin() -> FlyDatabaseAccountPlugin {
-    FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap()
+    FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin", tables()).unwrap()
 }
 
 pub(super) fn database() -> PluginHarness {
@@ -69,7 +73,7 @@ async fn boot_error(harness: PluginHarness) -> String {
 #[test]
 fn an_invalid_base_or_home_is_a_configuration_error_for_assembly_code() {
     fn assemble(base: &str, home: &str) -> PluginResult<FlyDatabaseAccountPlugin> {
-        Ok(FlyAccountPlugin::seaorm(base, home)?.with_panels(|_| Ok(())))
+        Ok(FlyAccountPlugin::seaorm(base, home, tables())?.with_panels(|_| Ok(())))
     }
     for (base, home, says) in [
         ("/", "/admin", "local absolute paths"),
@@ -159,7 +163,7 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     let stranger = viewer.clone().with_guard("shop");
     assert_eq!(accounts.member_role_of(&stranger).await.unwrap(), None);
     let service = accounts.service().unwrap();
-    assert_eq!(service.profile(&viewer).await.unwrap().username, "alice");
+    assert_eq!(service.profile(&viewer).await.unwrap().identifier, "alice");
     assert_eq!(
         service.profile(&stranger).await.unwrap_err(),
         AccountError::Denied

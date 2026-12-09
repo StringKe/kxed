@@ -1,7 +1,6 @@
 //! 认证 SQL 存储的库进程冻结（`docker pause`）与网络黑洞测试：故障期间每次认证、签发、撤销与健康检查均在 `operation_timeout` 内以 `Unavailable` 失败（已撤销令牌不因不可达而放行），故障解除后无需重开连接池即可恢复。
 #![cfg(feature = "auth-sql")]
 
-mod accounts;
 mod blackholed;
 mod partition;
 mod paused;

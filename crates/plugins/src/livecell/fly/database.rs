@@ -14,7 +14,8 @@ use kxed_core::plugin::{
     PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ProcessLocalUse;
-use kxed_livecell::fly::account::Tenancy;
+use kxed_livecell::fly::account::{LoginFieldConfig, Tenancy};
+use kxed_livecell::fly::seaorm::AccountTables;
 use std::sync::Arc;
 
 /// [`FlyAccountPlugin::seaorm`] 与 [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
@@ -25,22 +26,22 @@ pub struct FlyDatabaseAccountPlugin {
     session_mode: SessionMode,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
-    /// `seaorm` 入口在 start 时自建账户 service；`database` 入口的 service 由应用构造时给出。
-    builds_service: bool,
+    /// `seaorm` 入口在 start 时按显式表名配置自建账户 service；`database` 入口为 `None`（service 由应用构造时给出）。
+    account_tables: Option<AccountTables>,
     panels: Option<Panels>,
     export_audit: bool,
     audit_log: bool,
 }
 
 impl FlyDatabaseAccountPlugin {
-    pub(super) fn new(routes: FlyAccountPlugin, builds_service: bool) -> Self {
+    pub(super) fn new(routes: FlyAccountPlugin, account_tables: Option<AccountTables>) -> Self {
         let mut plugin = Self {
             routes,
             session: SessionPlugin::embedded_database(),
             session_mode: SessionMode::Database,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
-            builds_service,
+            account_tables,
             panels: None,
             export_audit: false,
             audit_log: false,
@@ -119,6 +120,11 @@ impl FlyDatabaseAccountPlugin {
         self.audit_log = true;
         self.assemble();
         self
+    }
+
+    /// 同 [`FlyAccountPlugin::with_login_field`]：自定义登录页主标识输入框的标签、占位提示、HTML `type` 与 `autocomplete`。
+    pub fn with_login_field(self, config: LoginFieldConfig) -> Self {
+        self.with_accounts(|accounts| accounts.with_login_field(config))
     }
 
     /// 同 [`FlyAccountPlugin::with_login_subheading`]：登录页标题下的一段说明。
@@ -246,7 +252,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
         #[cfg(feature = "seaorm-migration")]
         seaorm::publish_migrations(
             declaration,
-            self.builds_service,
+            self.account_tables.as_ref(),
             self.export_audit || self.audit_log,
         );
     }
@@ -293,7 +299,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
             check_database_session_backend(probe)?;
         }
         AuthPlugin::check_type_config(probe)?;
-        if self.builds_service {
+        if self.account_tables.is_some() {
             seaorm::totp_vault(
                 &*probe.config::<FlyAccountConfig>()?,
                 &*probe.config::<kxed_core::crypto::AppConfig>()?,
@@ -336,8 +342,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
         }
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
-        if self.builds_service {
-            seaorm::install_service(self.accounts(), &context).await?;
+        if let Some(tables) = self.account_tables.clone() {
+            seaorm::install_service(self.accounts(), &context, tables).await?;
         }
         self.routes.start(context.clone()).await?;
         super::SeaOrmAuditLog::install_default(&context)?;

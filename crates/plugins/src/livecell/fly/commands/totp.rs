@@ -31,7 +31,7 @@ impl Command for TotpImport {
                 .field("dry_run", true)
                 .field("action", "would_import_totp")
                 .field("user", user.id)
-                .field("username", user.username)
+                .field("username", user.identifier)
                 .field("had_totp", user.totp_enabled)
                 .note("dry-run: TOTP secret was not imported and sessions remain valid")
                 .into());
@@ -76,7 +76,7 @@ impl Command for TotpReset {
                 .field("dry_run", true)
                 .field("action", "would_reset_totp")
                 .field("user", user.id)
-                .field("username", user.username)
+                .field("username", user.identifier)
                 .field("had_totp", user.totp_enabled)
                 .note("dry-run: TOTP secret and recovery codes were not cleared")
                 .into());

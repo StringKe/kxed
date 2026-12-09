@@ -35,18 +35,8 @@ SSE 流式响应可先调 `send().await` 逐块消费，也可交给 `TestRespon
 | 构造方法 | 认证与请求头机制 | 所需 Feature |
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 签发真实可撤销会话 Token（`acting_as_on` 指定 guard，`acting_as_from` 附来源 IP/UA） | `auth` |
-| `app.create_account(username, password).await` | 在 `with_accounts()` 账户表中创建带安全戳的账户并返回 `AuthPrincipal` | `auth` + 任一 `seaorm-*` |
 | `app.client().with_token(token)`、`with_header(name, value)` | 为客户端所有后续请求注入 `Authorization: Bearer <token>` 或默认请求头（单次 `.header(..)` 可覆盖） | 无 |
 | `app.session_client()` | 独立维护 Cookie 罐并自动附带同源 `Origin` 头（通过 `SecurityPlugin` CSRF 检查） | 无 |
-
-使用内置 `AuthPlugin::new().with_accounts()` 时，账户校验要求带安全戳，须先调用 `create_account` 再交给 `acting_as`：
-
-<!-- 不编译：片段依赖测试里启动的、注册了 with_accounts() 的 app -->
-```rust,ignore
-let alice = app.create_account("alice", "correct horse battery").await;
-let user = app.acting_as(alice).await;
-user.get("/me").await.assert_status(200);
-```
 
 ## 控制时间
 

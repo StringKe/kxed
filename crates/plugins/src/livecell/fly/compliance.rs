@@ -84,7 +84,7 @@ impl FlyAccounts {
         let Some(account) = admin.find_by_id(user_id).await? else {
             return Ok(());
         };
-        if self.is_protected_username(&account.username) {
+        if self.is_protected_username(&account.identifier) {
             return Err(AccountError::ProtectedAccount);
         }
         Ok(())

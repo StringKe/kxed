@@ -95,9 +95,9 @@
 | 入站签名令牌与加密密文长度 | 签名 token 与签名 URL 各 16KiB；密文最长 65536 字符（明文 49119B） | 解密验签前直接拦截：超长签名回 403 `signature_invalid`，超长密文回 400 `decrypt_failed`；`crates/core/src/crypto/` |
 | 安全插件请求体与限流桶 | 请求体最大 1GiB；代理转发头总长 2048B；内存限流桶 65536 个 | 请求体超限回 413，转发头超长或限流桶满回 503；`crates/plugins/src/security/config/mod.rs`、`crates/plugins/src/security/rate.rs` |
 | 业务代码内 `RateLimiter` | 单实例最多注册 64 种配额，每种配额最多 65536 个计数键 | 键表满时对新键回 503 `rate_limit_unavailable`（每秒最多执行一次过期键清理）；`crates/plugins/src/security/rate_limiter/process.rs` |
-| 内置账户登录防爆破限流 | 占用 `RateLimiter` 的 5 种配额（每种最多 65536 键） | 每次登录按结果扣减对应配额，键表满回 503；`crates/plugins/src/auth/accounts/limits.rs` |
+| 通用认证防爆破限流 | `AuthRateLimiter` 占用 `RateLimiter` 的 3 种配额（每种最多 65536 键） | 按 IP、标识+IP、标识三维扣减对应配额，键表满回 503；`crates/plugins/src/auth/rate_limit.rs` |
 | Session 存储容量与过期回收 | 单条会话上限 1MiB；内存模式已登录池与匿名池各最多 100 万条，总内存上限 256MiB | Redis 靠 `EXAT` 自动过期；SQL 每次新建会话顺带清理最多 64 条过期行（清理失败仅记 `kxed_session_sweep_failure_total`）；`crates/plugins/src/session` |
-| Argon2id 密码哈希并发名额 | Auth 插件最多 32 并发（峰值约 512MiB）；Fly 默认按 CPU 核数（`1..=8`，默认上限约 152MiB） | 并发占满时不排队，立即返回暂不可用错误防内存耗尽；`crates/plugins/src/auth/config.rs`、`crates/livecell/src/fly/seaorm/account/password.rs` |
+| Argon2id 密码哈希并发名额 | Auth 插件最多 32 并发（峰值约 512MiB）；Fly 默认按 CPU 核数（`1..=8`，默认上限约 152MiB） | 并发占满时不排队，立即返回暂不可用错误防内存耗尽；`crates/plugins/src/auth/config.rs`、`crates/livecell/src/fly/account/primitives.rs` |
 | Cache 内存后端与本地互斥锁 | 内存缓存上限 `1GiB` 且 `1048576` 条；本地锁最多 65536 把 | 本地锁表满回 503 `cache_unavailable`，按最小堆自动淘汰过期锁；`crates/plugins/src/cache/config.rs`、`crates/plugins/src/cache/lock/local.rs` |
 | 数据库与 Redis 连接池 | 连接串最长 8192B；单个连接池最大 256 连接；Redis 命令缓冲上限 1048576 | `./app db seed` 在命令进程单事务内执行，框架不限播种行数；`crates/plugins/src/redis/config.rs`、`crates/plugins/src/seaorm` |
 

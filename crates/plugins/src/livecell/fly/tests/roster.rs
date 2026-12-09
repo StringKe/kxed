@@ -59,7 +59,8 @@ impl Roster {
         AccountRecord {
             id: row.id,
             display_name: row.username.clone(),
-            username: row.username,
+            identifier: row.username,
+            identifiers: Vec::new(),
             disabled: row.disabled,
             totp_enabled: false,
         }
@@ -96,11 +97,11 @@ impl AccountService for Roster {
     }
     async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
         let row = self.viewer_row(viewer).ok_or(AccountError::Denied)?;
-        Ok(AccountProfile {
-            display_name: row.username.clone(),
-            username: row.username,
-            totp_enabled: false,
-        })
+        Ok(AccountProfile::with_identifier(
+            row.username.clone(),
+            row.username,
+            false,
+        ))
     }
     async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
         Err(AccountError::Denied)

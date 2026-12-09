@@ -19,7 +19,7 @@ async fn service(directory: &Path) -> (SeaOrmAccountService, String) {
         directory.join("fly.sqlite").display()
     );
     let db = Database::connect(url.as_str()).await.unwrap();
-    let service = SeaOrmAccountService::new(db, vault(), "kxed")
+    let service = SeaOrmAccountService::new(db, vault(), "kxed", super::seaorm::tables())
         .await
         .unwrap();
     (service, url)
@@ -53,7 +53,7 @@ async fn start_hands_the_account_guard_to_a_service_the_application_built() {
     let subject = id.unwrap().to_string();
     let service = accounts.service().unwrap();
     let own = Viewer::authenticated(subject.clone()).with_guard("admin");
-    assert_eq!(service.profile(&own).await.unwrap().username, "grace");
+    assert_eq!(service.profile(&own).await.unwrap().identifier, "grace");
     // 另一套用户体系里同一个数字是另一个人，service 不认它。
     let stranger = Viewer::authenticated(subject).with_guard("user");
     let refused = service.profile(&stranger).await.err();

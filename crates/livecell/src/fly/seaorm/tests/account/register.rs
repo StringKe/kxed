@@ -1,10 +1,11 @@
 //! 自助注册占登录同一份来源额度，并像登录一样先清掉窗口已过的计数行：只注册不登录的来源也不让限流表一直增长。
 
-use super::{fixture, now, source, PASSWORD};
+use super::{fixture, now, source, test_tables, PASSWORD};
 use crate::fly::account::{AccountError, AccountService, NewAccount};
-use crate::fly::seaorm::account::tables::login_limit;
+use crate::fly::seaorm::account::tables::{decode_row, LoginLimitCol, LoginLimitRow};
 use crate::fly::seaorm::account::{FAILURE_WINDOW_SECONDS, MAX_SOURCE_FAILURES};
-use sea_orm::{DatabaseConnection, EntityTrait, Set};
+use sea_orm::sea_query::Query;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 fn account(username: &str) -> NewAccount<'_> {
     NewAccount {
@@ -18,14 +19,37 @@ pub(super) async fn register_prunes_expired_rows_and_shares_the_login_source_quo
     db: &DatabaseConnection,
 ) {
     let accounts = fixture(db).await.accounts;
-    let stale = login_limit::ActiveModel {
-        bucket: Set("source:198.51.100.1".to_owned()),
-        failures: Set(MAX_SOURCE_FAILURES),
-        window_start: Set(now() - FAILURE_WINDOW_SECONDS - 1),
-    };
-    login_limit::Entity::insert(stale).exec(db).await.unwrap();
+    let tables = test_tables();
+    let mut insert = Query::insert();
+    insert
+        .into_table(tables.login_limits_iden())
+        .columns([
+            LoginLimitCol::Bucket,
+            LoginLimitCol::Failures,
+            LoginLimitCol::WindowStart,
+        ])
+        .values_panic([
+            "source:198.51.100.1".into(),
+            MAX_SOURCE_FAILURES.into(),
+            (now() - FAILURE_WINDOW_SECONDS - 1).into(),
+        ]);
+    db.execute(&insert).await.unwrap();
     let erin = accounts.register(account("erin"), source(9)).await.unwrap();
-    let rows = login_limit::Entity::find().all(db).await.unwrap();
+    let select = Query::select()
+        .columns([
+            LoginLimitCol::Bucket,
+            LoginLimitCol::Failures,
+            LoginLimitCol::WindowStart,
+        ])
+        .from(tables.login_limits_iden())
+        .to_owned();
+    let rows: Vec<LoginLimitRow> = db
+        .query_all(&select)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| decode_row(row).unwrap())
+        .collect();
     let buckets: Vec<&str> = rows.iter().map(|row| row.bucket.as_str()).collect();
     assert_eq!(buckets, ["source:192.0.2.9"], "the expired row is pruned");
     assert_eq!(

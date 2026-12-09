@@ -12,11 +12,11 @@ use std::sync::Arc;
 impl<S: AccountService> AccountService for Arc<S> {
     fn login(
         &self,
-        username: &str,
+        identifier: &str,
         password: &str,
         source: Option<IpAddr>,
     ) -> impl Future<Output = Result<AccountLogin, AccountError>> + Send {
-        S::login(self, username, password, source)
+        S::login(self, identifier, password, source)
     }
 
     fn challenge(

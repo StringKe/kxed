@@ -30,7 +30,7 @@ pub(super) fn preview_member_add(
         Some(existing) if existing != role => {
             return Err(AppErr::conflict(format!(
                 "user {} is already a member of tenant {} with role {existing}; nothing was changed, run `fly member update {} --id {} --role {}` to change the role",
-                user.username, tenant, tenant, user.id, role
+                user.identifier, tenant, tenant, user.id, role
             ))
             .with_code(ROLE_CONFLICT_CODE));
         }
@@ -127,7 +127,7 @@ async fn check_last_manager_dry_run(
         StatusCode::CONFLICT,
         format!(
             "user {} is the last member of tenant {tenant} holding {}; nothing was changed, pass --allow-no-manager to leave the tenant without a manager",
-            user.username,
+            user.identifier,
             managers.join(" or ")
         ),
     )

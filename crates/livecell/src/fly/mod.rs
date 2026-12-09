@@ -15,9 +15,10 @@ pub mod seaorm;
 
 pub use crate::sdui;
 pub use account::{
-    AbilityOption, AccountLifecycleEvent, AccountLifecycleSink, ApiTokenError, ApiTokenService,
-    ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService,
-    Tenancy,
+    AbilityOption, AccountIdentifier, AccountLifecycleEvent, AccountLifecycleSink, ApiTokenError,
+    ApiTokenService, ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken,
+    LoginFieldConfig, PasswordHasher, PasswordParams, RecoveryCodeEntry, SecurityStamp,
+    SharedApiTokenService, Tenancy, TotpEngine, TotpSealer,
 };
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
 pub use dashboard::{

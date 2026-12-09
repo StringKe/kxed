@@ -4,12 +4,13 @@ use super::pages::{
     confirmed, failure, first_page, grant_role, member_with_auth, members_page, next, on, operator,
     usernames, users_page, TestAccountAuthorizer,
 };
-use super::{fixture, Fixture, PASSWORD, REFERENCES_TABLE};
+use super::{fixture, test_tables, Fixture, PASSWORD, REFERENCES_TABLE};
 use crate::fly::account::{AccountError, AccountService, SharedAccountService};
-use crate::fly::seaorm::account::tables::user;
+use crate::fly::seaorm::account::tables::UserCol;
 use crate::fly::seaorm::account::MAX_CHALLENGE_FAILURES;
 use crate::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
-use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -106,7 +107,8 @@ pub(super) async fn sensitive_actions_confirm_the_callers_password(db: &Database
     );
 
     let table = REFERENCES_TABLE;
-    let create = format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES fly_users (id))");
+    let users_table = test_tables().users;
+    let create = format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES {users_table} (id))");
     db.execute_unprepared(&create).await.unwrap();
     let insert = format!("INSERT INTO {table} (id, user_id) VALUES (1, {bob})");
     db.execute_unprepared(&insert).await.unwrap();
@@ -251,7 +253,10 @@ pub(super) async fn members_without_an_account_row_do_not_hide_later_pages(
         bob,
         ..
     } = fixture(db).await;
-    user::Entity::delete_by_id(bob).exec(db).await.unwrap();
+    let mut del = Query::delete();
+    del.from_table(test_tables().users_iden())
+        .and_where(Expr::col(UserCol::Id).eq(bob));
+    db.execute(&del).await.unwrap();
     let shared = SharedAccountService::new(Arc::new(accounts));
     let members = members_page(&shared);
     let admin = member_with_auth(&shared, alice, "acme");

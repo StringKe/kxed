@@ -97,28 +97,6 @@ async fn rpc_describe_runs_offline_without_starting_plugins_and_emits_pure_json(
     }
 }
 
-#[cfg(all(feature = "auth", feature = "auth-sqlite"))]
-#[kxed::tokio::test(flavor = "multi_thread")]
-async fn rpc_describe_offline_includes_plugin_builtins_when_accounts_enabled() {
-    let described = app()
-        .plugin(MustNotBootPlugin)
-        .plugin(kxed::plugins::auth::AuthPlugin::new().with_accounts())
-        .call(["rpc", "describe"])
-        .await;
-    assert_eq!(described.code, 0, "{}", described.stderr);
-    let doc: serde_json::Value =
-        serde_json::from_str(&described.stdout).expect("stdout must be pure JSON");
-    assert_eq!(doc["api_version"], 2);
-    let names: Vec<&str> = doc["procedures"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|entry| entry["name"].as_str())
-        .collect();
-    assert!(names.contains(&"auth.login"), "{names:?}");
-    assert!(names.contains(&"auth.login_two_factor"), "{names:?}");
-}
-
 #[cfg(feature = "auth")]
 struct AlwaysValidSession;
 

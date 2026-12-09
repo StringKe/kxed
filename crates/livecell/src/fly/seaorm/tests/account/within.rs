@@ -26,7 +26,10 @@ async fn refused_elsewhere(
     let kept = fixture.accounts.find_user_id("bob").await.unwrap();
     assert_eq!(kept, Some(fixture.bob));
     if let Some(mirror) = mirror {
-        assert_eq!(mirror.bob, fixture.bob);
+        let txn = elsewhere.begin().await.unwrap();
+        let refused_mirror_id = fixture.accounts.delete_user_within(&txn, mirror.bob).await;
+        txn.commit().await.unwrap();
+        assert_eq!(refused_mirror_id, Err(AccountError::WrongDatabase));
         let untouched = mirror.accounts.find_user_id("bob").await.unwrap();
         assert_eq!(
             untouched,
@@ -95,7 +98,10 @@ pub(in crate::fly::seaorm::tests) async fn another_database_of_the_same_server(
 /// 库名、`system_identifier` 与 `fly_users` 的 OID，即 PostgreSQL 上库身份的三段；Fly 不依赖 kxed-core，取不到它的 `table_identity`。
 #[cfg(feature = "fly-postgres")]
 async fn identity(database: &DatabaseConnection) -> (String, String, String) {
-    let query = "SELECT current_database()::text, (SELECT system_identifier FROM pg_control_system())::text, to_regclass('fly_users')::oid::text";
+    let users_table = super::test_tables().users;
+    let query = format!(
+        "SELECT current_database()::text, (SELECT system_identifier FROM pg_control_system())::text, to_regclass('{users_table}')::oid::text"
+    );
     let statement = sea_orm::Statement::from_string(DbBackend::Postgres, query);
     let row = database.query_one_raw(statement).await.unwrap().unwrap();
     let text = |index| row.try_get_by_index::<String>(index).unwrap();

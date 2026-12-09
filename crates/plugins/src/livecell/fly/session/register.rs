@@ -6,7 +6,7 @@ use crate::livecell::fly::account_error::PASSWORD_TOO_SHORT_CODE;
 use crate::livecell::fly::account_error_of;
 use crate::session::Session;
 use kxed_core::AppErr;
-use kxed_livecell::fly::account::{AccountError, NewAccount};
+use kxed_livecell::fly::account::{AccountError, LoginFieldConfig, NewAccount};
 use kxed_livecell::{Html, Text};
 use std::net::IpAddr;
 
@@ -14,6 +14,17 @@ impl FlyAccounts {
     pub(in crate::livecell::fly) fn open_registration(mut self) -> Self {
         self.self_signup = true;
         self
+    }
+
+    /// 自定义登录页主标识输入框的标签、占位提示、HTML `type` 与 `autocomplete`（如「手机号」「邮箱」「用户名 / 邮箱 / 手机号」「工号」）。
+    #[must_use]
+    pub fn with_login_field(mut self, config: LoginFieldConfig) -> Self {
+        self.login_field = config;
+        self
+    }
+
+    pub(in crate::livecell::fly) fn login_field(&self) -> &LoginFieldConfig {
+        &self.login_field
     }
 
     pub(in crate::livecell::fly) fn with_login_subheading(mut self, text: Text) -> Self {

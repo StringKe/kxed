@@ -1,50 +1,16 @@
-//! 建表与管理面的写入：建租户与建账户；成员管理在 `members`，账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`，换密钥后的重新加密在 `rekey`。
-//! 登录页之外的账户来源（初始化、从外部系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
+//! 管理面的写入：建租户与建账户；成员管理在 `members`，账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`，换密钥后的重新加密在 `rekey`。
 
 use super::limits::{self, MAX_SOURCE_FAILURES};
-use super::tables::{login_limit, membership, recovery_code, tenant, user};
+use super::tables::{TenantCol, UserCol};
 use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountPrincipal,
     AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
 };
-use sea_orm::sea_query::Table;
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
-};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DbErr, SqlErr};
 use std::net::IpAddr;
-
-/// MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其他后端单独建索引。
-/// MySQL 与 TiDB 上表建成 `utf8mb4_bin`：用户名只按规整后的字节比较，缺省排序规则会让重音变体命中别人的账户。
-async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    let schema = Schema::new(backend);
-    let mut table = schema.create_table_from_entity(entity);
-    table.if_not_exists();
-    let mut indexes = schema.create_index_from_entity(entity);
-    if backend == DbBackend::MySql {
-        table
-            .engine("InnoDB")
-            .character_set("utf8mb4")
-            .collate("utf8mb4_bin");
-        for index in &mut indexes {
-            table.index(index);
-        }
-        indexes.clear();
-    }
-    db.execute(&table).await?;
-    for mut index in indexes {
-        db.execute(index.if_not_exists()).await?;
-    }
-    Ok(())
-}
-
-async fn discard<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result<(), DbErr> {
-    let mut table = Table::drop();
-    table.table(entity).if_exists();
-    db.execute(&table).await.map(drop)
-}
 
 /// 账户表只有用户名一个唯一键，冲突说明同名账户已存在；其余错误按存储不可用处理。
 fn taken_or_unavailable(error: DbErr) -> AccountError {
@@ -56,39 +22,17 @@ fn taken_or_unavailable(error: DbErr) -> AccountError {
 }
 
 impl SeaOrmAccountService {
-    /// 已存在的表与索引保持不动。PostgreSQL 上并发 `CREATE TABLE IF NOT EXISTS` 同一张表会撞唯一约束，应用经 [`SeaOrmAccountService::migrations`] 在迁移锁下执行。
-    pub(crate) async fn create_tables<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-        create(db, tenant::Entity).await?;
-        create(db, user::Entity).await?;
-        create(db, membership::Entity).await?;
-        create(db, login_limit::Entity).await?;
-        create(db, recovery_code::Entity).await
-    }
-
-    /// 按建表的逆序删除五张表；已不存在的表跳过，回滚到一半重跑时不会卡在删过的表上。
-    pub(crate) async fn drop_tables<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-        discard(db, recovery_code::Entity).await?;
-        discard(db, login_limit::Entity).await?;
-        discard(db, membership::Entity).await?;
-        discard(db, user::Entity).await?;
-        discard(db, tenant::Entity).await
-    }
-
     /// 返回是否新建：租户已存在时保留原名，返回 `false`，同时提交的两次只有一次得到 `true`。
-    /// id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<bool, AccountError> {
         if !is_valid_tenant_id(id) || !is_valid_account_name(name) {
             return Err(AccountError::InvalidName);
         }
-        let row = tenant::ActiveModel {
-            id: Set(id.to_owned()),
-            name: Set(name.to_owned()),
-        };
-        // 按主键冲突判定是否已存在：MySQL 驱动报告匹配行数，`ON DUPLICATE KEY` 的写法分不出新建与已存在。
-        match tenant::Entity::insert(row)
-            .exec_without_returning(&self.db)
-            .await
-        {
+        let mut insert = Query::insert();
+        insert
+            .into_table(self.tables.tenants_iden())
+            .columns([TenantCol::Id, TenantCol::Name])
+            .values_panic([id.into(), name.into()]);
+        match self.db.execute(&insert).await {
             Ok(_) => Ok(true),
             Err(error) if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
                 Ok(false)
@@ -97,8 +41,7 @@ impl SeaOrmAccountService {
         }
     }
 
-    /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
-    /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 返回新账户的 SnowflakeId（`kxed_utils::id::next_id_i64()`）。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
         Ok(self
             .insert_user(account, self.force_password_change_on_reset)
@@ -107,15 +50,16 @@ impl SeaOrmAccountService {
     }
 
     /// 自助注册：先占登录同一份来源额度 [`MAX_SOURCE_FAILURES`]，满额是 `RateLimited`，再按 `create_user` 开户，返回建立登录用的 principal。
-    /// 成功与失败都不退这一次：用户名被占用的 409 也计数，同一来源探测用户名与批量开户都受这一份上限约束。
     pub async fn register(
         &self,
         account: NewAccount<'_>,
         source: Option<IpAddr>,
     ) -> Result<AccountPrincipal, AccountError> {
-        limits::prune(&self.db).await.map_err(unavailable)?;
+        limits::prune(&self.db, &self.tables)
+            .await
+            .map_err(unavailable)?;
         let bucket = limits::source_bucket(source);
-        let admitted = limits::reserve(&self.db, &bucket, MAX_SOURCE_FAILURES).await;
+        let admitted = limits::reserve(&self.db, &self.tables, &bucket, MAX_SOURCE_FAILURES).await;
         if !admitted.map_err(unavailable)? {
             return Err(AccountError::RateLimited);
         }
@@ -136,37 +80,45 @@ impl SeaOrmAccountService {
             return Err(AccountError::InvalidName);
         }
         let hash = self.passwords.hash(account.password).await?;
-        let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
-        let row = user::ActiveModel {
-            username: Set(username),
-            display_name: Set(account.display_name.to_owned()),
-            password_hash: Set(hash),
-            stamp: Set(stamp.clone()),
-            disabled: Set(false),
-            must_change_password: Set(must_change_password),
-            challenge_failures: Set(0),
-            challenge_window: Set(0),
-            totp_secret: Set(None),
-            totp_pending: Set(None),
-            totp_pending_expires: Set(0),
-            totp_last_step: Set(0),
-            ..Default::default()
-        };
-        let inserted = user::Entity::insert(row)
-            .exec(&self.db)
+        let stamp = new_stamp()?;
+        let id = kxed_utils::id::next_id_i64();
+        let mut insert = Query::insert();
+        insert
+            .into_table(self.tables.users_iden())
+            .columns(UserCol::ALL)
+            .values_panic([
+                id.into(),
+                username.into(),
+                account.display_name.into(),
+                hash.into(),
+                stamp.clone().into(),
+                false.into(),
+                must_change_password.into(),
+                0_i64.into(),
+                0_i64.into(),
+                Option::<String>::None.into(),
+                Option::<String>::None.into(),
+                0_i64.into(),
+                0_i64.into(),
+            ]);
+        self.db
+            .execute(&insert)
             .await
             .map_err(taken_or_unavailable)?;
-        Ok((inserted.last_insert_id, stamp))
+        Ok((id, stamp))
     }
 
     /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果。
     pub async fn find_user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        let found = user::Entity::find()
-            .filter(user::Column::Username.eq(normalized(username)))
-            .one(&self.db)
-            .await
-            .map_err(unavailable)?;
-        Ok(found.map(|row| row.id))
+        let query = Query::select()
+            .column(UserCol::Id)
+            .from(self.tables.users_iden())
+            .and_where(Expr::col(UserCol::Username).eq(normalized(username)))
+            .to_owned();
+        let row = self.db.query_one(&query).await.map_err(unavailable)?;
+        row.map(|row| row.try_get_by_index::<i64>(0))
+            .transpose()
+            .map_err(unavailable)
     }
 }
 

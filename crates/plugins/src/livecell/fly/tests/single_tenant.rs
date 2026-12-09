@@ -262,7 +262,7 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         .with_allowed_redirect_hosts(["spoke.example.com"]);
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
-    let fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin/work", super::seaorm::tables())
         .unwrap()
         .with_sso(sso.clone())
         .with_panels(move |panels| {
@@ -384,7 +384,7 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         let db = NamedTempFile::new().unwrap();
         let db_url = format!("sqlite://{}?mode=rwc", db.path().display());
         let app_key = b64_key(if tenancy.is_single() { 81 } else { 82 });
-        let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+        let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
             .unwrap()
             .with_tenancy(tenancy);
         let running = PluginHarness::new()

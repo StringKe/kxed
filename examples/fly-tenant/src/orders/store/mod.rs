@@ -5,7 +5,7 @@ use super::entity::{self as order, Column};
 use crate::db::Db;
 use crate::roles::BUSINESS_ROLES;
 use kxed::audit::ActorIdKind;
-use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
+use crate::db::accounts::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::{
     into_resource_error, RecordAudit, ResourceError, ResourceErrorKind,

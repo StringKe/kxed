@@ -1,21 +1,11 @@
-//! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录；`with_accounts()` 的账户命令在 `accounts` 与 `totp`。
+//! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录。
 
-#[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
-    unix
-))]
-mod accounts;
 #[cfg(all(
     test,
     any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
     unix
 ))]
 mod tests;
-#[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
-    unix
-))]
-mod totp;
 
 use crate::auth::{AuthConfig, AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table, MAX_RUN_ROWS};

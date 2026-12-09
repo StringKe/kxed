@@ -279,20 +279,20 @@ App::new()
 
 接入只需两步：
 
-1. **合入迁移**：将 `SeaOrmAccountService::migrations()` 放入应用 `Migrator::migrations()` 最前面，并在 `SeaOrmPlugin` 上调用 `.migrate::<Migrator>(lock)`（服务启动或执行 `migrate up` 时自动建表；并发启动依靠迁移锁串行化）。
-2. **注册插件与密钥**：注册 `FlyAccountPlugin::seaorm(base, home)`，按需配置 `fly.accounts.totp_key`（不配则从 `app.key` 派生，显式旧密钥配 `previous_totp_keys`）与 `fly.accounts.totp_issuer`（默认 `kxed`）。底层调用 `SeaOrmAccountService::new(connection, sealer, issuer).await`（`sealer` 实现 `TotpSealer`，宿主由 `kxed::plugins::livecell::TotpVault::new(app_key)` 提供，支持 `.with_previous` 密钥轮换）。
+1. **显式声明表名并合入迁移**：构造 `AccountTables`（如 `AccountTables::with_prefix("app_account")?` 或 `AccountTables::new(...)`），将 `SeaOrmAccountService::migrations(tables.clone())` 放入应用 `Migrator::migrations()` 最前面，并在 `SeaOrmPlugin` 上调用 `.migrate::<Migrator>(lock)`（服务启动或执行 `migrate up` 时自动建表；所有主键均为应用侧生成的 `SnowflakeId(i64)`，并发启动依靠迁移锁串行化）。
+2. **注册插件与密钥**：注册 `FlyAccountPlugin::seaorm(base, home, tables)`，按需配置 `fly.accounts.totp_key`（不配则从 `app.key` 派生，显式旧密钥配 `previous_totp_keys`）与 `fly.accounts.totp_issuer`（默认 `kxed`）。底层调用 `SeaOrmAccountService::new(connection, tables, sealer, issuer).await`（`sealer` 实现 `TotpSealer`，宿主由 `kxed::plugins::livecell::TotpVault::new(app_key)` 提供，支持 `.with_previous` 密钥轮换）。
 
 #### 数据表与密码安全参数
 
-内置迁移维护以下 5 张表：
+可选脚手架迁移按调用方显式传入的 `AccountTables` 维护以下 5 张表（无硬编码默认表名，所有主键采用 `SnowflakeId(i64)`）：
 
-| 表名 | 用途说明 |
+| `AccountTables` 字段 | 用途说明 |
 | --- | --- |
-| `fly_users` | 用户名、显示名、argon2id 哈希、安全戳、停用标记、两步验证失败计数、加密的 TOTP 密钥与待启用密钥 |
-| `fly_tenants` | 租户 ID 与显示名称 |
-| `fly_memberships` | `（用户, 租户）` 关联与成员角色（走 `m20261019_000001_fly_account_indexes` 与 `m20261019_000002_fly_lookup_indexes` 索引） |
-| `fly_login_limits` | 登录失败三维度分桶计数 |
-| `fly_recovery_codes` | 恢复码随机盐与 HMAC-SHA256 摘要（`pending` 标记待启用） |
+| `AccountTables::users` | 用户名、显示名、argon2id 哈希、安全戳、停用标记、两步验证失败计数、加密的 TOTP 密钥与待启用密钥 |
+| `AccountTables::tenants` | 租户 ID 与显示名称 |
+| `AccountTables::memberships` | `（用户, 租户）` 关联与成员角色 |
+| `AccountTables::login_limits` | 登录失败三维度分桶计数 |
+| `AccountTables::recovery_codes` | 恢复码随机盐与 HMAC-SHA256 摘要（`pending` 标记待启用） |
 
 核心加密与限流参数速查：
 
@@ -306,7 +306,7 @@ App::new()
 
 用户名与名称规整规则：
 
-- **统一规整**：`create_user`、`find_user_id`、`find_by_username` 与 `login` 均先对用户名做 NFKC 归一化、转小写并去首尾空白（如 `Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 视为同一账户，重音字母如 `josé` 与 `jose` 保持区分；MySQL/TiDB 经迁移 `m20261015_000001_fly_usernames` 统一为 `utf8mb4_bin` 字节比较，PostgreSQL 前缀检索走 `idx_fly_users_username_bytes` 的 `COLLATE "C"` 索引）。若历史库存在规整冲突（如 `Alice` 与 `alice`），迁移会报错指出冲突行 ID，需用 `./app fly user show --id <ID>` 核对后删除或改名再跑 `migrate up`。
+- **统一规整**：`create_user`、`find_user_id`、`find_by_username` 与 `login` 均先对用户名做 NFKC 归一化、转小写并去首尾空白（如 `Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 视为同一账户，重音字母如 `josé` 与 `jose` 保持区分；MySQL/TiDB 统一为 `utf8mb4_bin` 字节比较，PostgreSQL 前缀检索走 `COLLATE "C"` 字节序索引）。若历史库存在规整冲突（如 `Alice` 与 `alice`），迁移会报错指出冲突行 ID，需用 `./app fly user show --id <ID>` 核对后删除或改名再跑 `migrate up`。
 - **字符与长度校验**：密码至少 `MIN_PASSWORD_CHARS`（默认 12，本地 `KXED_ENV=local` + debug 构建下可通过 `fly.accounts.min_password_chars` 调低至 ≥ 1；不足返回 `PasswordRejected`）；用户名、显示名、租户名与角色名须非空、无首尾空白、`<= 80` 字符，且不含控制字符、双向控制符或 `Default_Ignorable_Code_Point`（如零宽空格与 emoji 变体选择符，违规返回 `InvalidName`）；租户 ID 还须满足路径段规则 `is_valid_tenant_id`（不含 `/`，不为 `.` 或 `..`）。
 
 #### 管理面（`AccountAdmin` / `FlyAdmin`）与管理员守卫
@@ -377,7 +377,7 @@ pass show app/alice | ./app fly user create alice
 ./app fly user password alice --force < password.txt
 ```
 
-- **TOTP 加密密钥轮换三步曲**：1) 将新 key 写入 `app.key`（或 `fly.accounts.totp_key`），旧 key 移入 `app.previous_keys`（或 `fly.accounts.previous_totp_keys`）并滚动重启；2) 运行 `./app fly totp rekey`；3) 确认输出 `unreadable 0` 后移除旧 key（若存在 `unreadable > 0` 的损坏密钥，用 `fly totp reset` 重置后让用户重绑；与 auth 内置账户命令的对比见 [LAYOUT 的两套账户表对照](../../../docs/LAYOUT.md#两套账户表对照)）。
+- **TOTP 加密密钥轮换三步曲**：1) 将新 key 写入 `app.key`（或 `fly.accounts.totp_key`），旧 key 移入 `app.previous_keys`（或 `fly.accounts.previous_totp_keys`）并滚动重启；2) 运行 `./app fly totp rekey`；3) 确认输出 `unreadable 0` 后移除旧 key（若存在 `unreadable > 0` 的损坏密钥，用 `fly totp reset` 重置后让用户重绑；账户契约与可选脚手架说明见 [LAYOUT 的账户契约与可选脚手架](../../../docs/LAYOUT.md#账户契约与可选脚手架)）。
 
 常见命令失败、错误码与退出码速查：
 

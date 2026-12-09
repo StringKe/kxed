@@ -35,7 +35,7 @@ async fn boot_seaorm_app(
 ) -> (RunningPluginHarness, Router) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
-    let mut fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
+    let mut fly = FlyAccountPlugin::seaorm("/account", "/admin/work", super::seaorm::tables())
         .unwrap()
         .with_schema_fragment(
             SchemaFragment::new(None)

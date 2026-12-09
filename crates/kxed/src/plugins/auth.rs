@@ -163,12 +163,11 @@ pub use kxed_plugins::auth::{
     DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 pub use kxed_plugins::auth::{
-    require_recent_auth, AuthEvent, AuthObserver, AuthRateLimiter, AuthRateQuotas,
-    BuiltinAccountsCapability, PasswordCheck, RecentAuth, RequireRecentAuth,
-    RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup, AUTH_IDENTIFIER_QUOTA,
-    AUTH_IDENTIFIER_SOURCE_QUOTA, AUTH_SOURCE_QUOTA, PASSWORD_CONFIRMATION_QUOTA,
-    RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA, RECENT_AUTH_SESSION_KEY,
-    RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
+    require_recent_auth, AuthEvent, AuthObserver, AuthRateLimiter, AuthRateQuotas, PasswordCheck,
+    RecentAuth, RequireRecentAuth, RequireRecentAuthService, TotpAccounts, TotpEnrollment,
+    TotpSetup, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA, AUTH_SOURCE_QUOTA,
+    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
+    RECENT_AUTH_SESSION_KEY, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
 };
 #[cfg(any(
     feature = "auth-sql",
@@ -191,8 +190,4 @@ pub use kxed_plugins::auth::{
         feature = "seaorm-mysql"
     )))
 )]
-pub use kxed_plugins::auth::{
-    sea_orm, user_recovery_codes, users, AccountApiPlugin, SeaOrmAccounts, SqlAuthStore, TotpRekey,
-    ACCOUNT_API_CONFIRMATION_AGE, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA, MIN_PASSWORD_CHARS,
-    SOURCE_QUOTA,
-};
+pub use kxed_plugins::auth::{sea_orm, SqlAuthStore};

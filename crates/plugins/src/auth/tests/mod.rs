@@ -1,7 +1,3 @@
-#[cfg(feature = "auth-sqlite")]
-mod account_api;
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-mod accounts;
 mod claims;
 mod config;
 mod crypto;

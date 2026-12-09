@@ -208,6 +208,7 @@ fly-account-title = खाता
 fly-account-center-title = खाता केंद्र
 fly-account-overview = खाता सेटिंग्स
 fly-account-profile = प्रोफ़ाइल
+fly-account-identifiers = साइन-इन पहचान
 fly-account-display-name = प्रदर्शित नाम
 fly-account-save-profile = प्रोफ़ाइल सहेजें
 fly-account-profile-saved = प्रोफ़ाइल सहेजी गई

@@ -208,6 +208,7 @@ fly-account-title = Account
 fly-account-center-title = Account center
 fly-account-overview = Account settings
 fly-account-profile = Profile
+fly-account-identifiers = Sign-in identifiers
 fly-account-display-name = Display name
 fly-account-save-profile = Save profile
 fly-account-profile-saved = Profile saved

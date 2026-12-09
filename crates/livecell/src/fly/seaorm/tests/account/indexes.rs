@@ -1,32 +1,31 @@
 //! 迁移建出的索引被查询用上：改角色时找管理员行的 `(tenant_id, role)` 索引在全部后端存在；PostgreSQL 上用户名前缀搜索的执行计划走 `username COLLATE "C"` 表达式索引，直接给出顺序，没有排序节点。
-//! 关掉顺序扫描是因为用例表只有几行，规划器默认选全表扫描。
 
 use super::sealer::TestSealer;
-use super::{drop_tables, PASSWORD, TOTP_KEY};
+use super::{drop_tables, test_tables, PASSWORD, TOTP_KEY};
 use crate::fly::account::NewAccount;
 use crate::fly::seaorm::account::{PasswordParams, SeaOrmAccountService};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::SchemaManager;
 use std::sync::{Arc, Mutex};
 
-const MEMBERS_BY_ROLE: &str = "idx_fly_memberships_tenant_role";
-const USERNAME_BYTES: &str = "idx_fly_users_username_bytes";
-
 pub(super) async fn the_prefix_search_reads_the_username_index(db: &DatabaseConnection) {
     drop_tables(db).await;
+    let tables = test_tables();
+    let members_by_role = tables.members_by_role_index();
+    let username_bytes = tables.users_username_bytes_index();
     let manager = SchemaManager::new(db);
-    for migration in SeaOrmAccountService::migrations() {
+    for migration in SeaOrmAccountService::migrations(tables.clone()) {
         migration.up(&manager).await.unwrap();
     }
     assert!(manager
-        .has_index("fly_memberships", MEMBERS_BY_ROLE)
+        .has_index(&tables.memberships, &members_by_role)
         .await
         .unwrap());
     if db.get_database_backend() != DbBackend::Postgres {
         return;
     }
     assert!(manager
-        .has_index("fly_users", USERNAME_BYTES)
+        .has_index(&tables.users, &username_bytes)
         .await
         .unwrap());
 
@@ -37,7 +36,7 @@ pub(super) async fn the_prefix_search_reads_the_username_index(db: &DatabaseConn
         recorded.lock().unwrap().push(info.statement.clone());
     });
     let key = TestSealer::from_hex(TOTP_KEY);
-    let accounts = SeaOrmAccountService::new(measured, key, "kxed-fly-test")
+    let accounts = SeaOrmAccountService::new(measured, key, "kxed-fly-test", tables)
         .await
         .unwrap()
         .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
@@ -75,6 +74,6 @@ pub(super) async fn the_prefix_search_reads_the_username_index(db: &DatabaseConn
         .collect();
     txn.rollback().await.unwrap();
     let plan = plan.join("\n");
-    assert!(plan.contains(USERNAME_BYTES), "{plan}");
+    assert!(plan.contains(&username_bytes), "{plan}");
     assert!(!plan.contains("Sort"), "{plan}");
 }

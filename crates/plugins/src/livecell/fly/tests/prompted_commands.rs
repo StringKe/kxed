@@ -54,7 +54,7 @@ async fn confirmed_commands_act_on_the_account_shown_in_the_prompt() {
         );
         let kept = admin.find_by_id(second).await.unwrap().unwrap();
         assert!(!kept.disabled, "{path:?}");
-        assert_eq!(kept.username, name, "{path:?}");
+        assert_eq!(kept.identifier, name, "{path:?}");
     }
 
     running.shutdown().await.unwrap();

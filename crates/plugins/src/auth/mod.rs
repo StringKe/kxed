@@ -4,10 +4,6 @@
 //! - [`sync`]：可选多实例 / Mesh 同步适配器（`AppAuthzManifest`、增量快照与失效广播）
 //! - [`otp`]（feature `auth-otp`）：一次性验证码签发与校验
 
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-mod account_api;
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-mod accounts;
 pub mod authn;
 mod commands;
 mod config;
@@ -40,21 +36,6 @@ mod stateful;
 pub mod sync;
 mod two_factor;
 
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
-)]
-pub use account_api::{AccountApiPlugin, ACCOUNT_API_CONFIRMATION_AGE};
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
-)]
-pub use accounts::{
-    user_recovery_codes, users, SeaOrmAccounts, TotpRekey, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA,
-    MIN_PASSWORD_CHARS, SOURCE_QUOTA,
-};
 pub use config::{
     AuthBackendKind, AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig,
 };
@@ -101,10 +82,7 @@ pub use oauth::{
 pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use pat::{AlwaysValidSession, PersonalAccessTokens};
-pub use plugin::{
-    AuthCapability, AuthPlugin, BuiltinAccountsCapability, DeactivatePrincipalReport,
-    LoginPageRegistration,
-};
+pub use plugin::{AuthCapability, AuthPlugin, DeactivatePrincipalReport, LoginPageRegistration};
 pub use rate_limit::{
     AuthRateLimiter, AuthRateQuotas, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA,
     AUTH_SOURCE_QUOTA,

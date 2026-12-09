@@ -206,3 +206,134 @@ async fn foreign_or_account_addresses_are_ignored_and_other_tenants_are_not_ente
     assert_eq!(fixture.viewer().await.tenant(), None);
     fixture.running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn custom_login_field_and_profile_identifiers_render_in_html() {
+    use crate::auth::{AuthPlugin, MemoryAuthStore};
+    use crate::livecell::fly::{
+        AccountIdentifier, FlyAccountPlugin, FlyAccounts, LoginFieldConfig,
+    };
+    use crate::session::SessionPlugin;
+    use kxed_core::testing::PluginHarness;
+    use kxed_livecell::fly::account::{
+        AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
+    };
+    use kxed_livecell::{Text, Viewer};
+    use std::net::IpAddr;
+    use std::sync::Arc;
+
+    struct MultiIdService;
+    impl AccountService for MultiIdService {
+        async fn login(
+            &self,
+            identifier: &str,
+            password: &str,
+            _: Option<IpAddr>,
+        ) -> Result<AccountLogin, AccountError> {
+            if matches!(identifier, "alice@corp.io" | "13800138000" | "E-007")
+                && password == "secret"
+            {
+                Ok(AccountLogin::Authenticated(AccountPrincipal {
+                    subject: "7".to_owned(),
+                    security_stamp: "s1".to_owned(),
+                }))
+            } else {
+                Err(AccountError::InvalidCredentials)
+            }
+        }
+        async fn is_session_valid(&self, _: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+            Ok(stamp == "s1")
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(true)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Ok(
+                AccountProfile::with_identifier("alice@corp.io", "Alice", false).with_identifiers([
+                    AccountIdentifier::new("email", "alice@corp.io"),
+                    AccountIdentifier::new("phone", "13800138000"),
+                    AccountIdentifier::new("employee_no", "E-007"),
+                ]),
+            )
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    let accounts = Arc::new(
+        FlyAccounts::new("/account", "/admin", MultiIdService)
+            .unwrap()
+            .with_login_field(
+                LoginFieldConfig::new(Text::plain("Email / Phone / Employee No"))
+                    .with_placeholder(Text::plain("Enter email, phone or employee no"))
+                    .with_input_type("email")
+                    .with_autocomplete("email"),
+            ),
+    );
+    let store = Arc::new(MemoryAuthStore::new(64).unwrap());
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "anonymous")
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts))
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let mut browser = super::support::Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+
+    let login_page = browser.get("/account/login").await;
+    assert!(
+        login_page.html.contains("Email / Phone / Employee No"),
+        "{}",
+        login_page.html
+    );
+    assert!(
+        login_page
+            .html
+            .contains("placeholder=\"Enter email, phone or employee no\""),
+        "{}",
+        login_page.html
+    );
+    assert!(
+        login_page.html.contains("type=\"email\""),
+        "{}",
+        login_page.html
+    );
+    assert!(
+        login_page.html.contains("autocomplete=\"email\""),
+        "{}",
+        login_page.html
+    );
+
+    let signed_in = browser
+        .post(
+            "/account/login",
+            &login_page.csrf(),
+            &[("username", "E-007"), ("password", "secret")],
+        )
+        .await;
+    assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
+
+    let profile = browser.get("/account/profile").await;
+    assert_eq!(profile.status, StatusCode::OK);
+    assert!(
+        profile.html.contains("kxed-account-identifiers"),
+        "{}",
+        profile.html
+    );
+    assert!(profile.html.contains("alice@corp.io"), "{}", profile.html);
+    assert!(profile.html.contains("13800138000"), "{}", profile.html);
+    assert!(profile.html.contains("E-007"), "{}", profile.html);
+    assert!(profile.html.contains("employee_no"), "{}", profile.html);
+
+    running.shutdown().await.unwrap();
+}

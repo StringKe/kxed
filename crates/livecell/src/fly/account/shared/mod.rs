@@ -21,11 +21,11 @@ impl SharedAccountService {
 
     pub async fn login(
         &self,
-        username: &str,
+        identifier: &str,
         password: &str,
         source: Option<IpAddr>,
     ) -> Result<AccountLogin, AccountError> {
-        ErasedAccountService::login(&*self.0, username, password, source).await
+        ErasedAccountService::login(&*self.0, identifier, password, source).await
     }
 
     pub async fn challenge(

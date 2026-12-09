@@ -187,11 +187,6 @@ order  7
 | `feature enable`、`feature disable` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 强制打开或关闭某个功能开关，优先级见 [features README](../../crates/plugins/docs/FEATURES.md#覆盖与命令) |
 | `feature reset` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 清除人工开关覆盖，恢复代码里声明的灰度规则 |
 | `auth session list`、`auth session revoke`、`auth session prune` | `AuthPlugin` | 查看有效登录会话、强制踢下线或清理已过期的历史会话记录 |
-| `auth user show`、`auth user list` | `AuthPlugin::with_accounts()` | 按用户名或 `--id <ID>` 查看及分页列出 `kxed_users` 表中的账户 |
-| `auth user create` | `AuthPlugin::with_accounts()` | 创建新账户（交互终端不回显输入两次密码，脚本中从标准输入首行读取） |
-| `auth user password`、`auth user disable`、`auth user enable`、`auth user delete` | `AuthPlugin::with_accounts()` | 重置密码、停用、启用或删除账户（被业务表外键引用时返回 `409` `account_referenced`，执行后旧登录态立即失效） |
-| `auth totp reset` | `AuthPlugin::with_accounts()` | 清除用户绑定的两步验证器与恢复码，用于用户遗失手机后重置 |
-| `auth totp rekey` | `AuthPlugin::with_accounts()` | 轮换 `app.key` 后重加密库中已存的 TOTP 密钥，输出 `unreadable 0` 后可移除旧密钥 |
 | `session stat` | `SessionPlugin` | 查看 Cookie 会话存储后端类型与当前未过期会话总数 |
 | `i18n check [--dir <DIR>]` | `I18nPlugin` | 离线扫描 `i18n.dir`（或 `--dir`）下的全部 `.ftl` 词库，检查语法错误、相对默认语种的缺 key、多余 key、空值与 `{$var}` 占位符一致性，存在问题时以非零退出码结束（支持 `--json` 接入 CI） |
 | `consensus status` | `ConsensusPlugin` | 查看共识节点 ID、运行模式、角色、任期、Leader、commit/applied 索引、写准入与成员列表 |

@@ -11,7 +11,9 @@ use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput};
+use kxed_livecell::elements::{HtmlDd, HtmlDl, HtmlDt, HtmlH2, HtmlSection, ToHtml};
+use kxed_livecell::fly::account::{AccountError, AccountForm, AccountIdentifier, AccountInput};
+use kxed_livecell::Html as Content;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -175,6 +177,13 @@ async fn profile_page(
                 "display_name",
             )),
     );
+    if !profile.identifiers.is_empty() {
+        let heading = t("fly-account-identifiers");
+        page = page.card(
+            heading.clone(),
+            render_identifiers(&heading, &profile.identifiers),
+        );
+    }
     if supports_password && !accounts.uses_external_login() {
         page = page.form(
             AccountForm::new(accounts.path("password"), t("fly-account-change-password"))
@@ -240,4 +249,30 @@ async fn profile_page(
         *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
     }
     Ok(reply)
+}
+
+fn render_identifiers(heading: &str, identifiers: &[AccountIdentifier]) -> Content {
+    let mut list = HtmlDl::new().class("kxed-infolist kxed-account-identifiers");
+    for item in identifiers {
+        list = list
+            .child(
+                HtmlDt::new()
+                    .class("kxed-infolist-label")
+                    .child(Content::text(&item.kind)),
+            )
+            .child(
+                HtmlDd::new()
+                    .class("kxed-infolist-value")
+                    .child(Content::text(&item.value)),
+            );
+    }
+    HtmlSection::new()
+        .class("kxed-account-group")
+        .child(
+            HtmlH2::new()
+                .class("kxed-account-group-title")
+                .child(Content::text(heading)),
+        )
+        .child(list)
+        .to_html()
 }

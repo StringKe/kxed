@@ -14,9 +14,6 @@ pub(crate) enum GuardStore {
     Redis,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     Database,
-    /// 同 `Database`，另在同一个库上建账户表并把账户句柄填进 validator。
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-    Accounts(crate::auth::accounts::AccountSlot),
 }
 
 impl GuardStore {
@@ -26,7 +23,7 @@ impl GuardStore {
             #[cfg(feature = "auth-redis")]
             Self::Redis => Ok(false),
             #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Database | Self::Accounts(_) => database_is_process_local(probe),
+            Self::Database => database_is_process_local(probe),
             Self::Configured => match probe.config::<AuthConfig>()?.backend {
                 AuthBackendKind::Memory => Ok(true),
                 AuthBackendKind::Redis => Ok(false),
@@ -41,7 +38,7 @@ impl GuardStore {
             #[cfg(feature = "auth-redis")]
             Self::Redis => check_redis(probe),
             #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Database | Self::Accounts(_) => Ok(()),
+            Self::Database => Ok(()),
             Self::Configured => match probe.config::<AuthConfig>()?.backend {
                 AuthBackendKind::Memory => Ok(()),
                 AuthBackendKind::Redis => check_redis(probe),
@@ -62,12 +59,6 @@ impl GuardStore {
             Self::Redis => redis_store(ctx, guard),
             #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
             Self::Database => database_store(ctx, guard, actor_id).await,
-            #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Accounts(slot) => {
-                let store = database_store(ctx, guard, actor_id).await?;
-                slot.install(ctx, guard).await?;
-                Ok(store)
-            }
             Self::Configured => match ctx.config::<AuthConfig>()?.backend {
                 AuthBackendKind::Memory => {
                     let store = MemoryAuthStore::new(DEFAULT_MEMORY_CAPACITY)

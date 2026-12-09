@@ -1,8 +1,8 @@
 #![cfg(feature = "fly")]
 
 use kxed_livecell::fly::account::{
-    AccountError, AccountPrincipal, AccountProfile, AccountService, AccountTenant,
-    SharedAccountService,
+    AccountError, AccountIdentifier, AccountPrincipal, AccountProfile, AccountService,
+    AccountTenant, LoginFieldConfig, SharedAccountService, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
 };
 use kxed_livecell::Viewer;
 use std::sync::{Arc, Mutex};
@@ -122,12 +122,65 @@ impl AccountService for LegacyPasswordService {
 }
 
 #[test]
-fn profile_with_identifier_keeps_username_compatible() {
-    let profile = AccountProfile::with_identifier("alice@example.com", "Alice", true);
+fn profile_with_identifier_and_multiple_identifiers() {
+    let profile = AccountProfile::with_identifier("alice@example.com", "Alice", true)
+        .with_identifiers([
+            AccountIdentifier::new("email", "alice@example.com"),
+            AccountIdentifier::new("phone", "+8613800138000"),
+            AccountIdentifier::new("employee_no", "E-1001"),
+        ]);
     assert_eq!(profile.identifier(), "alice@example.com");
-    assert_eq!(profile.username, "alice@example.com");
+    assert_eq!(profile.identifier, "alice@example.com");
+    assert_eq!(profile.identifiers.len(), 3);
+    assert_eq!(profile.identifiers[2].kind, "employee_no");
+    assert_eq!(profile.identifiers[2].value, "E-1001");
     assert_eq!(profile.display_name, "Alice");
     assert!(profile.totp_enabled);
+
+    let default_field = LoginFieldConfig::default();
+    assert_eq!(default_field.input_type, "text");
+    assert_eq!(default_field.autocomplete, "username");
+    assert!(default_field.placeholder.is_none());
+}
+
+/// 最小单租户自定义服务：不覆写 `tenants` 与 `select_tenant`，自动继承默认单租户实现。
+struct MinimalSingleTenantService;
+
+impl AccountService for MinimalSingleTenantService {
+    async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+        Ok(true)
+    }
+
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+        Ok(true)
+    }
+
+    async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+        Ok(AccountProfile::with_identifier("E-1001", "Alice", false))
+    }
+
+    async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn default_single_tenant_methods_work_without_boilerplate() {
+    let shared = SharedAccountService::new(MinimalSingleTenantService);
+    let viewer = Viewer::authenticated("1");
+    let tenants = shared.tenants(&viewer).await.unwrap();
+    assert_eq!(
+        tenants,
+        vec![AccountTenant {
+            id: DEFAULT_TENANT.to_owned(),
+            name: DEFAULT_TENANT_NAME.to_owned(),
+        }]
+    );
+    assert_eq!(shared.select_tenant(&viewer, DEFAULT_TENANT).await, Ok(()));
+    assert_eq!(
+        shared.select_tenant(&viewer, "other").await,
+        Err(AccountError::NotMember)
+    );
 }
 
 #[tokio::test]

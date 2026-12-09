@@ -101,6 +101,7 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     let erin = json!({"username": "Erin", "display_name": "", "password": PASSWORD});
     let erin = pages.create(&operator, &erin).await.unwrap();
     let found = pages.find(&operator, &erin).await.unwrap();
+    assert_eq!(found["id"], erin.to_string());
     assert_eq!(found["username"], "erin");
     assert_eq!(found["display_name"], "Erin");
     let taken = json!({"username": "erin", "password": PASSWORD});

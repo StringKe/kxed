@@ -188,14 +188,15 @@ async fn seaorm_min_password_chars_override_enforces_configured_length() {
     let db = crate::seaorm::sea_orm::Database::connect("sqlite::memory:")
         .await
         .unwrap();
-    for migration in SeaOrmAccountService::migrations() {
+    let tables = super::seaorm::tables();
+    for migration in SeaOrmAccountService::migrations(tables.clone()) {
         let manager = crate::seaorm::sea_orm_migration::SchemaManager::new(&db);
         migration.up(&manager).await.unwrap();
     }
     let vault = crate::livecell::TotpVault::new(
         AppKey::from_bytes(&[7u8; kxed_core::crypto::MIN_APP_KEY_BYTES]).unwrap(),
     );
-    let service = SeaOrmAccountService::new(db, vault, "kxed")
+    let service = SeaOrmAccountService::new(db, vault, "kxed", tables)
         .await
         .unwrap()
         .with_min_password_chars(6);

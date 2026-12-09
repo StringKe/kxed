@@ -22,11 +22,14 @@ mod users_page;
 pub(super) mod within;
 
 use crate::fly::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};
-use crate::fly::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};
+use crate::fly::seaorm::account::tables::{
+    decode_row, AccountTables, RecoveryCodeCol, RecoveryCodeRow, UserCol, UserRow,
+};
 use crate::fly::seaorm::account::{totp_code, PasswordParams, SeaOrmAccountService, STEP_SECONDS};
 use crate::sdui::Viewer;
-use sea_orm::sea_query::Table;
-use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait};
+use sea_orm::sea_query::{Expr, ExprTrait, Query, Table};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm_migration::SchemaManager;
 use sealer::TestSealer;
 use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,6 +37,55 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const PASSWORD: &str = "seed-password-for-unit-tests";
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const DAVE_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
+
+pub(super) fn test_tables() -> AccountTables {
+    AccountTables::with_prefix("test_acc").unwrap()
+}
+
+pub(super) async fn find_user_row(db: &DatabaseConnection, id: i64) -> UserRow {
+    let tables = test_tables();
+    let query = Query::select()
+        .columns(UserCol::ALL)
+        .from(tables.users_iden())
+        .and_where(Expr::col(UserCol::Id).eq(id))
+        .to_owned();
+    decode_row(db.query_one(&query).await.unwrap().unwrap()).unwrap()
+}
+
+pub(super) async fn all_user_rows(db: &DatabaseConnection) -> Vec<UserRow> {
+    let tables = test_tables();
+    let query = Query::select()
+        .columns(UserCol::ALL)
+        .from(tables.users_iden())
+        .to_owned();
+    db.query_all(&query)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| decode_row(row).unwrap())
+        .collect()
+}
+
+pub(super) async fn recovery_code_rows(db: &DatabaseConnection, user_id: i64) -> Vec<RecoveryCodeRow> {
+    let tables = test_tables();
+    let query = Query::select()
+        .columns([
+            RecoveryCodeCol::Id,
+            RecoveryCodeCol::UserId,
+            RecoveryCodeCol::Salt,
+            RecoveryCodeCol::CodeHash,
+            RecoveryCodeCol::Pending,
+        ])
+        .from(tables.recovery_codes_iden())
+        .and_where(Expr::col(RecoveryCodeCol::UserId).eq(user_id))
+        .to_owned();
+    db.query_all(&query)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| decode_row(row).unwrap())
+        .collect()
+}
 
 pub(super) async fn run(db: &DatabaseConnection) {
     totp::codes_are_single_use(db).await;
@@ -77,7 +129,6 @@ pub(super) async fn run(db: &DatabaseConnection) {
     rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
     rehash::a_login_upgrades_a_hash_with_old_parameters(db).await;
     upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
-    upgrade::older_usernames_are_normalized(db).await;
     drop_tables(db).await;
 }
 
@@ -105,33 +156,46 @@ impl Fixture {
     }
 }
 
-async fn drop_table<E: EntityTrait>(db: &DatabaseConnection, entity: E) {
-    db.execute(&Table::drop().table(entity).if_exists().to_owned())
-        .await
-        .unwrap();
-}
-
-/// 外键用例建的业务表引用 `fly_users`；它中途失败留下这张表时，先删掉才删得动账户表。
+/// 外键用例建的业务表引用账户用户表；它中途失败留下这张表时，先删掉才删得动账户表。
 const REFERENCES_TABLE: &str = "fly_test_account_refs";
 
 async fn drop_tables(db: &DatabaseConnection) {
     let references = format!("DROP TABLE IF EXISTS {REFERENCES_TABLE}");
     db.execute_unprepared(&references).await.unwrap();
-    drop_table(db, recovery_code::Entity).await;
-    drop_table(db, login_limit::Entity).await;
-    drop_table(db, membership::Entity).await;
-    drop_table(db, user::Entity).await;
-    drop_table(db, tenant::Entity).await;
+    let manager = SchemaManager::new(db);
+    for migration in SeaOrmAccountService::migrations(test_tables())
+        .into_iter()
+        .rev()
+    {
+        migration.down(&manager).await.unwrap();
+    }
+}
+
+pub(super) async fn drop_recovery_codes_table(db: &DatabaseConnection) {
+    let tables = test_tables();
+    db.execute(
+        &Table::drop()
+            .table(tables.recovery_codes_iden())
+            .if_exists()
+            .to_owned(),
+    )
+    .await
+    .unwrap();
 }
 
 /// 测试用最小 argon2 参数：限流用例要连续失败几十次，默认参数在 debug 构建下每次要一秒以上。
 async fn fixture(db: &DatabaseConnection) -> Fixture {
     drop_tables(db).await;
-    SeaOrmAccountService::create_tables(db).await.unwrap();
-    SeaOrmAccountService::create_tables(db).await.unwrap();
+    let tables = test_tables();
+    let manager = SchemaManager::new(db);
+    for _ in 0..2 {
+        for migration in SeaOrmAccountService::migrations(tables.clone()) {
+            migration.up(&manager).await.unwrap();
+        }
+    }
     let key = TestSealer::from_hex(TOTP_KEY);
     let params = PasswordParams::new(8, 1, 1, None).unwrap();
-    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
+    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test", tables)
         .await
         .unwrap()
         .with_password_params(params);
@@ -151,6 +215,7 @@ async fn fixture(db: &DatabaseConnection) -> Fixture {
             password: PASSWORD,
         };
         let id = accounts.create_user(account).await.unwrap();
+        assert!(id > 0, "SnowflakeId must be positive: {id}");
         accounts
             .add_member_in_tenant(id, tenant, role)
             .await

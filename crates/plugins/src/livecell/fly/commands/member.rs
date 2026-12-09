@@ -66,11 +66,11 @@ impl Command for MemberAdd {
         let role = admin
             .find_role_in_tenant(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
         if role != self.role {
             return Err(AppErr::conflict(format!(
                 "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member update {} --id {} --role {}` to change the role",
-                user.username, self.tenant, self.tenant, user.id, self.role
+                user.identifier, self.tenant, self.tenant, user.id, self.role
             ))
             .with_code(ROLE_CONFLICT_CODE));
         }
@@ -102,12 +102,12 @@ async fn change(
         Ok(()) => Ok(()),
         Err(error) if error.code() == Some(LAST_MANAGER_CODE) => Err(AppErr::conflict(format!(
             "user {} is the last member of tenant {tenant} holding {}; nothing was changed, pass --allow-no-manager to leave the tenant without a manager",
-            user.username,
+            user.identifier,
             managers.join(" or ")
         ))
         .with_code(LAST_MANAGER_CODE)),
         Err(error) if error.code() == Some(MEMBER_NOT_FOUND_CODE) => {
-            Err(not_a_member(&user.username, tenant))
+            Err(not_a_member(&user.identifier, tenant))
         }
         Err(error) => Err(error),
     }
@@ -144,7 +144,7 @@ impl Command for MemberUpdate {
             .command_admin()?
             .find_role_in_tenant(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
         let updated = before != self.role;
         if self.dry_run {
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
@@ -194,7 +194,7 @@ impl Command for MemberRemove {
             .find_role_in_tenant(user.id, &self.tenant)
             .await?;
         role.map(drop)
-            .ok_or_else(|| not_a_member(&user.username, &self.tenant))
+            .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))
     }
 
     async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
@@ -209,7 +209,7 @@ impl Command for MemberRemove {
                 .command_admin()?
                 .find_role_in_tenant(user.id, &self.tenant)
                 .await?
-                .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
+                .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
             return preview_member_remove(&accounts, &user, self.tenant, before, guard).await;
         }
@@ -263,7 +263,7 @@ impl Command for MemberList {
         for MemberRecord { account, role } in page {
             table.push((
                 account.id,
-                account.username,
+                account.identifier,
                 account.display_name,
                 role,
                 account.disabled,
@@ -293,7 +293,7 @@ impl Command for MemberShow {
             .command_admin()?
             .find_role_in_tenant(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)

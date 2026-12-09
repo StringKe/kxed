@@ -48,7 +48,7 @@ pub(super) async fn confirm(
         Err(error) => Err(error),
     };
     let username = match found {
-        Ok(Some(account)) => account.username,
+        Ok(Some(account)) => account.identifier,
         Ok(None) => return Err(Failure(AccountError::NotFound)),
         Err(error) => return Ok(refused(error)),
     };

@@ -59,7 +59,7 @@ async fn account_target(
 ) -> Result<Option<String>, AppErr> {
     let user = require_user(ctx, username, *id).await?;
     *id = Some(user.id);
-    Ok(Some(format!("user {} {:?}", user.id, user.username)))
+    Ok(Some(format!("user {} {:?}", user.id, user.identifier)))
 }
 
 /// `--id` 的说明，`fly user`、`fly member` 与 `fly totp` 的按账户命令共用。

@@ -120,7 +120,7 @@ fn test_router() -> Router {
 
 #[tokio::test]
 async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
-    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
         .unwrap()
         .with_schema_fragment(analytics_schema())
         .with_policies(ANALYTICS_POLICY)
@@ -222,7 +222,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
 
     // 第一次启动：落库创建用户并赋予 admin 角色。
     {
-        let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+        let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
             .unwrap()
             .with_tenancy(Tenancy::Single);
         let mut running = PluginHarness::new()
@@ -251,7 +251,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
     }
 
     // 第二次冷启动（全新的默认 MemoryEntityStore）：不调用 add_member，直接登录即应 Allow。
-    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
         .unwrap()
         .with_tenancy(Tenancy::Single)
         .with_schema_fragment(analytics_schema())
@@ -299,7 +299,7 @@ async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_ena
         )),
         ..MeshConfig::default()
     };
-    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
         .unwrap()
         .with_tenancy(Tenancy::Single)
         .with_schema_fragment(analytics_schema())
@@ -369,7 +369,7 @@ permit(
 
 #[tokio::test]
 async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
-    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin", super::seaorm::tables())
         .unwrap()
         .with_schema_fragment(analytics_schema())
         .with_policies(MULTI_TENANT_POLICY)

@@ -29,30 +29,102 @@ pub struct AccountCompliance {
     pub totp_enabled: bool,
 }
 
+/// 单个已绑定的登录标识（如 `username`、`email`、`phone`、`employee_no`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountIdentifier {
+    pub kind: String,
+    pub value: String,
+}
+
+impl AccountIdentifier {
+    pub fn new(kind: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            value: value.into(),
+        }
+    }
+}
+
+/// 登录页主标识输入项配置：允许业务自定义标签、占位提示、HTML `type` 与 `autocomplete`。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoginFieldConfig {
+    pub label: crate::sdui::Text,
+    pub placeholder: Option<crate::sdui::Text>,
+    pub input_type: String,
+    pub autocomplete: String,
+}
+
+impl Default for LoginFieldConfig {
+    fn default() -> Self {
+        Self {
+            label: crate::sdui::Text::msg("fly-account-username"),
+            placeholder: None,
+            input_type: "text".to_owned(),
+            autocomplete: "username".to_owned(),
+        }
+    }
+}
+
+impl LoginFieldConfig {
+    pub fn new(label: impl Into<crate::sdui::Text>) -> Self {
+        Self {
+            label: label.into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn with_placeholder(mut self, placeholder: impl Into<crate::sdui::Text>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    pub fn with_input_type(mut self, input_type: impl Into<String>) -> Self {
+        self.input_type = input_type.into();
+        self
+    }
+
+    pub fn with_autocomplete(mut self, autocomplete: impl Into<String>) -> Self {
+        self.autocomplete = autocomplete.into();
+        self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountProfile {
-    pub username: String,
+    pub identifier: String,
+    pub identifiers: Vec<AccountIdentifier>,
     pub display_name: String,
     pub totp_enabled: bool,
 }
 
 impl AccountProfile {
-    /// 语义中性构造入口，用于邮箱、手机号、工号或外部主体标识等非传统用户名体系。
+    /// 语义中性构造入口，用于用户名、邮箱、手机号、工号或外部主体标识等任意登录体系。
     pub fn with_identifier(
         identifier: impl Into<String>,
         display_name: impl Into<String>,
         totp_enabled: bool,
     ) -> Self {
         Self {
-            username: identifier.into(),
+            identifier: identifier.into(),
+            identifiers: Vec::new(),
             display_name: display_name.into(),
             totp_enabled,
         }
     }
 
-    /// 账户主登录标识，兼容用户名、邮箱、手机号或工号。
+    /// 附加该账户绑定的多个登录标识（如用户名、邮箱、手机号、工号），个人资料页将清晰展示。
+    pub fn with_identifiers(
+        mut self,
+        identifiers: impl IntoIterator<Item = AccountIdentifier>,
+    ) -> Self {
+        self.identifiers = identifiers.into_iter().collect();
+        self
+    }
+
+    /// 账户主展示登录标识，兼容用户名、邮箱、手机号或工号。
     pub fn identifier(&self) -> &str {
-        &self.username
+        &self.identifier
     }
 }
 

@@ -1,4 +1,6 @@
-use super::{AccountError, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
+use super::{
+    AccountError, AccountIdentifier, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+};
 use std::future::Future;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
@@ -14,7 +16,8 @@ pub struct NewAccount<'a> {
 pub struct AccountRecord {
     /// 账户 id，也是认证记录的 subject。
     pub id: i64,
-    pub username: String,
+    pub identifier: String,
+    pub identifiers: Vec<AccountIdentifier>,
     pub display_name: String,
     pub disabled: bool,
     pub totp_enabled: bool,

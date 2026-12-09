@@ -142,7 +142,7 @@ impl UsersResource {
             return Ok(false);
         }
         let account = self.account(id, read).await?;
-        let protected = self.is_protected(&account.username);
+        let protected = self.is_protected(&account.identifier);
         Ok(match action {
             DISABLE => !account.disabled && !protected,
             ENABLE => account.disabled,

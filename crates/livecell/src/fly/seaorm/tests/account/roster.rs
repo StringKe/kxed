@@ -1,41 +1,46 @@
 //! 管理面的账户查询、停用、删除与两步验证的迁入和清除。
 
 use super::{
-    challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD,
-    REFERENCES_TABLE,
+    challenge, current_code, drop_recovery_codes_table, find_user_row, fixture, recovery_code_rows,
+    source, test_tables, Fixture, DAVE_SECRET, PASSWORD, REFERENCES_TABLE,
 };
 use crate::fly::account::{AccountError, AccountLogin, AccountRecord, AccountService, NewAccount};
-use crate::fly::seaorm::account::tables::{recovery_code, user};
-use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
-    Set, TransactionTrait,
-};
+use crate::fly::seaorm::account::tables::{RecoveryCodeCol, UserRow};
+use sea_orm::sea_query::Query;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 fn ids(page: &[AccountRecord]) -> Vec<i64> {
     page.iter().map(|record| record.id).collect()
 }
 
-async fn stored(db: &DatabaseConnection, id: i64) -> user::Model {
-    user::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+async fn stored(db: &DatabaseConnection, id: i64) -> UserRow {
+    find_user_row(db, id).await
 }
 
 async fn recovery_codes(db: &DatabaseConnection, id: i64) -> u64 {
-    recovery_code::Entity::find()
-        .filter(recovery_code::Column::UserId.eq(id))
-        .count(db)
-        .await
-        .unwrap()
+    recovery_code_rows(db, id).await.len() as u64
 }
 
 async fn add_recovery_code(db: &DatabaseConnection, id: i64) {
-    let row = recovery_code::ActiveModel {
-        user_id: Set(id),
-        salt: Set("00".to_owned()),
-        code_hash: Set("00".to_owned()),
-        pending: Set(false),
-        ..Default::default()
-    };
-    recovery_code::Entity::insert(row).exec(db).await.unwrap();
+    let tables = test_tables();
+    let mut insert = Query::insert();
+    insert
+        .into_table(tables.recovery_codes_iden())
+        .columns([
+            RecoveryCodeCol::Id,
+            RecoveryCodeCol::UserId,
+            RecoveryCodeCol::Salt,
+            RecoveryCodeCol::CodeHash,
+            RecoveryCodeCol::Pending,
+        ])
+        .values_panic([
+            kxed_utils::id::next_id_i64().into(),
+            id.into(),
+            "00".into(),
+            "00".into(),
+            false.into(),
+        ]);
+    db.execute(&insert).await.unwrap();
 }
 
 /// 按用户名查到的概况带账户 id；列表按 id 升序分页，`after` 之前的账户不出现。
@@ -46,7 +51,8 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
         accounts.find_by_username("dave").await.unwrap(),
         Some(AccountRecord {
             id: fixture.dave,
-            username: "dave".to_owned(),
+            identifier: "dave".to_owned(),
+            identifiers: Vec::new(),
             display_name: "dave".to_owned(),
             disabled: false,
             totp_enabled: true,
@@ -79,7 +85,7 @@ pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnec
         accounts.create_user(account).await.unwrap();
     }
     let names = |page: Vec<AccountRecord>| -> Vec<String> {
-        page.into_iter().map(|record| record.username).collect()
+        page.into_iter().map(|record| record.identifier).collect()
     };
     for prefix in ["al", " ＡL", "AL"] {
         let found = accounts.list_users_by_prefix(prefix, None, 10).await;
@@ -253,7 +259,8 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
     let run = |sql: String| async move {
         db.execute_unprepared(&sql).await.unwrap();
     };
-    run(format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES fly_users (id))")).await;
+    let users_table = test_tables().users;
+    run(format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES {users_table} (id))")).await;
     run(format!(
         "INSERT INTO {table} (id, user_id) VALUES (1, {})",
         fixture.bob
@@ -313,7 +320,7 @@ pub(super) async fn a_failed_import_keeps_the_previous_two_factor_secret(db: &Da
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     let before = stored(db, fixture.dave).await;
-    drop_table(db, recovery_code::Entity).await;
+    drop_recovery_codes_table(db).await;
 
     assert_eq!(
         accounts

@@ -14,7 +14,7 @@ use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::{AccountError, MembershipChange, MembershipSyncHook, Tenancy};
 use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
-use kxed_livecell::fly::seaorm::SeaOrmAccountService;
+use kxed_livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
 use kxed_livecell::fly::PanelNotificationSource;
 use std::future::Future;
 use std::pin::Pin;
@@ -78,25 +78,33 @@ impl FlyPanels {
 }
 
 impl FlyAccountPlugin {
-    /// 用 SeaORM 账户表接好登录、两步验证、租户切换、数据库 session 与成员角色授权；依赖 `SeaOrmPlugin`，并自动发布账户表 `PluginMigrations` 供 `SeaOrmPlugin` 聚合迁移。`base` 与 `home` 及其错误同 [`FlyAccounts::new`]。
+    /// 用 SeaORM 账户脚手架表接好登录、两步验证、租户切换、数据库 session 与成员角色授权；
+    /// 必须显式传入 `tables: AccountTables`（无默认 `fly_*` 表名），并自动发布账户表 `PluginMigrations` 供 `SeaOrmPlugin` 聚合迁移。
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-    pub fn seaorm(base: &str, home: &str) -> Result<FlyDatabaseAccountPlugin, PluginError> {
+    pub fn seaorm(
+        base: &str,
+        home: &str,
+        tables: AccountTables,
+    ) -> Result<FlyDatabaseAccountPlugin, PluginError> {
         let accounts = Arc::new(FlyAccounts::deferred(base, home)?);
-        Ok(FlyDatabaseAccountPlugin::new(Self::new(accounts), true))
+        Ok(FlyDatabaseAccountPlugin::new(
+            Self::new(accounts),
+            Some(tables),
+        ))
     }
 }
 
 #[cfg(feature = "seaorm-migration")]
 pub(super) fn publish_migrations(
     declaration: &mut kxed_core::plugin::PluginDeclaration,
-    builds_service: bool,
+    account_tables: Option<&AccountTables>,
     audit: bool,
 ) {
-    if builds_service {
+    if let Some(tables) = account_tables.cloned() {
         declaration.publish(crate::seaorm::PluginMigrations::new(
             "fly_accounts",
             crate::seaorm::PRIORITY_ACCOUNTS,
-            SeaOrmAccountService::migrations,
+            move || SeaOrmAccountService::migrations(tables.clone()),
         ));
     }
     if audit {
@@ -264,13 +272,22 @@ impl MembershipSyncHook for EntityStoreMembershipHook {
 }
 
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；JSON 两步登录的 `FlyTwoFactor` 每次从账户句柄取它，argon2 的并发名额（缺省至多 8）对网页登录与 JSON 登录合计。
-pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
+pub(super) async fn install_service(
+    accounts: &FlyAccounts,
+    context: &PluginRun,
+    tables: AccountTables,
+) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     super::dev_login::check_run(context, &config)?;
     let vault = totp_vault(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
-    let mut service = SeaOrmAccountService::new((*connection).clone(), vault, config.totp_issuer.clone())
-        .await
+    let mut service = SeaOrmAccountService::new(
+        (*connection).clone(),
+        vault,
+        config.totp_issuer.clone(),
+        tables,
+    )
+    .await
         .map_err(|error| match error {
             AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
             error => PluginError::config(format!("Fly account service: {error}")),

@@ -5,7 +5,7 @@ use super::board::announce;
 use super::entity::{self as order};
 use super::form::{MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
 use super::store::{self, Draft, Scope, Store};
-use kxed::plugins::livecell::fly::seaorm::account::tables::user;
+use crate::db::accounts::user;
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::Viewer;
 use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter};

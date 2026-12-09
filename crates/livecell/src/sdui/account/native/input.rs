@@ -5,8 +5,9 @@ use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, HtmlP, HtmlSp
 pub struct AccountInput {
     name: String,
     label: String,
-    kind: &'static str,
-    autocomplete: &'static str,
+    kind: String,
+    autocomplete: String,
+    placeholder: Option<String>,
     value: String,
     required: bool,
     revealable: bool,
@@ -25,8 +26,9 @@ impl AccountInput {
         Self {
             name: name.into(),
             label: label.into(),
-            kind: "text",
-            autocomplete: "off",
+            kind: "text".to_owned(),
+            autocomplete: "off".to_owned(),
+            placeholder: None,
             value: value.into(),
             required: false,
             revealable: false,
@@ -60,8 +62,18 @@ impl AccountInput {
         }
     }
 
-    pub fn autocomplete(mut self, value: &'static str) -> Self {
-        self.autocomplete = value;
+    pub fn input_type(mut self, value: impl Into<String>) -> Self {
+        self.kind = value.into();
+        self
+    }
+
+    pub fn placeholder(mut self, value: impl Into<String>) -> Self {
+        self.placeholder = Some(value.into());
+        self
+    }
+
+    pub fn autocomplete(mut self, value: impl Into<String>) -> Self {
+        self.autocomplete = value.into();
         self
     }
 
@@ -102,7 +114,7 @@ impl AccountInput {
     }
 
     fn kind(mut self, value: &'static str) -> Self {
-        self.kind = value;
+        self.kind = value.to_owned();
         self
     }
 
@@ -115,11 +127,14 @@ impl AccountInput {
             } else {
                 "kxed-input"
             })
-            .attr("type", self.kind)
+            .attr("type", &self.kind)
             .attr("name", &self.name)
             .attr("id", &id)
-            .attr("autocomplete", self.autocomplete)
+            .attr("autocomplete", &self.autocomplete)
             .attr("maxlength", "4096");
+        if let Some(placeholder) = &self.placeholder {
+            input = input.attr("placeholder", placeholder);
+        }
         if self.required {
             input = input.attr("required", "").attr("aria-required", "true");
         }

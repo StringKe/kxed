@@ -18,8 +18,8 @@ pub(super) const REMOVE: &str = "remove";
 /// 列表与详情同一份字段；`you` 标出调用者自己那一行。
 pub(super) fn value(member: &MemberRecord, actor: i64) -> Value {
     json!({
-        "id": member.account.id,
-        "username": member.account.username,
+        "id": member.account.id.to_string(),
+        "username": member.account.identifier,
         "display_name": member.account.display_name,
         "role": member.role,
         "disabled": member.account.disabled,

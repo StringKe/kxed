@@ -22,7 +22,7 @@ struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SeaOrmAccountService::migrations()
+        SeaOrmAccountService::migrations(super::seaorm::tables())
     }
 }
 
@@ -75,7 +75,8 @@ pub(super) async fn booted_with(
         "sqlite://{}?mode=rwc",
         directory.join("fly.sqlite").display()
     );
-    let plugin = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap();
+    let plugin =
+        FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin", super::seaorm::tables()).unwrap();
     let running = PluginHarness::new()
         .config_override("database.url", url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
@@ -157,7 +158,7 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     let db = ctx.db().unwrap();
     let table = "fly_command_account_refs";
     for sql in [
-        format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES fly_users (id))"),
+        format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES {} (id))", super::seaorm::tables().users),
         format!("INSERT INTO {table} (id, user_id) VALUES (1, {frank})"),
     ] {
         db.execute_unprepared(&sql).await.unwrap();

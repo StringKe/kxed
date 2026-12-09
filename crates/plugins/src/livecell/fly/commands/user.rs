@@ -56,7 +56,7 @@ impl Command for UserCreate {
         let id = admin.create_user(account).await?;
         // service 可能规整用户名（参考实现转小写、全角转半角），输出存下的写法。
         let stored = admin.find_by_username(&self.username).await?;
-        let username = stored.map_or(self.username, |record| record.username);
+        let username = stored.map_or(self.username, |record| record.identifier);
         Ok(Record::new()
             .field("user", id)
             .field("username", username)
@@ -91,7 +91,7 @@ impl Command for UserPassword {
                 .field("dry_run", true)
                 .field("action", "would_reset_password")
                 .field("user", user.id)
-                .field("username", user.username)
+                .field("username", user.identifier)
                 .note("dry-run: password was not changed and sessions remain valid")
                 .into());
         }
@@ -120,7 +120,7 @@ impl Command for UserShow {
         let found = require_user(ctx, self.username.as_deref(), self.id).await?;
         Ok(Record::new()
             .field("user", found.id)
-            .field("username", found.username)
+            .field("username", found.identifier)
             .field("display_name", found.display_name)
             .field("disabled", found.disabled)
             .field("totp", found.totp_enabled)
@@ -175,7 +175,7 @@ impl Command for UserList {
         };
         let (page, more) = page_of(read, self.limit);
         let next = page.last().filter(|_| more).map(|last| match self.prefix {
-            Some(_) => last.username.clone(),
+            Some(_) => last.identifier.clone(),
             None => last.id.to_string(),
         });
         let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
@@ -183,10 +183,11 @@ impl Command for UserList {
             .paged(next);
         for AccountRecord {
             id,
-            username,
+            identifier: username,
             display_name,
             disabled,
             totp_enabled,
+            ..
         } in page
         {
             table.push((id, username, display_name, disabled, totp_enabled));
@@ -264,7 +265,7 @@ impl Command for UserDelete {
                 .field("dry_run", true)
                 .field("action", "would_delete")
                 .field("user", user.id)
-                .field("username", user.username)
+                .field("username", user.identifier)
                 .field("totp", user.totp_enabled)
                 .note("dry-run: account was not deleted and sessions were not revoked")
                 .into());
@@ -309,7 +310,7 @@ async fn set_disabled(
             .field("dry_run", true)
             .field("action", action)
             .field("user", user.id)
-            .field("username", user.username)
+            .field("username", user.identifier)
             .field("disabled", disabled)
             .field("changed", user.disabled != disabled)
             .note("dry-run: account status was not modified")

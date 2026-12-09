@@ -119,6 +119,14 @@ impl Words {
         text.resolve(&self.language).into_owned()
     }
 
+    /// 兼容应用目录与 Fly 内置目录的标签文案解析。
+    pub fn resolve_label(&self, text: &Text) -> String {
+        match text {
+            Text::Plain(plain) => plain.to_string(),
+            Text::Message(key) => self.t(key),
+        }
+    }
+
     pub fn error(&self, error: AccountError) -> String {
         self.t(error.message_key())
     }

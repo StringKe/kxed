@@ -149,7 +149,10 @@ fn filter_text(input: &ListInput, key: &str) -> Option<String> {
     }
 }
 
-async fn resolve_actor_names(ctx: &AppCtx, rows: &[AuditLogRecord]) -> HashMap<i64, String> {
+pub(crate) async fn resolve_actor_names(
+    ctx: &AppCtx,
+    rows: &[AuditLogRecord],
+) -> HashMap<i64, String> {
     let mut names = HashMap::new();
     #[cfg(feature = "livecell-fly")]
     {
@@ -173,7 +176,7 @@ async fn resolve_actor_names(ctx: &AppCtx, rows: &[AuditLogRecord]) -> HashMap<i
                 let label = if !record.display_name.trim().is_empty() {
                     record.display_name
                 } else {
-                    record.username
+                    record.identifier
                 };
                 if !label.trim().is_empty() {
                     names.insert(id, label);

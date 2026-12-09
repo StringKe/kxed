@@ -6,6 +6,7 @@ mod lifecycle;
 mod membership_hook;
 mod model;
 mod names;
+pub mod primitives;
 mod resources;
 mod service;
 mod shared;
@@ -20,12 +21,18 @@ pub use guard_binding::GuardBinding;
 pub use lifecycle::{AccountLifecycleEvent, AccountLifecycleSink};
 pub use membership_hook::{MembershipChange, MembershipSyncHook};
 pub use model::{
-    AccountCompliance, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    PendingTotp,
+    AccountCompliance, AccountError, AccountIdentifier, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, LoginFieldConfig, PendingTotp,
 };
 pub use names::{
     account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id,
     MAX_ACCOUNT_NAME_CHARS,
+};
+pub use primitives::{
+    default_password_concurrency, totp_code, PasswordHasher, PasswordParams, RecoveryCodeEntry,
+    SecurityStamp, TotpEngine, TotpSealer, MAX_PASSWORD_BYTES, MIN_PASSWORD_CHARS, RECOVERY_CODES,
+    RECOVERY_CODE_BYTES, RECOVERY_SALT_BYTES, SECURITY_STAMP_BYTES, STEP_SECONDS,
+    TOTP_SECRET_BYTES,
 };
 pub use resources::{MembersResource, TenantsResource, UsersResource};
 pub use service::{cap_tenants, AccountService};

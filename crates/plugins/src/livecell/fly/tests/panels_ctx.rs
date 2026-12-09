@@ -169,7 +169,7 @@ async fn fly_database_account_plugin_with_panels_ctx_supports_db_and_state() {
         .config_override("session.cookie.secure", false)
         .plugin(CustomStatePlugin("seaorm-ctx-banner".to_owned()))
         .plugin(
-            FlyAccountPlugin::seaorm("/account", "/admin/home")
+            FlyAccountPlugin::seaorm("/account", "/admin/home", super::seaorm::tables())
                 .unwrap()
                 .with_panels_ctx(move |panels, ctx| {
                     let db = ctx.db()?;

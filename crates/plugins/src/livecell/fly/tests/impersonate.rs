@@ -83,30 +83,34 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) async fn boot() -> Self {
-        let harness = database()
-            .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin());
-        Self::boot_with(harness).await
-    }
-
-    /// 账户在应用自己的 service 里，不在 SeaORM 账户表：目标的安全戳只经管理面读出。
-    async fn on_roster() -> Self {
-        let accounts = FlyAccounts::new("/account", "/admin", Roster::default()).unwrap();
-        let harness = PluginHarness::new()
-            .config_override("database.url", "sqlite::memory:")
-            .plugin(SeaOrmPlugin::new())
-            .plugin(FlyAccountPlugin::database(Arc::new(accounts)));
-        Self::boot_with(harness).await
-    }
-
-    async fn boot_with(harness: PluginHarness) -> Self {
         let policy = Operators {
             operator: Arc::default(),
             targets: Targets::default(),
         };
         let authorizer: Arc<dyn Authorizer> = Arc::new(policy.clone());
+        let harness = database()
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(plugin().with_authorizer(authorizer));
+        Self::boot_with(harness, policy).await
+    }
+
+    /// 账户在应用自己的 service 里，不在 SeaORM 账户表：目标的安全戳只经管理面读出。
+    async fn on_roster() -> Self {
+        let policy = Operators {
+            operator: Arc::default(),
+            targets: Targets::default(),
+        };
+        let authorizer: Arc<dyn Authorizer> = Arc::new(policy.clone());
+        let accounts = FlyAccounts::new("/account", "/admin", Roster::default()).unwrap();
+        let harness = PluginHarness::new()
+            .config_override("database.url", "sqlite::memory:")
+            .plugin(SeaOrmPlugin::new())
+            .plugin(FlyAccountPlugin::database(Arc::new(accounts)).with_authorizer(authorizer));
+        Self::boot_with(harness, policy).await
+    }
+
+    async fn boot_with(harness: PluginHarness, policy: Operators) -> Self {
         let running = harness
-            .state(authorizer)
             .boot_http(Router::new().route("/acting", get(acting)), None)
             .await
             .unwrap();

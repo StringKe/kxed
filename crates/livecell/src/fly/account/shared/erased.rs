@@ -11,7 +11,7 @@ type AccountFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 pub(super) trait ErasedAccountService: Send + Sync + 'static {
     fn login<'a>(
         &'a self,
-        username: &'a str,
+        identifier: &'a str,
         password: &'a str,
         source: Option<IpAddr>,
     ) -> AccountFuture<'a, AccountLogin>;
@@ -90,11 +90,11 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
 impl<S: AccountService> ErasedAccountService for S {
     fn login<'a>(
         &'a self,
-        username: &'a str,
+        identifier: &'a str,
         password: &'a str,
         source: Option<IpAddr>,
     ) -> AccountFuture<'a, AccountLogin> {
-        Box::pin(AccountService::login(self, username, password, source))
+        Box::pin(AccountService::login(self, identifier, password, source))
     }
 
     fn challenge<'a>(

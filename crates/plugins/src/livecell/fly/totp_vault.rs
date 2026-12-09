@@ -1,7 +1,7 @@
 //! Fly 账户 TOTP 密钥的落库加密。密文采用绑定账户 id 用途串的 `Crypto` base64url 编码，挪到其他账户行无法解开。
 
 use kxed_core::crypto::{AppKey, Crypto};
-use kxed_livecell::fly::seaorm::account::TotpSealer;
+use kxed_livecell::fly::account::TotpSealer;
 use std::fmt;
 
 /// 全部进程必须配置同一组密钥：`new` 的主密钥负责加密，`with_previous`（对应 `app.previous_keys`）仅用于密钥轮换解密。

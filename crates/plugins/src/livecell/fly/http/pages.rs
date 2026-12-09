@@ -171,14 +171,22 @@ fn login_form(
             password_input = password_input.prefilled_value(dev.password.as_str());
         }
     }
+    let login_field = accounts.login_field();
+    let mut identifier_input = AccountInput::text(
+        "username",
+        words.resolve_label(&login_field.label),
+        prefill_username,
+    )
+    .input_type(&login_field.input_type)
+    .autocomplete(&login_field.autocomplete)
+    .required();
+    if let Some(placeholder) = &login_field.placeholder {
+        identifier_input = identifier_input.placeholder(words.resolve_label(placeholder));
+    }
     let page = page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
-            .input(
-                AccountInput::text("username", t("fly-account-username"), prefill_username)
-                    .autocomplete("username")
-                    .required(),
-            )
+            .input(identifier_input)
             .input(password_input)
             .input(AccountInput::checkbox(
                 "remember",

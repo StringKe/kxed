@@ -17,6 +17,8 @@ mod challenge;
 mod commands;
 mod compliance_and_lifecycle;
 #[cfg(feature = "livecell-fly-seaorm")]
+mod custom_account_contract;
+#[cfg(feature = "livecell-fly-seaorm")]
 mod database;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database_lifecycle;

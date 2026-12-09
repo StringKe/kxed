@@ -172,18 +172,6 @@ impl AuthPlugin {
         self
     }
 
-    /// 判断当前插件实例是否显式启用了内置 SeaORM 密码账户表（`AuthPlugin::with_accounts`）。
-    pub fn uses_builtin_accounts(&self) -> bool {
-        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        {
-            self.default.uses_accounts()
-        }
-        #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
-        {
-            false
-        }
-    }
-
     pub(super) async fn observers(
         &self,
         ctx: &kxed_core::plugin::PluginRun,

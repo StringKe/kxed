@@ -174,7 +174,12 @@ mod tests {
                 let db = crate::db::memory().await;
                 let key = TotpVault::new(kxed::crypto::AppKey::from_bytes(&[7; 64]).unwrap());
                 let params = PasswordParams::new(8, 1, 1, None).unwrap();
-                let accounts = SeaOrmAccountService::new(db, key, "kxed-fly-tenant")
+                let accounts = SeaOrmAccountService::new(
+                    db,
+                    key,
+                    "kxed-fly-tenant",
+                    crate::db::account_tables(),
+                )
                     .await
                     .unwrap()
                     .with_password_params(params);

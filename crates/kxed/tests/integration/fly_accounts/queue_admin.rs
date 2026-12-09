@@ -2,7 +2,7 @@
 
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
 use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Viewer};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
@@ -12,12 +12,16 @@ use kxed_core::AppCtxAccess;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
+fn account_tables() -> AccountTables {
+    AccountTables::with_prefix("test_ops").unwrap()
+}
+
 struct Accounts;
 
 #[async_trait]
 impl MigratorTrait for Accounts {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        SeaOrmAccountService::migrations()
+        SeaOrmAccountService::migrations(account_tables())
     }
 }
 
@@ -47,7 +51,7 @@ when { context has tenant && context.tenant == "ops" };
     let registered = runtime.clone();
     let reached = Arc::new(Mutex::new(false));
     let seen = reached.clone();
-    let plugin = FlyAccountPlugin::seaorm("/account", "/ops")
+    let plugin = FlyAccountPlugin::seaorm("/account", "/ops", account_tables())
         .unwrap()
         .with_panels(move |ready| {
             let admin = ready

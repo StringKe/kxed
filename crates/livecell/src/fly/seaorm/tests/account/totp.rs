@@ -1,9 +1,12 @@
-use super::{challenge, current_code, fixture, now, Fixture, DAVE_SECRET, PASSWORD};
+use super::{
+    challenge, current_code, find_user_row, fixture, now, recovery_code_rows, test_tables, Fixture,
+    DAVE_SECRET, PASSWORD,
+};
 use crate::fly::account::{AccountError, AccountLogin, AccountService};
-use crate::fly::seaorm::account::tables::{recovery_code, user};
+use crate::fly::seaorm::account::tables::UserCol;
 use crate::fly::seaorm::account::MAX_CHALLENGE_FAILURES;
-use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 fn decoded(secret: &str) -> Vec<u8> {
     data_encoding::BASE32_NOPAD
@@ -23,11 +26,7 @@ fn wrong_code(right: &str) -> &'static str {
 pub(super) async fn codes_are_single_use(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
-    let stored = user::Entity::find_by_id(fixture.dave)
-        .one(db)
-        .await
-        .unwrap()
-        .unwrap();
+    let stored = find_user_row(db, fixture.dave).await;
     let sealed = stored.totp_secret.unwrap();
     assert!(!sealed.contains(&const_hex::encode(DAVE_SECRET)));
     let code = current_code(DAVE_SECRET);
@@ -78,11 +77,7 @@ pub(super) async fn recovery_codes_and_stamp_rotation(db: &DatabaseConnection) {
         accounts.begin_totp(&alice, PASSWORD).await.err(),
         Some(AccountError::Conflict)
     );
-    let stored: Vec<_> = recovery_code::Entity::find()
-        .filter(recovery_code::Column::UserId.eq(fixture.alice))
-        .all(db)
-        .await
-        .unwrap();
+    let stored = recovery_code_rows(db, fixture.alice).await;
     assert_eq!(stored.len(), enrollment.recovery_codes.len());
     assert!(stored.iter().all(|row| !row.pending
         && enrollment
@@ -113,12 +108,12 @@ pub(super) async fn expired_enrollment(db: &DatabaseConnection) {
     let accounts = &fixture.accounts;
     let alice = Fixture::viewer(fixture.alice);
     let stale = accounts.begin_totp(&alice, PASSWORD).await.unwrap();
-    user::Entity::update_many()
-        .col_expr(user::Column::TotpPendingExpires, Expr::val(now() - 1))
-        .filter(user::Column::Id.eq(fixture.alice))
-        .exec(db)
-        .await
-        .unwrap();
+    let mut expire = Query::update();
+    expire
+        .table(test_tables().users_iden())
+        .value(UserCol::TotpPendingExpires, now() - 1)
+        .and_where(Expr::col(UserCol::Id).eq(fixture.alice));
+    db.execute(&expire).await.unwrap();
     assert_eq!(
         accounts
             .confirm_totp(&alice, &current_code(&decoded(&stale.secret)))
@@ -126,11 +121,7 @@ pub(super) async fn expired_enrollment(db: &DatabaseConnection) {
             .unwrap_err(),
         AccountError::Conflict
     );
-    let pending = recovery_code::Entity::find()
-        .filter(recovery_code::Column::UserId.eq(fixture.alice))
-        .count(db)
-        .await
-        .unwrap();
+    let pending = recovery_code_rows(db, fixture.alice).await.len();
     assert_eq!(pending, 0);
     let fresh = accounts.begin_totp(&alice, PASSWORD).await.unwrap();
     accounts
@@ -247,12 +238,12 @@ pub(super) async fn disabled_accounts_are_blocked_even_with_unchanged_stamps(
     let pending = accounts.begin_totp(&alice, PASSWORD).await.unwrap();
     let dave_challenge = challenge(accounts, "dave").await;
 
-    user::Entity::update_many()
-        .col_expr(user::Column::Disabled, Expr::val(true))
-        .filter(user::Column::Id.is_in([fixture.alice, fixture.dave]))
-        .exec(db)
-        .await
-        .unwrap();
+    let mut disable = Query::update();
+    disable
+        .table(test_tables().users_iden())
+        .value(UserCol::Disabled, true)
+        .and_where(Expr::col(UserCol::Id).is_in([fixture.alice, fixture.dave]));
+    db.execute(&disable).await.unwrap();
 
     assert!(!accounts
         .is_session_valid(&alice, &alice_session.security_stamp)

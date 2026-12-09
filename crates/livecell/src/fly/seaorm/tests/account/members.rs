@@ -164,7 +164,7 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert_eq!(first.len(), 2);
-    assert_eq!(first[0].account.username, "alice");
+    assert_eq!(first[0].account.identifier, "alice");
     let rest = accounts.list_members_in_tenant("acme", Some(fixture.bob), 2);
     assert_eq!(
         listed(rest.await.unwrap()),
