@@ -36,8 +36,8 @@ pub(crate) async fn move_claimed(
         return Ok(0);
     }
     let sql = format!(
-        "INSERT INTO {DEAD_LETTER_TABLE} (notification_id, channel, recipient_kind, recipient_id, \
-         name, body, outbox_id, reason, attempts, failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO {DEAD_LETTER_TABLE} (id, notification_id, channel, recipient_kind, recipient_id, \
+         name, body, outbox_id, reason, attempts, failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     let failed_at = now_ms();
     let transaction = begin(db).await?;
@@ -46,7 +46,9 @@ pub(crate) async fn move_claimed(
         if outbox::delete(&transaction, token, &[row.id]).await? == 0 {
             continue;
         }
-        let mut values = row_values(row);
+        let mut values = Vec::with_capacity(11);
+        values.push(kxed_utils::id::next_id_i64().into());
+        values.extend(row_values(row));
         values.push(row.id.into());
         values.push(bounded(reason, MAX_REASON_BYTES).into());
         values.push(i32::try_from(row.attempts).unwrap_or(i32::MAX).into());

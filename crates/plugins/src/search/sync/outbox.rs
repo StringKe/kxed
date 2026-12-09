@@ -49,10 +49,11 @@ pub(crate) async fn record<C: ConnectionTrait>(
     let backend = db.get_database_backend();
     let created_at = now_ms();
     for chunk in changes.chunks(INSERT_CHUNK) {
-        let rows = vec!["(?, ?, ?)"; chunk.len()].join(", ");
-        let sql = format!("INSERT INTO {OUTBOX} (index_name, item_key, created_at) VALUES {rows}");
-        let mut values = Vec::with_capacity(chunk.len() * 3);
+        let rows = vec!["(?, ?, ?, ?)"; chunk.len()].join(", ");
+        let sql = format!("INSERT INTO {OUTBOX} (id, index_name, item_key, created_at) VALUES {rows}");
+        let mut values = Vec::with_capacity(chunk.len() * 4);
         for (index, key) in chunk {
+            values.push(Value::from(kxed_utils::id::next_id_i64()));
             values.push(Value::from(index.clone()));
             values.push(Value::from(key.clone()));
             values.push(Value::from(created_at));

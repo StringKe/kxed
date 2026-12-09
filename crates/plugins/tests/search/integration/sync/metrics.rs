@@ -140,8 +140,8 @@ async fn a_failing_backlog_refresh_is_throttled_and_tracked() {
     let _guard = ::metrics::set_default_local_recorder(&recorder);
     let fixture = sqlite().await;
     let broken = format!(
-        "INSERT INTO {} (index_name, item_key, created_at, lease_owner, lease_until) \
-         VALUES ('broken', 'x', 'not a number', 'elsewhere', 9000000000000000)",
+        "INSERT INTO {} (id, index_name, item_key, created_at, lease_owner, lease_until) \
+         VALUES (1, 'broken', 'x', 'not a number', 'elsewhere', 9000000000000000)",
         sync::OUTBOX_TABLE
     );
     fixture.db.execute_unprepared(&broken).await.unwrap();

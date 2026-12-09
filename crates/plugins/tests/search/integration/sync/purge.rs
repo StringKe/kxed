@@ -45,8 +45,8 @@ async fn outbox_rows_of_an_unregistered_index_are_listed_purged_and_leave_the_ba
     let search = running.require_state::<Search>().unwrap();
     search.record_change(&*db, RENAMED, "1").await.unwrap();
     let dead = format!(
-        "INSERT INTO {DEAD_LETTER_TABLE} (index_name, item_key, seq, reason, attempts, failed_at) \
-         VALUES ('{RENAMED}', '2', 1, 'engine rejected', 3, 0)"
+        "INSERT INTO {DEAD_LETTER_TABLE} (id, index_name, item_key, seq, reason, attempts, failed_at) \
+         VALUES (1, '{RENAMED}', '2', 1, 'engine rejected', 3, 0)"
     );
     db.execute_unprepared(&dead).await.unwrap();
     let relay =

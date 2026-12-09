@@ -44,10 +44,10 @@ pub(crate) fn bounded_text(message: &str, limit: usize) -> String {
 #[allow(dead_code)]
 pub(crate) const MYSQL_OPTIONS: &str = kxed_core::audit::MYSQL_TABLE_OPTIONS;
 
-/// 各方言自增主键列定义与建表选项。
+/// 各方言雪花主键列定义与建表选项。
 #[allow(dead_code)]
-pub(crate) fn auto_increment_pk(dialect: SqlDialect) -> (&'static str, &'static str) {
-    (dialect.auto_increment_pk(), dialect.table_options())
+pub(crate) fn snowflake_pk(dialect: SqlDialect) -> (&'static str, &'static str) {
+    (dialect.snowflake_pk(), dialect.table_options())
 }
 
 /// 各方言建表尾缀选项（MySQL/TiDB 为 [`MYSQL_OPTIONS`]，PostgreSQL/SQLite 为空串）。

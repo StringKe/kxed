@@ -7,7 +7,7 @@ const POSTGRES_FUNCTION: &str = "CREATE OR REPLACE FUNCTION {trigger}() RETURNS 
 const POSTGRES_TRIGGER: &str =
     "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} FOR EACH ROW EXECUTE FUNCTION {trigger}()";
 const MYSQL_TRIGGER: &str = "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} FOR EACH ROW BEGIN IF NEW.item_key = '{on}' THEN {action}; END IF; END";
-const PLANT: &str = "INSERT INTO {dead} (index_name, item_key, seq, reason, attempts, failed_at) VALUES (NEW.index_name, '{planted}', 0, 'planted during a replay', 1, 0)";
+const PLANT: &str = "INSERT INTO {dead} (id, index_name, item_key, seq, reason, attempts, failed_at) VALUES (NEW.id, NEW.index_name, '{planted}', 0, 'planted during a replay', 1, 0)";
 
 /// outbox 插入触发器动作：插入 `on` 时令语句报错，或在同一事务向死信表追加一条 `planted` 死信。
 pub enum OutboxFault<'a> {

@@ -40,12 +40,13 @@ pub(crate) async fn insert<C: ConnectionTrait>(
     let backend = db.get_database_backend();
     let failed_at = now_ms();
     for chunk in entries.chunks(100) {
-        let rows = vec!["(?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
+        let rows = vec!["(?, ?, ?, ?, ?, ?, ?)"; chunk.len()].join(", ");
         let sql = format!(
-            "INSERT INTO {DEAD_LETTER} (index_name, item_key, seq, reason, attempts, failed_at) VALUES {rows}"
+            "INSERT INTO {DEAD_LETTER} (id, index_name, item_key, seq, reason, attempts, failed_at) VALUES {rows}"
         );
-        let mut values = Vec::with_capacity(chunk.len() * 6);
+        let mut values = Vec::with_capacity(chunk.len() * 7);
         for entry in chunk {
+            values.push(Value::from(kxed_utils::id::next_id_i64()));
             values.push(Value::from(entry.index.clone()));
             values.push(Value::from(entry.key.clone()));
             values.push(Value::from(entry.seq));

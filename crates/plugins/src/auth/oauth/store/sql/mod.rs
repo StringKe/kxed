@@ -147,6 +147,7 @@ impl OAuthIdentityStore for SqlOAuthIdentityStore {
         let insert = Query::insert()
             .into_table(OAUTH_IDENTITIES_TABLE)
             .columns([
+                "id",
                 "provider",
                 "external_sub",
                 "subject",
@@ -156,6 +157,7 @@ impl OAuthIdentityStore for SqlOAuthIdentityStore {
                 "linked_at",
             ])
             .values_panic([
+                kxed_utils::id::next_id_i64().into(),
                 link.provider.into(),
                 link.external_sub.into(),
                 link.subject.into(),

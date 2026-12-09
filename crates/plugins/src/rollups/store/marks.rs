@@ -28,11 +28,13 @@ impl RollupStore {
         insert
             .into_table(Alias::new(&self.marks_table))
             .columns([
+                Alias::new("id"),
                 Alias::new("rollup"),
                 Alias::new("slice_json"),
                 Alias::new("created_at"),
             ])
             .values_panic([
+                Value::from(kxed_utils::id::next_id_i64()).into(),
                 Value::from(rollup.to_owned()).into(),
                 Value::from(slice_json.to_owned()).into(),
                 Value::from(datetime_to_micros(created_at)).into(),

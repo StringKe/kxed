@@ -12,21 +12,11 @@ const MAX_KEY_BYTES: u32 = 255;
 /// 创建审计日志表及主体查询索引；已存在时跳过，供迁移与测试建表共用。
 pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), DbErr> {
     let text = |bytes: u32| format!("VARCHAR({bytes})");
-    let id = if dialect == SqlDialect::Sqlite {
-        ColumnDef::new("id")
-            .integer()
-            .not_null()
-            .auto_increment()
-            .primary_key()
-            .to_owned()
-    } else {
-        ColumnDef::new("id")
-            .big_integer()
-            .not_null()
-            .auto_increment()
-            .primary_key()
-            .to_owned()
-    };
+    let id = ColumnDef::new("id")
+        .big_integer()
+        .not_null()
+        .primary_key()
+        .to_owned();
     // MySQL 的 TEXT 只有 64 KiB，整行快照可能超出。
     let changes = if dialect.is_mysql_family() {
         "MEDIUMTEXT"

@@ -157,8 +157,8 @@ mod tests {
         sync::migrate(&db).await.unwrap();
 
         db.execute_unprepared(
-            "INSERT INTO kxed_search_outbox (index_name, item_key, created_at) \
-             VALUES ('retired', 'k1', 1000), ('retired', 'k2', 1001)",
+            "INSERT INTO kxed_search_outbox (id, index_name, item_key, created_at) \
+             VALUES (1, 'retired', 'k1', 1000), (2, 'retired', 'k2', 1001)",
         )
         .await
         .unwrap();

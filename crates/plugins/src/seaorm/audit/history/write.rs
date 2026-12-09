@@ -23,7 +23,7 @@ pub struct LogLine<'a> {
 #[doc(hidden)]
 pub async fn write_log(db: &impl ConnectionTrait, line: LogLine<'_>) -> Result<(), DbErr> {
     let model = row::ActiveModel {
-        id: ActiveValue::NotSet,
+        id: ActiveValue::Set(kxed_utils::id::next_id_i64()),
         kind: ActiveValue::Set(line.kind.to_owned()),
         subject: ActiveValue::Set(line.subject.to_owned()),
         subject_id: ActiveValue::Set(line.subject_id.to_owned()),

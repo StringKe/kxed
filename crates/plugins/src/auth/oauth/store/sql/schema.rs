@@ -40,7 +40,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthEr
 
 pub(crate) fn create_statements(sql_dialect: SqlDialect) -> Vec<String> {
     let mysql = sql_dialect.is_mysql_family();
-    let (id_column, options) = crate::seaorm::sql::auto_increment_pk(sql_dialect);
+    let (id_column, options) = crate::seaorm::sql::snowflake_pk(sql_dialect);
     let inline_indexes = if mysql {
         format!(
             ", UNIQUE INDEX {EXTERNAL_INDEX} (provider, external_sub), INDEX {SUBJECT_INDEX} (subject)"

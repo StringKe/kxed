@@ -92,7 +92,7 @@ impl MigrationTrait for DomainOutboxTraceColumns {
 /// MySQL 与 TiDB 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联。
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
+    let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
     let payload_col = if mysql {
         "payload_json MEDIUMTEXT NOT NULL"
     } else {

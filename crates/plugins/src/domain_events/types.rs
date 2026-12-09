@@ -65,6 +65,7 @@ pub struct NewOutboxRecord {
 /// `kxed_domain_outbox` 中的持久化事件记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboxRecord {
+    #[serde(with = "kxed_utils::id::serde_string")]
     pub id: i64,
     pub event_id: String,
     pub source_service: String,

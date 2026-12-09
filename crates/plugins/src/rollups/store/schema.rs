@@ -49,7 +49,7 @@ pub(super) fn create_statements(
     marks_table: &str,
 ) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id_col, options) = crate::seaorm::sql::auto_increment_pk(dialect);
+    let (id_col, options) = crate::seaorm::sql::snowflake_pk(dialect);
     let idx_rollup_created = format!("idx_{marks_table}_rollup_created");
     let idx_created = format!("idx_{marks_table}_created");
     let inline_marks = if mysql {
@@ -120,7 +120,8 @@ mod tests {
         for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
             let statements = create_statements(dialect, "kxed_rollup_windows", "kxed_rollup_marks");
             assert_eq!(statements.len(), 2, "{dialect:?}");
-            assert!(statements[1].contains("AUTO_INCREMENT"));
+            assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY"));
+            assert!(!statements[1].contains("AUTO_INCREMENT"));
             assert!(statements[1].contains("INDEX idx_kxed_rollup_marks_rollup_created"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {

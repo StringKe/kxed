@@ -51,12 +51,12 @@ impl SqlDialect {
         }
     }
 
-    /// 方言对应的自增 `id` 主键列定义。
-    pub const fn auto_increment_pk(self) -> &'static str {
+    /// 方言对应的雪花 `id` 主键列定义（`SnowflakeId` 63 位非负整数，统一由框架应用侧发号）。
+    pub const fn snowflake_pk(self) -> &'static str {
         match self {
-            Self::Postgres => "id BIGSERIAL PRIMARY KEY",
-            Self::Sqlite => "id INTEGER PRIMARY KEY AUTOINCREMENT",
-            Self::MySql | Self::TiDb => "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
+            Self::Postgres | Self::Sqlite | Self::MySql | Self::TiDb => {
+                "id BIGINT NOT NULL PRIMARY KEY"
+            }
         }
     }
 }

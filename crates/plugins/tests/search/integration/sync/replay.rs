@@ -18,10 +18,10 @@ async fn seed_dead_letters(fixture: &Fixture, count: u64) {
     for chunk in keys.chunks(100) {
         let rows: Vec<String> = chunk
             .iter()
-            .map(|key| format!("('{}', '{key}', {key}, 'seeded', 1, 0)", Item::INDEX))
+            .map(|key| format!("({key}, '{}', '{key}', {key}, 'seeded', 1, 0)", Item::INDEX))
             .collect();
         let sql = format!(
-            "INSERT INTO {DEAD_LETTER_TABLE} (index_name, item_key, seq, reason, attempts, failed_at) VALUES {}",
+            "INSERT INTO {DEAD_LETTER_TABLE} (id, index_name, item_key, seq, reason, attempts, failed_at) VALUES {}",
             rows.join(", ")
         );
         let statement = Statement::from_string(backend, sql);

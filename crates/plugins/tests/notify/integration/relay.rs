@@ -213,8 +213,8 @@ async fn a_channel_unknown_to_this_process_stays_in_the_outbox() {
     let relay = running.require_state::<NotifyRelay>().unwrap();
     let connection = running.require_state::<DatabaseConnection>().unwrap();
     let insert = format!(
-        "INSERT INTO {OUTBOX_TABLE} (notification_id, channel, recipient_kind, recipient_id, name, body, created_at) \
-         VALUES ('n1', 'sms', 'user', '42', 'invoice_paid', '{{}}', 0)"
+        "INSERT INTO {OUTBOX_TABLE} (id, notification_id, channel, recipient_kind, recipient_id, name, body, created_at) \
+         VALUES (1, 'n1', 'sms', 'user', '42', 'invoice_paid', '{{}}', 0)"
     );
     connection.execute_unprepared(&insert).await.unwrap();
 

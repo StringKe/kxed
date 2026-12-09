@@ -42,8 +42,8 @@ pub async fn migrate(db: &DatabaseConnection) -> Result<(), SearchError> {
 
 async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), SearchError> {
     let (id, options) = match dialect {
-        SqlDialect::TiDb => (dialect.auto_increment_pk(), TIDB_OPTIONS),
-        other => (other.auto_increment_pk(), other.table_options()),
+        SqlDialect::TiDb => (dialect.snowflake_pk(), TIDB_OPTIONS),
+        other => (other.snowflake_pk(), other.table_options()),
     };
     let mysql = dialect.is_mysql_family();
     let (outbox_indexes, dead_letter_indexes) = (OUTBOX_INDEXES, DEAD_LETTER_INDEXES);

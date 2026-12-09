@@ -101,9 +101,10 @@ mod tests {
             db.execute_unprepared(&statement).await.unwrap();
         }
         for created_at in (1..=5).rev() {
+            let id = kxed_utils::id::next_id_i64();
             db.execute_unprepared(&format!(
-                "INSERT INTO {OUTBOX_TABLE} (notification_id, channel, recipient_kind, recipient_id, \
-                 name, body, created_at) VALUES ('n{created_at}', 'push', 'identity', 'user:1', \
+                "INSERT INTO {OUTBOX_TABLE} (id, notification_id, channel, recipient_kind, recipient_id, \
+                 name, body, created_at) VALUES ({id}, 'n{created_at}', 'push', 'identity', 'user:1', \
                  'paid', '{{}}', {created_at})"
             ))
             .await

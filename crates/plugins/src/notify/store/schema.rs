@@ -74,7 +74,7 @@ impl MigrationTrait for NotifyTables {
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
-    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
+    let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
     let recipient = recipient_columns();
     let row = format!(
         "notification_id VARCHAR(32) NOT NULL, channel VARCHAR(32) NOT NULL, {recipient}, \
@@ -161,7 +161,8 @@ mod tests {
             let statements = create_statements(dialect);
             assert_eq!(statements.len(), 3, "{dialect:?}");
             assert!(statements[0].contains("INDEX kxed_notifications_inbox"));
-            assert!(statements[1].contains("AUTO_INCREMENT"));
+            assert!(statements[1].contains("id BIGINT NOT NULL PRIMARY KEY"));
+            assert!(!statements[1].contains("AUTO_INCREMENT"));
             assert!(statements[2].contains("INDEX kxed_notify_dead_letter_failed"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {

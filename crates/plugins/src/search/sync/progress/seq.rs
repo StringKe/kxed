@@ -1,41 +1,12 @@
 use super::{ImportProgress, ImportState, PREPARING};
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
-use crate::search::sync::sql::{begin, failed, int, now_ms, statement, OUTBOX, PROGRESS};
+use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use crate::search::sync::sql::{begin, failed, now_ms, statement, PROGRESS};
 use crate::search::SearchError;
 use std::time::{Duration, UNIX_EPOCH};
 
-/// 取一个高于此前全部 outbox 行的序号：插入再删除一行占位，id 被消耗但不留下行。
-/// 用 `MAX(id)` 不行，已处理的行被删除后最大值会回退。
-async fn allocate<C: ConnectionTrait>(db: &C) -> Result<i64, SearchError> {
-    let backend = db.get_database_backend();
-    let insert = format!(
-        "INSERT INTO {OUTBOX} (index_name, item_key, created_at, lease_owner, lease_until) \
-         VALUES ('', 'fence', ?, 'fence', ?)"
-    );
-    let values = vec![now_ms().into(), i64::MAX.into()];
-    let id = if backend == DbBackend::Postgres {
-        let row = db
-            .query_one_raw(statement(
-                backend,
-                &format!("{insert} RETURNING id"),
-                values,
-            ))
-            .await
-            .map_err(failed("search sync sequence"))?
-            .ok_or_else(|| SearchError::Engine("sequence allocation returned no row".to_owned()))?;
-        int(&row, 0)?
-    } else {
-        let result = db
-            .execute_raw(statement(backend, &insert, values))
-            .await
-            .map_err(failed("search sync sequence"))?;
-        i64::try_from(result.last_insert_id()).unwrap_or(i64::MAX)
-    };
-    let delete = format!("DELETE FROM {OUTBOX} WHERE id = ?");
-    db.execute_raw(statement(backend, &delete, vec![id.into()]))
-        .await
-        .map_err(failed("search sync sequence"))?;
-    Ok(id)
+/// 取一个高于此前全部 outbox 行的雪花序号，不再依赖自增列或占位写删。
+async fn allocate<C: ConnectionTrait>(_db: &C) -> Result<i64, SearchError> {
+    Ok(kxed_utils::id::next_id_i64())
 }
 
 pub(crate) async fn allocate_seq(db: &DatabaseConnection) -> Result<i64, SearchError> {

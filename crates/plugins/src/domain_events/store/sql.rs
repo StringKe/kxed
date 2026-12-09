@@ -70,15 +70,17 @@ pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
     record: &NewOutboxRecord,
 ) -> Result<OutboxRecord, DomainEventError> {
     let backend = db.get_database_backend();
+    let id = kxed_utils::id::next_id_i64();
     let sql = format!(
         "INSERT INTO {DOMAIN_OUTBOX_TABLE} (\
-            event_id, source_service, event_name, schema_version, idempotency_key, \
+            id, event_id, source_service, event_name, schema_version, idempotency_key, \
             partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
             status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
             last_error, created_at_ms, sent_at_ms, request_id, traceparent\
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL, ?, ?)"
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL, ?, ?)"
     );
     let values = vec![
+        Value::from(id),
         Value::from(record.event_id.clone()),
         Value::from(record.source_service.clone()),
         Value::from(record.event_name.clone()),

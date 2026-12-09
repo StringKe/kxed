@@ -104,7 +104,7 @@ impl SqlAuthzAuditSink {
         let dialect = crate::seaorm::dialect(&self.inner.db)
             .await
             .map_err(|err| AuthzError::Unavailable(format!("detect sql dialect failed: {err}")))?;
-        let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
+        let (id, options) = crate::seaorm::sql::snowflake_pk(dialect);
         let changes_col = if dialect.is_mysql_family() {
             "changes MEDIUMTEXT NOT NULL"
         } else {

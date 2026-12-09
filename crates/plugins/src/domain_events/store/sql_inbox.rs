@@ -71,16 +71,17 @@ pub(crate) async fn commit_inbox_sql(
     )
     .await?;
     let backend = tx.get_database_backend();
+    let id = kxed_utils::id::next_id_i64();
     let insert_sql = match backend {
         DbBackend::MySql => format!(
             "INSERT IGNORE INTO {DOMAIN_INBOX_TABLE} \
-             (consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
-             VALUES (?, ?, ?, ?, ?, ?)"
+             (id, consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)"
         ),
         _ => format!(
             "INSERT INTO {DOMAIN_INBOX_TABLE} \
-             (consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
-             VALUES (?, ?, ?, ?, ?, ?) \
+             (id, consumer_group, source_service, event_id, event_name, status, processed_at_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT (consumer_group, source_service, event_id) DO NOTHING"
         ),
     };
@@ -89,6 +90,7 @@ pub(crate) async fn commit_inbox_sql(
             backend,
             &insert_sql,
             vec![
+                Value::from(id),
                 Value::from(commit.consumer_group.clone()),
                 Value::from(commit.source_service),
                 Value::from(commit.event_id),

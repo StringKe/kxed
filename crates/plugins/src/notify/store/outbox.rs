@@ -35,8 +35,10 @@ pub(crate) async fn insert<C: ConnectionTrait>(
     created_at: i64,
 ) -> Result<(), NotifyError> {
     let sql =
-        format!("INSERT INTO {OUTBOX_TABLE} ({COLUMNS}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    let mut values = row_values(row);
+        format!("INSERT INTO {OUTBOX_TABLE} (id, {COLUMNS}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    let mut values = Vec::with_capacity(8);
+    values.push(kxed_utils::id::next_id_i64().into());
+    values.extend(row_values(row));
     values.push(created_at.into());
     db.execute_raw(statement(db.get_database_backend(), &sql, values))
         .await
@@ -173,9 +175,9 @@ mod tests {
         }
         db.execute_unprepared(&format!(
             "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 2000) \
-             INSERT INTO {OUTBOX_TABLE} (notification_id, channel, recipient_kind, recipient_id, \
+             INSERT INTO {OUTBOX_TABLE} (id, notification_id, channel, recipient_kind, recipient_id, \
              name, body, created_at, lease_until) \
-             SELECT 'n', 'push', 'user', 'u', 'paid', '{{}}', x, x FROM n"
+             SELECT x, 'n', 'push', 'user', 'u', 'paid', '{{}}', x, x FROM n"
         ))
         .await
         .unwrap();
