@@ -1,19 +1,16 @@
 //! 导入页、导入结果与失败结果页。挂在 Panel 里时带 Panel 外壳（侧栏、顶栏与面包屑）；Panel 准入之前的拒绝与导出失败用账户页的单任务外观（`AccountPage` 加后台主题）。
 //! 出口都回到列表；导入表单是原生 multipart 提交，不经 Livecell 连接。
 
-use super::TransferFailure;
+use super::{Head, TransferFailure};
 use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::account::AccountPage;
 use crate::sdui::elements::{
-    HtmlBody, HtmlButton, HtmlDiv, HtmlForm, HtmlHead, HtmlHtml, HtmlInput, HtmlLabel, HtmlLi,
-    HtmlMeta, HtmlP, HtmlStyle, HtmlTitle, HtmlUl, ToHtml,
+    HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlLi, HtmlP, HtmlUl, ToHtml,
 };
-use crate::sdui::{
-    AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Color, HeadTag, Html, Language,
-    Link, ResultStatus, ResultView, Schema, Style,
-};
+use crate::sdui::{Color, Html, Language, Link, ResultStatus, ResultView, Schema};
+use crate::{Layout, StaticDocumentOptions};
 
 /// 一个出口：主操作在前，其余是 default 按钮。
 pub(crate) struct Exit {
@@ -34,91 +31,85 @@ pub(super) fn page(
     language: &Language,
     title: &str,
     frame: Option<&PanelFrame>,
-    head: &[HeadTag],
+    head: &Head,
     blocks: Vec<Html>,
 ) -> String {
     match frame {
-        Some(frame) => framed(language, title, frame, blocks),
+        Some(frame) => framed(language, title, frame, head, blocks),
         None => single(language, title, head, blocks),
     }
 }
 
-/// Panel 外壳里的页面：没有 Livecell 页面连接。基础样式与脚本按 host 交来的 Layout head 元素同源外链，与 Panel 页一样跟随本地覆盖；
-/// 组件样式内联。主题脚本先于 runtime 与 Alpine，外壳的账户菜单、侧栏与配色切换才能工作。
-fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html>) -> String {
+/// Panel 外壳里的页面：没有 Livecell 页面连接，全部经 `Layout::static_document` 输出，
+/// 自动共享 `lang`/`dir`、`title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与主题/runtime/Alpine 脚本。
+fn framed(
+    language: &Language,
+    title: &str,
+    frame: &PanelFrame,
+    head: &Head,
+    blocks: Vec<Html>,
+) -> String {
     let content = HtmlDiv::new()
         .class("kxed-fly-transfer")
         .children(blocks)
         .to_html();
     let shell = frame.render(language, title, content);
-    let assets = shell.assets().clone().styles([crate::fly::ADMIN_STYLE]);
-    let mut head = HtmlHead::new()
-        .child(HtmlMeta::new().charset("utf-8"))
-        .child(
-            HtmlMeta::new()
-                .name("viewport")
-                .content("width=device-width,initial-scale=1"),
-        )
-        .child(HtmlTitle::new().child(Html::text(title)));
-    let layout = |wanted: fn(&HeadTag) -> bool| {
-        frame
-            .head()
-            .iter()
-            .filter(move |tag| wanted(tag))
-            .filter_map(|tag| tag.to_html().ok())
-            .map(Html::dangerously_from_raw)
-    };
-    head = head.children(layout(|tag| {
-        matches!(tag, HeadTag::Link(_) | HeadTag::Style { .. })
-    }));
-    for css in inline_styles(&assets) {
-        head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
+    let extra_styles = [crate::fly::ADMIN_STYLE];
+    let lang = language.locale().as_str();
+    let dir = language.locale().direction().as_str();
+    match &head.layout {
+        Some(layout) => layout.static_document(
+            StaticDocumentOptions::new(title)
+                .with_lang(lang)
+                .with_dir(dir)
+                .with_body_style("margin:0")
+                .with_scripts(true)
+                .with_extra_styles(&extra_styles)
+                .with_extra_head(frame.head()),
+            shell,
+        ),
+        None => {
+            let fallback = Layout::new();
+            let extra = if frame.head().is_empty() {
+                head.tags.as_ref()
+            } else {
+                frame.head()
+            };
+            let mut opts = StaticDocumentOptions::new(title)
+                .with_lang(lang)
+                .with_dir(dir)
+                .with_body_style("margin:0")
+                .with_scripts(extra.is_empty())
+                .with_inline_core_styles(extra.is_empty())
+                .with_extra_styles(&extra_styles)
+                .with_extra_head(extra);
+            opts.skip_layout_assets = !extra.is_empty();
+            fallback.static_document(opts, shell)
+        }
     }
-    head = head.children(layout(|tag| matches!(tag, HeadTag::Script { .. })));
-    let html = HtmlHtml::new()
-        .attr("lang", language.locale().to_string())
-        .child(head)
-        .child(HtmlBody::new().attr("style", "margin:0").child(shell))
-        .to_html();
-    format!("<!doctype html>{}", html.into_string())
 }
 
-/// 外壳与内容各组件声明的样式文件按声明顺序取出正文；远程样式不内联。
-fn inline_styles(assets: &Assets) -> Vec<&'static str> {
-    assets
-        .descriptors()
-        .into_iter()
-        .filter_map(|descriptor| match descriptor {
-            AssetDescriptor::Style {
-                source: AssetDescriptorSource::File { url },
-                ..
-            } => assets.file(url.strip_prefix("assets/")?),
-            _ => None,
-        })
-        .collect()
-}
-
-fn single(language: &Language, title: &str, head: &[HeadTag], blocks: Vec<Html>) -> String {
-    let feedback = ResultView::make(ResultStatus::Info).render();
+fn single(language: &Language, title: &str, head: &Head, blocks: Vec<Html>) -> String {
     let mut page = AccountPage::new(title)
         .lang(language.locale().to_string())
+        .dir(language.locale().direction().as_str())
         .class("kxed-fly")
         .style(crate::fly::ADMIN_STYLE);
-    if let Some(theme) = head.iter().find(|tag| tag.is_theme_script()) {
-        page = page.head(theme.clone());
+    for tag in head.tags.iter() {
+        if tag.is_theme_script()
+            || matches!(
+                tag,
+                crate::HeadTag::Meta(_) | crate::HeadTag::Link(_)
+            )
+        {
+            page = page.head(tag.clone());
+        }
     }
-    if let Some(content) = feedback.assets().file("feedback.css") {
-        page = page.style(Style {
-            source: AssetSource::File {
-                logical_path: "assets/feedback.css",
-                content,
-            },
-        });
+    let page = blocks.into_iter().fold(page, AccountPage::child);
+    match &head.layout {
+        Some(layout) => page.document_with_layout(layout, ""),
+        None => page.document(""),
     }
-    blocks
-        .into_iter()
-        .fold(page, AccountPage::child)
-        .document("")
 }
 
 pub(super) fn result(
@@ -264,7 +255,7 @@ pub(crate) fn failure(
     error: &ResourceError,
     exit: Option<Exit>,
     frame: Option<&PanelFrame>,
-    head: &[HeadTag],
+    head: &Head,
 ) -> TransferFailure {
     let (status, view) = match error.kind() {
         ResourceErrorKind::Denied => (403, ResultStatus::Forbidden),

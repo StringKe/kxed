@@ -4,7 +4,7 @@
 mod response;
 mod upload;
 
-use super::LayoutHead;
+use crate::livecell::assets::StaticLayout;
 use crate::livecell::{ctx_viewer, page_guard};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::Session;
@@ -50,9 +50,9 @@ pub(super) async fn collect<T>(
     let csp = crate::livecell::hardening::csp_layer(
         &*context.config::<crate::livecell::LivecellConfig>()?,
     )?;
-    let head = context
+    let layout = context
         .app_state()
-        .get::<LayoutHead>()
+        .get::<StaticLayout>()
         .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?
         .0
         .clone();
@@ -60,7 +60,9 @@ pub(super) async fn collect<T>(
     let router = routes
         .into_iter()
         .fold(Router::new(), |router, route| {
-            let route = route.with_head(head.clone()).with_formats(formats.clone());
+            let route = route
+                .with_layout(layout.clone())
+                .with_formats(formats.clone());
             mount(router, route, runtime.clone(), audit.clone())
         })
         .layer(csp);

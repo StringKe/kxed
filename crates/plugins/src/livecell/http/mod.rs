@@ -31,7 +31,7 @@ pub(super) use command::raw_message_payload;
 use command::{command, Target};
 pub(crate) use host::{mount_host, normalize_host};
 pub use page::not_found_page;
-pub(crate) use page::{LayoutExtraHead, PageCsp};
+pub(crate) use page::PageCsp;
 pub(super) use reply::{
     failure_response, json_bytes, protocol_error_response, retry_after, status_with_cookie,
 };

@@ -71,6 +71,7 @@ impl Panel {
             })?;
         }
         resource::offer_transfers(&shared, self.transfers);
+        super::frame::offer_shell(&shared);
         Ok(())
     }
 }

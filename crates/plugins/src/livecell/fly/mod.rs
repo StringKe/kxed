@@ -47,8 +47,6 @@ pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
 pub use dev_login::FlyDevLoginConfig;
-/// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
-pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
 pub use kxed_livecell::fly::account::Tenancy;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -292,13 +290,9 @@ impl Plugin for FlyAccountPlugin {
             cookie_session_backend,
             token_lifetime,
             runtime,
-            theme: state
-                .get::<crate::livecell::assets::ThemeScript>()
-                .and_then(|t| t.0.clone()),
-            layout_head: state
-                .get::<LayoutHead>()
-                .map(|h| h.0.clone())
-                .unwrap_or_default(),
+            layout: state
+                .get::<crate::livecell::assets::StaticLayout>()
+                .map(|layout| layout.0.clone()),
             #[cfg(feature = "livecell-fly-seaorm")]
             impersonation: authorizer.is_some(),
             authorizer,

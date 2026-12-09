@@ -70,7 +70,7 @@ impl<R: ResourceContract> ResourceTransfer<R> {
             Some(framer) => {
                 let visit = FrameVisit {
                     viewer: request.viewer.clone(),
-                    list,
+                    active_path: Some(list),
                     params: request.params.clone(),
                     language: request.language.clone(),
                     return_to: routes.import(),
@@ -191,7 +191,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
-            let frame = frame.map(|frame| frame.with_head(head.clone()));
+            let frame = frame.map(|frame| frame.with_head(head.tags.clone()));
             Ok(import::form::<R>(&import::Page {
                 routes: &routes,
                 request: &request,
@@ -215,7 +215,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
-            let frame = frame.map(|frame| frame.with_head(head.clone()));
+            let frame = frame.map(|frame| frame.with_head(head.tags.clone()));
             let page = import::Page {
                 routes: &routes,
                 request: &request,
@@ -241,7 +241,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 Ok((_, routes, frame)) => import::too_large(&import::Page {
                     routes: &routes,
                     request: &request,
-                    frame: frame.map(|frame| frame.with_head(head.clone())).as_ref(),
+                    frame: frame.map(|frame| frame.with_head(head.tags.clone())).as_ref(),
                     head: &head,
                     formats: &formats,
                 }),

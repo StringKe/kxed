@@ -59,8 +59,8 @@ pub mod __private {
 }
 pub use notification::{LiveNotice, NotificationRecord, NotificationRenderer};
 pub use page::{
-    Layout, NoticeCopy, ALPINE_VERSION, ASSET_VERSION, FAVICON_SVG, REQUIRED_CSP, RUNTIME_JS,
-    STYLE_CSS,
+    Layout, NoticeCopy, StaticDocumentOptions, ALPINE_VERSION, ASSET_VERSION, FAVICON_SVG,
+    REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
 };
 pub use protocol::{
     command_ack_frame, is_command_ack_requested, probe_frame_id, ClientKind, ClientMessage,

@@ -32,7 +32,7 @@ pub(crate) fn router(config: &OpenApiConfig, document: Bytes) -> Router {
     };
     let script = init_script_path(docs);
     let scalar = scalar_script_path(docs);
-    let html = page(&scalar, &script);
+    let html = page(config, &scalar, &script);
     // 默认字体与遥测都连 scalar.com，页面 CSP 不放行外部来源，这里关掉，参考页在内网部署同样完整。
     let init = format!(
         "Scalar.createApiReference('#app', {{ url: {}, withDefaultFonts: false, telemetry: false }})\n",
@@ -72,8 +72,68 @@ pub(crate) fn router(config: &OpenApiConfig, document: Bytes) -> Router {
         )
 }
 
-fn page(scalar: &str, script: &str) -> String {
+fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
+    let lang = config
+        .lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("en");
+    let raw_title = config.title.trim();
+    let title = if raw_title.is_empty() || raw_title == "API" {
+        "API Reference".to_owned()
+    } else {
+        format!("{raw_title} · API Reference")
+    };
+    let favicon = config
+        .favicon
+        .as_deref()
+        .map(str::trim)
+        .filter(|href| !href.is_empty())
+        .map(|href| {
+            let escaped = kxed_utils::text::escape_html_attr(href);
+            if href.ends_with(".svg") {
+                format!("<link rel=\"icon\" type=\"image/svg+xml\" href=\"{escaped}\">\n")
+            } else {
+                format!("<link rel=\"icon\" href=\"{escaped}\">\n")
+            }
+        })
+        .unwrap_or_default();
+    let escaped_lang = kxed_utils::text::escape_html_attr(lang);
+    let escaped_title = kxed_utils::text::escape_html_text(&title);
     format!(
-        "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>API Reference</title>\n</head>\n<body>\n<div id=\"app\"></div>\n<script src=\"{scalar}?v={SCALAR_VERSION}\"></script>\n<script src=\"{script}\"></script>\n</body>\n</html>\n"
+        "<!doctype html>\n<html lang=\"{escaped_lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n{favicon}</head>\n<body>\n<div id=\"app\"></div>\n<script src=\"{scalar}?v={SCALAR_VERSION}\"></script>\n<script src=\"{script}\"></script>\n</body>\n</html>\n"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scalar_page_renders_title_lang_and_optional_favicon() {
+        let mut config = OpenApiConfig {
+            path: "/openapi.json".to_owned(),
+            docs_path: Some("/docs".to_owned()),
+            title: "Acme Billing".to_owned(),
+            version: "1.0.0".to_owned(),
+            lang: Some("zh-CN".to_owned()),
+            favicon: Some("/brand/icon.svg".to_owned()),
+        };
+        let html = page(&config, "/docs/scalar.js", "/docs/init.js");
+        assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+        assert!(html.contains("<title>Acme Billing · API Reference</title>"), "{html}");
+        assert!(
+            html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/brand/icon.svg\">"),
+            "{html}"
+        );
+
+        config.title = "API".to_owned();
+        config.lang = None;
+        config.favicon = None;
+        let fallback = page(&config, "/docs/scalar.js", "/docs/init.js");
+        assert!(fallback.contains("<html lang=\"en\">"), "{fallback}");
+        assert!(fallback.contains("<title>API Reference</title>"), "{fallback}");
+        assert!(!fallback.contains("rel=\"icon\""), "{fallback}");
+    }
 }

@@ -4,8 +4,9 @@ use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::elements::{
     HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
-    HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTime, HtmlTr, ToHtml,
+    HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
+use kxed_livecell::fly::account::format_timestamp_in_tz;
 use kxed_livecell::sdui::{Badge, Color, EmptyState, Size};
 use kxed_livecell::Html as Content;
 
@@ -123,12 +124,25 @@ fn session_row(
     } else {
         revoke_session_control(accounts, words, &info.id, csrf, return_to)
     };
+    let tz = words.timezone();
     HtmlTr::new()
         .child(HtmlTd::new().child(device_cell.to_html()))
         .child(HtmlTd::new().child(ip_cell))
-        .child(HtmlTd::new().child(format_local_timestamp(info.created_at)))
-        .child(HtmlTd::new().child(format_local_timestamp(info.last_seen_at)))
-        .child(HtmlTd::new().child(format_local_timestamp(info.expires_at)))
+        .child(
+            HtmlTd::new()
+                .class("kxed-fly-sessions-meta")
+                .child(format_timestamp_in_tz(info.created_at, tz)),
+        )
+        .child(
+            HtmlTd::new()
+                .class("kxed-fly-sessions-meta")
+                .child(format_timestamp_in_tz(info.last_seen_at, tz)),
+        )
+        .child(
+            HtmlTd::new()
+                .class("kxed-fly-sessions-meta")
+                .child(format_timestamp_in_tz(info.expires_at, tz)),
+        )
         .child(
             HtmlTd::new()
                 .class("kxed-fly-sessions-actions-cell")
@@ -157,13 +171,15 @@ fn revoke_session_control(
         HtmlButton::new()
             .r#type("submit")
             .class("kxed-button kxed-color-danger")
+            .attr("data-kxed-size", "sm")
             .child(Content::text(&t("fly-sessions-revoke-confirm-action"))),
     );
     HtmlDetails::new()
         .class("kxed-fly-sessions-details")
         .child(
             HtmlSummary::new()
-                .class("kxed-button kxed-color-danger")
+                .class("kxed-button kxed-button-outlined kxed-color-danger")
+                .attr("data-kxed-size", "sm")
                 .child(Content::text(&t("fly-sessions-revoke"))),
         )
         .child(
@@ -193,6 +209,7 @@ fn revoke_others_control(
         HtmlButton::new()
             .r#type("submit")
             .class("kxed-button kxed-color-danger")
+            .attr("data-kxed-size", "sm")
             .child(Content::text(&t(
                 "fly-sessions-revoke-others-confirm-action",
             ))),
@@ -201,7 +218,8 @@ fn revoke_others_control(
         .class("kxed-fly-sessions-details")
         .child(
             HtmlSummary::new()
-                .class("kxed-button kxed-color-danger")
+                .class("kxed-button kxed-button-outlined kxed-color-danger")
+                .attr("data-kxed-size", "sm")
                 .child(Content::text(&t("fly-sessions-revoke-others"))),
         )
         .child(
@@ -219,42 +237,6 @@ fn hidden_input(name: &str, value: &str) -> Content {
         .attr("name", name)
         .attr("value", value)
         .to_html()
-}
-
-fn format_local_timestamp(unix_secs: i64) -> Content {
-    let iso = iso_utc_from_unix(unix_secs);
-    let shown = iso.replace('T', " ").replace('Z', " UTC");
-    HtmlTime::new()
-        .class("kxed-fly-sessions-meta")
-        .attr("datetime", &iso)
-        .attr("data-livecell-local-time", "datetime")
-        .attr("title", &shown)
-        .child(Content::text(&shown))
-        .to_html()
-}
-
-fn iso_utc_from_unix(unix_secs: i64) -> String {
-    let days = unix_secs.div_euclid(86_400);
-    let secs_of_day = unix_secs.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    let hour = secs_of_day / 3_600;
-    let minute = (secs_of_day % 3_600) / 60;
-    let second = secs_of_day % 60;
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
-}
-
-fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
-    let z = days_since_epoch + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
-    (year, m as u32, d as u32)
 }
 
 #[cfg(test)]

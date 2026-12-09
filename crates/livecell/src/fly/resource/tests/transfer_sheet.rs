@@ -71,7 +71,7 @@ async fn exported(subject: &str, query: Option<&str>) -> String {
         csrf: String::new(),
     };
     let Ok(download) = transfer
-        .export(request, Arc::from([]), TransferFormats::csv_only())
+        .export(request, Default::default(), TransferFormats::csv_only())
         .await
     else {
         panic!("export failed");

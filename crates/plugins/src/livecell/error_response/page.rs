@@ -30,8 +30,7 @@ pub(crate) struct FirstScreen<'a> {
     pub headers: &'a HeaderMap,
     pub viewer: &'a Viewer,
     pub exits: &'a Exits,
-    pub theme: Option<&'a kxed_livecell::HeadTag>,
-    pub extra_head: &'a [kxed_livecell::HeadTag],
+    pub layout: Option<&'a kxed_livecell::Layout>,
     pub retry_href: &'a str,
 }
 
@@ -189,8 +188,7 @@ impl FirstScreen<'_> {
             title: &title,
             detail: &detail,
             exits: &exits,
-            theme: self.theme,
-            extra_head: self.extra_head,
+            layout: self.layout,
             brand: self.exits.brand.as_ref(),
         });
         let mut response = crate::livecell::session_cookie::page_response(html, None);

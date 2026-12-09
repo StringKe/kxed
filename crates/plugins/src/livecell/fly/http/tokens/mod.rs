@@ -8,15 +8,15 @@ mod select;
 
 pub(super) use render::profile_card;
 
-use super::pages::sign_in_again;
+use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated, forms, protected, rejected, session, Failure};
+use super::{authenticated, forms, protected, rejected, session, status, Failure};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
 use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_issue_form, parse_revoke_form};
 use kxed_livecell::fly::account::{
     expiry_choices, AccountError, ApiTokenError, ApiTokenService, IssueApiTokenRequest,
@@ -213,11 +213,24 @@ async fn render_tokens_response(
         .await
         .map_err(token_to_account_error)?;
     let csrf = forms::csrf(session).await?;
-    let page = render::build_page(accounts, words, viewer, &profile, &tokens, &csrf, &view)
-        .class("kxed-fly")
-        .style(kxed_livecell::fly::ADMIN_STYLE)
-        .style(API_TOKENS_STYLE);
-    let mut response = protected(Html(page.document(&csrf)).into_response());
+    let page = render::build_page(accounts, words, viewer, &profile, &tokens, &csrf, &view);
+    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
+        "" => profile.identifier(),
+        name => name,
+    });
+    let mut response = render_workspace_with_csrf(
+        accounts,
+        words,
+        viewer,
+        view.return_to,
+        &words.t("fly-api-tokens-title"),
+        status::AccountSection::Tokens,
+        page,
+        &csrf,
+        &[API_TOKENS_STYLE],
+        impersonated_user,
+    )
+    .await;
     if let Some(error) = view.error {
         *response.status_mut() = status_of(error);
     }

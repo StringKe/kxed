@@ -15,7 +15,7 @@ pub use page::{
     ApiTokensPage, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE,
     ACTION_DISMISS_TOKEN, ACTION_ISSUE, ACTION_RETRY,
 };
-pub use render::format_timestamp;
+pub use render::{format_timestamp, format_timestamp_in_tz};
 pub use service::{ApiTokenService, SharedApiTokenService};
 
 pub const API_TOKENS_STYLE: crate::Style = crate::style!(file: "assets/api-tokens.css");

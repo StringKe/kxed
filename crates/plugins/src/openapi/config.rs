@@ -9,10 +9,16 @@ pub struct OpenApiConfig {
     pub path: String,
     /// API 参考页的路径；不设时不挂参考页。
     pub docs_path: Option<String>,
-    /// 写进文档 `info.title`。
+    /// 写进文档 `info.title`，同时作为参考页标题。
     pub title: String,
     /// 写进文档 `info.version`，是接口版本，与应用版本无关。
     pub version: String,
+    /// 可选参考页 `<html lang>` 语言标签（默认 `"en"`）。
+    #[serde(default)]
+    pub lang: Option<String>,
+    /// 可选参考页 `<link rel="icon">` 图标地址（未配置时不强制输出空链接）。
+    #[serde(default)]
+    pub favicon: Option<String>,
 }
 
 kxed_core::config_section!(OpenApiConfig, owners = [crate::openapi::OpenApiPlugin]);

@@ -29,8 +29,7 @@ pub(super) struct Ingress {
     peer: Option<SocketAddr>,
     local_gate: Option<Arc<LocalGate>>,
     exits: Exits,
-    theme: Option<Arc<crate::livecell::assets::ThemeScript>>,
-    extra_head: Option<Arc<LayoutExtraHead>>,
+    static_layout: Option<Arc<crate::livecell::assets::StaticLayout>>,
     /// 可缓存页的 `max-age`；普通页面为 `None`。
     cache: Option<Duration>,
     #[cfg(feature = "cache")]
@@ -87,10 +86,9 @@ pub(super) fn page_route(
                         headers,
                         local_gate,
                         exits: exits(&ctx, &viewer, uri.path(), uri.query()),
-                        theme: ctx
+                        static_layout: ctx
                             .app_state()
-                            .get::<crate::livecell::assets::ThemeScript>(),
-                        extra_head: ctx.app_state().get::<LayoutExtraHead>(),
+                            .get::<crate::livecell::assets::StaticLayout>(),
                         cache,
                         #[cfg(feature = "cache")]
                         page_cache: ctx.app_state().get::<crate::cache::Cache>(),
@@ -116,10 +114,6 @@ pub(super) fn page_route(
 #[derive(Clone)]
 pub(crate) struct PageCsp(pub(crate) String);
 
-/// `Layout::with_head` 注入的应用级 head 元素（favicon/meta/manifest 等），供 `FirstScreen` 与独立结果页继承。
-#[derive(Clone, Default)]
-pub(crate) struct LayoutExtraHead(pub(crate) Vec<kxed_livecell::HeadTag>);
-
 fn retry_href_for(path: &str, query: Option<&str>) -> String {
     match query {
         Some(q) if !q.is_empty() => format!("{path}?{q}"),
@@ -141,18 +135,16 @@ pub async fn not_found_page(
         return StatusCode::NOT_FOUND.into_response();
     };
     let exits = exits(&ctx, &viewer, uri.path(), uri.query());
-    let theme = ctx
+    let static_layout = ctx
         .app_state()
-        .get::<crate::livecell::assets::ThemeScript>();
-    let extra_head = ctx.app_state().get::<LayoutExtraHead>();
+        .get::<crate::livecell::assets::StaticLayout>();
     let retry_href = retry_href_for(uri.path(), uri.query());
     let mut response = FirstScreen {
         runtime: runtime.as_ref(),
         headers: &headers,
         viewer: &viewer,
         exits: &exits,
-        theme: theme.as_ref().and_then(|theme| theme.0.as_ref()),
-        extra_head: extra_head.as_deref().map_or(&[], |tags| tags.0.as_slice()),
+        layout: static_layout.as_deref().map(|layout| &layout.0),
         retry_href: &retry_href,
     }
     .mount_failure(MountError::NotFound);
@@ -177,16 +169,17 @@ async fn render_page(
 ) -> Response {
     let headers = &ingress.headers;
     let retry_href = retry_href_for(path, query);
+    let screen_layout = ingress
+        .static_layout
+        .as_deref()
+        .map(|static_layout| static_layout.0.clone())
+        .unwrap_or_else(|| layout.clone());
     let screen = FirstScreen {
         runtime: runtime.as_ref(),
         headers,
         viewer,
         exits: &ingress.exits,
-        theme: ingress.theme.as_ref().and_then(|theme| theme.0.as_ref()),
-        extra_head: ingress
-            .extra_head
-            .as_deref()
-            .map_or(&[], |tags| tags.0.as_slice()),
+        layout: Some(&screen_layout),
         retry_href: &retry_href,
     };
     // 可缓存匿名首屏先查服务端 HTML 缓存：命中时直接返回，不占准入槽位也不挂载组件。

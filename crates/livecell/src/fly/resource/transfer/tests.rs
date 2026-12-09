@@ -82,7 +82,7 @@ async fn import_merges_blank_form_defaults_and_lets_explicit_columns_override() 
     let resource = DefaultedItems::default();
     let routes = ResourceRoutes::new("/items");
     let req = request(None);
-    let head: Head = Arc::from([]);
+    let head = Head::default();
     let formats = TransferFormats::csv_only();
     let page = import::Page {
         routes: &routes,
@@ -311,4 +311,38 @@ async fn csv_export_preserves_chinese_column_labels_and_falls_back_when_empty() 
         )
         .expect("begin csv");
     assert_eq!(String::from_utf8(header).unwrap(), "\u{feff}商品名称,sku\n");
+}
+
+#[test]
+fn transfer_single_and_framed_documents_include_dir_favicon_title_suffix_and_meta() {
+    use crate::{HeadTag, Layout, Locale};
+
+    let layout = Layout::new()
+        .with_favicon("/assets/brand.svg")
+        .with_title_suffix("Acme Ops")
+        .with_head(|head| {
+            head.push(HeadTag::meta_name("x-app-env", "staging"));
+        });
+    let head = Head {
+        layout: Some(layout),
+        tags: std::sync::Arc::from([]),
+    };
+    let ar = Language::new(Locale::parse("ar").unwrap(), None);
+    let single_html = super::document::page(&ar, "Import", None, &head, vec![crate::Html::text("body")]);
+    assert!(
+        single_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
+        "{single_html}"
+    );
+    assert!(
+        single_html.contains("<title>Import · Acme Ops</title>"),
+        "{single_html}"
+    );
+    assert!(
+        single_html.contains("href=\"/assets/brand.svg\"") && single_html.contains("rel=\"icon\""),
+        "{single_html}"
+    );
+    assert!(
+        single_html.contains("name=\"x-app-env\"") && single_html.contains("content=\"staging\""),
+        "{single_html}"
+    );
 }

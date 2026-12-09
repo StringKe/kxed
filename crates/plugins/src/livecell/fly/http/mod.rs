@@ -14,9 +14,9 @@ mod words;
 use super::{session, FlyAccounts};
 use crate::session::Session;
 use axum::{
-    extract::{DefaultBodyLimit, State},
-    http::Method,
-    response::Response,
+    extract::{DefaultBodyLimit, OriginalUri, State},
+    http::{header, Method, StatusCode},
+    response::{IntoResponse, Response},
     routing::get,
     Router,
 };
@@ -97,8 +97,8 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         .filter(|action| !SESSION_PAGES.contains(action))
         .chain(["sessions/revoke", "sessions/revoke-others"])
         .chain(token_revoke);
-    pages
-        .map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page)))
+    std::iter::once(RouteInfo::http([Method::GET], accounts.base().to_owned()))
+        .chain(pages.map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page))))
         .chain(std::iter::once(RouteInfo::http(
             [Method::GET],
             accounts.path("sessions"),
@@ -107,8 +107,22 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         .collect()
 }
 
+/// `GET {prefix}`（含尾部斜杠 `{prefix}/`）302 重定向至 `{prefix}/profile`，并透传原查询串（如 `?return_to=...`）。
+async fn redirect_root(
+    State(accounts): State<Arc<FlyAccounts>>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let profile = accounts.path("profile");
+    let target = match uri.query() {
+        Some(query) if !query.is_empty() => format!("{profile}?{query}"),
+        _ => profile,
+    };
+    protected((StatusCode::FOUND, [(header::LOCATION, target)]).into_response())
+}
+
 pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
     let mut router = Router::new()
+        .route(accounts.base(), get(redirect_root))
         .route(
             &accounts.path(CHALLENGE),
             get(pages::challenge).post(actions::challenge),
@@ -168,6 +182,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             ),
         );
     }
+    router = crate::livecell::http::slash::canonical(router, accounts.base());
     for page in routes(&accounts) {
         router = crate::livecell::http::slash::canonical(router, &accounts.path(page));
     }

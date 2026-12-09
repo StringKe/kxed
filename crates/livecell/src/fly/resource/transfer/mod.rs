@@ -91,8 +91,21 @@ pub(crate) trait Transfer: Send + Sync {
     ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>>;
 }
 
-/// host 交来的 head 元素：导入页的 Panel 外壳据此加载主题脚本、runtime 与 Alpine，单页外观只取其中的主题脚本。
-pub(crate) type Head = Arc<[HeadTag]>;
+/// host 交来的文档装配上下文：优先使用完整 `Layout` 走 `Layout::static_document`，兼容旧 `with_head` 传入的 head 标签。
+#[derive(Clone)]
+pub(crate) struct Head {
+    pub layout: Option<crate::Layout>,
+    pub tags: Arc<[HeadTag]>,
+}
+
+impl Default for Head {
+    fn default() -> Self {
+        Self {
+            layout: None,
+            tags: Arc::from([]),
+        }
+    }
+}
 
 /// 一个 Resource 的导出与导入路由，`list_pattern` 是列表页的路由 pattern（例如 `/t/{tenant}/orders`）。
 #[derive(Clone)]
@@ -117,15 +130,21 @@ impl TransferRoute {
             export,
             import,
             handler,
-            head: Arc::from([]),
+            head: Head::default(),
             formats: TransferFormats::csv_only(),
         }
+    }
+
+    /// 注入宿主 `Layout`，使导入页、导入结果页与失败页全部经 `Layout::static_document` 共享 `title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与脚本管线。
+    pub fn with_layout(mut self, layout: crate::Layout) -> Self {
+        self.head.layout = Some(layout);
+        self
     }
 
     /// 导入页 Panel 外壳的 head 元素，host 传入 Livecell Layout 的 `head_tags()`；其中的脚本按原顺序外链，没有页面连接时只注册外壳用到的 Alpine 组件。
     /// 不传时外壳没有交互（账户菜单、侧栏折叠与配色切换不可用）。
     pub fn with_head(mut self, head: Vec<HeadTag>) -> Self {
-        self.head = head.into();
+        self.head.tags = head.into();
         self
     }
 

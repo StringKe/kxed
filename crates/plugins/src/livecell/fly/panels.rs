@@ -30,15 +30,30 @@ pub(super) async fn run_panels_ctx(
 ) -> PluginResult {
     let app_ctx = AppCtx::new(context.app_state());
     let accounts = plugin.accounts.clone();
+    let shell_accounts = accounts.clone();
     #[cfg(feature = "livecell-fly-seaorm")]
     let outcome = super::export::collect(context, &plugin.transfers, None, || {
-        register(accounts, app_ctx)
-            .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        let (result, shells) = kxed_livecell::fly::collect_shells(|| {
+            register(accounts, app_ctx)
+                .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        });
+        if result.is_ok() {
+            shell_accounts.register_panel_shells(shells);
+        }
+        result
     })
     .await;
     #[cfg(not(feature = "livecell-fly-seaorm"))]
-    let outcome = register(accounts, app_ctx)
-        .map_err(|error| PluginError::message(format!("Fly panels: {error}")));
+    let outcome = {
+        let (result, shells) = kxed_livecell::fly::collect_shells(|| {
+            register(accounts, app_ctx)
+                .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        });
+        if result.is_ok() {
+            shell_accounts.register_panel_shells(shells);
+        }
+        result
+    };
     if outcome.is_err() {
         let _ = plugin.accounts.uninstall();
         if let Some(guard) = plugin.bound_guard.take() {

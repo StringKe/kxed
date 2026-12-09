@@ -18,7 +18,7 @@ pub(super) fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str, query: Option<&st
                 && (viewer.tenant().is_none() || accounts.is_other_tenant_path(path, viewer)))
             .then(|| accounts.path("profile")),
             sign_in,
-            brand: accounts.account_brand().cloned(),
+            brand: accounts.effective_brand_html(Some(path), &kxed_livecell::Language::default()),
         };
     }
     Exits {

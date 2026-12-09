@@ -104,9 +104,20 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
     assert!(page.html.contains("Safari · iPhone"), "{}", page.html);
     assert!(page.html.contains("Current device"), "{}", page.html);
     assert!(
-        page.html.contains("kxed-account-brand-fallback")
-            && page.html.contains("Account center"),
+        page.html.contains("kxed-brand") && page.html.contains("Account center"),
         "{}",
+        page.html
+    );
+    assert_eq!(
+        page.html.matches("aria-current=\"page\"").count(),
+        1,
+        "sessions page must highlight exactly one active sub-navigation item: {}",
+        page.html
+    );
+    assert!(
+        page.html.contains("data-livecell-local-time=\"datetime\"")
+            && !page.html.contains(" UTC</time>"),
+        "sessions timestamps must use local-time hook without hardcoded UTC text: {}",
         page.html
     );
     assert!(
@@ -158,7 +169,7 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
     assert!(
         zh_profile
             .html
-            .contains("href=\"/account/sessions?return_to=%2Ft%2Falpha%2Fwork\">登录设备</a>"),
+            .contains("href=\"/account/sessions?return_to=%2Ft%2Falpha%2Fwork\""),
         "{}",
         zh_profile.html
     );
@@ -168,8 +179,13 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
     assert!(zh.html.contains("个人中心"), "{}", zh.html);
     assert!(zh.html.contains("登录设备"), "{}", zh.html);
     assert!(
+        zh.html.contains("aria-current=\"page\"") && zh.html.contains("href=\"/account/sessions\""),
+        "{}",
         zh.html
-            .contains("aria-current=\"page\" href=\"/account/sessions\">登录设备</a>"),
+    );
+    assert_eq!(
+        zh.html.matches("aria-current=\"page\"").count(),
+        1,
         "{}",
         zh.html
     );

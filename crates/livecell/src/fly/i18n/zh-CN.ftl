@@ -448,6 +448,7 @@ fly-api-tokens-limit-reached = 当前账户的活跃会话与令牌数量已达�
 fly-api-tokens-unavailable = API 令牌服务暂不可用，请稍后重试
 fly-api-tokens-title = API 令牌
 fly-api-tokens-subheading = 按最小权限创建和吊销用于外部自动化与工具调用的个人 API 令牌。
+fly-api-tokens-subheading-full = 创建和吊销用于外部自动化与工具调用的个人 API 令牌，令牌将继承当前账户的完整访问权限。
 fly-api-tokens-create-heading = 创建 API 令牌
 fly-api-tokens-list-heading = 有效 API 令牌
 fly-api-tokens-name = 名称

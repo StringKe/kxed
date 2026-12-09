@@ -12,8 +12,8 @@ use kxed_livecell::fly::account::{
     expiry_choices, AccountPage, AccountProfile, ApiTokenService, ApiTokenSummary, IssuedApiToken,
     MAX_API_TOKEN_NAME_CHARS,
 };
-use kxed_livecell::sdui::{Alert, Code, Select};
-use kxed_livecell::{AssetSource, Assets, Html as Content, MessageArg, Style, Viewer};
+use kxed_livecell::sdui::{Alert, Code};
+use kxed_livecell::{Html as Content, MessageArg, Viewer};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 pub(in crate::livecell::fly::http) fn profile_card(
@@ -63,36 +63,15 @@ pub(super) fn build_page(
     view: &PageView<'_>,
 ) -> AccountPage {
     let t = |key: &str| words.t(key);
+    let subheading_key = if accounts.api_tokens_catalog().unwrap_or(&[]).is_empty() {
+        "fly-api-tokens-subheading-full"
+    } else {
+        "fly-api-tokens-subheading"
+    };
     let mut page =
-        status::blank(words, "fly-api-tokens-title").subheading(t("fly-api-tokens-subheading"));
-    if let Ok(installed) = accounts.installed() {
-        for tag in &installed.layout_head {
-            page = page.head(tag.clone());
-        }
-    }
-    let livecell_assets = Assets::livecell();
-    for (file, logical_path) in [
-        ("motion.css", "assets/motion.css"),
-        ("collections.css", "assets/collections.css"),
-    ] {
-        if let Some(css) = livecell_assets.file(file) {
-            page = page.style(Style {
-                source: AssetSource::File {
-                    logical_path,
-                    content: css,
-                },
-            });
-        }
-    }
-    let select_sample = Select::make("expires_in_days").render();
-    page = status::attach_styles(page, &select_sample);
+        status::blank(words, "fly-api-tokens-title").subheading(t(subheading_key));
     let impersonating = viewer.impersonator().is_some();
     if impersonating {
-        let name = match profile.display_name.trim() {
-            "" => profile.identifier(),
-            _ => &profile.display_name,
-        };
-        page = status::impersonating(page, words, name, accounts.path("stop-impersonating"));
         page = status::with(
             page,
             Alert::warning(t("fly-api-tokens-impersonation-forbidden")).render(),
@@ -107,35 +86,12 @@ pub(super) fn build_page(
         page = status::with(page, reveal_block(words, issued));
     }
     let list_html = token_list(accounts, words, tokens, csrf, view.return_to);
-    page = status::attach_styles(page, &list_html);
-    page = page
-        .user(&profile.display_name, profile.identifier())
+    page.user(&profile.display_name, profile.identifier())
         .card(
             t("fly-api-tokens-create-heading"),
             issue_form(accounts, words, csrf, impersonating, view),
         )
-        .card(t("fly-api-tokens-list-heading"), list_html);
-    let back_href = match view.return_to.and_then(|path| accounts.return_path(path)) {
-        Some(path) => format!(
-            "{}?return_to={}",
-            accounts.path("profile"),
-            utf8_percent_encode(&path, NON_ALPHANUMERIC)
-        ),
-        None => accounts.path("profile"),
-    };
-    let supports_password = accounts
-        .service()
-        .map(|service| service.supports_password())
-        .unwrap_or(true);
-    let nav = status::account_nav(
-        accounts,
-        words,
-        status::AccountSection::Tokens,
-        view.return_to,
-        supports_password,
-    );
-    page.nav(nav)
-        .workspace(back_href, t("fly-api-tokens-back-to-account"))
+        .card(t("fly-api-tokens-list-heading"), list_html)
 }
 
 fn reveal_block(words: &Words, issued: &IssuedApiToken) -> Content {
@@ -289,9 +245,20 @@ fn issue_form(
     if impersonating {
         submit = submit.attr("disabled", "");
     }
-    form.child(name_field)
-        .child(abilities_block)
-        .child(expiry_field)
-        .child(submit)
-        .to_html()
+    if catalog.is_empty() {
+        let fields = HtmlDiv::new()
+            .class("kxed-fly-pat-inline-fields")
+            .child(name_field)
+            .child(expiry_field);
+        let hint = HtmlP::new()
+            .class("kxed-fly-pat-form-hint")
+            .child(Content::text(&t("fly-api-tokens-abilities-full-hint")));
+        form.child(fields).child(hint).child(submit).to_html()
+    } else {
+        form.child(name_field)
+            .child(abilities_block)
+            .child(expiry_field)
+            .child(submit)
+            .to_html()
+    }
 }

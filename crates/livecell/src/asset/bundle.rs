@@ -33,6 +33,12 @@ pub(super) fn core_style_bundle() -> Style {
     }
 }
 
+pub(crate) fn core_style_keys() -> HashSet<String> {
+    let mut keys: HashSet<String> = core_styles().into_iter().map(|s| s.source.key()).collect();
+    keys.insert(core_style_bundle().source.key());
+    keys
+}
+
 impl Assets {
     pub(crate) fn has_unmodified_core_styles(&self) -> bool {
         let core = core_styles();

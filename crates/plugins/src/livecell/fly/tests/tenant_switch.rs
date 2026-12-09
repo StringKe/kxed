@@ -51,16 +51,24 @@ async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {
 }
 
 fn back_href(reply: &Reply) -> &str {
-    // 确认页的返回链接在正文末尾，账户页的在顶栏。
-    [
-        "<a class=\"kxed-link\" href=\"",
-        "kxed-account-back\" href=\"",
-    ]
-    .iter()
-    .find_map(|marker| reply.html.rsplit_once(marker))
-    .and_then(|(_, rest)| rest.split_once('"'))
-    .map(|(href, _)| href)
-    .unwrap_or_else(|| panic!("back link: {}", reply.html))
+    // 确认页的返回链接在正文末尾，账户页有合法 return_to 时在顶栏，否则由品牌位链接回到租户首页。
+    if let Some(href) = ["<a class=\"kxed-link\" href=\"", "kxed-account-back\" href=\""]
+        .iter()
+        .find_map(|marker| reply.html.rsplit_once(marker))
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(href, _)| href)
+    {
+        return href;
+    }
+    if let Some((_, brand_tag)) = reply.html.split_once("class=\"kxed-brand\"") {
+        let tag = brand_tag.split_once('>').map_or(brand_tag, |(t, _)| t);
+        if let Some((_, rest)) = tag.split_once("href=\"") {
+            if let Some((href, _)) = rest.split_once('"') {
+                return href;
+            }
+        }
+    }
+    panic!("back link: {}", reply.html)
 }
 
 /// 从租户 alpha 的某一页打开切换 gamma 与退出的确认页：页面写出当前租户，「返回」回到那一页；站外地址回落到租户首页。

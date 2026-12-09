@@ -460,6 +460,7 @@ fly-api-tokens-limit-reached = Active session and token limit reached; revoke an
 fly-api-tokens-unavailable = API token service unavailable; try again later
 fly-api-tokens-title = API tokens
 fly-api-tokens-subheading = Create and revoke personal API tokens scoped to specific abilities for automated calls.
+fly-api-tokens-subheading-full = Create and revoke personal API tokens for automated calls; tokens inherit your account's full access.
 fly-api-tokens-create-heading = Create API token
 fly-api-tokens-list-heading = Active API tokens
 fly-api-tokens-name = Name

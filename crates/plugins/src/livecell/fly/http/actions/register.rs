@@ -139,8 +139,8 @@ async fn form(
         .form(register)
         .child(pages::link(sign_in, &t("fly-account-sign-in-link")));
     let mut reply = match error {
-        Some(error) => pages::render_error(page, session, error).await?,
-        None => pages::render(page, session).await?,
+        Some(error) => pages::render_error(page, words, session, error).await?,
+        None => pages::render(page, words, session).await?,
     };
     if issue.is_some() {
         *reply.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;

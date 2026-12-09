@@ -1,8 +1,9 @@
 use super::{workspace, AccountForm};
-use crate::sdui::{
-    AssetSource, Assets, HeadTag, Html, HtmlBody, HtmlDiv, HtmlHead, HtmlHtml, HtmlLink, HtmlMeta,
-    HtmlP, HtmlStyle, HtmlTitle, SimplePage, Style, ToHtml,
-};
+use crate::sdui::{HeadTag, Html, HtmlDiv, HtmlP, SimplePage, Style, ToHtml};
+use crate::{Layout, StaticDocumentOptions};
+
+const ACCOUNT_FORM_STYLE: Style = crate::style!(file: "assets/account-form.css");
+const ACCOUNT_WORKSPACE_STYLE: Style = crate::style!(file: "assets/account-workspace.css");
 
 /// 工作区左侧导航条目，支持页内锚点与跨页链接。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,8 +178,18 @@ impl AccountPage {
         self
     }
 
+    /// 渲染为独立静态 HTML 文档（无 `Layout` 时使用默认 `Layout::new()` 并内联核心样式，保证无 `LivecellPlugin` 场景也可正常渲染）。
     pub fn document(self, csrf: &str) -> String {
-        let workspace_css = self.workspace_css();
+        self.document_with_options(&Layout::new(), csrf, true)
+    }
+
+    /// 经宿主 `Layout::static_document` 渲染静态 HTML 文档，自动共享 `title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与 `theme.js`。
+    pub fn document_with_layout(self, layout: &Layout, csrf: &str) -> String {
+        self.document_with_options(layout, csrf, false)
+    }
+
+    /// 仅渲染账户工作区正文（卡片流与表单，不含独立顶栏/侧栏），供直接嵌入 `PanelFrame` 或降级 `PanelLayout`。
+    pub fn render_panel_body(self, csrf: &str) -> Html {
         let feedback = self.feedback.map(|(message, error)| {
             HtmlP::new()
                 .class(if error {
@@ -190,23 +201,53 @@ impl AccountPage {
                 .child(Html::text(&message))
                 .to_html()
         });
-        let (page, page_css) = match self.workspace {
-            Some(back) => (
-                workspace::render(
-                    workspace::Parts {
-                        title: &self.title,
-                        subheading: self.subheading,
-                        brand: self.brand,
-                        brand_title: self.brand_title,
-                        nav: self.nav,
-                        back,
-                        feedback,
-                    },
-                    self.blocks,
-                    csrf,
-                    &self.lang,
-                ),
-                None,
+        let content = workspace::render_cards(
+            self.subheading,
+            feedback,
+            self.blocks,
+            csrf,
+            &self.lang,
+        );
+        let mut extra_styles = Vec::with_capacity(self.styles.len() + 1);
+        extra_styles.push(ACCOUNT_FORM_STYLE);
+        extra_styles.extend(self.styles);
+        let mut assets = content.assets().clone();
+        assets = assets.styles(extra_styles);
+        content.with_assets(&assets)
+    }
+
+    fn document_with_options(
+        self,
+        layout: &Layout,
+        csrf: &str,
+        inline_core_styles: bool,
+    ) -> String {
+        let has_workspace = self.workspace.is_some();
+        let feedback = self.feedback.map(|(message, error)| {
+            HtmlP::new()
+                .class(if error {
+                    "kxed-account-error"
+                } else {
+                    "kxed-account-notice"
+                })
+                .attr("role", if error { "alert" } else { "status" })
+                .child(Html::text(&message))
+                .to_html()
+        });
+        let page = match self.workspace {
+            Some(back) => workspace::render(
+                workspace::Parts {
+                    title: &self.title,
+                    subheading: self.subheading,
+                    brand: self.brand,
+                    brand_title: self.brand_title,
+                    nav: self.nav,
+                    back,
+                    feedback,
+                },
+                self.blocks,
+                csrf,
+                &self.lang,
             ),
             None => {
                 let heading = (!self.headless).then_some(self.title.as_str());
@@ -219,69 +260,32 @@ impl AccountPage {
                             AccountBlock::Card(_, html) | AccountBlock::Content(html) => html,
                         }
                     }));
-                let html = page.render();
-                let css = html.assets().file("account-page.css");
-                (html, css)
+                page.render()
             }
         };
-        let mut head = HtmlHead::new()
-            .child(HtmlMeta::new().charset("utf-8"))
-            .child(
-                HtmlMeta::new()
-                    .name("viewport")
-                    .content("width=device-width,initial-scale=1"),
-            )
-            .child(HtmlTitle::new().child(Html::text(&self.title)));
-        for css in [
-            Assets::livecell().file("tokens.css"),
-            Assets::livecell().file("livecell.css"),
-            Assets::livecell().file("components.css"),
-            Assets::livecell().file("buttons.css"),
-            Assets::livecell().file("color.css"),
-            page_css,
-            Some(include_str!("../../../../assets/account-form.css")),
-            workspace_css,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
+        let mut extra_styles = Vec::with_capacity(self.styles.len() + 2);
+        extra_styles.push(ACCOUNT_FORM_STYLE);
+        if has_workspace {
+            extra_styles.push(ACCOUNT_WORKSPACE_STYLE);
         }
-        for style in self.styles {
-            head = match style.source {
-                AssetSource::Remote(url) => head.child(HtmlLink::new().rel("stylesheet").href(url)),
-                source => {
-                    head.child(HtmlStyle::new().child(Html::dangerously_from_raw(source.content())))
-                }
-            };
-        }
-        head = head.children(
-            self.head
-                .iter()
-                .filter_map(|tag| tag.to_html().ok())
-                .map(Html::dangerously_from_raw),
-        );
+        extra_styles.extend(self.styles);
+
         let body = HtmlDiv::new()
             .class(format!("kxed-account-page {}", self.class))
-            .child(page);
-        let dir = self.dir.unwrap_or_else(|| {
-            crate::Locale::parse(&self.lang)
-                .map_or("ltr", |locale| locale.direction().as_str())
-                .to_owned()
-        });
-        let html = HtmlHtml::new()
-            .attr("lang", self.lang)
-            .attr("dir", dir)
-            .child(head)
-            .child(HtmlBody::new().class("kxed-account-body").child(body))
+            .child(page)
             .to_html();
-        format!("<!doctype html>{}", html.__rendered())
-    }
 
-    fn workspace_css(&self) -> Option<&'static str> {
-        self.workspace
-            .is_some()
-            .then_some(include_str!("../../../../assets/account-workspace.css"))
+        let mut options = StaticDocumentOptions::new(&self.title)
+            .with_lang(&self.lang)
+            .with_body_class("kxed-account-body")
+            .with_scripts(false)
+            .with_inline_core_styles(inline_core_styles)
+            .with_extra_styles(&extra_styles)
+            .with_extra_head(&self.head);
+        if let Some(dir) = self.dir.as_deref() {
+            options = options.with_dir(dir);
+        }
+        layout.static_document(options, body)
     }
 }
 

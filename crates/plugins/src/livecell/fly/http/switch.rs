@@ -73,7 +73,7 @@ pub(super) async fn confirm(
         );
     }
     let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());
-    pages::render(page.form(switch).child(back), &session).await
+    pages::render(page.form(switch).child(back), &words, &session).await
 }
 
 fn redirect(path: &str) -> Response {

@@ -231,8 +231,7 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         headers: &rtl_headers,
         viewer: &viewer,
         exits: &exits,
-        theme: None,
-        extra_head: &[],
+        layout: None,
         retry_href: "/",
     };
     let rtl_response =
@@ -249,14 +248,15 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
     let mut ltr_headers = axum::http::HeaderMap::new();
     ltr_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
     ltr_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "en".parse().unwrap());
-    let favicon = kxed_livecell::HeadTag::link("icon", "/favicon.svg");
+    let ltr_layout = kxed_livecell::Layout::new()
+        .with_favicon("/favicon.svg")
+        .with_title_suffix("Acme Console");
     let ltr_screen = FirstScreen {
         runtime: &runtime,
         headers: &ltr_headers,
         viewer: &viewer,
         exits: &exits,
-        theme: None,
-        extra_head: std::slice::from_ref(&favicon),
+        layout: Some(&ltr_layout),
         retry_href: "/",
     };
     let ltr_response =

@@ -67,7 +67,17 @@ impl Document {
     pub const BREADCRUMB_SLOT: &'static str = "breadcrumb";
 
     pub fn to_html(&self) -> Result<String, DocumentError> {
-        self.validate()?;
+        self.validate(true)?;
+        Ok(self.render_unchecked())
+    }
+
+    /// 渲染无 WebSocket 挂载属性的静态 HTML 文档（不强制要求 `data-livecell-page` 等属性）。
+    pub(crate) fn to_static_html(&self) -> Result<String, DocumentError> {
+        self.validate(false)?;
+        Ok(self.render_unchecked())
+    }
+
+    fn render_unchecked(&self) -> String {
         let mut output = String::from("<!doctype html>");
         self.html.write_open(&mut output);
         output.push_str("<head><title>");
@@ -83,7 +93,7 @@ impl Document {
             slot.write(&mut output);
         }
         output.push_str("</body></html>");
-        Ok(output)
+        output
     }
 
     pub fn slot(&self, name: &str) -> Option<&Slot> {
@@ -126,7 +136,7 @@ impl Document {
         HeadTag::merge(&mut self.head, tags);
     }
 
-    fn validate(&self) -> Result<(), DocumentError> {
+    fn validate(&self, require_livecell_main: bool) -> Result<(), DocumentError> {
         validate_attributes(&self.body_attributes)?;
         for tag in &self.head {
             validate_attributes(tag.attributes())?;
@@ -141,6 +151,9 @@ impl Document {
             {
                 return Err(DocumentError::DuplicateSlot(slot.name.clone()));
             }
+        }
+        if !require_livecell_main {
+            return Ok(());
         }
         let main = self
             .body

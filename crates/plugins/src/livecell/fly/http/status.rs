@@ -2,11 +2,12 @@
 
 use super::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::fly::account::{AccountError, AccountNavItem, AccountPage};
+use kxed_livecell::fly::account::{AccountError, AccountPage};
+use kxed_livecell::sdui::panel::SubNavigation;
 use kxed_livecell::sdui::{
-    Alert, Color, Link, ResultStatus, ResultView, Schema, StatusView, ViewState,
+    Alert, Color, Link, NavigationItem, ResultStatus, ResultView, Schema, StatusView, ViewState,
 };
-use kxed_livecell::{AssetSource, Html, MessageArg, Style};
+use kxed_livecell::Html;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 /// 带服务端结论的表单页。文案只取 `AccountError` 的公开描述，不区分账户是否存在。
@@ -35,26 +36,6 @@ pub(super) fn with_error(
 
 pub(super) fn with_notice(page: AccountPage, words: &Words, notice: &str) -> AccountPage {
     with(page, Alert::success(words.t(notice)).render())
-}
-
-/// 模拟期间账户页同样带 Panel 页首的横幅：模拟成功后落在这里，操作者要一眼看出正以谁的身份操作并能退出。
-pub(super) fn impersonating(
-    page: AccountPage,
-    words: &Words,
-    user: &str,
-    stop: String,
-) -> AccountPage {
-    let title = words.t_with(
-        "fly-panel-impersonating",
-        &[("user", MessageArg::from(user.to_owned()))],
-    );
-    let exit = Link::make(words.t("fly-account-stop-impersonating-title"), stop)
-        .external()
-        .button();
-    with(
-        page,
-        Alert::warning(title).banner().actions([exit]).render(),
-    )
 }
 
 fn alert(words: &Words, error: AccountError) -> Html {
@@ -102,7 +83,7 @@ pub(super) fn failure(
     .render()
 }
 
-/// 账户中心各工作区页面共用的左侧导航：统一展示账户锚点（个人资料 / 密码 / 两步验证）与独立子页（登录设备 / API 令牌），消除重复项并高亮当前页。
+/// 账户中心各工作区页面共用的标准 SDUI `SubNavigation`：统一在宿主 `PanelLayout` 中切换个人资料、登录设备与 API 令牌。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AccountSection {
     Profile,
@@ -110,13 +91,22 @@ pub(super) enum AccountSection {
     Tokens,
 }
 
-pub(super) fn account_nav(
+impl AccountSection {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Profile => "profile",
+            Self::Sessions => "sessions",
+            Self::Tokens => "tokens",
+        }
+    }
+}
+
+pub(super) fn account_sub_navigation(
     accounts: &FlyAccounts,
     words: &Words,
     active: AccountSection,
     return_to: Option<&str>,
-    supports_password: bool,
-) -> Vec<AccountNavItem> {
+) -> SubNavigation {
     let t = |key: &str| words.t(key);
     let suffix = match return_to.and_then(|path| accounts.return_path(path)) {
         Some(path) => format!(
@@ -125,72 +115,23 @@ pub(super) fn account_nav(
         ),
         None => String::new(),
     };
-    let profile_base = format!("{}{suffix}", accounts.path("profile"));
-    let anchor = |index: usize| {
-        if active == AccountSection::Profile {
-            format!("#kxed-account-card-{index}")
-        } else {
-            format!("{profile_base}#kxed-account-card-{index}")
-        }
+    let make_item = |label: String, action: &'static str| {
+        let href = format!("{}{suffix}", accounts.path(action));
+        NavigationItem::make(label, href).active_with(move |current| current == action)
     };
-    let mut items = vec![AccountNavItem::new(t("fly-account-profile"), anchor(0))
-        .current(active == AccountSection::Profile)];
-    let mut card_index = 1;
-    if supports_password && !accounts.uses_external_login() {
-        items.push(AccountNavItem::new(
-            t("fly-account-password"),
-            anchor(card_index),
-        ));
-        card_index += 1;
-    }
-    if supports_password {
-        items.push(AccountNavItem::new(
-            t("fly-account-two-factor"),
-            anchor(card_index),
-        ));
-    }
-    let sessions_href = format!("{}{suffix}", accounts.path("sessions"));
-    items.push(
-        AccountNavItem::new(t("fly-sessions-title"), sessions_href)
-            .divider_before()
-            .current(active == AccountSection::Sessions),
-    );
+    let mut nav = SubNavigation::make(active.key())
+        .label(t("fly-account-center-title"))
+        .item(make_item(t("fly-account-profile"), "profile"))
+        .item(make_item(t("fly-sessions-title"), "sessions"));
     if accounts.api_tokens_enabled() {
-        let tokens_href = format!("{}{suffix}", accounts.path("tokens"));
-        items.push(
-            AccountNavItem::new(t("fly-api-tokens-title"), tokens_href)
-                .current(active == AccountSection::Tokens),
-        );
+        nav = nav.item(make_item(t("fly-api-tokens-title"), "tokens"));
     }
-    items
+    nav
 }
 
-/// `AccountPage` 只内联自身样式，子块携带的反馈、展示与下拉样式要显式挂进页首。
-pub(super) fn attach_styles(mut page: AccountPage, block: &Html) -> AccountPage {
-    for (file, logical_path) in [
-        ("feedback.css", "assets/feedback.css"),
-        ("display.css", "assets/display.css"),
-        ("data-display.css", "assets/data-display.css"),
-        ("motion.css", "assets/motion.css"),
-        ("collections.css", "assets/collections.css"),
-        ("pickers.css", "assets/pickers.css"),
-        ("select-dropdown.css", "assets/select-dropdown.css"),
-    ] {
-        if let Some(css) = block.assets().file(file) {
-            page = page.style(Style {
-                source: AssetSource::File {
-                    logical_path,
-                    content: css,
-                },
-            });
-        }
-    }
-    page
-}
-
-/// `AccountPage` 只内联自身样式，子块携带的反馈与展示样式要显式挂进页首。
+/// 将 SDUI 组件块追加到账户页正文：组件自身声明的样式由 `Layout::static_document` 自动收集，无需手工逐个内联。
 pub(super) fn with(page: AccountPage, block: Html) -> AccountPage {
-    attach_styles(page, &block).child(block)
+    page.child(block)
 }
 
 #[cfg(test)]

@@ -235,6 +235,14 @@ impl Assets {
             })
     }
 
+    pub(crate) fn styles_slice(&self) -> &[Style] {
+        &self.styles
+    }
+
+    pub(crate) fn core_style_keys() -> HashSet<String> {
+        bundle::core_style_keys()
+    }
+
     pub fn head_tags(&self, endpoint: &str) -> Vec<HeadTag> {
         self.head_tags_with_base(&render::HeadUrls::for_endpoint(endpoint))
     }

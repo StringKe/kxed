@@ -75,8 +75,39 @@
   margin: 0;
 }
 
+.kxed-fly-pat-form > h2 {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-fly-pat-inline-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--kxed-space-4);
+  align-items: start;
+  max-inline-size: 42rem;
+}
+
 .kxed-fly-pat-form .kxed-field {
   max-inline-size: 28rem;
+}
+
+.kxed-fly-pat-inline-fields .kxed-field {
+  max-inline-size: none;
+}
+
+.kxed-fly-pat-form button[type="submit"] {
+  justify-self: start;
+  width: auto;
+}
+
+.kxed-fly-pat-form-hint {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-fly-pat-abilities {
@@ -142,9 +173,15 @@
 
 .kxed-fly-pat-table th,
 .kxed-fly-pat-table td {
-  padding: var(--kxed-space-3) var(--kxed-space-4);
+  padding: 0.625rem 0.75rem;
   border-bottom: 1px solid var(--kxed-divider);
   vertical-align: middle;
+  text-align: start;
+}
+
+.kxed-fly-pat-table th:last-child,
+.kxed-fly-pat-table td:last-child {
+  text-align: end;
 }
 
 .kxed-fly-pat-table tbody tr:last-child td {
@@ -165,11 +202,13 @@
 
 .kxed-fly-pat-meta {
   white-space: nowrap;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
 .kxed-fly-pat-actions-cell {
   white-space: nowrap;
+  text-align: end;
 }
 
 .kxed-fly-pat-badges {
@@ -193,7 +232,7 @@
 .kxed-fly-pat-details {
   display: grid;
   gap: var(--kxed-space-2);
-  justify-items: start;
+  justify-items: end;
 }
 
 .kxed-fly-pat-details > summary {
@@ -209,5 +248,9 @@
 @media (max-width: 48rem) {
   .kxed-fly-pat-card {
     padding: var(--kxed-space-4);
+  }
+
+  .kxed-fly-pat-inline-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

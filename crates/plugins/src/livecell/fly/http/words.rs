@@ -5,20 +5,21 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
-use kxed_livecell::{HeadTag, Html, Language, Locale, MessageArg, Text};
+use kxed_livecell::{Html, Language, Layout, Locale, MessageArg, StaticDocumentOptions, Style, Text};
 use std::convert::Infallible;
 use std::sync::Arc;
 
-/// 账户页按请求协商出的语言，连同 Livecell 的配色脚本：每个账户页外壳都由它开出。
+/// 账户页按请求协商出的语言，连同宿主完整 `Layout`、继承后的 `Brand` 与请求时区：每个账户页外壳都由它开出。
 #[derive(Clone)]
 pub(super) struct Words {
     language: Language,
-    theme: Option<HeadTag>,
+    layout: Option<Layout>,
     brand: Option<Html>,
+    timezone: Option<String>,
 }
 
 impl Words {
-    /// 没有注册 `LivecellPlugin` 时没有协商集合，账户页按英文显示。
+    /// 没有注册 `LivecellPlugin` 时没有协商集合，账户页按英文显示并使用独立内联样式兜底。
     pub fn negotiate(accounts: &FlyAccounts, headers: &HeaderMap) -> Self {
         let installed = accounts.installed().ok();
         let runtime = installed
@@ -28,33 +29,77 @@ impl Words {
             Some(runtime) => runtime.language(crate::livecell::locale::negotiate(runtime, headers)),
             None => Language::default(),
         };
+        let brand = accounts.effective_brand_html(None, &language);
+        let timezone = requested_timezone(headers);
         Self {
             language,
-            theme: installed.and_then(|installed| installed.theme.clone()),
-            brand: accounts.account_brand().cloned(),
+            layout: installed.and_then(|installed| installed.layout.clone()),
+            brand,
+            timezone,
         }
     }
 
     pub fn english() -> Self {
         Self {
             language: Language::default(),
-            theme: None,
+            layout: None,
             brand: None,
+            timezone: None,
         }
     }
 
-    /// 账户页外壳：标题、页面语言、品牌标识与配色脚本。
+    pub fn timezone(&self) -> Option<&str> {
+        self.timezone.as_deref()
+    }
+
+    /// 账户页外壳：标题、页面语言与继承自宿主 Panel（或显式覆写）的品牌标识。
     pub fn page(&self, title: String) -> AccountPage {
         let mut page = AccountPage::new(title)
             .lang(self.locale().to_string())
+            .dir(self.locale().direction().as_str())
             .brand_title(self.t("fly-account-center-title"));
         if let Some(brand) = &self.brand {
             page = page.brand(brand.clone());
         }
-        match &self.theme {
-            Some(theme) => page.head(theme.clone()),
-            None => page,
+        page
+    }
+
+    /// 经宿主 `Layout::static_document` 渲染 `AccountPage`（无 `LivecellPlugin` 时平滑降级为内联兜底）。
+    pub fn render_account_page(&self, page: AccountPage, csrf: &str) -> String {
+        let page = page
+            .class("kxed-fly")
+            .style(kxed_livecell::fly::ADMIN_STYLE);
+        match &self.layout {
+            Some(layout) => page.document_with_layout(layout, csrf),
+            None => page.document(csrf),
         }
+    }
+
+    /// 经宿主 `Layout::static_document` 渲染 Panel 外壳文档（账户中心工作区与降级 `PanelLayout`）。
+    pub fn render_panel_document(
+        &self,
+        title: &str,
+        shell: Html,
+        include_scripts: bool,
+        extra_styles: &[Style],
+    ) -> String {
+        let fallback = Layout::new();
+        let layout = self.layout.as_ref().unwrap_or(&fallback);
+        let inline_core = self.layout.is_none();
+        layout.static_document(
+            StaticDocumentOptions::new(title)
+                .with_lang(self.locale().as_str())
+                .with_dir(self.locale().direction().as_str())
+                .with_body_style("margin:0")
+                .with_scripts(include_scripts && !inline_core)
+                .with_inline_core_styles(inline_core)
+                .with_extra_styles(extra_styles),
+            shell,
+        )
+    }
+
+    pub fn language(&self) -> &Language {
+        &self.language
     }
 
     pub fn locale(&self) -> &Locale {
@@ -88,4 +133,28 @@ impl FromRequestParts<Arc<FlyAccounts>> for Words {
     ) -> Result<Self, Self::Rejection> {
         Ok(Self::negotiate(accounts, &parts.headers))
     }
+}
+
+fn requested_timezone(headers: &HeaderMap) -> Option<String> {
+    let name = kxed_livecell::fly::panel::TIMEZONE_COOKIE;
+    for value in headers.get_all(axum::http::header::COOKIE) {
+        let Ok(raw) = value.to_str() else {
+            continue;
+        };
+        for pair in raw.split(';') {
+            let Some((k, v)) = pair.split_once('=') else {
+                continue;
+            };
+            if k.trim() == name {
+                let candidate = percent_encoding::percent_decode_str(v.trim())
+                    .decode_utf8_lossy()
+                    .trim()
+                    .to_owned();
+                if kxed_livecell::fly::ViewerTimezone::new(&candidate).is_ok() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
 }

@@ -343,8 +343,16 @@ pub(super) async fn register_panels(
         request_log: request_log.map(|log| (*log).clone()),
     };
     let audit = export_audit.then(|| (*connection).clone());
+    let shell_accounts = accounts.clone();
     super::export::collect(context, transfers, audit, || {
-        panels(ready, app_ctx).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        let (result, shells) = kxed_livecell::fly::collect_shells(|| {
+            panels(ready, app_ctx)
+                .map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        });
+        if result.is_ok() {
+            shell_accounts.register_panel_shells(shells);
+        }
+        result
     })
     .await
 }

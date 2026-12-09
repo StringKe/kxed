@@ -27,10 +27,10 @@ pub use dashboard::{
 };
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
 pub use panel::{
-    AccountLinks, AppLink, AppSwitcherMode, IntoLabel, Label, Layout, Panel, PanelAccess,
-    PanelNotification, PanelNotificationPage, PanelNotificationSource, TimezoneConfig,
-    TimezoneError, TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone,
-    NAVIGATION_DECISION_TIMEOUT,
+    collect_shells, AccountLinks, AppLink, AppSwitcherMode, FrameVisit, IntoLabel, Label, Layout,
+    Panel, PanelAccess, PanelFrame, PanelFramer, PanelNotification, PanelNotificationPage,
+    PanelNotificationSource, PanelShellHandle, TimezoneConfig, TimezoneError, TimezoneSwitcher,
+    TopbarCtx, UtcRange, ViewerTimezone, NAVIGATION_DECISION_TIMEOUT,
 };
 pub use relation::RelationPages;
 pub use resource::{

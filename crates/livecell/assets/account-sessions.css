@@ -32,9 +32,15 @@
 
 .kxed-fly-sessions-table th,
 .kxed-fly-sessions-table td {
-  padding: var(--kxed-space-3) var(--kxed-space-4);
+  padding: 0.5rem 0.625rem;
   border-bottom: 1px solid var(--kxed-divider);
   vertical-align: middle;
+  text-align: start;
+}
+
+.kxed-fly-sessions-table th:last-child,
+.kxed-fly-sessions-table td:last-child {
+  text-align: end;
 }
 
 .kxed-fly-sessions-table tbody tr:last-child td {
@@ -68,17 +74,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 16rem;
+  max-width: 11rem;
 }
 
 .kxed-fly-sessions-meta {
   white-space: nowrap;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   color: var(--kxed-text);
 }
 
 .kxed-fly-sessions-actions-cell {
   white-space: nowrap;
+  text-align: end;
 }
 
 .kxed-fly-sessions-current-note {
@@ -91,7 +99,7 @@
 .kxed-fly-sessions-details {
   display: grid;
   gap: var(--kxed-space-2);
-  justify-items: start;
+  justify-items: end;
 }
 
 .kxed-fly-sessions-details > summary {

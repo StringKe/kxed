@@ -1,4 +1,5 @@
-//! 首屏结果页的外观：开了 SDUI 时与 Fly 账户结论页共用 `AccountPage` 壳加 `ResultView`（有 Fly 时再挂后台主题）；只用 runtime 层时按同一份 token 与按钮样式输出最小页面。
+//! 首屏结果页的外观：全部经 `Layout::static_document` 共享 `title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与 `theme.js`；
+//! 开了 SDUI 时与 Fly 账户结论页共用 `AccountPage` 壳加 `ResultView`（有 Fly 时再挂后台主题）；只用 runtime 层时按同一份 token 与按钮样式输出最小页面。
 
 use axum::http::StatusCode;
 
@@ -16,8 +17,7 @@ pub(super) struct ResultPage<'a> {
     pub title: &'a str,
     pub detail: &'a str,
     pub exits: &'a [Exit<'a>],
-    pub theme: Option<&'a kxed_livecell::HeadTag>,
-    pub extra_head: &'a [kxed_livecell::HeadTag],
+    pub layout: Option<&'a kxed_livecell::Layout>,
     pub brand: Option<&'a kxed_livecell::Html>,
 }
 
@@ -25,7 +25,6 @@ pub(super) struct ResultPage<'a> {
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::sdui::account::AccountPage;
     use kxed_livecell::sdui::{Color, Link, ResultStatus, ResultView, Schema};
-    use kxed_livecell::{AssetSource, Style};
 
     let status = match input.status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ResultStatus::Forbidden,
@@ -56,27 +55,12 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         result = result.extra(actions);
     }
     let block = result.render();
-    let feedback = block.assets().file("feedback.css");
     // 结果页自己带标题，面板顶部不再重复一个页面标题；`title` 只写进文档标题。
     let mut page = AccountPage::new(input.title)
         .headless()
         .lang(input.lang)
         .dir(input.dir)
         .child(block);
-    if let Some(content) = feedback {
-        page = page.style(Style {
-            source: AssetSource::File {
-                logical_path: "assets/feedback.css",
-                content,
-            },
-        });
-    }
-    if let Some(theme) = input.theme {
-        page = page.head(theme.clone());
-    }
-    for tag in input.extra_head {
-        page = page.head(tag.clone());
-    }
     if let Some(brand) = input.brand {
         page = page.brand(brand.clone());
     }
@@ -86,16 +70,18 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
             .class("kxed-fly")
             .style(kxed_livecell::fly::ADMIN_STYLE);
     }
-    page.document("")
+    match input.layout {
+        Some(layout) => page.document_with_layout(layout, ""),
+        None => page.document(""),
+    }
 }
 
 #[cfg(not(feature = "livecell-sdui"))]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::elements::{
-        HtmlA, HtmlBody, HtmlDiv, HtmlH1, HtmlHead, HtmlHtml, HtmlMain, HtmlMeta, HtmlP, HtmlSpan,
-        HtmlStyle, HtmlTitle, ToHtml,
+        HtmlA, HtmlDiv, HtmlH1, HtmlMain, HtmlP, HtmlSpan, ToHtml,
     };
-    use kxed_livecell::{Assets, Html};
+    use kxed_livecell::{Html, Layout, StaticDocumentOptions};
 
     let links = input.exits.iter().enumerate().map(|(index, exit)| {
         let color = if index == 0 { "primary" } else { "default" };
@@ -113,50 +99,44 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
                 .child(brand.clone()),
         );
     }
-    let main = HtmlDiv::new().class("kxed-simple-page").child(
-        card.child(
-            HtmlSpan::new()
-                .class("kxed-result-code")
-                .child(Html::text(&input.status.as_u16().to_string())),
-        )
-        .child(HtmlH1::new().child(Html::text(input.title)))
-        .child(HtmlP::new().child(Html::text(input.detail)))
-        .child(HtmlP::new().children(links)),
-    );
-    let mut head = HtmlHead::new()
-        .child(HtmlMeta::new().charset("utf-8"))
+    let main = HtmlDiv::new()
+        .class("kxed-simple-page")
         .child(
-            HtmlMeta::new()
-                .name("viewport")
-                .content("width=device-width,initial-scale=1"),
+            card.child(
+                HtmlSpan::new()
+                    .class("kxed-result-code")
+                    .child(Html::text(&input.status.as_u16().to_string())),
+            )
+            .child(HtmlH1::new().child(Html::text(input.title)))
+            .child(HtmlP::new().child(Html::text(input.detail)))
+            .child(HtmlP::new().children(links)),
         )
-        .child(HtmlTitle::new().child(Html::text(input.title)));
-    let assets = Assets::livecell();
-    for name in [
-        "tokens.css",
-        "livecell.css",
-        "buttons.css",
-        "color.css",
-        "account-page.css",
-        "feedback.css",
-    ] {
-        if let Some(css) = assets.file(name) {
-            head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
-        }
-    }
-    if let Some(theme) = input.theme.and_then(|tag| tag.to_html().ok()) {
-        head = head.child(Html::dangerously_from_raw(theme));
-    }
-    for tag in input.extra_head {
-        if let Ok(rendered) = tag.to_html() {
-            head = head.child(Html::dangerously_from_raw(rendered));
-        }
-    }
-    let document = HtmlHtml::new()
-        .lang(input.lang.to_string())
-        .dir(input.dir.to_string())
-        .child(head)
-        .child(HtmlBody::new().class("kxed-account-body").child(main))
         .to_html();
-    format!("<!doctype html>{}", document.into_string())
+    let fallback = Layout::new();
+    let layout = input.layout.unwrap_or(&fallback);
+    let assets = kxed_livecell::Assets::livecell();
+    let mut extra_styles = Vec::new();
+    for (file, logical_path) in [
+        ("account-page.css", "assets/account-page.css"),
+        ("feedback.css", "assets/feedback.css"),
+    ] {
+        if let Some(content) = assets.file(file) {
+            extra_styles.push(kxed_livecell::Style {
+                source: kxed_livecell::AssetSource::File {
+                    logical_path,
+                    content,
+                },
+            });
+        }
+    }
+    layout.static_document(
+        StaticDocumentOptions::new(input.title)
+            .with_lang(input.lang)
+            .with_dir(input.dir)
+            .with_body_class("kxed-account-body")
+            .with_scripts(false)
+            .with_inline_core_styles(input.layout.is_none())
+            .with_extra_styles(&extra_styles),
+        main,
+    )
 }

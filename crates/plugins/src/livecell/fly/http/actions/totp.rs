@@ -65,7 +65,20 @@ pub(super) async fn action(
                 .await?;
             session.save().await?;
             let page = enrollment_page(accounts, words, Some(&display), None, None);
-            pages::render(page, session).await
+            let csrf = forms::csrf(session).await?;
+            Ok(pages::render_workspace_with_csrf(
+                accounts,
+                words,
+                viewer,
+                None,
+                &words.t("fly-account-totp-enable"),
+                status::AccountSection::Profile,
+                page,
+                &csrf,
+                &[],
+                None,
+            )
+            .await)
         }
         "totp-confirm" => {
             let result = match fields.field(&fields.code, "totp-confirm", "code", limit) {
@@ -84,13 +97,41 @@ pub(super) async fn action(
                     let display = load_pending_display(session, viewer).await;
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), None, Some(error));
-                    return pages::render_error(page, session, error).await;
+                    let csrf = forms::csrf(session).await?;
+                    let mut response = pages::render_workspace_with_csrf(
+                        accounts,
+                        words,
+                        viewer,
+                        None,
+                        &words.t("fly-account-totp-enable"),
+                        status::AccountSection::Profile,
+                        page,
+                        &csrf,
+                        &[],
+                        None,
+                    )
+                    .await;
+                    Failure(error).apply(&mut response);
+                    return Ok(response);
                 }
                 Err(Feedback::Field(issue)) => {
                     let display = load_pending_display(session, viewer).await;
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), Some(issue), None);
-                    let mut response = pages::render(page, session).await?;
+                    let csrf = forms::csrf(session).await?;
+                    let mut response = pages::render_workspace_with_csrf(
+                        accounts,
+                        words,
+                        viewer,
+                        None,
+                        &words.t("fly-account-totp-enable"),
+                        status::AccountSection::Profile,
+                        page,
+                        &csrf,
+                        &[],
+                        None,
+                    )
+                    .await;
                     *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
                     return Ok(response);
                 }

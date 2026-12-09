@@ -6,12 +6,17 @@ use percent_encoding::percent_decode_str;
 use std::sync::Arc;
 
 impl FlyAccounts {
+    pub(in crate::livecell::fly) fn base(&self) -> &str {
+        &self.base
+    }
+
     pub fn path(&self, action: &str) -> String {
         format!("{}/{action}", self.base)
     }
 
     pub(in crate::livecell::fly) fn route_paths(&self) -> impl Iterator<Item = String> + '_ {
-        crate::livecell::fly::http::routes(self).map(|action| self.path(action))
+        std::iter::once(self.base.to_string())
+            .chain(crate::livecell::fly::http::routes(self).map(|action| self.path(action)))
     }
 
     /// `with_registration` 打开了 `{base}/register`。

@@ -9,6 +9,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
 };
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
+use kxed_livecell::sdui::SchemaRender;
 use kxed_livecell::{
     elements::{HtmlA, HtmlDiv, ToHtml},
     Html as Content,
@@ -110,6 +111,7 @@ pub(super) async fn login(
     };
     render(
         login_form(page, &accounts, &words, "", false, true),
+        &words,
         &session,
     )
     .await
@@ -125,7 +127,7 @@ pub(super) async fn login_response(
 ) -> Result<Response, Failure> {
     let page = status::page(words, "fly-account-sign-in", error);
     let page = login_form(page, accounts, words, username, remember, false);
-    response(page, session, error).await
+    response(page, words, session, error).await
 }
 
 fn login_form(
@@ -249,7 +251,7 @@ pub(super) async fn challenge_response(
             .input(input)
     };
     let page = status::page(words, "fly-account-verify-title", error).form(form);
-    let mut reply = response(page, session, error).await?;
+    let mut reply = response(page, words, session, error).await?;
     if issue.is_some() {
         *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
     }
@@ -281,7 +283,7 @@ pub(super) async fn logout(
     let page = status::page(&words, "fly-account-sign-out", None)
         .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
         .child(back);
-    render(page, &session).await
+    render(page, &words, &session).await
 }
 
 /// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
@@ -318,32 +320,147 @@ pub(super) fn back_link(
     link(href, &words.t("fly-account-back-to-panel"))
 }
 
-pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Response, Failure> {
+pub(super) async fn render(
+    page: AccountPage,
+    words: &Words,
+    session: &Session,
+) -> Result<Response, Failure> {
     let csrf = forms::csrf(session).await?;
-    let page = page
-        .class("kxed-fly")
-        .style(kxed_livecell::fly::ADMIN_STYLE);
-    Ok(protected(Html(page.document(&csrf)).into_response()))
+    Ok(protected(
+        Html(words.render_account_page(page, &csrf)).into_response(),
+    ))
 }
 
 /// 服务端结论已由 `status::page` 呈现在页首，这里只按错误种类补 HTTP 状态码。
 async fn response(
     page: AccountPage,
+    words: &Words,
     session: &Session,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
     match error {
-        Some(error) => render_error(page, session, error).await,
-        None => render(page, session).await,
+        Some(error) => render_error(page, words, session, error).await,
+        None => render(page, words, session).await,
     }
 }
 
 pub(super) async fn render_error(
     page: AccountPage,
+    words: &Words,
     session: &Session,
     error: AccountError,
 ) -> Result<Response, Failure> {
-    let mut response = render(page, session).await?;
+    let mut response = render(page, words, session).await?;
     Failure(error).apply(&mut response);
     Ok(response)
+}
+
+/// 登录后账户工作区统一外壳渲染（`/account/profile`、`/account/sessions`、`/account/tokens`、`/account/totp-*`）：
+/// 1. 命中宿主 `PanelShellHandle` 且通过 Panel 准入时，经 `PanelFrame::render_with_sub_navigation` + `Layout::static_document` 输出，与 `/admin/*` 共享完整顶栏、侧栏、品牌、面包屑、模拟横幅与 `STYLE_CSS`；
+/// 2. 无 Panel 纯账户场景或无权进 Panel 时，平滑降级使用同一个 `PanelLayout` + `SubNavigation` + `Layout::static_document`。
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn render_workspace_with_csrf(
+    accounts: &FlyAccounts,
+    words: &Words,
+    viewer: &kxed_livecell::Viewer,
+    return_to: Option<&str>,
+    title: &str,
+    section: status::AccountSection,
+    page: AccountPage,
+    csrf: &str,
+    extra_styles: &[kxed_livecell::Style],
+    impersonated_user: Option<&str>,
+) -> Response {
+    let sub_nav = status::account_sub_navigation(accounts, words, section, return_to);
+    let body = page.render_panel_body(csrf);
+    let mut styles = Vec::with_capacity(extra_styles.len() + 1);
+    styles.push(kxed_livecell::fly::ADMIN_STYLE);
+    styles.extend_from_slice(extra_styles);
+
+    let fallback_href = return_to
+        .and_then(|path| accounts.return_path(path))
+        .unwrap_or_else(|| accounts.home(viewer.tenant()));
+
+    if let Some(shell) = accounts.resolve_panel_shell(return_to) {
+        if let Some(params) = shell.bound_params(viewer) {
+            let visit = kxed_livecell::fly::FrameVisit {
+                viewer: viewer.clone(),
+                active_path: None,
+                params,
+                language: words.language().clone(),
+                return_to: fallback_href.clone(),
+            };
+            if let Ok(Some(frame)) = (shell.framer)(visit).await {
+                let rendered = frame.render_with_sub_navigation(
+                    words.language(),
+                    Some(title),
+                    Some(&sub_nav),
+                    body,
+                );
+                let html = words.render_panel_document(title, rendered, true, &styles);
+                return protected(Html(html).into_response());
+            }
+        }
+    }
+
+    // 无 Panel 纯账户场景或尚未进入任何 Panel 时的平滑降级：仍使用同一个 `PanelLayout` + `SubNavigation`。
+    let body = match impersonated_user {
+        Some(user) => {
+            let banner = kxed_livecell::sdui::Alert::warning(words.t_with(
+                "fly-panel-impersonating",
+                &[("user", kxed_livecell::MessageArg::from(user.to_owned()))],
+            ))
+            .banner()
+            .actions([kxed_livecell::sdui::Link::make(
+                words.t("fly-account-stop-impersonating-title"),
+                accounts.path("stop-impersonating"),
+            )
+            .external()
+            .button()])
+            .render();
+            HtmlDiv::new()
+                .class("kxed-fly-impersonating")
+                .child(banner)
+                .child(body)
+                .to_html()
+        }
+        None => body,
+    };
+
+    let brand = if let Some(explicit) = accounts.account_brand() {
+        kxed_livecell::sdui::Brand::make(words.t("fly-account-center-title"))
+            .logo(explicit.clone())
+            .hidden_name()
+            .url(fallback_href.clone())
+    } else if let Some(panel_brand) = accounts.effective_panel_brand(return_to) {
+        panel_brand
+    } else {
+        kxed_livecell::sdui::Brand::make(words.t("fly-account-center-title"))
+            .url(fallback_href.clone())
+    };
+
+    let state = serde_json::Value::Null;
+    let base = kxed_livecell::RenderCtx::new("kxed-account-panel", 0)
+        .with_locale(words.language().locale(), words.language().catalog());
+    let ctx = base.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
+    let mut layout = kxed_livecell::sdui::PanelLayout::make()
+        .brand(brand)
+        .sub_navigation(sub_nav)
+        .heading(title.to_owned())
+        .child(body);
+    if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
+        let back = HtmlA::new()
+            .class("kxed-button kxed-color-default kxed-account-back")
+            .attr("data-kxed-size", "sm")
+            .href(back_href)
+            .child(Content::text(&words.t("fly-account-back-to-panel")))
+            .to_html();
+        layout = layout.topbar_end(back);
+    }
+    let rendered = HtmlDiv::new()
+        .class("kxed-fly")
+        .child(ctx.render(layout))
+        .to_html();
+    let html = words.render_panel_document(title, rendered, true, &styles);
+    protected(Html(html).into_response())
 }

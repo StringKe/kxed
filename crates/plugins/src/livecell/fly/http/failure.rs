@@ -87,10 +87,8 @@ impl IntoResponse for Failure {
 
 fn failure_page(words: &Words, block: kxed_livecell::Html) -> Response {
     let title = words.t("fly-account-request-failed");
-    let page = status::with(words.page(title), block)
-        .class("kxed-fly")
-        .style(kxed_livecell::fly::ADMIN_STYLE);
-    protected(axum::response::Html(page.document("")).into_response())
+    let page = status::with(words.page(title), block);
+    protected(axum::response::Html(words.render_account_page(page, "")).into_response())
 }
 
 /// handler 里没有账户路由前缀可用：先标记，再由路由层按失败种类补上恢复入口。

@@ -351,11 +351,16 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
     let tokens_page = browser.get("/account/tokens").await;
     assert_eq!(tokens_page.status, StatusCode::OK);
     assert!(
-        tokens_page.html.contains("kxed-account-brand-fallback")
-            && tokens_page
-                .html
-                .contains("aria-current=\"page\" href=\"/account/tokens\""),
+        tokens_page.html.contains("kxed-brand")
+            && tokens_page.html.contains("aria-current=\"page\"")
+            && tokens_page.html.contains("href=\"/account/tokens\""),
         "{}",
+        tokens_page.html
+    );
+    assert_eq!(
+        tokens_page.html.matches("aria-current=\"page\"").count(),
+        1,
+        "tokens page must highlight exactly one active sub-navigation item: {}",
         tokens_page.html
     );
     let csrf = tokens_page.csrf();
@@ -421,8 +426,8 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
     assert_eq!(zh_page.status, StatusCode::OK);
     assert!(!zh_page.html.contains("<fieldset"), "{}", zh_page.html);
     assert!(
-        zh_page.html.contains("完整访问权限"),
-        "{}",
+        zh_page.html.contains("完整访问权限") && !zh_page.html.contains("按最小权限创建"),
+        "empty catalog mode must not show least-privilege subheading: {}",
         zh_page.html
     );
     let issued_zh = empty_browser
@@ -435,5 +440,17 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
     assert_eq!(issued_zh.status, StatusCode::OK, "{}", issued_zh.html);
     let plain_zh = extract_token(&issued_zh.html);
     assert!(plain_zh.starts_with("kxt2_"), "{plain_zh}");
+    assert!(
+        !issued_zh.html.contains("<th>Abilities</th>")
+            && !issued_zh.html.contains("<th>权限范围</th>"),
+        "empty catalog mode must omit redundant Abilities column: {}",
+        issued_zh.html
+    );
+    assert!(
+        issued_zh.html.contains("data-livecell-local-time=\"datetime\"")
+            && !issued_zh.html.contains(" UTC</time>"),
+        "token timestamps must use local-time hook without hardcoded UTC text: {}",
+        issued_zh.html
+    );
     empty_catalog_app.shutdown().await.unwrap();
 }

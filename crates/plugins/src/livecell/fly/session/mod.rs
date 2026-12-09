@@ -10,8 +10,9 @@ use kxed_livecell::fly::account::{
     AbilityOption, AccountError, AccountLifecycleSink, AccountService, SharedAccountService,
     Tenancy,
 };
-use kxed_livecell::fly::AppLink;
-use kxed_livecell::{Html, Text, Viewer};
+use kxed_livecell::fly::{AppLink, PanelShellHandle};
+use kxed_livecell::sdui::{Brand, SchemaRender};
+use kxed_livecell::{Html, Language, RenderCtx, Text, Viewer};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -44,10 +45,9 @@ pub(in crate::livecell::fly) struct Installed {
     pub spoke_shared_store: bool,
     pub cookie_session_backend: bool,
     pub token_lifetime: Duration,
-    /// 账户页的语言协商、文案目录与配色脚本；没有注册 `LivecellPlugin` 时两者都为 None，配色跟随操作系统。
+    /// 账户页的语言协商、文案目录与完整静态文档 Layout；没有注册 `LivecellPlugin` 时为 None，配色跟随操作系统。
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
-    pub theme: Option<kxed_livecell::HeadTag>,
-    pub layout_head: Vec<kxed_livecell::HeadTag>,
+    pub layout: Option<kxed_livecell::Layout>,
     /// 已注册的统一 `Authorizer`（未注册时 Spoke 访问与跨应用入口判定一律 fail-closed）。
     pub authorizer: Option<Arc<dyn Authorizer>>,
     /// 当前应用的 `app.slug`（用于在跨应用切换菜单中标记当前激活应用）。
@@ -75,6 +75,7 @@ pub struct FlyAccounts {
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
     lifecycle: Arc<RwLock<Vec<AccountLifecycleSink>>>,
     registered_apps: Arc<RwLock<Vec<AppLink>>>,
+    panel_shells: Arc<RwLock<Vec<PanelShellHandle>>>,
 }
 
 impl FlyAccounts {
@@ -107,7 +108,71 @@ impl FlyAccounts {
             installed: Arc::new(RwLock::new(None)),
             lifecycle: Arc::new(RwLock::new(Vec::new())),
             registered_apps: Arc::new(RwLock::new(Vec::new())),
+            panel_shells: Arc::new(RwLock::new(Vec::new())),
         })
+    }
+
+    pub(in crate::livecell::fly) fn register_panel_shells(&self, shells: Vec<PanelShellHandle>) {
+        if shells.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.panel_shells.write() {
+            for shell in shells {
+                if let Some(existing) = guard.iter_mut().find(|item| item.id == shell.id) {
+                    *existing = shell;
+                } else {
+                    guard.push(shell);
+                }
+            }
+        }
+    }
+
+    /// 按 `return_to` 前缀 -> `home` 路径 -> 首个已注册 Panel 的顺序解析宿主 Panel 壳层句柄。
+    pub(in crate::livecell::fly) fn resolve_panel_shell(
+        &self,
+        return_to: Option<&str>,
+    ) -> Option<PanelShellHandle> {
+        let guard = self.panel_shells.read().ok()?;
+        if guard.is_empty() {
+            return None;
+        }
+        if let Some(target) = return_to.and_then(|raw| self.return_path(raw)) {
+            if let Some(matched) = guard.iter().find(|shell| shell.matches_path(&target)) {
+                return Some(matched.clone());
+            }
+        }
+        if let Some(matched) = guard.iter().find(|shell| shell.matches_path(&self.home)) {
+            return Some(matched.clone());
+        }
+        guard.first().cloned()
+    }
+
+    /// 账户页/认证页/错误页最终生效的品牌 HTML：显式调用 `with_account_brand` 时优先用覆盖值，
+    /// 否则自动继承宿主 `Panel::brand(...)`（Logo + 产品名 + 链接），不再要求应用重复配置。
+    pub(crate) fn effective_brand_html(
+        &self,
+        return_to: Option<&str>,
+        language: &Language,
+    ) -> Option<Html> {
+        if let Some(explicit) = self.account_brand.as_ref() {
+            return Some(explicit.clone());
+        }
+        let shell = self.resolve_panel_shell(return_to)?;
+        let ctx = RenderCtx::new("kxed-account-brand", 0)
+            .with_locale(language.locale(), language.catalog());
+        Some(ctx.render(shell.brand))
+    }
+
+    /// 降级 `PanelLayout` 用的 `Brand`：未显式覆盖时直接继承宿主 Panel 的 `Brand`。
+    pub(in crate::livecell::fly) fn effective_panel_brand(
+        &self,
+        return_to: Option<&str>,
+    ) -> Option<Brand> {
+        if self.account_brand.is_some() {
+            return None;
+        }
+        self.resolve_panel_shell(return_to)
+            .map(|shell| shell.brand)
     }
 
     /// 登记跨应用切换器候选应用清单（运行期按真实 `Authorizer` 对 `Fly::App.Access` 过滤后返回）。

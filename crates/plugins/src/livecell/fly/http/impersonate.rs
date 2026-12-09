@@ -70,7 +70,7 @@ pub(super) async fn confirm(
         )
         .form(form)
         .child(back);
-    pages::render(page, &session).await
+    pages::render(page, &words, &session).await
 }
 
 pub(super) async fn submit(
@@ -126,7 +126,7 @@ pub(super) async fn confirm_stop(
     let page = status::page(&words, "fly-account-stop-impersonating-title", None)
         .form(form)
         .child(back);
-    pages::render(page, &session).await
+    pages::render(page, &words, &session).await
 }
 
 /// 换回操作者进入模拟前所在的租户并回到不带租户的后台首页：退出前的页面属于被模拟的账户，操作者租户的 home 也常是他无权的业务页。

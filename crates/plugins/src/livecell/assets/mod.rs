@@ -36,7 +36,8 @@ pub(super) fn install(layout: &mut Layout, settings: &AssetConfig) -> Result<(),
     Ok(())
 }
 
-/// `install` 之后按生效的 Layout（endpoint、本地覆盖与资产前缀）发布 head 元素：配色脚本给账户页，完整 head 给 Fly 导入页外壳。
+/// `install` 之后按生效的 Layout（endpoint、本地覆盖、资产前缀、`with_head` 与 `title_suffix`）发布完整 `StaticLayout`，
+/// 供账户中心、Fly 导入页与首屏失败页通过 `Layout::static_document` 共享同一份文档底座。
 pub(super) fn install_with_head(
     ctx: &mut PluginBuild,
     layout: &mut Layout,
@@ -45,15 +46,13 @@ pub(super) fn install_with_head(
 ) -> PluginResult {
     install(layout, settings)?;
     let layout = layout.clone().with_endpoint(endpoint);
-    ctx.provide(ThemeScript(layout.theme_script()))?;
-    #[cfg(feature = "livecell-fly")]
-    ctx.provide(crate::livecell::fly::LayoutHead(layout.head_tags()))?;
+    ctx.provide(StaticLayout(layout))?;
     Ok(())
 }
 
-/// 没有 runtime 的宿主页面（账户页、Fly 导入页的单页外观）靠它跟随访客选过的明暗方案。
+/// 已完成资产覆盖与 endpoint 绑定的完整 `Layout`，供所有无 WebSocket 连接的静态 SSR 页面复用。
 #[derive(Clone)]
-pub(crate) struct ThemeScript(pub(crate) Option<kxed_livecell::HeadTag>);
+pub(crate) struct StaticLayout(pub(crate) Layout);
 
 /// 只看配置就能判定的部分：两个目录存在且是目录。文件内容与写权限要真正读写才知道，留在 `install`。
 pub(super) fn check(settings: &AssetConfig) -> Result<(), String> {

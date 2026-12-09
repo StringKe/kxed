@@ -8,16 +8,16 @@ mod ua;
 
 pub(super) use render::profile_card;
 
-use super::pages::sign_in_again;
+use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated, forms, protected, rejected, session, Failure};
+use super::{authenticated, forms, protected, rejected, session, status, Failure};
 use crate::auth::{AuthError, AuthKind, AuthSessionInfo, RevokeScope};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
 use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_revoke_form, parse_revoke_others_form};
 use kxed_core::audit::{within_actor, Actor};
 use kxed_livecell::fly::account::{AccountError, ACCOUNT_SESSIONS_STYLE};
@@ -264,11 +264,24 @@ async fn render_sessions_response(
     let profile = accounts.service()?.profile(viewer).await?;
     let sessions = list_active_sessions(accounts, viewer).await?;
     let csrf = forms::csrf(session).await?;
-    let page = render::build_page(accounts, words, viewer, &profile, &sessions, &csrf, &view)
-        .class("kxed-fly")
-        .style(kxed_livecell::fly::ADMIN_STYLE)
-        .style(ACCOUNT_SESSIONS_STYLE);
-    let mut response = protected(Html(page.document(&csrf)).into_response());
+    let page = render::build_page(accounts, words, &profile, &sessions, &csrf, &view);
+    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
+        "" => profile.identifier(),
+        name => name,
+    });
+    let mut response = render_workspace_with_csrf(
+        accounts,
+        words,
+        viewer,
+        view.return_to,
+        &words.t("fly-sessions-title"),
+        status::AccountSection::Sessions,
+        page,
+        &csrf,
+        &[ACCOUNT_SESSIONS_STYLE],
+        impersonated_user,
+    )
+    .await;
     if let Some(error) = view.error {
         *response.status_mut() = error.status();
     }

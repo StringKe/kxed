@@ -1,0 +1,219 @@
+use super::service::Directory;
+use super::support::Browser;
+use crate::auth::{AuthPlugin, MemoryAuthStore};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
+use crate::session::SessionPlugin;
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use kxed_core::testing::PluginHarness;
+use kxed_livecell::fly::Panel;
+use kxed_livecell::sdui::Brand;
+use kxed_livecell::{HeadTag, Html, Layout, LiveComponent, RenderCtx};
+use serde_json::json;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct Work;
+
+impl LiveComponent for Work {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::text("work")
+    }
+}
+
+/// 统一壳层回归验证：
+/// 1. `GET /account` 与 `GET /account/?return_to=...` 302 跳转 `/account/profile` 并透传 query；
+/// 2. 未调用 `with_account_brand` 时，`/account/login`、`/account/profile`、`/account/sessions`、`/account/tokens`、`/account/logout`
+///    全部自动继承宿主 `Panel::brand(...)`、`<link rel="icon">`、`title_suffix`、`with_head` meta 且无重复 `theme.js`/`style.css`；
+/// 3. 登录态 `/account/profile`、`/account/sessions`、`/account/tokens` 直接渲染在宿主 `PanelFrame` 完整 `PanelLayout` 中
+///    （含宿主侧栏菜单与 `SubNavigation`，无多余「返回后台」按钮，且每页仅高亮 1 个导航项）。
+#[tokio::test]
+async fn account_pages_unify_shell_brand_head_and_root_redirect() {
+    let directory = Arc::new(Directory::default());
+    let accounts =
+        Arc::new(FlyAccounts::new("/account", "/admin", directory).expect("valid accounts"));
+    let layout = Layout::new()
+        .with_favicon("/assets/acme.svg")
+        .with_title_suffix("Acme Console")
+        .with_head(|head| {
+            head.push(HeadTag::meta_name("x-console", "unified"));
+        });
+    let livecell = LivecellPlugin::new().with_layout(layout);
+    let runtime = livecell.runtime();
+
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(
+            FlyAccountPlugin::new(accounts.clone())
+                .with_api_tokens(Vec::new())
+                .with_panels_ctx(move |accounts, _ctx| {
+                    Panel::new("admin", "/admin", accounts)
+                        .brand(Brand::make("Acme Admin").url("/admin"))
+                        .page("", "Workbench", || Work)
+                        .register(&runtime)?;
+                    Ok(())
+                }),
+        )
+        .plugin(livecell)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot unified shell app");
+
+    let router = running.http().expect("http router");
+
+    // 1) GET /account 与带 query 均 302 到 /account/profile 并保留 query
+    let root_resp = router
+        .clone()
+        .oneshot(Request::get("/account").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(root_resp.status(), StatusCode::FOUND);
+    assert_eq!(
+        root_resp
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account/profile")
+    );
+
+    let root_query_resp = router
+        .clone()
+        .oneshot(
+            Request::get("/account?return_to=%2Fadmin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(root_query_resp.status(), StatusCode::FOUND);
+    assert_eq!(
+        root_query_resp
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account/profile?return_to=%2Fadmin")
+    );
+
+    let mut browser = Browser {
+        router: router.clone(),
+        cookie: None,
+    };
+
+    // 2) 未登录访问 /account/login：继承宿主 Panel Brand、favicon、title_suffix、PageHead meta，且无重复 theme.js/style.css
+    let login = browser.get("/account/login").await;
+    assert_eq!(login.status, StatusCode::OK, "{}", login.html);
+    assert_unified_head(&login.html, "Sign in · Acme Console", false);
+    assert!(
+        login.html.contains("Acme Admin"),
+        "login must inherit host Panel brand: {}",
+        login.html
+    );
+
+    // 3) 登录后访问 /account/（尾部斜杠）、/account/profile、/account/sessions、/account/tokens、/account/logout
+    browser.login().await;
+    let slash_req = Request::get("/account/?return_to=%2Fadmin")
+        .header(header::COOKIE, browser.cookie.as_deref().unwrap_or_default())
+        .body(Body::empty())
+        .unwrap();
+    let slash_reply = router.clone().oneshot(slash_req).await.unwrap();
+    assert!(
+        slash_reply.status().is_redirection(),
+        "trailing slash should redirect: {}",
+        slash_reply.status()
+    );
+    assert_eq!(
+        slash_reply
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account?return_to=%2Fadmin")
+    );
+    for (path, expected_title) in [
+        ("/account/profile", "Account · Acme Console"),
+        ("/account/sessions", "Active sessions · Acme Console"),
+        ("/account/tokens", "API tokens · Acme Console"),
+    ] {
+        let reply = browser.get(path).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.html);
+        assert_unified_head(&reply.html, expected_title, true);
+        assert!(
+            reply.html.contains("Acme Admin"),
+            "{path} must inherit host Panel brand: {}",
+            reply.html
+        );
+        assert!(
+            reply.html.contains("Workbench"),
+            "{path} must render inside host PanelFrame with sidebar navigation: {}",
+            reply.html
+        );
+        assert!(
+            !reply.html.contains("kxed-account-back"),
+            "{path} inside host PanelFrame must not show redundant back button: {}",
+            reply.html
+        );
+        assert_eq!(
+            reply.html.matches("aria-current=\"page\"").count(),
+            1,
+            "{path} must highlight exactly one active nav item: {}",
+            reply.html
+        );
+    }
+
+    let logout = browser.get("/account/logout").await;
+    assert_eq!(logout.status, StatusCode::OK, "{}", logout.html);
+    assert_unified_head(&logout.html, "Sign out · Acme Console", false);
+    assert!(
+        logout.html.contains("Acme Admin"),
+        "logout must inherit host Panel brand: {}",
+        logout.html
+    );
+
+    running.shutdown().await.unwrap();
+}
+
+fn assert_unified_head(html: &str, expected_title: &str, expect_runtime: bool) {
+    assert!(
+        html.contains(&format!("<title>{expected_title}</title>")),
+        "missing title {expected_title}: {html}"
+    );
+    assert!(
+        html.contains("href=\"/assets/acme.svg\"") && html.contains("rel=\"icon\""),
+        "missing host favicon: {html}"
+    );
+    assert!(
+        html.contains("name=\"x-console\"") && html.contains("content=\"unified\""),
+        "missing Layout::with_head meta: {html}"
+    );
+    assert_eq!(
+        html.matches("/theme.js\"").count(),
+        1,
+        "theme.js must be loaded exactly once: {html}"
+    );
+    assert_eq!(
+        html.matches("/style.css\"").count(),
+        1,
+        "style.css must be loaded exactly once: {html}"
+    );
+    if expect_runtime {
+        assert_eq!(
+            html.matches("/runtime.js\"").count(),
+            1,
+            "runtime.js must be loaded once for PanelFrame pages: {html}"
+        );
+    } else {
+        assert_eq!(
+            html.matches("/runtime.js\"").count(),
+            0,
+            "single-task auth pages should not load runtime.js: {html}"
+        );
+    }
+}

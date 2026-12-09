@@ -1,34 +1,123 @@
-//! 导入页与导入结果页是 host 的原生 HTTP 页面（表单要带 session CSRF 令牌，Livecell 页面拿不到它），外壳在这里静态渲染：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
-//! host 交来的 `head` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠与配色切换照常可用。
+//! 原生 HTTP 页面（导入页、导入结果页、登录后账户中心）复用 Panel 静态外壳：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
+//! 配合 `Layout::static_document` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠、租户切换与配色切换照常可用。
 
 use super::page::{viewer_apps, viewer_profile, Shell};
 use super::resource::tenant_admits;
 use super::{navigation, AppLink, Shared};
+use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
-    Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
+    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
     ResolvedNavigation, Viewer, ViewerProfile,
 };
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Panel 交给导入页的入口：`Ok(None)` 是拒绝，`Err` 是暂时不可用。
-pub(crate) type PanelFramer = Arc<
+/// Panel 交给原生 HTTP 页面的静态外壳入口：`Ok(None)` 是拒绝，`Err` 是暂时不可用。
+pub type PanelFramer = Arc<
     dyn Fn(FrameVisit) -> ComponentFuture<'static, Result<Option<PanelFrame>, String>>
         + Send
         + Sync,
 >;
 
-/// 一次访问的事实：`list` 是绑定后的所属列表地址，导航按它激活；`return_to` 是本页地址，账户菜单据此返回。
-pub(crate) struct FrameVisit {
+/// 宿主 Panel 注册时上报的壳层句柄，供账户中心等原生页面自动继承宿主 `Brand` 与完整 `PanelLayout`。
+#[derive(Clone)]
+pub struct PanelShellHandle {
+    pub id: String,
+    pub base: String,
+    pub tenant_parameter: Option<String>,
+    pub brand: Brand,
+    pub framer: PanelFramer,
+}
+
+impl PanelShellHandle {
+    /// 按给定 `viewer` 的租户构造路由参数表（多租户 Panel 需要 `viewer.tenant()` 存在）。
+    pub fn bound_params(&self, viewer: &Viewer) -> Option<BTreeMap<String, String>> {
+        let mut params = BTreeMap::new();
+        if let Some(param) = &self.tenant_parameter {
+            let tenant = viewer.tenant()?;
+            params.insert(param.clone(), tenant.to_owned());
+        }
+        Some(params)
+    }
+
+    /// 绑定租户占位符后的 Panel 根路径。
+    pub fn bound_base(&self, viewer: &Viewer) -> String {
+        match (&self.tenant_parameter, viewer.tenant()) {
+            (Some(param), Some(tenant)) => self.base.replace(&format!("{{{param}}}"), tenant),
+            _ => self.base.clone(),
+        }
+    }
+
+    /// 判断站内路径是否落在本 Panel 前缀下（支持 `{tenant}` 占位段）。
+    pub fn matches_path(&self, path: &str) -> bool {
+        let base_segments: Vec<&str> = self
+            .base
+            .trim_matches('/')
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .collect();
+        let path_segments: Vec<&str> = path
+            .split('?')
+            .next()
+            .unwrap_or(path)
+            .trim_matches('/')
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .collect();
+        if base_segments.is_empty() {
+            return true;
+        }
+        if path_segments.len() < base_segments.len() {
+            return false;
+        }
+        base_segments
+            .iter()
+            .zip(path_segments.iter())
+            .all(|(base_seg, path_seg)| {
+                (base_seg.starts_with('{') && base_seg.ends_with('}')) || base_seg == path_seg
+            })
+    }
+}
+
+thread_local! {
+    static OFFERED_SHELLS: RefCell<Option<Vec<PanelShellHandle>>> = const { RefCell::new(None) };
+}
+
+/// 在 `register` 期间同步收集 `Panel::register` 上报的宿主 Panel 壳层句柄。
+pub fn collect_shells<T>(register: impl FnOnce() -> T) -> (T, Vec<PanelShellHandle>) {
+    let outer = OFFERED_SHELLS.with(|slot| slot.borrow_mut().replace(Vec::new()));
+    let result = register();
+    let shells = OFFERED_SHELLS.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), outer));
+    (result, shells.unwrap_or_default())
+}
+
+pub(super) fn offer_shell(shared: &Arc<Shared>) {
+    OFFERED_SHELLS.with(|slot| {
+        if let Some(shells) = slot.borrow_mut().as_mut() {
+            shells.push(PanelShellHandle {
+                id: shared.id.clone(),
+                base: shared.base.clone(),
+                tenant_parameter: shared.tenant_parameter.clone(),
+                brand: shared.brand.clone(),
+                framer: framer(shared.clone()),
+            });
+        }
+    });
+}
+
+/// 一次访问的事实：`active_path` 为 `Some(list)` 时按列表地址做准入并高亮侧栏对应项；
+/// 为 `None` 时（例如账户中心）按绑定后的 Panel 根路径做准入裁决，不点亮任何业务 Resource 侧栏项。
+pub struct FrameVisit {
     pub viewer: Viewer,
-    pub list: String,
+    pub active_path: Option<String>,
     pub params: BTreeMap<String, String>,
     pub language: Language,
     pub return_to: String,
 }
 
-pub(crate) struct PanelFrame {
+pub struct PanelFrame {
     shared: Arc<Shared>,
     viewer: Viewer,
     navigation: ResolvedNavigation,
@@ -48,8 +137,22 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                 return Ok(None);
             }
             let entries = navigation::bind_with(&shared, &visit.language, param);
+            let (access_path, active_path) = match visit.active_path.as_deref() {
+                Some(path) => (path.to_owned(), path),
+                None => {
+                    let bound = match &shared.tenant_parameter {
+                        Some(name) => match param(name) {
+                            Some(tenant) => shared.base.replace(&format!("{{{name}}}"), tenant),
+                            None => return Ok(None),
+                        },
+                        None => shared.base.clone(),
+                    };
+                    (bound, "")
+                }
+            };
             let Some(navigation) =
-                navigation::authorize(&shared, &entries, &visit.viewer, &visit.list).await?
+                navigation::authorize_for(&shared, &entries, &visit.viewer, &access_path, active_path)
+                    .await?
             else {
                 return Ok(None);
             };
@@ -84,25 +187,42 @@ impl PanelFrame {
     }
 
     /// 面包屑是所属列表加本页标题，标题同时是页头。
-    pub(crate) fn render(&self, language: &Language, heading: &str, content: Html) -> Html {
+    pub fn render(&self, language: &Language, heading: &str, content: Html) -> Html {
+        self.render_with_sub_navigation(language, Some(heading), None, content)
+    }
+
+    /// 支持传入 `SubNavigation` 的静态外壳渲染（供登录后 `/account/*` 子页与导入页共用同一 `PanelLayout`）。
+    pub fn render_with_sub_navigation(
+        &self,
+        language: &Language,
+        heading: Option<&str>,
+        sub_navigation: Option<&SubNavigation>,
+        content: Html,
+    ) -> Html {
         let state = Value::Null;
-        let base = RenderCtx::new("kxed-fly-transfer", 0)
+        let base = RenderCtx::new("kxed-fly-frame", 0)
             .with_locale(language.locale(), language.catalog());
         let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
         let ctx = ctx.with_viewer_profile(&self.profile);
         let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
             .unwrap_or_else(|_| super::ViewerTimezone::utc());
+        let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
+        if let Some(title) = heading {
+            if !breadcrumb.is_empty() {
+                breadcrumb = breadcrumb.text(title.to_owned());
+            }
+        }
         Shell {
             shared: &self.shared,
             navigation: &self.navigation,
-            sub_navigation: None,
+            sub_navigation,
             profile: &self.profile,
             apps: &self.apps,
             timezone: &timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),
-            breadcrumb: Breadcrumb::from_navigation(&self.navigation).text(heading.to_owned()),
-            heading: Some(heading.to_owned()),
+            breadcrumb,
+            heading: heading.map(str::to_owned),
             tab_title: None,
             tracked: true,
             live: None,

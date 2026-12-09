@@ -25,7 +25,7 @@ pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
-pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
+pub use frame::{collect_shells, FrameVisit, PanelFrame, PanelFramer, PanelShellHandle};
 pub use label::{IntoLabel, Label};
 pub use layout::Layout;
 pub use locale::LocaleSwitcher;

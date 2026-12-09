@@ -3,9 +3,9 @@
 mod tenants;
 
 use super::forms::FieldIssue;
-use super::pages::{render, render_error, sign_in_again};
+use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::Failure;
+use super::{forms, Failure};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::extract::{Query, State};
@@ -108,17 +108,24 @@ async fn profile_page(
         Ok(profile) => profile,
         Err(AccountError::SignedOut | AccountError::NotFound) => {
             if let Some(claims) = accounts.stateless_claims(&viewer) {
-                let mut page = super::status::blank(words, "fly-account-title").user(
+                let page = super::status::blank(words, "fly-account-title").user(
                     &claims.display_name(),
                     claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
                 );
-                let href = query
-                    .return_to
-                    .as_deref()
-                    .and_then(|path| accounts.return_path(path))
-                    .unwrap_or_else(|| accounts.home(viewer.tenant()));
-                page = page.workspace(href, t("fly-account-back-to-panel"));
-                return render(page, session).await;
+                let csrf = forms::csrf(session).await?;
+                return Ok(render_workspace_with_csrf(
+                    accounts,
+                    words,
+                    &viewer,
+                    query.return_to.as_deref(),
+                    &t("fly-account-title"),
+                    super::status::AccountSection::Profile,
+                    page,
+                    &csrf,
+                    &[],
+                    None,
+                )
+                .await);
             }
             if accounts
                 .installed()
@@ -126,29 +133,32 @@ async fn profile_page(
                 .is_some_and(|installed| installed.spoke_shared_store)
             {
                 let sub = viewer.subject().unwrap_or_default();
-                let mut page = super::status::blank(words, "fly-account-title").user(sub, sub);
-                let href = query
-                    .return_to
-                    .as_deref()
-                    .and_then(|path| accounts.return_path(path))
-                    .unwrap_or_else(|| accounts.home(viewer.tenant()));
-                page = page.workspace(href, t("fly-account-back-to-panel"));
-                return render(page, session).await;
+                let page = super::status::blank(words, "fly-account-title").user(sub, sub);
+                let csrf = forms::csrf(session).await?;
+                return Ok(render_workspace_with_csrf(
+                    accounts,
+                    words,
+                    &viewer,
+                    query.return_to.as_deref(),
+                    &t("fly-account-title"),
+                    super::status::AccountSection::Profile,
+                    page,
+                    &csrf,
+                    &[],
+                    None,
+                )
+                .await);
             }
             return Err(Failure(AccountError::SignedOut));
         }
         Err(error) => return Err(Failure(error)),
     };
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
-    let mut page = super::status::blank(words, "fly-account-title");
-    if viewer.impersonator().is_some() {
-        let stop = accounts.path("stop-impersonating");
-        let name = match profile.display_name.trim() {
-            "" => profile.identifier(),
-            _ => &profile.display_name,
-        };
-        page = super::status::impersonating(page, words, name, stop);
-    }
+    let page = super::status::blank(words, "fly-account-title");
+    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
+        "" => profile.identifier(),
+        name => name,
+    });
     let page = match (error, notice) {
         (None, Some(notice)) => super::status::with_notice(page, words, &notice),
         _ => super::status::with_error(page, words, error),
@@ -215,25 +225,23 @@ async fn profile_page(
         page = page.card(t("fly-api-tokens-title"), card);
     }
     page = tenants::tenant_group(accounts, words, &viewer, query, page).await?;
-    let back = query
-        .return_to
-        .as_deref()
-        .and_then(|path| accounts.return_path(path));
-    if back.is_some() || viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
-        let href = back.unwrap_or_else(|| accounts.home(viewer.tenant()));
-        let nav = super::status::account_nav(
-            accounts,
-            words,
-            super::status::AccountSection::Profile,
-            query.return_to.as_deref(),
-            supports_password,
-        );
-        page = page.nav(nav).workspace(href, t("fly-account-back-to-panel"));
+    let csrf = forms::csrf(session).await?;
+    let mut reply = render_workspace_with_csrf(
+        accounts,
+        words,
+        &viewer,
+        query.return_to.as_deref(),
+        &t("fly-account-title"),
+        super::status::AccountSection::Profile,
+        page,
+        &csrf,
+        &[],
+        impersonated_user,
+    )
+    .await;
+    if let Some(error) = error {
+        Failure(error).apply(&mut reply);
     }
-    let mut reply = match error {
-        Some(error) => render_error(page, session, error).await?,
-        None => render(page, session).await?,
-    };
     if issue.is_some() {
         *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
     }

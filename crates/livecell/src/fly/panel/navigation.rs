@@ -95,12 +95,23 @@ pub(super) async fn authorize(
     viewer: &Viewer,
     current_path: &str,
 ) -> Result<Option<ResolvedNavigation>, String> {
+    authorize_for(shared, navigation, viewer, current_path, current_path).await
+}
+
+/// 区分准入裁决路径（`access_path`）与侧栏高亮路径（`active_path`）：例如账户中心页按宿主 Panel 根路径做准入裁决，但传空高亮路径以避免误点亮业务 Resource 菜单项。
+pub(super) async fn authorize_for(
+    shared: &Arc<Shared>,
+    navigation: &Navigation,
+    viewer: &Viewer,
+    access_path: &str,
+    active_path: &str,
+) -> Result<Option<ResolvedNavigation>, String> {
     let access = PanelNavigation {
         shared: shared.clone(),
-        current_path: current_path.to_string(),
+        current_path: access_path.to_string(),
         current: OnceLock::new(),
     };
-    let resolved = navigation.resolve(&access, viewer, current_path).await?;
+    let resolved = navigation.resolve(&access, viewer, active_path).await?;
     match access.current.get() {
         Some(true) => Ok(Some(resolved)),
         Some(false) => Ok(None),

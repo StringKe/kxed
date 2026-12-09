@@ -28,6 +28,61 @@ struct Card {
     body: Vec<Html>,
 }
 
+pub(super) fn render_cards(
+    subheading: Option<String>,
+    feedback: Option<Html>,
+    blocks: Vec<AccountBlock>,
+    csrf: &str,
+    lang: &str,
+) -> Html {
+    let mut lead = Vec::new();
+    let mut cards: Vec<Card> = Vec::new();
+    for (index, block) in blocks.into_iter().enumerate() {
+        match block {
+            AccountBlock::Form(form) => {
+                let label = form.heading.clone();
+                let continued = form.continues;
+                let html = form.render(csrf, index, lang);
+                match cards.last_mut() {
+                    Some(card) if continued => card.body.push(html),
+                    _ => cards.push(Card {
+                        label,
+                        body: vec![html],
+                    }),
+                }
+            }
+            AccountBlock::Card(label, html) => cards.push(Card {
+                label: Some(label),
+                body: vec![html],
+            }),
+            AccountBlock::Content(html) => match cards.last_mut() {
+                Some(card) => card.body.push(html),
+                None => lead.push(html),
+            },
+        }
+    }
+    let mut content = HtmlDiv::new().class("kxed-account-content");
+    if let Some(subheading) = subheading {
+        content = content.child(
+            HtmlP::new()
+                .class("kxed-account-note")
+                .child(Html::text(&subheading)),
+        );
+    }
+    content = content.children(feedback).children(lead);
+    if !cards.is_empty() {
+        let cards = cards.into_iter().enumerate().map(|(index, card)| {
+            HtmlSection::new()
+                .class("kxed-account-card")
+                .id(card_id(index))
+                .children(card.body)
+                .to_html()
+        });
+        content = content.child(HtmlDiv::new().class("kxed-account-cards").children(cards));
+    }
+    content.to_html()
+}
+
 pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, lang: &str) -> Html {
     let mut lead = Vec::new();
     let mut cards: Vec<Card> = Vec::new();
