@@ -110,7 +110,7 @@ function formatRelative(instant: Date, locale: string, nowMs: number): string {
   return value >= 0 ? `+${value}${suffix}` : `${value}${suffix}`
 }
 
-// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`date` 只写日期，`relative` 输出相对时间。
+// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
 export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): string | null {
   const match = ZONED.exec(datetime.trim())
   if (!match) return null
@@ -121,6 +121,10 @@ export function localTimeText(datetime: string, style: string, locale: string, t
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
   const date = `${part('year')}-${part('month')}-${part('day')}`
   if (style === 'date') return date
+  if (style === 'datetime-ms') {
+    const ms = String(instant.getUTCMilliseconds()).padStart(3, '0')
+    return `${date} ${part('hour')}:${part('minute')}:${part('second')}.${ms}`
+  }
   const seconds = match[3] ? `:${part('second')}` : ''
   return `${date} ${part('hour')}:${part('minute')}${seconds}`
 }

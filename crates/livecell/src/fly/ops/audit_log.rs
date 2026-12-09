@@ -19,10 +19,12 @@ pub struct AuditLogRecord {
     pub created_at: String,
 }
 
-/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth`）、对象（表名或业务实体名）、操作者标识精确匹配。
+/// 审计日志列表筛选条件：按类型（`entity` / `record` / `auth` / `authz_change` / `authz_decision`）、对象、操作者标识精确匹配，
+/// 支持 `exclude_kinds` 排除高频判定记录（例如默认隐藏 `authz_decision`，不改数据库全量落库）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AuditLogFilter {
     pub kind: Option<String>,
+    pub exclude_kinds: Vec<String>,
     pub entity: Option<String>,
     pub actor_id: Option<String>,
 }

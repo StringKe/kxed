@@ -116,6 +116,7 @@ pub(crate) struct TimeRenderSpec<'a> {
     pub(crate) calendar_date: bool,
     pub(crate) viewer_time_zone: bool,
     pub(crate) relative: bool,
+    pub(crate) with_millis: bool,
     pub(crate) utc_tooltip: Option<bool>,
 }
 
@@ -154,6 +155,8 @@ pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
             "relative"
         } else if spec.date_only {
             "date"
+        } else if spec.with_millis {
+            "datetime-ms"
         } else {
             "datetime"
         };
@@ -175,6 +178,31 @@ pub(crate) fn default_display_text(normalized: &str, date_only: bool) -> String 
     } else {
         standard_date_time(normalized)
     }
+}
+
+/// 带毫秒的默认人读文本（`YYYY-MM-DD HH:mm:ss.SSS`），供审计日志等高频事件精确区分同一秒内的先后顺序。
+pub(crate) fn default_display_text_with_millis(normalized: &str) -> String {
+    let trimmed = normalized.trim();
+    let candidate = if trimmed.contains(' ') && !trimmed.contains('T') {
+        trimmed.replacen(' ', "T", 1)
+    } else {
+        trimmed.to_owned()
+    };
+    if let Ok(ts) = candidate.parse::<Timestamp>() {
+        let dt = Offset::UTC.to_datetime(ts);
+        let ms = ts.subsec_nanosecond().unsigned_abs() / 1_000_000;
+        return format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+            dt.year(),
+            dt.month(),
+            dt.day(),
+            dt.hour(),
+            dt.minute(),
+            dt.second(),
+            ms
+        );
+    }
+    standard_date_time(normalized)
 }
 
 fn unix_to_utc_iso(n: i64, unit: TimestampUnit) -> Option<String> {

@@ -6,6 +6,7 @@ use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogRecord, AuditLogSource};
 use kxed_runtime::procedure::{query, FilterValue, ListInput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 #[derive(Serialize, Deserialize, kxed_core::garde::Validate, kxed_core::utoipa::ToSchema)]
@@ -26,6 +27,7 @@ pub(crate) struct AuditLogView {
     actor_type: String,
     actor_id: Option<String>,
     actor: String,
+    actor_label: String,
     changes: Value,
     changes_pretty: String,
     redacted_fields: Vec<String>,
@@ -58,8 +60,15 @@ pub(super) async fn list(
                 .map_err(|_| AppErr::unprocessable("the audit log cursor is not a number"))
         })
         .transpose()?;
+    let raw_kind = filter_text(&input, "kind");
+    let (kind, exclude_kinds) = match raw_kind.as_deref() {
+        None | Some("operations") => (None, vec!["authz_decision".to_owned()]),
+        Some("all") => (None, Vec::new()),
+        Some(specific) => (Some(specific.to_owned()), Vec::new()),
+    };
     let filter = AuditLogFilter {
-        kind: filter_text(&input, "kind"),
+        kind,
+        exclude_kinds,
         entity: filter_text(&input, "entity"),
         actor_id: filter_text(&input, "actor_id"),
     };
@@ -73,8 +82,12 @@ pub(super) async fn list(
         rows.truncate(limit);
         rows.last().map(|row| row.id.to_string())
     });
+    let actor_names = resolve_actor_names(ctx, &rows).await;
     Ok(Collection {
-        data: rows.iter().map(view).collect(),
+        data: rows
+            .iter()
+            .map(|row| view_with_names(row, &actor_names))
+            .collect(),
         meta: PageMeta::Cursor {
             limit: limit as u64,
             next_cursor: next_cursor.flatten(),
@@ -97,7 +110,8 @@ pub(super) async fn find(ctx: &AppCtx, input: Target) -> Result<AuditLogView, Ap
         .await
         .map_err(app_err)?
         .ok_or_else(AppErr::not_found)?;
-    Ok(view(&row))
+    let actor_names = resolve_actor_names(ctx, std::slice::from_ref(&row)).await;
+    Ok(view_with_names(&row, &actor_names))
 }
 
 fn source(ctx: &AppCtx) -> Result<Arc<dyn AuditLogSource>, AppErr> {
@@ -122,10 +136,67 @@ fn filter_text(input: &ListInput, key: &str) -> Option<String> {
     }
 }
 
+async fn resolve_actor_names(ctx: &AppCtx, rows: &[AuditLogRecord]) -> HashMap<i64, String> {
+    let mut names = HashMap::new();
+    #[cfg(feature = "livecell-fly")]
+    {
+        let Some(accounts) = ctx.state::<crate::livecell::fly::FlyAccounts>() else {
+            return names;
+        };
+        let Ok(admin) = accounts.admin() else {
+            return names;
+        };
+        let ids: BTreeSet<i64> = rows
+            .iter()
+            .filter(|row| row.actor_type != "system")
+            .filter_map(|row| {
+                row.actor_id
+                    .as_deref()
+                    .and_then(kxed_livecell::fly::account::account_id)
+            })
+            .collect();
+        for id in ids {
+            if let Ok(Some(record)) = admin.find_by_id(id).await {
+                let label = if !record.display_name.trim().is_empty() {
+                    record.display_name
+                } else {
+                    record.username
+                };
+                if !label.trim().is_empty() {
+                    names.insert(id, label);
+                }
+            }
+        }
+    }
+    #[cfg(not(feature = "livecell-fly"))]
+    let _ = (ctx, rows);
+    names
+}
+
+#[cfg(test)]
 pub(crate) fn view(record: &AuditLogRecord) -> AuditLogView {
+    view_with_names(record, &HashMap::new())
+}
+
+pub(crate) fn view_with_names(
+    record: &AuditLogRecord,
+    actor_names: &HashMap<i64, String>,
+) -> AuditLogView {
     let actor = match record.actor_id.as_deref() {
         Some(id) if !id.is_empty() => format!("{}:{id}", record.actor_type),
         _ => record.actor_type.clone(),
+    };
+    let actor_label = if record.actor_type == "system" {
+        "system".to_owned()
+    } else if let Some(resolved) = record
+        .actor_id
+        .as_deref()
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .and_then(|id| actor_names.get(&id))
+    {
+        resolved.clone()
+    } else {
+        actor.clone()
     };
     let redacted_fields = redacted_fields(&record.changes);
     let redacted_summary = (!redacted_fields.is_empty()).then(|| redacted_fields.join(", "));
@@ -142,6 +213,7 @@ pub(crate) fn view(record: &AuditLogRecord) -> AuditLogView {
         actor_type: record.actor_type.clone(),
         actor_id: record.actor_id.clone(),
         actor,
+        actor_label,
         changes: record.changes.clone(),
         changes_pretty,
         redacted_fields,

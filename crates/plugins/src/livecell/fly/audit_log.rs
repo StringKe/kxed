@@ -50,6 +50,8 @@ impl AuditLogSource for SeaOrmAuditLog {
             let mut query = row::Entity::find();
             if let Some(kind) = filter.kind.as_deref().filter(|value| !value.is_empty()) {
                 query = query.filter(row::Column::Kind.eq(kind));
+            } else if !filter.exclude_kinds.is_empty() {
+                query = query.filter(row::Column::Kind.is_not_in(filter.exclude_kinds.clone()));
             }
             if let Some(entity) = filter.entity.as_deref().filter(|value| !value.is_empty()) {
                 query = query.filter(row::Column::Subject.eq(entity));
@@ -182,6 +184,7 @@ mod tests {
                     kind: Some("record".to_owned()),
                     entity: Some("users".to_owned()),
                     actor_id: Some("alice".to_owned()),
+                    ..AuditLogFilter::default()
                 },
                 None,
                 10,
@@ -189,6 +192,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(filtered.len(), 1);
+
+        // 按 exclude_kinds 排除指定类型（模拟默认隐藏 authz_decision）
+        let excluded = source
+            .entries(
+                &AuditLogFilter {
+                    exclude_kinds: vec!["record".to_owned()],
+                    ..AuditLogFilter::default()
+                },
+                None,
+                10,
+            )
+            .await
+            .unwrap();
+        assert!(
+            excluded.iter().all(|row| row.kind != "record"),
+            "exclude_kinds must filter out excluded kinds"
+        );
         let found = source.entry(filtered[0].id).await.unwrap().unwrap();
         let view = crate::livecell::procedures::ops::audit_log::view(&found);
         assert_eq!(

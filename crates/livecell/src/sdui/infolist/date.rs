@@ -153,6 +153,7 @@ impl InfolistEntry for DateEntry {
             calendar_date: self.calendar_date,
             viewer_time_zone: self.viewer_time_zone,
             relative: self.relative,
+            with_millis: false,
             utc_tooltip: self.utc_tooltip,
         });
         let affix = |slot: &Option<Closure<String>>| {

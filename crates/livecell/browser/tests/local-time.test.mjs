@@ -59,3 +59,14 @@ test('legacy IANA aliases normalize consistently and relative style formats huma
   assert.equal(localTimeText('2026-10-19T03:55:00Z', 'relative', 'en-US', 'UTC', nowMs), '5 minutes ago')
   assert.equal(localTimeText('2026-10-19T06:00:00Z', 'relative', 'en-US', 'UTC', nowMs), 'in 2 hours')
 })
+
+test('datetime-ms preserves real seconds and milliseconds in viewer time zone', () => {
+  assert.equal(
+    localTimeText('2026-12-09T16:26:05.142678Z', 'datetime-ms', 'zh-CN', 'Asia/Dubai'),
+    '2026-12-09 20:26:05.142',
+  )
+  assert.equal(
+    localTimeText('2026-12-09T16:26:00.007Z', 'datetime-ms', 'en-US', 'Asia/Dubai'),
+    '2026-12-09 20:26:00.007',
+  )
+})

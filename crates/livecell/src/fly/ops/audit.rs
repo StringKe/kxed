@@ -1,11 +1,11 @@
 //! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持按 `kind`、`entity`、`actor_id` 筛选与游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
 
-use crate::fly::i18n::{msg, text};
+use crate::fly::i18n::{builtin, msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    cell_text, BadgeColumn, CodeEntry, Color, CustomFilter, DateColumn, FilterOption, Html,
-    Infolist, PageLanguage, Schema, Section, SelectFilter, Surface, Table, TableQuery, TableState,
-    TextColumn, TextEntry, TextInput,
+    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, CustomFilter, DateColumn, FilterOption,
+    Html, Infolist, PageLanguage, Schema, Section, SelectFilter, Surface, Table, TableQuery,
+    TableState, TextColumn, TextEntry, TextInput,
 };
 use serde_json::Value;
 
@@ -64,30 +64,104 @@ impl ResourceContract for AuditLogResource {
     fn table(state: &TableState) -> Table {
         let created_at = DateColumn::make("created_at")
             .label(msg("fly-audit-log-created-at"))
-            .viewer_time_zone();
+            .viewer_time_zone()
+            .with_millis();
         let kind = BadgeColumn::make("kind")
             .label(msg("fly-audit-log-kind"))
+            .labels([
+                ("entity", msg("fly-audit-log-kind-entity")),
+                ("record", msg("fly-audit-log-kind-record")),
+                ("auth", msg("fly-audit-log-kind-auth")),
+                ("authz_change", msg("fly-audit-log-kind-authz-change")),
+                ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
+            ])
             .colors([
                 ("entity", Color::Primary),
                 ("record", Color::Info),
                 ("auth", Color::Warning),
-            ]);
+                ("authz_change", Color::Primary),
+                ("authz_decision", Color::Default),
+            ])
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
+        let entity = TextColumn::make("entity")
+            .label(msg("fly-audit-log-entity"))
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let raw = cell_text(ctx.get("entity"));
+                localized_entity(ctx, &raw)
+            })
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
         let action = BadgeColumn::make("action")
             .label(msg("fly-audit-log-action"))
+            .labels([
+                ("create", msg("fly-audit-log-action-create")),
+                ("update", msg("fly-audit-log-action-update")),
+                ("delete", msg("fly-audit-log-action-delete")),
+                ("restore", msg("fly-audit-log-action-restore")),
+                ("enable", msg("fly-audit-log-action-enable")),
+                ("disable", msg("fly-audit-log-action-disable")),
+                ("reset", msg("fly-audit-log-action-reset")),
+                ("allow", msg("fly-audit-log-action-allow")),
+                ("deny", msg("fly-audit-log-action-deny")),
+                ("evaluation_error", msg("fly-audit-log-action-eval-error")),
+                ("login", msg("fly-audit-log-action-login")),
+                ("logout", msg("fly-audit-log-action-logout")),
+                ("export", msg("fly-audit-log-action-export")),
+                ("import", msg("fly-audit-log-action-import")),
+            ])
             .colors([
                 ("create", Color::Success),
                 ("enable", Color::Success),
+                ("restore", Color::Success),
+                ("allow", Color::Success),
                 ("update", Color::Info),
+                ("export", Color::Info),
+                ("import", Color::Info),
+                ("login", Color::Info),
+                ("logout", Color::Default),
                 ("delete", Color::Danger),
                 ("disable", Color::Danger),
+                ("deny", Color::Danger),
                 ("reset", Color::Warning),
-            ]);
+                ("evaluation_error", Color::Warning),
+            ])
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("action")));
+        let actor = TextColumn::make("actor_label")
+            .label(msg("fly-audit-log-actor"))
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let label = cell_text(ctx.get("actor_label"));
+                let raw = cell_text(ctx.get("actor"));
+                if label == "system" || raw == "system" {
+                    builtin().text(ctx, "fly-audit-log-actor-system")
+                } else if !label.is_empty() {
+                    label
+                } else {
+                    raw
+                }
+            })
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
+        let tenant = TextColumn::make("tenant_id")
+            .label(msg("fly-audit-log-tenant"))
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let raw = cell_text(ctx.get("tenant_id"));
+                if raw.is_empty() {
+                    "—".to_owned()
+                } else if raw == "default" {
+                    builtin().text(ctx, "fly-audit-log-tenant-default")
+                } else {
+                    raw
+                }
+            })
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("tenant_id")));
         let kind_filter = SelectFilter::make("kind")
             .label(msg("fly-audit-log-kind"))
             .options([
+                FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
+                FilterOption::new("all", msg("fly-audit-log-kind-all")),
                 FilterOption::new("entity", msg("fly-audit-log-kind-entity")),
                 FilterOption::new("record", msg("fly-audit-log-kind-record")),
                 FilterOption::new("auth", msg("fly-audit-log-kind-auth")),
+                FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
+                FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
             ]);
         let entity_filter =
             CustomFilter::bound(msg("fly-audit-log-entity"), ["entity"], |filter| {
@@ -109,15 +183,15 @@ impl ResourceContract for AuditLogResource {
         Table::make(state)
             .column(created_at)
             .column(kind)
-            .column(TextColumn::make("entity").label(msg("fly-audit-log-entity")))
+            .column(entity)
             .column(action)
             .column(
                 TextColumn::make("subject_id")
                     .label(msg("fly-audit-log-subject-id"))
                     .nowrap(),
             )
-            .column(TextColumn::make("actor").label(msg("fly-audit-log-actor")))
-            .column(TextColumn::make("tenant_id").label(msg("fly-audit-log-tenant")))
+            .column(actor)
+            .column(tenant)
             .filter(kind_filter)
             .filter(entity_filter)
             .filter(actor_filter)
@@ -205,6 +279,28 @@ fn summary_infolist(record: &Value) -> Infolist {
                 .label(msg("fly-audit-log-tenant"))
                 .placeholder("—"),
         )
+}
+
+fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
+    let key = match raw {
+        "user" | "users" | "kxed_users" | "User" => Some("fly-audit-log-entity-user"),
+        "Resource" | "resource" => Some("fly-audit-log-entity-resource"),
+        "Role" | "role" => Some("fly-audit-log-entity-role"),
+        "Group" | "group" => Some("fly-audit-log-entity-group"),
+        "Tenant" | "tenant" | "kxed_tenants" => Some("fly-audit-log-entity-tenant"),
+        "App" | "app" => Some("fly-audit-log-entity-app"),
+        "session" | "sessions" => Some("fly-audit-log-entity-session"),
+        "api_token" | "token" => Some("fly-audit-log-entity-api-token"),
+        "fly_export" => Some("fly-audit-log-entity-export"),
+        "fly_import" => Some("fly-audit-log-entity-import"),
+        "setting" | "settings" => Some("fly-audit-log-entity-settings"),
+        "feature" | "features" => Some("fly-audit-log-entity-features"),
+        _ => None,
+    };
+    match key {
+        Some(key) => builtin().text(ctx, key),
+        None => raw.to_owned(),
+    }
 }
 
 fn changes_entry() -> CodeEntry {
