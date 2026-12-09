@@ -1452,3 +1452,212 @@ async fn auth_sync_mesh_rpc_and_invalidation_loopback() {
     }
     assert!(!spoke_authz.inspect(&req).await.unwrap().is_allowed());
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn sql_authz_audit_sink_query_by_kind_returns_latest_limit_rows() {
+    use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
+    use crate::auth::engine::store_sql::SqlEntityStore;
+    use kxed_core::audit::{AUDIT_KIND_AUTHZ_CHANGE, AUDIT_KIND_AUTHZ_DECISION};
+
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let sink = Arc::new(SqlAuthzAuditSink::new(db.clone()));
+    sink.ensure_schema().await.unwrap();
+    let store = Arc::new(SqlEntityStore::new(db.clone()).with_sql_audit_sink(sink.clone()));
+    store.ensure_schema().await.unwrap();
+
+    let admin = Actor::new("AdminUser", "root").unwrap();
+    for i in 1..=5 {
+        let uid = EntityUid::new("AdminUser", format!("user-{i}")).unwrap();
+        store
+            .upsert_entity(
+                StoredEntity::new(uid)
+                    .with_attr("tenant_id", "t1")
+                    .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+                &admin,
+                &format!("create user-{i}"),
+            )
+            .await
+            .unwrap();
+    }
+
+    let latest_change_rows = sink.query_by_kind(AUDIT_KIND_AUTHZ_CHANGE, 3).await.unwrap();
+    assert_eq!(latest_change_rows.len(), 3);
+    assert!(latest_change_rows[0].id < latest_change_rows[1].id);
+    assert!(latest_change_rows[1].id < latest_change_rows[2].id);
+
+    let latest_changes = sink.query_changes(3).await.unwrap();
+    let change_reasons: Vec<&str> = latest_changes.iter().map(|c| c.reason.as_str()).collect();
+    assert_eq!(
+        change_reasons,
+        vec!["create user-3", "create user-4", "create user-5"]
+    );
+
+    let reg = build_record_registry();
+    let policy_src = r#"
+        @id("allow-view")
+        permit(
+            principal is AdminUser,
+            action == Record::Action::"View",
+            resource is Record
+        );
+    "#;
+    let authorizer = CedarAuthorizer::build(&reg, policy_src, store)
+        .unwrap()
+        .with_audit_sink(sink.clone());
+
+    for i in 1..=5 {
+        let mut rec_attrs = BTreeMap::new();
+        rec_attrs.insert("id".to_owned(), AttrValue::Int(i));
+        rec_attrs.insert("tenant_id".to_owned(), AttrValue::String("t1".to_owned()));
+        rec_attrs.insert("owner_id".to_owned(), AttrValue::String("user-1".to_owned()));
+        rec_attrs.insert("visibility".to_owned(), AttrValue::String("public".to_owned()));
+        rec_attrs.insert("amount".to_owned(), AttrValue::Int(10));
+        rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
+        let req = AuthzRequest::new(
+            EntityUid::new("AdminUser", format!("user-{i}")).unwrap(),
+            "Record::Action::\"View\"",
+        )
+        .with_resource(EntityUid::new("Record", i.to_string()).unwrap(), rec_attrs);
+        assert!(authorizer.inspect(&req).await.unwrap().is_allowed());
+    }
+    sink.flush().await.unwrap();
+
+    let latest_decision_rows = sink
+        .query_by_kind(AUDIT_KIND_AUTHZ_DECISION, 3)
+        .await
+        .unwrap();
+    assert_eq!(latest_decision_rows.len(), 3);
+    assert!(latest_decision_rows[0].id < latest_decision_rows[1].id);
+    assert!(latest_decision_rows[1].id < latest_decision_rows[2].id);
+
+    let latest_decisions = sink.query_decisions(3).await.unwrap();
+    let principals: Vec<&str> = latest_decisions.iter().map(|d| d.principal.id()).collect();
+    assert_eq!(principals, vec!["user-3", "user-4", "user-5"]);
+}
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn auth_plugin_auto_wires_sql_entity_store_and_audit_sink_when_seaorm_ready() {
+    use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
+    use crate::auth::engine::store_sql::AUTH_ENTITIES_TABLE;
+    use crate::auth::AuthPlugin;
+    use crate::seaorm::SeaOrmPlugin;
+    use kxed_core::testing::PluginHarness;
+    use sea_orm::{ConnectionTrait, Statement};
+
+    let schema = kxed_core::auth::SchemaFragment::new(None)
+        .with_entity(
+            EntityTypeSchema::new("AdminUser")
+                .with_attr("tenant_id", AttrSchema::required(AttrType::String))
+                .with_attr(
+                    "allowed_visibilities",
+                    AttrSchema::required(AttrType::Set(Box::new(AttrType::String))),
+                ),
+        )
+        .with_entity(
+            EntityTypeSchema::new("Record")
+                .with_attr("id", AttrSchema::required(AttrType::Long))
+                .with_attr("tenant_id", AttrSchema::required(AttrType::String))
+                .with_attr("owner_id", AttrSchema::required(AttrType::String))
+                .with_attr("visibility", AttrSchema::required(AttrType::String))
+                .with_attr("amount", AttrSchema::required(AttrType::Long))
+                .with_attr("locked", AttrSchema::required(AttrType::Bool)),
+        )
+        .with_action(ActionSchema {
+            id: "Record::Action::\"View\"".to_owned(),
+            namespace: "Record".to_owned(),
+            name: "View".to_owned(),
+            principal_types: vec!["AdminUser".to_owned()],
+            resource_types: vec!["Record".to_owned()],
+            read: true,
+            write: false,
+            sensitive: false,
+        });
+    let policy_src = r#"
+        @id("allow-auto-wired-view")
+        permit(
+            principal is AdminUser,
+            action == Record::Action::"View",
+            resource is Record
+        );
+    "#;
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("database.max_connections", 1)
+        .config_override("database.min_connections", 1)
+        // 故意先注册 AuthPlugin 再注册 SeaOrmPlugin，验证 declare 中的 after::<SeaOrmPlugin>() 生效
+        .plugin(
+            AuthPlugin::new()
+                .with_schema_fragment(schema)
+                .with_policies(policy_src),
+        )
+        .plugin(SeaOrmPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+
+    let db = running
+        .require_state::<sea_orm::DatabaseConnection>()
+        .unwrap();
+    let cedar = running.require_state::<Arc<CedarAuthorizer>>().unwrap();
+
+    let admin = Actor::new("AdminUser", "root").unwrap();
+    let alice = EntityUid::new("AdminUser", "alice").unwrap();
+    cedar
+        .store()
+        .upsert_entity(
+            StoredEntity::new(alice.clone())
+                .with_attr("tenant_id", "t1")
+                .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            &admin,
+            "auto-wire test create alice",
+        )
+        .await
+        .unwrap();
+
+    // 验证实体已落库到 kxed_auth_entities
+    let row = db
+        .query_one_raw(Statement::from_string(
+            db.get_database_backend(),
+            format!(
+                "SELECT COUNT(*) AS cnt FROM {AUTH_ENTITIES_TABLE} WHERE entity_type = 'AdminUser' AND entity_id = 'alice'"
+            ),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    let cnt: i64 = row.try_get("", "cnt").unwrap();
+    assert_eq!(cnt, 1, "entity should be persisted in {AUTH_ENTITIES_TABLE}");
+
+    // 验证 authz_change 已同事务落库到 kxed_audit_log
+    let query_sink = SqlAuthzAuditSink::new((*db).clone());
+    let changes = query_sink.query_changes(10).await.unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].reason, "auto-wire test create alice");
+
+    // 触发一次授权决策，验证 authz_decision 也自动落库到 kxed_audit_log
+    let mut rec_attrs = BTreeMap::new();
+    rec_attrs.insert("id".to_owned(), AttrValue::Int(42));
+    rec_attrs.insert("tenant_id".to_owned(), AttrValue::String("t1".to_owned()));
+    rec_attrs.insert("owner_id".to_owned(), AttrValue::String("alice".to_owned()));
+    rec_attrs.insert("visibility".to_owned(), AttrValue::String("public".to_owned()));
+    rec_attrs.insert("amount".to_owned(), AttrValue::Int(10));
+    rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
+    let req = AuthzRequest::new(alice, "Record::Action::\"View\"")
+        .with_resource(EntityUid::new("Record", "42").unwrap(), rec_attrs);
+    assert!(cedar.inspect(&req).await.unwrap().is_allowed());
+
+    let mut decisions = Vec::new();
+    for _ in 0..40 {
+        decisions = query_sink.query_decisions(10).await.unwrap();
+        if !decisions.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions[0].outcome, AuthzDecisionOutcome::Allow);
+
+    running.shutdown().await.unwrap();
+}

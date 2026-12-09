@@ -46,7 +46,8 @@ pub struct Router<Scope = TopLevel> {
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
-    auth_decls: Vec<(String, Vec<String>, Option<RouteAuthDecl>)>,
+    pub(super) auth_decls: Vec<(String, Vec<String>, Option<RouteAuthDecl>)>,
+    pub(super) last_auth_decl_count: usize,
     strict_auth_decls: bool,
     host_entries: Vec<host::HostEntry>,
     host_patterns: Vec<host::PatternHostEntry>,
@@ -86,6 +87,7 @@ impl<Scope> Router<Scope> {
             startup_errors: Vec::new(),
             table: Vec::new(),
             auth_decls: Vec::new(),
+            last_auth_decl_count: 0,
             strict_auth_decls: false,
             host_entries: Vec::new(),
             host_patterns: Vec::new(),
@@ -147,6 +149,9 @@ impl<Scope> Router<Scope> {
         });
         if self.table.len() > before_len {
             self.auth_decls.push((path_for_decl, method_names, auth_decl));
+            self.last_auth_decl_count = 1;
+        } else {
+            self.last_auth_decl_count = 0;
         }
         self
     }
@@ -248,10 +253,14 @@ impl<Scope> Router<Scope> {
         })
     }
 
-    /// 为刚注册的 HTTP 路由设置 [`RouteAuthDecl`]。
+    /// 为刚注册的 HTTP 路由设置 [`RouteAuthDecl`]（支持单路由及 `embedded_assets` 等一次注册多条路由的辅助方法）。
     pub fn with_auth_decl(&mut self, decl: RouteAuthDecl) -> &mut Self {
-        if let Some((_, _, slot)) = self.auth_decls.last_mut() {
-            *slot = Some(decl);
+        let count = self.last_auth_decl_count.min(self.auth_decls.len());
+        if count > 0 {
+            let start = self.auth_decls.len() - count;
+            for (_, _, slot) in &mut self.auth_decls[start..] {
+                *slot = Some(decl.clone());
+            }
         } else {
             self.startup_errors.push(
                 "Router::action/public/with_auth_decl called before registering any HTTP route"

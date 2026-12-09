@@ -283,3 +283,50 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
 
     running.shutdown().await.unwrap();
 }
+
+#[cfg(feature = "auth-sync")]
+#[tokio::test]
+async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_enabled() {
+    use crate::auth::sync::AuthSyncSpoke;
+    use crate::mesh::config::MeshConfig;
+    use crate::mesh::plugin::MeshPlugin;
+    use kxed_core::SecretString;
+
+    let mesh_cfg = MeshConfig {
+        enabled: true,
+        psk: Some(SecretString::from(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
+        ..MeshConfig::default()
+    };
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+        .unwrap()
+        .with_tenancy(Tenancy::Single)
+        .with_schema_fragment(analytics_schema())
+        .with_policies(ANALYTICS_POLICY);
+
+    // 故意把 FlyDatabaseAccountPlugin 注册在 MeshPlugin 之前，验证 declare 中的 after::<MeshPlugin>() 生效。
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("database.max_connections", 1)
+        .config_override("database.min_connections", 1)
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .config_override("auth.sync.mode", "spoke")
+        .config_override("auth.sync.hub_peer", "gw_hub")
+        .plugin(
+            SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mesh_order")),
+        )
+        .plugin(fly)
+        .plugin(MeshPlugin::new().with_config(mesh_cfg))
+        .boot()
+        .await
+        .unwrap();
+
+    let spoke = running.require_state::<AuthSyncSpoke>().unwrap();
+    assert!(
+        spoke.has_mesh(),
+        "FlyDatabaseAccountPlugin must start after MeshPlugin so AuthSyncSpoke attaches Mesh"
+    );
+
+    running.shutdown().await.unwrap();
+}

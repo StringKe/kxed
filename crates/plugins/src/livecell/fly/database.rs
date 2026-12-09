@@ -237,6 +237,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.session.declare(declaration);
         #[cfg(feature = "auth-redis")]
         declaration.after::<crate::redis::RedisPlugin>();
+        #[cfg(feature = "auth-sync")]
+        declaration.after::<crate::mesh::MeshPlugin>();
         declaration.provide_capability::<AuthCapability>();
         declaration.publish(super::public_paths::login_page(self.accounts()));
         self.routes.publish_sso_surface(declaration);

@@ -255,7 +255,7 @@ impl SqlAuthzAuditSink {
         let p2 = placeholder(backend, 2);
         let sql = format!(
             "SELECT id, kind, subject, subject_id, tenant_id, action, changes, actor_type, actor_id \
-             FROM {AUTHZ_AUDIT_LOG_TABLE} WHERE kind = {p1} ORDER BY id ASC LIMIT {p2}"
+             FROM {AUTHZ_AUDIT_LOG_TABLE} WHERE kind = {p1} ORDER BY id DESC LIMIT {p2}"
         );
         let rows = self
             .db
@@ -284,6 +284,7 @@ impl SqlAuthzAuditSink {
                 actor_id: row.try_get("", "actor_id").unwrap_or_default(),
             });
         }
+        out.reverse();
         Ok(out)
     }
 

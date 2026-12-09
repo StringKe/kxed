@@ -213,11 +213,7 @@ impl AuthPlugin {
         false
     }
 
-    #[cfg(any(
-        feature = "auth-redis",
-        feature = "auth-sql",
-        all(feature = "auth", feature = "seaorm")
-    ))]
+    #[cfg(feature = "auth-redis")]
     pub(super) fn uses_configured_backend(&self) -> bool {
         std::iter::once(&self.default)
             .chain(&self.guards)

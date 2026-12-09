@@ -39,8 +39,10 @@ impl<Scope> Router<Scope> {
             self.startup_errors.push(format!(
                 "embedded_assets prefix {prefix:?} must start with '/' and not be root \"/\""
             ));
+            self.last_auth_decl_count = 0;
             return self;
         }
+        let before = self.auth_decls.len();
         let wildcard = format!("{prefix}/{{*path}}");
         let assets_wild = assets.clone();
         let wild_handler = move |method: Method, headers: HeaderMap, Path(rel): Path<String>| {
@@ -68,7 +70,9 @@ impl<Scope> Router<Scope> {
         self.route(
             prefix,
             crate::protocol::methods::get(root_handler.clone()).head(root_handler),
-        )
+        );
+        self.last_auth_decl_count = self.auth_decls.len().saturating_sub(before);
+        self
     }
 }
 
@@ -133,5 +137,48 @@ mod tests {
             &to_bytes(root.into_body(), 1024).await.unwrap()[..],
             b"<html>ok</html>"
         );
+    }
+
+    #[test]
+    fn embedded_assets_public_decl_applies_to_both_routes() {
+        let mut router = Router::new();
+        router
+            .require_route_auth_decls()
+            .embedded_asset(
+                "/robots.txt",
+                EmbeddedAsset::from_path("robots.txt", b"User-agent: *"),
+            )
+            .public("public_robots")
+            .embedded_assets(
+                "/assets",
+                EmbeddedAssets::new()
+                    .file("app.css", b"body{color:red}")
+                    .file("index.html", b"<html>ok</html>")
+                    .with_index_fallback("index.html"),
+            )
+            .public("public_static_assets");
+
+        assert!(
+            router.validate_route_auth_decls().is_ok(),
+            "both /assets/{{*path}} and /assets must inherit .public(...): {:?}",
+            router.validate_route_auth_decls()
+        );
+        let decls = router.route_auth_decls();
+        assert_eq!(decls.len(), 3);
+        assert_eq!(decls[1].0, "/assets/{*path}");
+        assert_eq!(
+            decls[1].2,
+            Some(kxed_core::auth::RouteAuthDecl::Public {
+                reason: "public_static_assets".to_owned(),
+            })
+        );
+        assert_eq!(decls[2].0, "/assets");
+        assert_eq!(
+            decls[2].2,
+            Some(kxed_core::auth::RouteAuthDecl::Public {
+                reason: "public_static_assets".to_owned(),
+            })
+        );
+        assert!(router.into_axum().is_ok());
     }
 }

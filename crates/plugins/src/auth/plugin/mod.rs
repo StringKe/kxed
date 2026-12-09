@@ -169,9 +169,7 @@ impl Plugin for AuthPlugin {
             dependencies.after::<crate::redis::RedisPlugin>();
         }
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        if self.uses_database() || self.uses_configured_backend() {
-            dependencies.after::<crate::seaorm::SeaOrmPlugin>();
-        }
+        dependencies.after::<crate::seaorm::SeaOrmPlugin>();
         #[cfg(feature = "mesh")]
         dependencies.after::<crate::mesh::MeshPlugin>();
     }
@@ -352,14 +350,62 @@ impl Plugin for AuthPlugin {
                 policy_src.push_str(src);
                 policy_src.push('\n');
             }
+            let mut effective_sink: Option<Arc<dyn AuthzAuditSink>> =
+                self.authz_audit_sink.clone();
             let store: Arc<dyn EntityStore> = match self.entity_store.clone() {
-                Some(s) => s,
-                None => Arc::new(MemoryEntityStore::new()),
+                Some(s) => {
+                    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+                    if effective_sink.is_none() {
+                        if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
+                            let sql_sink = Arc::new(
+                                crate::auth::engine::SqlAuthzAuditSink::new((*db).clone()),
+                            );
+                            sql_sink
+                                .ensure_schema()
+                                .await
+                                .map_err(|err| PluginError::context("authz audit schema", err))?;
+                            effective_sink = Some(sql_sink);
+                        }
+                    }
+                    s
+                }
+                None => {
+                    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+                    {
+                        if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
+                            let mut sql_store =
+                                crate::auth::engine::SqlEntityStore::new((*db).clone());
+                            sql_store
+                                .ensure_schema()
+                                .await
+                                .map_err(|err| PluginError::context("authz entity schema", err))?;
+                            if let Some(custom_sink) = effective_sink.clone() {
+                                sql_store = sql_store.with_audit_sink(custom_sink);
+                            } else {
+                                let sql_sink = Arc::new(
+                                    crate::auth::engine::SqlAuthzAuditSink::new((*db).clone()),
+                                );
+                                sql_sink.ensure_schema().await.map_err(|err| {
+                                    PluginError::context("authz audit schema", err)
+                                })?;
+                                sql_store = sql_store.with_sql_audit_sink(sql_sink.clone());
+                                effective_sink = Some(sql_sink);
+                            }
+                            Arc::new(sql_store)
+                        } else {
+                            Arc::new(MemoryEntityStore::new())
+                        }
+                    }
+                    #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
+                    {
+                        Arc::new(MemoryEntityStore::new())
+                    }
+                }
             };
             let mut cedar = CedarAuthorizer::build(&registry, &policy_src, store)
                 .map_err(|err| PluginError::config(err.to_string()))?
                 .with_audit_decisions(config.audit_decisions);
-            if let Some(sink) = self.authz_audit_sink.clone() {
+            if let Some(sink) = effective_sink {
                 cedar = cedar.with_audit_sink(sink);
             }
             let cedar = Arc::new(cedar);

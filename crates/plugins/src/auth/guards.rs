@@ -105,11 +105,7 @@ impl AuthGuard {
         self
     }
 
-    #[cfg(any(
-        feature = "auth-redis",
-        feature = "auth-sql",
-        all(feature = "auth", feature = "seaorm")
-    ))]
+    #[cfg(feature = "auth-redis")]
     pub(crate) fn uses_configured_backend(&self) -> bool {
         matches!(self.store, Some((GuardStore::Configured, _)))
     }
