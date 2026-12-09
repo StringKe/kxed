@@ -227,8 +227,8 @@
 .kxed-fly .kxed-action-bar-count { font-weight: var(--kxed-font-weight-medium); }
 
 /* 登录、注册、两步验证与确认页只有一个表单：去掉顶部分隔线，主提交按钮占满宽度，单列账户页补齐首字头像行样式。 */
-.kxed-fly .kxed-account-form:only-of-type { padding-top: 0; border-top: 0; }
-.kxed-fly .kxed-account-form:only-of-type button[type="submit"] { justify-self: stretch; }
+.kxed-fly .kxed-simple-page .kxed-account-form:only-of-type { padding-top: 0; border-top: 0; }
+.kxed-fly .kxed-simple-page .kxed-account-form:only-of-type button[type="submit"] { justify-self: stretch; }
 .kxed-fly .kxed-simple-page .kxed-account-user { display: flex; align-items: center; gap: var(--kxed-space-2); margin: 0; color: var(--kxed-muted); }
 .kxed-fly .kxed-simple-page .kxed-account-user-name { color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
 .kxed-fly .kxed-simple-page .kxed-account-avatar {

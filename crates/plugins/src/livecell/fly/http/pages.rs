@@ -390,15 +390,32 @@ pub(super) async fn render_workspace_with_csrf(
                 language: words.language().clone(),
                 return_to: fallback_href.clone(),
             };
-            if let Ok(Some(frame)) = (shell.framer)(visit).await {
-                let rendered = frame.render_with_sub_navigation(
-                    words.language(),
-                    Some(title),
-                    Some(&sub_nav),
-                    body,
-                );
-                let html = words.render_panel_document(title, rendered, true, &styles);
-                return protected(Html(html).into_response());
+            match (shell.framer)(visit).await {
+                Ok(Some(frame)) => {
+                    let rendered = frame.render_with_sub_navigation(
+                        words.language(),
+                        Some(title),
+                        Some(&sub_nav),
+                        body,
+                    );
+                    let html = words.render_panel_document(title, rendered, true, &styles);
+                    return protected(Html(html).into_response());
+                }
+                Ok(None) => {
+                    tracing::debug!(
+                        target: "kxed::livecell",
+                        panel = %shell.id,
+                        "account workspace fell back to standalone layout: host panel denied access"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        panel = %shell.id,
+                        %error,
+                        "account workspace fell back to standalone layout: host panel framer failed"
+                    );
+                }
             }
         }
     }
@@ -444,6 +461,7 @@ pub(super) async fn render_workspace_with_csrf(
         .with_locale(words.language().locale(), words.language().catalog());
     let ctx = base.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
     let mut layout = kxed_livecell::sdui::PanelLayout::make()
+        .navigation_mode(kxed_livecell::sdui::NavigationMode::Top)
         .brand(brand)
         .sub_navigation(sub_nav)
         .heading(title.to_owned())

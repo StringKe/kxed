@@ -166,6 +166,24 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
             "{path} must highlight exactly one active nav item: {}",
             reply.html
         );
+        if path == "/account/profile" {
+            assert!(
+                !reply.html.contains("Manage active sessions")
+                    && !reply.html.contains("Manage API tokens")
+                    && !reply.html.contains("least-privilege"),
+                "profile page must not duplicate top sub-navigation with jump cards: {}",
+                reply.html
+            );
+        }
+        if path == "/account/tokens" {
+            assert!(
+                reply.html.contains("<select")
+                    && reply.html.contains("id=\"kxed-fly-pat-expiry\"")
+                    && reply.html.contains("class=\"kxed-select\""),
+                "tokens page expiry must render native styled select control: {}",
+                reply.html
+            );
+        }
     }
 
     let logout = browser.get("/account/logout").await;

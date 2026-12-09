@@ -212,7 +212,7 @@ body.kxed-account-body {
 }
 
 .kxed-account-card button[type="submit"],
-.kxed-account-card .kxed-account-form:only-of-type button[type="submit"].kxed-color-primary {
+.kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
   justify-self: start;
   width: auto;
 }

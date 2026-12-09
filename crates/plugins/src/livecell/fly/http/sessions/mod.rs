@@ -6,8 +6,6 @@ mod list;
 mod render;
 mod ua;
 
-pub(super) use render::profile_card;
-
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
 use super::{authenticated, forms, protected, rejected, session, status, Failure};

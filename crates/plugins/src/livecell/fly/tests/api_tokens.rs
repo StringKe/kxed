@@ -214,16 +214,15 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
     let tokens_page = browser.get("/account/tokens").await;
     assert_eq!(tokens_page.status, StatusCode::OK);
     assert!(
-        !tokens_page.html.contains("<select"),
+        tokens_page.html.contains("<select")
+            && tokens_page.html.contains("id=\"kxed-fly-pat-expiry\"")
+            && tokens_page.html.contains("class=\"kxed-select\""),
         "{}",
         tokens_page.html
     );
-    assert!(tokens_page
-        .html
-        .contains("data-livecell-custom-select=\"\""));
-    assert!(tokens_page.html.contains("role=\"combobox\""));
-    assert!(tokens_page.html.contains("role=\"listbox\""));
     assert!(tokens_page.html.contains("name=\"expires_in_days\""));
+    assert!(tokens_page.html.contains("data-kxed-layout=\"top\""));
+    assert!(!tokens_page.html.contains("id=\"kxed-panel-sidebar\""));
     assert!(tokens_page.html.contains("runtime.js"));
     assert!(tokens_page.html.contains("alpine-csp.min.js"));
     let csrf = tokens_page.csrf();

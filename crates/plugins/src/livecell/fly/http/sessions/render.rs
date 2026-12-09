@@ -4,37 +4,9 @@ use crate::auth::AuthSessionInfo;
 use crate::livecell::fly::http::status;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{HtmlA, HtmlDiv, HtmlH2, HtmlP, ToHtml};
 use kxed_livecell::fly::account::{AccountPage, AccountProfile};
 use kxed_livecell::sdui::Alert;
-use kxed_livecell::Html as Content;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
-
-pub(in crate::livecell::fly::http) fn profile_card(
-    accounts: &FlyAccounts,
-    words: &Words,
-    return_to: Option<&str>,
-) -> Content {
-    let t = |key: &str| words.t(key);
-    let href = sessions_url(accounts, return_to);
-    HtmlDiv::new()
-        .class("kxed-account-form")
-        .child(HtmlH2::new().child(Content::text(&t("fly-sessions-title"))))
-        .child(
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Content::text(&t("fly-sessions-profile-note"))),
-        )
-        .child(
-            HtmlDiv::new().class("kxed-account-actions").child(
-                HtmlA::new()
-                    .class("kxed-button kxed-color-default")
-                    .href(href)
-                    .child(Content::text(&t("fly-sessions-manage"))),
-            ),
-        )
-        .to_html()
-}
 
 pub(super) fn sessions_url(accounts: &FlyAccounts, return_to: Option<&str>) -> String {
     let base = accounts.path("sessions");
