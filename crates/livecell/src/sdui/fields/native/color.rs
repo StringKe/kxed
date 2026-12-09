@@ -187,6 +187,9 @@ impl ColorPicker {
 /// 解析 `#RGB` 或 `#RRGGBB` 到规范 6 位小写 HEX 与 HSV（`h: 0..360`, `s/v: 0..100`）。
 fn parse_hex_hsv(raw: &str) -> Option<(String, f64, f64, f64)> {
     let trimmed = raw.trim().strip_prefix('#')?;
+    if !trimmed.is_ascii() {
+        return None;
+    }
     let (r, g, b) = match trimmed.len() {
         3 => {
             let r = u8::from_str_radix(&trimmed[0..1], 16).ok()?;
@@ -256,5 +259,26 @@ mod tests {
             "{en_html}"
         );
         assert!(en_html.contains("aria-label=\"Hue\""), "{en_html}");
+    }
+
+    #[test]
+    fn parse_hex_hsv_rejects_non_ascii_without_panic() {
+        assert_eq!(super::parse_hex_hsv("#红"), None);
+        assert_eq!(super::parse_hex_hsv("#红绿"), None);
+        assert_eq!(super::parse_hex_hsv("#a红"), None);
+        assert!(super::parse_hex_hsv("#fff").is_some());
+        assert!(super::parse_hex_hsv("#228be6").is_some());
+
+        let html = ColorPicker::make("accent")
+            .value("#红")
+            .render_with_context(&ClosureCtx::empty())
+            .into_string();
+        assert!(html.contains("value=\"#红\""), "{html}");
+
+        let html6 = ColorPicker::make("accent")
+            .value("#红绿")
+            .render_with_context(&ClosureCtx::empty())
+            .into_string();
+        assert!(html6.contains("value=\"#红绿\""), "{html6}");
     }
 }

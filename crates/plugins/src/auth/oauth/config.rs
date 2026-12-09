@@ -222,22 +222,37 @@ impl OAuthProviderConfig {
         &'a self,
         label: &'static str,
         value: Option<&'a str>,
+        allow_insecure_http: bool,
     ) -> Result<Url, OAuthError> {
         let raw = value
             .map(str::trim)
             .filter(|text| !text.is_empty())
             .ok_or_else(|| OAuthError::invalid_config(format!("{label} is required")))?;
-        validate_http_url(label, raw)
+        validate_http_url(label, raw, allow_insecure_http)
     }
 }
 
-pub(crate) fn validate_http_url(label: &str, raw: &str) -> Result<Url, OAuthError> {
+pub(crate) fn validate_http_url(
+    label: &str,
+    raw: &str,
+    allow_insecure_http: bool,
+) -> Result<Url, OAuthError> {
     let url = Url::parse(raw).map_err(|error| {
         OAuthError::invalid_config(format!("{label} is not a valid URL: {error}"))
     })?;
-    if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
+    let scheme_ok = if allow_insecure_http {
+        matches!(url.scheme(), "https" | "http")
+    } else {
+        url.scheme() == "https"
+    };
+    if !scheme_ok || url.host_str().is_none() {
+        let expected = if allow_insecure_http {
+            "http or https"
+        } else {
+            "https"
+        };
         return Err(OAuthError::invalid_config(format!(
-            "{label} must use http or https with a host"
+            "{label} must use {expected} with a host"
         )));
     }
     Ok(url)
@@ -257,6 +272,10 @@ pub struct OAuthClientConfig {
     pub discovery_ttl: Duration,
     /// ID Token `exp` / `nbf` 校验允许的时钟偏移。
     pub clock_skew: Duration,
+    /// 是否允许出站请求访问内网/回环地址（默认 `false`，强制启用 `only_public_targets()` 防 SSRF；仅内网 IdP 或本地 mock 测试可显式开启）。
+    pub allow_private_targets: bool,
+    /// 是否允许 OAuth/OIDC 端点使用明文 `http://`（默认 `false`，生产强制要求 `https://`；仅本地 mock OIDC 测试可显式开启）。
+    pub allow_insecure_http: bool,
 }
 
 impl Default for OAuthClientConfig {
@@ -267,6 +286,8 @@ impl Default for OAuthClientConfig {
             jwks_min_refresh_interval: DEFAULT_JWKS_MIN_REFRESH_INTERVAL,
             discovery_ttl: DEFAULT_DISCOVERY_TTL,
             clock_skew: DEFAULT_CLOCK_SKEW,
+            allow_private_targets: false,
+            allow_insecure_http: false,
         }
     }
 }
@@ -294,6 +315,16 @@ impl OAuthClientConfig {
 
     pub fn with_clock_skew(mut self, skew: Duration) -> Self {
         self.clock_skew = skew;
+        self
+    }
+
+    pub fn with_allow_private_targets(mut self, allow: bool) -> Self {
+        self.allow_private_targets = allow;
+        self
+    }
+
+    pub fn with_allow_insecure_http(mut self, allow: bool) -> Self {
+        self.allow_insecure_http = allow;
         self
     }
 }

@@ -39,6 +39,8 @@ pub struct OutboxMeta {
     pub occurred_at_ms: Option<i64>,
     pub source_updated_at_ms: Option<i64>,
     pub max_attempts: Option<u32>,
+    pub request_id: Option<String>,
+    pub traceparent: Option<String>,
 }
 
 /// 待插入的 Outbox 新记录。
@@ -56,6 +58,8 @@ pub struct NewOutboxRecord {
     pub source_updated_at_ms: i64,
     pub max_attempts: u32,
     pub created_at_ms: i64,
+    pub request_id: Option<String>,
+    pub traceparent: Option<String>,
 }
 
 /// `kxed_domain_outbox` 中的持久化事件记录。
@@ -81,6 +85,10 @@ pub struct OutboxRecord {
     pub last_error: Option<String>,
     pub created_at_ms: i64,
     pub sent_at_ms: Option<i64>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    #[serde(default)]
+    pub traceparent: Option<String>,
 }
 
 impl OutboxRecord {
@@ -100,6 +108,8 @@ impl OutboxRecord {
             target_consumer_group: None,
             replay: false,
             force_override: false,
+            request_id: self.request_id.clone(),
+            traceparent: self.traceparent.clone(),
         }
     }
 }
@@ -123,6 +133,10 @@ pub struct DomainEventEnvelope {
     pub replay: bool,
     #[serde(default)]
     pub force_override: bool,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    #[serde(default)]
+    pub traceparent: Option<String>,
 }
 
 /// 消费端提取的实体版本裁决键，用于乱序旧包忽略与新包/显式撤销覆盖。

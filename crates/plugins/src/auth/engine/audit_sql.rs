@@ -10,10 +10,16 @@ use kxed_core::audit::{
 use kxed_core::auth::AuthzError;
 use parking_lot::Mutex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, Value as SeaValue};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 
 /// 授权审计写入的标准表名（与 `#[audit(history)]`、`AuthPlugin::with_audit_log` 共用 `kxed_audit_log`）。
 pub const AUTHZ_AUDIT_LOG_TABLE: &str = "kxed_audit_log";
+
+/// 授权审计异步写入队列默认容量（有界背压，防止慢查询或高 QPS 下无限堆积导致 OOM）。
+pub const DEFAULT_AUDIT_QUEUE_CAPACITY: usize = 4096;
 
 /// 持久化后的单条授权审计记录视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,31 +41,67 @@ enum AuditCommand {
     Flush(oneshot::Sender<()>),
 }
 
+struct AuditWorker {
+    tx: mpsc::Sender<AuditCommand>,
+    handle: JoinHandle<()>,
+}
+
+struct AuditSinkInner {
+    db: DatabaseConnection,
+    capacity: usize,
+    worker: Mutex<Option<AuditWorker>>,
+    dropped_events: AtomicU64,
+}
+
+impl Drop for AuditSinkInner {
+    fn drop(&mut self) {
+        if let Some(worker) = self.worker.get_mut().take() {
+            // 关闭发送端，让后台 worker 将通道中已入队事件全部落库后自然退出，避免截断或孤儿泄漏。
+            drop(worker.tx);
+            drop(worker.handle);
+        }
+    }
+}
+
 /// 基于 SeaORM 的内置授权审计接收器（落库 `kxed_audit_log`）。
 ///
-/// - 实现 [`AuthzAuditSink`]：同步接口通过有序后台队列异步落库（不阻塞授权热路径），
-///   并提供 [`SqlAuthzAuditSink::flush`] 等待全部已入队事件提交；
+/// - 实现 [`AuthzAuditSink`]：同步接口通过有界有序后台队列异步落库（不阻塞授权热路径），
+///   队列满时显式记录错误日志并递增丢弃计数（可通过 [`Self::dropped_events`] 观测），
+///   并提供 [`SqlAuthzAuditSink::flush`] / [`SqlAuthzAuditSink::shutdown`] 等待全部已入队事件提交；
 /// - 提供 [`SqlAuthzAuditSink::record_change_on`] 供 [`crate::auth::engine::SqlEntityStore`] 在写事务内同事务落库 `authz_change`；
 /// - 提供 `query_decisions` / `query_changes` 查询方法。
 #[derive(Clone)]
 pub struct SqlAuthzAuditSink {
-    db: DatabaseConnection,
-    tx: std::sync::Arc<Mutex<Option<mpsc::UnboundedSender<AuditCommand>>>>,
+    inner: Arc<AuditSinkInner>,
 }
 
 impl SqlAuthzAuditSink {
     pub fn new(db: DatabaseConnection) -> Self {
+        Self::with_capacity(db, DEFAULT_AUDIT_QUEUE_CAPACITY)
+    }
+
+    /// 使用指定有界队列容量创建授权审计接收器（最小为 `1`）。
+    pub fn with_capacity(db: DatabaseConnection, capacity: usize) -> Self {
         let sink = Self {
-            db,
-            tx: std::sync::Arc::new(Mutex::new(None)),
+            inner: Arc::new(AuditSinkInner {
+                db,
+                capacity: capacity.max(1),
+                worker: Mutex::new(None),
+                dropped_events: AtomicU64::new(0),
+            }),
         };
         sink.ensure_worker();
         sink
     }
 
+    /// 返回因队列已满、worker 通道关闭或缺少 Tokio 运行时而丢弃的审计事件总数。
+    pub fn dropped_events(&self) -> u64 {
+        self.inner.dropped_events.load(Ordering::Relaxed)
+    }
+
     /// 幂等建表（与 `audit::history_migrations()` 创建同一 `kxed_audit_log` 表）。
     pub async fn ensure_schema(&self) -> Result<(), AuthzError> {
-        let dialect = crate::seaorm::dialect(&self.db)
+        let dialect = crate::seaorm::dialect(&self.inner.db)
             .await
             .map_err(|err| AuthzError::Unavailable(format!("detect sql dialect failed: {err}")))?;
         let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
@@ -94,24 +136,24 @@ impl SqlAuthzAuditSink {
                 "CREATE INDEX IF NOT EXISTS kxed_audit_log_subject ON {AUTHZ_AUDIT_LOG_TABLE} (kind, subject, tenant_id, subject_id, created_at)"
             ));
         }
-        crate::seaorm::sql::execute_statements(&self.db, &stmts)
+        crate::seaorm::sql::execute_statements(&self.inner.db, &stmts)
             .await
             .map_err(|err| {
                 AuthzError::Unavailable(format!("failed to create kxed_audit_log table: {err}"))
             })
     }
 
-    fn ensure_worker(&self) -> Option<mpsc::UnboundedSender<AuditCommand>> {
-        let mut guard = self.tx.lock();
-        if let Some(tx) = guard.as_ref() {
-            if !tx.is_closed() {
-                return Some(tx.clone());
+    fn ensure_worker(&self) -> Option<mpsc::Sender<AuditCommand>> {
+        let mut guard = self.inner.worker.lock();
+        if let Some(worker) = guard.as_ref() {
+            if !worker.tx.is_closed() {
+                return Some(worker.tx.clone());
             }
         }
-        let handle = tokio::runtime::Handle::try_current().ok()?;
-        let (tx, mut rx) = mpsc::unbounded_channel::<AuditCommand>();
-        let db = self.db.clone();
-        handle.spawn(async move {
+        let runtime = tokio::runtime::Handle::try_current().ok()?;
+        let (tx, mut rx) = mpsc::channel::<AuditCommand>(self.inner.capacity);
+        let db = self.inner.db.clone();
+        let handle = runtime.spawn(async move {
             while let Some(cmd) = rx.recv().await {
                 match cmd {
                     AuditCommand::Decision(event) => {
@@ -138,26 +180,98 @@ impl SqlAuthzAuditSink {
                 }
             }
         });
-        *guard = Some(tx.clone());
+        *guard = Some(AuditWorker {
+            tx: tx.clone(),
+            handle,
+        });
         Some(tx)
+    }
+
+    fn enqueue(&self, cmd: AuditCommand, kind: &'static str) {
+        let Some(tx) = self.ensure_worker() else {
+            let dropped = self.inner.dropped_events.fetch_add(1, Ordering::Relaxed) + 1;
+            tracing::error!(
+                target: "kxed::audit::sql",
+                kind,
+                dropped,
+                "SqlAuthzAuditSink called outside Tokio runtime; dropping audit event"
+            );
+            return;
+        };
+        match tx.try_send(cmd) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                let dropped = self.inner.dropped_events.fetch_add(1, Ordering::Relaxed) + 1;
+                tracing::error!(
+                    target: "kxed::audit::sql",
+                    kind,
+                    capacity = self.inner.capacity,
+                    dropped,
+                    "authz audit bounded queue is full; dropping event"
+                );
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => {
+                let dropped = self.inner.dropped_events.fetch_add(1, Ordering::Relaxed) + 1;
+                tracing::error!(
+                    target: "kxed::audit::sql",
+                    kind,
+                    dropped,
+                    "authz audit worker channel closed; dropping event"
+                );
+            }
+        }
     }
 
     /// 等待当前已入队的全部审计写入完成提交（供测试与优雅停机使用）。
     pub async fn flush(&self) -> Result<(), AuthzError> {
         let tx = {
-            let guard = self.tx.lock();
-            guard.clone()
+            let guard = self.inner.worker.lock();
+            guard.as_ref().map(|w| w.tx.clone())
         };
         let Some(tx) = tx else {
             return Ok(());
         };
         let (done_tx, done_rx) = oneshot::channel();
-        if tx.send(AuditCommand::Flush(done_tx)).is_err() {
-            return Ok(());
+        if tx.send(AuditCommand::Flush(done_tx)).await.is_err() {
+            return Err(AuthzError::Unavailable(
+                "authz audit worker exited before flush".to_owned(),
+            ));
         }
         done_rx.await.map_err(|_| {
             AuthzError::Unavailable("authz audit worker exited before flush".to_owned())
         })
+    }
+
+    /// 优雅停机：排空已入队审计事件、关闭通道并等待后台 worker 任务退出。
+    pub async fn shutdown(&self) -> Result<(), AuthzError> {
+        let worker = {
+            let mut guard = self.inner.worker.lock();
+            guard.take()
+        };
+        let Some(AuditWorker { tx, handle }) = worker else {
+            return Ok(());
+        };
+        let (done_tx, done_rx) = oneshot::channel();
+        let flush_res = if tx.send(AuditCommand::Flush(done_tx)).await.is_err() {
+            Err(AuthzError::Unavailable(
+                "authz audit worker exited before shutdown flush".to_owned(),
+            ))
+        } else {
+            done_rx.await.map_err(|_| {
+                AuthzError::Unavailable(
+                    "authz audit worker exited before shutdown flush".to_owned(),
+                )
+            })
+        };
+        drop(tx);
+        if let Err(err) = handle.await {
+            tracing::error!(
+                target: "kxed::audit::sql",
+                error = %err,
+                "authz audit worker task failed during shutdown"
+            );
+        }
+        flush_res
     }
 
     /// 在指定连接或事务上写入一条 `authz_decision` 到 `kxed_audit_log`。
@@ -236,12 +350,12 @@ impl SqlAuthzAuditSink {
 
     /// 直接异步写入一条 `authz_decision` 审计记录。
     pub async fn record_decision_async(&self, event: &AuthzDecisionEvent) -> Result<(), AuthzError> {
-        Self::record_decision_on(&self.db, event).await
+        Self::record_decision_on(&self.inner.db, event).await
     }
 
     /// 直接异步写入一条 `authz_change` 审计记录。
     pub async fn record_change_async(&self, event: &AuthzChangeEvent) -> Result<(), AuthzError> {
-        Self::record_change_on(&self.db, event).await
+        Self::record_change_on(&self.inner.db, event).await
     }
 
     /// 按 `kind` 查询最近 `limit` 条审计原始行（按 `id ASC` 返回）。
@@ -250,7 +364,7 @@ impl SqlAuthzAuditSink {
         kind: &str,
         limit: u64,
     ) -> Result<Vec<AuthzAuditRow>, AuthzError> {
-        let backend = self.db.get_database_backend();
+        let backend = self.inner.db.get_database_backend();
         let p1 = placeholder(backend, 1);
         let p2 = placeholder(backend, 2);
         let sql = format!(
@@ -258,6 +372,7 @@ impl SqlAuthzAuditSink {
              FROM {AUTHZ_AUDIT_LOG_TABLE} WHERE kind = {p1} ORDER BY id DESC LIMIT {p2}"
         );
         let rows = self
+            .inner
             .db
             .query_all_raw(Statement::from_sql_and_values(
                 backend,
@@ -321,25 +436,11 @@ impl SqlAuthzAuditSink {
 
 impl AuthzAuditSink for SqlAuthzAuditSink {
     fn record_decision(&self, event: AuthzDecisionEvent) {
-        if let Some(tx) = self.ensure_worker() {
-            let _ = tx.send(AuditCommand::Decision(event));
-        } else {
-            tracing::warn!(
-                target: "kxed::audit::sql",
-                "SqlAuthzAuditSink::record_decision called outside Tokio runtime; dropping event"
-            );
-        }
+        self.enqueue(AuditCommand::Decision(event), AUDIT_KIND_AUTHZ_DECISION);
     }
 
     fn record_change(&self, event: AuthzChangeEvent) {
-        if let Some(tx) = self.ensure_worker() {
-            let _ = tx.send(AuditCommand::Change(event));
-        } else {
-            tracing::warn!(
-                target: "kxed::audit::sql",
-                "SqlAuthzAuditSink::record_change called outside Tokio runtime; dropping event"
-            );
-        }
+        self.enqueue(AuditCommand::Change(event), AUDIT_KIND_AUTHZ_CHANGE);
     }
 }
 

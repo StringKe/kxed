@@ -1,7 +1,8 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::Router;
-use kxed_plugins::search::{IndexSchema, LakeEngine};
+use kxed_plugins::analytics::LakeEngine;
+use kxed_plugins::search::IndexSchema;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

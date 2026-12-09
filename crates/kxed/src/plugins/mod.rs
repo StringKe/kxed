@@ -1,5 +1,9 @@
 //! 由 `kxed` facade 重新导出的官方集成，每个 plugin 一个文件。文件里显式列出再导出的名字，plugin crate 新增的公开项要在这里登记后才进入 facade。
 
+#[cfg(feature = "analytics")]
+#[cfg_attr(docsrs, doc(cfg(feature = "analytics")))]
+pub mod analytics;
+
 #[cfg(feature = "auth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth;

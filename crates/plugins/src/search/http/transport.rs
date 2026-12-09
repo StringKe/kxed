@@ -26,7 +26,7 @@ impl HttpClient {
         feature = "search-opensearch",
         feature = "search-meilisearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     pub(crate) async fn text(
         &self,
@@ -46,7 +46,7 @@ impl HttpClient {
         feature = "search-opensearch",
         feature = "search-meilisearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     /// 404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志也不占限频窗口。
     fn log_status(&self, operation: &'static str, status: StatusCode) {

@@ -4,9 +4,11 @@ use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::RelayTickReport;
 use crate::outbox::{run_relay_loop, LeaseOwner};
-use kxed_core::plugin::PluginStopToken;
+use kxed_core::plugin::{AppState, PluginStopToken};
+use kxed_core::{RequestContext, TraceContext};
 use std::sync::Arc;
 use tokio::sync::Notify;
+use tracing::Instrument as _;
 
 /// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 统一租约令牌与后台循环底座。
 pub struct OutboxRelay {
@@ -100,7 +102,31 @@ impl OutboxRelay {
         };
         for record in records {
             let envelope = record.to_envelope();
-            match self.transport.deliver(&envelope).await {
+            let deliver_span = envelope
+                .traceparent
+                .as_deref()
+                .and_then(TraceContext::from_traceparent)
+                .and_then(|parent| kxed_core::trace::instrument(&parent, "outbox.deliver"))
+                .unwrap_or_else(|| {
+                    tracing::info_span!(
+                        "outbox.deliver",
+                        event_id = %envelope.event_id,
+                        event_name = %envelope.event_name,
+                        request_id = envelope.request_id.as_deref().unwrap_or("")
+                    )
+                });
+            let deliver = async {
+                let fut = self.transport.deliver(&envelope);
+                match &envelope.request_id {
+                    Some(req_id) => {
+                        let req_ctx = RequestContext::new(req_id.clone(), AppState::default());
+                        kxed_core::audit::within_request(req_ctx, fut).await
+                    }
+                    None => fut.await,
+                }
+            }
+            .instrument(deliver_span);
+            match deliver.await {
                 Ok(()) => {
                     if self.store.mark_sent(lease_token, record.id, now_ms).await? {
                         report.sent += 1;

@@ -17,7 +17,7 @@ impl RuntimeInner {
 
     /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与 opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
     pub(super) fn mint_token(&self) -> Result<String, AddressError> {
-        self.addressing.lock().expect("Livecell addressing").mint()
+        self.addressing.lock().unwrap_or_else(|e| e.into_inner()).mint()
     }
 
     pub(super) fn mint_page_token(&self) -> Result<String, MountError> {
@@ -105,7 +105,7 @@ impl LivecellRuntime {
         for (name, usage) in super::probe_page_uses(&path, &factory)? {
             self.declare_procedure(format!("page {path}"), name, usage)?;
         }
-        let mut routes = self.inner.routes.lock().expect("Livecell route registry");
+        let mut routes = self.inner.routes.lock().unwrap_or_else(|e| e.into_inner());
         routes.insert(
             path,
             Arc::new(move || ComponentBox::new(factory())),
@@ -118,7 +118,7 @@ impl LivecellRuntime {
         self.inner
             .routes
             .lock()
-            .expect("Livecell route registry")
+            .unwrap_or_else(|e| e.into_inner())
             .is_cacheable(pattern)
     }
 
@@ -126,7 +126,7 @@ impl LivecellRuntime {
         self.inner
             .routes
             .lock()
-            .expect("Livecell route registry")
+            .unwrap_or_else(|e| e.into_inner())
             .paths()
     }
 
@@ -166,7 +166,7 @@ impl LivecellRuntime {
 
     /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 不内嵌节点 tag。
     pub fn set_addressing(&self, addressing: Arc<dyn PageAddressing>) {
-        *self.inner.addressing.lock().expect("Livecell addressing") = addressing;
+        *self.inner.addressing.lock().unwrap_or_else(|e| e.into_inner()) = addressing;
     }
 
     /// 注入集群扇出回调：服务端主动投递完成后经它把 effect 连同 assets 交给宿主跨节点转发。未注入时引擎不做任何跨节点动作。
@@ -175,7 +175,7 @@ impl LivecellRuntime {
             .inner
             .cluster_relay
             .lock()
-            .expect("Livecell cluster relay") = Some(relay);
+            .unwrap_or_else(|e| e.into_inner()) = Some(relay);
     }
 
     /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它按同一套规则复核。未注入时两条路径不复核目标。
@@ -184,7 +184,7 @@ impl LivecellRuntime {
             .inner
             .navigation_authorizer
             .lock()
-            .expect("Livecell navigation authorizer") = Some(Arc::new(authorizer));
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(authorizer));
         self.inner
             .has_navigation_authorizer
             .store(true, Ordering::Release);
@@ -200,7 +200,7 @@ impl LivecellRuntime {
             .inner
             .notification_renderer
             .lock()
-            .expect("Livecell notification renderer") = renderer;
+            .unwrap_or_else(|e| e.into_inner()) = renderer;
     }
 
     /// 宿主在启动时装入一次，之后 mount、event 与 query 的 ctx 都经它调用 procedure；再次装入返回 `false` 并保持原值。
@@ -227,7 +227,7 @@ impl LivecellRuntime {
             .inner
             .upload_handler
             .lock()
-            .expect("Livecell upload handler") = Some(handler);
+            .unwrap_or_else(|e| e.into_inner()) = Some(handler);
     }
 
     /// 未注册 UploadHandler 时为 `None`。
@@ -235,7 +235,7 @@ impl LivecellRuntime {
         self.inner
             .upload_handler
             .lock()
-            .expect("Livecell upload handler")
+            .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .map(crate::UploadHandler::declared_locality)
     }
@@ -252,7 +252,7 @@ impl LivecellRuntime {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .file(logical_path)
             .or_else(|| crate::asset::resolve_compiled(logical_path))
     }
@@ -262,7 +262,7 @@ impl LivecellRuntime {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .file_source(request_path)
             .or_else(|| crate::asset::resolve_source(request_path))
     }
@@ -272,7 +272,7 @@ impl LivecellRuntime {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .remote(url)
             .or_else(|| crate::asset::resolve_remote(url))
     }

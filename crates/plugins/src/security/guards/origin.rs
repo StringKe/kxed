@@ -84,15 +84,75 @@ fn origin_is_allowed(
         )
 }
 
-fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
-    let connection = headers
-        .get(CONNECTION)
-        .and_then(|value| value.to_str().ok());
-    let upgrade = headers.get(UPGRADE).and_then(|value| value.to_str().ok());
-    let requests_upgrade = connection.is_some_and(|value| {
+fn header_contains_token(
+    headers: &HeaderMap,
+    name: axum::http::header::HeaderName,
+    expected: &[u8],
+) -> bool {
+    headers.get_all(name).iter().any(|value| {
         value
-            .split(',')
-            .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
-    });
-    requests_upgrade && upgrade.is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+            .as_bytes()
+            .split(|&byte| byte == b',')
+            .any(|token| token.trim_ascii().eq_ignore_ascii_case(expected))
+    })
+}
+
+fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
+    header_contains_token(headers, CONNECTION, b"upgrade")
+        && header_contains_token(headers, UPGRADE, b"websocket")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_websocket_upgrade, Guard, WebsocketOrigin};
+    use crate::security::SecurityMetrics;
+    use axum::body::Body;
+    use axum::http::header::{CONNECTION, HOST, ORIGIN, UPGRADE};
+    use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    #[test]
+    fn detects_websocket_upgrade_across_multiple_connection_and_upgrade_headers() {
+        let mut headers = HeaderMap::new();
+        headers.append(CONNECTION, HeaderValue::from_static("keep-alive"));
+        headers.append(CONNECTION, HeaderValue::from_static("Upgrade"));
+        headers.append(UPGRADE, HeaderValue::from_static("h2c"));
+        headers.append(UPGRADE, HeaderValue::from_static("WebSocket"));
+        assert!(is_websocket_upgrade(&headers));
+
+        let mut comma_headers = HeaderMap::new();
+        comma_headers.append(CONNECTION, HeaderValue::from_static("keep-alive, upgrade"));
+        comma_headers.append(UPGRADE, HeaderValue::from_static("foo, websocket"));
+        assert!(is_websocket_upgrade(&comma_headers));
+
+        let mut non_ws = HeaderMap::new();
+        non_ws.append(CONNECTION, HeaderValue::from_static("keep-alive"));
+        non_ws.append(UPGRADE, HeaderValue::from_static("h2c"));
+        assert!(!is_websocket_upgrade(&non_ws));
+    }
+
+    #[test]
+    fn rejects_cross_site_websocket_with_multiple_connection_headers() {
+        let guard = WebsocketOrigin {
+            allowed: Arc::new(vec!["https://app.example.com".to_owned()]),
+            exempt_paths: Arc::new(BTreeSet::new()),
+            scheme_resolver: None,
+            metrics: SecurityMetrics::default(),
+        };
+        let mut req = Request::builder()
+            .uri("/ws")
+            .header(HOST, "app.example.com")
+            .header(ORIGIN, "https://evil.example")
+            .header(CONNECTION, "keep-alive")
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "h2c")
+            .header(UPGRADE, "websocket")
+            .body(Body::empty())
+            .unwrap();
+        let err = guard
+            .enter(&mut req)
+            .expect_err("multi-header CSWSH must be rejected");
+        assert_eq!(err.status(), StatusCode::FORBIDDEN);
+    }
 }

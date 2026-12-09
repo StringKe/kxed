@@ -17,7 +17,7 @@ where
     S: LogStore,
     T: ConsensusTransport,
 {
-    pub(super) fn on_install_snapshot_chunk(
+    pub(super) async fn on_install_snapshot_chunk(
         &mut self,
         req: InstallSnapshotChunkReq,
     ) -> (InstallSnapshotChunkResp, bool) {
@@ -32,7 +32,7 @@ where
         }
 
         if req.term > self.current_term || self.role != NodeRole::Follower {
-            self.step_down(req.term, Some(req.leader_id));
+            self.step_down(req.term, Some(req.leader_id)).await;
         } else {
             self.leader_id = Some(req.leader_id);
         }
@@ -157,9 +157,10 @@ where
                 .flatten()
                 == Some(snapshot.meta.last_included_term);
             if !suffix_matches {
+                let truncate_from = snapshot.meta.last_included_index.saturating_add(1);
                 if let Err(err) = self
-                    .log_store
-                    .truncate_from(snapshot.meta.last_included_index.saturating_add(1))
+                    .run_store_blocking(move |store| store.truncate_from(truncate_from))
+                    .await
                 {
                     tracing::error!(
                         node_id = self.node_id,
@@ -168,7 +169,11 @@ where
                     );
                 }
             }
-            if let Err(err) = self.log_store.save_snapshot(&snapshot) {
+            let snap_to_save = snapshot.clone();
+            if let Err(err) = self
+                .run_store_blocking(move |store| store.save_snapshot(&snap_to_save))
+                .await
+            {
                 tracing::error!(node_id = self.node_id, error = %err, "save installed snapshot failed");
                 return (
                     InstallSnapshotChunkResp {
@@ -178,10 +183,12 @@ where
                     true,
                 );
             }
-            if let Err(err) = self.log_store.purge_up_to(
-                snapshot.meta.last_included_index,
-                snapshot.meta.last_included_term,
-            ) {
+            let purge_index = snapshot.meta.last_included_index;
+            let purge_term = snapshot.meta.last_included_term;
+            if let Err(err) = self
+                .run_store_blocking(move |store| store.purge_up_to(purge_index, purge_term))
+                .await
+            {
                 tracing::error!(node_id = self.node_id, error = %err, "purge log after snapshot failed");
             }
             self.last_snapshot_index = snapshot.meta.last_included_index;
@@ -199,10 +206,10 @@ where
         )
     }
 
-    pub(super) fn send_snapshot_to_peer(&mut self, peer: NodeId) {
+    pub(super) async fn send_snapshot_to_peer(&mut self, peer: NodeId) {
         let snapshot = match self.log_store.load_snapshot() {
             Ok(Some(snap)) => snap,
-            _ => match self.create_snapshot() {
+            _ => match self.create_snapshot().await {
                 Ok(_) => match self.log_store.load_snapshot() {
                     Ok(Some(snap)) => snap,
                     _ => return,
@@ -269,7 +276,7 @@ where
         });
     }
 
-    pub(super) fn handle_snapshot_sent(
+    pub(super) async fn handle_snapshot_sent(
         &mut self,
         from: NodeId,
         term_sent: Term,
@@ -281,7 +288,7 @@ where
             return;
         };
         if resp.term > self.current_term {
-            self.step_down(resp.term, None);
+            self.step_down(resp.term, None).await;
             return;
         }
         if self.role != NodeRole::Leader || self.current_term != term_sent {
@@ -292,15 +299,15 @@ where
             let new_match = prev_match.max(last_included_index);
             self.match_index.insert(from, new_match);
             self.next_index.insert(from, new_match + 1);
-            self.advance_commit_index();
+            self.advance_commit_index().await;
             let last_log_index = self.log_store.last_log_id().map(|id| id.index).unwrap_or(0);
             if new_match < last_log_index {
-                self.replicate_to_peer(from, None, false);
+                self.replicate_to_peer(from, None, false).await;
             }
         }
     }
 
-    pub(super) fn create_snapshot(&mut self) -> Result<SnapshotMeta, ConsensusError> {
+    pub(super) async fn create_snapshot(&mut self) -> Result<SnapshotMeta, ConsensusError> {
         let index = self.last_applied;
         let term = self
             .log_store
@@ -308,18 +315,21 @@ where
             .unwrap_or(self.current_term);
         let data = encode_engine_snapshot(&self.sm, &self.dedup)?;
         let snapshot = Snapshot::build(index, term, data);
-        self.log_store.save_snapshot(&snapshot)?;
+        let meta = snapshot.meta.clone();
+        self.run_store_blocking(move |store| store.save_snapshot(&snapshot))
+            .await?;
         if index > 0 {
-            self.log_store.purge_up_to(index, term)?;
+            self.run_store_blocking(move |store| store.purge_up_to(index, term))
+                .await?;
         }
         self.last_snapshot_index = index;
         tracing::info!(
             node_id = self.node_id,
             index,
             term,
-            size_bytes = snapshot.meta.size_bytes,
+            size_bytes = meta.size_bytes,
             "created consensus snapshot"
         );
-        Ok(snapshot.meta)
+        Ok(meta)
     }
 }

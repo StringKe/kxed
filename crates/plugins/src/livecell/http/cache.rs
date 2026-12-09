@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 #[cfg(feature = "cache")]
 use axum::response::IntoResponse;
 #[cfg(feature = "cache")]
-use kxed_livecell::{MountError, LOCALE_COOKIE};
+use kxed_livecell::MountError;
 #[cfg(feature = "cache")]
 use serde::{Deserialize, Serialize};
 
@@ -139,7 +139,7 @@ fn cache_target(
     if max_age.is_zero()
         || screen.viewer.is_authenticated()
         || screen.headers.contains_key(AUTHORIZATION)
-        || has_non_locale_cookie(screen.headers)
+        || has_non_locale_cookie(screen.headers, screen.runtime.locale_cookie_name())
     {
         return None;
     }
@@ -162,7 +162,7 @@ fn cache_target(
 }
 
 #[cfg(feature = "cache")]
-fn has_non_locale_cookie(headers: &HeaderMap) -> bool {
+fn has_non_locale_cookie(headers: &HeaderMap, locale_cookie: &str) -> bool {
     for value in headers.get_all(COOKIE) {
         let Ok(raw) = value.to_str() else { return true };
         for pair in raw.split(';') {
@@ -173,7 +173,7 @@ fn has_non_locale_cookie(headers: &HeaderMap) -> bool {
             let Some((name, _)) = trimmed.split_once('=') else {
                 return true;
             };
-            if name.trim() != LOCALE_COOKIE {
+            if name.trim() != locale_cookie {
                 return true;
             }
         }
@@ -242,4 +242,24 @@ fn matches_etag(request: &HeaderMap, etag: &str) -> bool {
                 candidate == "*" || candidate.strip_prefix("W/").unwrap_or(candidate) == etag
             })
         })
+}
+
+#[cfg(all(test, feature = "cache"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn has_non_locale_cookie_respects_custom_locale_cookie_name() {
+        let mut headers = HeaderMap::new();
+        headers.insert(COOKIE, HeaderValue::from_static("shop_locale=zh-CN"));
+
+        assert!(!has_non_locale_cookie(&headers, "shop_locale"));
+        assert!(has_non_locale_cookie(&headers, "kxed_locale"));
+
+        headers.insert(
+            COOKIE,
+            HeaderValue::from_static("shop_locale=zh-CN; session_id=abc"),
+        );
+        assert!(has_non_locale_cookie(&headers, "shop_locale"));
+    }
 }

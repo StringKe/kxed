@@ -18,7 +18,7 @@ impl CurrentPage {
     }
 
     pub(crate) fn get(&self) -> String {
-        self.page.lock().expect("Livecell current page").clone()
+        self.page.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// 没有命令在执行时的页面。
@@ -37,7 +37,7 @@ impl CurrentPage {
         next: &str,
         switch: impl FnOnce(&str) -> Result<(), E>,
     ) -> Result<(), E> {
-        let mut page = self.page.lock().expect("Livecell current page");
+        let mut page = self.page.lock().unwrap_or_else(|e| e.into_inner());
         if *page != next {
             switch(&page)?;
             *page = next.to_string();

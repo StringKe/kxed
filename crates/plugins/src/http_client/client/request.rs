@@ -234,25 +234,18 @@ fn alternations(bytes: &[u8]) -> usize {
 fn propagate(client: &HttpClient, headers: &mut HeaderMap) {
     if let Some(value) = client
         .request_id()
-        .and_then(|id| HeaderValue::from_str(id).ok())
+        .map(str::to_owned)
+        .or_else(kxed_core::audit::current_request_id)
+        .and_then(|id| HeaderValue::from_str(&id).ok())
     {
         headers.entry(REQUEST_ID).or_insert(value);
     }
     if let Some(trace) = kxed_core::trace::current() {
-        let value = format!(
-            "00-{}-{}-{:02x}",
-            hex(&trace.trace_id),
-            hex(&trace.span_id),
-            trace.flags
-        );
+        let value = trace.to_traceparent();
         if let Ok(value) = HeaderValue::from_str(&value) {
             headers.entry(TRACEPARENT).or_insert(value);
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -311,10 +304,5 @@ mod tests {
             let url = reqwest::Url::parse(url).unwrap();
             assert_eq!(target_of(&Method::POST, &url), target);
         }
-    }
-
-    #[test]
-    fn hex_is_lowercase_and_zero_padded() {
-        assert_eq!(hex(&[0, 10, 255]), "000aff");
     }
 }

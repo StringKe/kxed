@@ -125,7 +125,7 @@ App::new().plugin(GreetingPlugin)
 
 版本协同与建池说明：
 
-- **锁定的底层版本**：若直接依赖 `tungstenite`，须跟随 axum 内部 `tokio-tungstenite` 版本（当前 0.29）以支持错误向下转型；若直接依赖 `socket2`，须跟随 `fred` 版本（当前 0.5）以兼容 Linux `tcp-user-timeouts`。
+- **锁定的底层版本**：若直接依赖 `tungstenite`，须跟随 axum 内部 `tokio-tungstenite` 版本（当前 0.29）以支持错误向下转型；若直接依赖 `socket2`，须跟随 `fred` 版本（当前 0.6）以兼容 Linux `tcp-user-timeouts`。
 - **预注册建池**：需在注册前使用数据库连接池（如预执行迁移）时，可调用 `kxed_plugins::seaorm::DatabaseConfig::connect()` 复用 `database` 配置并在 `database.startup_timeout` 内自动重试 SQLite 锁繁忙。
 - **测试隔离**：`kxed-core` 的 `testing` 特性仅写入 `[dev-dependencies]`，确保 `PluginHarness` 不进入生产二进制。
 

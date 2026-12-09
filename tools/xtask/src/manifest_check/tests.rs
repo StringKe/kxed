@@ -76,7 +76,7 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 12] = [
+    let base: [Fixture; 14] = [
         ("kxed-duration", "crates/duration", &[]),
         ("kxed-i18n", "crates/i18n", &[("serde", None, false)]),
         (
@@ -135,6 +135,16 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
                 ("kxed-livecell", None, true),
                 ("kxed-macros", None, true),
             ],
+        ),
+        (
+            "kxed-ledger",
+            "crates/ledger",
+            &[("kxed-core", None, false), ("kxed-plugins", None, false)],
+        ),
+        (
+            "kxed-spreadsheet",
+            "crates/spreadsheet",
+            &[("kxed-core", None, false), ("kxed-plugins", None, false)],
         ),
         (
             "kxed",

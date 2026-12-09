@@ -159,6 +159,8 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         progress: control
             .filter(|_| dispatch.lease.is_none())
             .and_then(|control| control.saved()),
+        request_id: kxed_core::audit::current_request_id()
+            .filter(|id| id.len() <= crate::task::host::MAX_REMOTE_REQUEST_ID_BYTES),
     };
     let Ok(wire) = crate::task::durable::remote::encode(&request, dispatch.lease) else {
         return fallback(dispatch, affine, false);

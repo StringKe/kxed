@@ -3,9 +3,10 @@
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugins::seaorm::SeaOrmPlugin;
+use kxed_plugins::analytics::{AnalyticsQuery, Metric};
 use kxed_plugins::search::{
-    AnalyticsQuery, ConfiguredSearchEngine, IndexSchema, Metric, Scope, Search, SearchConfig,
-    SearchEngineKind, SearchError, SearchLimits, SearchPlugin,
+    ConfiguredSearchEngine, IndexSchema, Scope, Search, SearchConfig, SearchEngineKind,
+    SearchError, SearchLimits, SearchPlugin,
 };
 
 const UNREACHABLE: &str = "postgres://kxed:hunter2@127.0.0.1:1/analytics";

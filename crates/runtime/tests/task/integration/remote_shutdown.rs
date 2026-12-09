@@ -112,6 +112,7 @@ fn request(pending: bool) -> Bytes {
             attempt_deadline_unix_ms: None,
             trace: None,
             progress: None,
+            request_id: None,
         })
         .unwrap(),
     )

@@ -82,6 +82,7 @@ impl MemoryIndex {
         OperationOutcome::Applied
     }
 
+    #[cfg(feature = "analytics")]
     pub(super) fn documents(&self) -> impl Iterator<Item = &Value> {
         self.docs
             .iter()

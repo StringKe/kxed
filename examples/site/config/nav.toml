@@ -226,7 +226,8 @@ pages = [
   { path = "crates/plugins/docs/SEAORM.md", slug = "seaorm", summary = "连接 SQLite、PostgreSQL 或 MySQL，接入迁移、分页和多租户数据隔离。", features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "seaorm-time", "seaorm-decimal", "seaorm-object-store"] },
   { path = "crates/plugins/docs/REDIS.md", slug = "redis", summary = "为缓存、会话和业务命令提供共享 Redis 或 Valkey 连接池。", features = ["redis", "redis-sentinel", "redis-tls", "redis-tls-ring", "redis-replicas", "redis-unix-sockets", "cluster-backends"] },
   { path = "crates/plugins/docs/CACHE.md", slug = "cache", summary = "按需使用进程内缓存、共享 Redis/Valkey 或 SQL 缓存。", features = ["cache", "cache-redis", "cache-sql", "cache-http", "cluster-backends"] },
-  { path = "crates/plugins/docs/SEARCH.md", slug = "search", summary = "为业务数据添加全文检索、聚合分析和外部索引同步。", features = ["search", "search-elasticsearch", "search-opensearch", "search-clickhouse", "search-lake", "search-meilisearch", "search-typesense"] },
+  { path = "crates/plugins/docs/SEARCH.md", slug = "search", summary = "为业务数据添加全文检索和外部索引同步。", features = ["search", "search-elasticsearch", "search-opensearch", "search-meilisearch", "search-typesense"] },
+  { path = "crates/plugins/docs/ANALYTICS.md", slug = "analytics", summary = "多维聚合分析、原生只读 SQL、ClickHouse 与 TiDB Cloud Lake 引擎。", features = ["analytics", "analytics-clickhouse", "analytics-lake"] },
   { path = "crates/plugins/docs/OBJECT-STORE.md", slug = "object-store", summary = "读写 S3 兼容存储或本地文件，支持流式上传和签名下载链接。", features = ["object-store", "object-store-tus"] },
   { path = "crates/plugins/docs/SPREADSHEET.md", slug = "spreadsheet", summary = "按统一模板导入和导出 CSV 或 XLSX 数据。", features = ["spreadsheet", "spreadsheet-xlsx"] },
 ]

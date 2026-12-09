@@ -225,3 +225,15 @@ test('a later answer for the same target, dismiss and a cancelled event all leav
   cancelled.notice.show(command(null), new LivecellTimeoutError())
   assert.equal(cancelled.shown(), null)
 })
+
+test('failure notice exposes x-request-id in custom event detail and rendered alert', () => {
+  const { notice, events, shown } = setup()
+  notice.show(command(null), new LivecellHttpError(503, true, 'unavailable', 1000, 'req-trace-42'))
+  assert.equal(events.length, 1)
+  assert.equal(events[0].type, 'livecell:command-failed')
+  assert.equal(events[0].detail.requestId, 'req-trace-42')
+  const badge = shown().find('kxed-command-notice-request-id')
+  assert.ok(badge)
+  assert.equal(badge.attributes.get('data-request-id'), 'req-trace-42')
+  assert.match(badge.textContent, /req-trace-42/)
+})

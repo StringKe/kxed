@@ -55,6 +55,7 @@ impl TransportPlugin {
         &mut self,
         pending: PendingTransport,
         pipeline: SealedHttpPipeline,
+        trusted_hosts: Vec<String>,
     ) -> PluginResult {
         let PendingTransport {
             runtime,
@@ -130,9 +131,20 @@ impl TransportPlugin {
         if let Some((redirect_listener, _)) = http_redirect_listener {
             #[cfg(any(feature = "tls", feature = "tls-ring"))]
             {
+                let mut allowed = trusted_hosts;
+                if let Some(tls_settings) = &self.serve.tls {
+                    if let Some(acme) = &tls_settings.acme {
+                        allowed.extend(acme.domains.iter().cloned());
+                    }
+                    for cert in &tls_settings.certs {
+                        allowed.extend(cert.domains.iter().cloned());
+                    }
+                }
+                let allowlist = crate::protocol::tls::RedirectHostAllowlist::from_entries(allowed);
                 let router = bound_operations(crate::protocol::tls::redirect_router(
                     http_port,
                     tls.challenge_store(),
+                    allowlist,
                 ));
                 let router = track_http_requests(
                     router,
@@ -149,7 +161,7 @@ impl TransportPlugin {
                 );
             }
             #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
-            let _ = (redirect_listener, http_port);
+            let _ = (redirect_listener, http_port, trusted_hosts);
         }
         if let Some((mgmt_listener, _)) = management_listener {
             let operations = super::super::node_stat::router(&runtime)?;

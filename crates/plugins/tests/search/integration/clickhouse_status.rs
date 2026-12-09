@@ -4,9 +4,12 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use kxed_plugins::analytics::{
+    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, RawQuery,
+};
 use kxed_plugins::search::{
-    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, FieldType, Filter, IndexOperation,
-    IndexSchema, IndexWriter, RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
+    FieldType, Filter, IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError,
+    SearchRequest,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};

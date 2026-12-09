@@ -6,6 +6,7 @@ use crate::resident::jitter;
 use crate::resident::settings::ResidentCallRetry;
 use crate::resident::table::ResidentEnvelope;
 use crate::resident::{Resident, ResidentId};
+use kxed_utils::retry::BackoffPolicy;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -117,10 +118,8 @@ fn entropy<R: Resident>(id: &ResidentId) -> u64 {
 }
 
 fn backoff(retry: &ResidentCallRetry, attempt: u32, entropy: u64) -> Duration {
-    let shift = attempt.saturating_sub(1).min(16);
-    let base = retry
-        .initial_backoff
-        .saturating_mul(1u32 << shift)
+    let base = BackoffPolicy::new(retry.initial_backoff, retry.max_backoff)
+        .raw_delay(attempt.saturating_sub(1))
         .min(retry.max_backoff);
     jitter::half_jitter(base, entropy, attempt)
 }

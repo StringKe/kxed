@@ -31,7 +31,7 @@ impl TrustedHosts {
         (!patterns.is_empty()).then_some(Self(patterns))
     }
 
-    fn allows(&self, host: &str) -> bool {
+    pub(crate) fn allows(&self, host: &str) -> bool {
         self.0.iter().any(|pattern| match pattern {
             HostPattern::Exact(exact) => host == exact,
             HostPattern::Suffix(suffix) => host.ends_with(suffix.as_str()),

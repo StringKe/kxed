@@ -1048,6 +1048,36 @@ async fn sql_authz_audit_sink_persists_decisions_and_transactional_changes() {
     assert_eq!(decisions[1].outcome, AuthzDecisionOutcome::Deny);
 }
 
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[tokio::test]
+async fn sql_authz_audit_sink_bounded_queue_drops_when_full_and_shutdown_flushes() {
+    use crate::auth::engine::audit::AuthzAuditSink;
+    use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
+    use kxed_core::audit::AuthzDecisionEvent;
+    use kxed_core::auth::AuthzDecision;
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let sink = SqlAuthzAuditSink::with_capacity(db, 1);
+    sink.ensure_schema().await.unwrap();
+
+    let total = 32usize;
+    for idx in 0..total {
+        let req = AuthzRequest::new(
+            EntityUid::new("User", format!("u{idx}")).unwrap(),
+            "Doc::Action::\"Read\"",
+        );
+        let event =
+            AuthzDecisionEvent::from_request_and_decision(&req, &AuthzDecision::allow(vec![], 0));
+        sink.record_decision(event);
+    }
+
+    sink.shutdown().await.unwrap();
+    let persisted = sink.query_decisions(64).await.unwrap().len();
+    let dropped = sink.dropped_events() as usize;
+    assert_eq!(persisted + dropped, total);
+    assert!(dropped > 0, "expected bounded queue capacity=1 to drop overflow events");
+}
+
 #[tokio::test]
 async fn on_behalf_of_entity_uid_loads_closure_for_dual_evaluation() {
     let mut reg = build_record_registry();

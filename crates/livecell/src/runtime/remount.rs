@@ -145,7 +145,7 @@ impl LivecellRuntime {
         message: &ClientMessage,
         viewer: &Viewer,
     ) -> Option<Result<Remounted, RuntimeError>> {
-        let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
+        let mut echoes = self.inner.remounts.lock().unwrap_or_else(|e| e.into_inner());
         echoes.expire_while(|echo| {
             echo.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
         });
@@ -175,7 +175,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned()?;
         // 等锁会与页面自身的命令处理死锁；拿不到锁按不匹配处理。
@@ -186,7 +186,7 @@ impl LivecellRuntime {
 
     fn remember_remount(&self, message: &ClientMessage, viewer: &Viewer, remounted: &Remounted) {
         let bytes = crate::store::json_len(message) + crate::store::json_len(&remounted.response);
-        let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
+        let mut echoes = self.inner.remounts.lock().unwrap_or_else(|e| e.into_inner());
         echoes.push(
             (message.page.clone(), message.event_id.clone()),
             RemountEcho {
@@ -215,7 +215,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&mounted.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
@@ -297,7 +297,7 @@ impl LivecellRuntime {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .extend(&assets);
         // 被替换的 page 立即摘除让位，避免同一 session 内重挂累积占满 max_pages_per_session。
         if let Some(mut old) = replacing {

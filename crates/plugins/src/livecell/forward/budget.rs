@@ -125,7 +125,7 @@ impl AdmissionGate {
     /// 取不到令牌时返回补足一枚令牌还需的时长，等待方据此一次睡够而不是轮询。
     fn try_token(&self, key: &str) -> Result<(), Duration> {
         let index = self.bucket_index(key);
-        let mut sources = self.sources.lock().expect("Livecell source buckets");
+        let mut sources = self.sources.lock().unwrap_or_else(|e| e.into_inner());
         let bucket = &mut sources[index];
         let now = Instant::now();
         let elapsed = now.duration_since(bucket.last_refill).as_secs_f64();

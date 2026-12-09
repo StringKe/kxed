@@ -77,7 +77,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         true => query.set_cursor(None),
         false => query.set_page(1),
     }
-    let first = load(resource.as_ref(), &request.viewer, &query).await?;
+    let first = load(resource.as_ref(), &request.viewer, &query, &export_tz).await?;
     if first.total().is_some_and(|total| total > MAX_EXPORT_ROWS) {
         return Err(ResourceError::builtin(
             ResourceErrorKind::Invalid,
@@ -140,13 +140,18 @@ pub(super) fn query_param<'a>(query: Option<&'a str>, key: &str) -> Option<&'a s
 }
 
 /// 每一页都重新检查列表权限：下载跨越多次取数，中途被撤销权限的 viewer 拿不到后面的行。
+/// 在 `export_tz` 作用域内执行 `resource.list`，确保日期范围筛选与单元格格式化使用同一时区。
 async fn load<R: ResourceContract>(
     resource: &R,
     viewer: &Viewer,
     query: &TableQuery,
+    export_tz: &ViewerTimezone,
 ) -> Result<RecordPage, ResourceError> {
-    authorize(resource, viewer, None, ResourceOperation::List).await?;
-    resource.list(viewer, query).await
+    crate::fly::panel::timezone::scope_async(export_tz.clone(), async {
+        authorize(resource, viewer, None, ResourceOperation::List).await?;
+        resource.list(viewer, query).await
+    })
+    .await
 }
 
 fn resolve_export_timezone(query: Option<&str>) -> ViewerTimezone {
@@ -182,7 +187,14 @@ impl<R: ResourceContract> Pager<R> {
             }
             let page = match self.pending.take() {
                 Some(page) => page,
-                None => match load(self.resource.as_ref(), &self.viewer, &self.query).await {
+                None => match load(
+                    self.resource.as_ref(),
+                    &self.viewer,
+                    &self.query,
+                    &self.export_tz,
+                )
+                .await
+                {
                     Ok(page) => page,
                     Err(error) => return Some(self.abort(error)),
                 },
@@ -287,4 +299,99 @@ async fn collect_rows<R: ResourceContract>(
 fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.')
         .try_fold(value, |value, segment| value.get(segment))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fly::resource::{ResourceAccess, ResourceError};
+    use crate::sdui::table::{Record, RecordPage, TableQuery, TableState};
+    use crate::sdui::{Schema, Table, TextColumn};
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    struct TzCapturingResource {
+        seen_tzs: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl ResourceContract for TzCapturingResource {
+        type Record = Value;
+        type Id = i64;
+
+        fn label() -> String {
+            "Event".into()
+        }
+
+        fn plural_label() -> String {
+            "Events".into()
+        }
+
+        fn routes() -> ResourceRoutes {
+            ResourceRoutes::new("/events")
+        }
+
+        fn table(state: &TableState) -> Table {
+            Table::make(state).column(TextColumn::make("id").label("ID"))
+        }
+
+        fn form() -> Schema {
+            Schema::new()
+        }
+
+        async fn access(
+            &self,
+            _viewer: &Viewer,
+            _id: Option<&Self::Id>,
+        ) -> Result<ResourceAccess, ResourceError> {
+            Ok(ResourceAccess::all())
+        }
+
+        async fn list(
+            &self,
+            _viewer: &Viewer,
+            _query: &TableQuery,
+        ) -> Result<RecordPage, ResourceError> {
+            self.seen_tzs
+                .lock()
+                .unwrap()
+                .push(ViewerTimezone::current().as_str().to_owned());
+            Ok(RecordPage::new(vec![Record::new("1", json!({"id": 1}))]))
+        }
+
+        async fn find(&self, _viewer: &Viewer, _id: &Self::Id) -> Result<Value, ResourceError> {
+            Ok(json!({"id": 1}))
+        }
+
+        async fn create(&self, _viewer: &Viewer, _data: &Value) -> Result<Self::Id, ResourceError> {
+            Ok(1)
+        }
+
+        async fn update(
+            &self,
+            _viewer: &Viewer,
+            _id: &Self::Id,
+            _data: &Value,
+        ) -> Result<(), ResourceError> {
+            Ok(())
+        }
+
+        async fn delete(&self, _viewer: &Viewer, _id: &Self::Id) -> Result<(), ResourceError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn export_load_runs_resource_list_inside_export_timezone_scope() {
+        let seen_tzs = Arc::new(Mutex::new(Vec::new()));
+        let resource = TzCapturingResource {
+            seen_tzs: seen_tzs.clone(),
+        };
+        let tz = ViewerTimezone::new("Asia/Shanghai").unwrap();
+        let query = TableQuery::default();
+        let page = load(&resource, &Viewer::anonymous(), &query, &tz)
+            .await
+            .unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(seen_tzs.lock().unwrap().as_slice(), &["Asia/Shanghai"]);
+    }
 }

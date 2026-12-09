@@ -90,7 +90,7 @@ impl super::LivecellRuntime {
             .inner
             .navigation_authorizer
             .lock()
-            .expect("Livecell navigation authorizer")
+            .unwrap_or_else(|e| e.into_inner())
             .clone();
         let Some(authorizer) = authorizer else {
             return Ok(NavigationDecision::Allow);

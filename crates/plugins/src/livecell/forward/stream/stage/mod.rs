@@ -98,7 +98,7 @@ impl StreamStage {
 
     /// tell 未送达的 peer 永远不会来拉取，提前退出读者名单以免条目占满 TTL。
     pub(crate) fn forfeit(&self, stream: u64) {
-        let mut guard = self.inner.lock().expect("Livecell stream stage");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let Some(entry) = guard.entries.get_mut(&stream) else {
             return;
         };
@@ -118,7 +118,7 @@ impl StreamStage {
     ) -> Result<(u64, u32, u32), StageRejected> {
         let chunks = chunk_reply(payload);
         let total: usize = chunks.iter().map(Bytes::len).sum();
-        let mut guard = self.inner.lock().expect("Livecell stream stage");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         guard.expire(Instant::now(), self.ttl);
         if *guard.pool_bytes(pool) + total > self.budget_bytes {
             drop(guard);
@@ -146,7 +146,7 @@ impl StreamStage {
     }
 
     pub(crate) fn fetch(&self, stream: u64, index: u32) -> Option<Bytes> {
-        let mut guard = self.inner.lock().expect("Livecell stream stage");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         guard.expire(Instant::now(), self.ttl);
         let entry = guard.entries.get_mut(&stream)?;
         let chunk = entry.chunks.get(index as usize)?.clone();

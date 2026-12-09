@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use super::{command, docker, node, replication, until};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::redis::fred::prelude::{Client, ClientLike, Config, ServerConfig};

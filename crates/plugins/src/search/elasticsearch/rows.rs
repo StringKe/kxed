@@ -1,4 +1,5 @@
-use crate::search::{AnalyticsQuery, AnalyticsRows, Comparison, SortOrder};
+use crate::analytics::{AnalyticsQuery, AnalyticsRows, Comparison};
+use crate::search::SortOrder;
 use serde_json::Value;
 use std::cmp::Ordering;
 

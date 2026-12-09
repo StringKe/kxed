@@ -4,7 +4,7 @@ use crate::consensus::transport::{
 };
 use crate::consensus::types::NodeId;
 use async_trait::async_trait;
-use kxed_core::SecretString;
+use kxed_core::{ExposeSecret, SecretString};
 use kxed_runtime::cluster_transport::{
     self, HandshakeProfile, HandshakeRole, PeerStreamPool, PskKey, PskKeyring,
 };
@@ -22,7 +22,6 @@ const CONSENSUS_MAGIC: [u8; 4] = *b"KXCN";
 const CONSENSUS_WIRE_VERSION: u8 = 1;
 const CONSENSUS_PROLOGUE_CONTEXT: &[u8] = b"kxed-consensus-noise";
 const CONSENSUS_PSK_CONTEXT: &str = "kxed-plugin-consensus-noise-psk-v1";
-const CONSENSUS_DEFAULT_PSK_MATERIAL: &[u8] = b"kxed-plugin-consensus-no-psk";
 
 const CONSENSUS_PROFILE: HandshakeProfile = HandshakeProfile::new(
     CONSENSUS_MAGIC,
@@ -42,7 +41,7 @@ pub struct TcpConsensusTransport {
     local_id: NodeId,
     listen_addr: SocketAddr,
     bound_addr: RwLock<Option<SocketAddr>>,
-    peers: RwLock<HashMap<NodeId, SocketAddr>>,
+    peers: Arc<RwLock<HashMap<NodeId, SocketAddr>>>,
     keyring: PskKeyring,
     rpc_timeout: Duration,
     pool: PeerStreamPool<NodeId>,
@@ -53,24 +52,26 @@ impl TcpConsensusTransport {
         local_id: NodeId,
         listen_addr: SocketAddr,
         peers: HashMap<NodeId, SocketAddr>,
-        psk: Option<&SecretString>,
+        psk: &SecretString,
         rpc_timeout: Duration,
-    ) -> Self {
-        let key = match psk {
-            Some(secret) => PskKey::from_secret(CONSENSUS_PSK_CONTEXT, secret),
-            None => PskKey::from_material(CONSENSUS_PSK_CONTEXT, CONSENSUS_DEFAULT_PSK_MATERIAL),
-        };
+    ) -> Result<Self, ConsensusError> {
+        if psk.expose_secret().is_empty() {
+            return Err(ConsensusError::config(
+                "consensus.psk must not be empty for TcpConsensusTransport",
+            ));
+        }
+        let key = PskKey::from_secret(CONSENSUS_PSK_CONTEXT, psk);
         let keyring = PskKeyring::single(key);
         let pool = PeerStreamPool::new(CONSENSUS_PROFILE, keyring.clone(), MAX_FRAME_BYTES);
-        Self {
+        Ok(Self {
             local_id,
             listen_addr,
             bound_addr: RwLock::new(None),
-            peers: RwLock::new(peers),
+            peers: Arc::new(RwLock::new(peers)),
             keyring,
             rpc_timeout,
             pool,
-        }
+        })
     }
 
     /// 返回服务端实际绑定的地址（监听端口为 0 时可在启动后读取实际端口）。
@@ -130,6 +131,7 @@ impl ConsensusTransport for TcpConsensusTransport {
         tracing::info!(node_id = self.local_id, %local_addr, "consensus tcp transport listening");
 
         let keyring = self.keyring.clone();
+        let peers = Arc::clone(&self.peers);
         let handshake_timeout = self.rpc_timeout;
         let conn_stop = stop.child_token();
         let mut handles = tokio::task::JoinSet::new();
@@ -148,6 +150,7 @@ impl ConsensusTransport for TcpConsensusTransport {
                     };
                     let handler = Arc::clone(&handler);
                     let keyring = keyring.clone();
+                    let peers = Arc::clone(&peers);
                     let token = conn_stop.clone();
                     handles.spawn(async move {
                         handle_connection(
@@ -155,6 +158,7 @@ impl ConsensusTransport for TcpConsensusTransport {
                             peer_addr,
                             handler,
                             keyring,
+                            peers,
                             handshake_timeout,
                             token,
                         )
@@ -165,7 +169,18 @@ impl ConsensusTransport for TcpConsensusTransport {
         }
 
         conn_stop.cancel();
-        while handles.join_next().await.is_some() {}
+        let drain_budget = self
+            .rpc_timeout
+            .clamp(Duration::from_millis(100), Duration::from_secs(5));
+        if tokio::time::timeout(drain_budget, async {
+            while handles.join_next().await.is_some() {}
+        })
+        .await
+        .is_err()
+        {
+            handles.abort_all();
+            while handles.join_next().await.is_some() {}
+        }
         *self.bound_addr.write() = None;
         Ok(())
     }
@@ -176,13 +191,23 @@ async fn handle_connection(
     peer_addr: SocketAddr,
     handler: Arc<dyn RpcHandler>,
     keyring: PskKeyring,
-    handshake_timeout: Duration,
+    peers: Arc<RwLock<HashMap<NodeId, SocketAddr>>>,
+    rpc_timeout: Duration,
     stop: CancellationToken,
 ) {
+    let known_peer_ip = peers
+        .read()
+        .values()
+        .any(|configured| configured.ip() == peer_addr.ip());
+    if !known_peer_ip {
+        tracing::warn!(%peer_addr, "consensus tcp connection rejected from unknown peer IP");
+        return;
+    }
+
     let mut secure = match tokio::select! {
         _ = stop.cancelled() => return,
         res = tokio::time::timeout(
-            handshake_timeout,
+            rpc_timeout,
             cluster_transport::handshake(stream, &CONSENSUS_PROFILE, &keyring, HandshakeRole::Responder),
         ) => res,
     } {
@@ -217,7 +242,26 @@ async fn handle_connection(
             }
         };
 
-        let response = handler.handle_rpc(wire.from, wire.rpc).await;
+        let expected_ip = peers.read().get(&wire.from).map(SocketAddr::ip);
+        if expected_ip != Some(peer_addr.ip()) {
+            tracing::warn!(
+                %peer_addr,
+                claimed_from = wire.from,
+                "consensus tcp request rejected: sender node_id does not match peer IP"
+            );
+            return;
+        }
+
+        let response = match tokio::select! {
+            _ = stop.cancelled() => return,
+            res = tokio::time::timeout(rpc_timeout, handler.handle_rpc(wire.from, wire.rpc)) => res,
+        } {
+            Ok(response) => response,
+            Err(_) => {
+                tracing::warn!(%peer_addr, "consensus tcp handle_rpc timed out");
+                return;
+            }
+        };
         let encoded = match postcard::to_stdvec(&response) {
             Ok(bytes) => bytes,
             Err(err) => {
@@ -225,9 +269,114 @@ async fn handle_connection(
                 return;
             }
         };
-        if let Err(err) = secure.send_frame(&encoded, MAX_FRAME_BYTES).await {
-            tracing::debug!(%peer_addr, error = %err, "failed to write consensus tcp response");
-            return;
+        match tokio::select! {
+            _ = stop.cancelled() => return,
+            res = tokio::time::timeout(rpc_timeout, secure.send_frame(&encoded, MAX_FRAME_BYTES)) => res,
+        } {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => {
+                tracing::debug!(%peer_addr, error = %err, "failed to write consensus tcp response");
+                return;
+            }
+            Err(_) => {
+                tracing::debug!(%peer_addr, "consensus tcp send_frame timed out");
+                return;
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::consensus::transport::TimeoutNowReq;
+    use tokio::sync::Notify;
+
+    struct BlockingHandler {
+        entered: Arc<Notify>,
+    }
+
+    #[async_trait]
+    impl RpcHandler for BlockingHandler {
+        async fn handle_rpc(&self, _from: NodeId, _rpc: ConsensusRpc) -> ConsensusRpcResponse {
+            self.entered.notify_one();
+            std::future::pending::<ConsensusRpcResponse>().await
+        }
+    }
+
+    #[tokio::test]
+    async fn serve_exits_promptly_when_stopped_during_blocked_rpc() {
+        let psk = SecretString::from("test-consensus-psk");
+        let mut server_peers = HashMap::new();
+        server_peers.insert(2, "127.0.0.1:0".parse().unwrap());
+        let server = Arc::new(
+            TcpConsensusTransport::new(
+                1,
+                "127.0.0.1:0".parse().unwrap(),
+                server_peers,
+                &psk,
+                Duration::from_secs(10),
+            )
+            .unwrap(),
+        );
+        let entered = Arc::new(Notify::new());
+        let handler: Arc<dyn RpcHandler> = Arc::new(BlockingHandler {
+            entered: Arc::clone(&entered),
+        });
+        let stop = CancellationToken::new();
+
+        let server_task = {
+            let server = Arc::clone(&server);
+            let stop = stop.clone();
+            tokio::spawn(async move { server.serve(handler, stop).await })
+        };
+
+        let bound = loop {
+            if let Some(addr) = server.bound_addr() {
+                break addr;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+
+        let mut peers = HashMap::new();
+        peers.insert(1, bound);
+        let client = Arc::new(
+            TcpConsensusTransport::new(
+                2,
+                "127.0.0.1:0".parse().unwrap(),
+                peers,
+                &psk,
+                Duration::from_secs(5),
+            )
+            .unwrap(),
+        );
+
+        let client_task = {
+            let client = Arc::clone(&client);
+            tokio::spawn(async move {
+                client
+                    .send_rpc(
+                        1,
+                        ConsensusRpc::TimeoutNow(TimeoutNowReq {
+                            term: 1,
+                            leader_id: 2,
+                        }),
+                    )
+                    .await
+            })
+        };
+
+        tokio::time::timeout(Duration::from_secs(2), entered.notified())
+            .await
+            .expect("server should enter handle_rpc");
+
+        stop.cancel();
+        let serve_res = tokio::time::timeout(Duration::from_secs(1), server_task)
+            .await
+            .expect("serve() must not hang when stop is cancelled during blocked handle_rpc")
+            .unwrap();
+        assert!(serve_res.is_ok());
+
+        let _ = tokio::time::timeout(Duration::from_secs(1), client_task).await;
     }
 }

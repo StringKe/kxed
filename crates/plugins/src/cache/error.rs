@@ -1,4 +1,3 @@
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
 /// 缓存与互斥锁操作失败类型；`Display` 不回显键名与载荷以避免泄露业务标识。
@@ -37,48 +36,21 @@ impl fmt::Display for CacheError {
 
 impl std::error::Error for CacheError {}
 
-/// `Unavailable` 只用于确定没执行或按 key 覆盖的操作，原样重发安全；计数与条件写结局未知时是 `Indeterminate`，只有调用方自己保证幂等才能重发。超限是确定结论，重发得到同样结果。
-impl CallFailure for CacheError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::Unavailable => "cache_unavailable",
-            Self::Indeterminate => "cache_indeterminate",
-            Self::ValueTooLarge => "cache_value_too_large",
-            Self::KeyTooLarge => "cache_key_too_large",
-            Self::NotACounter => "cache_type_mismatch",
-            Self::LockTimeout => "cache_lock_timeout",
-            Self::InvalidArgument => "cache_invalid_argument",
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Unavailable | Self::LockTimeout => FailureClass::NotExecuted,
-            Self::Indeterminate => FailureClass::Indeterminate,
-            Self::ValueTooLarge
-            | Self::KeyTooLarge
-            | Self::NotACounter
-            | Self::InvalidArgument => FailureClass::Settled,
-        }
-    }
-}
-
-impl From<CacheError> for AppErr {
-    fn from(error: CacheError) -> Self {
-        let status = match error {
-            CacheError::ValueTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            CacheError::KeyTooLarge | CacheError::InvalidArgument => StatusCode::BAD_REQUEST,
-            CacheError::NotACounter => StatusCode::CONFLICT,
-            CacheError::Unavailable | CacheError::LockTimeout => StatusCode::SERVICE_UNAVAILABLE,
-            CacheError::Indeterminate => StatusCode::GATEWAY_TIMEOUT,
-        };
-        call_failure_error_of(&error, status)
-    }
-}
+// `Unavailable` 只用于确定没执行或按 key 覆盖的操作，原样重发安全；计数与条件写结局未知时是 `Indeterminate`，只有调用方自己保证幂等才能重发。超限是确定结论，重发得到同样结果。
+kxed_core::impl_call_failure!(CacheError {
+    CacheError::Unavailable => ("cache_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    CacheError::Indeterminate => ("cache_indeterminate", Indeterminate, GATEWAY_TIMEOUT),
+    CacheError::ValueTooLarge => ("cache_value_too_large", Settled, PAYLOAD_TOO_LARGE),
+    CacheError::KeyTooLarge => ("cache_key_too_large", Settled, BAD_REQUEST),
+    CacheError::NotACounter => ("cache_type_mismatch", Settled, CONFLICT),
+    CacheError::LockTimeout => ("cache_lock_timeout", NotExecuted, SERVICE_UNAVAILABLE),
+    CacheError::InvalidArgument => ("cache_invalid_argument", Settled, BAD_REQUEST),
+});
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
     #[test]
     fn cache_errors_map_by_their_failure_class() {

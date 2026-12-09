@@ -1,11 +1,10 @@
 use super::{Cluster, Flavor};
 use crate::seaorm::SqlDialect;
-use crate::search::analytics::guard::read_only_statement;
+use crate::analytics::guard::read_only_statement;
+use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, MAX_ANALYTICS_ROWS};
 use crate::search::http::HttpClient;
+use crate::search::{FilterValue, SearchError};
 use kxed_utils::log_gate::LogWindow;
-use crate::search::{
-    AnalyticsRows, ColumnMeta, ColumnRole, FilterValue, RawQuery, SearchError, MAX_ANALYTICS_ROWS,
-};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;

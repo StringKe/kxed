@@ -12,7 +12,7 @@ use std::time::Duration;
     feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 use {reqwest::StatusCode, serde::de::DeserializeOwned};
 
@@ -33,11 +33,11 @@ pub(crate) use auth::index_prefix;
     feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 pub(crate) use auth::is_auth_failure;
 pub(crate) use auth::Auth;
-#[cfg(feature = "search-clickhouse")]
+#[cfg(feature = "analytics-clickhouse")]
 pub(crate) use transport::MAX_REPLY_BYTES;
 
 /// 外部引擎 HTTP 客户端：在构造阶段解析连接串与凭据，错误与日志仅保留操作名和状态码。
@@ -55,7 +55,7 @@ pub(crate) struct HttpClient {
     feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 #[derive(Debug)]
 pub(crate) enum Reply<T> {
@@ -67,7 +67,7 @@ pub(crate) enum Reply<T> {
         #[cfg(any(
             feature = "search-elasticsearch",
             feature = "search-opensearch",
-            feature = "search-lake"
+            feature = "analytics-lake"
         ))]
         String,
     ),
@@ -116,7 +116,7 @@ impl HttpClient {
     #[cfg(any(
         feature = "search-elasticsearch",
         feature = "search-opensearch",
-        feature = "search-clickhouse"
+        feature = "analytics-clickhouse"
     ))]
     pub(crate) fn engine(&self) -> &'static str {
         self.engine
@@ -162,7 +162,7 @@ impl HttpClient {
         feature = "search-elasticsearch",
         feature = "search-opensearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     pub(crate) async fn raw<T: DeserializeOwned>(
         &self,
@@ -177,7 +177,7 @@ impl HttpClient {
         feature = "search-opensearch",
         feature = "search-meilisearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     async fn send<T: DeserializeOwned>(
         &self,
@@ -197,13 +197,13 @@ impl HttpClient {
         #[cfg(any(
             feature = "search-elasticsearch",
             feature = "search-opensearch",
-            feature = "search-lake"
+            feature = "analytics-lake"
         ))]
         let other = Reply::Status(status, text);
         #[cfg(not(any(
             feature = "search-elasticsearch",
             feature = "search-opensearch",
-            feature = "search-lake"
+            feature = "analytics-lake"
         )))]
         let other = Reply::Status(status);
         Ok(match status {
@@ -219,7 +219,7 @@ impl HttpClient {
         feature = "search-opensearch",
         feature = "search-meilisearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     pub(crate) fn status_error(&self, operation: &'static str, status: StatusCode) -> SearchError {
         if status.is_server_error()
@@ -238,7 +238,7 @@ impl HttpClient {
         feature = "search-opensearch",
         feature = "search-meilisearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     fn failure(&self, operation: &'static str, status: StatusCode) -> SearchError {
         SearchError::Engine(format!(
@@ -267,7 +267,7 @@ impl<T> Reply<T> {
 }
 
 #[cfg(any(
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-elasticsearch",
     feature = "search-opensearch",
     feature = "search-meilisearch",
@@ -309,7 +309,7 @@ pub(crate) fn validate_http_url(
         feature = "search-elasticsearch",
         feature = "search-opensearch",
         feature = "search-typesense",
-        feature = "search-lake"
+        feature = "analytics-lake"
     )
 ))]
 mod tests;

@@ -12,7 +12,7 @@
 | `SMOKE_STALL=fail` / `fail-drain` | 就绪后令托管协程报错：进程须自行停机并以非零码退出，且首个 SIGTERM 不打断排空 |
 | `SMOKE_STALL=misconfigured` | 令插件 `check_config` 失败：验证 `config check`、`serve` 与启动档命令统一被预检拦截 |
 | `SMOKE_SECURITY` | 挂载 `SecurityPlugin`，复用同一套子进程断言验证官方安全插件配置预检 |
-| `--features fabric-failure` + `SMOKE_FABRIC_FAILURE` | 就绪后经 `FabricHandle::inject_task_failure` 模拟网格后台协程崩溃，断言进程自动停机并输出 `plugin failed terminally`（由 `cargo xtask fabric-failure-smoke` 与 `gate` 调用） |
+| `--features fabric-failure` + `SMOKE_FABRIC_FAILURE` | 就绪后经 `FabricHandle::inject_task_failure` 模拟网格后台协程崩溃，断言进程自动停机并输出 `plugin failed terminally`（由 `cargo xtask fabric-failure-smoke` 调用） |
 | `--features task-postgres,task-mysql,task-redis` | `tests/cli/storage_outage.rs` 将存储指向拒绝连接或黑洞端口，验证 `task list` 与启动档命令以退出码 69 结束且 `--json` 输出合规 |
 
 另附辅助二进制 `without_main`（`src/bin/without_main.rs`），用于验证绕过 `#[kxed::main]` 直接调用 `App::run` 时传入 CLI 子命令会以退出码 64 拒绝并给出修复提示。

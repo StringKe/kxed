@@ -53,10 +53,10 @@ async fn an_unlisted_host_reaches_operations_but_not_business_routes() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn https_redirect_moves_business_routes_and_leaves_operations_alone() {
     let running = App::new()
-        .config(transport_config(&[(
-            "security.https_redirect.enabled",
-            json!(true),
-        )]))
+        .config(transport_config(&[
+            ("security.https_redirect.enabled", json!(true)),
+            ("security.trusted_hosts", json!(["app.example.com"])),
+        ]))
         .plugin(SecurityPlugin::new())
         .routes(|router| {
             router.get("/hello", || async { "hello" });
@@ -87,10 +87,11 @@ async fn https_redirect_serves_requests_that_arrive_over_in_process_tls() {
     let id = identity();
     let files = CertFiles::new(&id);
     let running = App::new()
-        .config(tls_config(
-            &files,
-            &[("security.https_redirect.enabled", "true")],
-        ))
+        .config(
+            tls_config(&files, &[("security.https_redirect.enabled", "true")])
+                .with_override("security.trusted_hosts", json!(["localhost"]))
+                .expect("override trusted_hosts"),
+        )
         .plugin(SecurityPlugin::new())
         .routes(|router| {
             router.get("/hello", || async { "world" });

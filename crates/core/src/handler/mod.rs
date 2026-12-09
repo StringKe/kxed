@@ -34,8 +34,8 @@ pub use idempotency::IdempotencyKeyHeader;
 pub use multipart::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 pub use negotiate::Accepts;
 pub use pagination::{
-    Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
-    INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
+    Collection, Cursor, CursorQuery, DeadLetterPage, PageLinks, PageMeta, PageQuery, SortDirection,
+    DEFAULT_PER_PAGE, INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
 };
 pub use retry::{CallRetry, Retried};
 pub use validate::{input_violations, validation_error, Valid, ValidationRejection};

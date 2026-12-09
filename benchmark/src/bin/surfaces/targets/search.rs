@@ -1,12 +1,14 @@
 use super::support::{text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::plugins::analytics::{
+    AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, Dimension, Metric,
+};
 use kxed::plugins::seaorm::SqlDialect;
 use kxed::plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, ConfiguredSearchEngine, DatabaseEngine, Dimension, Engine,
-    FieldType, IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, Metric,
-    OperationOutcome, Scope, SearchEngine, SearchError, SearchRequest, SortOrder, TypesenseEngine,
+    ConfiguredSearchEngine, DatabaseEngine, Engine, FieldType, IndexOperation, IndexSchema,
+    IndexWriter, MeilisearchEngine, OperationOutcome, Scope, SearchEngine, SearchError,
+    SearchRequest, SortOrder, TypesenseEngine,
 };
-use kxed::plugins::search::{ClickHouseEngine, ClickHouseOptions};
 use kxed::serde_json::{json, Value};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database};
 use std::sync::atomic::{AtomicU64, Ordering};

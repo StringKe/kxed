@@ -6,6 +6,7 @@ export class LivecellHttpError extends Error {
     readonly retryAfter = false,
     readonly code = '',
     readonly retryAfterMs = 0,
+    readonly requestId = '',
   ) {
     super('Livecell HTTP ' + status)
     this.name = 'LivecellHttpError'
@@ -43,7 +44,10 @@ export class HttpChannel {
     const response = await fetch(this.endpoint(), init)
     if (!response.ok) {
       const retryAfter = response.headers.get('retry-after')
-      throw new LivecellHttpError(response.status, retryAfter !== null, await errorCode(response), retryAfterMs(retryAfter))
+      const headerRequestId = response.headers.get('x-request-id')?.trim() || ''
+      const parsed = await errorMeta(response)
+      const requestId = headerRequestId || parsed.requestId
+      throw new LivecellHttpError(response.status, retryAfter !== null, parsed.code, retryAfterMs(retryAfter), requestId)
     }
     const contentType = response.headers?.get('content-type') || ''
     if (contentType && !contentType.toLowerCase().includes('json')) {
@@ -68,12 +72,15 @@ export function retryAfterMs(value: string | null): number {
   return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now())
 }
 
-// 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code。
-async function errorCode(response: Response) {
+// 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code；同时提取响应体回退的 request_id。
+async function errorMeta(response: Response): Promise<{ code: string; requestId: string }> {
   try {
-    const body = (await response.json()) as { error?: unknown } | null
-    return typeof body?.error === 'string' ? body.error : ''
+    const body = (await response.json()) as { error?: unknown; request_id?: unknown } | null
+    return {
+      code: typeof body?.error === 'string' ? body.error : '',
+      requestId: typeof body?.request_id === 'string' ? body.request_id.trim() : '',
+    }
   } catch {
-    return ''
+    return { code: '', requestId: '' }
   }
 }

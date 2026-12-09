@@ -114,6 +114,7 @@ mod tests {
         (16, SINCE_11),
         (17, SINCE_11),
         (18, SINCE_11),
+        (19, SINCE_11),
     ];
 
     const SINCE_11: &[(&str, &str)] = &[

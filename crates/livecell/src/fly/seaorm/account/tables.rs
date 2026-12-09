@@ -2,8 +2,9 @@
 
 pub mod user {
     use sea_orm::entity::prelude::*;
+    use std::fmt;
 
-    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[derive(Clone, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "fly_users")]
     pub struct Model {
         #[sea_orm(primary_key)]
@@ -25,6 +26,29 @@ pub mod user {
         pub totp_pending: Option<String>,
         pub totp_pending_expires: i64,
         pub totp_last_step: i64,
+    }
+
+    impl fmt::Debug for Model {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("Model")
+                .field("id", &self.id)
+                .field("username", &self.username)
+                .field("display_name", &self.display_name)
+                .field("password_hash", &"[REDACTED]")
+                .field("stamp", &"[REDACTED]")
+                .field("disabled", &self.disabled)
+                .field("must_change_password", &self.must_change_password)
+                .field("challenge_failures", &self.challenge_failures)
+                .field("challenge_window", &self.challenge_window)
+                .field("totp_secret", &self.totp_secret.as_ref().map(|_| "[REDACTED]"))
+                .field(
+                    "totp_pending",
+                    &self.totp_pending.as_ref().map(|_| "[REDACTED]"),
+                )
+                .field("totp_pending_expires", &self.totp_pending_expires)
+                .field("totp_last_step", &self.totp_last_step)
+                .finish()
+        }
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -102,8 +126,9 @@ pub mod login_limit {
 
 pub mod recovery_code {
     use sea_orm::entity::prelude::*;
+    use std::fmt;
 
-    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[derive(Clone, PartialEq, Eq, DeriveEntityModel)]
     #[sea_orm(table_name = "fly_recovery_codes")]
     pub struct Model {
         #[sea_orm(primary_key)]
@@ -115,8 +140,61 @@ pub mod recovery_code {
         pub pending: bool,
     }
 
+    impl fmt::Debug for Model {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("Model")
+                .field("id", &self.id)
+                .field("user_id", &self.user_id)
+                .field("salt", &"[REDACTED]")
+                .field("code_hash", &"[REDACTED]")
+                .field("pending", &self.pending)
+                .finish()
+        }
+    }
+
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}
 
     impl ActiveModelBehavior for ActiveModel {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{recovery_code, user};
+
+    #[test]
+    fn account_models_redact_sensitive_fields_in_debug() {
+        let u = user::Model {
+            id: 1,
+            username: "admin".to_owned(),
+            display_name: "Admin".to_owned(),
+            password_hash: "argon2id-secret-hash".to_owned(),
+            stamp: "security-stamp-secret".to_owned(),
+            disabled: false,
+            must_change_password: false,
+            challenge_failures: 0,
+            challenge_window: 0,
+            totp_secret: Some("totp-secret-value".to_owned()),
+            totp_pending: Some("totp-pending-value".to_owned()),
+            totp_pending_expires: 0,
+            totp_last_step: 0,
+        };
+        let rendered = format!("{u:?}");
+        assert!(rendered.contains("admin"), "{rendered}");
+        assert!(!rendered.contains("argon2id-secret-hash"), "{rendered}");
+        assert!(!rendered.contains("security-stamp-secret"), "{rendered}");
+        assert!(!rendered.contains("totp-secret-value"), "{rendered}");
+        assert!(!rendered.contains("totp-pending-value"), "{rendered}");
+
+        let rc = recovery_code::Model {
+            id: 1,
+            user_id: 1,
+            salt: "salt-secret".to_owned(),
+            code_hash: "code-hash-secret".to_owned(),
+            pending: false,
+        };
+        let rc_rendered = format!("{rc:?}");
+        assert!(!rc_rendered.contains("salt-secret"), "{rc_rendered}");
+        assert!(!rc_rendered.contains("code-hash-secret"), "{rc_rendered}");
+    }
 }

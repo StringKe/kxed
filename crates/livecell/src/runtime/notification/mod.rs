@@ -20,14 +20,14 @@ impl RuntimeInner {
         &self,
         session: &str,
     ) -> Result<(NotificationLane, PushChannel), RuntimeError> {
-        let sessions = self.sessions.read().expect("Livecell sessions");
+        let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
         Ok((Arc::clone(&state.mailbox), state.channel.clone()))
     }
 
     /// 已摘除的 page 不接收推送，取不到时按默认语言渲染。
     fn page_locale(&self, session: &str, page: &str) -> crate::Locale {
-        let sessions = self.sessions.read().expect("Livecell sessions");
+        let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         sessions
             .get(session)
             .and_then(|state| state.pages.get(page))
@@ -36,7 +36,7 @@ impl RuntimeInner {
     }
 
     fn visible_pages(&self, session: &str) -> Result<HashSet<String>, RuntimeError> {
-        let sessions = self.sessions.read().expect("Livecell sessions");
+        let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
         Ok(state.live_pages(
             Instant::now(),
@@ -93,7 +93,7 @@ impl RuntimeInner {
             if !self
                 .sessions
                 .read()
-                .expect("Livecell sessions")
+                .unwrap_or_else(|e| e.into_inner())
                 .contains_key(session)
             {
                 return Err(RuntimeError::SessionNotFound);
@@ -129,10 +129,10 @@ impl RuntimeInner {
     ) -> Result<T, RuntimeError> {
         let (lane, channel) = self.session_lane(session)?;
         loop {
-            let snapshot = Arc::clone(&lane.lock().expect("Livecell session mailbox"));
+            let snapshot = Arc::clone(&lane.lock().unwrap_or_else(|e| e.into_inner()));
             let mut next = (*snapshot).clone();
             let (result, pushes) = prepare(&mut next)?;
-            let mut committed = lane.lock().expect("Livecell session mailbox");
+            let mut committed = lane.lock().unwrap_or_else(|e| e.into_inner());
             if !Arc::ptr_eq(&committed, &snapshot) {
                 continue;
             }
@@ -214,7 +214,7 @@ impl RuntimeInner {
         let renderer = self
             .notification_renderer
             .lock()
-            .expect("Livecell notification renderer")
+            .unwrap_or_else(|e| e.into_inner())
             .clone();
         let language = self.language(locale.clone());
         let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

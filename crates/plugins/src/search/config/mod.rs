@@ -26,7 +26,7 @@ pub enum SearchEngineKind {
     Elasticsearch,
     #[cfg(feature = "search-opensearch")]
     OpenSearch,
-    #[cfg(feature = "search-clickhouse")]
+    #[cfg(feature = "analytics-clickhouse")]
     ClickHouse,
     #[cfg(feature = "search-meilisearch")]
     Meilisearch,
@@ -50,18 +50,18 @@ pub struct SearchConfig {
     #[cfg(feature = "search-opensearch")]
     #[cfg_attr(docsrs, doc(cfg(feature = "search-opensearch")))]
     pub opensearch: crate::search::ClusterConfig,
-    #[cfg(feature = "search-clickhouse")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "search-clickhouse")))]
-    pub clickhouse: crate::search::ClickHouseConfig,
+    #[cfg(feature = "analytics-clickhouse")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "analytics-clickhouse")))]
+    pub clickhouse: crate::analytics::ClickHouseConfig,
     #[cfg(feature = "search-meilisearch")]
     #[cfg_attr(docsrs, doc(cfg(feature = "search-meilisearch")))]
     pub meilisearch: crate::search::MeilisearchConfig,
     #[cfg(feature = "search-typesense")]
     #[cfg_attr(docsrs, doc(cfg(feature = "search-typesense")))]
     pub typesense: crate::search::TypesenseConfig,
-    #[cfg(feature = "search-lake")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "search-lake")))]
-    pub lake: crate::search::LakeConfig,
+    #[cfg(feature = "analytics-lake")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "analytics-lake")))]
+    pub lake: crate::analytics::LakeConfig,
 }
 
 /// 数据库分析查询独立连接池配置（`search.analytics.*`）。
@@ -114,9 +114,9 @@ impl ConfigSection for SearchConfig {
         {
             defaults["opensearch"] = crate::search::ClusterConfig::defaults();
         }
-        #[cfg(feature = "search-clickhouse")]
+        #[cfg(feature = "analytics-clickhouse")]
         {
-            defaults["clickhouse"] = crate::search::ClickHouseConfig::defaults();
+            defaults["clickhouse"] = crate::analytics::ClickHouseConfig::defaults();
         }
         #[cfg(feature = "search-meilisearch")]
         {
@@ -126,9 +126,9 @@ impl ConfigSection for SearchConfig {
         {
             defaults["typesense"] = crate::search::TypesenseConfig::defaults();
         }
-        #[cfg(feature = "search-lake")]
+        #[cfg(feature = "analytics-lake")]
         {
-            defaults["lake"] = crate::search::LakeConfig::defaults();
+            defaults["lake"] = crate::analytics::LakeConfig::defaults();
         }
         defaults
     }

@@ -11,11 +11,11 @@ mod write;
 
 pub use config::ClickHouseConfig;
 
+use crate::analytics::{AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery};
 use crate::search::http::{Auth, HttpClient};
 use crate::search::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexOperation,
-    IndexSchema, IndexWriter, OperationOutcome, RawQuery, SearchEngine, SearchError, SearchHits,
-    SearchRequest,
+    Engine, EngineCapabilities, IndexOperation, IndexSchema, IndexWriter, OperationOutcome,
+    SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use client::{Failure, Params, Rows};
 use columns::{ident, Column};

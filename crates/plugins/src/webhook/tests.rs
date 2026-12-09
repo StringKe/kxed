@@ -302,3 +302,77 @@ async fn redacted_audit_trail_never_persists_plaintext_secrets_or_authorization(
         .request_headers_masked
         .contains_key("kxed-signature"));
 }
+
+#[tokio::test]
+async fn enqueue_captures_request_id_and_traceparent_and_relays_headers() {
+    let observed_scope = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+    struct ScopeRecordingTransport {
+        received: Mutex<Vec<WebhookDeliveryRequest>>,
+        observed_scope: Arc<Mutex<Vec<Option<String>>>>,
+    }
+    impl WebhookTransport for Arc<ScopeRecordingTransport> {
+        fn send(
+            &self,
+            request: WebhookDeliveryRequest,
+        ) -> BoxFuture<'_, Result<WebhookDeliveryResponse, WebhookTransportError>> {
+            Box::pin(async move {
+                self.observed_scope
+                    .lock()
+                    .push(kxed_core::audit::current_request_id());
+                self.received.lock().push(request);
+                Ok(WebhookDeliveryResponse { status: 200 })
+            })
+        }
+    }
+
+    let store = MemoryWebhookOutboxStore::new();
+    let transport = Arc::new(ScopeRecordingTransport {
+        received: Mutex::new(Vec::new()),
+        observed_scope: Arc::clone(&observed_scope),
+    });
+    let signer = WebhookSigner::new("whsec_trace_key_123456").expect("signer");
+    let outbox = SignedWebhookOutbox::new(store, Arc::clone(&transport), signer);
+    let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let req_ctx =
+        kxed_core::RequestContext::new("req-wh-trace-1", kxed_core::plugin::AppState::default());
+    let id = kxed_core::audit::within_request(req_ctx, async {
+        outbox
+            .enqueue(
+                WebhookEnqueueRequest::new(
+                    "https://hooks.example.com/events",
+                    "order.paid",
+                    br#"{"ok":true}"#.to_vec(),
+                )
+                .with_traceparent(tp),
+            )
+            .await
+            .unwrap()
+    })
+    .await;
+
+    let stored = outbox.store().get(&id).await.unwrap().unwrap();
+    assert_eq!(stored.request_id.as_deref(), Some("req-wh-trace-1"));
+    assert_eq!(stored.traceparent.as_deref(), Some(tp));
+
+    outbox.drain_once_at(stored.created_at_ms).await.unwrap();
+    let sent = transport.received.lock().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0]
+            .headers
+            .get("x-request-id")
+            .and_then(|v| v.to_str().ok()),
+        Some("req-wh-trace-1")
+    );
+    assert_eq!(
+        sent[0]
+            .headers
+            .get("traceparent")
+            .and_then(|v| v.to_str().ok()),
+        Some(tp)
+    );
+    assert_eq!(
+        observed_scope.lock().as_slice(),
+        &[Some("req-wh-trace-1".to_owned())]
+    );
+}

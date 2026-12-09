@@ -84,7 +84,7 @@ impl LivecellRuntime {
                 self.inner
                     .procedure_uses
                     .lock()
-                    .expect("Livecell procedure uses")
+                    .unwrap_or_else(|e| e.into_inner())
                     .push(declared);
                 Ok(())
             }
@@ -101,7 +101,7 @@ impl LivecellRuntime {
                 .inner
                 .procedure_uses
                 .lock()
-                .expect("Livecell procedure uses"),
+                .unwrap_or_else(|e| e.into_inner()),
         );
         pending
             .iter()

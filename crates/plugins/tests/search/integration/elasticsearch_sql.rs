@@ -4,9 +4,8 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use kxed_plugins::search::{
-    AnalyticsEngine, ElasticsearchEngine, ElasticsearchOptions, RawQuery, SearchError,
-};
+use kxed_plugins::analytics::{AnalyticsEngine, RawQuery};
+use kxed_plugins::search::{ElasticsearchEngine, ElasticsearchOptions, SearchError};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

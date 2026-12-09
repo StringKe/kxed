@@ -2,9 +2,10 @@ use super::batch::write_ops;
 use super::{missing_index, task, MeilisearchEngine};
 use crate::search::http::{HttpClient, Reply};
 use crate::search::{
-    IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError, MAX_ANALYTICS_ROWS,
-    MAX_WINDOW,
+    IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError, MAX_WINDOW,
 };
+
+const MAX_VALUES_PER_FACET: u32 = 100_001;
 use kxed_core::server_version::Server;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -165,7 +166,7 @@ async fn ensure_index(
         },
         sortable_attributes: schema.sortable_fields(),
         faceting: Faceting {
-            max_values_per_facet: MAX_ANALYTICS_ROWS + 1,
+            max_values_per_facet: MAX_VALUES_PER_FACET,
         },
     };
     let path = format!("indexes/{uid}/settings");

@@ -54,6 +54,8 @@ fn instrument(parent: &TraceContext, name: &'static str) -> tracing::Span {
         "event.handle" => tracing::info_span!("event.handle"),
         "resident.handle" => tracing::info_span!("resident.handle"),
         "task.run" => tracing::info_span!("task.run"),
+        "mesh.handle" => tracing::info_span!("mesh.handle"),
+        "outbox.deliver" => tracing::info_span!("outbox.deliver"),
         _ => return tracing::Span::none(),
     };
     let remote = SpanContext::new(

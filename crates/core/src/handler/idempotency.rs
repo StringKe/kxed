@@ -15,7 +15,9 @@ pub struct IdempotencyKeyHeader(String);
 
 impl IdempotencyKeyHeader {
     /// 按请求的 primary guard 身份给客户端键加作用域，extractor 与 handler 自己拼键（传 `ctx.request_context()`）共用这一个入口。
-    /// 已认证是 `<guard>:<subject 字节数>:<subject>:<key>`，匿名是 `-:<key>`：guard 名以小写字母开头，两类键不相交；subject 带字节数，含 `:` 的 subject 拼不出别人的键。全部匿名请求共享 `-:`，匿名接口的客户端键要不可猜。认证存储不可用时返回 503，不落进匿名作用域。按用户隔离，同一 subject 在不同租户下共用键。
+    /// 已认证且无租户是 `<guard>:<subject 字节数>:<subject>:<key>`，有租户是 `<guard>:t:<tenant 字节数>:<tenant>:<subject 字节数>:<subject>:<key>`，匿名是 `-:<key>`：
+    /// guard 名以小写字母开头，三类键不相交；tenant 与 subject 均带字节数前缀，含 `:` 的值拼不出别人的键。
+    /// 全部匿名请求共享 `-:`，匿名接口的客户端键要不可猜。认证存储不可用时返回 503，不落进匿名作用域。按 `(guard, tenant, subject)` 隔离，同一 subject 在不同租户下不串响应也不误冲突。
     pub fn scope(context: Option<&RequestContext>, key: &str) -> Result<Self, AppErr> {
         if context.is_some_and(RequestContext::is_identity_unavailable) {
             return Err(AppErr::authentication_unavailable());
@@ -24,7 +26,15 @@ impl IdempotencyKeyHeader {
         Ok(Self(match identity.as_deref() {
             Some(identity) => {
                 let subject = identity.subject();
-                format!("{}:{}:{subject}:{key}", identity.guard(), subject.len())
+                match identity.tenant() {
+                    Some(tenant) => format!(
+                        "{}:t:{}:{tenant}:{}:{subject}:{key}",
+                        identity.guard(),
+                        tenant.len(),
+                        subject.len()
+                    ),
+                    None => format!("{}:{}:{subject}:{key}", identity.guard(), subject.len()),
+                }
             }
             None => format!("-:{key}"),
         }))
@@ -275,5 +285,48 @@ mod tests {
             IdempotencyKeyHeader::check_client_key("order 42").unwrap(),
             "order 42"
         );
+    }
+
+    fn signed_in_tenant(subject: &str, tenant: &str, value: &'static str) -> Parts {
+        let mut parts = parts(Some(HeaderValue::from_static(value)));
+        let context = RequestContext::new("request", crate::plugin::AppState::default());
+        let guard = crate::GuardName::new("user").unwrap();
+        let identity = Identity::new(guard, subject, "session")
+            .unwrap()
+            .with_tenant(tenant)
+            .unwrap();
+        context.set_identity(std::sync::Arc::new(identity)).unwrap();
+        parts.extensions.insert(context);
+        parts
+    }
+
+    #[tokio::test]
+    async fn same_subject_and_key_across_different_tenants_do_not_collide() {
+        let tenant_a = extract(signed_in_tenant("alice", "acme", "create-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        let tenant_b = extract(signed_in_tenant("alice", "beta", "create-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        let no_tenant = extract(signed_in("alice", "create-1"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(tenant_a, tenant_b);
+        assert_ne!(tenant_a, no_tenant);
+        assert_ne!(tenant_b, no_tenant);
+
+        // 含冒号的租户与 subject 经长度前缀分帧后也不能拼出同一键。
+        let split_1 = extract(signed_in_tenant("b", "a:1", "k"))
+            .await
+            .unwrap()
+            .unwrap();
+        let split_2 = extract(signed_in_tenant("1:b", "a", "k"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(split_1, split_2);
     }
 }

@@ -66,7 +66,7 @@ impl FrameSink {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .extend(html.assets());
         let frame = EncodedResponse {
             response: Arc::new(response),

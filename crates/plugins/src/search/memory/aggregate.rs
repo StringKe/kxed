@@ -1,7 +1,8 @@
 use super::matching::{compare_values, matches};
-use crate::search::{
-    AnalyticsQuery, AnalyticsRows, Comparison, Dimension, Interval, Metric, SortOrder,
+use crate::analytics::{
+    AnalyticsQuery, AnalyticsRows, Comparison, Dimension, Interval, Metric,
 };
+use crate::search::SortOrder;
 use jiff::civil::Date;
 use jiff::{tz::TimeZone, Timestamp};
 use serde_json::Value;

@@ -15,6 +15,9 @@ mod announce;
 ))]
 pub(crate) use kxed_core::sync::std_locks as sync;
 
+#[cfg(feature = "analytics")]
+#[cfg_attr(docsrs, doc(cfg(feature = "analytics")))]
+pub mod analytics;
 #[cfg(feature = "auth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth;

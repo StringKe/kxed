@@ -213,3 +213,32 @@ async fn pagination_extractor_links_use_the_path_the_client_requested() {
     assert_eq!(body["error"], json!("invalid_page"));
     assert_eq!(body["details"]["parameter"], json!("per_page"));
 }
+
+#[test]
+fn sort_direction_and_dead_letter_page_preserve_wire_contract() {
+    assert_eq!(SortDirection::default(), SortDirection::Asc);
+    assert_eq!(SortDirection::Ascending, SortDirection::Asc);
+    assert_eq!(SortDirection::Descending, SortDirection::Desc);
+    assert_eq!(SortDirection::Asc.as_str(), "asc");
+    assert_eq!(SortDirection::Desc.aria_sort(), "descending");
+    assert_eq!(SortDirection::Asc.reversed(), SortDirection::Desc);
+    assert_eq!(SortDirection::parse("ASCENDING"), Some(SortDirection::Asc));
+    assert_eq!(SortDirection::parse("desc"), Some(SortDirection::Desc));
+    assert_eq!(SortDirection::parse("invalid"), None);
+
+    assert_eq!(
+        serde_json::to_string(&SortDirection::Asc).unwrap(),
+        "\"asc\""
+    );
+    assert_eq!(
+        serde_json::from_str::<SortDirection>("\"ascending\"").unwrap(),
+        SortDirection::Asc
+    );
+    assert_eq!(
+        serde_json::from_str::<SortDirection>("\"descending\"").unwrap(),
+        SortDirection::Desc
+    );
+
+    let page: DeadLetterPage<u32> = DeadLetterPage::default();
+    assert_eq!(serde_json::to_value(&page).unwrap(), json!({"letters": [], "next": null}));
+}

@@ -134,11 +134,8 @@ impl Scope {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SortOrder {
-    Asc,
-    Desc,
-}
+/// 检索排序方向，统一复用 [`kxed_core::SortDirection`]。
+pub use kxed_core::SortDirection as SortOrder;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sort {

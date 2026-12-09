@@ -37,7 +37,9 @@ pub fn classify_delivery_error(error: HttpClientError) -> HttpDeliveryError {
                 message: format!("upstream returned HTTP {status}"),
             }
         }
-        error @ HttpClientError::InvalidRequest { .. } => HttpDeliveryError {
+        error @ (HttpClientError::InvalidRequest { .. }
+        | HttpClientError::PrivateTarget { .. }
+        | HttpClientError::PrivateUpstream { .. }) => HttpDeliveryError {
             status: None,
             retryable: false,
             message: error.to_string(),
@@ -118,5 +120,24 @@ mod tests {
         });
         assert!(!classified.retryable);
         assert_eq!(classified.status, None);
+    }
+
+    #[test]
+    fn private_target_and_private_upstream_are_permanent_failures() {
+        for err in [
+            HttpClientError::PrivateTarget {
+                target: "POST http://169.254.169.254/latest/meta-data/".to_owned(),
+            },
+            HttpClientError::PrivateUpstream {
+                target: "POST http://127.0.0.1:8080/hook".to_owned(),
+            },
+        ] {
+            let classified = classify_delivery_error(err);
+            assert!(
+                !classified.retryable,
+                "private address block must not be retried: {classified:?}"
+            );
+            assert_eq!(classified.status, None);
+        }
     }
 }

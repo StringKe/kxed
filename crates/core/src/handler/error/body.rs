@@ -29,6 +29,8 @@ pub struct ErrorBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(inline)]
     pub failure: Option<FailureBody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -86,6 +88,7 @@ impl AppErr {
                 class: failure.class,
                 executed: failure.executed,
             }),
+            request_id: None,
         }
     }
 

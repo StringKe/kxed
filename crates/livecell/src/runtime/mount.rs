@@ -73,7 +73,7 @@ impl LivecellRuntime {
             .inner
             .routes
             .lock()
-            .expect("Livecell route registry")
+            .unwrap_or_else(|e| e.into_inner())
             .resolve(path)
             .ok_or(MountError::NotFound)?;
         // 满载时不执行组件 mount：它常带业务取数，拒绝已成定局就不该再付这份开销。
@@ -178,7 +178,7 @@ impl LivecellRuntime {
             return Err(budget::mount_limit(error));
         }
         {
-            let mut registry = self.inner.assets.lock().expect("Livecell asset registry");
+            let mut registry = self.inner.assets.lock().unwrap_or_else(|e| e.into_inner());
             registry.extend(&assets);
         }
         let mut state = Some(PageState {
@@ -200,7 +200,7 @@ impl LivecellRuntime {
             loads: Default::default(),
         });
         let registration = {
-            let mut pages = self.inner.pages.write().expect("Livecell pages");
+            let mut pages = self.inner.pages.write().unwrap_or_else(|e| e.into_inner());
             if !self.inner.accepting.load(Ordering::Acquire) {
                 Err(MountError::Draining)
             } else if at_capacity(&pages, self.inner.config.max_pages, replacing_page) {
@@ -225,7 +225,7 @@ impl LivecellRuntime {
                         self.inner
                             .topics
                             .lock()
-                            .expect("Livecell topics")
+                            .unwrap_or_else(|e| e.into_inner())
                             .insert(&page, &session, &topics);
                         Ok(session)
                     }
@@ -288,7 +288,7 @@ impl Drop for MountSlot<'_> {
 impl RuntimeInner {
     /// 检查与预留在同一把 `pages` 锁下完成；替换本进程仍在册 page 的重挂不改变名额，不占预留。
     fn reserve_mount(&self, replacing_page: Option<&str>) -> Option<MountSlot<'_>> {
-        let pages = self.pages.write().expect("Livecell pages");
+        let pages = self.pages.write().unwrap_or_else(|e| e.into_inner());
         if replacing_page.is_some_and(|old| pages.contains_key(old)) {
             return Some(MountSlot(None));
         }

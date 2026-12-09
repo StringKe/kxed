@@ -48,4 +48,8 @@ pub(super) const PINNED: &[(u8, &str)] = &[
         18,
         "aeddde74ae9372bdecd5e2cda422743dc27a7a26d6c01a131e4265b87285ca5f",
     ),
+    (
+        19,
+        "692e7cb1ec11f6839f2d75477af55fdc4707452385aa51ac3b0e4f24c5103faf",
+    ),
 ];

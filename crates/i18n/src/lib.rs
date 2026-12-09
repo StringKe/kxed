@@ -145,25 +145,25 @@ impl I18n {
 
     /// 读取当前生效的文案查找视图；未安装动态覆盖层时指向静态 [`Catalog`]。
     pub fn lookup(&self) -> Arc<dyn CatalogLookup> {
-        Arc::clone(&self.lookup.read().expect("i18n lookup lock"))
+        Arc::clone(&self.lookup.read().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// 运行期热替换 [`I18n`] 自身的文案查找视图，用于自定义动态目录实现。
     pub fn set_lookup(&self, lookup: Arc<dyn CatalogLookup>) {
-        *self.lookup.write().expect("i18n lookup lock") = lookup;
+        *self.lookup.write().unwrap_or_else(|e| e.into_inner()) = lookup;
     }
 
     /// 热安装 [`OverlayCatalog`]：同时同步底层的共享 [`Catalog`] 覆盖层，使 `RequestLanguage` 与页面组件一并立即生效。
     pub fn set_overlay(&self, overlay: Arc<OverlayCatalog>) {
         self.catalog.install_overlay(Some(overlay.layer()));
-        *self.lookup.write().expect("i18n lookup lock") = overlay;
+        *self.lookup.write().unwrap_or_else(|e| e.into_inner()) = overlay;
     }
 
     /// 清除动态覆盖层，恢复纯静态基础目录。
     pub fn clear_overlay(&self) {
         self.catalog.install_overlay(None);
         let base: Arc<dyn CatalogLookup> = Arc::clone(&self.catalog) as Arc<dyn CatalogLookup>;
-        *self.lookup.write().expect("i18n lookup lock") = base;
+        *self.lookup.write().unwrap_or_else(|e| e.into_inner()) = base;
     }
 
     pub fn negotiate(&self, inputs: LocaleInputs<'_>) -> Locale {

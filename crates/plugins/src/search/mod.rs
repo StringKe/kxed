@@ -1,11 +1,8 @@
-//! SeaORM 业务数据的检索与分析层：检索返回有序 key 再回表，分析直接返回聚合行，引擎按能力 trait 实现，写入同步只对实现 `IndexWriter` 的引擎开放。
+//! SeaORM 业务数据的全文检索与索引同步层：检索返回有序 key 再回表，写入同步只对实现 `IndexWriter` 的引擎开放；OLAP 分析与列式引擎见 `crate::analytics`。
 
-mod analytics;
-#[cfg(feature = "search-clickhouse")]
-mod clickhouse;
 mod commands;
 mod condition;
-mod config;
+pub(crate) mod config;
 mod configured_search_engine;
 mod ctx;
 mod database;
@@ -17,7 +14,7 @@ mod error;
     feature = "fuzz",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 #[doc(hidden)]
 pub mod fuzz_entry;
@@ -25,20 +22,18 @@ mod handle;
 #[cfg(any(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
-mod http;
+pub(crate) mod http;
 mod hydrate;
-#[cfg(feature = "search-lake")]
-mod lake;
 #[cfg(feature = "search-meilisearch")]
 mod meilisearch;
 mod memory;
 mod plugin;
-mod request;
+pub(crate) mod request;
 mod schema;
 mod searchable;
 pub mod sync;
@@ -46,13 +41,6 @@ pub mod sync;
 mod typesense;
 mod unprepared;
 
-pub use analytics::{
-    AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,
-    Having, Interval, Metric, RawQuery, DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
-};
-#[cfg(feature = "search-clickhouse")]
-#[cfg_attr(docsrs, doc(cfg(feature = "search-clickhouse")))]
-pub use clickhouse::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
 pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, SearchConfig, SearchEngineKind};
 pub use configured_search_engine::ConfiguredSearchEngine;
@@ -73,18 +61,11 @@ pub use elasticsearch::{
     ClusterAuth, ClusterConfig, ElasticsearchOptions, OpenSearchOptions, Refresh, RefreshSetting,
 };
 pub use engine::{
-    AnalyticsEngine, Engine, EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome,
-    SearchEngine,
+    Engine, EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome, SearchEngine,
 };
 pub use error::SearchError;
 pub use handle::{Search, SearchLimits, SearchPage};
 pub use hydrate::{hydrate, Hydrated};
-#[cfg(feature = "search-lake")]
-#[cfg_attr(docsrs, doc(cfg(feature = "search-lake")))]
-pub use lake::{
-    LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
-    MAX_LAKE_QUERY_TIMEOUT,
-};
 #[cfg(feature = "search-meilisearch")]
 #[cfg_attr(docsrs, doc(cfg(feature = "search-meilisearch")))]
 pub use meilisearch::{MeilisearchConfig, MeilisearchEngine};

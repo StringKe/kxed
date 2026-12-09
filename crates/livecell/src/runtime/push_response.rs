@@ -28,7 +28,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
@@ -80,7 +80,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;

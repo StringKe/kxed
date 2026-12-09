@@ -1,5 +1,5 @@
 use crate::search::config::duration_text;
-use crate::outbox::BackoffSchedule;
+use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_core::ConfigError;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -55,14 +55,25 @@ impl Default for SyncSettings {
 }
 
 impl SyncSettings {
+    /// 转换为统一的 Outbox Relay 运行策略。
+    pub fn relay_policy(&self) -> OutboxRelayPolicy {
+        OutboxRelayPolicy::new(
+            self.poll_interval,
+            self.batch_size,
+            self.max_attempts,
+            self.lease,
+            BackoffSchedule::new(self.poll_interval, self.max_backoff),
+        )
+    }
+
     /// 第 `attempts` 次失败后的等待：从轮询间隔起指数翻倍，封顶 `max_backoff`。
     pub fn backoff(&self, attempts: u32) -> Duration {
-        BackoffSchedule::new(self.poll_interval, self.max_backoff).delay_for_attempt(attempts)
+        self.relay_policy().backoff(attempts)
     }
 
     /// 一轮领取可以向引擎提交的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。
     pub fn round_budget(&self) -> Duration {
-        self.lease - self.lease / 4
+        self.relay_policy().round_budget()
     }
 }
 

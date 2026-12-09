@@ -52,11 +52,11 @@ impl LivecellRuntime {
             .inner
             .topics
             .lock()
-            .expect("Livecell topics")
+            .unwrap_or_else(|e| e.into_inner())
             .subscribers(&message.topic);
         self.expire_stale_subscribers(&targets);
         let live: Vec<String> = {
-            let sessions = self.inner.sessions.read().expect("Livecell sessions");
+            let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
             let now = Instant::now();
             targets
                 .into_iter()
@@ -77,7 +77,7 @@ impl LivecellRuntime {
                 .collect()
         };
         let cells: Vec<(String, Arc<PageCell>)> = {
-            let pages = self.inner.pages.read().expect("Livecell pages");
+            let pages = self.inner.pages.read().unwrap_or_else(|e| e.into_inner());
             live.into_iter()
                 .filter_map(|page| pages.get(&page).cloned().map(|cell| (page, cell)))
                 .collect()

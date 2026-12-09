@@ -1,10 +1,10 @@
 use super::mapping::field_path;
 use super::query::{bool_query, SEARCH};
 use super::{rows, Cluster};
-use crate::search::{
-    AnalyticsQuery, AnalyticsRows, Dimension, IndexSchema, Interval, Metric, SearchError,
-    MAX_ANALYTICS_ROWS,
+use crate::analytics::{
+    AnalyticsQuery, AnalyticsRows, Dimension, Interval, Metric, MAX_ANALYTICS_ROWS,
 };
+use crate::search::{IndexSchema, SearchError};
 use reqwest::Method;
 use serde_json::{json, Map, Value};
 

@@ -13,7 +13,7 @@ where
     S: LogStore,
     T: ConsensusTransport,
 {
-    pub(super) fn advance_commit_index(&mut self) {
+    pub(super) async fn advance_commit_index(&mut self) {
         if self.role != NodeRole::Leader {
             return;
         }
@@ -30,12 +30,12 @@ where
             && self.log_store.entry_term(quorum_idx).ok().flatten() == Some(self.current_term)
         {
             self.commit_index = quorum_idx;
-            self.apply_committed();
+            self.apply_committed().await;
             self.ack_read_rounds(self.node_id, None);
         }
     }
 
-    pub(super) fn apply_committed(&mut self) {
+    pub(super) async fn apply_committed(&mut self) {
         if self.commit_index <= self.last_applied {
             return;
         }
@@ -140,7 +140,7 @@ where
             && self.last_applied.saturating_sub(self.last_snapshot_index)
                 >= self.config.snapshot_threshold
         {
-            if let Err(err) = self.create_snapshot() {
+            if let Err(err) = self.create_snapshot().await {
                 tracing::warn!(node_id = self.node_id, error = %err, "automatic snapshot creation failed");
             }
         }

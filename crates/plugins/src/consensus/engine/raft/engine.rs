@@ -268,7 +268,16 @@ where
 
     async fn shutdown(&self) -> Result<(), ConsensusError> {
         self.stop.cancel();
-        self.log_store.flush()
+        let store = Arc::clone(&self.log_store);
+        let result = tokio::task::spawn_blocking(move || store.flush())
+            .await
+            .map_err(|err| {
+                ConsensusError::storage(format!("raft shutdown flush task failed: {err}"))
+            })?;
+        if let Err(ref err) = result {
+            tracing::error!(error = %err, "failed to flush raft log store during engine shutdown");
+        }
+        result
     }
 }
 

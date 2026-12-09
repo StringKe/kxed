@@ -146,9 +146,17 @@ impl DomainEventTransport for MeshDomainEventTransport {
             for route in targets {
                 let mut outbound = envelope.clone();
                 outbound.target_consumer_group = Some(route.consumer_group.clone());
-                self.mesh
-                    .peer(&route.target_peer)
-                    .notify_ack(MESH_TOPIC_EVENT, &outbound)
+                let mut peer = self.mesh.peer(&route.target_peer);
+                if let Some(request_id) = &envelope.request_id {
+                    peer = peer.with_meta("x-request-id", request_id.clone());
+                }
+                if let Some(traceparent) = kxed_core::trace::current()
+                    .map(kxed_core::TraceContext::to_traceparent)
+                    .or_else(|| envelope.traceparent.clone())
+                {
+                    peer = peer.with_meta("traceparent", traceparent);
+                }
+                peer.notify_ack(MESH_TOPIC_EVENT, &outbound)
                     .await
                     .map_err(|err| {
                         DomainEventError::Transport(format!(

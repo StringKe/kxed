@@ -124,7 +124,12 @@ pub(super) fn resolve_host_only_next(
         return Some(next.to_owned());
     }
     let Some(req_host) = extract_request_host(headers) else {
-        return Some(next.to_owned());
+        tracing::warn!(
+            target: "kxed::livecell",
+            next = %next,
+            "blocking cross-host SSO redirect with host-only cookie due to missing or duplicate Host header; falling back to hub home"
+        );
+        return None;
     };
     let uri = Uri::try_from(next).ok()?;
     let next_host = canonical_host(uri.authority()?.host());
@@ -166,4 +171,50 @@ pub(crate) fn diagnose_topology(
     Some(
         "Fly SSO is enabled without stateless cookies or shared Redis sessions, which requires all apps to share the same SeaORM database; for independent business databases, enable FlySsoConfig::with_stateless(true).with_cookie_key(...) (or [fly.accounts.sso] stateless = true) or switch to shared Redis/Valkey via FlyDatabaseAccountPlugin::with_redis_sessions() / auth.backend = \"redis\"",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_host_only_next;
+    use axum::http::header::HOST;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    #[test]
+    fn resolve_host_only_next_fails_closed_when_host_is_missing_or_duplicate() {
+        let allowed = vec!["app.example.com".to_owned()];
+
+        let empty_headers = HeaderMap::new();
+        assert_eq!(
+            resolve_host_only_next(
+                None,
+                &allowed,
+                true,
+                "https://app.example.com/dashboard",
+                &empty_headers,
+                &[],
+            ),
+            None
+        );
+
+        let mut dup_headers = HeaderMap::new();
+        dup_headers.append(HOST, HeaderValue::from_static("hub.example.com"));
+        dup_headers.append(HOST, HeaderValue::from_static("app.example.com"));
+        assert_eq!(
+            resolve_host_only_next(
+                None,
+                &allowed,
+                true,
+                "https://app.example.com/dashboard",
+                &dup_headers,
+                &[],
+            ),
+            None
+        );
+
+        // 相对路径仍正常放行
+        assert_eq!(
+            resolve_host_only_next(None, &allowed, true, "/dashboard", &empty_headers, &[]),
+            Some("/dashboard".to_owned())
+        );
+    }
 }

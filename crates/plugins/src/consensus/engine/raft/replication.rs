@@ -15,7 +15,10 @@ where
     S: LogStore,
     T: ConsensusTransport,
 {
-    pub(super) fn on_append_entries(&mut self, req: AppendEntriesReq) -> (AppendEntriesResp, bool) {
+    pub(super) async fn on_append_entries(
+        &mut self,
+        req: AppendEntriesReq,
+    ) -> (AppendEntriesResp, bool) {
         if req.term < self.current_term {
             return (
                 AppendEntriesResp {
@@ -30,7 +33,7 @@ where
         }
 
         if req.term > self.current_term || self.role != NodeRole::Follower {
-            self.step_down(req.term, Some(req.leader_id));
+            self.step_down(req.term, Some(req.leader_id)).await;
         } else {
             self.leader_id = Some(req.leader_id);
         }
@@ -107,7 +110,11 @@ where
             match self.log_store.entry_term(entry.index).ok().flatten() {
                 Some(existing_term) if existing_term == entry.term => {}
                 Some(_) => {
-                    if let Err(err) = self.log_store.truncate_from(entry.index) {
+                    let entry_index = entry.index;
+                    if let Err(err) = self
+                        .run_store_blocking(move |store| store.truncate_from(entry_index))
+                        .await
+                    {
                         tracing::error!(node_id = self.node_id, error = %err, "truncate conflict log failed");
                         return (
                             AppendEntriesResp {
@@ -129,7 +136,10 @@ where
         }
 
         if !to_append.is_empty() {
-            if let Err(err) = self.log_store.append_batch(&to_append) {
+            if let Err(err) = self
+                .run_store_blocking(move |store| store.append_batch(&to_append))
+                .await
+            {
                 tracing::error!(node_id = self.node_id, error = %err, "follower append_batch failed");
                 return (
                     AppendEntriesResp {
@@ -148,7 +158,7 @@ where
             let next_commit = req.leader_commit.min(last_new_index);
             if next_commit > self.commit_index {
                 self.commit_index = next_commit;
-                self.apply_committed();
+                self.apply_committed().await;
             }
         }
 
@@ -164,17 +174,18 @@ where
         )
     }
 
-    pub(super) fn broadcast_append_entries(&mut self, read_round: Option<u64>) {
+    pub(super) async fn broadcast_append_entries(&mut self, read_round: Option<u64>) {
         if self.role != NodeRole::Leader {
             return;
         }
         let peers = self.peers.clone();
         for peer in peers {
-            self.replicate_to_peer(peer, read_round, read_round.is_some());
+            self.replicate_to_peer(peer, read_round, read_round.is_some())
+                .await;
         }
     }
 
-    pub(super) fn replicate_to_peer(
+    pub(super) async fn replicate_to_peer(
         &mut self,
         peer: NodeId,
         read_round: Option<u64>,
@@ -192,14 +203,14 @@ where
 
         // 若目标节点落后于已快照清理边界且非纯心跳确认，则流式推送快照。
         if !force_heartbeat && next_idx < first_idx && self.last_snapshot_index > 0 {
-            self.send_snapshot_to_peer(peer);
+            self.send_snapshot_to_peer(peer).await;
             return;
         }
 
         let prev_log_index = next_idx.saturating_sub(1);
         let Some(prev_log_term) = self.log_store.entry_term(prev_log_index).ok().flatten() else {
             if self.last_snapshot_index > 0 {
-                self.send_snapshot_to_peer(peer);
+                self.send_snapshot_to_peer(peer).await;
             }
             return;
         };
@@ -257,7 +268,7 @@ where
         });
     }
 
-    pub(super) fn handle_append_response(
+    pub(super) async fn handle_append_response(
         &mut self,
         from: NodeId,
         term_sent: Term,
@@ -272,7 +283,7 @@ where
         };
 
         if resp.term > self.current_term {
-            self.step_down(resp.term, None);
+            self.step_down(resp.term, None).await;
             return;
         }
         if self.role != NodeRole::Leader || self.current_term != term_sent {
@@ -287,13 +298,13 @@ where
             self.match_index.insert(from, new_match);
             self.next_index.insert(from, new_match + 1);
 
-            self.advance_commit_index();
+            self.advance_commit_index().await;
             self.ack_read_rounds(from, read_round);
-            self.maybe_send_timeout_now();
+            self.maybe_send_timeout_now().await;
 
             let last_log_index = self.log_store.last_log_id().map(|id| id.index).unwrap_or(0);
             if new_match < last_log_index {
-                self.replicate_to_peer(from, None, false);
+                self.replicate_to_peer(from, None, false).await;
             }
         } else {
             let current_next = self.next_index.get(&from).copied().unwrap_or(1);
@@ -318,7 +329,7 @@ where
                 _ => current_next.saturating_sub(1).max(1),
             };
             self.next_index.insert(from, new_next);
-            self.replicate_to_peer(from, None, false);
+            self.replicate_to_peer(from, None, false).await;
         }
     }
 }

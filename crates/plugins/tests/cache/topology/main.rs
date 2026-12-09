@@ -4,6 +4,7 @@
 
 mod cluster;
 mod sentinel;
+#[path = "../../common/redis_topology/mod.rs"]
 mod support;
 
 use kxed_core::testing::{

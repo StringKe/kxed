@@ -15,7 +15,79 @@ use axum::extract::{FromRequestParts, OriginalUri};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, Uri};
 use percent_encoding::percent_decode_str;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+/// 列表查询的排序方向。
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SortDirection {
+    #[default]
+    #[serde(alias = "ascending")]
+    Asc,
+    #[serde(alias = "descending")]
+    Desc,
+}
+
+impl SortDirection {
+    /// 升序的语义别名常量（兼容 `Ascending` 写法）。
+    #[allow(non_upper_case_globals)]
+    pub const Ascending: Self = Self::Asc;
+    /// 降序的语义别名常量（兼容 `Descending` 写法）。
+    #[allow(non_upper_case_globals)]
+    pub const Descending: Self = Self::Desc;
+
+    /// URL 与 wire 上的写法（`"asc"` / `"desc"`）。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Asc => "asc",
+            Self::Desc => "desc",
+        }
+    }
+
+    /// `aria-sort` 的取值（`"ascending"` / `"descending"`）。
+    pub const fn aria_sort(self) -> &'static str {
+        match self {
+            Self::Asc => "ascending",
+            Self::Desc => "descending",
+        }
+    }
+
+    /// 返回相反的排序方向。
+    pub const fn reversed(self) -> Self {
+        match self {
+            Self::Asc => Self::Desc,
+            Self::Desc => Self::Asc,
+        }
+    }
+
+    /// 无法识别的方向返回 `None`，调用方保留原状态而不是猜一个。
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "asc" | "ascending" => Some(Self::Asc),
+            "desc" | "descending" => Some(Self::Desc),
+            _ => None,
+        }
+    }
+}
+
+/// 一页死信与下一页游标；JSON 形态为 `{"letters", "next"}`。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeadLetterPage<L, C = String> {
+    pub letters: Vec<L>,
+    /// 后面还有死信时下一页的起点；为 `None` 时已读完。
+    pub next: Option<C>,
+}
+
+impl<L, C> Default for DeadLetterPage<L, C> {
+    fn default() -> Self {
+        Self {
+            letters: Vec::new(),
+            next: None,
+        }
+    }
+}
 
 /// 分页参数错误的 `error` 码；游标里的列值与排序列类型不符时也用它。
 pub const INVALID_PAGE: &str = "invalid_page";

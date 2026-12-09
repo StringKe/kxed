@@ -107,14 +107,18 @@ impl<SM: StateMachine> ConsensusPlugin<SM> {
         let listen_addr = config.listen_addr.ok_or_else(|| {
             PluginError::config("consensus.listen_addr is required in cluster mode")
         })?;
+        let psk = config.psk.as_ref().ok_or_else(|| {
+            PluginError::config("consensus.psk is required in cluster mode")
+        })?;
         let peers: HashMap<_, _> = config.peers.iter().map(|p| (p.id, p.addr)).collect();
         let tcp = TcpConsensusTransport::new(
             config.node_id,
             listen_addr,
             peers,
-            config.psk.as_ref(),
+            psk,
             config.rpc_timeout,
-        );
+        )
+        .map_err(|err| PluginError::config(err.to_string()))?;
         Ok(Arc::new(DynTransport(Arc::new(tcp))))
     }
 }

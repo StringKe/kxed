@@ -49,11 +49,7 @@ const UPLOAD_S3: &[&str] = &[
     "crates/plugins/tests/livecell/",
     "crates/livecell/src/",
 ];
-const PLUGIN_STACK_EXTRA: &[&str] = &[
-    "examples/plugin-stack/",
-    "crates/kxed/",
-    "crates/plugins/src/authz/",
-];
+const PLUGIN_STACK_EXTRA: &[&str] = &["examples/plugin-stack/", "crates/kxed/"];
 const TASK_KV_EXTRA: &[&str] = &[
     "third_party/fred/",
     "crates/smoke/",
@@ -65,7 +61,8 @@ const CACHE_EXTRA: &[&str] = &[
     "crates/kxed/tests/cli_exclusive_redis.rs",
 ];
 const DURABLE_EVENT_EXTRA: &[&str] = &[
-    "crates/kxed/src/assembly/durable_event/",
+    "crates/kxed/src/plugins/domain_events.rs",
+    "crates/plugins/src/domain_events/",
     "crates/kxed/tests/durable_event/",
     "third_party/fred/",
 ];

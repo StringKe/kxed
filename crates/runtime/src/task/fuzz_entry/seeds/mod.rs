@@ -48,6 +48,7 @@ fn request() -> RemoteExecuteRequest {
         attempt_deadline_unix_ms: Some(1_700_000_005_000),
         trace: Some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
         progress: Some(Bytes::from_static(b"progress")),
+        request_id: Some("req-seed-1".to_owned()),
     }
 }
 

@@ -37,7 +37,7 @@ impl LivecellRuntime {
             .inner
             .routes
             .lock()
-            .expect("Livecell route registry")
+            .unwrap_or_else(|e| e.into_inner())
             .resolve(path)
             .ok_or(MountError::NotFound)?;
         if !matched.cacheable {
@@ -64,7 +64,7 @@ impl LivecellRuntime {
         self.inner
             .assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .extend(&rendered.assets);
         Ok(MountedPage {
             page: DETACHED_PAGE.to_string(),
@@ -92,7 +92,7 @@ impl LivecellRuntime {
         if !attach {
             return Ok(MountReason::Remount);
         }
-        let routes = self.inner.routes.lock().expect("Livecell route registry");
+        let routes = self.inner.routes.lock().unwrap_or_else(|e| e.into_inner());
         match routes.resolve(path) {
             Some(matched) if matched.cacheable => Ok(MountReason::Initial),
             _ => Err(RuntimeError::UnsupportedKind),

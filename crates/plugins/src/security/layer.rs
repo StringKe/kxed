@@ -77,7 +77,7 @@ pub(crate) fn build_transform(
     let https_redirect = config
         .https_redirect
         .enabled
-        .then(|| HttpsRedirect::new(&config.trusted_proxy));
+        .then(|| HttpsRedirect::new(&config.trusted_proxy, prepared.trusted_hosts.clone()));
     let guard_metrics = || metrics.clone();
     let origin_secret = OriginSecretGuard::new(&config.trusted_proxy, guard_metrics());
     let stack = ServiceBuilder::new()

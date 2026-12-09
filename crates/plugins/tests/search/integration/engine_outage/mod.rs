@@ -5,11 +5,11 @@ mod container;
 use crate::support::EVENT_LIMIT;
 use container::{Dedicated, Fault};
 use kxed_core::testing::geometric_midpoint;
+use kxed_plugins::analytics::{ClickHouseEngine, ClickHouseOptions};
 use kxed_plugins::search::{
-    ClickHouseEngine, ClickHouseOptions, ElasticsearchEngine, ElasticsearchOptions, FieldType,
-    Filter, IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, OpenSearchEngine,
-    OpenSearchOptions, OperationOutcome, Scope, SearchEngine, SearchError, SearchRequest,
-    TypesenseEngine,
+    ElasticsearchEngine, ElasticsearchOptions, FieldType, Filter, IndexOperation, IndexSchema,
+    IndexWriter, MeilisearchEngine, OpenSearchEngine, OpenSearchOptions, OperationOutcome, Scope,
+    SearchEngine, SearchError, SearchRequest, TypesenseEngine,
 };
 use serde_json::json;
 use std::time::Duration;

@@ -49,5 +49,9 @@ impl IntoResponse for AppErr {
 
 #[doc(hidden)]
 pub fn error_body(error: &AppErr) -> Value {
-    serde_json::to_value(error.body()).unwrap_or(Value::Null)
+    let mut body = error.body();
+    if body.request_id.is_none() {
+        body.request_id = crate::audit::current_request_id();
+    }
+    serde_json::to_value(body).unwrap_or(Value::Null)
 }

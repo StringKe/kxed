@@ -57,12 +57,19 @@ impl RunTrace {
         }
     }
 
-    pub(crate) fn remote(parent: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>) -> Self {
+    pub(crate) fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    pub(crate) fn remote(
+        parent: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>,
+        request_id: Option<String>,
+    ) -> Self {
         Self {
             parent: parent.map(|bytes| TraceContext::from_bytes(&bytes)),
             claim: None,
             ready: None,
-            request_id: None,
+            request_id,
         }
     }
 

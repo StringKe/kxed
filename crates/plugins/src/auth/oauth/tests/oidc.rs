@@ -235,3 +235,82 @@ async fn mobile_google_id_token_and_eddsa_jwks_verify_directly() {
     assert_eq!(claims.issuer, "accounts.google.com");
     assert!(claims.email_verified);
 }
+
+#[tokio::test]
+async fn rejects_insecure_http_issuer_and_discovery_endpoints_by_default() {
+    let fake = HttpFake::new().route(
+        Method::GET,
+        "https://evil-idp.example.com/.well-known/openid-configuration",
+        |_| {
+            FakeResponse::json(&json!({
+                "issuer": "https://evil-idp.example.com",
+                "authorization_endpoint": "https://evil-idp.example.com/auth",
+                "token_endpoint": "http://169.254.169.254/latest/meta-data/",
+                "jwks_uri": "https://evil-idp.example.com/jwks.json"
+            }))
+        },
+    );
+    let client = OAuthClient::new(HttpClient::fake(&fake));
+
+    let err = client
+        .discover("http://idp.example.com")
+        .await
+        .expect_err("plain http issuer must be rejected by default");
+    assert!(matches!(err, OAuthError::InvalidConfig { .. }), "{err:?}");
+
+    let err = client
+        .discover("https://evil-idp.example.com")
+        .await
+        .expect_err("plain http token_endpoint in discovery must be rejected by default");
+    assert!(matches!(err, OAuthError::InvalidConfig { .. }), "{err:?}");
+
+    // 显式开启测试开关后允许 http:// 本地 mock OIDC
+    let local_fake = HttpFake::new().route(
+        Method::GET,
+        "http://127.0.0.1:18080/.well-known/openid-configuration",
+        |_| {
+            FakeResponse::json(&json!({
+                "issuer": "http://127.0.0.1:18080",
+                "authorization_endpoint": "http://127.0.0.1:18080/auth",
+                "token_endpoint": "http://127.0.0.1:18080/token",
+                "jwks_uri": "http://127.0.0.1:18080/jwks.json"
+            }))
+        },
+    );
+    let local_client = OAuthClient::with_config(
+        HttpClient::fake(&local_fake),
+        crate::auth::oauth::OAuthClientConfig::default()
+            .with_allow_insecure_http(true)
+            .with_allow_private_targets(true),
+    );
+    let doc = local_client
+        .discover("http://127.0.0.1:18080")
+        .await
+        .expect("explicit opt-out should allow local mock OIDC");
+    assert_eq!(doc.issuer, "http://127.0.0.1:18080");
+}
+
+#[tokio::test]
+async fn default_oauth_client_blocks_private_target_ssrf() {
+    use crate::http_client::{HttpClientError, HttpClientPlugin};
+    use kxed_core::testing::PluginHarness;
+
+    let mut harness = PluginHarness::new()
+        .plugin(HttpClientPlugin::new())
+        .boot()
+        .await
+        .expect("boot http client");
+    let http = (*harness.require_state::<HttpClient>().expect("http client")).clone();
+    let client = OAuthClient::new(http);
+
+    let err = client
+        .discover("https://127.0.0.1:9")
+        .await
+        .expect_err("loopback issuer must be blocked by only_public_targets");
+    assert!(
+        matches!(err, OAuthError::Http(HttpClientError::PrivateTarget { .. })),
+        "expected PrivateTarget SSRF block, got: {err:?}"
+    );
+
+    harness.shutdown().await.expect("shutdown");
+}

@@ -7,7 +7,7 @@ impl RuntimeInner {
     fn expired_page_candidates(&self, now: Instant) -> Vec<(String, String)> {
         self.sessions
             .read()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .flat_map(|(session, state)| {
                 state
@@ -29,7 +29,7 @@ impl RuntimeInner {
     fn is_page_expired(&self, session: &str, page: &str, now: Instant) -> bool {
         self.sessions
             .read()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .get(session)
             .and_then(|state| state.pages.get(page))
             .is_some_and(|lease| {
@@ -43,7 +43,7 @@ impl RuntimeInner {
 
     fn expire_page_membership(&self, session: &str, page: &str, now: Instant) -> bool {
         let lane = {
-            let mut sessions = self.sessions.write().expect("Livecell sessions");
+            let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
             let expired = sessions
                 .get(session)
                 .and_then(|state| state.pages.get(page))
@@ -76,7 +76,7 @@ impl RuntimeInner {
             let state = self
                 .pages
                 .read()
-                .expect("Livecell pages")
+                .unwrap_or_else(|e| e.into_inner())
                 .get(&page)
                 .cloned();
             let Some(state) = state else {
@@ -121,7 +121,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned();
         let Some(cell) = cell else {
@@ -162,7 +162,7 @@ impl LivecellRuntime {
     ) {
         let now = Instant::now();
         let stale: Vec<(String, String)> = {
-            let sessions = self.inner.sessions.read().expect("Livecell sessions");
+            let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
             targets
                 .iter()
                 .flat_map(|(session, pages)| pages.iter().map(move |page| (session, page)))

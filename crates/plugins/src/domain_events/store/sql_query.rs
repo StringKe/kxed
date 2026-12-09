@@ -7,7 +7,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, Value};
 pub(crate) const OUTBOX_SELECT_COLS: &str = "id, event_id, source_service, event_name, \
     schema_version, idempotency_key, partition_key, entity_key, payload_json, occurred_at_ms, \
     source_updated_at_ms, status, attempts, max_attempts, next_attempt_at_ms, lease_owner, \
-    lease_until_ms, last_error, created_at_ms, sent_at_ms";
+    lease_until_ms, last_error, created_at_ms, sent_at_ms, request_id, traceparent";
 
 pub(crate) async fn list_dead_letters_sql(
     db: &DatabaseConnection,
@@ -126,6 +126,8 @@ pub(crate) fn decode_outbox_row(row: &QueryResult) -> Result<OutboxRecord, Domai
         last_error: col_opt_text(row, 17)?,
         created_at_ms: col_i64(row, 18)?,
         sent_at_ms: col_opt_i64(row, 19)?,
+        request_id: col_opt_text(row, 20)?,
+        traceparent: col_opt_text(row, 21)?,
     })
 }
 

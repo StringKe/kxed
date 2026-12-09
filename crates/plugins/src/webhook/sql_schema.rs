@@ -20,7 +20,8 @@ pub(super) async fn migrate_table(database: &DatabaseConnection) -> Result<(), D
     let probes = [
         "SELECT id, url, event_type, payload, headers_masked, status, attempts, \
          next_attempt_at_ms, lease_owner, lease_until_ms, last_status_code, last_error, \
-         attempt_history, created_at_ms, updated_at_ms FROM kxed_webhook_outbox WHERE 1 = 0",
+         attempt_history, created_at_ms, updated_at_ms, request_id, traceparent \
+         FROM kxed_webhook_outbox WHERE 1 = 0",
     ];
     let sql_dialect = dialect(database).await?;
     if schema_current(database, &probes, &[OUTBOX_DUE_INDEX, OUTBOX_OWNER_INDEX]).await? {
@@ -81,7 +82,9 @@ async fn execute_create(
                 last_error TEXT NULL, \
                 attempt_history MEDIUMTEXT NOT NULL, \
                 created_at_ms BIGINT NOT NULL, \
-                updated_at_ms BIGINT NOT NULL{}\
+                updated_at_ms BIGINT NOT NULL, \
+                request_id VARCHAR(128) NULL, \
+                traceparent VARCHAR(128) NULL{}\
             ){MYSQL_OPTIONS}",
             inline_indexes(sql_dialect, &INDEXES)
         )
@@ -102,7 +105,9 @@ async fn execute_create(
                 last_error TEXT NULL, \
                 attempt_history TEXT NOT NULL, \
                 created_at_ms BIGINT NOT NULL, \
-                updated_at_ms BIGINT NOT NULL\
+                updated_at_ms BIGINT NOT NULL, \
+                request_id TEXT NULL, \
+                traceparent TEXT NULL\
             )"
         )
     };
@@ -155,6 +160,22 @@ async fn ensure_lease_columns(connection: &impl ConnectionTrait, mysql: bool) ->
                 "ALTER TABLE {WEBHOOK_OUTBOX_TABLE} ADD COLUMN lease_until_ms BIGINT NULL"
             ))
             .await?;
+    }
+    let trace_col_type = if mysql { "VARCHAR(128)" } else { "TEXT" };
+    for col in ["request_id", "traceparent"] {
+        if connection
+            .execute_unprepared(&format!(
+                "SELECT {col} FROM {WEBHOOK_OUTBOX_TABLE} WHERE 1 = 0"
+            ))
+            .await
+            .is_err()
+        {
+            connection
+                .execute_unprepared(&format!(
+                    "ALTER TABLE {WEBHOOK_OUTBOX_TABLE} ADD COLUMN {col} {trace_col_type} NULL"
+                ))
+                .await?;
+        }
     }
     Ok(())
 }

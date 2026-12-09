@@ -5,7 +5,7 @@ use reqwest::header;
     feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 use reqwest::StatusCode;
 
@@ -14,7 +14,7 @@ use reqwest::StatusCode;
     feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 pub(crate) fn is_auth_failure(status: StatusCode) -> bool {
     matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
@@ -46,7 +46,7 @@ pub(crate) enum Auth {
         feature = "search-elasticsearch",
         feature = "search-opensearch",
         feature = "search-meilisearch",
-        feature = "search-lake"
+        feature = "analytics-lake"
     ))]
     Bearer(String),
     /// 直接作为 `Authorization` 头值发送（如 Elasticsearch 的 `ApiKey <base64>`）。
@@ -92,7 +92,7 @@ impl Auth {
                 feature = "search-elasticsearch",
                 feature = "search-opensearch",
                 feature = "search-meilisearch",
-                feature = "search-lake"
+                feature = "analytics-lake"
             ))]
             Self::Bearer(token) => format!("Bearer {token}"),
             #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]

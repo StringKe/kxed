@@ -191,7 +191,7 @@ pub(crate) async fn run_session(
     }
 
     let writer_closed = session.shared.closed.clone();
-    let writer_handle = tokio::spawn(drive_writer(
+    let mut writer_handle = tokio::spawn(drive_writer(
         writer,
         frame_rx,
         outcome.encoder,
@@ -203,7 +203,13 @@ pub(crate) async fn run_session(
     session.shared.closed.cancel();
     ctx.registry.unregister(session.session_id());
     cleanup_session(&session);
-    writer_handle.abort();
+    const WRITER_DRAIN_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+    if tokio::time::timeout(WRITER_DRAIN_GRACE, &mut writer_handle)
+        .await
+        .is_err()
+    {
+        writer_handle.abort();
+    }
     metrics::gauge!("kxed_mesh_connections", "direction" => direction.as_label()).decrement(1.0);
     result
 }

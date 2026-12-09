@@ -16,7 +16,8 @@ use std::time::Duration;
 
 const DEFAULT_LEASE_DURATION_MS: i64 = 30_000;
 const RECORD_COLUMNS: &str = "id, url, event_type, payload, headers_masked, status, attempts, \
-    next_attempt_at_ms, last_status_code, last_error, attempt_history, created_at_ms, updated_at_ms";
+    next_attempt_at_ms, last_status_code, last_error, attempt_history, created_at_ms, \
+    updated_at_ms, request_id, traceparent";
 
 const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
     table: WEBHOOK_OUTBOX_TABLE,
@@ -83,8 +84,8 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
                 "INSERT INTO {WEBHOOK_OUTBOX_TABLE} \
                  (id, url, event_type, payload, headers_masked, status, attempts, next_attempt_at_ms, \
                   lease_owner, lease_until_ms, last_status_code, last_error, attempt_history, \
-                  created_at_ms, updated_at_ms) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)"
+                  created_at_ms, updated_at_ms, request_id, traceparent) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)"
             );
             let stmt = statement(
                 backend,
@@ -103,6 +104,8 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
                     history_json.into(),
                     record.created_at_ms.into(),
                     record.updated_at_ms.into(),
+                    record.request_id.into(),
+                    record.traceparent.into(),
                 ],
             );
             self.database.execute_raw(stmt).await.map_err(store_err)?;
@@ -261,6 +264,8 @@ fn decode_row(row: &QueryResult) -> Result<WebhookOutboxRecord, WebhookOutboxErr
         attempt_history,
         created_at_ms: row.try_get("", "created_at_ms").map_err(store_err)?,
         updated_at_ms: row.try_get("", "updated_at_ms").map_err(store_err)?,
+        request_id: row.try_get("", "request_id").map_err(store_err)?,
+        traceparent: row.try_get("", "traceparent").map_err(store_err)?,
     })
 }
 

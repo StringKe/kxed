@@ -16,15 +16,14 @@ use super::outbox::{self, Claimed};
 use super::progress;
 use super::sql::{millis, now_ms};
 use super::{SyncRegistry, SyncSettings};
-use crate::outbox::LeaseOwner;
+use crate::outbox::{LeaseOwner, StopGate};
 use crate::search::{ConfiguredSearchEngine, IndexWriter, Search, SearchError};
 use apply::Round;
 use report::accumulate;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use stop::{RoundClaim, StopBudget};
-use tokio::sync::watch;
+use stop::RoundClaim;
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -45,7 +44,7 @@ pub struct SyncRelay<E = ConfiguredSearchEngine> {
     /// 上次积压统计里有行的索引名：行被清除后下一次统计把它们的 gauge 置零。
     backlogged: Mutex<HashSet<String>>,
     status_interval: Duration,
-    stop_deadline: watch::Sender<Option<StopBudget>>,
+    stop_gate: StopGate,
     /// 托管循环与手动推进的轮次中留有租约的令牌、开始时间与仍在途的行，停止时一并交还。
     held: Mutex<Vec<(String, Instant, Vec<i64>)>>,
 }
@@ -62,7 +61,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             published: Mutex::new(None),
             backlogged: Mutex::new(HashSet::new()),
             status_interval: STATUS_INTERVAL,
-            stop_deadline: watch::channel(None).0,
+            stop_gate: StopGate::new(),
             held: Mutex::new(Vec::new()),
         }
     }

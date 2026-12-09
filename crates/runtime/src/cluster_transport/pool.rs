@@ -37,11 +37,11 @@ impl<Id: Eq + Hash + Clone> PeerStreamPool<Id> {
             .clone()
     }
 
-    /// 主动驱逐指定对等节点的缓存连接（例如对端地址发生变更时）。
+    /// 主动驱逐指定对等节点的缓存连接并移除槽位（例如对端地址发生变更或节点下线时）。
     pub async fn evict(&self, peer_id: &Id) {
         let slot = {
-            let map = self.slots.lock().await;
-            map.get(peer_id).cloned()
+            let mut map = self.slots.lock().await;
+            map.remove(peer_id)
         };
         if let Some(slot) = slot {
             *slot.lock().await = None;
@@ -86,5 +86,24 @@ impl<Id: Eq + Hash + Clone> PeerStreamPool<Id> {
     async fn exchange(&self, stream: &mut SecureStream, payload: &[u8]) -> io::Result<Bytes> {
         stream.send_frame(payload, self.max_frame_bytes).await?;
         stream.recv_frame(self.max_frame_bytes).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PeerStreamPool;
+    use crate::cluster_transport::{HandshakeProfile, PskKey, PskKeyring};
+
+    #[tokio::test]
+    async fn evict_removes_slot_entry_from_map() {
+        let keyring = PskKeyring::single(PskKey::from_raw([7u8; 32]));
+        let profile = HandshakeProfile::new(*b"TEST", 1, b"test-prologue");
+        let pool = PeerStreamPool::<u64>::new(profile, keyring, 1024);
+
+        let _ = pool.slot(42).await;
+        assert_eq!(pool.slots.lock().await.len(), 1);
+
+        pool.evict(&42).await;
+        assert!(pool.slots.lock().await.is_empty());
     }
 }

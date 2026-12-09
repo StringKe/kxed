@@ -1,5 +1,4 @@
 use kxed_core::plugin::PluginError;
-use kxed_core::AppErr;
 use thiserror::Error;
 
 /// 跨服务领域事件插件错误类型。
@@ -53,20 +52,91 @@ impl DomainEventError {
     }
 }
 
-impl From<DomainEventError> for AppErr {
-    fn from(err: DomainEventError) -> Self {
-        match err {
-            DomainEventError::InvalidArgument(msg) => AppErr::bad_request(msg),
-            DomainEventError::Unavailable | DomainEventError::NotConfigured => {
-                AppErr::new(kxed_core::StatusCode::SERVICE_UNAVAILABLE, err.to_string())
-            }
-            other => AppErr::internal(other.to_string()),
-        }
-    }
-}
+kxed_core::impl_call_failure!(DomainEventError {
+    DomainEventError::InvalidArgument(_) => ("domain_event_invalid_argument", Settled, BAD_REQUEST),
+    DomainEventError::NotConfigured => ("domain_event_not_configured", NotExecuted, SERVICE_UNAVAILABLE),
+    DomainEventError::Unavailable => ("domain_event_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    DomainEventError::Serialize { .. } => ("domain_event_serialize_failed", Settled, internal),
+    DomainEventError::Deserialize { .. } => ("domain_event_deserialize_failed", Settled, internal),
+    DomainEventError::Store { .. } => ("domain_event_store_failed", Indeterminate, internal),
+    DomainEventError::Transport(_) => ("domain_event_transport_failed", Indeterminate, internal),
+    DomainEventError::Handler { .. } => ("domain_event_handler_failed", Indeterminate, internal),
+});
 
 impl From<DomainEventError> for PluginError {
     fn from(err: DomainEventError) -> Self {
         PluginError::message(err.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DomainEventError;
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
+
+    #[test]
+    fn domain_event_errors_implement_call_failure_and_app_err() {
+        let cases = [
+            (
+                DomainEventError::InvalidArgument("bad topic".to_owned()),
+                "domain_event_invalid_argument",
+                FailureClass::Settled,
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                DomainEventError::NotConfigured,
+                "domain_event_not_configured",
+                FailureClass::NotExecuted,
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                DomainEventError::Unavailable,
+                "domain_event_unavailable",
+                FailureClass::NotExecuted,
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                DomainEventError::serialize("order.created", "bad json"),
+                "domain_event_serialize_failed",
+                FailureClass::Settled,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                DomainEventError::deserialize("order.created", "eof"),
+                "domain_event_deserialize_failed",
+                FailureClass::Settled,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                DomainEventError::store("insert_outbox", "connection lost"),
+                "domain_event_store_failed",
+                FailureClass::Indeterminate,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                DomainEventError::Transport("peer reset".to_owned()),
+                "domain_event_transport_failed",
+                FailureClass::Indeterminate,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                DomainEventError::Handler {
+                    consumer_group: "billing".to_owned(),
+                    message: "timeout".to_owned(),
+                },
+                "domain_event_handler_failed",
+                FailureClass::Indeterminate,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+        ];
+
+        for (error, code, class, status) in cases {
+            assert_eq!(CallFailure::code(&error), code);
+            assert_eq!(CallFailure::class(&error), class);
+            let app_err = AppErr::from(error);
+            assert_eq!(app_err.code(), Some(code));
+            assert_eq!(CallFailure::class(&app_err), class);
+            assert_eq!(app_err.status(), status);
+        }
     }
 }

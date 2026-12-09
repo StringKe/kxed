@@ -17,7 +17,7 @@ where
     T: ConsensusTransport,
 {
     /// 组提交优化：合并通道中已就绪的多个 `ProposeRaw` 为单次 `LogStore::append_batch`。
-    pub(super) fn drain_queued_proposals(&mut self) {
+    pub(super) async fn drain_queued_proposals(&mut self) {
         if self.role != NodeRole::Leader
             || !self.accepting_writes
             || self.pending_transfer.is_some()
@@ -39,14 +39,14 @@ where
             }
         }
         if !batched.is_empty() {
-            self.enqueue_proposals(batched);
+            self.enqueue_proposals(batched).await;
         }
         for cmd in deferred {
-            let _ = self.handle_command(cmd);
+            let _ = self.handle_command(cmd).await;
         }
     }
 
-    pub(super) fn enqueue_proposals(&mut self, batches: Vec<RawProposalBatch>) {
+    pub(super) async fn enqueue_proposals(&mut self, batches: Vec<RawProposalBatch>) {
         if !self.accepting_writes {
             for (_, reply) in batches {
                 let _ = reply.send(Err(ConsensusError::Draining));
@@ -110,7 +110,11 @@ where
             return;
         }
 
-        if let Err(err) = self.log_store.append_batch(&entries_to_append) {
+        let append_count = entries_to_append.len() as u64;
+        if let Err(err) = self
+            .run_store_blocking(move |store| store.append_batch(&entries_to_append))
+            .await
+        {
             for pending in new_pending {
                 let _ = pending.reply.send(Err(err.clone()));
             }
@@ -118,14 +122,14 @@ where
         }
 
         metrics::counter!("kxed_consensus_proposals_total", "mode" => "raft")
-            .increment(entries_to_append.len() as u64);
+            .increment(append_count);
 
         self.pending_proposals.extend(new_pending);
-        self.advance_commit_index();
-        self.broadcast_append_entries(None);
+        self.advance_commit_index().await;
+        self.broadcast_append_entries(None).await;
     }
 
-    pub(super) fn handle_read_index(
+    pub(super) async fn handle_read_index(
         &mut self,
         reply: oneshot::Sender<Result<LogIndex, ConsensusError>>,
     ) {
@@ -153,10 +157,10 @@ where
             acks,
             reply,
         });
-        self.broadcast_append_entries(Some(round));
+        self.broadcast_append_entries(Some(round)).await;
     }
 
-    pub(super) fn handle_inbound_rpc(
+    pub(super) async fn handle_inbound_rpc(
         &mut self,
         _from: NodeId,
         request: ConsensusRpc,
@@ -164,28 +168,28 @@ where
     ) -> bool {
         match request {
             ConsensusRpc::RequestVote(req) => {
-                let (resp, reset) = self.on_request_vote(req);
+                let (resp, reset) = self.on_request_vote(req).await;
                 let _ = reply.send(ConsensusRpcResponse::RequestVote(resp));
                 reset
             }
             ConsensusRpc::AppendEntries(req) => {
-                let (resp, reset) = self.on_append_entries(req);
+                let (resp, reset) = self.on_append_entries(req).await;
                 let _ = reply.send(ConsensusRpcResponse::AppendEntries(resp));
                 reset
             }
             ConsensusRpc::InstallSnapshotChunk(req) => {
-                let (resp, reset) = self.on_install_snapshot_chunk(req);
+                let (resp, reset) = self.on_install_snapshot_chunk(req).await;
                 let _ = reply.send(ConsensusRpcResponse::InstallSnapshotChunk(resp));
                 reset
             }
             ConsensusRpc::TimeoutNow(req) => {
-                let resp = self.on_timeout_now(req);
+                let resp = self.on_timeout_now(req).await;
                 let _ = reply.send(ConsensusRpcResponse::TimeoutNow(resp));
                 true
             }
             ConsensusRpc::ForwardWrite(req) => {
                 let (tx, rx) = oneshot::channel();
-                self.enqueue_proposals(vec![(req.commands, tx)]);
+                self.enqueue_proposals(vec![(req.commands, tx)]).await;
                 self.in_flight_rpcs.spawn(async move {
                     let resp = match rx.await {
                         Ok(Ok(bytes)) => ForwardWriteResp::Committed(bytes),
@@ -201,7 +205,7 @@ where
             }
             ConsensusRpc::ReadIndex(_) => {
                 let (tx, rx) = oneshot::channel();
-                self.handle_read_index(tx);
+                self.handle_read_index(tx).await;
                 self.in_flight_rpcs.spawn(async move {
                     let resp = match rx.await {
                         Ok(Ok(idx)) => ReadIndexResp::Ready(idx),

@@ -234,8 +234,28 @@ pub(super) fn read_atomic_file<T: for<'de> Deserialize<'de>>(
 }
 
 fn sync_dir(dir: &Path) -> Result<(), ConsensusError> {
-    if let Ok(handle) = File::open(dir) {
-        let _ = handle.sync_all();
+    #[cfg(unix)]
+    {
+        let handle = File::open(dir).map_err(|err| {
+            tracing::error!(
+                dir = %dir.display(),
+                error = %err,
+                "failed to open wal directory for sync"
+            );
+            ConsensusError::storage(format!("open wal dir {} for sync: {err}", dir.display()))
+        })?;
+        handle.sync_all().map_err(|err| {
+            tracing::error!(
+                dir = %dir.display(),
+                error = %err,
+                "failed to sync wal directory"
+            );
+            ConsensusError::storage(format!("sync wal dir {}: {err}", dir.display()))
+        })?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
     }
     Ok(())
 }

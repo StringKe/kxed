@@ -22,7 +22,7 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["livecell-sdui"] }
 | `livecell-fly` | `livecell-fly` | 选入 [Fly](../../livecell/docs/FLY.md) 后台应用层与 `FlyAccountPlugin` 账户路由接线 |
 | `livecell-fly-seaorm` | `livecell-fly-seaorm` | 提供基于 `SeaOrmPlugin` 连接池的 `FlyAccountPlugin::seaorm` 与 `database` 认证会话存储 |
 | `livecell-object-store` | `livecell-object-store` | 导出基于 `ObjectStorePlugin` 的共享上传存储与预签名直传组件 `ObjectStoreUploads` |
-| `livecell-auth`、`livecell-authz`、`livecell-security`、`testing` | `auth`、`authz`、`security`、`testing` | 分别对接认证、RBAC 路径授权、客户端真实 IP 限流与 `LiveBrowser` 端到端测试驱动 |
+| `livecell-auth`、`livecell-security`、`testing` | `auth`、`security`、`testing` | 分别对接认证、客户端真实 IP 限流与 `LiveBrowser` 端到端测试驱动 |
 
 <!-- 不编译：宿主接入示例会启动 HTTP 监听，本 README 未挂入 lib.rs doctest -->
 ```rust,ignore

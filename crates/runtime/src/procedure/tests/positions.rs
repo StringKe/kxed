@@ -73,7 +73,7 @@ async fn the_idempotency_key_is_scoped_by_caller_and_tenant() {
         ..Default::default()
     });
     let key = execute::<keyed>(&ann, caller, ()).await.unwrap();
-    assert_eq!(key.as_deref(), Some("@4:acme:user:3:ann:import-7"));
+    assert_eq!(key.as_deref(), Some("@4:acme:user:t:4:acme:3:ann:import-7"));
     let none = execute::<keyed>(&ann, Caller::remote(None), ())
         .await
         .unwrap();

@@ -215,6 +215,7 @@ fn a_remote_request_round_trips_its_affinity() {
         attempt_deadline_unix_ms: None,
         trace: None,
         progress: None,
+        request_id: None,
     };
 
     let wire = postcard::to_allocvec(&request).unwrap();

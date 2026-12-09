@@ -111,7 +111,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&message.page)
             .cloned();
         let page = match page {

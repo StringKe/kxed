@@ -129,11 +129,12 @@ seaorm-migration = ["kxed-plugins?/seaorm-migration"]
 seaorm-object-store = ["object-store", "multipart", "kxed-plugins?/seaorm-object-store"]
 seaorm-decimal = ["kxed-plugins?/seaorm-decimal"]
 seaorm-time = ["kxed-plugins?/seaorm-time"]
+analytics = ["search", "kxed-plugins/analytics"]
+analytics-clickhouse = ["analytics", "kxed-plugins/analytics-clickhouse"]
+analytics-lake = ["analytics", "kxed-plugins/analytics-lake"]
 search = ["dep:kxed-plugins", "kxed-plugins/search"]
 search-elasticsearch = ["search", "kxed-plugins/search-elasticsearch"]
 search-opensearch = ["search", "kxed-plugins/search-opensearch"]
-search-clickhouse = ["search", "kxed-plugins/search-clickhouse"]
-search-lake = ["search", "kxed-plugins/search-lake"]
 search-meilisearch = ["search", "kxed-plugins/search-meilisearch"]
 search-typesense = ["search", "kxed-plugins/search-typesense"]
 templates = ["dep:kxed-plugins", "kxed-plugins/templates"]
@@ -153,7 +154,6 @@ blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
 ciborium.workspace = true
 clap = { workspace = true, features = ["std", "help", "usage", "error-context", "suggestions", "color", "string"] }
-comfy-table.workspace = true
 const-hex = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-cli-ops.workspace = true
@@ -191,7 +191,7 @@ rustls = { workspace = true, features = ["std", "tls12", "logging"], optional = 
 sea-orm = { workspace = true, optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
-socket2 = { version = "0.6", features = ["all"] }
+socket2 = { workspace = true, features = ["all"] }
 tempfile = { workspace = true, default-features = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
 tokio-rustls = { workspace = true, features = ["tls12", "logging"], optional = true }

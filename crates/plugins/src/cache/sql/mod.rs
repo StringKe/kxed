@@ -202,7 +202,14 @@ impl SqlCacheStore {
     ) -> Result<(), CacheError> {
         let storage_key = self.storage_key(key);
         if value.len() > self.inner.max_value_bytes {
-            let _ = self.invalidate(key).await;
+            if let Err(err) = self.invalidate(key).await {
+                tracing::warn!(
+                    target: "kxed::cache::sql",
+                    key,
+                    error = %err,
+                    "failed to invalidate stale sql cache entry after oversized value rejection"
+                );
+            }
             return Err(CacheError::ValueTooLarge);
         }
         self.maybe_sweep().await;

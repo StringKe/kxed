@@ -209,7 +209,7 @@ impl LivecellRuntime {
                                 self.inner
                                     .assets
                                     .lock()
-                                    .expect("Livecell asset registry")
+                                    .unwrap_or_else(|e| e.into_inner())
                                     .extend(&output.assets);
                                 let response = self
                                     .complete_navigation(
@@ -332,7 +332,7 @@ impl LivecellRuntime {
             self.inner
                 .assets
                 .lock()
-                .expect("Livecell asset registry")
+                .unwrap_or_else(|e| e.into_inner())
                 .extend(&assets);
         }
         let config = &self.inner.config;

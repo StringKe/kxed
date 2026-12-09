@@ -3,10 +3,12 @@
 mod hydrate;
 mod stub;
 
+use kxed_plugins::analytics::{
+    AnalyticsEngine, AnalyticsQuery, ColumnRole, Comparison, Dimension, Interval, LakeEngine,
+    LakeTable, Metric, RawQuery, TextMatch,
+};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, ColumnRole, Comparison, Dimension, Engine, Filter,
-    FilterValue, Interval, LakeEngine, LakeTable, Metric, RawQuery, Scope, SearchEngine,
-    SearchError, SearchRequest, SortOrder, TextMatch, Total,
+    Engine, Filter, FilterValue, Scope, SearchEngine, SearchError, SearchRequest, SortOrder, Total,
 };
 use serde_json::{json, Value};
 use std::ops::Bound;

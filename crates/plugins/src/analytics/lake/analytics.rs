@@ -1,6 +1,7 @@
 use super::literal::{ident, number};
 use super::sql::{direction, filter_conditions, where_clause};
-use crate::search::{AnalyticsQuery, Comparison, Dimension, Interval, Metric, SearchError};
+use crate::analytics::{AnalyticsQuery, Comparison, Dimension, Interval, Metric};
+use crate::search::SearchError;
 
 /// SELECT 与 GROUP BY 使用同一段表达式文本；时间桶在 UTC 会话里按 `DATE_TRUNC` 截断，周以周一开始（会话固定 `week_start = 1`）。多取一行用来判断是否截断。
 pub(crate) fn build(from: &str, query: &AnalyticsQuery) -> Result<String, SearchError> {

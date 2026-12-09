@@ -15,6 +15,7 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (16, SINCE_15),
     (17, SINCE_15),
     (18, SINCE_15),
+    (19, SINCE_15),
 ];
 
 /// 前缀 `05` 是 `SyncFrame::Topic` 的变体号，其后是 `TopicFrame` 的变体号；条目是 topic `t`、conn 3、uid `u1`、meta `{}`。

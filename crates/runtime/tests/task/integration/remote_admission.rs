@@ -40,6 +40,7 @@ fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
         attempt_deadline_unix_ms: None,
         trace: None,
         progress: None,
+        request_id: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
 }
@@ -316,6 +317,7 @@ async fn an_unregistered_kind_is_rejected_without_a_handler() {
         attempt_deadline_unix_ms: None,
         trace: None,
         progress: None,
+        request_id: None,
     };
 
     let reply = reply(

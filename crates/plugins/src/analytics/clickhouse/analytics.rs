@@ -3,11 +3,12 @@ use super::columns::ident;
 use super::filter::conditions;
 use super::ClickHouseEngine;
 use crate::seaorm::SqlDialect;
-use crate::search::analytics::guard::read_only_statement;
-use crate::search::{
-    AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension, FilterValue,
-    Interval, Metric, RawQuery, SearchError, SortOrder, MAX_ANALYTICS_ROWS,
+use crate::analytics::guard::read_only_statement;
+use crate::analytics::{
+    AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension, Interval, Metric,
+    RawQuery, MAX_ANALYTICS_ROWS,
 };
+use crate::search::{FilterValue, SearchError, SortOrder};
 
 /// 桶起点先转成 UTC 的 DateTime，再格式化为 RFC 3339 文本；列本身声明为 UTC 时区。
 const BUCKET_FORMAT: &str = "'%Y-%m-%dT%H:%i:%SZ', 'UTC'";

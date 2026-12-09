@@ -34,7 +34,10 @@ pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
     + 1
     + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
 
-/// 输入必须给声明名、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文、进度标记与持久租约留下完整帧空间。
+/// 远端执行请求携带的 `request_id` 上限，与 HTTP `x-request-id` 准入上限一致。
+pub(crate) const MAX_REMOTE_REQUEST_ID_BYTES: usize = 128;
+
+/// 输入必须给声明名、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文、进度标记、request_id 与持久租约留下完整帧空间。
 pub const REQUEST_ENVELOPE_OVERHEAD: usize = 1
     + 10
     + (2 + 256)
@@ -50,6 +53,7 @@ pub const REQUEST_ENVELOPE_OVERHEAD: usize = 1
     + ACTOR_ENVELOPE_OVERHEAD
     + 11
     + (1 + kxed_core::trace::TRACE_CONTEXT_LEN)
+    + (1 + 2 + MAX_REMOTE_REQUEST_ID_BYTES)
     + 60;
 
 /// `TaskSpec::MAX_ENCODED_INPUT_BYTES`（`#[task(max_input)]`）能声明的最大值。
@@ -82,6 +86,9 @@ pub struct RemoteExecuteRequest {
     pub trace: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>,
     /// 显式内存模式下最近一次 `ctx.checkpoint` 保存的进度；持久化模式为 `None`（由租约快照承载）。
     pub progress: Option<Bytes>,
+    /// 发起请求的 `request_id`，供远端节点在执行期恢复 `within_request` 作用域与日志/出站透传。
+    #[serde(default)]
+    pub request_id: Option<String>,
 }
 
 /// 远端节点在启动处理器前拒绝准入的原因；处理器确定未运行，协调端可安全回落本机或重新选路。

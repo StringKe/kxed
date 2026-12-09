@@ -1,6 +1,7 @@
 use kxed_core::command::{command_registrations, ParsedArgs};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
+use kxed_core::SecretString;
 use kxed_plugins::consensus::testing::{FaultNetwork, MemoryLogStore};
 use kxed_plugins::consensus::{
     ClientRequestId, ConsensusConfig, ConsensusHandle, ConsensusPlugin, KvCommand, KvQuery,
@@ -135,12 +136,32 @@ async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed
         err.to_string().contains("node_id"),
         "unexpected error: {err}"
     );
+
+    // 3. 多节点模式缺少 consensus.psk 必须 fail-closed
+    let missing_psk = ConsensusConfig::cluster(
+        1,
+        SocketAddr::from(([127, 0, 0, 1], 19001)),
+        vec![],
+        Some(std::path::PathBuf::from("/tmp/unused-consensus-test")),
+    );
+    let err = PluginHarness::new()
+        .plugin(ConsensusPlugin::new(KvStateMachine::new()).with_config(missing_psk))
+        .boot()
+        .await
+        .err()
+        .expect("cluster mode without psk must fail closed");
+    assert!(
+        err.to_string().contains("consensus.psk"),
+        "unexpected error: {err}"
+    );
 }
 
 #[tokio::test]
 async fn cluster_plugin_with_custom_memory_store_and_transport_lifecycle() {
     let network = FaultNetwork::new(7);
-    let cfg = ConsensusConfig::cluster(1, SocketAddr::from(([127, 0, 0, 1], 19101)), vec![], None);
+    let mut cfg =
+        ConsensusConfig::cluster(1, SocketAddr::from(([127, 0, 0, 1], 19101)), vec![], None);
+    cfg.psk = Some(SecretString::from("test-cluster-psk"));
 
     let mut running = PluginHarness::new()
         .plugin(

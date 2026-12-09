@@ -1,18 +1,24 @@
 //! 直接在业务库上检索与分析的引擎。检索的"索引"就是业务表本身，所以写入 API 是 no-op：应用照常调用 `Search::sync`，切换到外部引擎只改配置，不改业务代码。
 
+#[cfg(feature = "analytics")]
 mod analytics;
+#[cfg(feature = "analytics")]
 mod decode;
+#[cfg(feature = "analytics")]
 mod raw;
 mod sql;
 mod tidb_fts;
 mod version;
 
+#[cfg(feature = "analytics")]
+use crate::analytics::{
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery, MAX_ANALYTICS_ROWS,
+};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::SqlDialect;
 use crate::search::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexSchema,
-    IndexWriter, OperationOutcome, RawQuery, SearchEngine, SearchError, SearchHits, SearchRequest,
-    Total, MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, SearchEngine,
+    SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT,
 };
 use serde_json::Value;
 use sql::{KEY_ALIAS, TOTAL_ALIAS};
@@ -31,6 +37,7 @@ pub struct DatabaseEngine {
 }
 
 /// 分析连接可能在启动时不可达，方言在第一次分析调用时探测并缓存。
+#[cfg_attr(not(feature = "analytics"), allow(dead_code))]
 struct AnalyticsTarget {
     db: Arc<DatabaseConnection>,
     dialect: OnceLock<SqlDialect>,
@@ -83,6 +90,7 @@ impl DatabaseEngine {
         self.dialect
     }
 
+    #[cfg(feature = "analytics")]
     async fn analytics_target(&self) -> Result<(Arc<DatabaseConnection>, SqlDialect), SearchError> {
         let Some(target) = &self.analytics else {
             return Ok((self.db.clone(), self.dialect));
@@ -145,6 +153,7 @@ impl DatabaseEngine {
         })
     }
 
+    #[cfg(feature = "analytics")]
     async fn run_analytics(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         query.validate(MAX_ANALYTICS_ROWS)?;
         let (db, dialect) = self.analytics_target().await?;
@@ -205,6 +214,7 @@ impl SearchEngine for DatabaseEngine {
     }
 }
 
+#[cfg(feature = "analytics")]
 impl AnalyticsEngine for DatabaseEngine {
     async fn analyze(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         self.run_analytics(query).await

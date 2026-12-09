@@ -31,7 +31,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
@@ -56,7 +56,7 @@ impl LivecellRuntime {
             .inner
             .upload_handler
             .lock()
-            .expect("Livecell upload handler")
+            .unwrap_or_else(|e| e.into_inner())
             .clone()
             .ok_or(RuntimeError::UploadUnavailable)?;
         let started = std::time::Instant::now();
@@ -107,7 +107,7 @@ impl LivecellRuntime {
         self.inner
             .pending_uploads
             .lock()
-            .expect("Livecell pending uploads")
+            .unwrap_or_else(|e| e.into_inner())
             .release(ticket);
     }
 
@@ -121,7 +121,7 @@ impl LivecellRuntime {
             .inner
             .upload_handler
             .lock()
-            .expect("Livecell upload handler")
+            .unwrap_or_else(|e| e.into_inner())
             .clone();
         let token = file.token.clone();
         let result = match handler {
@@ -177,7 +177,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&credentials.page)
             .is_some_and(|current| Arc::ptr_eq(current, page));
         if !registered {
@@ -251,7 +251,7 @@ impl LivecellRuntime {
         self.inner
             .pending_uploads
             .lock()
-            .expect("Livecell pending uploads")
+            .unwrap_or_else(|e| e.into_inner())
             .release_nonce(nonce);
     }
 
@@ -268,7 +268,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
@@ -277,7 +277,7 @@ impl LivecellRuntime {
         self.inner
             .pending_uploads
             .lock()
-            .expect("Livecell pending uploads")
+            .unwrap_or_else(|e| e.into_inner())
             .issue(
                 &page,
                 credentials.clone(),
@@ -301,7 +301,7 @@ impl LivecellRuntime {
             .inner
             .pending_uploads
             .lock()
-            .expect("Livecell pending uploads")
+            .unwrap_or_else(|e| e.into_inner())
             .take(ticket)
             .ok_or(RuntimeError::UploadRaced)?;
         let page = entry.page.upgrade().ok_or(RuntimeError::UploadRaced)?;

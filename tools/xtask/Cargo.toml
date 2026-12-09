@@ -33,7 +33,7 @@ sha2 = "0.11.1"
 tar = "0.4"
 tempfile = { workspace = true, default-features = true }
 toml = { workspace = true, default-features = true }
-tungstenite = "0.30"
+tungstenite = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

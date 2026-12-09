@@ -36,11 +36,14 @@ pub use types::{
 };
 
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed_core::plugin::AppState;
+use kxed_core::{RequestContext, TraceContext};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 use types::sanitize_error_text;
 
 static DELIVERY_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -109,6 +112,14 @@ where
         }
         let now_ms = current_time_ms();
         let id = request.id.unwrap_or_else(|| next_delivery_id(now_ms));
+        let request_id = request
+            .request_id
+            .filter(|v| !v.trim().is_empty())
+            .or_else(kxed_core::audit::current_request_id);
+        let traceparent = request
+            .traceparent
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| kxed_core::trace::current().map(TraceContext::to_traceparent));
         let record = WebhookOutboxRecord {
             id: id.clone(),
             url: request.url,
@@ -123,6 +134,8 @@ where
             attempt_history: Vec::new(),
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
+            request_id,
+            traceparent,
         };
         self.store.enqueue(record).await?;
         self.notify.notify_one();
@@ -143,16 +156,42 @@ where
         };
         for record in due {
             let attempt_no = record.attempts.saturating_add(1);
-            let wire_headers = build_wire_headers(&record, &self.signer, now_ms);
-            let masked_headers = mask_headers(&wire_headers);
-            let delivery = WebhookDeliveryRequest {
-                id: record.id.clone(),
-                url: record.url.clone(),
-                event_type: record.event_type.clone(),
-                headers: wire_headers,
-                body: record.payload.clone(),
-            };
-            match self.transport.send(delivery).await {
+            let deliver_span = record
+                .traceparent
+                .as_deref()
+                .and_then(TraceContext::from_traceparent)
+                .and_then(|parent| kxed_core::trace::instrument(&parent, "outbox.deliver"))
+                .unwrap_or_else(|| {
+                    tracing::info_span!(
+                        "outbox.deliver",
+                        delivery_id = %record.id,
+                        event_type = %record.event_type,
+                        request_id = record.request_id.as_deref().unwrap_or("")
+                    )
+                });
+            let (masked_headers, send_result) = async {
+                let wire_headers = build_wire_headers(&record, &self.signer, now_ms);
+                let masked_headers = mask_headers(&wire_headers);
+                let delivery = WebhookDeliveryRequest {
+                    id: record.id.clone(),
+                    url: record.url.clone(),
+                    event_type: record.event_type.clone(),
+                    headers: wire_headers,
+                    body: record.payload.clone(),
+                };
+                let outcome = match &record.request_id {
+                    Some(req_id) => {
+                        let req_ctx = RequestContext::new(req_id.clone(), AppState::default());
+                        kxed_core::audit::within_request(req_ctx, self.transport.send(delivery))
+                            .await
+                    }
+                    None => self.transport.send(delivery).await,
+                };
+                (masked_headers, outcome)
+            }
+            .instrument(deliver_span)
+            .await;
+            match send_result {
                 Ok(response) => {
                     let attempt = WebhookAttemptRecord {
                         attempt: attempt_no,
@@ -249,6 +288,23 @@ fn build_wire_headers(
             HeaderValue::try_from(value.as_str()),
         ) {
             headers.entry(header_name).or_insert(header_value);
+        }
+    }
+    if let Some(request_id) = &record.request_id {
+        if let Ok(value) = HeaderValue::try_from(request_id.as_str()) {
+            headers
+                .entry(HeaderName::from_static("x-request-id"))
+                .or_insert(value);
+        }
+    }
+    if let Some(traceparent) = kxed_core::trace::current()
+        .map(TraceContext::to_traceparent)
+        .or_else(|| record.traceparent.clone())
+    {
+        if let Ok(value) = HeaderValue::try_from(traceparent.as_str()) {
+            headers
+                .entry(HeaderName::from_static("traceparent"))
+                .or_insert(value);
         }
     }
     headers

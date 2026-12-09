@@ -50,7 +50,7 @@ const REDIS_BLACKHOLE_CASE: &str =
     "blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers";
 const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugins --features security-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
 const AUTH_LIB_TEST: &str = "test --locked -p kxed-plugins --features auth-session,auth-sqlite,auth-postgres,auth-mysql,security-redis --lib auth:: -- --ignored";
-pub(super) const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugins --features search-elasticsearch,search-opensearch,search-clickhouse,search-meilisearch,search-typesense,search-lake,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test search_integration";
+pub(super) const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugins --features analytics-clickhouse,analytics-lake,search-elasticsearch,search-opensearch,search-meilisearch,search-typesense,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test search_integration";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 /// `postgres_` 用例比对两台刚 initdb 的集群，表 OID 相同要求两边从同一个初始状态按同样顺序建表，所以每轮重建。

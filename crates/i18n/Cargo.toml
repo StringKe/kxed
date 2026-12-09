@@ -15,7 +15,7 @@ exclude = ["tests/**"]
 
 [dependencies]
 fluent-bundle = "0.16"
-fluent-langneg = { version = "0.14.2", features = ["cldr"] }
+fluent-langneg = { version = "0.13.1", features = ["cldr"] }
 icu_calendar = { workspace = true, features = ["compiled_data"] }
 icu_datetime = { workspace = true, features = ["compiled_data", "ixdtf"] }
 icu_decimal = { workspace = true, features = ["compiled_data"] }

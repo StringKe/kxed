@@ -1,6 +1,6 @@
 //! Redis 后端：序号用 `INCR`，日志项以 `<seq>:<json>` 经 `RPUSH` + `LTRIM` + `EXPIRE` 在单个 Lua 脚本内原子写入，因此跨进程、进程重启后仍按真实单调序号补发，无活跃写入的孤儿 topic 到期自动回收。
 
-use crate::redis::fred::prelude::LuaInterface;
+use crate::redis::script::LuaScript;
 use crate::redis::{redis_error_of, RedisPool};
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr};
@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
-const APPEND: &str = r#"
+static APPEND_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"
 local seq = redis.call('INCR', KEYS[1])
 local epoch = redis.call('GET', KEYS[3])
 if seq == 1 or not epoch or epoch == '' then
@@ -22,16 +23,19 @@ redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
 redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
 return { tostring(seq), epoch }
-"#;
+"#,
+);
 
-const REPLAY: &str = r#"
+static REPLAY_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"
 local out = { redis.call('GET', KEYS[1]) or '0', redis.call('GET', KEYS[3]) or '' }
 local items = redis.call('LRANGE', KEYS[2], 0, -1)
 for i = 1, #items do
     out[i + 2] = items[i]
 end
 return out
-"#;
+"#,
+);
 
 #[derive(Serialize, Deserialize)]
 struct StoredPayload {
@@ -202,9 +206,9 @@ impl ReliablePush for RedisPush {
         let candidate_epoch = super::new_epoch();
         Box::pin(async move {
             let entry = encode_payload(name, payload)?;
-            let raw: Vec<String> = pool
+            let raw: Vec<String> = APPEND_SCRIPT
                 .eval(
-                    APPEND,
+                    &pool,
                     vec![seq_key, log_key, epoch_key],
                     vec![
                         entry,
@@ -251,12 +255,8 @@ impl ReliablePush for RedisPush {
             self.epoch_key(&topic),
         );
         Box::pin(async move {
-            let raw: Vec<String> = pool
-                .eval(
-                    REPLAY,
-                    vec![seq_key, log_key, epoch_key],
-                    Vec::<String>::new(),
-                )
+            let raw: Vec<String> = REPLAY_SCRIPT
+                .eval(&pool, vec![seq_key, log_key, epoch_key], Vec::<String>::new())
                 .await
                 .map_err(redis_error_of)?;
             let current_seq = raw

@@ -1,5 +1,4 @@
 use crate::consensus::types::NodeId;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 
 /// 共识插件与引擎操作错误类型。
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -81,59 +80,20 @@ impl ConsensusError {
     }
 }
 
-impl CallFailure for ConsensusError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::NotLeader { .. } => "consensus_not_leader",
-            Self::NoQuorum => "consensus_no_quorum",
-            Self::Draining => "consensus_draining",
-            Self::Timeout => "consensus_timeout",
-            Self::LeadershipLost => "consensus_leadership_lost",
-            Self::Storage { .. } => "consensus_storage_failed",
-            Self::Transport { .. } => "consensus_transport_failed",
-            Self::Codec { .. } => "consensus_codec_failed",
-            Self::Config { .. } => "consensus_config_failed",
-            Self::TransferFailed { .. } => "consensus_transfer_failed",
-            Self::Snapshot { .. } => "consensus_snapshot_failed",
-            Self::NotStarted => "consensus_not_started",
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Timeout | Self::LeadershipLost => FailureClass::Indeterminate,
-            Self::NotLeader { .. }
-            | Self::NoQuorum
-            | Self::Draining
-            | Self::Transport { .. }
-            | Self::TransferFailed { .. }
-            | Self::NotStarted => FailureClass::NotExecuted,
-            Self::Storage { .. }
-            | Self::Codec { .. }
-            | Self::Config { .. }
-            | Self::Snapshot { .. } => FailureClass::Settled,
-        }
-    }
-}
-
-impl From<ConsensusError> for AppErr {
-    fn from(error: ConsensusError) -> Self {
-        let status = match error {
-            ConsensusError::Timeout | ConsensusError::LeadershipLost => StatusCode::GATEWAY_TIMEOUT,
-            ConsensusError::NotLeader { .. }
-            | ConsensusError::NoQuorum
-            | ConsensusError::Draining
-            | ConsensusError::Transport { .. }
-            | ConsensusError::TransferFailed { .. }
-            | ConsensusError::NotStarted => StatusCode::SERVICE_UNAVAILABLE,
-            ConsensusError::Codec { .. } | ConsensusError::Config { .. } => StatusCode::BAD_REQUEST,
-            ConsensusError::Storage { .. } | ConsensusError::Snapshot { .. } => {
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        };
-        call_failure_error_of(&error, status)
-    }
-}
+kxed_core::impl_call_failure!(ConsensusError {
+    ConsensusError::NotLeader { .. } => ("consensus_not_leader", NotExecuted, SERVICE_UNAVAILABLE),
+    ConsensusError::NoQuorum => ("consensus_no_quorum", NotExecuted, SERVICE_UNAVAILABLE),
+    ConsensusError::Draining => ("consensus_draining", NotExecuted, SERVICE_UNAVAILABLE),
+    ConsensusError::Timeout => ("consensus_timeout", Indeterminate, GATEWAY_TIMEOUT),
+    ConsensusError::LeadershipLost => ("consensus_leadership_lost", Indeterminate, GATEWAY_TIMEOUT),
+    ConsensusError::Storage { .. } => ("consensus_storage_failed", Settled, INTERNAL_SERVER_ERROR),
+    ConsensusError::Transport { .. } => ("consensus_transport_failed", NotExecuted, SERVICE_UNAVAILABLE),
+    ConsensusError::Codec { .. } => ("consensus_codec_failed", Settled, BAD_REQUEST),
+    ConsensusError::Config { .. } => ("consensus_config_failed", Settled, BAD_REQUEST),
+    ConsensusError::TransferFailed { .. } => ("consensus_transfer_failed", NotExecuted, SERVICE_UNAVAILABLE),
+    ConsensusError::Snapshot { .. } => ("consensus_snapshot_failed", Settled, INTERNAL_SERVER_ERROR),
+    ConsensusError::NotStarted => ("consensus_not_started", NotExecuted, SERVICE_UNAVAILABLE),
+});
 
 #[cfg(test)]
 mod tests {

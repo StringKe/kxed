@@ -12,7 +12,7 @@ use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppConfig, AppKey, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
-use kxed_livecell::fly::account::{AccountError, MembershipChange, MembershipSyncHook};
+use kxed_livecell::fly::account::{AccountError, MembershipChange, MembershipSyncHook, Tenancy};
 use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
 use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::fly::PanelNotificationSource;
@@ -142,17 +142,29 @@ fn expanded(key: [u8; 32]) -> PluginResult<AppKey> {
 }
 
 /// 将 `SeaOrmAccountService` 的成员增删改实时同步到 Cedar [`EntityStore`]，
-/// 维护 `<guard>::"<user_id>" -> Role::"<role>"` 归属边，使登录后 `ctx.auth().authorize_action(...)` 实时生效。
+/// 单租户模式维护 `<guard>::"<user_id>" -> Role::"<role>"`，
+/// 多租户模式按租户隔离维护 `<guard>::"<user_id>" -> Role::"<tenant_id>::<role>"`，
+/// 防止同一用户在租户 A 的角色提权到租户 B。
 struct EntityStoreMembershipHook {
     guard: String,
+    tenancy: Tenancy,
     store: Arc<dyn EntityStore>,
 }
 
 impl EntityStoreMembershipHook {
-    fn new(guard: impl Into<String>, store: Arc<dyn EntityStore>) -> Self {
+    fn new(guard: impl Into<String>, tenancy: Tenancy, store: Arc<dyn EntityStore>) -> Self {
         Self {
             guard: guard.into(),
+            tenancy,
             store,
+        }
+    }
+
+    fn role_uid(&self, tenant_id: &str, role: &str) -> Result<EntityUid, kxed_core::auth::AuthzError> {
+        if self.tenancy.is_multi() {
+            EntityUid::new("Role", format!("{tenant_id}::{role}"))
+        } else {
+            EntityUid::new("Role", role)
         }
     }
 
@@ -160,7 +172,7 @@ impl EntityStoreMembershipHook {
         let Ok(child) = EntityUid::new(self.guard.as_str(), user_id.to_string()) else {
             return;
         };
-        let Ok(parent) = EntityUid::new("Role", role) else {
+        let Ok(parent) = self.role_uid(tenant_id, role) else {
             return;
         };
         let actor = Actor::system();
@@ -182,7 +194,7 @@ impl EntityStoreMembershipHook {
         let Ok(child) = EntityUid::new(self.guard.as_str(), user_id.to_string()) else {
             return;
         };
-        let Ok(parent) = EntityUid::new("Role", role) else {
+        let Ok(parent) = self.role_uid(tenant_id, role) else {
             return;
         };
         let actor = Actor::system();
@@ -220,7 +232,7 @@ impl EntityStoreMembershipHook {
                 role,
                 previous_role_still_held,
             } => {
-                if previous_role != role && !previous_role_still_held {
+                if previous_role != role && (self.tenancy.is_multi() || !previous_role_still_held) {
                     self.revoke_role(user_id, &tenant_id, &previous_role, "fly.member.update")
                         .await;
                 }
@@ -233,7 +245,7 @@ impl EntityStoreMembershipHook {
                 previous_role,
                 previous_role_still_held,
             } => {
-                if !previous_role_still_held {
+                if self.tenancy.is_multi() || !previous_role_still_held {
                     self.revoke_role(user_id, &tenant_id, &previous_role, "fly.member.remove")
                         .await;
                 }
@@ -274,7 +286,12 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
             .unwrap_or_else(|| guards.default_guard())
             .as_str()
             .to_owned();
-        let hook = Arc::new(EntityStoreMembershipHook::new(guard, cedar.store().clone()));
+        let tenancy = accounts.resolve_tenancy(config.tenancy);
+        let hook = Arc::new(EntityStoreMembershipHook::new(
+            guard,
+            tenancy,
+            cedar.store().clone(),
+        ));
         service = service.with_membership_hook(hook.clone());
         match service.list_all_memberships().await {
             Ok(rows) => {

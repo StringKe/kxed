@@ -181,7 +181,7 @@ pub(crate) struct ClaimGuard {
 
 impl DirectClaims {
     fn claim(&self, key: &str) -> Option<ClaimGuard> {
-        let mut map = self.0.lock().expect("direct upload claims");
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         let ttl = DIRECT_URL_TTL.saturating_mul(2);
         map.retain(|_, state| match state {
@@ -217,7 +217,7 @@ impl ClaimGuard {
         if let Some(key) = self.key.take() {
             self.claims
                 .lock()
-                .expect("direct upload claims")
+                .unwrap_or_else(|e| e.into_inner())
                 .insert(key, ClaimState::Completed(Instant::now()));
         }
     }
@@ -228,7 +228,7 @@ impl Drop for ClaimGuard {
         if let Some(key) = self.key.take() {
             self.claims
                 .lock()
-                .expect("direct upload claims")
+                .unwrap_or_else(|e| e.into_inner())
                 .remove(&key);
         }
     }

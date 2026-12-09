@@ -83,7 +83,8 @@ pub(super) fn parse_mutation_sql(sql: &str) -> Option<ParsedMutation> {
     if lower.starts_with("update") {
         let mut rest = trimmed[6..].trim_start();
         for modifier in ["low_priority ", "ignore ", "only "] {
-            if rest.len() >= modifier.len() && rest[..modifier.len()].eq_ignore_ascii_case(modifier)
+            if rest.is_char_boundary(modifier.len())
+                && rest[..modifier.len()].eq_ignore_ascii_case(modifier)
             {
                 rest = rest[modifier.len()..].trim_start();
             }
@@ -125,7 +126,7 @@ fn strip_leading_comments(mut sql: &str) -> &str {
 }
 
 fn starts_with_keyword_ci(sql: &str, keyword: &str) -> bool {
-    sql.len() >= keyword.len()
+    sql.is_char_boundary(keyword.len())
         && sql[..keyword.len()].eq_ignore_ascii_case(keyword)
         && sql[keyword.len()..]
             .chars()
@@ -281,14 +282,11 @@ fn find_set_clause_end(after_set: &str) -> usize {
     let mut depth = 0usize;
     let mut quote: Option<char> = None;
     let bytes = lower.as_bytes();
-    let mut idx = 0usize;
-    while idx < bytes.len() {
-        let ch = bytes[idx] as char;
+    for (idx, ch) in lower.char_indices() {
         if let Some(q) = quote {
             if ch == q {
                 quote = None;
             }
-            idx += 1;
             continue;
         }
         match ch {
@@ -309,7 +307,6 @@ fn find_set_clause_end(after_set: &str) -> usize {
             }
             _ => {}
         }
-        idx += 1;
     }
     after_set.len()
 }
@@ -344,4 +341,30 @@ fn parse_set_columns(clause: &str) -> BTreeSet<String> {
         }
     }
     columns
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_mutation_sql, starts_with_keyword_ci, MutationKind};
+
+    #[test]
+    fn multibyte_utf8_sql_does_not_panic() {
+        assert!(!starts_with_keyword_ci("中文SELECT 1", "with"));
+        assert!(!starts_with_keyword_ci("红绿蓝", "with"));
+        assert!(parse_mutation_sql("中文SELECT * FROM orders").is_none());
+        assert!(parse_mutation_sql("UPDATE 中文表 SET 描述 = '中文' WHERE id = 1").is_some());
+
+        let parsed = parse_mutation_sql(
+            "UPDATE orders SET note = '中文备注', amount = 10 WHERE status = '中文'",
+        )
+        .expect("should parse update with utf8 literals");
+        assert_eq!(parsed.table, "orders");
+        match parsed.kind {
+            MutationKind::Update(cols) => {
+                assert!(cols.contains("note"));
+                assert!(cols.contains("amount"));
+            }
+            MutationKind::Delete => panic!("expected update"),
+        }
+    }
 }

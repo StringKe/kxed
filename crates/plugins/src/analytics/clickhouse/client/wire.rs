@@ -5,9 +5,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// `JSONCompact` 结果：列名与按列类型规整后的值。
-pub(in crate::search::clickhouse) struct Rows {
-    pub(in crate::search::clickhouse) names: Vec<String>,
-    pub(in crate::search::clickhouse) rows: Vec<Vec<Value>>,
+pub(in crate::analytics::clickhouse) struct Rows {
+    pub(in crate::analytics::clickhouse) names: Vec<String>,
+    pub(in crate::analytics::clickhouse) rows: Vec<Vec<Value>>,
 }
 
 #[derive(Deserialize)]
@@ -24,7 +24,7 @@ struct Meta {
 }
 
 /// 64 位整数默认以字符串输出，这里按列类型还原为 JSON 数字；浮点列统一为 f64。
-pub(in crate::search::clickhouse) fn decode(
+pub(in crate::analytics::clickhouse) fn decode(
     text: &str,
     operation: &'static str,
 ) -> Result<Rows, SearchError> {
@@ -91,7 +91,7 @@ impl Kind {
 }
 
 /// 结果只有一列时按行取出文本，供 key 列表与系统表查询使用。
-pub(in crate::search::clickhouse) fn text_cell(value: &Value) -> Option<String> {
+pub(in crate::analytics::clickhouse) fn text_cell(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),

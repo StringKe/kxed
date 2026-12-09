@@ -83,7 +83,7 @@ impl LivecellRuntime {
         self.inner
             .pages
             .read()
-            .expect("Livecell page table")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .map(|cell| cell.component_name())
     }

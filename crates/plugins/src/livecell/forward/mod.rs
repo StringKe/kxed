@@ -159,7 +159,7 @@ impl LivecellForward {
     pub(crate) fn take_relay_rx(&self) -> Option<mpsc::Receiver<RelayInbound>> {
         self.relay_rx
             .lock()
-            .expect("Livecell relay receiver")
+            .unwrap_or_else(|e| e.into_inner())
             .take()
     }
 

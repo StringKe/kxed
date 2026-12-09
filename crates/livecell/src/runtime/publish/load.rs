@@ -132,7 +132,7 @@ impl LivecellRuntime {
                 .inner
                 .pages
                 .read()
-                .expect("Livecell pages")
+                .unwrap_or_else(|e| e.into_inner())
                 .get(page)
                 .cloned()
                 .ok_or(RuntimeError::PageNotFound)?;
@@ -187,7 +187,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned();
         let Some(cell) = cell else {
@@ -266,7 +266,7 @@ impl RuntimeInner {
         let connected = self
             .sessions
             .read()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&state.session)
             .and_then(|session| session.pages.get(page))
             .is_some_and(|lease| lease.active_connections > 0);
@@ -286,7 +286,7 @@ impl RuntimeInner {
         &self,
         targets: std::collections::HashMap<String, std::collections::HashSet<String>>,
     ) {
-        let sessions = self.sessions.read().expect("Livecell sessions");
+        let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         for (session, pages) in targets {
             if let Some(state) = sessions.get(&session) {
                 let _ = state.channel.sender.send(SessionPush::lagged(pages));

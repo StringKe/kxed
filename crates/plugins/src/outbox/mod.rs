@@ -8,6 +8,7 @@ mod backoff;
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub mod http;
 mod lease;
+mod policy;
 mod relay;
 #[cfg(any(
     feature = "outbox-sql",
@@ -20,4 +21,8 @@ pub mod sql;
 
 pub use backoff::BackoffSchedule;
 pub use lease::LeaseOwner;
-pub use relay::run_relay_loop;
+pub use policy::OutboxRelayPolicy;
+pub use relay::{
+    run_managed_relay_loop, run_relay_loop, surrender_with_deadline, ManagedRoundOutcome,
+    StopBudget, StopGate,
+};

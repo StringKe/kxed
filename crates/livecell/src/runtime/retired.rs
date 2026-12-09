@@ -22,7 +22,7 @@ impl LivecellRuntime {
         if !self.inner.has_retired.load(Ordering::Acquire) {
             return None;
         }
-        let mut retired = self.inner.retired.lock().expect("Livecell retired events");
+        let mut retired = self.inner.retired.lock().unwrap_or_else(|e| e.into_inner());
         retired.expire_while(|event| {
             event.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
         });
@@ -84,7 +84,7 @@ impl LivecellRuntime {
     }
 
     fn push_retired(&self, key: super::replay::PageEvent, event: RetiredEvent, bytes: usize) {
-        let mut retired = self.inner.retired.lock().expect("Livecell retired events");
+        let mut retired = self.inner.retired.lock().unwrap_or_else(|e| e.into_inner());
         retired.push(
             key,
             event,

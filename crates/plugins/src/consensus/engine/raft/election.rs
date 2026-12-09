@@ -18,14 +18,14 @@ where
     S: LogStore,
     T: ConsensusTransport,
 {
-    pub(super) fn start_election(&mut self) {
+    pub(super) async fn start_election(&mut self) {
         self.current_term += 1;
         self.role = NodeRole::Candidate;
         self.voted_for = Some(self.node_id);
         self.leader_id = None;
         self.votes_received.clear();
         self.votes_received.insert(self.node_id);
-        self.persist_vote();
+        self.persist_vote().await;
 
         tracing::debug!(
             node_id = self.node_id,
@@ -34,7 +34,7 @@ where
         );
 
         if self.votes_received.len() >= self.quorum() {
-            self.become_leader();
+            self.become_leader().await;
             return;
         }
 
@@ -67,7 +67,7 @@ where
         }
     }
 
-    fn become_leader(&mut self) {
+    async fn become_leader(&mut self) {
         self.role = NodeRole::Leader;
         self.leader_id = Some(self.node_id);
         self.replicating.clear();
@@ -75,9 +75,12 @@ where
         let last_index = self.log_store.last_log_id().map(|id| id.index).unwrap_or(0);
         let noop_index = last_index + 1;
         let noop = LogEntry::blank(noop_index, self.current_term);
-        if let Err(err) = self.log_store.append_batch(&[noop]) {
+        if let Err(err) = self
+            .run_store_blocking(move |store| store.append_batch(&[noop]))
+            .await
+        {
             tracing::error!(node_id = self.node_id, error = %err, "failed to append leader no-op");
-            self.step_down(self.current_term, None);
+            self.step_down(self.current_term, None).await;
             return;
         }
         self.leader_noop_index = noop_index;
@@ -95,11 +98,11 @@ where
         );
         metrics::counter!("kxed_consensus_elections_won_total").increment(1);
 
-        self.advance_commit_index();
-        self.broadcast_append_entries(None);
+        self.advance_commit_index().await;
+        self.broadcast_append_entries(None).await;
     }
 
-    pub(super) fn on_request_vote(&mut self, req: RequestVoteReq) -> (RequestVoteResp, bool) {
+    pub(super) async fn on_request_vote(&mut self, req: RequestVoteReq) -> (RequestVoteResp, bool) {
         if req.term < self.current_term {
             return (
                 RequestVoteResp {
@@ -111,7 +114,7 @@ where
         }
 
         if req.term > self.current_term {
-            self.step_down(req.term, None);
+            self.step_down(req.term, None).await;
         }
 
         let last_log = self.log_store.last_log_id().unwrap_or_default();
@@ -121,7 +124,7 @@ where
 
         if can_vote && log_up_to_date {
             self.voted_for = Some(req.candidate_id);
-            self.persist_vote();
+            self.persist_vote().await;
             return (
                 RequestVoteResp {
                     term: self.current_term,
@@ -140,14 +143,14 @@ where
         )
     }
 
-    pub(super) fn handle_vote_response(
+    pub(super) async fn handle_vote_response(
         &mut self,
         from: NodeId,
         term_sent: Term,
         resp: RequestVoteResp,
     ) {
         if resp.term > self.current_term {
-            self.step_down(resp.term, None);
+            self.step_down(resp.term, None).await;
             return;
         }
         if self.role != NodeRole::Candidate || self.current_term != term_sent {
@@ -156,12 +159,12 @@ where
         if resp.vote_granted {
             self.votes_received.insert(from);
             if self.votes_received.len() >= self.quorum() {
-                self.become_leader();
+                self.become_leader().await;
             }
         }
     }
 
-    pub(super) fn handle_transfer_leadership(
+    pub(super) async fn handle_transfer_leadership(
         &mut self,
         target: Option<NodeId>,
         reply: oneshot::Sender<Result<(), ConsensusError>>,
@@ -198,10 +201,10 @@ where
             timeout_sent: false,
             reply,
         });
-        self.maybe_send_timeout_now();
+        self.maybe_send_timeout_now().await;
     }
 
-    pub(super) fn maybe_send_timeout_now(&mut self) {
+    pub(super) async fn maybe_send_timeout_now(&mut self) {
         let Some(transfer) = self.pending_transfer.as_mut() else {
             return;
         };
@@ -222,7 +225,7 @@ where
                 let _ = transport.send_rpc(target, req).await;
             });
         } else {
-            self.replicate_to_peer(target, None, true);
+            self.replicate_to_peer(target, None, true).await;
         }
     }
 
@@ -238,7 +241,7 @@ where
         }
     }
 
-    pub(super) fn on_timeout_now(&mut self, req: TimeoutNowReq) -> TimeoutNowResp {
+    pub(super) async fn on_timeout_now(&mut self, req: TimeoutNowReq) -> TimeoutNowResp {
         if req.term < self.current_term {
             return TimeoutNowResp {
                 term: self.current_term,
@@ -246,9 +249,9 @@ where
             };
         }
         if req.term > self.current_term {
-            self.step_down(req.term, Some(req.leader_id));
+            self.step_down(req.term, Some(req.leader_id)).await;
         }
-        self.start_election();
+        self.start_election().await;
         TimeoutNowResp {
             term: self.current_term,
             started_election: true,

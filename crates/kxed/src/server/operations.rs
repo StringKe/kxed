@@ -139,6 +139,22 @@ impl Runtime {
     where
         F: Future<Output = ()> + Send + 'static,
     {
+        self.track_connection_task_with_trace(future, kind, handler, admission, request_id, None)
+    }
+
+    /// 带可选握手父 trace 上下文的连接任务登记：WS 升级时继承握手请求的 `traceparent` / OTel span。
+    pub(crate) fn track_connection_task_with_trace<F>(
+        self: &Arc<Self>,
+        future: F,
+        kind: ConnectionProtocol,
+        handler: &'static str,
+        admission: ConnectionAdmission,
+        request_id: Arc<str>,
+        trace: Option<crate::protocol::http::TraceParent>,
+    ) -> bool
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
         use tracing::Instrument as _;
         let mut tasks = self.child_tasks.lock();
         if !tasks.open || !self.is_operational() {
@@ -159,7 +175,19 @@ impl Runtime {
         let protocol = kind.label();
         let id = self.next_child_task.fetch_add(1, Ordering::Relaxed);
         let runtime = Arc::downgrade(self);
-        let span = tracing::info_span!("connection.serve", protocol, request_id = &*request_id);
+        let span = tracing::info_span!(
+            "connection.serve",
+            protocol,
+            request_id = &*request_id,
+            trace_id = tracing::field::Empty,
+            parent_id = tracing::field::Empty,
+        );
+        if let Some(parent) = trace {
+            span.record("trace_id", const_hex::encode(parent.trace_id).as_str());
+            span.record("parent_id", const_hex::encode(parent.parent_id).as_str());
+        }
+        #[cfg(feature = "otel")]
+        crate::telemetry::link(&span, trace);
         let mut admission = admission;
         let task = tokio::spawn(
             async move {

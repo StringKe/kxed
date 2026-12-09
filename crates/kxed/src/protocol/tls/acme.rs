@@ -135,12 +135,14 @@ impl AcmeRunner {
     }
 
     async fn provision(&self) -> Result<(CertifiedKey, i64), String> {
-        std::fs::create_dir_all(&self.config.cache_dir).map_err(|error| {
-            format!(
-                "cannot create server.tls.acme.cache_dir {}: {error}",
-                self.config.cache_dir.display()
-            )
-        })?;
+        tokio::fs::create_dir_all(&self.config.cache_dir)
+            .await
+            .map_err(|error| {
+                format!(
+                    "cannot create server.tls.acme.cache_dir {}: {error}",
+                    self.config.cache_dir.display()
+                )
+            })?;
         let account = self.load_or_create_account().await?;
         let identifiers: Vec<Identifier> = self
             .config
@@ -162,21 +164,27 @@ impl AcmeRunner {
             return Err(format!("ACME order did not become ready: {status:?}"));
         }
 
-        let key_pair =
-            KeyPair::generate().map_err(|error| format!("ACME key generation failed: {error}"))?;
-        let csr = CertificateParams::new(self.config.domains.clone())
-            .map_err(|error| format!("ACME CSR params failed: {error}"))?
-            .serialize_request(&key_pair)
-            .map_err(|error| format!("ACME CSR serialization failed: {error}"))?;
+        let domains = self.config.domains.clone();
+        let (key_pem, csr_der) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+            let key_pair = KeyPair::generate()
+                .map_err(|error| format!("ACME key generation failed: {error}"))?;
+            let csr = CertificateParams::new(domains)
+                .map_err(|error| format!("ACME CSR params failed: {error}"))?
+                .serialize_request(&key_pair)
+                .map_err(|error| format!("ACME CSR serialization failed: {error}"))?;
+            Ok((key_pair.serialize_pem(), csr.der().to_vec()))
+        })
+        .await
+        .map_err(|error| format!("ACME key generation task failed: {error}"))??;
+
         order
-            .finalize_csr(csr.der())
+            .finalize_csr(&csr_der)
             .await
             .map_err(|error| format!("ACME finalize_csr failed: {error}"))?;
         let cert_chain_pem = order
             .poll_certificate(&RetryPolicy::default())
             .await
             .map_err(|error| format!("ACME poll_certificate failed: {error}"))?;
-        let key_pem = key_pair.serialize_pem();
         let (certified, not_after) = parse_certified_key(
             cert_chain_pem.as_bytes(),
             key_pem.as_bytes(),
@@ -184,22 +192,21 @@ impl AcmeRunner {
             "acme generated key",
             &self.provider,
         )?;
-        atomic_write(
-            &self.config.cache_dir.join(KEY_FILE),
-            key_pem.as_bytes(),
-            true,
-        )?;
-        atomic_write(
-            &self.config.cache_dir.join(CERT_FILE),
-            cert_chain_pem.as_bytes(),
-            false,
-        )?;
+        let key_path = self.config.cache_dir.join(KEY_FILE);
+        let cert_path = self.config.cache_dir.join(CERT_FILE);
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            atomic_write(&key_path, key_pem.as_bytes(), true)?;
+            atomic_write(&cert_path, cert_chain_pem.as_bytes(), false)?;
+            Ok(())
+        })
+        .await
+        .map_err(|error| format!("ACME certificate cache write task failed: {error}"))??;
         Ok((certified, not_after))
     }
 
     async fn load_or_create_account(&self) -> Result<Account, String> {
         let account_path = self.config.cache_dir.join(ACCOUNT_FILE);
-        if let Ok(bytes) = std::fs::read(&account_path) {
+        if let Ok(bytes) = tokio::fs::read(&account_path).await {
             if let Ok(credentials) = serde_json::from_slice::<AccountCredentials>(&bytes) {
                 let builder = Account::builder()
                     .map_err(|error| format!("ACME account builder failed: {error}"))?;
@@ -228,7 +235,9 @@ impl AcmeRunner {
             .map_err(|error| format!("ACME account registration failed: {error}"))?;
         let serialized = serde_json::to_vec_pretty(&credentials)
             .map_err(|error| format!("ACME account serialization failed: {error}"))?;
-        atomic_write(&account_path, &serialized, true)?;
+        tokio::task::spawn_blocking(move || atomic_write(&account_path, &serialized, true))
+            .await
+            .map_err(|error| format!("ACME account cache write task failed: {error}"))??;
         Ok(account)
     }
 

@@ -1,7 +1,7 @@
 //! fuzz target `search_filter_literal` 的入口：输入按第一个 `0` 字节分成过滤值与一段原始 SQL。
 //! 过滤值经 Meilisearch、Typesense 与 Lake 的转义后必须原样还原，不能逃出引号；原始 SQL 能否绑定只取决于占位符，不取决于参数值。
 
-use crate::search::lake::literal;
+use crate::analytics::lake::literal;
 use crate::search::meilisearch::filter as meilisearch;
 use crate::search::typesense::filter as typesense;
 use crate::search::FilterValue;

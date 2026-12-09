@@ -1,7 +1,7 @@
 //! Fred 的命令错误与 `AppErr` 都是外部类型，孤儿规则下应用写不出两者之间的 `From`；这里按 Fred 的 error kind 分类后转换。
 
 use fred::error::{Error, ErrorKind};
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::AppErr;
 use std::fmt;
 
 /// 一次 Redis 命令失败对重发的含义。Display 不带 Fred 原文：原文可能含节点地址，要原文时在转换前自行记录。
@@ -50,36 +50,12 @@ impl fmt::Display for RedisError {
 
 impl std::error::Error for RedisError {}
 
-impl CallFailure for RedisError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::Unavailable => "redis_unavailable",
-            Self::Indeterminate => "redis_indeterminate",
-            Self::Rejected => "redis_rejected",
-            Self::NotFound => "not_found",
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Unavailable => FailureClass::NotExecuted,
-            Self::Indeterminate => FailureClass::Indeterminate,
-            Self::Rejected | Self::NotFound => FailureClass::Settled,
-        }
-    }
-}
-
-impl From<RedisError> for AppErr {
-    fn from(error: RedisError) -> Self {
-        let status = match error {
-            RedisError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            RedisError::Indeterminate => StatusCode::GATEWAY_TIMEOUT,
-            RedisError::Rejected => StatusCode::INTERNAL_SERVER_ERROR,
-            RedisError::NotFound => StatusCode::NOT_FOUND,
-        };
-        call_failure_error_of(&error, status)
-    }
-}
+kxed_core::impl_call_failure!(RedisError {
+    RedisError::Unavailable => ("redis_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    RedisError::Indeterminate => ("redis_indeterminate", Indeterminate, GATEWAY_TIMEOUT),
+    RedisError::Rejected => ("redis_rejected", Settled, INTERNAL_SERVER_ERROR),
+    RedisError::NotFound => ("not_found", Settled, NOT_FOUND),
+});
 
 /// handler 里执行命令后写 `.map_err(redis_error_of)?`。
 pub fn redis_error_of(error: Error) -> AppErr {
@@ -89,6 +65,7 @@ pub fn redis_error_of(error: Error) -> AppErr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed_core::{CallFailure, FailureClass, StatusCode};
 
     #[test]
     fn fred_errors_map_by_whether_the_command_may_have_run() {

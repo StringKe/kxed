@@ -7,6 +7,7 @@ use crate::app::cli::exit::{CONFIG, SUCCESS};
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::command::{usage_error, ArgKind, CommandTier, Output, ParsedArgs};
+use kxed_utils::retry::BackoffPolicy;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -141,7 +142,8 @@ where
     }
 
     let mut shutdown = pin!(shutdown);
-    let mut current_backoff = options.backoff;
+    let backoff_policy = BackoffPolicy::new(options.backoff, options.max_backoff);
+    let mut backoff_attempt: u32 = 0;
     let mut restarts: u32 = 0;
 
     loop {
@@ -174,7 +176,7 @@ where
             Some(78) => return Ok(SupervisorOutcome::ConfigInvalid),
             other => {
                 if started_at.elapsed() >= options.stable_reset {
-                    current_backoff = options.backoff;
+                    backoff_attempt = 0;
                 }
                 if let Some(max) = options.max_restarts {
                     if restarts >= max {
@@ -187,6 +189,7 @@ where
                     }
                 }
                 restarts = restarts.saturating_add(1);
+                let current_backoff = backoff_policy.raw_delay(backoff_attempt);
                 tracing::warn!(
                     reason = "child_exited",
                     code = ?other,
@@ -198,7 +201,7 @@ where
                     () = &mut shutdown => return Ok(SupervisorOutcome::Stopped),
                     () = tokio::time::sleep(current_backoff) => {}
                 }
-                current_backoff = current_backoff.saturating_mul(2).min(options.max_backoff);
+                backoff_attempt = backoff_attempt.saturating_add(1);
             }
         }
     }

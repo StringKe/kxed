@@ -26,6 +26,7 @@ pub struct JwksCache {
     refresh_lock: tokio::sync::Mutex<()>,
     ttl: Duration,
     min_refresh_interval: Duration,
+    allow_insecure_http: bool,
 }
 
 struct CachedJwks {
@@ -75,7 +76,13 @@ impl JwksCache {
             refresh_lock: tokio::sync::Mutex::new(()),
             ttl,
             min_refresh_interval,
+            allow_insecure_http: false,
         }
+    }
+
+    pub(crate) fn with_allow_insecure_http(mut self, allow: bool) -> Self {
+        self.allow_insecure_http = allow;
+        self
     }
 
     /// 按 `jwks_uri`、`kid` 与 `algorithm` 获取匹配的 `DecodingKey`；缓存命中走无锁读，未命中或过期时单次刷新。
@@ -86,7 +93,7 @@ impl JwksCache {
         kid: Option<&str>,
         algorithm: Algorithm,
     ) -> Result<DecodingKey, OAuthError> {
-        validate_http_url("jwks_uri", jwks_uri)?;
+        validate_http_url("jwks_uri", jwks_uri, self.allow_insecure_http)?;
         let now = kxed_core::clock::instant();
         if let Some(cached) = self.entries.load().get(jwks_uri) {
             if now.saturating_duration_since(cached.fetched_at) < self.ttl {

@@ -1,5 +1,6 @@
 //! Elasticsearch 8.x/9.x 与 OpenSearch 2.x/3.x 的 REST 实现。两者的索引、检索、bulk、聚合与别名接口一致，只有原生 SQL 的端点与回包不同，由 `Flavor` 区分。
 
+#[cfg(feature = "analytics")]
 mod aggregate;
 mod alias;
 mod bulk;
@@ -9,8 +10,11 @@ mod mapping;
 mod opensearch;
 mod options;
 mod query;
+#[cfg(feature = "analytics")]
 mod rows;
+#[cfg(feature = "analytics")]
 mod sql;
+#[cfg(feature = "analytics")]
 mod sql_opensearch;
 
 pub use config::{ClusterConfig, RefreshSetting};
@@ -199,18 +203,19 @@ macro_rules! delegate_engine {
             }
         }
 
-        impl $crate::search::AnalyticsEngine for $engine {
+        #[cfg(feature = "analytics")]
+        impl $crate::analytics::AnalyticsEngine for $engine {
             async fn analyze(
                 &self,
-                query: &$crate::search::AnalyticsQuery,
-            ) -> Result<$crate::search::AnalyticsRows, $crate::search::SearchError> {
+                query: &$crate::analytics::AnalyticsQuery,
+            ) -> Result<$crate::analytics::AnalyticsRows, $crate::search::SearchError> {
                 self.0.analyze(query).await
             }
 
             async fn raw(
                 &self,
-                query: &$crate::search::RawQuery,
-            ) -> Result<$crate::search::AnalyticsRows, $crate::search::SearchError> {
+                query: &$crate::analytics::RawQuery,
+            ) -> Result<$crate::analytics::AnalyticsRows, $crate::search::SearchError> {
                 self.0.raw(query).await
             }
         }

@@ -68,6 +68,8 @@ impl DomainEventStore for MemoryDomainEventStore {
                 last_error: None,
                 created_at_ms: record.created_at_ms,
                 sent_at_ms: None,
+                request_id: record.request_id,
+                traceparent: record.traceparent,
             };
             state.event_id_index.insert(record.event_id, id);
             state.outbox.insert(id, row.clone());

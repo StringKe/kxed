@@ -1,5 +1,6 @@
 use crate::fabric::NodeId;
 use crate::presence::types::{FULL_SYNC_INTERVAL, RECONCILE_INTERVAL};
+use kxed_utils::retry::BackoffPolicy;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -32,11 +33,14 @@ impl SyncBackoff {
             retry.failures = 0;
         }
         retry.failures = retry.failures.saturating_add(1);
-        let steps = (1_u32 << retry.failures.saturating_sub(1).min(5)) - 1;
-        retry.retry_at = now
-            + RECONCILE_INTERVAL
-                .saturating_mul(steps)
-                .min(FULL_SYNC_INTERVAL);
+        let delay = BackoffPolicy::new(
+            RECONCILE_INTERVAL,
+            FULL_SYNC_INTERVAL.saturating_add(RECONCILE_INTERVAL),
+        )
+        .raw_delay(retry.failures.saturating_sub(1))
+        .saturating_sub(RECONCILE_INTERVAL)
+        .min(FULL_SYNC_INTERVAL);
+        retry.retry_at = now + delay;
     }
 
     pub(super) fn succeeded(&mut self, node: NodeId) {

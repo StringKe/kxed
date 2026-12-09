@@ -95,8 +95,8 @@ pub use handler::{
 pub use handler::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 pub use handler::{validation_error, Valid, ValidationRejection};
 pub use handler::{
-    Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
-    INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
+    Collection, Cursor, CursorQuery, DeadLetterPage, PageLinks, PageMeta, PageQuery, SortDirection,
+    DEFAULT_PER_PAGE, INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
 };
 #[doc(hidden)]
 pub use inventory as __inventory;

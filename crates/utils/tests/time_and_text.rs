@@ -4,10 +4,8 @@ use kxed_utils::text::{
     slugify, truncate_bytes, truncate_chars, truncate_chars_with_ellipsis,
 };
 use kxed_utils::time::{
-    clamp_event_time, clamp_event_time_secs, floor_bucket, floor_bucket_secs, format_duration,
-    format_timestamp, parse_duration, parse_rfc3339_lenient, start_of_utc_day,
-    start_of_utc_day_secs, utc_day_range, utc_day_range_secs, BucketIter, TimeError,
-    SECONDS_PER_DAY,
+    floor_bucket_secs, format_duration, format_timestamp, parse_duration, parse_rfc3339_lenient,
+    start_of_utc_day_secs, TimeError, SECONDS_PER_DAY,
 };
 use proptest::prelude::*;
 use std::time::{Duration, UNIX_EPOCH};
@@ -18,37 +16,15 @@ fn utc_day_boundaries_and_buckets_handle_positive_and_negative_epochs() {
     assert_eq!(start_of_utc_day_secs(86_399), 0);
     assert_eq!(start_of_utc_day_secs(86_400), 86_400);
     assert_eq!(start_of_utc_day_secs(-1), -SECONDS_PER_DAY);
-    assert_eq!(utc_day_range_secs(-1), (-SECONDS_PER_DAY, 0));
-
-    let ts = UNIX_EPOCH + Duration::from_secs(SECONDS_PER_DAY as u64 + 725);
-    let (day_start, day_end) = utc_day_range(ts);
-    assert_eq!(day_start, start_of_utc_day(ts));
-    assert_eq!(
-        day_end.duration_since(day_start).unwrap(),
-        Duration::from_secs(SECONDS_PER_DAY as u64)
-    );
 
     let five_min = Duration::from_secs(300);
     assert_eq!(floor_bucket_secs(725, five_min), Some(600));
     assert_eq!(floor_bucket_secs(-1, five_min), Some(-300));
     assert_eq!(floor_bucket_secs(10, Duration::ZERO), None);
-    assert_eq!(floor_bucket(ts, Duration::ZERO), None);
-
-    let start = UNIX_EPOCH + Duration::from_secs(350);
-    let end = UNIX_EPOCH + Duration::from_secs(1_000);
-    let buckets: Vec<u64> = BucketIter::new(start, end, five_min)
-        .unwrap()
-        .map(|point| point.duration_since(UNIX_EPOCH).unwrap().as_secs())
-        .collect();
-    assert_eq!(buckets, vec![300, 600, 900]);
-    assert!(matches!(
-        BucketIter::new(start, end, Duration::ZERO),
-        Err(TimeError::InvalidStep(_))
-    ));
 }
 
 #[test]
-fn lenient_timestamp_parsing_duration_and_event_time_clamping_work() {
+fn lenient_timestamp_parsing_and_duration_work() {
     assert_eq!(parse_duration("5m").unwrap(), Duration::from_secs(300));
     assert_eq!(
         format_duration(Duration::from_secs(90)).to_string(),
@@ -77,29 +53,6 @@ fn lenient_timestamp_parsing_duration_and_event_time_clamping_work() {
         parse_rfc3339_lenient("not-a-time"),
         Err(TimeError::InvalidTimestamp(_))
     ));
-
-    let server = UNIX_EPOCH + Duration::from_secs(10_000);
-    let past = Duration::from_secs(600);
-    let future = Duration::from_secs(60);
-    assert_eq!(
-        clamp_event_time(
-            UNIX_EPOCH + Duration::from_secs(1_000),
-            server,
-            past,
-            future
-        ),
-        UNIX_EPOCH + Duration::from_secs(9_400)
-    );
-    assert_eq!(
-        clamp_event_time(
-            UNIX_EPOCH + Duration::from_secs(20_000),
-            server,
-            past,
-            future
-        ),
-        UNIX_EPOCH + Duration::from_secs(10_060)
-    );
-    assert_eq!(clamp_event_time_secs(1_000, 10_000, past, future), 9_400);
 }
 
 #[test]

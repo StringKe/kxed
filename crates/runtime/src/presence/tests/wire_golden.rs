@@ -24,6 +24,7 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (16, SINCE_14),
     (17, SINCE_14),
     (18, SINCE_14),
+    (19, SINCE_14),
 ];
 
 const SINCE_14: &[(&str, &str)] = &[

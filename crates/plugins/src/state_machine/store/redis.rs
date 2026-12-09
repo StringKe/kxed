@@ -1,14 +1,13 @@
-use crate::redis::fred::prelude::{
-    ClientLike, HashesInterface, KeysInterface, ListInterface, SetOptions,
-};
-use crate::redis::fred::types::{ClusterHash, CustomCommand};
+use crate::redis::fred::prelude::{HashesInterface, KeysInterface, ListInterface, SetOptions};
+use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use crate::state_machine::store::{
     CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord, StateMachineStore,
     StoreError, StoreFuture, TransitionRecord,
 };
 
-const CAS_SCRIPT: &str = r#"
+static CAS_SCRIPT: LuaScript = LuaScript::from_source(
+    r#"
 local inst_key = KEYS[1]
 local hist_key = KEYS[2]
 local idem_key = KEYS[3]
@@ -42,7 +41,8 @@ if idem_field ~= "" then
     redis.call("HSET", idem_key, idem_field, trans_json)
 end
 return {"OK"}
-"#;
+"#,
+);
 
 /// 基于 [`RedisPool`] 的状态机存储适配器；通过同 slot hash tag 与 Lua 脚本保证原子 CAS 与幂等。
 #[derive(Clone, Debug)]
@@ -88,22 +88,18 @@ impl RedisStateMachineStore {
             .idempotency_key
             .clone()
             .unwrap_or_default();
-        let command = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
-        let args = vec![
-            CAS_SCRIPT.to_owned(),
-            "3".to_owned(),
-            inst_key,
-            hist_key,
-            idem_key,
-            request.expected_version.to_string(),
-            next_json,
-            trans_json,
-            self.max_history_per_entity.to_string(),
-            idem_field,
-        ];
-        let reply: Vec<String> = self
-            .pool
-            .custom(command, args)
+        let reply: Vec<String> = CAS_SCRIPT
+            .eval(
+                &self.pool,
+                vec![inst_key, hist_key, idem_key],
+                vec![
+                    request.expected_version.to_string(),
+                    next_json,
+                    trans_json,
+                    self.max_history_per_entity.to_string(),
+                    idem_field,
+                ],
+            )
             .await
             .map_err(backend_error)?;
         match reply.first().map(String::as_str) {

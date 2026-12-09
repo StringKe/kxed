@@ -326,3 +326,22 @@ fn hidden_causes_stay_readable_for_the_command_process_only() {
     let decoded: AppErr = serde_json::from_str(&wire).unwrap();
     assert_eq!(decoded.internal_cause(), None);
 }
+
+#[tokio::test]
+async fn error_response_body_includes_request_id_only_inside_request_scope() {
+    let err = AppErr::new(StatusCode::BAD_REQUEST, "invalid input").with_code("bad_input");
+    let outside = super::error_body(&err);
+    assert!(outside.get("request_id").is_none());
+
+    let req = crate::RequestContext::new("req-err-77", crate::plugin::AppState::default());
+    let inside = crate::audit::within_request(req, async {
+        let resp = err.into_response();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    })
+    .await;
+    assert_eq!(inside["request_id"], "req-err-77");
+    assert_eq!(inside["error"], "bad_input");
+}

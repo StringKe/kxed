@@ -32,6 +32,77 @@ impl TraceContext {
             flags: bytes[24],
         }
     }
+
+    /// 编码为 W3C Trace Context v00 `traceparent` 头值：`00-<32 hex>-<16 hex>-<2 hex>`。
+    pub fn to_traceparent(self) -> String {
+        let mut out = String::with_capacity(55);
+        out.push_str("00-");
+        push_hex(&mut out, &self.trace_id);
+        out.push('-');
+        push_hex(&mut out, &self.span_id);
+        out.push('-');
+        push_hex(&mut out, &[self.flags]);
+        out
+    }
+
+    /// 按 W3C Trace Context v00 严格解析 `traceparent` 头值；全零 `trace_id`/`span_id` 或含大写字母均视为无效。
+    pub fn from_traceparent(value: &str) -> Option<Self> {
+        let value = value.trim();
+        let mut parts = value.split('-');
+        let (version, trace, span, flags) =
+            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        if parts.next().is_some()
+            || version != "00"
+            || trace.len() != 32
+            || span.len() != 16
+            || flags.len() != 2
+        {
+            return None;
+        }
+        let mut trace_id = [0_u8; 16];
+        let mut span_id = [0_u8; 8];
+        let mut flag_bytes = [0_u8; 1];
+        decode_lower_hex(trace, &mut trace_id)?;
+        decode_lower_hex(span, &mut span_id)?;
+        decode_lower_hex(flags, &mut flag_bytes)?;
+        if trace_id == [0; 16] || span_id == [0; 8] {
+            return None;
+        }
+        Some(Self {
+            trace_id,
+            span_id,
+            flags: flag_bytes[0],
+        })
+    }
+}
+
+fn push_hex(out: &mut String, bytes: &[u8]) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+}
+
+fn decode_lower_hex(input: &str, out: &mut [u8]) -> Option<()> {
+    let (pairs, remainder) = input.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() || pairs.len() != out.len() {
+        return None;
+    }
+    for (slot, &[hi, lo]) in out.iter_mut().zip(pairs) {
+        let hi = hex_nibble(hi)?;
+        let lo = hex_nibble(lo)?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(())
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    }
 }
 
 /// 当前执行点的 trace 上下文来源。
@@ -85,5 +156,21 @@ mod tests {
             flags: 0,
         };
         assert!(instrument(&context, "test").is_none());
+    }
+
+    #[test]
+    fn traceparent_round_trips_and_rejects_invalid_headers() {
+        let header = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let parsed = TraceContext::from_traceparent(header).unwrap();
+        assert_eq!(parsed.to_traceparent(), header);
+        for invalid in [
+            "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+            "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7",
+        ] {
+            assert_eq!(TraceContext::from_traceparent(invalid), None, "{invalid}");
+        }
     }
 }

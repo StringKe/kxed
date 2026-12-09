@@ -119,7 +119,7 @@ impl RuntimeInner {
     fn installed_relay(&self) -> Option<ClusterRelay> {
         self.cluster_relay
             .lock()
-            .expect("Livecell cluster relay")
+            .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
 }

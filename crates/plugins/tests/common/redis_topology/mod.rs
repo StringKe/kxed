@@ -1,33 +1,38 @@
-//! 直连单个节点读角色、发 CLUSTER 命令，按容器名 kill 与重启节点；写法与 `kxed-plugins::redis` 的拓扑用例一致。
+//! 共享的 Redis Cluster / Sentinel 拓扑测试夹具：直连单节点读取角色、执行管理命令、制造容器故障与网络分区。
+#![allow(dead_code)]
+
+mod sentinel;
+
+#[allow(unused_imports)]
+pub use sentinel::Sentinel;
 
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::redis::fred::prelude::{
-    Builder, Client, ClientLike, Config, Error, FromValue, ReconnectPolicy, ServerConfig,
+    Builder, Client, ClientLike, ClusterInterface, Config, Error, FromValue, ReconnectPolicy,
+    Server, ServerConfig,
 };
 use kxed_plugins::redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
+use kxed_plugins::redis::fred::util::redis_keyslot;
+use kxed_plugins::redis::RedisPool;
 use std::future::Future;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
 /// 与 `compose.yaml` 的 `redis-cluster` profile 一致：六个节点，3 主 3 从。
-pub const PORTS: [u16; 6] = [25391, 25392, 25393, 25394, 25395, 25396];
-/// 刚 `docker start` 的节点在就绪前会接受连接再关闭，单次 init 卡住时换一个新 client 重来。
+pub const CLUSTER_PORTS: [u16; 6] = [25391, 25392, 25393, 25394, 25395, 25396];
+/// 刚 `docker start` 的节点在就绪前可能先接受连接再关闭，单次 `init` 卡住时新建客户端重试。
 const CONNECT_ATTEMPT: Duration = Duration::from_secs(5);
 
 pub fn env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!(
-            "{name} is required; run `cargo xtask services rounds --sql pg --only redis-cluster`"
-        )
-    })
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is required; run `cargo xtask services rounds --sql pg --only redis-cluster` or `--only redis-sentinel`"))
 }
 
 pub fn password(url: &str) -> Option<String> {
     Config::from_url(url).unwrap().password
 }
 
-/// 反复执行 `attempt` 直到成功，超过 `EVENT_LIMIT` 时带最后一次的原因 panic。
+/// 反复执行 `attempt` 直至成功，超过 `EVENT_LIMIT` 时附带末次原因 panic。
 pub async fn until<T, F, Fut>(what: &str, mut attempt: F) -> T
 where
     F: FnMut() -> Fut,
@@ -102,10 +107,86 @@ pub fn docker(args: &[&str]) {
     assert!(status.success(), "docker {args:?} failed: {status}");
 }
 
-/// 当前的主节点，每个都直连；节点只回答自己 slot 里的 key，其余回 `MOVED`。
+fn docker_output(args: &[&str]) -> String {
+    let output = Command::new("docker")
+        .args(args)
+        .output()
+        .expect("docker CLI must be on PATH");
+    assert!(
+        output.status.success(),
+        "docker {args:?} failed: {output:?}"
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// 断开共享网络命名空间容器 `<prefix>net` 与 compose 网络，使测试进程与拓扑分区而不阻断节点间回环通信。
+pub struct Partition {
+    container: String,
+    network: String,
+    password: Option<String>,
+    healed: bool,
+}
+
+impl Partition {
+    pub fn start(prefix: &str, password: Option<String>) -> Self {
+        let container = format!("{prefix}net");
+        let network = docker_output(&[
+            "inspect",
+            "-f",
+            "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}",
+            &container,
+        ]);
+        docker(&["network", "disconnect", &network, &container]);
+        Self {
+            container,
+            network,
+            password,
+            healed: false,
+        }
+    }
+
+    /// 重连网络并等待全部发布端口响应 `PING`。
+    pub async fn heal(mut self) {
+        docker(&["network", "connect", &self.network, &self.container]);
+        self.healed = true;
+        let published = docker_output(&["port", &self.container]);
+        for line in published.lines() {
+            let port = line.rsplit(':').next().unwrap().parse().unwrap();
+            node(port, self.password.clone())
+                .await
+                .quit()
+                .await
+                .unwrap();
+        }
+    }
+}
+
+impl Drop for Partition {
+    fn drop(&mut self) {
+        if !self.healed {
+            let _ = Command::new("docker")
+                .args(["network", "connect", &self.network, &self.container])
+                .status();
+        }
+    }
+}
+
+/// 读取集群客户端缓存的 slot 表中持有 `key` 的主节点。
+pub fn owner(pool: &RedisPool, key: &str) -> Server {
+    let routing = pool
+        .next()
+        .cached_cluster_state()
+        .expect("a cluster client caches the slot map");
+    routing
+        .get_server(redis_keyslot(key.as_bytes()))
+        .expect("every slot has an owner")
+        .clone()
+}
+
+/// 直连当前全部集群主节点；节点只回答自己 slot 里的 key，其余返回 `MOVED`。
 pub async fn primaries(password: Option<String>) -> Vec<(u16, Client)> {
     let mut primaries = Vec::new();
-    for port in PORTS {
+    for port in CLUSTER_PORTS {
         let client = node(port, password.clone()).await;
         if replication(&client).await.unwrap().contains("role:master") {
             primaries.push((port, client));
@@ -117,8 +198,8 @@ pub async fn primaries(password: Option<String>) -> Vec<(u16, Client)> {
     primaries
 }
 
-/// 持有 `key` 的主节点端口：只有它对 `EXISTS` 回 1，其余主节点回 `MOVED`。
-pub async fn owner(primaries: &[(u16, Client)], key: &str) -> u16 {
+/// 探测持有 `key` 的主节点端口：只有它对 `EXISTS` 返回 1，其余主节点返回 `MOVED`。
+pub async fn owner_port(primaries: &[(u16, Client)], key: &str) -> u16 {
     for (port, client) in primaries {
         if let Ok(1) = command::<i64>(client, "EXISTS", vec![key.to_owned()]).await {
             return *port;
@@ -127,7 +208,7 @@ pub async fn owner(primaries: &[(u16, Client)], key: &str) -> u16 {
     panic!("no primary holds {key}");
 }
 
-/// 重启被 kill 的集群节点，等它作为副本重新加入、复制链路 up 且集群状态 ok，下一个用例拿到完整拓扑。
+/// 重启停止的集群节点并等待其作为在线副本加入且集群状态恢复 `ok`。
 pub async fn rejoin_cluster(container: &str, port: u16, password: Option<String>) {
     docker(&["start", container]);
     let restarted = node(port, password).await;

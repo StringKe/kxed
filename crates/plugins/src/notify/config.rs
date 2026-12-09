@@ -1,6 +1,6 @@
 //! `notify.*`：outbox relay 的批量、租约、轮询与重试参数，以及死信的保留期。站内信的读写没有可调项。
 
-use crate::outbox::BackoffSchedule;
+use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -119,14 +119,25 @@ impl Default for NotifyConfig {
 }
 
 impl NotifyConfig {
+    /// 转换为统一的 Outbox Relay 运行策略。
+    pub fn relay_policy(&self) -> OutboxRelayPolicy {
+        OutboxRelayPolicy::new(
+            self.poll_interval,
+            self.batch_size,
+            self.max_attempts,
+            self.lease_duration,
+            BackoffSchedule::new(self.poll_interval, self.max_backoff),
+        )
+    }
+
     /// 第 `attempts` 次失败后的等待：从轮询间隔起指数翻倍，封顶 `max_backoff`。
     pub fn backoff(&self, attempts: u32) -> Duration {
-        BackoffSchedule::new(self.poll_interval, self.max_backoff).delay_for_attempt(attempts)
+        self.relay_policy().backoff(attempts)
     }
 
     /// 一轮领取可以用来投递的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。
     pub(crate) fn round_budget(&self) -> Duration {
-        self.lease_duration - self.lease_duration / 4
+        self.relay_policy().round_budget()
     }
 }
 

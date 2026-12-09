@@ -119,13 +119,13 @@ impl MeshPlacement {
         let refresh = self
             .snapshot
             .lock()
-            .expect("Livecell placement snapshot")
+            .unwrap_or_else(|e| e.into_inner())
             .epoch
             != epoch;
         if refresh {
             let next: HashMap<PinnedTag, OwnerId> =
                 self.mesh.live_owner_tags().into_iter().collect();
-            let mut snapshot = self.snapshot.lock().expect("Livecell placement snapshot");
+            let mut snapshot = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
             if *self.watch.borrow() != epoch {
                 return Locality::Unsettled;
             }
@@ -137,7 +137,7 @@ impl MeshPlacement {
                 snapshot.epoch = epoch;
             }
         }
-        let snapshot = self.snapshot.lock().expect("Livecell placement snapshot");
+        let snapshot = self.snapshot.lock().unwrap_or_else(|e| e.into_inner());
         if *self.watch.borrow() != snapshot.epoch {
             return Locality::Unsettled;
         }

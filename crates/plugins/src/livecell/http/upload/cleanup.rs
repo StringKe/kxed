@@ -46,7 +46,7 @@ struct Written {
 impl WrittenSlot {
     /// 返回 `Some` 表示请求已经放弃，调用方负责把文件交回删除。
     pub(super) fn adopt(&self, file: &UploadedFile) -> Option<UploadedFile> {
-        let mut written = self.0.lock().expect("Livecell upload written slot");
+        let mut written = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if written.abandoned {
             return Some(file.clone());
         }
@@ -55,13 +55,13 @@ impl WrittenSlot {
     }
 
     fn abandon(&self) -> Option<UploadedFile> {
-        let mut written = self.0.lock().expect("Livecell upload written slot");
+        let mut written = self.0.lock().unwrap_or_else(|e| e.into_inner());
         written.abandoned = true;
         written.file.take()
     }
 
     fn clear(&self) {
-        self.0.lock().expect("Livecell upload written slot").file = None;
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).file = None;
     }
 }
 
@@ -142,7 +142,7 @@ impl Drop for UploadCleanup {
         let admitted = cleanups.try_acquire_owned().is_ok_and(|permit| {
             let work = async move {
                 let _permit = permit;
-                let taken = tracked.lock().expect("Livecell upload cleanup").take();
+                let taken = tracked.lock().unwrap_or_else(|e| e.into_inner()).take();
                 if let Some(cleanup) = taken {
                     cleanup.run().await;
                 }
@@ -155,7 +155,7 @@ impl Drop for UploadCleanup {
         });
         if !admitted {
             // cleanup 名额用尽、task group 已停止接纳或满额：future 未被 poll，清理数据仍在槽位里。
-            if let Some(cleanup) = pending.lock().expect("Livecell upload cleanup").take() {
+            if let Some(cleanup) = pending.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 self.runtime.record_upload_cleanup_fallback();
                 handle.spawn(cleanup.run());
             }

@@ -76,7 +76,7 @@ impl LivecellRuntime {
             .inner
             .topics
             .lock()
-            .expect("Livecell topics")
+            .unwrap_or_else(|e| e.into_inner())
             .subscribers(topic);
         self.inner.notify_lagged_pages(targets);
     }
@@ -87,7 +87,7 @@ impl LivecellRuntime {
             .inner
             .topics
             .lock()
-            .expect("Livecell topics")
+            .unwrap_or_else(|e| e.into_inner())
             .all_subscribers();
         self.inner.notify_lagged_pages(targets);
     }

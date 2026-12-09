@@ -5,8 +5,9 @@ use kxed_core::utoipa::{self, ToSchema};
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
 use kxed_runtime::procedure::mutation;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
-#[derive(Debug, Serialize, Deserialize, garde::Validate, ToSchema)]
+#[derive(Serialize, Deserialize, garde::Validate, ToSchema)]
 pub struct Credentials {
     #[garde(length(chars, min = 1, max = 256))]
     pub username: String,
@@ -14,7 +15,16 @@ pub struct Credentials {
     pub password: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, garde::Validate, ToSchema)]
+impl fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Credentials")
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[derive(Serialize, Deserialize, garde::Validate, ToSchema)]
 pub struct TwoFactorCode {
     #[garde(length(chars, min = 1, max = 512))]
     pub challenge: String,
@@ -22,10 +32,28 @@ pub struct TwoFactorCode {
     pub code: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+impl fmt::Debug for TwoFactorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TwoFactorCode")
+            .field("challenge", &"[REDACTED]")
+            .field("code", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
 pub struct LoginResponse {
     pub token: Option<String>,
     pub two_factor: Option<String>,
+}
+
+impl fmt::Debug for LoginResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoginResponse")
+            .field("token", &self.token.as_ref().map(|_| "[REDACTED]"))
+            .field("two_factor", &self.two_factor.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
 }
 
 #[mutation(name = "auth.login", public)]
@@ -64,4 +92,37 @@ async fn issue(ctx: &AppCtx, principal: AuthPrincipal) -> Result<String, AppErr>
         .issue_token(principal, LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Credentials, LoginResponse, TwoFactorCode};
+
+    #[test]
+    fn debug_redacts_credentials_and_tokens() {
+        let creds = Credentials {
+            username: "alice".to_owned(),
+            password: "super-secret-password".to_owned(),
+        };
+        let rendered = format!("{creds:?}");
+        assert!(rendered.contains("alice"), "{rendered}");
+        assert!(!rendered.contains("super-secret-password"), "{rendered}");
+        assert!(rendered.contains("[REDACTED]"), "{rendered}");
+
+        let tfa = TwoFactorCode {
+            challenge: "challenge-secret".to_owned(),
+            code: "123456".to_owned(),
+        };
+        let tfa_rendered = format!("{tfa:?}");
+        assert!(!tfa_rendered.contains("challenge-secret"), "{tfa_rendered}");
+        assert!(!tfa_rendered.contains("123456"), "{tfa_rendered}");
+
+        let resp = LoginResponse {
+            token: Some("bearer-token-secret".to_owned()),
+            two_factor: Some("two-factor-secret".to_owned()),
+        };
+        let resp_rendered = format!("{resp:?}");
+        assert!(!resp_rendered.contains("bearer-token-secret"), "{resp_rendered}");
+        assert!(!resp_rendered.contains("two-factor-secret"), "{resp_rendered}");
+    }
 }

@@ -5,10 +5,12 @@ mod bulk;
 mod raw;
 
 use crate::contract::{analytics_contract, engine_contract, support};
+use kxed_plugins::analytics::{
+    AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, Metric, RawQuery,
+};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, ConfiguredSearchEngine,
-    FieldType, IndexOperation, IndexSchema, IndexWriter, Metric, OperationOutcome, RawQuery, Scope,
-    SearchEngine, SearchError, SearchRequest, Total,
+    ConfiguredSearchEngine, FieldType, IndexOperation, IndexSchema, IndexWriter, OperationOutcome,
+    Scope, SearchEngine, SearchError, SearchRequest, Total,
 };
 use serde_json::{json, Value};
 use std::future::Future;

@@ -377,7 +377,8 @@ crates/kxed/src/
 |---|---|---|---|
 | `crates/plugins/src/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` 及 `seaorm-migration` 等扩展 | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | 主从与具名连接池、重放事务、`Found<E>` 绑定、分页、Seeder 及审计/租户/乐观锁宏 |
 | `crates/plugins/src/redis` | `redis` 及 `redis-tls`、`redis-sentinel` 等传输特性 | `kxed::plugins::redis` | 有界 Fred 客户端池、响应超时换连与周期健康探测 |
-| `crates/plugins/src/search` | `search` 及 `search-elasticsearch` 等六种外部引擎特性 | `kxed::plugins::search` | 全文检索、分析查询与业务表 outbox 同步、重建及死信管理 |
+| `crates/plugins/src/search` | `search` 及 `search-elasticsearch` 等四种外部检索引擎特性 | `kxed::plugins::search` | 全文检索、有序主键回表与业务表 outbox 同步、重建及死信管理 |
+| `crates/plugins/src/analytics` | `analytics`、`analytics-clickhouse`、`analytics-lake` | `kxed::plugins::analytics` | OLAP 多维聚合 DSL、原生只读 SQL 防护、ClickHouse 与 TiDB Cloud Lake 引擎 |
 | `crates/plugins/src/object_store` | `object-store`（分片上传配 `multipart`） | `kxed::plugins::object_store` | S3 与本地目录存储、流式读写缓冲配额、Range 下载、签名 URL 与图片变体 |
 | `crates/plugins/src/notify` | `notify`（同开 `http-client` 时含 `HttpChannel`） | `kxed::plugins::notify` | 站内信、在线推送与自定义通道的事务 outbox relay 及死信重放 |
 | `crates/plugins/src/reliable_push` | `reliable-push`、`reliable-push-sql`、`reliable-push-redis` | `kxed::plugins::reliable_push` | 为 `delivery = reliable` 订阅提供按主题递增序号与断线补发保留日志 |

@@ -20,6 +20,7 @@ pub(crate) struct DiscoveryCache {
     entries: ArcSwap<DiscoveryMap>,
     refresh_lock: tokio::sync::Mutex<()>,
     ttl: Duration,
+    allow_insecure_http: bool,
 }
 
 struct CachedDiscovery {
@@ -28,11 +29,12 @@ struct CachedDiscovery {
 }
 
 impl DiscoveryCache {
-    pub(crate) fn new(ttl: Duration) -> Self {
+    pub(crate) fn new(ttl: Duration, allow_insecure_http: bool) -> Self {
         Self {
             entries: ArcSwap::from_pointee(HashMap::new()),
             refresh_lock: tokio::sync::Mutex::new(()),
             ttl,
+            allow_insecure_http,
         }
     }
 
@@ -42,7 +44,7 @@ impl DiscoveryCache {
         issuer: &str,
     ) -> Result<OidcDiscoveryDocument, OAuthError> {
         let issuer = issuer.trim();
-        validate_http_url("issuer", issuer)?;
+        validate_http_url("issuer", issuer, self.allow_insecure_http)?;
         let now = kxed_core::clock::instant();
         if let Some(cached) = self.entries.load().get(issuer) {
             if now.saturating_duration_since(cached.fetched_at) < self.ttl {
@@ -70,7 +72,16 @@ impl DiscoveryCache {
                 "OIDC discovery document issuer does not match requested issuer",
             ));
         }
-        validate_http_url("jwks_uri", &document.jwks_uri)?;
+        validate_http_url("jwks_uri", &document.jwks_uri, self.allow_insecure_http)?;
+        if let Some(ref endpoint) = document.authorization_endpoint {
+            validate_http_url("authorization_endpoint", endpoint, self.allow_insecure_http)?;
+        }
+        if let Some(ref endpoint) = document.token_endpoint {
+            validate_http_url("token_endpoint", endpoint, self.allow_insecure_http)?;
+        }
+        if let Some(ref endpoint) = document.userinfo_endpoint {
+            validate_http_url("userinfo_endpoint", endpoint, self.allow_insecure_http)?;
+        }
         let cached = Arc::new(CachedDiscovery {
             document: document.clone(),
             fetched_at: kxed_core::clock::instant(),
@@ -99,6 +110,7 @@ pub(crate) async fn verify_id_token(
     id_token: &str,
     expected_nonce: Option<&str>,
     clock_skew: Duration,
+    allow_insecure_http: bool,
 ) -> Result<OidcClaims, OAuthError> {
     install_crypto_provider();
     provider.check_provider_identity()?;
@@ -137,7 +149,7 @@ pub(crate) async fn verify_id_token(
         .filter(|value| !value.is_empty())
     {
         Some(uri) => {
-            validate_http_url("jwks_uri", uri)?;
+            validate_http_url("jwks_uri", uri, allow_insecure_http)?;
             uri.to_owned()
         }
         None => {

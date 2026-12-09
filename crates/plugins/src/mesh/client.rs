@@ -3,12 +3,14 @@ use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::stream::MeshStream;
 use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport, MeshPeerInfo};
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, RequestContext};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+pub(crate) const META_TENANT_ID: &str = "x-tenant-id";
 
 /// 注入到 `AppState` 的运行时共享状态。
 #[derive(Clone)]
@@ -24,14 +26,27 @@ pub(crate) struct MeshRuntime {
 pub struct MeshClient {
     runtime: Option<Arc<MeshRuntime>>,
     request_id: Option<String>,
+    tenant_id: Option<String>,
+    deadline: Option<Instant>,
 }
 
 impl MeshClient {
     pub(crate) fn new(runtime: Option<Arc<MeshRuntime>>, ctx: &AppCtx) -> Self {
         let request_id = ctx.request_context().map(|req| req.request_id().to_owned());
+        let tenant_id = ctx
+            .explicit_tenant()
+            .map(|tenant| tenant.as_str().to_owned())
+            .or_else(|| {
+                ctx.request_context()
+                    .and_then(RequestContext::identity)
+                    .and_then(|identity| identity.tenant().map(str::to_owned))
+            });
+        let deadline = ctx.deadline();
         Self {
             runtime,
             request_id,
+            tenant_id,
+            deadline,
         }
     }
 
@@ -43,6 +58,8 @@ impl MeshClient {
             instance_id: None,
             timeout: None,
             request_id: self.request_id.clone(),
+            tenant_id: self.tenant_id.clone(),
+            deadline: self.deadline,
             meta: BTreeMap::new(),
         }
     }
@@ -77,6 +94,8 @@ pub struct MeshPeerClient {
     instance_id: Option<String>,
     timeout: Option<Duration>,
     request_id: Option<String>,
+    tenant_id: Option<String>,
+    deadline: Option<Instant>,
     meta: BTreeMap<String, String>,
 }
 
@@ -113,7 +132,7 @@ impl MeshPeerClient {
         let session = rt
             .registry
             .select(&self.peer_slug, self.instance_id.as_deref())?;
-        let timeout = self.timeout.unwrap_or(rt.default_call_timeout);
+        let timeout = self.effective_timeout(method, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
         let reply_bytes = session.call(method, payload, timeout, meta).await?;
         decode_payload(&reply_bytes)
@@ -129,7 +148,7 @@ impl MeshPeerClient {
         let session = rt
             .registry
             .select(&self.peer_slug, self.instance_id.as_deref())?;
-        let timeout = self.timeout.unwrap_or(rt.default_call_timeout);
+        let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
         session.notify(topic, payload, false, timeout, meta).await
     }
@@ -144,7 +163,7 @@ impl MeshPeerClient {
         let session = rt
             .registry
             .select(&self.peer_slug, self.instance_id.as_deref())?;
-        let timeout = self.timeout.unwrap_or(rt.default_call_timeout);
+        let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
         session.notify(topic, payload, true, timeout, meta).await
     }
@@ -180,7 +199,7 @@ impl MeshPeerClient {
                 peer: self.peer_slug.clone(),
             });
         }
-        let timeout = self.timeout.unwrap_or(rt.default_call_timeout);
+        let timeout = self.effective_timeout(topic, rt.default_call_timeout)?;
         let meta = self.build_meta(&rt.local_slug);
         let total = sessions.len();
 
@@ -214,17 +233,43 @@ impl MeshPeerClient {
         self.runtime.as_ref().ok_or(MeshError::NotRegistered)
     }
 
+    fn effective_timeout(&self, method: &str, default: Duration) -> Result<Duration, MeshError> {
+        let requested = self.timeout.unwrap_or(default);
+        match self.deadline {
+            Some(deadline) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(MeshError::Timeout {
+                        peer: self.peer_slug.clone(),
+                        method: method.to_owned(),
+                    });
+                }
+                Ok(requested.min(remaining))
+            }
+            None => Ok(requested),
+        }
+    }
+
     fn build_meta(&self, local_slug: &str) -> Vec<(String, String)> {
         let mut merged = self.meta.clone();
         merged
             .entry("x-caller-app".to_owned())
             .or_insert_with(|| local_slug.to_owned());
-        if let Some(request_id) = &self.request_id {
-            merged
-                .entry("x-request-id".to_owned())
-                .or_insert_with(|| request_id.clone());
+        if let Some(request_id) = self
+            .request_id
+            .clone()
+            .or_else(kxed_core::audit::current_request_id)
+        {
+            merged.entry("x-request-id".to_owned()).or_insert(request_id);
         }
-        if let Some(traceparent) = current_traceparent() {
+        if let Some(tenant_id) = &self.tenant_id {
+            merged
+                .entry(META_TENANT_ID.to_owned())
+                .or_insert_with(|| tenant_id.clone());
+        }
+        if let Some(traceparent) =
+            kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent)
+        {
             merged
                 .entry("traceparent".to_owned())
                 .or_insert(traceparent);
@@ -233,21 +278,60 @@ impl MeshPeerClient {
     }
 }
 
-fn current_traceparent() -> Option<String> {
-    let trace = kxed_core::trace::current()?;
-    Some(format!(
-        "00-{}-{}-{:02x}",
-        encode_hex(&trace.trace_id),
-        encode_hex(&trace.span_id),
-        trace.flags
-    ))
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::plugin::AppState;
+    use kxed_core::{GuardName, Identity, TenantId};
 
-fn encode_hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(&mut out, "{byte:02x}");
+    #[test]
+    fn mesh_client_captures_tenant_request_id_and_deadline_from_ctx() {
+        let state = AppState::default();
+        let deadline = Instant::now() + Duration::from_millis(80);
+        let req_ctx = RequestContext::with_deadline("req-mesh-1", state, deadline);
+        let guard = GuardName::new("user").unwrap();
+        let identity = Identity::new(guard, "u-1", "session")
+            .unwrap()
+            .with_tenant("acme")
+            .unwrap();
+        req_ctx.set_identity(Arc::new(identity)).unwrap();
+        let app_ctx = AppCtx::with_request(req_ctx);
+
+        let peer = MeshClient::new(None, &app_ctx).peer("billing");
+        let meta: BTreeMap<_, _> = peer.build_meta("orders").into_iter().collect();
+        assert_eq!(meta.get("x-caller-app").map(String::as_str), Some("orders"));
+        assert_eq!(
+            meta.get("x-request-id").map(String::as_str),
+            Some("req-mesh-1")
+        );
+        assert_eq!(meta.get(META_TENANT_ID).map(String::as_str), Some("acme"));
+
+        let effective = peer
+            .effective_timeout("charge", Duration::from_secs(30))
+            .unwrap();
+        assert!(effective <= Duration::from_millis(80));
     }
-    out
+
+    #[test]
+    fn mesh_client_prefers_explicit_tenant_and_rejects_expired_deadline() {
+        let base = AppCtx::new(AppState::default());
+        let req_ctx = RequestContext::new("req-mesh-2", AppState::default());
+        let expired = Instant::now()
+            .checked_sub(Duration::from_millis(10))
+            .unwrap_or_else(Instant::now);
+        let app_ctx = base
+            .rescoped(req_ctx, Some(TenantId::trusted("explicit-t").unwrap()))
+            .with_deadline(expired);
+
+        let peer = MeshClient::new(None, &app_ctx).peer("billing");
+        let meta: BTreeMap<_, _> = peer.build_meta("orders").into_iter().collect();
+        assert_eq!(
+            meta.get(META_TENANT_ID).map(String::as_str),
+            Some("explicit-t")
+        );
+        let err = peer
+            .effective_timeout("charge", Duration::from_secs(30))
+            .unwrap_err();
+        assert!(matches!(err, MeshError::Timeout { .. }));
+    }
 }

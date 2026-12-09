@@ -2,6 +2,7 @@
 //! 认证走 `X-TYPESENSE-API-KEY` 头，不经 `HttpClient` 的 `Authorization` 机制；写入没有外部版本号（`capabilities().external_versions = false`），乱序写入的防护交给同步层按 key 串行处理。
 
 mod alias;
+#[cfg(feature = "analytics")]
 mod analytics;
 mod config;
 pub(crate) mod filter;

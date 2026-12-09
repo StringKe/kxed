@@ -227,7 +227,16 @@ impl Plugin for TransportPlugin {
             ctx.spawn("tls-acme", acme)?;
         }
         let pipeline = ctx.seal_http_pipeline()?;
-        self.spawn_servers(pending, pipeline)?;
+        #[cfg(feature = "security")]
+        let trusted_hosts = ctx
+            .config_repository()
+            .ok()
+            .and_then(|repo| repo.config::<crate::plugins::security::SecurityConfig>().ok())
+            .map(|cfg| cfg.trusted_hosts.clone())
+            .unwrap_or_default();
+        #[cfg(not(feature = "security"))]
+        let trusted_hosts: Vec<String> = Vec::new();
+        self.spawn_servers(pending, pipeline, trusted_hosts)?;
         if !transport_tasks_healthy(&runtime) {
             return Err("a transport task exited during startup".into());
         }

@@ -46,3 +46,32 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
   assert.deepEqual(await post.send(message('post-one', 'save')), { method: 'POST' })
   assert.equal(requests.at(-1).headers['x-csrf-token'], 'csrf')
 })
+
+test('HttpChannel attaches x-request-id from response header or error body to LivecellHttpError', async () => {
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 503,
+    headers: new Headers({ 'x-request-id': 'req-hdr-42', 'retry-after': '2' }),
+    json: async () => ({ error: 'unavailable', request_id: 'req-body-99' }),
+  })
+  const channel = new HttpChannel(() => '/_livecell')
+  await assert.rejects(
+    channel.get(),
+    (error) =>
+      error.name === 'LivecellHttpError' &&
+      error.status === 503 &&
+      error.code === 'unavailable' &&
+      error.requestId === 'req-hdr-42',
+  )
+
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 500,
+    headers: new Headers(),
+    json: async () => ({ error: 'app_error', request_id: 'req-body-99' }),
+  })
+  await assert.rejects(
+    channel.get(),
+    (error) => error.name === 'LivecellHttpError' && error.requestId === 'req-body-99',
+  )
+})

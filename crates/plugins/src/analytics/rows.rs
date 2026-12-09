@@ -1,5 +1,5 @@
-use super::query::DEFAULT_ANALYTICS_ROWS;
-use crate::search::{AnalyticsQuery, FilterValue};
+use super::query::{AnalyticsQuery, DEFAULT_ANALYTICS_ROWS};
+use crate::search::FilterValue;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -9,7 +9,10 @@ tokio::task_local! {
 /// 请求作用域保存 context 而不是当时的身份：认证 middleware 在 admission 之后才写入身份。
 #[derive(Clone)]
 enum ActorScope {
-    Fixed(Actor),
+    Fixed {
+        actor: Actor,
+        request_id: Option<String>,
+    },
     Request(RequestContext),
 }
 
@@ -19,7 +22,7 @@ enum ActorScope {
 pub fn current_actor() -> Actor {
     ACTOR
         .try_with(|scope| match scope {
-            ActorScope::Fixed(actor) => actor.clone(),
+            ActorScope::Fixed { actor, .. } => actor.clone(),
             ActorScope::Request(context) => {
                 if let Some(principal) = context.principal() {
                     let auth_ctx = context.auth_context();
@@ -35,12 +38,12 @@ pub fn current_actor() -> Actor {
         .unwrap_or_else(|_| Actor::system())
 }
 
-/// 当前请求的 request id；不在请求作用域或在 `within_actor` 改写的作用域里时为 `None`。Task 提交据此把发起请求记进记录。
+/// 当前请求的 request id；不在请求作用域时为 `None`，在请求作用域内调用 `within_actor` 时保留外层 request id。Task 提交据此把发起请求记进记录。
 pub fn current_request_id() -> Option<String> {
     ACTOR
         .try_with(|scope| match scope {
             ActorScope::Request(context) => Some(context.request_id().to_owned()),
-            ActorScope::Fixed(_) => None,
+            ActorScope::Fixed { request_id, .. } => request_id.clone(),
         })
         .ok()
         .flatten()
@@ -48,7 +51,8 @@ pub fn current_request_id() -> Option<String> {
 
 /// 直接返回作用域 future，免去外层 async 状态机在参数与等待点重复存储 `future`。
 pub fn within_actor<F: Future>(actor: Actor, future: F) -> impl Future<Output = F::Output> {
-    ACTOR.scope(ActorScope::Fixed(actor), future)
+    let request_id = current_request_id();
+    ACTOR.scope(ActorScope::Fixed { actor, request_id }, future)
 }
 
 pub async fn within_request<F: Future>(context: RequestContext, future: F) -> F::Output {
@@ -62,9 +66,12 @@ pub fn poll_within_request<R>(context: &RequestContext, poll: impl FnOnce() -> R
 
 /// 把当前作用域带进将要 spawn 的 future。
 pub fn within_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
-    let scope = ACTOR
-        .try_with(Clone::clone)
-        .unwrap_or_else(|_| ActorScope::Fixed(Actor::system()));
+    let scope = ACTOR.try_with(Clone::clone).unwrap_or_else(|_| {
+        ActorScope::Fixed {
+            actor: Actor::system(),
+            request_id: None,
+        }
+    });
     ACTOR.scope(scope, future)
 }
 
@@ -94,9 +101,17 @@ mod tests {
             let carried = tokio::spawn(within_current_actor(async { current_actor() }));
             assert_eq!(carried.await.unwrap(), actor);
 
-            let nested = within_actor(Actor::janitor(), async { current_actor() }).await;
+            let nested = within_actor(Actor::janitor(), async {
+                assert_eq!(current_request_id().as_deref(), Some("request"));
+                current_actor()
+            })
+            .await;
             assert_eq!(nested, Actor::janitor());
             assert_eq!(current_actor(), actor);
+        })
+        .await;
+        within_actor(Actor::janitor(), async {
+            assert_eq!(current_request_id(), None);
         })
         .await;
     }

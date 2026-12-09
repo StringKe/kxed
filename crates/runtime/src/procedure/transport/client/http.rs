@@ -33,6 +33,7 @@ impl RpcRouter {
         if let Some(token) = self.token() {
             request = request.bearer_auth(token.expose_secret());
         }
+        request = propagate_trace(request);
         let response = request.send().await.map_err(offline)?;
         let status =
             StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
@@ -60,6 +61,7 @@ impl RpcRouter {
         if let Some(token) = self.token() {
             request = request.bearer_auth(token.expose_secret());
         }
+        request = propagate_trace(request);
         let response = request.send().await.map_err(offline)?;
         let status =
             StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
@@ -70,6 +72,16 @@ impl RpcRouter {
             Err(AppErr::from_body(status, &body))
         }
     }
+}
+
+fn propagate_trace(mut request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    if let Some(request_id) = kxed_core::audit::current_request_id() {
+        request = request.header("x-request-id", request_id);
+    }
+    if let Some(trace) = kxed_core::trace::current() {
+        request = request.header("traceparent", trace.to_traceparent());
+    }
+    request
 }
 
 /// 远程不可达：立即失败，不排队，mutation 不自动重发。
@@ -203,4 +215,86 @@ fn cut_off() -> AppErr {
     )
     .with_code("unavailable")
     .with_detail("reason", "offline")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderMap;
+    use axum::routing::{get as axum_get, post as axum_post};
+    use axum::{Json, Router};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn rpc_remote_propagates_x_request_id_on_post_and_get() {
+        let seen = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let seen_post = Arc::clone(&seen);
+        let seen_get = Arc::clone(&seen);
+        let app = Router::new()
+            .route(
+                "/_rpc/orders.ping",
+                axum_post(move |headers: HeaderMap| {
+                    let seen = Arc::clone(&seen_post);
+                    async move {
+                        seen.lock().push(
+                            headers
+                                .get("x-request-id")
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_owned),
+                        );
+                        Json(serde_json::json!({ "ok": true }))
+                    }
+                }),
+            )
+            .route(
+                "/_rpc/health",
+                axum_get(move |headers: HeaderMap| {
+                    let seen = Arc::clone(&seen_get);
+                    async move {
+                        seen.lock().push(
+                            headers
+                                .get("x-request-id")
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_owned),
+                        );
+                        Json(serde_json::json!({ "status": "ok" }))
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let config = crate::procedure::RpcConfig {
+            remote: Some(format!("http://{addr}")),
+            ..Default::default()
+        };
+        let router = RpcRouter::new(&config, 1).unwrap();
+        let req_ctx = kxed_core::RequestContext::new(
+            "req-rpc-remote-99",
+            kxed_core::plugin::AppState::default(),
+        );
+        kxed_core::audit::within_request(req_ctx, async {
+            let out = router
+                .post("orders.ping", serde_json::json!({}), None, None)
+                .await
+                .unwrap();
+            assert!(matches!(out, WireOutput::Value(v) if v["ok"] == true));
+            let val = router.get("/_rpc/health").await.unwrap();
+            assert_eq!(val["status"], "ok");
+        })
+        .await;
+
+        server.abort();
+        assert_eq!(
+            seen.lock().as_slice(),
+            &[
+                Some("req-rpc-remote-99".to_owned()),
+                Some("req-rpc-remote-99".to_owned()),
+            ]
+        );
+    }
 }

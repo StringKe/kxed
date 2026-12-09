@@ -4,9 +4,10 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Dimension, Metric};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, Dimension, ElasticsearchEngine, ElasticsearchOptions,
-    IndexSchema, Metric, Scope, SearchEngine, SearchError, SearchRequest,
+    ElasticsearchEngine, ElasticsearchOptions, IndexSchema, Scope, SearchEngine, SearchError,
+    SearchRequest,
 };
 use std::sync::{Arc, Mutex};
 

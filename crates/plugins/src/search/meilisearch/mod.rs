@@ -1,6 +1,7 @@
 //! Meilisearch v1.x 引擎：检索、写入与单字段 facet 分布分析。
 //! 写入没有外部版本号（`capabilities().external_versions = false`）：Meilisearch 不支持乐观并发写入，乱序写入的防护完全交给同步层按 key 串行处理，引擎不做读后写探测（见 upsert_batch 的说明）。
 
+#[cfg(feature = "analytics")]
 mod analytics;
 mod batch;
 mod config;

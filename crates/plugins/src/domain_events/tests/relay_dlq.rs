@@ -167,3 +167,77 @@ async fn retry_all_dead_letters_and_webhook_bridge_invoked() {
     assert_eq!(tick2.sent, 2);
     assert_eq!(*bridged_ids.lock(), vec!["e1".to_owned(), "e2".to_owned()]);
 }
+
+#[tokio::test]
+async fn outbox_captures_and_relays_request_id_and_traceparent() {
+    use crate::domain_events::transport::DomainEventTransport;
+    use crate::domain_events::types::DomainEventEnvelope;
+    use futures_util::future::BoxFuture;
+
+    struct RecordingTransport {
+        envelopes: Mutex<Vec<DomainEventEnvelope>>,
+        scopes: Mutex<Vec<Option<String>>>,
+    }
+    impl DomainEventTransport for RecordingTransport {
+        fn deliver<'a>(
+            &'a self,
+            envelope: &'a DomainEventEnvelope,
+        ) -> BoxFuture<'a, Result<(), crate::domain_events::DomainEventError>> {
+            Box::pin(async move {
+                self.scopes
+                    .lock()
+                    .push(kxed_core::audit::current_request_id());
+                self.envelopes.lock().push(envelope.clone());
+                Ok(())
+            })
+        }
+    }
+
+    let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let store: Arc<dyn DomainEventStore> = Arc::new(MemoryDomainEventStore::new());
+    let transport = Arc::new(RecordingTransport {
+        envelopes: Mutex::new(Vec::new()),
+        scopes: Mutex::new(Vec::new()),
+    });
+    let svc = super::build_service(
+        "orders",
+        store,
+        Arc::clone(&transport) as Arc<dyn DomainEventTransport>,
+        SubscriptionRegistry::new(),
+        DomainEventsConfig::default(),
+    );
+
+    let req_ctx =
+        kxed_core::RequestContext::new("req-de-trace-1", kxed_core::plugin::AppState::default());
+    let saved = kxed_core::audit::within_request(req_ctx, async {
+        svc.emit_with(
+            &OrderCreated {
+                order_id: "ord-trace".to_owned(),
+                amount_cents: 99,
+                revoked: false,
+            },
+            OutboxMeta {
+                event_id: Some("evt-trace-1".to_owned()),
+                traceparent: Some(tp.to_owned()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+    })
+    .await;
+
+    assert_eq!(saved.request_id.as_deref(), Some("req-de-trace-1"));
+    assert_eq!(saved.traceparent.as_deref(), Some(tp));
+
+    let tick = svc.drain_once_at(saved.created_at_ms + 10).await.unwrap();
+    assert_eq!(tick.sent, 1);
+    let delivered = transport.envelopes.lock().clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].request_id.as_deref(), Some("req-de-trace-1"));
+    assert_eq!(delivered[0].traceparent.as_deref(), Some(tp));
+    assert_eq!(
+        transport.scopes.lock().as_slice(),
+        &[Some("req-de-trace-1".to_owned())]
+    );
+}

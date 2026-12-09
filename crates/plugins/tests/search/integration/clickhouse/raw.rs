@@ -1,7 +1,9 @@
 use super::{document, isolated, op, prepared, schema, write, DOCS};
+use kxed_plugins::analytics::{
+    AnalyticsEngine, AnalyticsQuery, Dimension, Interval, Metric, RawQuery,
+};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, Dimension, Filter, FilterValue, IndexOperation, Interval,
-    Metric, RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
+    Filter, FilterValue, IndexOperation, Scope, SearchEngine, SearchError, SearchRequest,
 };
 use serde_json::json;
 use std::ops::Bound;

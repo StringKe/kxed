@@ -1,5 +1,5 @@
 use crate::domain_events::types::DomainEventRoute;
-use crate::outbox::BackoffSchedule;
+use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -58,13 +58,24 @@ impl Default for DomainEventsConfig {
 }
 
 impl DomainEventsConfig {
+    /// 转换为统一的 Outbox Relay 运行策略。
+    pub fn relay_policy(&self) -> OutboxRelayPolicy {
+        OutboxRelayPolicy::new(
+            self.poll_interval,
+            self.batch_size,
+            self.max_attempts,
+            self.lease_duration,
+            BackoffSchedule::new(self.base_backoff, self.max_backoff),
+        )
+    }
+
     /// 计算第 `attempts` 次失败后的指数退避毫秒数（`attempts >= 1`）。
     pub fn backoff_ms(&self, attempts: u32) -> i64 {
-        BackoffSchedule::new(self.base_backoff, self.max_backoff).delay_ms_for_attempt(attempts)
+        self.relay_policy().backoff_ms(attempts)
     }
 
     pub fn lease_duration_ms(&self) -> i64 {
-        kxed_utils::time::duration_ms_i64(self.lease_duration).max(1)
+        self.relay_policy().lease_duration_ms()
     }
 }
 

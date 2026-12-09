@@ -66,6 +66,7 @@ pub(crate) fn mount_ws_routes(
                             .and_then(|value| value.to_str().ok())
                             .map(Arc::<str>::from);
                         let requested = requested_protocols(&headers);
+                        let handshake_trace = handshake_trace(&headers);
                         // 来源配额与 handler 的 `ws.client_ip()` 都按 Security 还原的客户端地址，而不是反向代理自己。
                         let source = client.map(|ClientIp(ip)| ip);
                         let admission = match runtime
@@ -180,12 +181,13 @@ pub(crate) fn mount_ws_routes(
                                         log_connection_drain_timeout("websocket");
                                     }
                                 };
-                                runtime.track_connection_task(
+                                runtime.track_connection_task_with_trace(
                                     task,
                                     ConnectionProtocol::WebSocket,
                                     "connection",
                                     admission,
                                     request_id,
+                                    handshake_trace,
                                 );
                             })
                     }
@@ -254,6 +256,17 @@ async fn alongside<F: Future>(
     .await
 }
 
+/// 提取 WS 握手请求的父 trace 上下文：OTel 启用时优先取当前 `http.request` span 上下文，否则解析握手请求头 `traceparent`。
+fn handshake_trace(headers: &axum::http::HeaderMap) -> Option<crate::protocol::http::TraceParent> {
+    kxed_core::trace::current()
+        .map(|trace| crate::protocol::http::TraceParent {
+            trace_id: trace.trace_id,
+            parent_id: trace.span_id,
+            flags: trace.flags,
+        })
+        .or_else(|| crate::protocol::http::trace::trace_parent(headers))
+}
+
 /// upgrade 请求的 context 随 101 响应写完就被取消；连接沿用它的 request id、state 与身份，另起一个在连接清理时才取消的 cancellation。
 fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
     let connection =
@@ -310,7 +323,22 @@ pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::alongside;
+    use super::{alongside, handshake_trace};
+
+    #[test]
+    fn handshake_trace_extracts_valid_w3c_traceparent_header() {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            "traceparent",
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                .parse()
+                .unwrap(),
+        );
+        let parsed = handshake_trace(&headers).expect("valid traceparent");
+        assert_eq!(parsed.trace_id[0], 0x4b);
+        assert_eq!(parsed.parent_id[7], 0xb7);
+        assert_eq!(parsed.flags, 1);
+    }
 
     #[tokio::test]
     async fn a_read_pump_flooded_with_control_frames_does_not_starve_the_handler() {

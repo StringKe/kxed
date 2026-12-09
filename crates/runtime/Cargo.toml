@@ -167,7 +167,7 @@ sea-orm = { workspace = true, optional = true, features = ["runtime-tokio-rustls
 serde = { workspace = true, default-features = true, features = ["derive", "rc"], optional = true }
 serde_json = { workspace = true, default-features = true, optional = true }
 snow = { version = "0.10.3", default-features = false, features = ["ring-resolver", "risky-raw-split"], optional = true }
-socket2 = { version = "0.6", features = ["all"], optional = true }
+socket2 = { workspace = true, features = ["all"], optional = true }
 thiserror = { workspace = true, default-features = true, optional = true }
 time = { workspace = true, default-features = true, features = ["formatting", "macros"], optional = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }

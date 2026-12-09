@@ -34,7 +34,7 @@ impl LiveComponent for Tombstone {
 impl RuntimeInner {
     /// 队列满时放弃组件而不是无界排队：卡住的 drop 不会让队列只增不减。
     pub(super) fn queue_retiring(&self, page: String, component: ComponentBox) {
-        let mut queue = self.retiring.lock().expect("Livecell retiring components");
+        let mut queue = self.retiring.lock().unwrap_or_else(|e| e.into_inner());
         if queue.len() < self.config.max_retiring_components {
             queue.push(Retiring { page, component });
             return;
@@ -79,13 +79,13 @@ impl RuntimeInner {
     }
 
     pub(super) fn take_retiring(&self) -> Vec<Retiring> {
-        std::mem::take(&mut *self.retiring.lock().expect("Livecell retiring components"))
+        std::mem::take(&mut *self.retiring.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub(super) fn retiring_len(&self) -> usize {
         self.retiring
             .lock()
-            .expect("Livecell retiring components")
+            .unwrap_or_else(|e| e.into_inner())
             .len()
     }
 }

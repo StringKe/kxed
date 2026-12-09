@@ -121,7 +121,7 @@ impl Plugin for SearchPlugin {
                         .map_err(engine_error)?,
                 )
             }
-            #[cfg(feature = "search-clickhouse")]
+            #[cfg(feature = "analytics-clickhouse")]
             SearchEngineKind::ClickHouse => ConfiguredSearchEngine::ClickHouse(
                 config.clickhouse.engine().map_err(engine_error)?,
             ),
@@ -138,7 +138,7 @@ impl Plugin for SearchPlugin {
             Some(registry) => prepare_indexes(&backend, registry).await?,
             None => Vec::new(),
         };
-        #[cfg(feature = "search-lake")]
+        #[cfg(feature = "analytics-lake")]
         if let Some(lake) = config.lake.engine().map_err(engine_error)? {
             ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
         }
@@ -223,10 +223,10 @@ async fn prepare_indexes(
 #[cfg(any(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 fn engine_error(error: crate::search::SearchError) -> PluginError {
     let reason = format!("search engine setup failed: {error}");

@@ -7,10 +7,11 @@ use kxed_plugins::seaorm::sea_orm::{
     DatabaseConnection, EntityTrait, Select, TransactionTrait,
 };
 use kxed_plugins::search::sync::{self, ReindexOptions, SyncRegistry, SyncRelay, SyncSettings};
+use kxed_plugins::analytics::{ClickHouseEngine, ClickHouseOptions};
 use kxed_plugins::search::{
-    ClickHouseEngine, ClickHouseOptions, ConfiguredSearchEngine, ElasticsearchEngine,
-    ElasticsearchOptions, FieldType, IndexSchema, IndexWriter, MeilisearchEngine, OpenSearchEngine,
-    Refresh, Scope, Search, SearchRequest, Searchable, TypesenseEngine,
+    ConfiguredSearchEngine, ElasticsearchEngine, ElasticsearchOptions, FieldType, IndexSchema,
+    IndexWriter, MeilisearchEngine, OpenSearchEngine, Refresh, Scope, Search, SearchRequest,
+    Searchable, TypesenseEngine,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};

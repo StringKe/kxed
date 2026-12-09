@@ -2,6 +2,7 @@ use super::MESH_TICK;
 use crate::fabric::membership::LivePeer;
 use crate::fabric::metrics::WARN_INTERVAL;
 use kxed_utils::log_gate::WindowState;
+use kxed_utils::retry::BackoffPolicy;
 use crate::fabric::session::hello_version_mismatch;
 use crate::fabric::types::{NodeId, ProcessCapabilities};
 use parking_lot::Mutex;
@@ -123,10 +124,7 @@ pub(in crate::fabric::handle) fn retry_delay(failures: u32) -> Duration {
     if failures <= 1 {
         return Duration::ZERO;
     }
-    let doublings = (failures - 1).min(6);
-    MESH_TICK
-        .saturating_mul(1 << doublings)
-        .min(DIAL_BACKOFF_CEILING)
+    BackoffPolicy::new(MESH_TICK, DIAL_BACKOFF_CEILING).raw_delay(failures - 1)
 }
 
 /// 入站握手失败时尚无可信对端身份（源端口每次变化），按原因全进程共用 30 秒限频窗口，即使对端高频重拨也只产生有界 warn。

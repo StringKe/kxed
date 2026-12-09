@@ -310,3 +310,34 @@ async fn a_session_revoked_after_render_is_refused_without_running_the_body() {
     assert_eq!(unknown.kind(), LiveErrorKind::NotFound);
     fixture.finish().await;
 }
+
+#[query(name = "lc.trace.echo_request_id", public)]
+async fn echo_request_id(ctx: &AppCtx) -> Result<String, AppErr> {
+    Ok(ctx
+        .request_context()
+        .map(|req| req.request_id().to_owned())
+        .unwrap_or_default())
+}
+
+#[tokio::test]
+async fn livecell_procedure_inherits_current_request_id_and_falls_back_when_absent() {
+    let fixture = fixture().await;
+    let fallback = fixture
+        .runner
+        .call(&Viewer::anonymous(), "lc.trace.echo_request_id", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(fallback, json!("livecell-procedure"));
+
+    let req = RequestContext::new("req-lc-inherited-88", AppState::default());
+    let inherited = kxed_core::audit::within_request(req, async {
+        fixture
+            .runner
+            .call(&Viewer::anonymous(), "lc.trace.echo_request_id", json!({}))
+            .await
+            .unwrap()
+    })
+    .await;
+    assert_eq!(inherited, json!("req-lc-inherited-88"));
+    fixture.finish().await;
+}

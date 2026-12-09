@@ -1,6 +1,7 @@
 //! `security.https_redirect` 守卫：明文 `GET`/`HEAD` 请求返回 308 永久重定向至同路径 `https://`，其余明文请求返回 400 `http_https_required`。
 
 use super::client_ip::ForwardedClient;
+use super::host::TrustedHosts;
 use super::Guard;
 use crate::security::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::Request;
@@ -12,13 +13,20 @@ use kxed_core::{AppErr, RequestScheme};
 #[derive(Clone)]
 pub(crate) struct HttpsRedirect {
     forwarded: Option<ForwardedClient>,
+    trusted_hosts: Option<TrustedHosts>,
 }
 
 impl HttpsRedirect {
-    pub(crate) fn new(trusted_proxy: &TrustedProxyConfig) -> Self {
+    pub(crate) fn new(
+        trusted_proxy: &TrustedProxyConfig,
+        trusted_hosts: Option<TrustedHosts>,
+    ) -> Self {
         let forwarded = (trusted_proxy.policy == TrustedProxyPolicy::ForwardedHeaders)
             .then(|| ForwardedClient::new(trusted_proxy));
-        Self { forwarded }
+        Self {
+            forwarded,
+            trusted_hosts,
+        }
     }
 
     fn is_https(&self, request: &Request) -> bool {
@@ -38,19 +46,24 @@ impl Guard for HttpsRedirect {
             return Ok(());
         }
         Err(Box::new(
-            location(request).map_or_else(https_required, |location| {
-                (StatusCode::PERMANENT_REDIRECT, [(LOCATION, location)]).into_response()
-            }),
+            location(request, self.trusted_hosts.as_ref()).map_or_else(
+                https_required,
+                |location| (StatusCode::PERMANENT_REDIRECT, [(LOCATION, location)]).into_response(),
+            ),
         ))
     }
 }
 
-/// 仅对安全只读方法构造默认 443 端口的 `Location`，避免引导客户端自动重发已明文暴露的写请求。
-fn location(request: &Request) -> Option<HeaderValue> {
+/// 仅对安全只读方法且命中 `trusted_hosts` 白名单的主机构造默认 443 端口的 `Location`，避免引导客户端自动重发已明文暴露的写请求或发生 Host Header Injection 开放重定向。
+fn location(request: &Request, trusted_hosts: Option<&TrustedHosts>) -> Option<HeaderValue> {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return None;
     }
+    let trusted_hosts = trusted_hosts?;
     let host = super::host::request_host(request)?;
+    if !trusted_hosts.allows(&host) {
+        return None;
+    }
     let path = request
         .uri()
         .path_and_query()

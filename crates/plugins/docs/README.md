@@ -69,7 +69,8 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | [关系数据库（`seaorm`）](SEAORM.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-decimal`、`seaorm-object-store` | SeaORM 连接池、串行迁移、读写分离、事务重试、分页与附件列；过程宏 `#[audit]`、`#[tenant]`、`#[lock_version]` 由 [kxed-macros](../../macros/README.md) 提供 |
 | [Redis（`redis`）](REDIS.md) | `redis`、`redis-tls`、`redis-tls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时控制、自动重连与健康探针，为 Session、Cache、限流与业务命令提供共享连接 |
 | [缓存（`cache`）](CACHE.md) | `cache`、`cache-sql`、`cache-redis`、`cache-http` | 统一 `Cache` 句柄，支持 Moka 进程内缓存、SeaORM SQL 共享缓存或 Redis/Valkey 集群共享缓存、标签失效、有序集合、互斥锁与防投毒匿名整页响应缓存 |
-| [检索与分析（`search`）](SEARCH.md) | `search`（外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense`） | 业务数据的全文检索、聚合分析与基于 outbox 的异步索引同步 |
+| [检索（`search`）](SEARCH.md) | `search`（外部引擎 `search-elasticsearch`、`search-opensearch`、`search-meilisearch`、`search-typesense`） | 业务数据的全文检索、有序主键回表与基于 outbox 的异步索引同步 |
+| [分析与数据湖（`analytics`）](ANALYTICS.md) | `analytics`、`analytics-clickhouse`、`analytics-lake` | 多维聚合分析 DSL、原生只读 SQL 防护、ClickHouse 列式引擎与 TiDB Cloud Lake 只读数据湖引擎 |
 | [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store`、`object-store-tus` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像、图片变体与 TUS 1.0 断点续传协议 |
 
 ### 业务规则与数据处理
@@ -120,7 +121,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 
 Feature 组合与激活规则：
 
-- **自动隐含关系**：`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`auth-otp` 隐含 `auth` 与 `cache`；`auth-sync` 隐含 `auth` 与 `mesh`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`reliable-push-sql` 隐含 `reliable-push`；`cache-http` 与 `session-lease` 隐含 `cache`；`client-meta-update` 隐含 `http-client`；`domain-events-sql` 隐含 `domain-events` 与 `seaorm-migration`；`domain-events-mesh` 隐含 `domain-events` 与 `mesh`；`i18n-db` 隐含 `i18n`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`outbox-sql` 隐含 `outbox`；`spreadsheet-xlsx` 隐含 `spreadsheet`；`webhook-http` 隐含 `webhook` 与 `http-client`；`webhook-sql` 隐含 `webhook` 与 `seaorm-migration`。
+- **自动隐含关系**：`analytics` 隐含 `search`；`analytics-clickhouse` 与 `analytics-lake` 隐含 `analytics`；`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`auth-otp` 隐含 `auth` 与 `cache`；`auth-sync` 隐含 `auth` 与 `mesh`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`reliable-push-sql` 隐含 `reliable-push`；`cache-http` 与 `session-lease` 隐含 `cache`；`client-meta-update` 隐含 `http-client`；`domain-events-sql` 隐含 `domain-events` 与 `seaorm-migration`；`domain-events-mesh` 隐含 `domain-events` 与 `mesh`；`i18n-db` 隐含 `i18n`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`outbox-sql` 隐含 `outbox`；`spreadsheet-xlsx` 隐含 `spreadsheet`；`webhook-http` 隐含 `webhook` 与 `http-client`；`webhook-sql` 隐含 `webhook` 与 `seaorm-migration`。
 - **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis`、`batch-ingest-redis` 共 9 项，解锁全部官方插件的 Redis 集群后端。
 - **注册与运行**。开启 Cargo feature 后，按对应手册注册插件才能启动连接或挂载中间件。完整 feature 定义见 [facade manifest](../../kxed/Cargo.toml)。
 

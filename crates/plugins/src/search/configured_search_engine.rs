@@ -1,7 +1,8 @@
+#[cfg(feature = "analytics")]
+use crate::analytics::{AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery};
 use crate::search::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, DatabaseEngine, Engine, EngineCapabilities,
-    IndexOperation, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome, RawQuery,
-    SearchEngine, SearchError, SearchHits, SearchRequest,
+    DatabaseEngine, Engine, EngineCapabilities, IndexOperation, IndexSchema, IndexWriter,
+    MemoryEngine, OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use serde_json::Value;
 
@@ -13,8 +14,8 @@ pub enum ConfiguredSearchEngine {
     Elasticsearch(crate::search::ElasticsearchEngine),
     #[cfg(feature = "search-opensearch")]
     OpenSearch(crate::search::OpenSearchEngine),
-    #[cfg(feature = "search-clickhouse")]
-    ClickHouse(crate::search::ClickHouseEngine),
+    #[cfg(feature = "analytics-clickhouse")]
+    ClickHouse(crate::analytics::ClickHouseEngine),
     #[cfg(feature = "search-meilisearch")]
     Meilisearch(crate::search::MeilisearchEngine),
     #[cfg(feature = "search-typesense")]
@@ -31,7 +32,7 @@ macro_rules! each {
             ConfiguredSearchEngine::Elasticsearch($engine) => $body,
             #[cfg(feature = "search-opensearch")]
             ConfiguredSearchEngine::OpenSearch($engine) => $body,
-            #[cfg(feature = "search-clickhouse")]
+            #[cfg(feature = "analytics-clickhouse")]
             ConfiguredSearchEngine::ClickHouse($engine) => $body,
             #[cfg(feature = "search-meilisearch")]
             ConfiguredSearchEngine::Meilisearch($engine) => $body,
@@ -57,6 +58,7 @@ impl SearchEngine for ConfiguredSearchEngine {
     }
 }
 
+#[cfg(feature = "analytics")]
 impl AnalyticsEngine for ConfiguredSearchEngine {
     async fn analyze(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         each!(self, engine => engine.analyze(query).await)

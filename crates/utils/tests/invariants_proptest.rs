@@ -2,9 +2,7 @@ use kxed_utils::codec::{
     decode_form_component, decode_url_component_strict, encode_url_component,
     is_well_formed_percent_encoded, parse_form_urlencoded, EncodingError,
 };
-use kxed_utils::col::{
-    chunk_vec, group_by, json_deep_merge, json_get_path, key_by, partition_map, pluck, unique_by,
-};
+use kxed_utils::col::json_deep_merge;
 use kxed_utils::net::{
     format_host_port, is_loopback_host, is_non_public_host, is_public_unicast, strip_ipv6_brackets,
 };
@@ -15,7 +13,6 @@ use kxed_utils::text::{
 use proptest::prelude::*;
 use serde_json::json;
 use std::borrow::Cow;
-use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 fn private_ipv4_strategy() -> impl Strategy<Value = Ipv4Addr> {
@@ -159,49 +156,6 @@ proptest! {
             Err(EncodingError::InvalidPercentEncoding(_))
         ));
     }
-
-    #[test]
-    fn col_group_by_conserves_total_count(items in prop::collection::vec((0u8..16u8, any::<i32>()), 0..100)) {
-        let total = items.len();
-        let grouped = group_by(items, |(k, _)| *k);
-        let summed: usize = grouped.values().map(Vec::len).sum();
-        prop_assert_eq!(summed, total);
-        for (key, bucket) in &grouped {
-            prop_assert!(bucket.iter().all(|(k, _)| k == key));
-        }
-    }
-
-    #[test]
-    fn col_unique_by_preserves_first_occurrence_order(items in prop::collection::vec((0u8..12u8, any::<i32>()), 0..100)) {
-        let deduped = unique_by(items.clone(), |(k, _)| *k);
-        let mut seen = HashSet::new();
-        for (k, _) in &deduped {
-            prop_assert!(seen.insert(*k));
-        }
-        let mut expected = Vec::new();
-        let mut expected_seen = HashSet::new();
-        for item in items {
-            if expected_seen.insert(item.0) {
-                expected.push(item);
-            }
-        }
-        prop_assert_eq!(deduped, expected);
-    }
-
-    #[test]
-    fn col_chunk_vec_flatten_equals_original(
-        items in prop::collection::vec(any::<i32>(), 0..120),
-        chunk_size in 0usize..32usize,
-    ) {
-        let chunks = chunk_vec(items.clone(), chunk_size);
-        let effective = chunk_size.max(1);
-        for chunk in &chunks {
-            prop_assert!(!chunk.is_empty());
-            prop_assert!(chunk.len() <= effective);
-        }
-        let flattened: Vec<i32> = chunks.into_iter().flatten().collect();
-        prop_assert_eq!(flattened, items);
-    }
 }
 
 #[test]
@@ -229,17 +183,10 @@ fn net_text_codec_and_col_unit_examples() {
         ]
     );
 
-    let indexed = key_by([("a", 1), ("b", 2), ("a", 3)], |(k, _)| *k);
-    assert_eq!(indexed.get("a"), Some(&("a", 3)));
-    assert_eq!(pluck([(1, "x"), (2, "y")], |(_, v)| v), vec!["x", "y"]);
-    let (evens, odds) = partition_map(1..=5, |n| if n % 2 == 0 { Ok(n) } else { Err(n) });
-    assert_eq!(evens, vec![2, 4]);
-    assert_eq!(odds, vec![1, 3, 5]);
-
     let mut base = json!({"a": {"x": 1, "y": 2}, "items": [{"id": 10}, {"id": 20}]});
     json_deep_merge(&mut base, &json!({"a": {"y": 9, "z": 3}}));
-    assert_eq!(json_get_path(&base, "a.x"), Some(&json!(1)));
-    assert_eq!(json_get_path(&base, "a.y"), Some(&json!(9)));
-    assert_eq!(json_get_path(&base, "a.z"), Some(&json!(3)));
-    assert_eq!(json_get_path(&base, "items.1.id"), Some(&json!(20)));
+    assert_eq!(base["a"]["x"], json!(1));
+    assert_eq!(base["a"]["y"], json!(9));
+    assert_eq!(base["a"]["z"], json!(3));
+    assert_eq!(base["items"][1]["id"], json!(20));
 }

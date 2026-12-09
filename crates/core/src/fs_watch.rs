@@ -153,28 +153,30 @@ pub async fn watch_dirs_debounced<Stop, State, R, F>(
     debounce: Duration,
     stop: Stop,
     register: R,
-    mut on_change: F,
+    on_change: F,
 ) -> Result<(), notify_fs::Error>
 where
     Stop: Future<Output = ()>,
+    State: Send + 'static,
     R: FnOnce(&mut notify_fs::RecommendedWatcher) -> Option<State>,
-    F: FnMut(&mut State),
+    F: FnMut(&mut State) + Send + 'static,
 {
     use notify_fs::{Event, EventKind};
     use tokio::sync::mpsc;
 
-    let (tx, mut rx) = mpsc::unbounded_channel::<()>();
+    let (tx, mut rx) = mpsc::channel::<()>(1);
     let mut watcher = notify_fs::recommended_watcher(move |event: Result<Event, _>| {
         if let Ok(event) = event {
             if !matches!(event.kind, EventKind::Access(_)) {
-                let _ = tx.send(());
+                let _ = tx.try_send(());
             }
         }
     })?;
 
-    let Some(mut state) = register(&mut watcher) else {
+    let Some(state) = register(&mut watcher) else {
         return Ok(());
     };
+    let mut state_and_cb = Some((state, on_change));
 
     tokio::pin!(stop);
     loop {
@@ -189,7 +191,24 @@ where
                     () = tokio::time::sleep(debounce) => {}
                 }
                 while rx.try_recv().is_ok() {}
-                on_change(&mut state);
+                if let Some((mut current_state, mut cb)) = state_and_cb.take() {
+                    match tokio::task::spawn_blocking(move || {
+                        cb(&mut current_state);
+                        (current_state, cb)
+                    })
+                    .await
+                    {
+                        Ok(returned) => state_and_cb = Some(returned),
+                        Err(error) => {
+                            tracing::error!(
+                                target: "kxed::fs_watch",
+                                %error,
+                                "fs_watch on_change blocking task failed"
+                            );
+                            break;
+                        }
+                    }
+                }
             }
         }
     }

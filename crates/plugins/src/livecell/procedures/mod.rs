@@ -72,7 +72,9 @@ impl HostProcedures {
         let identity = viewer_identity::resolve(&state, viewer, None)
             .await
             .map_err(into_live_error)?;
-        let request = RequestContext::new("livecell-procedure", state);
+        let request_id = kxed_core::audit::current_request_id()
+            .unwrap_or_else(|| "livecell-procedure".to_owned());
+        let request = RequestContext::new(request_id, state);
         match identity {
             Some(identity) => request.set_identity(identity).map_err(|_| refused())?,
             None if viewer.is_authenticated() => return Err(refused()),

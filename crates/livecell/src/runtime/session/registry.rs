@@ -10,7 +10,7 @@ use super::lease::PageLease;
 
 /// 在 sessions 锁外调用：遵守 lane 先于 sessions 的锁序。
 pub(in super::super) fn forget_visible_page(lane: &NotificationLane, page: &str) {
-    let mut committed = lane.lock().expect("Livecell session mailbox");
+    let mut committed = lane.lock().unwrap_or_else(|e| e.into_inner());
     for notification in Arc::make_mut(&mut committed).iter_mut() {
         notification.visible_pages.remove(page);
     }
@@ -25,7 +25,7 @@ impl RuntimeInner {
         locale: &crate::Locale,
         replacing_page: Option<&str>,
     ) -> Result<(String, Arc<AtomicUsize>), RuntimeError> {
-        let mut sessions = self.sessions.write().expect("Livecell sessions");
+        let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
         if let Some(session) = requested {
             let state = sessions
                 .get_mut(session)
@@ -82,7 +82,7 @@ impl RuntimeInner {
 
     pub(in super::super) fn remove_page(&self, session: &str, page: &str) {
         let lane = {
-            let mut sessions = self.sessions.write().expect("Livecell sessions");
+            let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
             let Some(state) = sessions.get_mut(session) else {
                 return;
             };
@@ -102,7 +102,7 @@ impl RuntimeInner {
         session: &str,
         page: &str,
     ) -> Result<(), RuntimeError> {
-        let sessions = self.sessions.read().expect("Livecell sessions");
+        let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         let lease = sessions
             .get(session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -124,7 +124,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;

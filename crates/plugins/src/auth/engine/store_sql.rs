@@ -718,10 +718,18 @@ impl EntityStore for SqlEntityStore {
 
             let mut out = Vec::with_capacity(rows.len());
             for row in rows {
-                let id: String = row.try_get("", "policy_id").unwrap_or_default();
-                let source: String = row.try_get("", "source").unwrap_or_default();
-                let revision: i64 = row.try_get("", "revision").unwrap_or(0);
-                let enabled: bool = row.try_get("", "enabled").unwrap_or(true);
+                let id: String = row.try_get("", "policy_id").map_err(|err| {
+                    AuthzError::Unavailable(format!("decode auth_policies.policy_id failed: {err}"))
+                })?;
+                let source: String = row.try_get("", "source").map_err(|err| {
+                    AuthzError::Unavailable(format!("decode auth_policies.source failed: {err}"))
+                })?;
+                let revision: i64 = row.try_get("", "revision").map_err(|err| {
+                    AuthzError::Unavailable(format!("decode auth_policies.revision failed: {err}"))
+                })?;
+                let enabled: bool = row.try_get("", "enabled").map_err(|err| {
+                    AuthzError::Unavailable(format!("decode auth_policies.enabled failed: {err}"))
+                })?;
                 out.push(StoredPolicy {
                     id,
                     source,
@@ -1375,5 +1383,42 @@ impl EntityStore for SqlEntityStore {
             })?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntityStore, SqlEntityStore, AUTH_POLICIES_TABLE};
+    use kxed_core::auth::AuthzError;
+    use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
+
+    #[tokio::test]
+    async fn list_policies_propagates_column_decode_error() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        db.execute_raw(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            format!(
+                "CREATE TABLE {AUTH_POLICIES_TABLE} (\
+                 policy_id TEXT, source TEXT, revision INTEGER, enabled BOOLEAN, deleted_at INTEGER)"
+            ),
+        ))
+        .await
+        .unwrap();
+        db.execute_raw(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            format!(
+                "INSERT INTO {AUTH_POLICIES_TABLE} (policy_id, source, revision, enabled, deleted_at) \
+                 VALUES ('p1', NULL, 1, 1, NULL)"
+            ),
+        ))
+        .await
+        .unwrap();
+
+        let store = SqlEntityStore::new(db);
+        let err = store
+            .list_policies()
+            .await
+            .expect_err("NULL source column must propagate decode error instead of returning empty policy");
+        assert!(matches!(err, AuthzError::Unavailable(_)), "{err:?}");
     }
 }

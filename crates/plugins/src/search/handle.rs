@@ -1,11 +1,15 @@
+#[cfg(feature = "analytics")]
+use crate::analytics::{
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery, DEFAULT_ANALYTICS_ROWS,
+    MAX_ANALYTICS_ROWS,
+};
 use crate::seaorm::sea_orm::{DatabaseConnection, EntityTrait};
 use crate::search::sync::SyncSettings;
 use crate::search::unprepared::Unprepared;
 use crate::search::{
-    hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ConfiguredSearchEngine, Engine,
-    EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, RawQuery, SearchEngine,
-    SearchError, SearchHits, SearchRequest, Searchable, Total, DEFAULT_ANALYTICS_ROWS,
-    DEFAULT_LIMIT, MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    hydrate, ConfiguredSearchEngine, Engine, EngineCapabilities, IndexSchema, IndexWriter,
+    OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Searchable, Total,
+    DEFAULT_LIMIT, MAX_LIMIT,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,7 +27,7 @@ impl Default for SearchLimits {
         Self {
             default_limit: DEFAULT_LIMIT,
             max_limit: MAX_LIMIT,
-            max_rows: DEFAULT_ANALYTICS_ROWS,
+            max_rows: 10_000,
         }
     }
 }
@@ -131,6 +135,8 @@ impl<E: SearchEngine> Search<E> {
     }
 }
 
+#[cfg(feature = "analytics")]
+#[cfg_attr(docsrs, doc(cfg(feature = "analytics")))]
 impl<E: AnalyticsEngine> Search<E> {
     pub async fn analyze(&self, query: AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         let query = query.with_default_limit(self.limits.max_rows.min(DEFAULT_ANALYTICS_ROWS));

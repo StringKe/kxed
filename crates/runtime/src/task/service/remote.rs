@@ -113,21 +113,26 @@ impl TaskService {
         let result_limit = request.result_limit as usize;
         let admission =
             shared.admit_remote_execution(request.payload.len(), result_limit, runner.queue())?;
+        let request_scope = request
+            .request_id
+            .as_ref()
+            .map(|id| kxed_core::RequestContext::new(id.clone(), shared.app.app_state()));
+        let scoped_app = match &request_scope {
+            Some(req) => kxed_core::AppCtx::with_request(req.clone()),
+            None => shared.app.clone(),
+        };
         let token = CancellationToken::new();
         let context = remote_context(
             &request,
             token.clone(),
             shared.drain_token.clone(),
-            shared.app.clone(),
+            scoped_app,
             control.clone(),
         );
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_timeout);
-        let span = crate::task::runtime::RunTrace::remote(request.trace).run_span(
-            &request.name,
-            request.task_id,
-            request.attempt,
-        );
+        let span = crate::task::runtime::RunTrace::remote(request.trace, request.request_id)
+            .run_span(&request.name, request.task_id, request.attempt);
         let execution = run_isolated(
             &shared,
             RemoteExecution {
@@ -140,6 +145,7 @@ impl TaskService {
                 lease,
                 span,
                 control,
+                request_scope,
             },
         )?;
         let reply = execution.await;
@@ -158,6 +164,7 @@ struct RemoteExecution {
     lease: Option<RemoteLease>,
     span: tracing::Span,
     control: Option<Arc<AttemptControl>>,
+    request_scope: Option<kxed_core::RequestContext>,
 }
 
 /// 在独立受管任务中运行处理器并绑定准入配额，确保调用侧丢弃请求后配额仍保持至处理器实际退出。
@@ -175,16 +182,21 @@ fn run_isolated(
         lease,
         span,
         control,
+        request_scope,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
     let name = runner.name();
     let task_id = context.id();
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
-        let work = catch_handler_panic(
-            "task",
-            runner.execute_normal(payload, context, result_limit),
-        );
+        let execute = async move {
+            let fut = runner.execute_normal(payload, context, result_limit);
+            match request_scope {
+                Some(req) => kxed_core::audit::within_request(req, fut).await,
+                None => fut.await,
+            }
+        };
+        let work = catch_handler_panic("task", execute);
         let work = async {
             match &lease {
                 Some(lease) => lease.guard(work).await,

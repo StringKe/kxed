@@ -1,9 +1,8 @@
 //! URL 各分段 RFC 3986 百分号编解码与字符合法性校验。
 
+use crate::codec::decode_url_component_strict;
 use crate::url::UrlError;
-use percent_encoding::{
-    percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS, NON_ALPHANUMERIC,
-};
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS, NON_ALPHANUMERIC};
 use std::fmt::Write as _;
 use std::net::Ipv6Addr;
 use std::str::FromStr;
@@ -175,24 +174,7 @@ fn push_percent_encoded(out: &mut String, input: &str, set: &'static AsciiSet) {
 }
 
 pub(crate) fn decode_percent(input: &str) -> Result<String, UrlError> {
-    let bytes = input.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if i + 2 >= bytes.len()
-                || !bytes[i + 1].is_ascii_hexdigit()
-                || !bytes[i + 2].is_ascii_hexdigit()
-            {
-                return Err(UrlError::InvalidEncoding(input.to_owned()));
-            }
-            i += 3;
-        } else {
-            i += 1;
-        }
-    }
-    percent_decode_str(input)
-        .decode_utf8()
-        .map(|decoded| decoded.into_owned())
+    decode_url_component_strict(input)
         .map_err(|error| UrlError::InvalidEncoding(error.to_string()))
 }
 

@@ -31,7 +31,7 @@ impl RelaySequencer {
 
     /// 出站序号：同一条扇出发给每个 peer 的 seq 相同，接收侧才能各自比对缺口。序号从 1 开始，0 表示帧未携带序号。
     pub(crate) fn next(&self, target: &str) -> u64 {
-        let mut guard = self.inner.lock().expect("Livecell relay sequences");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if guard.outgoing.len() >= self.max_keys && !guard.outgoing.contains_key(target) {
             guard.outgoing.clear();
         }
@@ -54,7 +54,7 @@ impl RelaySequencer {
         if seq == 0 {
             return SeqVerdict::Next;
         }
-        let mut guard = self.inner.lock().expect("Livecell relay sequences");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let key = (source, target.to_string());
         if guard.incoming.len() >= self.max_keys && !guard.incoming.contains_key(&key) {
             guard.incoming.clear();

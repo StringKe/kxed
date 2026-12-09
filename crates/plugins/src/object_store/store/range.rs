@@ -1,7 +1,7 @@
 //! `download` 与 `inline` 的单段 `Range` 判定。多段、语法不合法或 `If-Range` 不匹配时按 RFC 9110 忽略 `Range`，整段下发。
 
 use axum::http::{header, HeaderMap};
-use http_range_header::SyntacticallyCorrectRange;
+use http_range_header::{EndPosition, StartPosition};
 use std::ops::Range;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,14 +28,16 @@ pub(crate) fn requested(request: &HeaderMap, size: u64, e_tag: Option<&str>) -> 
     let Ok(parsed) = http_range_header::parse_range_header(value) else {
         return Requested::Whole;
     };
-    let ranges = parsed.into_ranges();
-    let [range] = ranges.as_slice() else {
+    let [range] = parsed.ranges.as_slice() else {
         return Requested::Whole;
     };
-    let (start, end) = match *range {
-        SyntacticallyCorrectRange::FromStart(first) => (first, size),
-        SyntacticallyCorrectRange::FromLast(length) => (size.saturating_sub(length), size),
-        SyntacticallyCorrectRange::Indexed(first, last) => {
+    let (start, end) = match (range.start, range.end) {
+        (StartPosition::Index(first), EndPosition::LastByte) => (first, size),
+        (StartPosition::FromLast(length), _) => (size.saturating_sub(length), size),
+        (StartPosition::Index(first), EndPosition::Index(last)) => {
+            if first > last {
+                return Requested::Whole;
+            }
             (first, last.saturating_add(1).min(size))
         }
     };

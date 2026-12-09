@@ -194,6 +194,15 @@ impl ConsensusConfig {
                     "consensus.data_dir (or a custom persistent LogStore) is required in cluster mode",
                 ));
             }
+            if self
+                .psk
+                .as_ref()
+                .is_none_or(|psk| psk.expose_secret().is_empty())
+            {
+                return Err(ConsensusError::config(
+                    "consensus.psk is required and must not be empty in cluster mode",
+                ));
+            }
             let mut seen_ids = BTreeSet::new();
             seen_ids.insert(self.node_id);
             for peer in &self.peers {
@@ -284,5 +293,24 @@ mod tests {
             None,
         );
         assert_eq!(cfg.cluster_node_ids(), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn cluster_mode_rejects_missing_or_empty_psk() {
+        let mut missing_psk = ConsensusConfig::cluster(
+            1,
+            SocketAddr::from(([127, 0, 0, 1], 19001)),
+            vec![],
+            Some(std::path::PathBuf::from("/tmp/consensus-test")),
+        );
+        let err = missing_psk.validate_runtime(false).unwrap_err();
+        assert!(err.to_string().contains("consensus.psk"), "{err}");
+
+        missing_psk.psk = Some(kxed_core::SecretString::from(""));
+        let err = missing_psk.validate_runtime(false).unwrap_err();
+        assert!(err.to_string().contains("consensus.psk"), "{err}");
+
+        missing_psk.psk = Some(kxed_core::SecretString::from("cluster-secret-psk"));
+        assert!(missing_psk.validate_runtime(false).is_ok());
     }
 }

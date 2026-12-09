@@ -31,7 +31,7 @@ fn spawn_tcp_node(
     id: NodeId,
     addrs: &HashMap<NodeId, SocketAddr>,
     dir: &std::path::Path,
-    psk: Option<SecretString>,
+    psk: &SecretString,
 ) -> NodeRuntime {
     let peers: Vec<PeerConfig> = addrs
         .iter()
@@ -41,7 +41,7 @@ fn spawn_tcp_node(
     let peer_map: HashMap<NodeId, SocketAddr> = peers.iter().map(|p| (p.id, p.addr)).collect();
 
     let mut cfg = ConsensusConfig::cluster(id, addrs[&id], peers, Some(dir.to_path_buf()));
-    cfg.psk = psk.clone();
+    cfg.psk = Some(psk.clone());
     cfg.heartbeat_interval = Duration::from_millis(40);
     cfg.election_timeout_min = Duration::from_millis(140);
     cfg.election_timeout_max = Duration::from_millis(280);
@@ -49,13 +49,9 @@ fn spawn_tcp_node(
     cfg.proposal_timeout = Duration::from_secs(2);
 
     let store = Arc::new(FileWalLogStore::open(dir).unwrap());
-    let transport = Arc::new(TcpConsensusTransport::new(
-        id,
-        addrs[&id],
-        peer_map,
-        psk.as_ref(),
-        cfg.rpc_timeout,
-    ));
+    let transport = Arc::new(
+        TcpConsensusTransport::new(id, addrs[&id], peer_map, psk, cfg.rpc_timeout).unwrap(),
+    );
     let stop = CancellationToken::new();
     let (engine, driver) =
         RaftEngine::build(cfg, KvStateMachine::new(), store, transport, stop.clone()).unwrap();
@@ -92,29 +88,35 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
         .into_iter()
         .map(|id| (id, reserve_local_addr()))
         .collect();
-    let psk = Some(SecretString::from("cluster-secret-key-2026"));
+    let psk = SecretString::from("cluster-secret-key-2026");
 
     let mut nodes: HashMap<NodeId, NodeRuntime> = [1, 2, 3]
         .into_iter()
-        .map(|id| {
-            (
-                id,
-                spawn_tcp_node(id, &addrs, dirs[&id].path(), psk.clone()),
-            )
-        })
+        .map(|id| (id, spawn_tcp_node(id, &addrs, dirs[&id].path(), &psk)))
         .collect();
 
     let leader_id = wait_for_tcp_leader(&nodes, Duration::from_secs(5)).await;
     let follower_id = [1, 2, 3].into_iter().find(|&id| id != leader_id).unwrap();
+
+    // 验证空 PSK 在构造期被拒绝
+    assert!(TcpConsensusTransport::new(
+        99,
+        reserve_local_addr(),
+        HashMap::from([(leader_id, addrs[&leader_id])]),
+        &SecretString::from(""),
+        Duration::from_millis(500),
+    )
+    .is_err());
 
     // 验证错误 PSK 被拒绝
     let rogue_transport = TcpConsensusTransport::new(
         99,
         reserve_local_addr(),
         HashMap::from([(leader_id, addrs[&leader_id])]),
-        Some(&SecretString::from("wrong-secret")),
+        &SecretString::from("wrong-secret"),
         Duration::from_millis(500),
-    );
+    )
+    .unwrap();
     let rogue_res = rogue_transport
         .send_rpc(
             leader_id,
@@ -122,6 +124,26 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
         )
         .await;
     assert!(rogue_res.is_err(), "wrong PSK must be rejected");
+
+    // 验证即使使用正确 PSK，未知 NodeId 伪造的 RPC 也会被对端身份校验拒绝
+    let spoofed_node_transport = TcpConsensusTransport::new(
+        99,
+        reserve_local_addr(),
+        HashMap::from([(leader_id, addrs[&leader_id])]),
+        &psk,
+        Duration::from_millis(500),
+    )
+    .unwrap();
+    let spoofed_res = spoofed_node_transport
+        .send_rpc(
+            leader_id,
+            ConsensusRpc::ReadIndex(kxed_plugins::consensus::transport::ReadIndexReq { from: 99 }),
+        )
+        .await;
+    assert!(
+        spoofed_res.is_err(),
+        "unknown peer node_id must be rejected even with matching PSK"
+    );
 
     // 批量提交写入
     let batch = vec![
@@ -162,7 +184,7 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
         .unwrap();
 
     // 从原 WAL 目录重启 follower_id，验证恢复历史状态并追赶停机期间的新数据
-    let restarted = spawn_tcp_node(follower_id, &addrs, dirs[&follower_id].path(), psk.clone());
+    let restarted = spawn_tcp_node(follower_id, &addrs, dirs[&follower_id].path(), &psk);
     nodes.insert(follower_id, restarted);
 
     let deadline = tokio::time::Instant::now() + RESTART_CATCHUP_TIMEOUT;

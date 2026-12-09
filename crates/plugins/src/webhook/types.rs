@@ -2,7 +2,7 @@
 
 use axum::http::HeaderMap;
 use futures_util::future::BoxFuture;
-use crate::outbox::BackoffSchedule;
+use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_utils::text::{mask_url_credentials, truncate_chars_with_ellipsis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -76,9 +76,20 @@ impl Default for WebhookBackoffPolicy {
 }
 
 impl WebhookBackoffPolicy {
+    /// 转换为统一的 Outbox Relay 运行策略（默认租约沿用 `max_delay`）。
+    pub fn relay_policy(&self) -> OutboxRelayPolicy {
+        OutboxRelayPolicy::new(
+            self.poll_interval,
+            u32::try_from(self.batch_size).unwrap_or(u32::MAX),
+            self.max_attempts,
+            self.max_delay,
+            BackoffSchedule::new(self.base_delay, self.max_delay),
+        )
+    }
+
     /// 计算第 `attempt` 次失败后的指数退避时长：`base_delay * 2^(attempt - 1)`，封顶 `max_delay`。
     pub fn delay_for_attempt(&self, attempt: u32) -> Duration {
-        BackoffSchedule::new(self.base_delay, self.max_delay).delay_for_attempt(attempt)
+        self.relay_policy().backoff(attempt)
     }
 }
 
@@ -90,6 +101,8 @@ pub struct WebhookEnqueueRequest {
     pub event_type: String,
     pub payload: Vec<u8>,
     pub headers: BTreeMap<String, String>,
+    pub request_id: Option<String>,
+    pub traceparent: Option<String>,
 }
 
 impl WebhookEnqueueRequest {
@@ -105,6 +118,8 @@ impl WebhookEnqueueRequest {
             event_type: event_type.into(),
             payload: payload.into(),
             headers: BTreeMap::new(),
+            request_id: None,
+            traceparent: None,
         }
     }
 
@@ -130,6 +145,20 @@ impl WebhookEnqueueRequest {
     #[must_use]
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.insert(name.into(), value.into());
+        self
+    }
+
+    /// 显式指定关联的 `request_id`；未指定时在入队时自动从当前请求作用域捕获。
+    #[must_use]
+    pub fn with_request_id(mut self, request_id: impl Into<String>) -> Self {
+        self.request_id = Some(request_id.into());
+        self
+    }
+
+    /// 显式指定 W3C `traceparent`；未指定时在入队时自动从当前 trace 上下文捕获。
+    #[must_use]
+    pub fn with_traceparent(mut self, traceparent: impl Into<String>) -> Self {
+        self.traceparent = Some(traceparent.into());
         self
     }
 }
@@ -161,6 +190,10 @@ pub struct WebhookOutboxRecord {
     pub attempt_history: Vec<WebhookAttemptRecord>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traceparent: Option<String>,
 }
 
 /// 单轮 Outbox 投递统计。

@@ -1,5 +1,6 @@
 //! 进程内索引，供测试、示例与单进程开发使用。它不持久化，也不跨进程共享。
 
+#[cfg(feature = "analytics")]
 mod aggregate;
 mod index;
 mod matching;
@@ -8,10 +9,11 @@ mod tests;
 mod text;
 
 use self::index::MemoryIndex;
+#[cfg(feature = "analytics")]
+use crate::analytics::{AnalyticsEngine, AnalyticsQuery, AnalyticsRows, MAX_ANALYTICS_ROWS};
 use crate::search::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexSchema,
-    IndexWriter, OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
-    MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, SearchEngine,
+    SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -72,6 +74,7 @@ impl MemoryEngine {
         })
     }
 
+    #[cfg(feature = "analytics")]
     fn analyze_now(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         query.validate(MAX_ANALYTICS_ROWS)?;
         let name = self.resolve(query.source().index());
@@ -105,6 +108,7 @@ impl SearchEngine for MemoryEngine {
     }
 }
 
+#[cfg(feature = "analytics")]
 impl AnalyticsEngine for MemoryEngine {
     async fn analyze(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         self.analyze_now(query)

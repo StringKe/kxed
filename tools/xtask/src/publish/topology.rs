@@ -259,10 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn live_workspace_plan_includes_all_13_crates_with_layers_before_facade() {
+    fn live_workspace_plan_includes_all_17_crates_with_layers_before_facade() {
         let root = crate::support::workspace_root();
         let plan = super::load(&root).unwrap();
-        assert_eq!(plan.crates.len(), 13);
+        assert_eq!(plan.crates.len(), 17);
         let pos = |name: &str| {
             plan.crates
                 .iter()
@@ -281,9 +281,13 @@ mod tests {
             "kxed-utils",
             "kxed-macros",
             "kxed-core",
+            "kxed-cli-ops",
+            "kxed-web-site",
             "kxed-livecell",
             "kxed-runtime",
             "kxed-plugins",
+            "kxed-ledger",
+            "kxed-spreadsheet",
         ] {
             assert!(
                 pos(upstream) < facade,

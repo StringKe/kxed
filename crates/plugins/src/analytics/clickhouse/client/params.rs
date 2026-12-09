@@ -5,19 +5,19 @@ const ENCODED_SEPARATOR: usize = 3;
 
 /// 用户值只进入 `param_*` URL 参数，语句里只有 `{name:Type}` 占位符。
 #[derive(Clone, Default)]
-pub(in crate::search::clickhouse) struct Params {
+pub(in crate::analytics::clickhouse) struct Params {
     pairs: Vec<(String, String)>,
 }
 
 impl Params {
-    pub(in crate::search::clickhouse) fn bind(&mut self, ty: &str, value: &str) -> String {
+    pub(in crate::analytics::clickhouse) fn bind(&mut self, ty: &str, value: &str) -> String {
         let name = format!("p{}", self.pairs.len());
         self.named(&name, value);
         format!("{{{name}:{ty}}}")
     }
 
     /// 一组值按编码后长度装进尽量少的数组参数：ClickHouse HTTP 接口每个请求最多解析 1000 个参数，单个参数值按 URL 编码后的长度受 `http_max_field_value_size`（默认 128 KiB）限制。
-    pub(in crate::search::clickhouse) fn arrays(
+    pub(in crate::analytics::clickhouse) fn arrays(
         &mut self,
         ty: &str,
         values: &[String],
@@ -53,11 +53,11 @@ impl Params {
         format!("{{{name}:Array({ty})}}")
     }
 
-    pub(in crate::search::clickhouse) fn named(&mut self, name: &str, value: &str) {
+    pub(in crate::analytics::clickhouse) fn named(&mut self, name: &str, value: &str) {
         self.pairs.push((format!("param_{name}"), escape(value)));
     }
 
-    pub(in crate::search::clickhouse) fn into_pairs(self) -> Vec<(String, String)> {
+    pub(in crate::analytics::clickhouse) fn into_pairs(self) -> Vec<(String, String)> {
         self.pairs
     }
 }

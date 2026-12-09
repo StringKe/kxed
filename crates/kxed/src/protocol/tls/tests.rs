@@ -1,5 +1,5 @@
 use super::handshake::provider;
-use super::redirect::{handle_request, AcmeChallengeStore};
+use super::redirect::{handle_request, AcmeChallengeStore, RedirectHostAllowlist};
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
 use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
@@ -96,6 +96,7 @@ fn sni_resolver_matches_exact_then_wildcard_then_default_and_hot_reloads() {
 #[tokio::test]
 async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
     let challenges = AcmeChallengeStore::default();
+    let allowed = RedirectHostAllowlist::from_entries(["example.com", "*.example.com"]);
     challenges.insert("tok-123".into(), "tok-123.thumbprint".into());
 
     let req = Request::builder()
@@ -103,7 +104,7 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
         .uri("/.well-known/acme-challenge/tok-123")
         .body(Body::empty())
         .unwrap();
-    let res = handle_request(req, 443, &challenges);
+    let res = handle_request(req, 443, &challenges, &allowed);
     assert_eq!(res.status(), StatusCode::OK);
     assert!(res
         .headers()
@@ -121,7 +122,7 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        handle_request(missing_req, 443, &challenges).status(),
+        handle_request(missing_req, 443, &challenges, &allowed).status(),
         StatusCode::NOT_FOUND
     );
 
@@ -131,7 +132,7 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
         .header(HOST, "Example.COM.:80")
         .body(Body::empty())
         .unwrap();
-    let redir = handle_request(redir_req, 443, &challenges);
+    let redir = handle_request(redir_req, 443, &challenges, &allowed);
     assert_eq!(redir.status(), StatusCode::PERMANENT_REDIRECT);
     assert_eq!(
         redir.headers().get(LOCATION).unwrap(),
@@ -144,7 +145,7 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
         .header(HOST, "api.example.com")
         .body(Body::empty())
         .unwrap();
-    let head_redir = handle_request(head_req, 8443, &challenges);
+    let head_redir = handle_request(head_req, 8443, &challenges, &allowed);
     assert_eq!(head_redir.status(), StatusCode::PERMANENT_REDIRECT);
     assert_eq!(
         head_redir.headers().get(LOCATION).unwrap(),
@@ -153,15 +154,16 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
 }
 
 #[tokio::test]
-async fn redirect_router_rejects_bad_host_and_non_get_methods() {
+async fn redirect_router_rejects_bad_host_untrusted_host_and_non_get_methods() {
     let challenges = AcmeChallengeStore::default();
+    let allowed = RedirectHostAllowlist::from_entries(["example.com"]);
     let no_host = Request::builder()
         .method(Method::GET)
         .uri("/hello")
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        handle_request(no_host, 443, &challenges).status(),
+        handle_request(no_host, 443, &challenges, &allowed).status(),
         StatusCode::BAD_REQUEST
     );
 
@@ -172,7 +174,7 @@ async fn redirect_router_rejects_bad_host_and_non_get_methods() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        handle_request(bad_host, 443, &challenges).status(),
+        handle_request(bad_host, 443, &challenges, &allowed).status(),
         StatusCode::BAD_REQUEST
     );
 
@@ -184,9 +186,34 @@ async fn redirect_router_rejects_bad_host_and_non_get_methods() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        handle_request(dup_host, 443, &challenges).status(),
+        handle_request(dup_host, 443, &challenges, &allowed).status(),
         StatusCode::BAD_REQUEST
     );
+
+    // 未授权 Host 必须返回 400 且绝不拼接 308 Location
+    let evil_host = Request::builder()
+        .method(Method::GET)
+        .uri("/login")
+        .header(HOST, "evil.example")
+        .body(Body::empty())
+        .unwrap();
+    let evil_res = handle_request(evil_host, 443, &challenges, &allowed);
+    assert_eq!(evil_res.status(), StatusCode::BAD_REQUEST);
+    assert!(!evil_res.headers().contains_key(LOCATION));
+    let evil_body = to_bytes(evil_res.into_body(), 1024).await.unwrap();
+    assert_eq!(evil_body.as_ref(), b"untrusted_host");
+
+    // 空白名单必须 fail-closed 拒绝所有 308 跳转
+    let empty_allowed = RedirectHostAllowlist::default();
+    let any_host = Request::builder()
+        .method(Method::GET)
+        .uri("/login")
+        .header(HOST, "example.com")
+        .body(Body::empty())
+        .unwrap();
+    let empty_res = handle_request(any_host, 443, &challenges, &empty_allowed);
+    assert_eq!(empty_res.status(), StatusCode::BAD_REQUEST);
+    assert!(!empty_res.headers().contains_key(LOCATION));
 
     let post_req = Request::builder()
         .method(Method::POST)
@@ -194,7 +221,7 @@ async fn redirect_router_rejects_bad_host_and_non_get_methods() {
         .header(HOST, "example.com")
         .body(Body::empty())
         .unwrap();
-    let post = handle_request(post_req, 443, &challenges);
+    let post = handle_request(post_req, 443, &challenges, &allowed);
     assert_eq!(post.status(), StatusCode::BAD_REQUEST);
     let body = to_bytes(post.into_body(), 1024).await.unwrap();
     assert_eq!(body.as_ref(), b"http_https_required");

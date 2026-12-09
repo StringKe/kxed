@@ -15,7 +15,6 @@ readme = "README.md"
 [dependencies]
 axum = { workspace = true, default-features = true }
 blake3 = { workspace = true, default-features = true }
-http-body = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-utils.workspace = true
 serde = { workspace = true, default-features = true, features = ["derive"] }

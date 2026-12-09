@@ -33,6 +33,7 @@ fn remote_request() -> Bytes {
             attempt_deadline_unix_ms: None,
             trace: None,
             progress: None,
+            request_id: None,
         })
         .unwrap(),
     )

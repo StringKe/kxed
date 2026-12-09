@@ -62,23 +62,8 @@ fn accepted(header: &str) -> Vec<LanguageIdentifier> {
 }
 
 fn best(requested: &[LanguageIdentifier], available: &[LanguageIdentifier]) -> Option<Locale> {
-    let requested: Vec<fluent_langneg::LanguageIdentifier> = requested
-        .iter()
-        .filter_map(|id| id.to_string().parse().ok())
-        .collect();
-    let negotiable: Vec<fluent_langneg::LanguageIdentifier> = available
-        .iter()
-        .map(|id| {
-            id.to_string()
-                .parse()
-                .expect("a canonical language tag is valid for negotiation")
-        })
-        .collect();
-    let found = negotiate_languages(&requested, &negotiable, None, NegotiationStrategy::Lookup)
+    let found = negotiate_languages(requested, available, None, NegotiationStrategy::Lookup)
         .first()
         .copied()?;
-    negotiable
-        .iter()
-        .position(|id| id == found)
-        .map(|index| Locale::from_id(&available[index]))
+    Some(Locale::from_id(found))
 }

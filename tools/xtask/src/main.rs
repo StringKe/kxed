@@ -76,7 +76,6 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "doctor" => doctor::run(args),
         "config-check" => config_check::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
-        "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "services" => services::run(args),
         "bench-compare" => bench_compare::run(args),
         "package" => no_arguments(&command, args, package::run),
@@ -152,7 +151,6 @@ fn print_help() {
            {config_check}\n\
            reliability [--only <step>] [--list]\n\
            compose-contract\n\
-           compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]\n\
            services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round> | --affected <rev>] [--list]\n\
            bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\

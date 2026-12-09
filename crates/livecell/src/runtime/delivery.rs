@@ -73,7 +73,7 @@ impl RuntimeInner {
     pub(super) fn register_delivery(&self, delivery: &EffectDelivery) {
         self.assets
             .lock()
-            .expect("Livecell asset registry")
+            .unwrap_or_else(|e| e.into_inner())
             .extend(&delivery.assets);
     }
 }

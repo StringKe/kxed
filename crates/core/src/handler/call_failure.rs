@@ -91,6 +91,59 @@ impl AppErr {
     }
 }
 
+/// 为错误枚举声明 [`CallFailure`] 与 `From<Error> for AppErr` 的轻量声明宏。
+///
+/// 每条映射形如 `Error::Variant { .. } => ("error_code", NotExecuted | Indeterminate | Settled, STATUS | internal)`：
+/// - 第三项为 `StatusCode` 常量名（如 `BAD_REQUEST`、`SERVICE_UNAVAILABLE`）时，调用 [`call_failure_error_of`]；
+/// - 第三项为 `internal` 时，构造 `AppErr::internal(&error)`（隐藏内部细节，响应体固定 `"internal error"`，原文只写日志），并保留 `code` 与 [`FailureClass`]。
+#[macro_export]
+macro_rules! impl_call_failure {
+    (
+        $ty:ty {
+            $(
+                $pat:pat => ($code:expr, $class:ident, $status:ident)
+            ),+ $(,)?
+        }
+    ) => {
+        impl $crate::CallFailure for $ty {
+            fn code(&self) -> &'static str {
+                match self {
+                    $(
+                        $pat => $code,
+                    )+
+                }
+            }
+
+            fn class(&self) -> $crate::FailureClass {
+                match self {
+                    $(
+                        $pat => $crate::FailureClass::$class,
+                    )+
+                }
+            }
+        }
+
+        impl ::core::convert::From<$ty> for $crate::AppErr {
+            #[track_caller]
+            fn from(error: $ty) -> Self {
+                match &error {
+                    $(
+                        $pat => $crate::impl_call_failure!(@to_app_err &error, $status),
+                    )+
+                }
+            }
+        }
+    };
+    (@to_app_err $err:expr, internal) => {
+        $crate::AppErr::internal($err)
+            .with_code($crate::CallFailure::code($err))
+            .with_failure($err)
+    };
+    (@to_app_err $err:expr, $status:ident) => {
+        $crate::call_failure_error_of($err, $crate::StatusCode::$status)
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +293,57 @@ mod tests {
                 (failure.0, failure.1)
             );
         }
+    }
+
+    #[derive(Debug)]
+    enum SampleMacroError {
+        Unavailable,
+        Timeout,
+        Invalid(String),
+        Storage(String),
+    }
+
+    impl std::fmt::Display for SampleMacroError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Self::Unavailable => f.write_str("backend unavailable"),
+                Self::Timeout => f.write_str("request timed out"),
+                Self::Invalid(reason) => write!(f, "invalid: {reason}"),
+                Self::Storage(detail) => write!(f, "storage failed: {detail}"),
+            }
+        }
+    }
+
+    impl std::error::Error for SampleMacroError {}
+
+    crate::impl_call_failure!(SampleMacroError {
+        SampleMacroError::Unavailable => ("sample_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+        SampleMacroError::Timeout => ("sample_timeout", Indeterminate, GATEWAY_TIMEOUT),
+        SampleMacroError::Invalid(_) => ("sample_invalid", Settled, BAD_REQUEST),
+        SampleMacroError::Storage(_) => ("sample_storage", Settled, internal),
+    });
+
+    #[test]
+    fn impl_call_failure_macro_generates_trait_and_app_err_conversion() {
+        let unavailable = AppErr::from(SampleMacroError::Unavailable);
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(unavailable.code(), Some("sample_unavailable"));
+        assert_eq!(CallFailure::class(&unavailable), FailureClass::NotExecuted);
+
+        let timeout = AppErr::from(SampleMacroError::Timeout);
+        assert_eq!(timeout.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(timeout.code(), Some("sample_timeout"));
+        assert_eq!(CallFailure::class(&timeout), FailureClass::Indeterminate);
+
+        let invalid = AppErr::from(SampleMacroError::Invalid("bad field".to_owned()));
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(invalid.code(), Some("sample_invalid"));
+        assert_eq!(invalid.to_string(), "invalid: bad field");
+
+        let storage = AppErr::from(SampleMacroError::Storage("secret host 10.0.0.1".to_owned()));
+        assert_eq!(storage.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(storage.code(), Some("sample_storage"));
+        assert_eq!(CallFailure::class(&storage), FailureClass::Settled);
+        assert_eq!(storage.to_string(), "internal error");
     }
 }

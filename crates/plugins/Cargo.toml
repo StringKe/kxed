@@ -19,7 +19,11 @@ default = []
 testing = ["dep:parking_lot", "tokio?/rt", "kxed-livecell?/testing"]
 fuzz = []
 
-# 30 个官方插件主 feature 与细粒度子 feature
+# 31 个官方插件主 feature 与细粒度子 feature
+analytics = ["search"]
+analytics-clickhouse = ["analytics", "search-http", "dep:form_urlencoded"]
+analytics-lake = ["analytics", "search-http"]
+
 auth = [
     "dep:kxed-web-site",
     "security",
@@ -265,9 +269,7 @@ livecell-fly-seaorm = [
     "seaorm",
     "auth-sql",
     "session-sql",
-    "dep:aes-gcm",
     "dep:blake3",
-    "dep:sea-schema",
 ]
 livecell-auth = ["livecell", "auth"]
 livecell-security = ["livecell", "security"]
@@ -300,7 +302,6 @@ mail-imap = [
     "tokio-rustls/ring",
     "tokio-rustls/tls12",
     "tokio-rustls/logging",
-    "dep:webpki-roots",
 ]
 mail-pop3 = [
     "mail",
@@ -317,7 +318,6 @@ mail-pop3 = [
     "tokio-rustls/ring",
     "tokio-rustls/tls12",
     "tokio-rustls/logging",
-    "dep:webpki-roots",
 ]
 
 mesh = [
@@ -355,7 +355,6 @@ mesh = [
     "dep:url",
     "dep:uuid",
     "uuid/v4",
-    "dep:webpki-roots",
 ]
 
 notify = [
@@ -610,10 +609,8 @@ search = [
 search-http = ["search", "kxed-core/http-client", "dep:reqwest", "dep:base64", "dep:percent-encoding"]
 search-elasticsearch = ["search-http"]
 search-opensearch = ["search-http"]
-search-clickhouse = ["search-http", "dep:form_urlencoded"]
 search-meilisearch = ["search-http"]
 search-typesense = ["search-http"]
-search-lake = ["search-http"]
 
 security = [
     "dep:kxed-web-site",
@@ -730,7 +727,6 @@ kxed-runtime = { workspace = true, optional = true }
 kxed-utils.workspace = true
 kxed-web-site = { workspace = true, optional = true }
 
-aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 arc-swap = { workspace = true, default-features = true, optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
 async-imap = { workspace = true, optional = true }
@@ -781,11 +777,10 @@ ring = { workspace = true, default-features = true, optional = true }
 rustls = { workspace = true, optional = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 sea-orm-migration = { workspace = true, optional = true }
-sea-schema = { version = "0.18.1", default-features = false, features = ["sqlx-dep"], optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"], optional = true }
 serde_json = { workspace = true, default-features = true, optional = true }
 sha2 = { version = "0.11.1", optional = true }
-socket2 = { version = "0.5", features = ["all"], optional = true }
+socket2 = { workspace = true, features = ["all"], optional = true }
 subtle = { workspace = true, default-features = true, optional = true }
 tempfile = { workspace = true, default-features = true, optional = true }
 thiserror = { workspace = true, default-features = true, optional = true }
@@ -809,7 +804,6 @@ utoipa = { workspace = true, features = ["macros"], optional = true }
 utoipa-axum = { workspace = true, optional = true }
 uuid = { workspace = true, default-features = true, optional = true }
 walkdir = { workspace = true, optional = true }
-webpki-roots = { workspace = true, optional = true }
 zeroize = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
@@ -1160,7 +1154,7 @@ required-features = ["seaorm-sqlite"]
 [[test]]
 name = "search_integration"
 path = "tests/search/integration/main.rs"
-required-features = ["search-elasticsearch", "search-opensearch", "search-clickhouse", "search-meilisearch", "search-typesense", "search-lake", "seaorm-sqlite"]
+required-features = ["analytics-clickhouse", "analytics-lake", "search-elasticsearch", "search-opensearch", "search-meilisearch", "search-typesense", "seaorm-sqlite"]
 
 [[test]]
 name = "security_procedure_rate_limit"

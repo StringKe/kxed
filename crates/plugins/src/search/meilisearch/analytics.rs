@@ -1,8 +1,8 @@
 use super::{filter, MeilisearchEngine};
-use crate::search::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, Metric, SearchError, SortOrder,
-    MAX_ANALYTICS_ROWS,
+use crate::analytics::{
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, Metric, MAX_ANALYTICS_ROWS,
 };
+use crate::search::{SearchError, SortOrder};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

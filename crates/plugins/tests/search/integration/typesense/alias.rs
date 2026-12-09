@@ -1,7 +1,7 @@
 use super::{engine, random_index, schema, seed, tenant};
+use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, Metric};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, IndexWriter, Metric, Scope,
-    SearchEngine, SearchError, SearchRequest, SortOrder, Total,
+    IndexWriter, Scope, SearchEngine, SearchError, SearchRequest, SortOrder, Total,
 };
 use serde_json::json;
 

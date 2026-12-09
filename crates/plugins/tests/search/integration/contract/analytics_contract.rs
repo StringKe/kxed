@@ -1,10 +1,10 @@
 use super::support::{tenant, Article, Fixture, Kind, TABLE};
 use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
 use kxed_plugins::seaorm::SqlDialect;
-use kxed_plugins::search::{
-    AnalyticsQuery, AnalyticsRows, ColumnRole, Comparison, Dimension, Filter, Interval, Metric,
-    RawQuery, Scope, SearchError, SearchLimits, Searchable, SortOrder,
+use kxed_plugins::analytics::{
+    AnalyticsQuery, AnalyticsRows, ColumnRole, Comparison, Dimension, Interval, Metric, RawQuery,
 };
+use kxed_plugins::search::{Filter, Scope, SearchError, SearchLimits, Searchable, SortOrder};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 

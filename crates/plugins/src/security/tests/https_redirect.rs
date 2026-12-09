@@ -16,6 +16,9 @@ const OUTSIDER: [u8; 4] = [192, 0, 2, 9];
 
 async fn redirecting(extra: &[(&str, Value)]) -> TestApp {
     let mut overrides = vec![("security.https_redirect.enabled", json!(true))];
+    if !extra.iter().any(|(key, _)| *key == "security.trusted_hosts") {
+        overrides.push(("security.trusted_hosts", json!(["app.example.com"])));
+    }
     overrides.extend(extra.iter().cloned());
     let routes = Router::new().route(
         "/orders",
@@ -162,7 +165,7 @@ fn https_redirect_layers_defaults_file_and_env_and_fails_closed() {
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/security.toml"),
-        "[https_redirect]\nenabled = true\n",
+        "trusted_hosts = [\"app.example.com\"]\n[https_redirect]\nenabled = true\n",
     )
     .unwrap();
     std::fs::write(
@@ -185,4 +188,11 @@ fn https_redirect_layers_defaults_file_and_env_and_fails_closed() {
         .to_string();
     assert!(error.contains("https_redirect.enabled"), "{error}");
     assert!(!error.contains("secret-yes"), "{error}");
+
+    let missing_hosts = repository(&[("security.https_redirect.enabled", json!(true))])
+        .config::<SecurityConfig>()
+        .err()
+        .expect("https_redirect without trusted_hosts must fail closed")
+        .to_string();
+    assert!(missing_hosts.contains("trusted_hosts"), "{missing_hosts}");
 }

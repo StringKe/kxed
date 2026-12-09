@@ -6,10 +6,11 @@ use kxed_utils::net::{
     is_loopback_or_link_local, is_private_ip, is_public_unicast, matches_cidr, source_prefix,
     CidrError, CidrSet,
 };
-use kxed_utils::redact::{JsonRedactor, RedactOptions, DEFAULT_REDACTED_PLACEHOLDER};
+use kxed_utils::redact::{
+    is_sensitive_header, mask_header_map, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER,
+};
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable, TokenBucket, TokenBucketOutcome};
 use proptest::prelude::*;
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::time::Duration;
@@ -137,42 +138,21 @@ fn ip_classification_and_cidr_matching_unmap_ipv4_mapped_ipv6_addresses() {
 }
 
 #[test]
-fn json_redactor_masks_keys_paths_urls_and_bounds_depth_and_summary() {
-    let options = RedactOptions::default()
-        .with_sensitive_paths(["users.*.note", "meta.secret_path"])
-        .with_max_string_chars(40)
-        .with_max_collection_items(5)
-        .with_max_depth(4);
-    let redactor = JsonRedactor::new(options);
-    let input = json!({
-        "Api-Key": "secret-123",
-        "dsn": "postgres://root:pw@localhost/db",
-        "webhook": "https://user:pass@hook.example.com/in",
-        "meta": { "secret_path": "classified" },
-        "users": [
-            { "name": "alice", "note": "private-note" },
-            { "name": "bob", "note": "second-note" },
-            { "name": "carol", "note": "third-note" },
-            { "name": "dave", "note": "fourth-note" },
-            { "name": "erin", "note": "fifth-note" },
-            { "name": "frank", "note": "overflow" }
-        ]
-    });
-    let redacted = redactor.redact_value(&input);
-    assert_eq!(redacted["Api-Key"], DEFAULT_REDACTED_PLACEHOLDER);
-    assert_eq!(redacted["dsn"], DEFAULT_REDACTED_PLACEHOLDER);
-    assert_eq!(redacted["webhook"], "https://user:***@hook.example.com/in");
+fn header_redaction_masks_sensitive_headers_and_url_credentials() {
+    assert!(is_sensitive_header("X-Api-Key"));
     assert_eq!(
-        redacted["meta"]["secret_path"],
+        mask_header_value("Authorization", "Bearer secret-123"),
         DEFAULT_REDACTED_PLACEHOLDER
     );
-    assert_eq!(redacted["users"][0]["note"], DEFAULT_REDACTED_PLACEHOLDER);
-    assert_eq!(redacted["users"][5], "...(1 more items)");
-
-    let summary = redactor.summarize_json(&input, 30);
-    assert!(summary.ends_with("..."));
-    assert!(!summary.contains("secret-123"));
-    assert!(!summary.contains("classified"));
+    let mut headers = BTreeMap::new();
+    headers.insert("X-Api-Key".to_owned(), "secret-123".to_owned());
+    headers.insert(
+        "Referer".to_owned(),
+        "https://user:pass@hook.example.com/in".to_owned(),
+    );
+    let masked = mask_header_map(&headers);
+    assert_eq!(masked["x-api-key"], DEFAULT_REDACTED_PLACEHOLDER);
+    assert_eq!(masked["referer"], "https://user:***@hook.example.com/in");
 }
 
 proptest! {

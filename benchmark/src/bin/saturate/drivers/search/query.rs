@@ -1,9 +1,10 @@
 use super::model::{create_table, Item};
 use super::{accepted, database, rejected};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use kxed::plugins::analytics::RawQuery;
 use kxed::plugins::seaorm::SqlDialect;
 use kxed::plugins::search::{
-    DatabaseEngine, RawQuery, Scope, Search, SearchRequest, SortOrder, MAX_LIMIT, MAX_WINDOW,
+    DatabaseEngine, Scope, Search, SearchRequest, SortOrder, MAX_LIMIT, MAX_WINDOW,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

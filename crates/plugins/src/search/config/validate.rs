@@ -2,9 +2,11 @@ use super::{
     SearchConfig, SearchEngineKind, MAX_CONNECTIONS, MAX_TEXT_SEARCH_CONFIG_BYTES, MAX_TIMEOUT,
     MAX_URL_BYTES, MIN_TIMEOUT,
 };
-use crate::search::{MAX_ANALYTICS_ROWS, MAX_LIMIT};
+use crate::search::MAX_LIMIT;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use std::time::Duration;
+
+const MAX_ANALYTICS_ROWS: u32 = 100_000;
 
 impl SearchConfig {
     /// 校验每个已编译的外部引擎配置段；被 `engine` 选中的段同时要求 `url` 非空。
@@ -21,7 +23,7 @@ impl SearchConfig {
             "opensearch",
             self.engine == SearchEngineKind::OpenSearch,
         )?;
-        #[cfg(feature = "search-clickhouse")]
+        #[cfg(feature = "analytics-clickhouse")]
         self.clickhouse
             .validate(Self::NAMESPACE, self.engine == SearchEngineKind::ClickHouse)?;
         #[cfg(feature = "search-meilisearch")]
@@ -32,7 +34,7 @@ impl SearchConfig {
         #[cfg(feature = "search-typesense")]
         self.typesense
             .validate(Self::NAMESPACE, self.engine == SearchEngineKind::Typesense)?;
-        #[cfg(feature = "search-lake")]
+        #[cfg(feature = "analytics-lake")]
         self.lake.validate(Self::NAMESPACE)?;
         Ok(())
     }
@@ -122,7 +124,7 @@ impl SearchConfig {
             SearchEngineKind::Elasticsearch => Some(self.elasticsearch.timeout),
             #[cfg(feature = "search-opensearch")]
             SearchEngineKind::OpenSearch => Some(self.opensearch.timeout),
-            #[cfg(feature = "search-clickhouse")]
+            #[cfg(feature = "analytics-clickhouse")]
             SearchEngineKind::ClickHouse => Some(self.clickhouse.timeout),
             #[cfg(feature = "search-meilisearch")]
             SearchEngineKind::Meilisearch => Some(self.meilisearch.write_timeout()),

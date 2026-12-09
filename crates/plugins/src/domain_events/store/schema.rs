@@ -52,7 +52,8 @@ impl MigrationTrait for DomainEventsTables {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        crate::seaorm::sql::execute_statements(db, &create_statements(dialect)).await
+        crate::seaorm::sql::execute_statements(db, &create_statements(dialect)).await?;
+        ensure_trace_columns(db, dialect).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -106,7 +107,9 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
                 lease_until_ms BIGINT NOT NULL DEFAULT 0, \
                 last_error VARCHAR(512) NULL, \
                 created_at_ms BIGINT NOT NULL, \
-                sent_at_ms BIGINT NULL\
+                sent_at_ms BIGINT NULL, \
+                request_id VARCHAR(128) NULL, \
+                traceparent VARCHAR(128) NULL\
                 {outbox_unique}{}\
             ){options}",
             inline_indexes(dialect, &OUTBOX_INDEXES)
@@ -154,7 +157,7 @@ pub(crate) fn probes() -> [String; 3] {
             "SELECT id, event_id, source_service, event_name, schema_version, idempotency_key, \
              partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
              status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
-             last_error, created_at_ms, sent_at_ms FROM {DOMAIN_OUTBOX_TABLE} WHERE 1 = 0"
+             last_error, created_at_ms, sent_at_ms, request_id, traceparent FROM {DOMAIN_OUTBOX_TABLE} WHERE 1 = 0"
         ),
         format!(
             "SELECT id, consumer_group, source_service, event_id, event_name, status, \
@@ -165,6 +168,33 @@ pub(crate) fn probes() -> [String; 3] {
              updated_at_ms FROM {DOMAIN_WATERMARK_TABLE} WHERE 1 = 0"
         ),
     ]
+}
+
+pub(crate) async fn ensure_trace_columns(
+    connection: &impl ConnectionTrait,
+    dialect: SqlDialect,
+) -> Result<(), DbErr> {
+    let col_type = if dialect.is_mysql_family() {
+        "VARCHAR(128)"
+    } else {
+        "TEXT"
+    };
+    for col in ["request_id", "traceparent"] {
+        if connection
+            .execute_unprepared(&format!(
+                "SELECT {col} FROM {DOMAIN_OUTBOX_TABLE} WHERE 1 = 0"
+            ))
+            .await
+            .is_err()
+        {
+            connection
+                .execute_unprepared(&format!(
+                    "ALTER TABLE {DOMAIN_OUTBOX_TABLE} ADD COLUMN {col} {col_type} NULL"
+                ))
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

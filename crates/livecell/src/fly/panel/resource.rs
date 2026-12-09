@@ -239,7 +239,10 @@ pub(super) fn tenant_admits<'a>(
     param: impl Fn(&str) -> Option<&'a str>,
 ) -> bool {
     match &shared.tenant_parameter {
-        Some(name) => param(name) == viewer.tenant(),
+        Some(name) => matches!(
+            (param(name), viewer.tenant()),
+            (Some(path), Some(tenant)) if path == tenant
+        ),
         None => true,
     }
 }
@@ -253,4 +256,37 @@ fn view_crumb<R: ResourceContract>(routes: ResourceRoutes) -> super::Crumb {
         let label = crate::fly::i18n::text(ctx, "fly-view-heading", &[("resource", resource)]);
         Some((label, url))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fly::panel::{Panel, PanelAccess};
+
+    struct AllowAll;
+
+    impl PanelAccess for AllowAll {
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn tenant_admits_is_fail_closed_when_tenant_param_and_viewer_tenant_are_both_none() {
+        let tenant_panel =
+            Panel::new("admin", "/t/{tenant}", Arc::new(AllowAll)).tenant_parameter("tenant");
+        let shared = &tenant_panel.shared;
+        let anon_viewer = Viewer::anonymous();
+        let acme_viewer = Viewer::authenticated("1").with_tenant("acme");
+        let beta_viewer = Viewer::authenticated("1").with_tenant("beta");
+
+        assert!(!tenant_admits(shared, &anon_viewer, |_| None));
+        assert!(!tenant_admits(shared, &anon_viewer, |_| Some("acme")));
+        assert!(!tenant_admits(shared, &acme_viewer, |_| None));
+        assert!(!tenant_admits(shared, &beta_viewer, |_| Some("acme")));
+        assert!(tenant_admits(shared, &acme_viewer, |_| Some("acme")));
+
+        let non_tenant_panel = Panel::new("admin", "/admin", Arc::new(AllowAll));
+        assert!(tenant_admits(&non_tenant_panel.shared, &anon_viewer, |_| None));
+    }
 }

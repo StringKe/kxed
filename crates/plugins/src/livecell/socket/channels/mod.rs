@@ -106,7 +106,7 @@ impl Drop for ChannelRegistration {
         self.channels
             .inner
             .lock()
-            .expect("Livecell channels")
+            .unwrap_or_else(|e| e.into_inner())
             .map
             .remove(&self.channel);
     }
@@ -139,7 +139,7 @@ impl LivecellChannels {
     pub(crate) fn register(
         self: &Arc<Self>,
     ) -> Result<(ChannelRegistration, ChannelReceiver), ChannelFull> {
-        let mut guard = self.inner.lock().expect("Livecell channels");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if guard.map.len() >= self.max_channels {
             return Err(ChannelFull);
         }
@@ -181,7 +181,7 @@ impl LivecellChannels {
 
     /// owner 回告 attachment 已被摘除：notify_one 在会话尚未等待时也留下许可，信号不会丢。
     pub(crate) fn vacate(&self, channel: u64) {
-        let guard = self.inner.lock().expect("Livecell channels");
+        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(slot) = guard.map.get(&channel) {
             slot.vacated.notify_one();
         }
@@ -191,7 +191,7 @@ impl LivecellChannels {
     pub(crate) fn deliver(&self, channel: u64, frame: String) {
         // 整帧 JSON 探测放在锁外：这把锁串行全部通道的登记、注销与投递。
         let probe = chunk_probe(&frame);
-        let mut guard = self.inner.lock().expect("Livecell channels");
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let Some(slot) = guard.map.get_mut(&channel) else {
             return;
         };

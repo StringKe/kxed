@@ -1,5 +1,7 @@
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::{create_statements, probes, DOMAIN_OUTBOX_TABLE};
+use crate::domain_events::store::schema::{
+    create_statements, ensure_trace_columns, probes, DOMAIN_OUTBOX_TABLE,
+};
 use crate::domain_events::store::sql_inbox::{commit_inbox_sql, get_watermark_sql, has_inbox_sql};
 use crate::domain_events::store::sql_query::{
     decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
@@ -46,7 +48,8 @@ impl SqlDomainEventStore {
         if schema_current(db, &probe_refs, &[] as &[&str]).await? {
             return Ok(());
         }
-        execute_statements(db, &create_statements(sql_dialect)).await
+        execute_statements(db, &create_statements(sql_dialect)).await?;
+        ensure_trace_columns(db, sql_dialect).await
     }
 
     /// 探测三张托管表与列是否就绪。
@@ -72,8 +75,8 @@ pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
             event_id, source_service, event_name, schema_version, idempotency_key, \
             partition_key, entity_key, payload_json, occurred_at_ms, source_updated_at_ms, \
             status, attempts, max_attempts, next_attempt_at_ms, lease_owner, lease_until_ms, \
-            last_error, created_at_ms, sent_at_ms\
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL)"
+            last_error, created_at_ms, sent_at_ms, request_id, traceparent\
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL, 0, NULL, ?, NULL, ?, ?)"
     );
     let values = vec![
         Value::from(record.event_id.clone()),
@@ -89,6 +92,8 @@ pub async fn insert_outbox_in_tx<C: ConnectionTrait>(
         Value::from(i32::try_from(record.max_attempts).unwrap_or(i32::MAX)),
         Value::from(record.created_at_ms),
         Value::from(record.created_at_ms),
+        Value::from(record.request_id.clone()),
+        Value::from(record.traceparent.clone()),
     ];
     db.execute_raw(statement(backend, &sql, values))
         .await

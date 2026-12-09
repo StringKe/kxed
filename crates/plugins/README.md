@@ -10,6 +10,7 @@
 
 | 模块 | Cargo feature | 说明 | 细粒度子 feature |
 | --- | --- | --- | --- |
+| `analytics` | `analytics` | OLAP 多维聚合 DSL、只读 SQL 防护与 ClickHouse / Lake 列式引擎 | `analytics-clickhouse`, `analytics-lake` |
 | `auth` | `auth` | 身份认证、密码哈希、JWT、OAuth/OIDC 与账号体系 | `auth-session`, `auth-oauth`, `auth-redis`, `auth-sql`, `auth-sqlite`, `auth-postgres`, `auth-mysql` |
 | `authz` | `authz` | 角色与权限策略校验 | 无 |
 | `batch_ingest` | `batch-ingest` | 攒批写入、背压控制与失败恢复 | `batch-ingest-redis` |
@@ -23,7 +24,7 @@
 | `inspect` | `inspect` | 运行时诊断与路由检查端点 | 无 |
 | `ip` | `ip` | GeoIP 查询与库热更新 | `ip-update` |
 | `ledger` | `ledger` | 复式记账与不可变账本 | `ledger-sql` |
-| `livecell` | `livecell` | Livecell 服务端实时界面宿主插件 | `livecell-sdui`, `livecell-fly`, `livecell-fly-seaorm`, `livecell-auth`, `livecell-authz`, `livecell-security`, `livecell-object-store`, `testing` |
+| `livecell` | `livecell` | Livecell 服务端实时界面宿主插件 | `livecell-sdui`, `livecell-fly`, `livecell-fly-seaorm`, `livecell-auth`, `livecell-security`, `livecell-object-store`, `testing` |
 | `mail` | `mail` | SMTP 发信与 IMAP / POP3 收信 | `mail-imap`, `mail-pop3` |
 | `mesh` | `mesh` | 多 kxed 应用跨进程/跨网段 WebSocket 双向对等互联（RPC、通知、广播、双向流与跨应用统一身份 IAM） | `mesh-iam`, `mesh-iam-sql`, `mesh-iam-redis` |
 | `notify` | `notify` | 站内信、邮件、Webhook 与移动端推送通知投递 | `notify-http`, `notify-webpush`, `notify-fcm` |
@@ -35,7 +36,7 @@
 | `rollups` | `rollups` | 按时间分组的数据预聚合与历史回填 | 无 |
 | `rpc` | `rpc-grpc`, `rpc-jsonrpc`, `rpc-mcp`, `rpc-ts`, `rpc-java`, `rpc-php`, `vite` | RPC 协议适配（gRPC / JSON-RPC 2.0 / MCP）与离线客户端代码生成（TS / Java / PHP / Vite 插件） | `rpc-grpc`, `rpc-jsonrpc`, `rpc-mcp`, `rpc-ts`, `rpc-java`, `rpc-php`, `vite` |
 | `seaorm` | `seaorm` | SeaORM 数据库连接、审计、租户与乐观锁 | `seaorm-postgres`, `seaorm-mysql`, `seaorm-sqlite`, `seaorm-migration`, `seaorm-decimal`, `seaorm-time`, `seaorm-stream`, `seaorm-object-store`, `testing` |
-| `search` | `search` | 全文检索与同步中继 | `search-http`, `search-elasticsearch`, `search-opensearch`, `search-clickhouse`, `search-meilisearch`, `search-typesense`, `search-lake` |
+| `search` | `search` | 全文检索与同步中继 | `search-http`, `search-elasticsearch`, `search-opensearch`, `search-meilisearch`, `search-typesense` |
 | `security` | `security` | 限流、CORS、安全头与来源校验 | `security-redis` |
 | `session` | `session` | 会话管理与吊销存储 | `session-redis`, `session-sql`（数据库驱动按需搭配 `seaorm-sqlite` / `seaorm-postgres` / `seaorm-mysql`） |
 | `settings` | `settings` | 强类型运行时配置分组（`settings::groups`）与特性开关灰度（`settings::flags`） | `settings-fly` |

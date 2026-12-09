@@ -40,6 +40,7 @@ fn request() -> RemoteExecuteRequest {
         attempt_deadline_unix_ms: Some(u64::MAX),
         trace: Some([255; kxed_core::trace::TRACE_CONTEXT_LEN]),
         progress: None,
+        request_id: Some("r".repeat(crate::task::host::MAX_REMOTE_REQUEST_ID_BYTES)),
     }
 }
 
@@ -119,6 +120,7 @@ fn the_actor_tail_keeps_its_wire_bytes() {
     request.payload = Bytes::new();
     request.attempt_deadline_unix_ms = None;
     request.trace = None;
+    request.request_id = None;
     let cases: [(Option<Actor>, &[u8]); 3] = [
         (
             Some(Actor::new("user", "7").unwrap()),
@@ -133,7 +135,7 @@ fn the_actor_tail_keeps_its_wire_bytes() {
     for (actor, tail) in cases {
         request.actor = actor.clone();
         let wire = encode(&request, None).unwrap();
-        assert!(wire[..wire.len() - 3].ends_with(tail), "{actor:?}");
+        assert!(wire[..wire.len() - 4].ends_with(tail), "{actor:?}");
         assert_eq!(decode(&wire).unwrap().0.actor, actor);
     }
 }
@@ -145,8 +147,9 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     request.actor = None;
     request.attempt_deadline_unix_ms = None;
     request.trace = None;
+    request.request_id = None;
     let wire = encode(&request, None).unwrap();
-    let without_actor = &wire[..wire.len() - 4];
+    let without_actor = &wire[..wire.len() - 5];
     assert!(
         decode(without_actor).is_err(),
         "a frame missing its tail fields"
@@ -231,6 +234,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             attempt_deadline_unix_ms,
             trace,
             progress: progress.map(Bytes::from),
+            request_id: None,
         },
     )
 }

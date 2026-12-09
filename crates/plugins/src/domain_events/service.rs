@@ -246,6 +246,14 @@ fn build_new_record<E: Event>(
         .unwrap_or_else(|| event_id.clone());
     let occurred_at_ms = meta.occurred_at_ms.unwrap_or(now_ms);
     let source_updated_at_ms = meta.source_updated_at_ms.unwrap_or(occurred_at_ms);
+    let request_id = meta
+        .request_id
+        .filter(|id| !id.trim().is_empty())
+        .or_else(kxed_core::audit::current_request_id);
+    let traceparent = meta
+        .traceparent
+        .filter(|tp| !tp.trim().is_empty())
+        .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent));
 
     Ok(NewOutboxRecord {
         event_id,
@@ -263,5 +271,7 @@ fn build_new_record<E: Event>(
             .unwrap_or(inner.config.max_attempts)
             .max(1),
         created_at_ms: now_ms,
+        request_id,
+        traceparent,
     })
 }

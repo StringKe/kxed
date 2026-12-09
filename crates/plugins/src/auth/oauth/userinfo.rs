@@ -7,13 +7,17 @@ pub(crate) async fn fetch_userinfo(
     http: &HttpClient,
     provider: &OAuthProviderConfig,
     access_token: &SecretString,
+    allow_insecure_http: bool,
 ) -> Result<OAuthUserInfo, OAuthError> {
     provider.check_provider_identity()?;
     if access_token.expose_secret().is_empty() {
         return Err(OAuthError::invalid_input("access_token must not be empty"));
     }
-    let userinfo_url =
-        provider.require_http_url("userinfo_url", provider.userinfo_url.as_deref())?;
+    let userinfo_url = provider.require_http_url(
+        "userinfo_url",
+        provider.userinfo_url.as_deref(),
+        allow_insecure_http,
+    )?;
     let raw: Value = http
         .get(userinfo_url.as_str())
         .with_token(access_token.expose_secret())

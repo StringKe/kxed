@@ -50,7 +50,7 @@ cargo xtask help
 | `shutdown-load` / `rooms-cluster` / `mixed-cluster` / `fly-cluster` | 分别驱动带负载停机与本地滚动、C2 游戏房间、C6 全能力混合故障与 C3 Fly 多租户后台故障场景 |
 | `db-outage [...]` / `disk-full [...]` / `slow-disk` / `ws-blackhole` | 分别驱动 C4 数据源断连黑洞、C5b 磁盘写满、C5 `fsfreeze` 慢盘与容器 WebSocket 双向丢包超时回收 |
 | `upgrade-mix <build <rev> \| run --base <rev> \| build-notify \| notify-history ...>` | 构建历史基线镜像，验证与 HEAD 共享存储混跑滚动升级及历史通知格式迁移 |
-| `compose-contract` / `compose-secrets <split\|full-stack>` | 校验 `deploy/compose` 五种拓扑并生成本地演示密钥 |
+| `compose-contract` | 校验 `deploy/compose` 五种拓扑契约 |
 | `ec2-env-contract` / `kustomize-parse <path>...` | 校验 EC2 环境预设契约；提供统一 YAML 语法解析供部署脚本复用 |
 | `kustomize-contract <overlay>` / `kustomize-prepare <context>` | 静态校验 K8s overlay（含 quorum 滚动不变量）；在目标集群准备依赖资源 |
 | `k8s-rolling` / `k8s-runtime [gateway\|ingress\|all]` | 在独占 kind 集群实测持续负载下的滚动重启零断流，以及 Envoy Gateway 与 Traefik 全协议端到端互通 |

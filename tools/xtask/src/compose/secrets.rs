@@ -1,4 +1,4 @@
-//! compose 演示拓扑的 secret 由 `deploy/compose/prepare-secrets.sh` 生成，部署机只需 POSIX sh 与 openssl；xtask 只转调这个脚本，k8s 运行时夹具在临时目录里用同一个脚本生成同样的文件。
+//! compose 演示拓扑的 secret 由 `deploy/compose/prepare-secrets.sh` 生成，部署机只需 POSIX sh 与 openssl；k8s 运行时夹具在临时目录里调用同一脚本生成相同文件。
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -6,10 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const SCRIPT: &str = "deploy/compose/prepare-secrets.sh";
-
-pub(crate) fn run(topology: &str) -> Result<()> {
-    support::run(Command::new(support::workspace_root().join(SCRIPT)).arg(topology))
-}
 
 /// 脚本按自身位置定位 `<topology>/secrets`，所以复制到 `root` 下运行，返回生成文件所在的目录。
 pub(crate) fn prepare_in(root: &Path, topology: &str) -> Result<PathBuf> {

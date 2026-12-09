@@ -7,14 +7,8 @@ pub const MAX_PER_PAGE: u32 = 100;
 /// 搜索词的字符上限，按字符而不是字节计。
 pub const MAX_SEARCH_CHARS: usize = 256;
 
-/// 列表查询的排序方向。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SortDirection {
-    #[default]
-    Asc,
-    Desc,
-}
+/// 列表查询的排序方向，统一复用 [`kxed_core::SortDirection`]。
+pub use kxed_core::SortDirection;
 
 /// 单个列表排序键：列名与排序方向。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

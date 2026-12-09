@@ -149,20 +149,20 @@ impl Catalog {
     }
 
     pub(crate) fn snapshot(&self) -> Arc<CatalogData> {
-        Arc::clone(&self.data.read().expect("i18n catalog data lock"))
+        Arc::clone(&self.data.read().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub(crate) fn active_overlay(&self) -> Option<Arc<OverlayLayer>> {
         self.has_overlay
             .load(Ordering::Acquire)
-            .then(|| self.overlay.read().expect("i18n overlay lock").clone())
+            .then(|| self.overlay.read().unwrap_or_else(|e| e.into_inner()).clone())
             .flatten()
     }
 
     /// 原子替换底层静态词库快照（保留回退语种、指标计数与动态覆盖层），供开发态热重载复用。
     pub fn replace_from(&self, replacement: Catalog) {
         let next = replacement.snapshot();
-        *self.data.write().expect("i18n catalog data lock") = next;
+        *self.data.write().unwrap_or_else(|e| e.into_inner()) = next;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -191,7 +191,7 @@ impl Catalog {
 
     pub(crate) fn install_overlay(&self, layer: Option<Arc<OverlayLayer>>) {
         let active = layer.is_some();
-        *self.overlay.write().expect("i18n overlay lock") = layer;
+        *self.overlay.write().unwrap_or_else(|e| e.into_inner()) = layer;
         self.has_overlay.store(active, Ordering::Release);
     }
 
@@ -235,7 +235,7 @@ impl Catalog {
 
     fn format(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         if self.has_overlay.load(Ordering::Acquire) {
-            let layer = self.overlay.read().expect("i18n overlay lock").clone();
+            let layer = self.overlay.read().unwrap_or_else(|e| e.into_inner()).clone();
             if let Some(text) = layer.and_then(|layer| layer.format_with(self, locale, key, args)) {
                 return Some(text);
             }
@@ -294,7 +294,7 @@ impl Catalog {
         let mut failed = self
             .format_errors
             .lock()
-            .expect("i18n format error counter");
+            .unwrap_or_else(|e| e.into_inner());
         let first = failed.keys.insert((locale.clone(), key.to_string()));
         *failed.totals.entry(locale.clone()).or_default() += 1;
         if first {
@@ -306,7 +306,7 @@ impl Catalog {
     pub fn format_error_total(&self) -> Vec<(Locale, u64)> {
         self.format_errors
             .lock()
-            .expect("i18n format error counter")
+            .unwrap_or_else(|e| e.into_inner())
             .totals
             .iter()
             .map(|(locale, count)| (locale.clone(), *count))
@@ -315,7 +315,7 @@ impl Catalog {
 
     /// 每个 locale 只在第一次缺 key 时写 warn，之后只累计次数，缺 key 的请求再多也不会刷屏。
     pub(crate) fn record_miss(&self, locale: &Locale, key: &str) {
-        let mut misses = self.misses.lock().expect("i18n miss counter");
+        let mut misses = self.misses.lock().unwrap_or_else(|e| e.into_inner());
         let count = misses.entry(locale.clone()).or_default();
         *count += 1;
         if *count == 1 {
@@ -327,7 +327,7 @@ impl Catalog {
     pub fn miss_total(&self) -> Vec<(Locale, u64)> {
         self.misses
             .lock()
-            .expect("i18n miss counter")
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .map(|(locale, count)| (locale.clone(), *count))
             .collect()

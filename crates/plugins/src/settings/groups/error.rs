@@ -1,6 +1,5 @@
 use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
 /// 运行期设置调用的稳定错误类别。消息只由本 crate 构造，不携带连接串、SQL 或设置的取值。
@@ -73,47 +72,11 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-impl CallFailure for SettingsError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::VersionConflict(_) => "settings_version_conflict",
-            Self::TooLarge(_) => "settings_too_large",
-            Self::Unavailable => "settings_unavailable",
-            Self::Indeterminate => "settings_indeterminate",
-            Self::Storage(_) => "settings_failed",
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Unavailable => FailureClass::NotExecuted,
-            Self::Indeterminate => FailureClass::Indeterminate,
-            _ => FailureClass::Settled,
-        }
-    }
-}
-
-/// 版本冲突 409、超限 422、保存结果未知 504；`Storage` 的响应体固定，原文只写日志。
-impl From<SettingsError> for AppErr {
-    #[track_caller]
-    fn from(error: SettingsError) -> Self {
-        let status = match &error {
-            SettingsError::VersionConflict(_) => StatusCode::CONFLICT,
-            SettingsError::TooLarge(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            SettingsError::Unavailable => {
-                return call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE)
-            }
-            SettingsError::Indeterminate => {
-                return call_failure_error_of(&error, StatusCode::GATEWAY_TIMEOUT)
-            }
-            SettingsError::Storage(_) => {
-                return AppErr::internal(&error)
-                    .with_code(error.code())
-                    .with_failure(&error)
-            }
-        };
-        AppErr::new(status, error.to_string())
-            .with_code(error.code())
-            .with_failure(&error)
-    }
-}
+// 版本冲突 409、超限 422、保存结果未知 504；`Storage` 的响应体固定，原文只写日志。
+kxed_core::impl_call_failure!(SettingsError {
+    SettingsError::VersionConflict(_) => ("settings_version_conflict", Settled, CONFLICT),
+    SettingsError::TooLarge(_) => ("settings_too_large", Settled, UNPROCESSABLE_ENTITY),
+    SettingsError::Unavailable => ("settings_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    SettingsError::Indeterminate => ("settings_indeterminate", Indeterminate, GATEWAY_TIMEOUT),
+    SettingsError::Storage(_) => ("settings_failed", Settled, internal),
+});

@@ -73,13 +73,8 @@ fn millis_of<S: serde::Serializer>(at: &SystemTime, serializer: S) -> Result<S::
     serializer.serialize_u64(millis)
 }
 
-/// JSON 是 `{"letters", "next"}`，`next` 原样作为下一次请求的 `after`。
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct DeadLetterPage {
-    pub letters: Vec<DeadLetter>,
-    /// 这一轮后面还有死信时下一页的起点；为 `None` 时已读完，`next` 不指向空页。
-    pub next: Option<DeadLetterCursor>,
-}
+/// JSON 是 `{"letters", "next"}`，`next` 原样作为下一次请求的 `after`；统一复用 [`kxed_core::DeadLetterPage`]。
+pub type DeadLetterPage = kxed_core::DeadLetterPage<DeadLetter, DeadLetterCursor>;
 
 impl TaskService {
     /// 内存模式不产生死信，返回空页。

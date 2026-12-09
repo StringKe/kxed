@@ -35,28 +35,32 @@ async fn reordered_append_entries_never_regresses_commit_index() {
     let mut actor = driver.split().actor;
 
     let entries: Vec<LogEntry> = (1..=5).map(|idx| LogEntry::blank(idx, 1)).collect();
-    let (resp, _) = actor.on_append_entries(AppendEntriesReq {
-        term: 1,
-        leader_id: 1,
-        prev_log_index: 0,
-        prev_log_term: 0,
-        entries,
-        leader_commit: 5,
-    });
+    let (resp, _) = actor
+        .on_append_entries(AppendEntriesReq {
+            term: 1,
+            leader_id: 1,
+            prev_log_index: 0,
+            prev_log_term: 0,
+            entries,
+            leader_commit: 5,
+        })
+        .await;
     assert!(resp.success);
     assert_eq!(actor.commit_index, 5);
     assert_eq!(actor.last_applied, 5);
     assert_eq!(store.last_log_id().unwrap().index, 5);
 
     // 同一任期携带更小 prev_log_index=2、空条目、leader_commit=6 的延迟心跳到达。
-    let (stale_resp, _) = actor.on_append_entries(AppendEntriesReq {
-        term: 1,
-        leader_id: 1,
-        prev_log_index: 2,
-        prev_log_term: 1,
-        entries: Vec::new(),
-        leader_commit: 6,
-    });
+    let (stale_resp, _) = actor
+        .on_append_entries(AppendEntriesReq {
+            term: 1,
+            leader_id: 1,
+            prev_log_index: 2,
+            prev_log_term: 1,
+            entries: Vec::new(),
+            leader_commit: 6,
+        })
+        .await;
     assert!(stale_resp.success);
 
     assert_eq!(actor.commit_index, 5);
@@ -64,9 +68,14 @@ async fn reordered_append_entries_never_regresses_commit_index() {
 }
 
 /// 属性测试：任意乱序、重复、截断或推进的 AppendEntries 序列下，`commit_index` 单调不减且始终 `>= last_applied`（对应 fix 6ce58768f）。
-#[tokio::test]
-async fn proptest_append_entries_sequences_preserve_commit_index_monotonicity() {
+#[test]
+fn proptest_append_entries_sequences_preserve_commit_index_monotonicity() {
     use crate::proptest_support::run_cases;
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
 
     run_cases(64, 0x6ce5_8768_0002, |rng, seed| {
         let config = ConsensusConfig {
@@ -132,14 +141,14 @@ async fn proptest_append_entries_sequences_preserve_commit_index_monotonicity() 
                 leader_term
             };
 
-            let _ = actor.on_append_entries(AppendEntriesReq {
+            let _ = rt.block_on(actor.on_append_entries(AppendEntriesReq {
                 term: req_term,
                 leader_id: 1,
                 prev_log_index,
                 prev_log_term,
                 entries: send_entries,
                 leader_commit,
-            });
+            }));
 
             assert!(
                 actor.commit_index >= prev_commit,

@@ -19,6 +19,8 @@ fn sample_record(id: &str, now_ms: i64) -> WebhookOutboxRecord {
         attempt_history: Vec::new(),
         created_at_ms: now_ms,
         updated_at_ms: now_ms,
+        request_id: None,
+        traceparent: None,
     }
 }
 

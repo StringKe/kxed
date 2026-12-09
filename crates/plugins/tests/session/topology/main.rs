@@ -3,4 +3,5 @@
 #![cfg(feature = "session-redis")]
 
 mod cluster;
+#[path = "../../common/redis_topology/mod.rs"]
 mod support;

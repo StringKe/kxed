@@ -69,12 +69,21 @@ impl OAuthClient {
     }
 
     /// 使用自定义缓存 TTL、限频窗口与时钟偏移配置创建 [`OAuthClient`]。
+    /// 默认自动对底层 [`HttpClient`] 启用 `only_public_targets()` 防 SSRF，除非显式设置 `config.allow_private_targets = true`。
     pub fn with_config(http: HttpClient, config: OAuthClientConfig) -> Self {
-        let jwks = Arc::new(JwksCache::new(
-            config.jwks_ttl,
-            config.jwks_min_refresh_interval,
+        let http = if config.allow_private_targets {
+            http
+        } else {
+            http.only_public_targets()
+        };
+        let jwks = Arc::new(
+            JwksCache::new(config.jwks_ttl, config.jwks_min_refresh_interval)
+                .with_allow_insecure_http(config.allow_insecure_http),
+        );
+        let discovery = Arc::new(DiscoveryCache::new(
+            config.discovery_ttl,
+            config.allow_insecure_http,
         ));
-        let discovery = Arc::new(DiscoveryCache::new(config.discovery_ttl));
         Self {
             http,
             config,
@@ -139,10 +148,17 @@ impl OAuthClient {
         options: OAuthAuthorizationOptions,
     ) -> Result<OAuthAuthorizationStart, OAuthError> {
         provider.check_provider_identity()?;
-        let mut authorize_url =
-            provider.require_http_url("authorize_url", provider.authorize_url.as_deref())?;
+        let mut authorize_url = provider.require_http_url(
+            "authorize_url",
+            provider.authorize_url.as_deref(),
+            self.config.allow_insecure_http,
+        )?;
         let redirect_uri = provider
-            .require_http_url("redirect_uri", provider.redirect_uri.as_deref())?
+            .require_http_url(
+                "redirect_uri",
+                provider.redirect_uri.as_deref(),
+                self.config.allow_insecure_http,
+            )?
             .to_string();
         let lifetime = options.state_lifetime.unwrap_or(self.config.state_lifetime);
         if lifetime.is_zero() || lifetime > MAX_STATE_LIFETIME {
@@ -232,7 +248,11 @@ impl OAuthClient {
                 "authorization code must not be empty",
             ));
         }
-        let token_url = provider.require_http_url("token_url", provider.token_url.as_deref())?;
+        let token_url = provider.require_http_url(
+            "token_url",
+            provider.token_url.as_deref(),
+            self.config.allow_insecure_http,
+        )?;
         let now_unix = now_unix_secs()?;
         validate_pending_state(&provider.provider, returned_state, &pending, now_unix)?;
         // 使用发起阶段锁定的 redirect_uri，防止回调参数篡改导致授权码重定向泄露。
@@ -308,6 +328,7 @@ impl OAuthClient {
             id_token,
             expected_nonce,
             self.config.clock_skew,
+            self.config.allow_insecure_http,
         )
         .await
     }
@@ -318,6 +339,12 @@ impl OAuthClient {
         provider: &OAuthProviderConfig,
         access_token: &SecretString,
     ) -> Result<OAuthUserInfo, OAuthError> {
-        userinfo::fetch_userinfo(&self.http, provider, access_token).await
+        userinfo::fetch_userinfo(
+            &self.http,
+            provider,
+            access_token,
+            self.config.allow_insecure_http,
+        )
+        .await
     }
 }

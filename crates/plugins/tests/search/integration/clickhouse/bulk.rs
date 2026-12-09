@@ -1,7 +1,7 @@
 use crate::clickhouse::{document, isolated, prepared, schema, write, DOCS};
+use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Metric};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, Filter, IndexOperation, Metric, OperationOutcome, Scope,
-    SearchEngine, SearchRequest, Total,
+    Filter, IndexOperation, OperationOutcome, Scope, SearchEngine, SearchRequest, Total,
 };
 use serde_json::json;
 

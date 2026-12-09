@@ -1,6 +1,6 @@
-#[cfg(feature = "search-clickhouse")]
+#[cfg(feature = "analytics-clickhouse")]
 mod clickhouse;
-#[cfg(feature = "search-clickhouse")]
+#[cfg(feature = "analytics-clickhouse")]
 mod clickhouse_status;
 mod contract;
 #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]
@@ -14,7 +14,7 @@ mod elasticsearch_status;
 #[cfg(all(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-meilisearch",
     feature = "search-typesense"
 ))]
@@ -24,15 +24,15 @@ mod engine_version;
 #[cfg(all(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-meilisearch",
     feature = "search-typesense",
-    feature = "search-lake"
+    feature = "analytics-lake"
 ))]
 mod engines;
 #[cfg(all(feature = "search-meilisearch", feature = "search-typesense"))]
 mod external_contract;
-#[cfg(feature = "search-lake")]
+#[cfg(feature = "analytics-lake")]
 mod lake;
 #[cfg(feature = "search-meilisearch")]
 mod meilisearch;
@@ -44,7 +44,7 @@ mod plugin;
 #[cfg(all(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
-    feature = "search-clickhouse",
+    feature = "analytics-clickhouse",
     feature = "search-meilisearch",
     feature = "search-typesense"
 ))]

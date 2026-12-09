@@ -9,7 +9,7 @@ use crate::notify::store::outbox::{self, Delivery};
 use crate::notify::store::sql::{millis, now_ms};
 use crate::notify::store::{NotifyStore, MAX_PURGE_IDS};
 use crate::notify::{NotifyConfig, NotifyError, Recipient};
-use crate::outbox::LeaseOwner;
+use crate::outbox::{LeaseOwner, StopGate};
 use futures_util::stream::{self, StreamExt};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
@@ -18,8 +18,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use stop::{RoundClaim, StopBudget};
-use tokio::sync::watch;
+use stop::RoundClaim;
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 const PRUNE_INTERVAL: Duration = Duration::from_secs(60);
@@ -54,7 +53,7 @@ pub struct NotifyRelay {
     unavailable_rounds: AtomicU32,
     published: Mutex<Option<Instant>>,
     pruned: Mutex<Option<Instant>>,
-    stop_deadline: watch::Sender<Option<StopBudget>>,
+    stop_gate: StopGate,
 }
 
 impl NotifyRelay {
@@ -71,7 +70,7 @@ impl NotifyRelay {
             unavailable_rounds: AtomicU32::new(0),
             published: Mutex::new(None),
             pruned: Mutex::new(None),
-            stop_deadline: watch::channel(None).0,
+            stop_gate: StopGate::new(),
         }
     }
 

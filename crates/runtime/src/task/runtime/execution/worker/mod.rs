@@ -101,6 +101,14 @@ pub(in crate::task::runtime) fn run_worker(
         let waited = waited.unwrap_or_else(|| entry.admitted_at.elapsed());
         let queue = entry.queue.unwrap_or(crate::task::DEFAULT_TASK_QUEUE);
         metrics.record_queue_wait(queue, entry.name, waited);
+        let request_scope = work
+            .trace
+            .request_id()
+            .map(|id| kxed_core::RequestContext::new(id.to_owned(), app.app_state()));
+        let scoped_app = match &request_scope {
+            Some(request) => kxed_core::AppCtx::with_request(request.clone()),
+            None => app.clone(),
+        };
         let control = attempt_control(&work);
         let context = TaskCtx {
             id: entry.id,
@@ -111,7 +119,7 @@ pub(in crate::task::runtime) fn run_worker(
             cancellation: entry.cancellation.clone(),
             drain: drain_token,
             idempotency_key: work.idempotency_key.clone(),
-            app: crate::task::context::deadline::app_until(&app, work.context_deadline),
+            app: crate::task::context::deadline::app_until(&scoped_app, work.context_deadline),
             actor: work.actor.clone(),
             attempt_control: Some(control.clone()),
         };
@@ -135,24 +143,30 @@ pub(in crate::task::runtime) fn run_worker(
         let span = work.trace.run_span(entry.name, entry.id, work.attempt);
         let (task_id, attempt) = (entry.id, work.attempt);
         let invocation = async move {
-            let wrapped = context.clone();
-            let dispatch = super::dispatch::run(Dispatch {
-                adapter,
-                kind,
-                runner,
-                payload,
-                affinity,
-                context,
-                result_limit,
-                remote_deadline,
-                attempt_timeout,
-                metrics,
-                lease,
-                forwarded: Some(forwarded),
-            });
-            let verdict =
-                crate::task::middleware::wrap(&middleware, &wrapped, Box::pin(dispatch)).await;
-            outcome::dispatched(verdict, durable, task_id, attempt)
+            let run = async move {
+                let wrapped = context.clone();
+                let dispatch = super::dispatch::run(Dispatch {
+                    adapter,
+                    kind,
+                    runner,
+                    payload,
+                    affinity,
+                    context,
+                    result_limit,
+                    remote_deadline,
+                    attempt_timeout,
+                    metrics,
+                    lease,
+                    forwarded: Some(forwarded),
+                });
+                let verdict =
+                    crate::task::middleware::wrap(&middleware, &wrapped, Box::pin(dispatch)).await;
+                outcome::dispatched(verdict, durable, task_id, attempt)
+            };
+            match request_scope {
+                Some(request) => kxed_core::audit::within_request(request, run).await,
+                None => run.await,
+            }
         }
         .instrument(span);
         let boundary = catch_handler_panic("task", invocation);

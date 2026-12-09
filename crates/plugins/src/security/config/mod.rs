@@ -126,7 +126,13 @@ impl ConfigSection for SecurityConfig {
         self.trusted_proxy.validate()?;
         self.cors.validate()?;
         self.headers.validate()?;
-        validate_trusted_hosts(&self.trusted_hosts)
+        validate_trusted_hosts(&self.trusted_hosts)?;
+        if self.https_redirect.enabled && self.trusted_hosts.is_empty() {
+            return Err(section_error(
+                "https_redirect.enabled requires non-empty trusted_hosts to prevent open redirect via Host header injection",
+            ));
+        }
+        Ok(())
     }
 }
 

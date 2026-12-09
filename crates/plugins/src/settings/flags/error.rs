@@ -1,6 +1,5 @@
 use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
 /// 功能开关调用的稳定错误类别。消息只由本 crate 构造，不携带连接串或 SQL。
@@ -62,52 +61,16 @@ impl fmt::Display for FeaturesError {
 
 impl std::error::Error for FeaturesError {}
 
-impl CallFailure for FeaturesError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::NotRegistered => "state_not_registered",
-            Self::UnknownFeature(_) => "feature_not_registered",
-            Self::InvalidScope(_) => "feature_invalid_scope",
-            Self::OverridesExhausted => "feature_overrides_exhausted",
-            Self::Denied(_) => "feature_denied",
-            Self::Unavailable => "feature_unavailable",
-            Self::Storage(_) => "feature_failed",
-        }
-    }
-
-    /// 写入是按主键的 upsert，不可达时原样重发是安全的。
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Unavailable => FailureClass::NotExecuted,
-            _ => FailureClass::Settled,
-        }
-    }
-}
-
-/// 关闭的开关回 404 `feature_denied`，响应体带这个 code，客户端能与未匹配路由的 404 区分；`Storage` 的响应体固定，原文只写日志。
-impl From<FeaturesError> for AppErr {
-    #[track_caller]
-    fn from(error: FeaturesError) -> Self {
-        let status = match &error {
-            FeaturesError::Denied(_) => StatusCode::NOT_FOUND,
-            FeaturesError::InvalidScope(_) => StatusCode::BAD_REQUEST,
-            FeaturesError::OverridesExhausted => StatusCode::CONFLICT,
-            FeaturesError::Unavailable => {
-                return call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE)
-            }
-            FeaturesError::NotRegistered
-            | FeaturesError::UnknownFeature(_)
-            | FeaturesError::Storage(_) => {
-                return AppErr::internal(&error)
-                    .with_code(error.code())
-                    .with_failure(&error)
-            }
-        };
-        AppErr::new(status, error.to_string())
-            .with_code(error.code())
-            .with_failure(&error)
-    }
-}
+// 写入是按主键的 upsert，不可达时原样重发是安全的；关闭的开关回 404 `feature_denied`，`Storage` 等响应体固定，原文只写日志。
+kxed_core::impl_call_failure!(FeaturesError {
+    FeaturesError::NotRegistered => ("state_not_registered", Settled, internal),
+    FeaturesError::UnknownFeature(_) => ("feature_not_registered", Settled, internal),
+    FeaturesError::InvalidScope(_) => ("feature_invalid_scope", Settled, BAD_REQUEST),
+    FeaturesError::OverridesExhausted => ("feature_overrides_exhausted", Settled, CONFLICT),
+    FeaturesError::Denied(_) => ("feature_denied", Settled, NOT_FOUND),
+    FeaturesError::Unavailable => ("feature_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    FeaturesError::Storage(_) => ("feature_failed", Settled, internal),
+});
 
 #[cfg(test)]
 mod tests {

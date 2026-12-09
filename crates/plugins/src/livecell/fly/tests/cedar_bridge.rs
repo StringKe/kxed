@@ -330,3 +330,152 @@ async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_ena
 
     running.shutdown().await.unwrap();
 }
+
+const MULTI_TENANT_POLICY: &str = r#"
+@id("mt.tenant_a.admin.manage")
+permit(
+    principal in Role::"tenant-a::admin",
+    action == Analytics::Action::"Manage",
+    resource
+) when {
+    context has tenant && context.tenant == "tenant-a"
+};
+
+@id("mt.tenant_b.admin.manage")
+permit(
+    principal in Role::"tenant-b::admin",
+    action == Analytics::Action::"Manage",
+    resource
+) when {
+    context has tenant && context.tenant == "tenant-b"
+};
+
+@id("mt.global.admin.manage.must_not_leak")
+permit(
+    principal in Role::"admin",
+    action == Analytics::Action::"Manage",
+    resource
+);
+
+@id("mt.tenant_b.viewer.view")
+permit(
+    principal in Role::"tenant-b::viewer",
+    action == Analytics::Action::"View",
+    resource
+) when {
+    context has tenant && context.tenant == "tenant-b"
+};
+"#;
+
+#[tokio::test]
+async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+        .unwrap()
+        .with_schema_fragment(analytics_schema())
+        .with_policies(MULTI_TENANT_POLICY)
+        .with_tenancy(Tenancy::Multi);
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mt")))
+        .plugin(fly)
+        .boot_http(test_router(), None)
+        .await
+        .unwrap();
+
+    let accounts = running.state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    admin.create_tenant("tenant-a", "Tenant A").await.unwrap();
+    admin.create_tenant("tenant-b", "Tenant B").await.unwrap();
+    let alice = admin
+        .create_user(NewAccount {
+            username: "alice",
+            display_name: "Alice",
+            password: PASSWORD,
+        })
+        .await
+        .unwrap();
+    admin
+        .add_member_in_tenant(alice, "tenant-a", "admin")
+        .await
+        .unwrap();
+    admin
+        .add_member_in_tenant(alice, "tenant-b", "viewer")
+        .await
+        .unwrap();
+
+    let authorizer = running
+        .state::<std::sync::Arc<dyn Authorizer>>()
+        .expect("Cedar Authorizer registered");
+    let principal = PrincipalUid::new("user", alice.to_string()).unwrap();
+
+    // 1. 租户 A 下是 admin，允许 Manage。
+    let decision_a = authorizer
+        .inspect(
+            &AuthzRequest::for_action(principal.clone(), AnalyticsAction::Manage)
+                .with_context(kxed_core::auth::AuthContext::default().with_tenant("tenant-a")),
+        )
+        .await
+        .unwrap();
+    assert!(
+        decision_a.allowed,
+        "alice is admin in tenant-a and must be allowed Manage"
+    );
+
+    // 2. 切换到租户 B（alice 仅是 viewer）：Manage 必须拒绝（绝不能因 tenant-a 的 admin 提权，也不能写入全局 Role::"admin"）。
+    let decision_b_manage = authorizer
+        .inspect(
+            &AuthzRequest::for_action(principal.clone(), AnalyticsAction::Manage)
+                .with_context(kxed_core::auth::AuthContext::default().with_tenant("tenant-b")),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !decision_b_manage.allowed,
+        "alice is only viewer in tenant-b and must be denied Manage"
+    );
+
+    // 3. 租户 B 下允许 View。
+    let decision_b_view = authorizer
+        .inspect(
+            &AuthzRequest::for_action(principal.clone(), AnalyticsAction::View)
+                .with_context(kxed_core::auth::AuthContext::default().with_tenant("tenant-b")),
+        )
+        .await
+        .unwrap();
+    assert!(
+        decision_b_view.allowed,
+        "alice is viewer in tenant-b and must be allowed View"
+    );
+
+    // 4. 在租户 A 降级为 viewer：租户 A 立即失去 Manage，租户 B 的 viewer 仍完好。
+    admin
+        .update_member_in_tenant(alice, "tenant-a", "viewer")
+        .await
+        .unwrap();
+    let decision_a_after = authorizer
+        .inspect(
+            &AuthzRequest::for_action(principal.clone(), AnalyticsAction::Manage)
+                .with_context(kxed_core::auth::AuthContext::default().with_tenant("tenant-a")),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !decision_a_after.allowed,
+        "after demotion in tenant-a, Manage must be denied"
+    );
+    let decision_b_still_view = authorizer
+        .inspect(
+            &AuthzRequest::for_action(principal, AnalyticsAction::View)
+                .with_context(kxed_core::auth::AuthContext::default().with_tenant("tenant-b")),
+        )
+        .await
+        .unwrap();
+    assert!(
+        decision_b_still_view.allowed,
+        "demoting alice in tenant-a must not revoke tenant-b viewer role"
+    );
+
+    running.shutdown().await.unwrap();
+}

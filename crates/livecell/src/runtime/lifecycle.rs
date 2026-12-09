@@ -25,14 +25,14 @@ impl LivecellRuntime {
             .inner
             .pages
             .write()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .drain()
             .collect();
-        self.inner.topics.lock().expect("Livecell topics").clear();
+        self.inner.topics.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.inner
             .sessions
             .write()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .clear();
         let mut dropping: FuturesUnordered<BoxFuture<'static, (String, crate::LiveResult)>> = pages
             .into_iter()
@@ -46,7 +46,7 @@ impl LivecellRuntime {
                 .inner
                 .deferred_retirements
                 .lock()
-                .expect("Livecell deferred retirements"),
+                .unwrap_or_else(|e| e.into_inner()),
         );
         let settled = join(
             async {

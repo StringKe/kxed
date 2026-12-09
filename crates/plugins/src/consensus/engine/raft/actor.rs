@@ -85,10 +85,10 @@ where
                 _ = tokio::time::sleep_until(sleep_until) => {
                     if self.role == NodeRole::Leader {
                         self.check_transfer_timeout();
-                        self.broadcast_append_entries(None);
+                        self.broadcast_append_entries(None).await;
                         heartbeat_deadline = Instant::now() + self.config.heartbeat_interval;
                     } else {
-                        self.start_election();
+                        self.start_election().await;
                         election_deadline = Instant::now() + self.random_election_timeout();
                         if self.role == NodeRole::Leader {
                             heartbeat_deadline = Instant::now() + self.config.heartbeat_interval;
@@ -98,12 +98,12 @@ where
                 Some(_) = self.in_flight_rpcs.join_next(), if !self.in_flight_rpcs.is_empty() => {}
                 cmd = self.cmd_rx.recv() => {
                     let Some(cmd) = cmd else { break };
-                    let reset_election = self.handle_command(cmd);
+                    let reset_election = self.handle_command(cmd).await;
                     if reset_election {
                         election_deadline = Instant::now() + self.random_election_timeout();
                     }
                     if self.role == NodeRole::Leader {
-                        self.drain_queued_proposals();
+                        self.drain_queued_proposals().await;
                     }
                 }
             }
@@ -113,9 +113,30 @@ where
 
         self.fail_all_pending(ConsensusError::Draining);
         self.in_flight_rpcs.shutdown().await;
-        let _ = self.log_store.flush();
+        if let Err(err) = self.run_store_blocking(LogStore::flush).await {
+            tracing::error!(
+                node_id = self.node_id,
+                error = %err,
+                "failed to flush raft log store during shutdown"
+            );
+        }
         self.accepting_writes = false;
         self.publish_status();
+    }
+
+    /// 将涉及磁盘写入与 `sync_data`/`sync_all` 的 `LogStore` 持久化操作隔离到 Tokio blocking 池执行，
+    /// 避免阻塞 Raft 异步主循环所在的 worker 线程。
+    pub(super) async fn run_store_blocking<R, F>(&self, op: F) -> Result<R, ConsensusError>
+    where
+        R: Send + 'static,
+        F: FnOnce(&S) -> Result<R, ConsensusError> + Send + 'static,
+    {
+        let store = Arc::clone(&self.log_store);
+        tokio::task::spawn_blocking(move || op(&store))
+            .await
+            .map_err(|err| {
+                ConsensusError::storage(format!("raft log store blocking task failed: {err}"))
+            })?
     }
 
     pub(super) fn cluster_size(&self) -> usize {
@@ -157,21 +178,22 @@ where
         };
     }
 
-    pub(super) fn persist_vote(&self) {
+    pub(super) async fn persist_vote(&self) {
+        let vote = VoteState::new(self.current_term, self.voted_for);
         if let Err(err) = self
-            .log_store
-            .save_vote(VoteState::new(self.current_term, self.voted_for))
+            .run_store_blocking(move |store| store.save_vote(vote))
+            .await
         {
             tracing::error!(node_id = self.node_id, error = %err, "failed to persist raft vote state");
         }
     }
 
-    pub(super) fn step_down(&mut self, new_term: Term, leader: Option<NodeId>) {
+    pub(super) async fn step_down(&mut self, new_term: Term, leader: Option<NodeId>) {
         let was_leader = self.role == NodeRole::Leader;
         if new_term > self.current_term {
             self.current_term = new_term;
             self.voted_for = None;
-            self.persist_vote();
+            self.persist_vote().await;
         }
         self.role = NodeRole::Follower;
         self.leader_id = leader;
@@ -185,14 +207,14 @@ where
         }
     }
 
-    pub(super) fn handle_command(&mut self, cmd: ActorCommand<SM>) -> bool {
+    pub(super) async fn handle_command(&mut self, cmd: ActorCommand<SM>) -> bool {
         match cmd {
             ActorCommand::ProposeRaw { commands, reply } => {
-                self.enqueue_proposals(vec![(commands, reply)]);
+                self.enqueue_proposals(vec![(commands, reply)]).await;
                 false
             }
             ActorCommand::ReadIndex { reply } => {
-                self.handle_read_index(reply);
+                self.handle_read_index(reply).await;
                 false
             }
             ActorCommand::LocalRead { query, reply } => {
@@ -218,11 +240,11 @@ where
                 false
             }
             ActorCommand::TriggerSnapshot { reply } => {
-                let _ = reply.send(self.create_snapshot());
+                let _ = reply.send(self.create_snapshot().await);
                 false
             }
             ActorCommand::TransferLeadership { target, reply } => {
-                self.handle_transfer_leadership(target, reply);
+                self.handle_transfer_leadership(target, reply).await;
                 false
             }
             ActorCommand::BeginDrain { reply } => {
@@ -234,13 +256,13 @@ where
                 from,
                 request,
                 reply,
-            } => self.handle_inbound_rpc(from, request, reply),
+            } => self.handle_inbound_rpc(from, request, reply).await,
             ActorCommand::VoteResponse {
                 from,
                 term_sent,
                 response,
             } => {
-                self.handle_vote_response(from, term_sent, response);
+                self.handle_vote_response(from, term_sent, response).await;
                 false
             }
             ActorCommand::AppendResponse {
@@ -250,7 +272,8 @@ where
                 read_round,
                 response,
             } => {
-                self.handle_append_response(from, term_sent, last_sent_index, read_round, response);
+                self.handle_append_response(from, term_sent, last_sent_index, read_round, response)
+                    .await;
                 false
             }
             ActorCommand::SnapshotSent {
@@ -259,7 +282,8 @@ where
                 last_included_index,
                 response,
             } => {
-                self.handle_snapshot_sent(from, term_sent, last_included_index, response);
+                self.handle_snapshot_sent(from, term_sent, last_included_index, response)
+                    .await;
                 false
             }
         }

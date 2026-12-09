@@ -5,11 +5,11 @@ use crate::task::storage::TaskLease;
 use crate::task::{InstanceTrigger, RemoteExecuteRequest, TaskId, TaskOrigin};
 use bytes::Bytes;
 
-const FENCED_V5: &str = concat!(
-    "00", "05", "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000",
-    "00", "00", "8020", "00", "00", "00", "00", "00", "00", "05050505", "05050505", "05050505",
-    "05050505", "01010101", "01010101", "01010101", "01010101", "02020202", "02020202", "02020202",
-    "02020202", "03"
+const FENCED_V6: &str = concat!(
+    "00", "06", "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000",
+    "00", "00", "8020", "00", "00", "00", "00", "00", "00", "00", "05050505", "05050505",
+    "05050505", "05050505", "01010101", "01010101", "01010101", "01010101", "02020202", "02020202",
+    "02020202", "02020202", "03"
 );
 
 fn request() -> RemoteExecuteRequest {
@@ -29,6 +29,7 @@ fn request() -> RemoteExecuteRequest {
         attempt_deadline_unix_ms: None,
         trace: None,
         progress: None,
+        request_id: None,
     }
 }
 
@@ -53,7 +54,7 @@ fn unhex(text: &str) -> Vec<u8> {
 #[test]
 fn fenced_frame_bytes_are_pinned() {
     let encoded = encode(&request(), Some(lease())).unwrap();
-    assert_eq!(hex(&encoded), FENCED_V5, "fenced Task frame bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+    assert_eq!(hex(&encoded), FENCED_V6, "fenced Task frame bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
     let unfenced = encode(&request(), None).unwrap();
     assert_eq!(
         &encoded[2..encoded.len() - 49],
@@ -91,7 +92,7 @@ fn task_identity_payload_bytes_are_pinned() {
 
 #[test]
 fn pinned_fenced_bytes_decode_to_the_request_and_lease() {
-    let (request, lease) = decode(&unhex(FENCED_V5)).unwrap();
+    let (request, lease) = decode(&unhex(FENCED_V6)).unwrap();
     assert_eq!(lease, Some(self::lease()));
-    assert_eq!(hex(&encode(&request, lease).unwrap()), FENCED_V5);
+    assert_eq!(hex(&encode(&request, lease).unwrap()), FENCED_V6);
 }

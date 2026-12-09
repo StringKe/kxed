@@ -36,7 +36,6 @@ kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true }
 kxed-livecell = { workspace = true, optional = true }
 kxed-plugins = { workspace = true, optional = true }
-kxed-runtime = { workspace = true, features = ["task"] }
 kxed-utils.workspace = true
 rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
@@ -45,7 +44,6 @@ tempfile = { workspace = true, default-features = true, optional = true }
 thiserror = { workspace = true, default-features = true }
 time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"] }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "rt", "sync", "time"] }
-tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
 http-body-util = { workspace = true, default-features = true }

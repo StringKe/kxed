@@ -70,6 +70,8 @@ async fn assert_inbox_idempotency_and_out_of_order(store: Arc<dyn DomainEventSto
             target_consumer_group: Some("analytics-orders".to_owned()),
             replay: false,
             force_override: false,
+            request_id: None,
+            traceparent: None,
         }
     };
 

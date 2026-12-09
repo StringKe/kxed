@@ -91,7 +91,7 @@ impl LivecellRuntime {
         self.inner
             .sessions
             .read()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .contains_key(session)
     }
 
@@ -114,7 +114,7 @@ impl LivecellRuntime {
             .inner
             .pages
             .read()
-            .expect("Livecell pages")
+            .unwrap_or_else(|e| e.into_inner())
             .get(&message.page)
             .cloned();
         // 与命令同样先比对不可变凭据再限期等页锁；connect 不占每 page 的排队名额。
@@ -122,7 +122,7 @@ impl LivecellRuntime {
             .inner
             .topics
             .lock()
-            .expect("Livecell topics")
+            .unwrap_or_else(|e| e.into_inner())
             .topics_of(&message.page);
         let page_state = match &page {
             Some(page) => {
@@ -163,7 +163,7 @@ impl LivecellRuntime {
         };
         let (lane, channel) = self.inner.session_lane(&page_state.session)?;
         let (mailbox, receiver) = {
-            let committed = lane.lock().expect("Livecell session mailbox");
+            let committed = lane.lock().unwrap_or_else(|e| e.into_inner());
             (Arc::clone(&committed), channel.sender.subscribe())
         };
         let notification = if mailbox
@@ -199,7 +199,7 @@ impl LivecellRuntime {
             effects,
         };
         self.inner.check_response(&response)?;
-        let mut sessions = self.inner.sessions.write().expect("Livecell sessions");
+        let mut sessions = self.inner.sessions.write().unwrap_or_else(|e| e.into_inner());
         let lease = sessions
             .get_mut(&page_state.session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -224,7 +224,7 @@ impl LivecellRuntime {
 
     /// 刷新活跃连接的可达时刻。宿主在本地 WS 每帧与远端 keepalive 上调用；长时间无帧的连接到期后，`active_connections` 不无条件保活 page。
     pub fn touch_connection(&self, session: &str, page: &str) -> Result<(), RuntimeError> {
-        let sessions = self.inner.sessions.read().expect("Livecell sessions");
+        let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
         let lease = sessions
             .get(session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -240,7 +240,7 @@ impl LivecellRuntime {
             .inner
             .sessions
             .write()
-            .expect("Livecell sessions")
+            .unwrap_or_else(|e| e.into_inner())
             .get_mut(session)
         {
             if let Some(lease) = state.pages.get_mut(page) {
@@ -259,7 +259,7 @@ impl LivecellRuntime {
         if old_page == new_page {
             return Ok(());
         }
-        let mut sessions = self.inner.sessions.write().expect("Livecell sessions");
+        let mut sessions = self.inner.sessions.write().unwrap_or_else(|e| e.into_inner());
         let state = sessions
             .get_mut(session)
             .ok_or(RuntimeError::SessionNotFound)?;

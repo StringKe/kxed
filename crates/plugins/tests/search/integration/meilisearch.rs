@@ -1,7 +1,7 @@
+use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, Metric};
 use kxed_plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, Filter, IndexOperation, IndexSchema,
-    IndexWriter, MeilisearchEngine, Metric, OperationOutcome, Scope, SearchEngine, SearchError,
-    SearchRequest, SortOrder, Total,
+    Filter, IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, OperationOutcome, Scope,
+    SearchEngine, SearchError, SearchRequest, SortOrder, Total,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};

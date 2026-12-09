@@ -1,5 +1,6 @@
 use super::support::{
-    command, docker, env, node, owner, password, primaries, rejoin_cluster, replication, until,
+    command, docker, env, node, owner_port as owner, password, primaries, rejoin_cluster,
+    replication, until,
 };
 use axum::body::Body;
 use axum::extract::Request;

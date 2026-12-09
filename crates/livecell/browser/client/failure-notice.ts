@@ -42,7 +42,9 @@ export class FailureNotice {
   show(command: ActiveCommand, error: unknown) {
     this.answered(command.eventId)
     if (!isUnanswered(command, error)) return
-    const proceed = window.dispatchEvent(new CustomEvent('livecell:command-failed', { cancelable: true, detail: { target: command.target, error } }))
+    const requestId = error instanceof LivecellHttpError ? error.requestId : ''
+    const detail = requestId ? { target: command.target, error, requestId } : { target: command.target, error }
+    const proceed = window.dispatchEvent(new CustomEvent('livecell:command-failed', { cancelable: true, detail }))
     if (!proceed || !document.body) return
     const text = noticeText('command-failed', command.loading)
     const retry = node('button', { type: 'button', className: 'kxed-button kxed-color-primary', textContent: text.retry }, { 'data-kxed-size': 'sm' })
@@ -52,7 +54,12 @@ export class FailureNotice {
     })
     const dismiss = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
     dismiss.addEventListener('click', () => this.close())
-    this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, node('div', { className: 'kxed-command-notice-actions' }, {}, retry)), dismiss))
+    const extras: HTMLElement[] = []
+    if (requestId) {
+      extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: `Request ID: ${requestId}` }, { 'data-request-id': requestId }))
+    }
+    extras.push(node('div', { className: 'kxed-command-notice-actions' }, {}, retry))
+    this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))
   }
 
   /** 同一 target 的后续命令收到回执时撤掉提示：失败的那次已由新命令补上。 */

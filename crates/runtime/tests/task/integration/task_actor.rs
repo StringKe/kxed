@@ -192,6 +192,7 @@ async fn a_frame_without_an_actor_runs_as_system() {
         attempt_deadline_unix_ms: None,
         trace: None,
         progress: None,
+        request_id: None,
     };
     let frame = Bytes::from(postcard::to_allocvec(&request).unwrap());
     let reply = within_actor(admin(), service.accept_remote_execution(frame))
@@ -209,4 +210,88 @@ async fn a_frame_without_an_actor_runs_as_system() {
         (system.clone(), system)
     );
     service.shutdown().await.unwrap();
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct EchoRequestId;
+
+impl TaskSpec for EchoRequestId {
+    type Output = (Option<String>, Option<String>);
+    type Error = String;
+    const KEY: u64 = 46_199;
+    const NAME: &'static str = "trace.echo_request_id";
+    const VERSION: u32 = 1;
+    const MODE: kxed_runtime::task::TaskMode = kxed_runtime::task::TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 1_024;
+}
+
+impl kxed_runtime::task::NormalTask for EchoRequestId {
+    async fn run(self, ctx: &kxed_runtime::task::TaskCtx) -> Result<Self::Output, Self::Error> {
+        let from_scope = kxed_core::audit::current_request_id();
+        let from_app = ctx
+            .as_ref()
+            .request_context()
+            .map(|req| req.request_id().to_owned());
+        Ok((from_scope, from_app))
+    }
+}
+
+#[tokio::test]
+async fn local_and_remote_tasks_restore_request_id_scope_for_second_hop() {
+    let local = TaskService::new(TaskSettings::default()).unwrap();
+    local.register_normal::<EchoRequestId>().unwrap();
+
+    let req_local = kxed_core::RequestContext::new(
+        "req-task-local-hop",
+        kxed_core::plugin::AppState::default(),
+    );
+    let handle = kxed_core::audit::within_request(
+        req_local,
+        local.submit(EchoRequestId).max_result(1_024).into_future(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        handle.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded((
+            Some("req-task-local-hop".to_owned()),
+            Some("req-task-local-hop".to_owned()),
+        ))
+    );
+    local.shutdown().await.unwrap();
+
+    let worker = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
+    worker.register_normal::<EchoRequestId>().unwrap();
+    let coordinator = TaskService::with_adapter(
+        TaskSettings::default(),
+        Arc::new(RemoteOnly {
+            dest: Arc::clone(&worker),
+        }),
+    )
+    .unwrap();
+    coordinator.register_normal::<EchoRequestId>().unwrap();
+
+    let req_remote = kxed_core::RequestContext::new(
+        "req-task-remote-hop",
+        kxed_core::plugin::AppState::default(),
+    );
+    let remote_handle = kxed_core::audit::within_request(
+        req_remote,
+        coordinator
+            .submit(EchoRequestId)
+            .max_result(1_024)
+            .into_future(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        remote_handle.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded((
+            Some("req-task-remote-hop".to_owned()),
+            Some("req-task-remote-hop".to_owned()),
+        ))
+    );
+    coordinator.shutdown().await.unwrap();
+    worker.shutdown().await.unwrap();
 }
