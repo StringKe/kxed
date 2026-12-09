@@ -240,10 +240,9 @@ impl StatelessSsoRuntime {
         Some(claims)
     }
 
-    pub(crate) async fn verify_headers(&self, headers: &HeaderMap) -> Option<StatelessSsoClaims> {
-        let token = extract_cookie(headers, &self.cookie_name)?;
+    pub(crate) async fn verify_token(&self, token: &str) -> Option<StatelessSsoClaims> {
         let now = now_unix()?;
-        let claims = self.unseal(&token, now)?;
+        let claims = self.unseal(token, now)?;
         if let Some(hook) = &self.revocation_check {
             if (hook.0)(&claims).await {
                 self.evict_user(&claims.user_id);
@@ -254,6 +253,11 @@ impl StatelessSsoRuntime {
         self.remember(&claims, now);
         self.sync_roles_to_entity_store(&claims).await;
         Some(claims)
+    }
+
+    pub(crate) async fn verify_headers(&self, headers: &HeaderMap) -> Option<StatelessSsoClaims> {
+        let token = extract_cookie(headers, &self.cookie_name)?;
+        self.verify_token(&token).await
     }
 
     /// 将验签通过的 `claims.roles` 同步写入共享 `EntityStore`（含与 Cookie 匹配的到期时间），

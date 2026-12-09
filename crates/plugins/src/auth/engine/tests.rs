@@ -1691,3 +1691,91 @@ async fn auth_plugin_auto_wires_sql_entity_store_and_audit_sink_when_seaorm_read
 
     running.shutdown().await.unwrap();
 }
+
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[tokio::test]
+async fn sql_authz_audit_sink_persists_context_metadata_via_app() {
+    use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
+    use crate::auth::engine::store_sql::SqlEntityStore;
+    use kxed_core::audit::{AuthzDecisionOutcome, AUDIT_KIND_AUTHZ_DECISION};
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let sink = Arc::new(SqlAuthzAuditSink::new(db.clone()));
+    sink.ensure_schema().await.unwrap();
+
+    let store = Arc::new(SqlEntityStore::new(db.clone()).with_sql_audit_sink(sink.clone()));
+    store.ensure_schema().await.unwrap();
+
+    let admin = Actor::new("AdminUser", "root").unwrap();
+    let alice = EntityUid::new("AdminUser", "alice").unwrap();
+    let role = EntityUid::new("Role", "super_admin").unwrap();
+    store
+        .upsert_entity(
+            StoredEntity::new(alice.clone())
+                .with_attr("tenant_id", "t1")
+                .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            &admin,
+            "create alice",
+        )
+        .await
+        .unwrap();
+    store
+        .grant_edge(
+            StoredEdge::new(alice.clone(), role, &admin, "grant super_admin"),
+            &admin,
+            "grant super_admin",
+        )
+        .await
+        .unwrap();
+
+    let reg = build_record_registry();
+    let policy_src = r#"
+        @id("allow-super-admin-view-metadata")
+        permit(
+            principal in Role::"super_admin",
+            action == Record::Action::"View",
+            resource is Record
+        );
+    "#;
+    let authorizer = CedarAuthorizer::build(&reg, policy_src, store)
+        .unwrap()
+        .with_audit_sink(sink.clone());
+
+    let mut rec_attrs = BTreeMap::new();
+    rec_attrs.insert("id".to_owned(), AttrValue::Int(1));
+    rec_attrs.insert("tenant_id".to_owned(), AttrValue::String("t1".to_owned()));
+    rec_attrs.insert("owner_id".to_owned(), AttrValue::String("alice".to_owned()));
+    rec_attrs.insert("visibility".to_owned(), AttrValue::String("public".to_owned()));
+    rec_attrs.insert("amount".to_owned(), AttrValue::Int(10));
+    rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
+
+    let ctx = AuthContext::new()
+        .with_tenant("t1")
+        .with_auth_scheme("mesh_delegated")
+        .with_credential_id("pat_9981")
+        .with_metadata("via_app", "gw-tg");
+    let req = AuthzRequest::new(alice, "Record::Action::\"View\"")
+        .with_resource(EntityUid::new("Record", "1").unwrap(), rec_attrs)
+        .with_context(ctx);
+    assert!(authorizer.inspect(&req).await.unwrap().is_allowed());
+
+    sink.flush().await.unwrap();
+
+    let decisions = sink.query_decisions(10).await.unwrap();
+    assert_eq!(decisions.len(), 1);
+    assert_eq!(decisions[0].outcome, AuthzDecisionOutcome::Allow);
+    assert_eq!(decisions[0].auth_scheme.as_deref(), Some("mesh_delegated"));
+    assert_eq!(decisions[0].credential_id.as_deref(), Some("pat_9981"));
+    assert_eq!(
+        decisions[0].metadata.get("via_app"),
+        Some(&AttrValue::String("gw-tg".to_owned()))
+    );
+
+    let rows = sink
+        .query_by_kind(AUDIT_KIND_AUTHZ_DECISION, 10)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    let raw: serde_json::Value = serde_json::from_str(&rows[0].changes_json).unwrap();
+    assert_eq!(raw["metadata"]["via_app"], serde_json::json!("gw-tg"));
+}

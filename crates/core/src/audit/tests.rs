@@ -278,3 +278,35 @@ fn dual_principal_actor_and_authz_audit_events_capture_full_chain() {
     assert_eq!(change.impersonator, Some(impersonator));
     assert_eq!(change.on_behalf_of, Some(initiator));
 }
+
+#[test]
+fn authz_decision_event_forwards_context_metadata_and_keeps_serde_compat() {
+    use crate::auth::{AttrValue, AuthContext, AuthzDecision, AuthzRequest, PrincipalUid};
+
+    let principal = PrincipalUid::new("Employee", "42").unwrap();
+    let ctx = AuthContext::new()
+        .with_auth_scheme("mesh_delegated")
+        .with_credential_id("pat_123")
+        .with_metadata("via_app", "gw-tg");
+    let req = AuthzRequest::new(principal.clone(), "Order::View").with_context(ctx);
+    let decision = AuthzDecision::allow(vec!["allow-order-view".to_owned()], 12);
+
+    let event = AuthzDecisionEvent::from_request_and_decision(&req, &decision);
+    assert_eq!(
+        event.metadata.get("via_app"),
+        Some(&AttrValue::String("gw-tg".to_owned()))
+    );
+
+    let json = serde_json::to_value(&event).unwrap();
+    assert_eq!(json["metadata"]["via_app"], serde_json::json!("gw-tg"));
+    let roundtrip: AuthzDecisionEvent = serde_json::from_value(json).unwrap();
+    assert_eq!(roundtrip, event);
+
+    // 空 metadata 序列化时省略，且旧版不含 metadata 字段的 JSON 可无损反序列化。
+    let empty_req = AuthzRequest::new(principal, "Order::View");
+    let empty_event = AuthzDecisionEvent::from_request_and_decision(&empty_req, &decision);
+    let empty_json = serde_json::to_value(&empty_event).unwrap();
+    assert!(empty_json.get("metadata").is_none());
+    let decoded: AuthzDecisionEvent = serde_json::from_value(empty_json).unwrap();
+    assert!(decoded.metadata.is_empty());
+}

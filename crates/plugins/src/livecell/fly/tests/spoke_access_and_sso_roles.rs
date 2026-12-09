@@ -629,3 +629,113 @@ async fn stateless_sso_runtime_unit_syncs_and_revokes_roles_with_ttl_in_entity_s
     let after_entity = after_revoke.iter().find(|e| e.uid == user_uid).unwrap();
     assert!(after_entity.parents.is_empty());
 }
+
+#[tokio::test]
+async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and_revocation() {
+    let revoked = Arc::new(AtomicBool::new(false));
+    let revoked_flag = revoked.clone();
+    let sso = test_spoke_sso(88).with_revocation_check(move |_claims| {
+        let flag = revoked_flag.clone();
+        async move { flag.load(Ordering::SeqCst) }
+    });
+
+    let fly = FlyAccountPlugin::stateless_spoke("/account", "/admin/work")
+        .unwrap()
+        .with_tenancy(Tenancy::Single)
+        .with_sso(sso.clone());
+
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "spoke_verify_cookie")
+        .config_override("app.key", b64_key(89).as_str())
+        .config_override("session.cookie.secure", false)
+        .plugin(fly)
+        .boot_http(biz_router(), None)
+        .await
+        .unwrap();
+
+    let accounts = running
+        .state::<crate::livecell::fly::FlyAccounts>()
+        .expect("FlyAccounts state");
+
+    let rt = StatelessSsoRuntime::from_config(
+        &sso,
+        GuardName::new("user").unwrap(),
+        false,
+        Duration::from_secs(3600),
+    )
+    .unwrap();
+    let now = now_unix().unwrap();
+    let valid_claims = StatelessSsoClaims::new("777", now - 5, now + 300)
+        .with_tenant("default")
+        .with_roles(["admin", "AppRole::\"gw_hub:ops\""]);
+    let valid_token = rt.seal(&valid_claims).unwrap();
+
+    // 1. 合法 SSO Cookie 值 -> Some(StatelessSsoClaims)，包含主体/租户/角色。
+    let verified = accounts
+        .verify_sso_cookie(&valid_token)
+        .await
+        .expect("valid SSO cookie must verify");
+    assert_eq!(verified.user_id, "777");
+    assert_eq!(verified.tenant.as_deref(), Some("default"));
+    assert_eq!(
+        verified.roles,
+        vec!["admin".to_owned(), "AppRole::\"gw_hub:ops\"".to_owned()]
+    );
+
+    // 2. 合法 HeaderMap -> verify_sso_headers 返回相同 claims；缺失 Cookie 返回 None。
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::COOKIE,
+        HeaderValue::from_str(&format!("other=1; kxed_sso={valid_token}")).unwrap(),
+    );
+    let from_headers = accounts
+        .verify_sso_headers(&headers)
+        .await
+        .expect("valid Cookie header must verify");
+    assert_eq!(from_headers.user_id, "777");
+    assert!(accounts.verify_sso_headers(&HeaderMap::new()).await.is_none());
+
+    // 3. 空 Cookie / 篡改密文 / 不同密钥 / 不同 cookie_name 均返回 None。
+    assert!(accounts.verify_sso_cookie("").await.is_none());
+    assert!(accounts.verify_sso_cookie("   ").await.is_none());
+    let mut tampered = valid_token.clone();
+    let replacement = if tampered.ends_with('A') { 'B' } else { 'A' };
+    tampered.pop();
+    tampered.push(replacement);
+    assert!(accounts.verify_sso_cookie(&tampered).await.is_none());
+
+    let other_key_rt = StatelessSsoRuntime::from_config(
+        &test_spoke_sso(90),
+        GuardName::new("user").unwrap(),
+        false,
+        Duration::from_secs(3600),
+    )
+    .unwrap();
+    let wrong_key_token = other_key_rt.seal(&valid_claims).unwrap();
+    assert!(accounts.verify_sso_cookie(&wrong_key_token).await.is_none());
+
+    let other_name_sso = test_spoke_sso(88).with_cookie_name("other_sso");
+    let other_name_rt = StatelessSsoRuntime::from_config(
+        &other_name_sso,
+        GuardName::new("user").unwrap(),
+        false,
+        Duration::from_secs(3600),
+    )
+    .unwrap();
+    let wrong_name_token = other_name_rt.seal(&valid_claims).unwrap();
+    assert!(accounts.verify_sso_cookie(&wrong_name_token).await.is_none());
+
+    // 4. 过期票据返回 None。
+    let expired_claims = StatelessSsoClaims::new("777", now - 600, now - 1)
+        .with_tenant("default")
+        .with_roles(["admin"]);
+    let expired_token = rt.seal(&expired_claims).unwrap();
+    assert!(accounts.verify_sso_cookie(&expired_token).await.is_none());
+
+    // 5. 撤销钩子生效后返回 None。
+    revoked.store(true, Ordering::SeqCst);
+    assert!(accounts.verify_sso_cookie(&valid_token).await.is_none());
+    assert!(accounts.verify_sso_headers(&headers).await.is_none());
+
+    running.shutdown().await.unwrap();
+}

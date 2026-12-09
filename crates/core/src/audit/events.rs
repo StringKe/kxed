@@ -1,7 +1,8 @@
 use super::{Actor, AuditError};
-use crate::auth::{AuthzDecision, AuthzRequest, EntityUid, PrincipalUid};
+use crate::auth::{AttrValue, AuthzDecision, AuthzRequest, EntityUid, PrincipalUid};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 /// `kxed_audit_log.kind`：全量授权决策审计事件。
@@ -39,6 +40,8 @@ pub struct AuthzDecisionEvent {
     pub auth_scheme: Option<String>,
     pub is_restricted_token: bool,
     pub client_ip: Option<IpAddr>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metadata: BTreeMap<String, AttrValue>,
 }
 
 impl AuthzDecisionEvent {
@@ -70,6 +73,7 @@ impl AuthzDecisionEvent {
             auth_scheme: request.context.auth_scheme.clone(),
             is_restricted_token: request.context.is_restricted_token,
             client_ip: request.context.client_ip,
+            metadata: request.context.metadata.clone(),
         }
     }
 
