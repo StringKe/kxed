@@ -45,7 +45,9 @@ impl Words {
 
     /// 账户页外壳：标题、页面语言、品牌标识与配色脚本。
     pub fn page(&self, title: String) -> AccountPage {
-        let mut page = AccountPage::new(title).lang(self.locale().to_string());
+        let mut page = AccountPage::new(title)
+            .lang(self.locale().to_string())
+            .brand_title(self.t("fly-account-center-title"));
         if let Some(brand) = &self.brand {
             page = page.brand(brand.clone());
         }

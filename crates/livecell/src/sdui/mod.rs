@@ -88,7 +88,8 @@ pub use crate::{
 };
 
 pub use account::{
-    search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchError,
+    search_loader, AccountForm, AccountInput, AccountNavItem, AccountPage, GlobalSearch,
+    GlobalSearchError,
     GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader, SearchQuery, SearchResult,
     SearchStatus, SimplePage, TenantChoice, TenantSubmit, TenantSwitcher, UserMenu,
 };

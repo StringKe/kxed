@@ -123,7 +123,19 @@ pub(super) fn build_page(
         ),
         None => accounts.path("profile"),
     };
-    page.workspace(back_href, t("fly-api-tokens-back-to-account"))
+    let supports_password = accounts
+        .service()
+        .map(|service| service.supports_password())
+        .unwrap_or(true);
+    let nav = status::account_nav(
+        accounts,
+        words,
+        status::AccountSection::Tokens,
+        view.return_to,
+        supports_password,
+    );
+    page.nav(nav)
+        .workspace(back_href, t("fly-api-tokens-back-to-account"))
 }
 
 fn reveal_block(words: &Words, issued: &IssuedApiToken) -> Content {
@@ -184,51 +196,64 @@ fn issue_form(
         )
         .child(HtmlDiv::new().class("kxed-input-wrap").child(name_input));
 
-    let abilities_fieldset = HtmlFieldset::new()
-        .class("kxed-fly-pat-abilities")
-        .child(HtmlLegend::new().child(Content::text(&t("fly-api-tokens-abilities"))))
-        .children(catalog.iter().enumerate().map(|(index, ability)| {
-            let id = format!("kxed-fly-pat-ability-{index}");
-            let mut input = HtmlInput::new()
-                .class("kxed-checkbox")
-                .r#type("checkbox")
-                .attr("id", &id)
-                .attr("name", "abilities")
-                .attr("value", &ability.code);
-            if view.draft.abilities.contains(&ability.code) {
-                input = input.attr("checked", "");
-            }
-            if impersonating {
-                input = input.attr("disabled", "");
-            }
-            let head = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-head")
-                .child(
-                    HtmlLabel::new()
-                        .attr("for", &id)
-                        .child(Content::text(&ability.label)),
-                )
-                .child(
-                    HtmlCode::new()
-                        .class("kxed-code")
-                        .child(Content::text(&ability.code)),
-                );
-            let mut body = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-body")
-                .child(head);
-            if !ability.description.is_empty() {
-                body = body.child(
-                    HtmlP::new()
-                        .class("kxed-fly-pat-ability-desc")
-                        .child(Content::text(&ability.description)),
-                );
-            }
-            HtmlDiv::new()
-                .class("kxed-fly-pat-ability")
-                .child(input)
-                .child(body)
-                .to_html()
-        }));
+    let abilities_block = if catalog.is_empty() {
+        HtmlP::new()
+            .class("kxed-account-note")
+            .child(Content::text(&t("fly-api-tokens-abilities-full-hint")))
+            .to_html()
+    } else {
+        HtmlFieldset::new()
+            .class("kxed-fly-pat-abilities")
+            .child(HtmlLegend::new().child(Content::text(&t("fly-api-tokens-abilities"))))
+            .child(
+                HtmlP::new()
+                    .class("kxed-account-note")
+                    .child(Content::text(&t("fly-api-tokens-abilities-optional-hint"))),
+            )
+            .children(catalog.iter().enumerate().map(|(index, ability)| {
+                let id = format!("kxed-fly-pat-ability-{index}");
+                let mut input = HtmlInput::new()
+                    .class("kxed-checkbox")
+                    .r#type("checkbox")
+                    .attr("id", &id)
+                    .attr("name", "abilities")
+                    .attr("value", &ability.code);
+                if view.draft.abilities.contains(&ability.code) {
+                    input = input.attr("checked", "");
+                }
+                if impersonating {
+                    input = input.attr("disabled", "");
+                }
+                let head = HtmlDiv::new()
+                    .class("kxed-fly-pat-ability-head")
+                    .child(
+                        HtmlLabel::new()
+                            .attr("for", &id)
+                            .child(Content::text(&ability.label)),
+                    )
+                    .child(
+                        HtmlCode::new()
+                            .class("kxed-code")
+                            .child(Content::text(&ability.code)),
+                    );
+                let mut body = HtmlDiv::new()
+                    .class("kxed-fly-pat-ability-body")
+                    .child(head);
+                if !ability.description.is_empty() {
+                    body = body.child(
+                        HtmlP::new()
+                            .class("kxed-fly-pat-ability-desc")
+                            .child(Content::text(&ability.description)),
+                    );
+                }
+                HtmlDiv::new()
+                    .class("kxed-fly-pat-ability")
+                    .child(input)
+                    .child(body)
+                    .to_html()
+            }))
+            .to_html()
+    };
 
     let expires_label = t("fly-api-tokens-expires-in");
     let expiry_options: Vec<(String, String)> = choices
@@ -265,7 +290,7 @@ fn issue_form(
         submit = submit.attr("disabled", "");
     }
     form.child(name_field)
-        .child(abilities_fieldset)
+        .child(abilities_block)
         .child(expiry_field)
         .child(submit)
         .to_html()

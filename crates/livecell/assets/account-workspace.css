@@ -9,12 +9,19 @@
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-sticky);
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-surface);
+}
+
+.kxed-account-bar-inner {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-4);
+  max-width: 75rem;
+  width: 100%;
+  margin-inline: auto;
   padding: var(--kxed-space-3) var(--kxed-space-5);
-  border-bottom: 1px solid var(--kxed-divider);
-  background: var(--kxed-surface);
 }
 
 .kxed-account-brand {
@@ -24,6 +31,31 @@
   min-width: 0;
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
+  color: var(--kxed-text);
+}
+
+.kxed-account-brand-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-account-brand-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-account-brand-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 与面板品牌位同尺寸，logo 不按图片原始大小撑开顶栏。 */
@@ -34,26 +66,29 @@
 }
 
 .kxed-account-back {
+  flex: none;
   margin-inline-start: auto;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .kxed-account-shell {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: 13.75rem minmax(0, 1fr);
   align-items: start;
-  gap: var(--kxed-space-5);
-  max-width: 64rem;
+  gap: var(--kxed-space-6);
+  max-width: 75rem;
   margin-inline: auto;
-  padding: var(--kxed-space-5) var(--kxed-space-5) var(--kxed-space-8);
+  padding: var(--kxed-space-6) var(--kxed-space-5) var(--kxed-space-8);
 }
 
 /* 标题与导航、卡片同处一个栅格：标题落在卡片列，与卡片左边同线，导航贴左跨过标题与卡片两行。 */
 .kxed-account-intro {
   display: grid;
   grid-column: 2;
-  gap: var(--kxed-space-3);
+  gap: var(--kxed-space-2);
+  min-width: 0;
 }
 
 .kxed-account-nav {
@@ -69,7 +104,7 @@
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  margin: 0;
+  margin: var(--kxed-space-1) 0 0;
   color: var(--kxed-muted);
 }
 
@@ -93,16 +128,24 @@
 
 .kxed-account-title {
   margin: 0;
-  font-size: var(--kxed-font-size-lg);
+  font-size: var(--kxed-font-size-xl);
   font-weight: var(--kxed-font-weight-semibold);
-  line-height: var(--kxed-line-height-lg);
+  line-height: var(--kxed-line-height-xl);
+  letter-spacing: -0.01em;
 }
 
 .kxed-account-nav {
   position: sticky;
-  top: var(--kxed-space-8);
+  top: 4.5rem;
   display: grid;
   gap: var(--kxed-space-1);
+}
+
+.kxed-account-nav-divider {
+  display: block;
+  height: 1px;
+  margin: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-divider);
 }
 
 .kxed-account-nav-link {
@@ -111,6 +154,8 @@
   padding: var(--kxed-space-2) var(--kxed-space-3);
   color: var(--kxed-text);
   text-decoration: none;
+  transition: background var(--kxed-duration-fast) var(--kxed-ease-out),
+    color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-account-nav-link:hover {
@@ -122,7 +167,17 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 账户页没有 runtime，当前节由浏览器的 scroll-target-group 随滚动与点击选出；不支持的浏览器里菜单仍是普通锚点链接，没有选中态。 */
+.kxed-account-nav-link[aria-current="page"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-account-nav-link[aria-current="page"]:hover {
+  background: var(--kxed-primary-light-hover);
+}
+
+/* 未显式指定跨页当前项时，页内锚点由浏览器的 scroll-target-group 随滚动与点击选出。 */
 @supports selector(:target-current) {
   .kxed-account-nav {
     scroll-target-group: auto;
@@ -149,15 +204,17 @@
   display: grid;
   gap: var(--kxed-space-3);
   min-width: 0;
-  scroll-margin-top: var(--kxed-space-8);
+  scroll-margin-top: 4.5rem;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 卡片自己就是分组，表单不再画分隔线与上下留白；输入框限宽，长卡片里的单行输入不被拉成通栏。 */
 .kxed-account-workspace .kxed-account-card .kxed-account-form {
+  min-width: 0;
   padding-block: 0;
   border-top: 0;
 }
@@ -167,17 +224,18 @@
 }
 
 .kxed-account-workspace .kxed-account-card .kxed-field {
-  max-width: 28rem;
+  max-width: 30rem;
 }
 
 .kxed-account-workspace .kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
   justify-self: start;
 }
 
-@media (max-width: 48rem) {
+@media (max-width: 52rem) {
   .kxed-account-shell {
     grid-template-columns: minmax(0, 1fr);
-    padding-inline: var(--kxed-space-4);
+    gap: var(--kxed-space-4);
+    padding: var(--kxed-space-4) var(--kxed-space-4) var(--kxed-space-6);
   }
 
   .kxed-account-intro,
@@ -192,6 +250,11 @@
     display: flex;
     overflow-x: auto;
     gap: var(--kxed-space-2);
+    padding-bottom: var(--kxed-space-1);
+  }
+
+  .kxed-account-nav-divider {
+    display: none;
   }
 
   .kxed-account-nav-link {
@@ -199,6 +262,10 @@
     border: 1px solid var(--kxed-border);
     background: var(--kxed-surface);
     white-space: nowrap;
+  }
+
+  .kxed-account-nav-link[aria-current="page"] {
+    border-color: color-mix(in srgb, var(--kxed-primary) 28%, transparent);
   }
 
   .kxed-account-nav-link:focus-visible {
@@ -209,7 +276,7 @@
     padding: var(--kxed-space-4);
   }
 
-  .kxed-account-bar {
+  .kxed-account-bar-inner {
     flex-wrap: wrap;
     gap: var(--kxed-space-2);
     padding-inline: var(--kxed-space-4);

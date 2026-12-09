@@ -1,14 +1,24 @@
 //! 工作区布局：顶栏（品牌与返回入口）、左侧分组导航、右侧一组卡片。带标题的表单各占一张卡片，同组的后续表单（逐个租户的切换按钮）并进上一张卡片。
 
-use super::page::AccountBlock;
+use super::page::{AccountBlock, AccountNavItem};
 use crate::sdui::{
     Html, HtmlA, HtmlDiv, HtmlH1, HtmlHeader, HtmlNav, HtmlP, HtmlSection, HtmlSpan, ToHtml,
 };
+
+const DEFAULT_BRAND_ICON: &str = concat!(
+    "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" ",
+    "stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">",
+    "<circle cx=\"12\" cy=\"8\" r=\"4\"/>",
+    "<path d=\"M4 20a8 8 0 0 1 16 0\"/>",
+    "</svg>"
+);
 
 pub(super) struct Parts<'a> {
     pub title: &'a str,
     pub subheading: Option<String>,
     pub brand: Option<Html>,
+    pub brand_title: Option<String>,
+    pub nav: Option<Vec<AccountNavItem>>,
     pub back: (String, String),
     pub feedback: Option<Html>,
 }
@@ -45,29 +55,71 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
             },
         }
     }
-    let nav: Vec<Html> = cards
-        .iter()
-        .enumerate()
-        .filter_map(|(index, card)| {
-            card.label.as_ref().map(|label| {
-                HtmlA::new()
+    let nav: Vec<Html> = match parts.nav {
+        Some(items) => {
+            let mut rendered = Vec::with_capacity(items.len());
+            for item in items {
+                if item.divider_before {
+                    rendered.push(
+                        HtmlSpan::new()
+                            .class("kxed-account-nav-divider")
+                            .aria("hidden", "true")
+                            .to_html(),
+                    );
+                }
+                let mut link = HtmlA::new()
                     .class("kxed-account-nav-link")
-                    .href(format!("#{}", card_id(index)))
-                    .child(Html::text(label))
-                    .to_html()
+                    .href(item.href)
+                    .child(Html::text(&item.label));
+                if item.current {
+                    link = link.attr("aria-current", "page");
+                }
+                rendered.push(link.to_html());
+            }
+            rendered
+        }
+        None => cards
+            .iter()
+            .enumerate()
+            .filter_map(|(index, card)| {
+                card.label.as_ref().map(|label| {
+                    HtmlA::new()
+                        .class("kxed-account-nav-link")
+                        .href(format!("#{}", card_id(index)))
+                        .child(Html::text(label))
+                        .to_html()
+                })
             })
-        })
-        .collect();
+            .collect(),
+    };
     let (href, label) = parts.back;
-    let mut bar = HtmlHeader::new().class("kxed-account-bar");
-    if let Some(brand) = parts.brand {
-        bar = bar.child(HtmlDiv::new().class("kxed-account-brand").child(brand));
-    }
-    bar = bar.child(
-        HtmlA::new()
-            .class("kxed-button kxed-color-default kxed-account-back")
-            .href(href)
-            .child(Html::text(&label)),
+    let brand_content = parts.brand.unwrap_or_else(|| {
+        let heading = parts.brand_title.as_deref().unwrap_or(parts.title);
+        HtmlSpan::new()
+            .class("kxed-account-brand-fallback")
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-account-brand-mark")
+                    .aria("hidden", "true")
+                    .child(Html::dangerously_from_raw(DEFAULT_BRAND_ICON)),
+            )
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-account-brand-title")
+                    .child(Html::text(heading)),
+            )
+            .to_html()
+    });
+    let bar = HtmlHeader::new().class("kxed-account-bar").child(
+        HtmlDiv::new()
+            .class("kxed-account-bar-inner")
+            .child(HtmlDiv::new().class("kxed-account-brand").child(brand_content))
+            .child(
+                HtmlA::new()
+                    .class("kxed-button kxed-color-default kxed-account-back")
+                    .href(href)
+                    .child(Html::text(&label)),
+            ),
     );
     let mut intro = HtmlDiv::new().class("kxed-account-intro").child(
         HtmlH1::new()

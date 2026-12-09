@@ -125,7 +125,10 @@
 }
 
 .kxed-fly-pat-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
 }
@@ -134,23 +137,38 @@
   width: 100%;
   border-collapse: collapse;
   text-align: start;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-fly-pat-table th,
 .kxed-fly-pat-table td {
-  padding: var(--kxed-space-3);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-divider);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .kxed-fly-pat-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
+.kxed-fly-pat-table tbody tr:hover {
+  background: var(--kxed-subtle);
+}
+
 .kxed-fly-pat-table th {
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-fly-pat-meta {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-fly-pat-actions-cell {
   white-space: nowrap;
 }
 
@@ -175,11 +193,17 @@
 .kxed-fly-pat-details {
   display: grid;
   gap: var(--kxed-space-2);
+  justify-items: start;
 }
 
 .kxed-fly-pat-details > summary {
   cursor: pointer;
   list-style: none;
+  white-space: nowrap;
+}
+
+.kxed-fly-pat-details > summary::-webkit-details-marker {
+  display: none;
 }
 
 @media (max-width: 48rem) {

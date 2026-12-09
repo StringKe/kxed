@@ -1,11 +1,13 @@
 //! 账户页的状态呈现。表单仍可重新提交时，服务端结论以 `Alert` 贴在表单上方；回不到表单的终局失败由 `StatusView` 换成 `ResultView`，并给出恢复入口。
 
 use super::words::Words;
-use kxed_livecell::fly::account::{AccountError, AccountPage};
+use crate::livecell::fly::FlyAccounts;
+use kxed_livecell::fly::account::{AccountError, AccountNavItem, AccountPage};
 use kxed_livecell::sdui::{
     Alert, Color, Link, ResultStatus, ResultView, Schema, StatusView, ViewState,
 };
 use kxed_livecell::{AssetSource, Html, MessageArg, Style};
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 /// 带服务端结论的表单页。文案只取 `AccountError` 的公开描述，不区分账户是否存在。
 pub(super) fn page(words: &Words, title: &str, error: Option<AccountError>) -> AccountPage {
@@ -100,11 +102,75 @@ pub(super) fn failure(
     .render()
 }
 
+/// 账户中心各工作区页面共用的左侧导航：统一展示账户锚点（个人资料 / 密码 / 两步验证）与独立子页（登录设备 / API 令牌），消除重复项并高亮当前页。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AccountSection {
+    Profile,
+    Sessions,
+    Tokens,
+}
+
+pub(super) fn account_nav(
+    accounts: &FlyAccounts,
+    words: &Words,
+    active: AccountSection,
+    return_to: Option<&str>,
+    supports_password: bool,
+) -> Vec<AccountNavItem> {
+    let t = |key: &str| words.t(key);
+    let suffix = match return_to.and_then(|path| accounts.return_path(path)) {
+        Some(path) => format!(
+            "?return_to={}",
+            utf8_percent_encode(&path, NON_ALPHANUMERIC)
+        ),
+        None => String::new(),
+    };
+    let profile_base = format!("{}{suffix}", accounts.path("profile"));
+    let anchor = |index: usize| {
+        if active == AccountSection::Profile {
+            format!("#kxed-account-card-{index}")
+        } else {
+            format!("{profile_base}#kxed-account-card-{index}")
+        }
+    };
+    let mut items = vec![AccountNavItem::new(t("fly-account-profile"), anchor(0))
+        .current(active == AccountSection::Profile)];
+    let mut card_index = 1;
+    if supports_password && !accounts.uses_external_login() {
+        items.push(AccountNavItem::new(
+            t("fly-account-password"),
+            anchor(card_index),
+        ));
+        card_index += 1;
+    }
+    if supports_password {
+        items.push(AccountNavItem::new(
+            t("fly-account-two-factor"),
+            anchor(card_index),
+        ));
+    }
+    let sessions_href = format!("{}{suffix}", accounts.path("sessions"));
+    items.push(
+        AccountNavItem::new(t("fly-sessions-title"), sessions_href)
+            .divider_before()
+            .current(active == AccountSection::Sessions),
+    );
+    if accounts.api_tokens_enabled() {
+        let tokens_href = format!("{}{suffix}", accounts.path("tokens"));
+        items.push(
+            AccountNavItem::new(t("fly-api-tokens-title"), tokens_href)
+                .current(active == AccountSection::Tokens),
+        );
+    }
+    items
+}
+
 /// `AccountPage` 只内联自身样式，子块携带的反馈、展示与下拉样式要显式挂进页首。
 pub(super) fn attach_styles(mut page: AccountPage, block: &Html) -> AccountPage {
     for (file, logical_path) in [
         ("feedback.css", "assets/feedback.css"),
         ("display.css", "assets/display.css"),
+        ("data-display.css", "assets/data-display.css"),
         ("motion.css", "assets/motion.css"),
         ("collections.css", "assets/collections.css"),
         ("pickers.css", "assets/pickers.css"),

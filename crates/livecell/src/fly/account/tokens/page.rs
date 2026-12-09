@@ -100,7 +100,7 @@ impl ApiTokensPage {
             return;
         }
         let ordered_abilities = self.ordered_selected_abilities();
-        let request = IssueApiTokenRequest {
+        let mut request = IssueApiTokenRequest {
             name: self.name.trim().to_owned(),
             abilities: ordered_abilities,
             expires_in_days: self.expires_in_days,
@@ -109,6 +109,9 @@ impl ApiTokensPage {
         if let Err(error) = validate_issue_request(&request, &self.abilities, max_days) {
             self.form_error = Some(error);
             return;
+        }
+        if request.abilities.is_empty() {
+            request.abilities.push("*".to_owned());
         }
         match self.service.issue(&viewer, request).await {
             Ok(issued) => {

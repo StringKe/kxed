@@ -122,7 +122,7 @@ impl fmt::Display for ApiTokenError {
                 "Token name must be 1 to 64 characters without control or invisible characters"
             }
             Self::InvalidAbilities => {
-                "Select at least one ability from the allowed catalog without duplicates"
+                "Abilities must be from the allowed catalog without duplicates"
             }
             Self::InvalidExpiry => "Token expiration is outside the allowed range",
             Self::NotFound => "The API token does not exist or has already been revoked",
@@ -156,11 +156,8 @@ pub fn is_valid_ability_code(code: &str) -> bool {
             .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
 }
 
-/// 校验应用配置的能力目录：非空、<= 64 项、能力码合法且唯一、显示名非空。
+/// 校验应用配置的能力目录：允许空目录（不细分 scopes，创建默认全权令牌），非空时须 `<= 64` 项、能力码合法且唯一、显示名非空。
 pub fn validate_ability_catalog(catalog: &[AbilityOption]) -> Result<(), String> {
-    if catalog.is_empty() {
-        return Err("API token ability catalog must not be empty".to_owned());
-    }
     if catalog.len() > MAX_API_TOKEN_ABILITIES {
         return Err(format!(
             "API token ability catalog cannot exceed {MAX_API_TOKEN_ABILITIES} entries"
@@ -187,7 +184,7 @@ pub fn validate_ability_catalog(catalog: &[AbilityOption]) -> Result<(), String>
     Ok(())
 }
 
-/// 校验签发请求：名称合法、能力为目录白名单的非空无重复子集、有效期在 `1..=max_days` 内。
+/// 校验签发请求：名称合法、有效期在 `1..=max_days` 内；`abilities` 允许留空（表示授予默认全权 `"*"`），非空时须为目录白名单的无重复子集。
 pub fn validate_issue_request(
     request: &IssueApiTokenRequest,
     catalog: &[AbilityOption],
@@ -200,7 +197,16 @@ pub fn validate_issue_request(
     if request.expires_in_days == 0 || request.expires_in_days > limit_days {
         return Err(ApiTokenError::InvalidExpiry);
     }
-    if request.abilities.is_empty() || request.abilities.len() > MAX_API_TOKEN_ABILITIES {
+    if request.abilities.is_empty() {
+        return Ok(());
+    }
+    if request.abilities.len() > MAX_API_TOKEN_ABILITIES {
+        return Err(ApiTokenError::InvalidAbilities);
+    }
+    if catalog.is_empty() {
+        if request.abilities.len() == 1 && request.abilities[0] == "*" {
+            return Ok(());
+        }
         return Err(ApiTokenError::InvalidAbilities);
     }
     let allowed: HashSet<&str> = catalog.iter().map(|item| item.code.as_str()).collect();

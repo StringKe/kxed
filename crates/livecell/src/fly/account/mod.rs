@@ -12,7 +12,7 @@ mod shared;
 mod tenancy;
 mod tokens;
 
-pub use crate::sdui::{AccountForm, AccountInput, AccountPage};
+pub use crate::sdui::{AccountForm, AccountInput, AccountNavItem, AccountPage};
 pub use actor::FlyActor;
 pub use admin::{AccountAdmin, AccountRecord, MemberRecord, NewAccount, TotpRekey};
 pub use admin_ref::AccountAdminRef;

@@ -96,54 +96,67 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         )
         .child(HtmlDiv::new().class("kxed-input-wrap").child(name_input));
 
-    let abilities_fieldset = HtmlFieldset::new()
-        .class("kxed-fly-pat-abilities")
-        .child(HtmlLegend::new().child(Html::text(&t("fly-api-tokens-abilities"))))
-        .children(page.abilities.iter().enumerate().map(|(index, ability)| {
-            let input_id = format!("kxed-fly-pat-ability-{index}");
-            let mut checkbox = HtmlInput::new()
-                .class("kxed-checkbox")
-                .r#type("checkbox")
-                .attr("id", &input_id)
-                .attr("name", "abilities")
-                .attr("value", &ability.code)
-                .data("livecell-model", "field:abilities")
-                .data("livecell-value", "array")
-                .data("livecell-events", "change");
-            if page.selected_abilities.contains(&ability.code) {
-                checkbox = checkbox.attr("checked", "");
-            }
-            if page.impersonating {
-                checkbox = checkbox.attr("disabled", "");
-            }
-            let head = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-head")
-                .child(
-                    HtmlLabel::new()
-                        .attr("for", &input_id)
-                        .child(Html::text(&ability.label)),
-                )
-                .child(
-                    HtmlCode::new()
-                        .class("kxed-code")
-                        .child(Html::text(&ability.code)),
-                );
-            let mut body = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-body")
-                .child(head);
-            if !ability.description.is_empty() {
-                body = body.child(
-                    HtmlP::new()
-                        .class("kxed-fly-pat-ability-desc")
-                        .child(Html::text(&ability.description)),
-                );
-            }
-            HtmlDiv::new()
-                .class("kxed-fly-pat-ability")
-                .child(checkbox)
-                .child(body)
-                .to_html()
-        }));
+    let abilities_block = if page.abilities.is_empty() {
+        HtmlP::new()
+            .class("kxed-account-note")
+            .child(Html::text(&t("fly-api-tokens-abilities-full-hint")))
+            .to_html()
+    } else {
+        HtmlFieldset::new()
+            .class("kxed-fly-pat-abilities")
+            .child(HtmlLegend::new().child(Html::text(&t("fly-api-tokens-abilities"))))
+            .child(
+                HtmlP::new()
+                    .class("kxed-account-note")
+                    .child(Html::text(&t("fly-api-tokens-abilities-optional-hint"))),
+            )
+            .children(page.abilities.iter().enumerate().map(|(index, ability)| {
+                let input_id = format!("kxed-fly-pat-ability-{index}");
+                let mut checkbox = HtmlInput::new()
+                    .class("kxed-checkbox")
+                    .r#type("checkbox")
+                    .attr("id", &input_id)
+                    .attr("name", "abilities")
+                    .attr("value", &ability.code)
+                    .data("livecell-model", "field:abilities")
+                    .data("livecell-value", "array")
+                    .data("livecell-events", "change");
+                if page.selected_abilities.contains(&ability.code) {
+                    checkbox = checkbox.attr("checked", "");
+                }
+                if page.impersonating {
+                    checkbox = checkbox.attr("disabled", "");
+                }
+                let head = HtmlDiv::new()
+                    .class("kxed-fly-pat-ability-head")
+                    .child(
+                        HtmlLabel::new()
+                            .attr("for", &input_id)
+                            .child(Html::text(&ability.label)),
+                    )
+                    .child(
+                        HtmlCode::new()
+                            .class("kxed-code")
+                            .child(Html::text(&ability.code)),
+                    );
+                let mut body = HtmlDiv::new()
+                    .class("kxed-fly-pat-ability-body")
+                    .child(head);
+                if !ability.description.is_empty() {
+                    body = body.child(
+                        HtmlP::new()
+                            .class("kxed-fly-pat-ability-desc")
+                            .child(Html::text(&ability.description)),
+                    );
+                }
+                HtmlDiv::new()
+                    .class("kxed-fly-pat-ability")
+                    .child(checkbox)
+                    .child(body)
+                    .to_html()
+            }))
+            .to_html()
+    };
 
     let expires_label = t("fly-api-tokens-expires-in");
     let expiry_options = choices.into_iter().map(|days| {
@@ -183,7 +196,7 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         .class("kxed-fly-pat-form")
         .data("livecell-submit", ACTION_ISSUE)
         .child(name_field)
-        .child(abilities_fieldset)
+        .child(abilities_block)
         .child(expiry_field)
         .child(submit);
 
@@ -247,12 +260,17 @@ fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary)
     let badges = HtmlDiv::new()
         .class("kxed-fly-pat-badges")
         .children(token.abilities.iter().map(|code| {
-            let label = page
-                .abilities
-                .iter()
-                .find(|item| item.code == *code)
-                .map_or(code.as_str(), |item| item.label.as_str());
-            ctx.render(Badge::make(label.to_owned()).color(Color::Default))
+            let (label, color) = if code == "*" {
+                (t("fly-api-tokens-full-access"), Color::Primary)
+            } else {
+                let label = page
+                    .abilities
+                    .iter()
+                    .find(|item| item.code == *code)
+                    .map_or_else(|| code.clone(), |item| item.label.clone());
+                (label, Color::Default)
+            };
+            ctx.render(Badge::make(label).color(color))
         }));
     let last_used = match token.last_used_at {
         Some(ts) => format_timestamp(ts),

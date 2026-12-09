@@ -9,10 +9,16 @@
 
 .kxed-fly-sessions-header > h2 {
   margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-fly-sessions-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
 }
@@ -21,66 +27,77 @@
   width: 100%;
   border-collapse: collapse;
   text-align: start;
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-fly-sessions-table th,
 .kxed-fly-sessions-table td {
-  padding: var(--kxed-space-3);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-divider);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .kxed-fly-sessions-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
+.kxed-fly-sessions-table tbody tr:hover {
+  background: var(--kxed-subtle);
+}
+
 .kxed-fly-sessions-table th {
   background: var(--kxed-subtle);
   color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-medium);
   white-space: nowrap;
 }
 
 .kxed-fly-sessions-device {
-  display: grid;
-  gap: var(--kxed-space-1);
-  min-width: 0;
-}
-
-.kxed-fly-sessions-device-head {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--kxed-space-2);
-  font-weight: var(--kxed-font-weight-medium);
+  min-width: 0;
+  max-width: 100%;
 }
 
-.kxed-fly-sessions-ua {
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-  word-break: break-word;
+.kxed-fly-sessions-device-name {
+  font-weight: var(--kxed-font-weight-medium);
+  color: var(--kxed-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16rem;
 }
 
 .kxed-fly-sessions-meta {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  color: var(--kxed-text);
+}
+
+.kxed-fly-sessions-actions-cell {
+  white-space: nowrap;
 }
 
 .kxed-fly-sessions-current-note {
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+  white-space: nowrap;
 }
 
 .kxed-fly-sessions-details {
   display: grid;
   gap: var(--kxed-space-2);
+  justify-items: start;
 }
 
 .kxed-fly-sessions-details > summary {
   cursor: pointer;
   list-style: none;
+  white-space: nowrap;
 }
 
 .kxed-fly-sessions-details > summary::-webkit-details-marker {
@@ -92,4 +109,6 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+  white-space: normal;
+  max-width: 16rem;
 }

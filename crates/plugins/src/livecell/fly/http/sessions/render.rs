@@ -110,5 +110,17 @@ pub(super) fn build_page(
         ),
         None => accounts.path("profile"),
     };
-    page.workspace(back_href, t("fly-sessions-back-to-account"))
+    let supports_password = accounts
+        .service()
+        .map(|service| service.supports_password())
+        .unwrap_or(true);
+    let nav = status::account_nav(
+        accounts,
+        words,
+        status::AccountSection::Sessions,
+        view.return_to,
+        supports_password,
+    );
+    page.nav(nav)
+        .workspace(back_href, t("fly-sessions-back-to-account"))
 }

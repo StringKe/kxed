@@ -14,7 +14,7 @@ mod tenant;
 mod tests;
 
 pub use menu::UserMenu;
-pub use native::{AccountForm, AccountInput, AccountPage};
+pub use native::{AccountForm, AccountInput, AccountNavItem, AccountPage};
 pub use page::SimplePage;
 pub use profile::DEFAULT_ACCOUNT_LABEL;
 pub use search::{

@@ -337,3 +337,103 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
     assert!(has("revoke", "1"), "{recorded:?}");
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
+    // 1) 非空目录不勾选 abilities -> 默认全权令牌（"*"）
+    let (mut running, _, mut browser, _) = boot(true).await;
+    browser.login().await;
+    let profile = browser.get("/account/profile").await;
+    browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+
+    let tokens_page = browser.get("/account/tokens").await;
+    assert_eq!(tokens_page.status, StatusCode::OK);
+    assert!(
+        tokens_page.html.contains("kxed-account-brand-fallback")
+            && tokens_page
+                .html
+                .contains("aria-current=\"page\" href=\"/account/tokens\""),
+        "{}",
+        tokens_page.html
+    );
+    let csrf = tokens_page.csrf();
+    let issued = browser
+        .post(
+            "/account/tokens",
+            &csrf,
+            &[("name", "Full Access CLI"), ("expires_in_days", "30")],
+        )
+        .await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.html);
+    let plain = extract_token(&issued.html);
+    assert!(plain.starts_with("kxt2_"), "{plain}");
+    assert!(issued.html.contains(".kxed-badge {"), "{}", issued.html);
+    assert!(issued.html.contains("Full access"), "{}", issued.html);
+
+    let router = browser.router.clone();
+    for path in ["/api/reports", "/api/admin-delete"] {
+        let req = Request::get(path)
+            .header(header::AUTHORIZATION, format!("Bearer {plain}"))
+            .body(Body::empty())
+            .unwrap();
+        let status = router.clone().oneshot(req).await.unwrap().status();
+        assert_eq!(status, StatusCode::OK, "{path}");
+    }
+    running.shutdown().await.unwrap();
+
+    // 2) 空目录模式：不配置 abilities，表单不显示空 fieldset，仅填名称即可签发全权令牌
+    let directory = Arc::new(Directory::default());
+    let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory).unwrap());
+    let livecell = LivecellPlugin::new();
+    Panel::new("admin", "/t/{tenant}", accounts.clone())
+        .tenant_parameter("tenant")
+        .page("work", "Workbench", || Work)
+        .with_api_tokens(Vec::new())
+        .register(&livecell.runtime())
+        .unwrap();
+    let mut empty_catalog_app = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts.clone()).with_api_tokens(Vec::new()))
+        .plugin(livecell)
+        .boot_http(
+            Router::new().route("/api/reports", get(protected_reports)),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut empty_browser = Browser {
+        router: empty_catalog_app.http().unwrap(),
+        cookie: None,
+    };
+    empty_browser.login().await;
+    let zh_page = empty_browser.get_in("/account/tokens", "zh-CN").await;
+    assert_eq!(zh_page.status, StatusCode::OK);
+    assert!(!zh_page.html.contains("<fieldset"), "{}", zh_page.html);
+    assert!(
+        zh_page.html.contains("完整访问权限"),
+        "{}",
+        zh_page.html
+    );
+    let issued_zh = empty_browser
+        .post(
+            "/account/tokens",
+            &zh_page.csrf(),
+            &[("name", "本地工具"), ("expires_in_days", "30")],
+        )
+        .await;
+    assert_eq!(issued_zh.status, StatusCode::OK, "{}", issued_zh.html);
+    let plain_zh = extract_token(&issued_zh.html);
+    assert!(plain_zh.starts_with("kxt2_"), "{plain_zh}");
+    empty_catalog_app.shutdown().await.unwrap();
+}

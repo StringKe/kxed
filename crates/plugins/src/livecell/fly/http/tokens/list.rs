@@ -5,7 +5,7 @@ use kxed_livecell::elements::{
     HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
 use kxed_livecell::fly::account::{format_timestamp, ApiTokenSummary};
-use kxed_livecell::sdui::{Badge, Color, EmptyState};
+use kxed_livecell::sdui::{Badge, Color, EmptyState, Size};
 use kxed_livecell::Html as Content;
 
 pub(super) fn token_list(
@@ -42,15 +42,21 @@ pub(super) fn token_list(
                 HtmlDiv::new()
                     .class("kxed-fly-pat-badges")
                     .children(token.abilities.iter().map(|code| {
-                        let label = catalog
-                            .iter()
-                            .find(|item| item.code == *code)
-                            .map_or(code.as_str(), |item| item.label.as_str());
-                        Badge::make(label.to_owned()).color(Color::Default).render()
+                        let (label, color) = if code == "*" {
+                            (t("fly-api-tokens-full-access"), Color::Primary)
+                        } else {
+                            let label = catalog
+                                .iter()
+                                .find(|item| item.code == *code)
+                                .map_or_else(|| code.clone(), |item| item.label.clone());
+                            (label, Color::Default)
+                        };
+                        Badge::make(label).color(color).size(Size::Sm).render()
                     }));
             let last_used = token.last_used_at.map_or_else(
                 || {
                     HtmlSpan::new()
+                        .class("kxed-fly-pat-meta")
                         .child(Content::text(&t("fly-api-tokens-never-used")))
                         .to_html()
                 },
@@ -80,17 +86,23 @@ pub(super) fn token_list(
                 .child(HtmlP::new().child(Content::text(&t("fly-api-tokens-revoke-confirm"))))
                 .child(revoke_form);
             HtmlTr::new()
-                .children(
-                    [
-                        Content::text(&token.name),
-                        badges.to_html(),
-                        format_timestamp(token.created_at),
-                        last_used,
-                        format_timestamp(token.expires_at),
-                        details.to_html(),
-                    ]
-                    .into_iter()
-                    .map(|cell| HtmlTd::new().child(cell).to_html()),
+                .child(HtmlTd::new().child(Content::text(&token.name)))
+                .child(HtmlTd::new().child(badges.to_html()))
+                .child(
+                    HtmlTd::new()
+                        .class("kxed-fly-pat-meta")
+                        .child(format_timestamp(token.created_at)),
+                )
+                .child(HtmlTd::new().class("kxed-fly-pat-meta").child(last_used))
+                .child(
+                    HtmlTd::new()
+                        .class("kxed-fly-pat-meta")
+                        .child(format_timestamp(token.expires_at)),
+                )
+                .child(
+                    HtmlTd::new()
+                        .class("kxed-fly-pat-actions-cell")
+                        .child(details.to_html()),
                 )
                 .to_html()
         });

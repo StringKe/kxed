@@ -1,4 +1,4 @@
-use super::ua::parse_user_agent;
+use super::ua::{parse_user_agent, truncate_user_agent};
 use crate::auth::AuthSessionInfo;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
@@ -6,7 +6,7 @@ use kxed_livecell::elements::{
     HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
     HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTime, HtmlTr, ToHtml,
 };
-use kxed_livecell::sdui::{Badge, Color, EmptyState};
+use kxed_livecell::sdui::{Badge, Color, EmptyState, Size};
 use kxed_livecell::Html as Content;
 
 pub(super) fn session_list(
@@ -83,31 +83,28 @@ fn session_row(
     return_to: Option<&str>,
 ) -> Content {
     let t = |key: &str| words.t(key);
-    let label = parse_user_agent(info.user_agent.as_deref())
-        .unwrap_or_else(|| t("fly-sessions-device-unknown"));
-    let mut device_head = HtmlDiv::new()
-        .class("kxed-fly-sessions-device-head")
-        .child(HtmlSpan::new().child(Content::text(&label)));
-    if is_current {
-        device_head = device_head.child(
-            Badge::make(t("fly-sessions-current"))
-                .color(Color::Success)
-                .render(),
-        );
-    }
-    let mut device_cell = HtmlDiv::new()
-        .class("kxed-fly-sessions-device")
-        .child(device_head);
-    if let Some(raw_ua) = info
+    let raw_ua = info
         .user_agent
         .as_deref()
-        .filter(|ua| !ua.trim().is_empty())
-    {
+        .map(str::trim)
+        .filter(|ua| !ua.is_empty());
+    let label = parse_user_agent(raw_ua)
+        .or_else(|| truncate_user_agent(raw_ua, 32))
+        .unwrap_or_else(|| t("fly-sessions-device-unknown"));
+    let mut device_cell = HtmlDiv::new().class("kxed-fly-sessions-device").child(
+        HtmlSpan::new()
+            .class("kxed-fly-sessions-device-name")
+            .child(Content::text(&label)),
+    );
+    if let Some(ua) = raw_ua {
+        device_cell = device_cell.attr("title", ua);
+    }
+    if is_current {
         device_cell = device_cell.child(
-            HtmlSpan::new()
-                .class("kxed-fly-sessions-ua")
-                .attr("title", raw_ua)
-                .child(Content::text(raw_ua)),
+            Badge::make(t("fly-sessions-current"))
+                .color(Color::Success)
+                .size(Size::Sm)
+                .render(),
         );
     }
     let ip_text = info
@@ -127,17 +124,15 @@ fn session_row(
         revoke_session_control(accounts, words, &info.id, csrf, return_to)
     };
     HtmlTr::new()
-        .children(
-            [
-                device_cell.to_html(),
-                ip_cell,
-                format_local_timestamp(info.created_at),
-                format_local_timestamp(info.last_seen_at),
-                format_local_timestamp(info.expires_at),
-                action_cell,
-            ]
-            .into_iter()
-            .map(|cell| HtmlTd::new().child(cell).to_html()),
+        .child(HtmlTd::new().child(device_cell.to_html()))
+        .child(HtmlTd::new().child(ip_cell))
+        .child(HtmlTd::new().child(format_local_timestamp(info.created_at)))
+        .child(HtmlTd::new().child(format_local_timestamp(info.last_seen_at)))
+        .child(HtmlTd::new().child(format_local_timestamp(info.expires_at)))
+        .child(
+            HtmlTd::new()
+                .class("kxed-fly-sessions-actions-cell")
+                .child(action_cell),
         )
         .to_html()
 }

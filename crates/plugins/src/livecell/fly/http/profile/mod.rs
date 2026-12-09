@@ -221,7 +221,14 @@ async fn profile_page(
         .and_then(|path| accounts.return_path(path));
     if back.is_some() || viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
         let href = back.unwrap_or_else(|| accounts.home(viewer.tenant()));
-        page = page.workspace(href, t("fly-account-back-to-panel"));
+        let nav = super::status::account_nav(
+            accounts,
+            words,
+            super::status::AccountSection::Profile,
+            query.return_to.as_deref(),
+            supports_password,
+        );
+        page = page.nav(nav).workspace(href, t("fly-account-back-to-panel"));
     }
     let mut reply = match error {
         Some(error) => render_error(page, session, error).await?,

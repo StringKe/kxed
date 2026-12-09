@@ -3,7 +3,7 @@ mod page;
 mod workspace;
 
 pub use input::AccountInput;
-pub use page::AccountPage;
+pub use page::{AccountNavItem, AccountPage};
 
 use crate::sdui::{Html, HtmlButton, HtmlForm, HtmlH2, HtmlInput, HtmlP, ToHtml};
 

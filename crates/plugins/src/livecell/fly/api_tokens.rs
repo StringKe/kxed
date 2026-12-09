@@ -116,6 +116,9 @@ impl ApiTokenService for FlyAccounts {
         request.name = request.name.trim().to_owned();
         let max_days = self.max_token_days();
         validate_request(&request, self.api_tokens_catalog(), max_days)?;
+        if request.abilities.is_empty() {
+            request.abilities.push("*".to_owned());
+        }
         let mut principal = AuthPrincipal::new(record.principal.subject.clone());
         if let Some(tenant) = &record.principal.tenant {
             principal = principal.with_tenant(tenant.clone());
@@ -216,7 +219,10 @@ fn validate_request(
     if request.expires_in_days == 0 || request.expires_in_days > max_days {
         return Err(ApiTokenError::InvalidExpiry);
     }
-    if request.abilities.is_empty() || request.abilities.len() > MAX_API_TOKEN_ABILITIES {
+    if request.abilities.is_empty() {
+        return Ok(());
+    }
+    if request.abilities.len() > MAX_API_TOKEN_ABILITIES {
         return Err(ApiTokenError::InvalidAbilities);
     }
     let mut seen = HashSet::with_capacity(request.abilities.len());

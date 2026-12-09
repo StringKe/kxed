@@ -155,13 +155,30 @@ fn domain_validators_enforce_name_ability_expiry_and_redacted_debug() {
 
     let catalog = sample_abilities();
     assert!(validate_ability_catalog(&catalog).is_ok());
-    assert!(validate_ability_catalog(&[]).is_err());
+    assert!(validate_ability_catalog(&[]).is_ok());
     assert!(validate_ability_catalog(&[
         AbilityOption::new("dup", "A", ""),
         AbilityOption::new("dup", "B", ""),
     ])
     .is_err());
     assert!(validate_ability_catalog(&[AbilityOption::new("bad code", "A", "")]).is_err());
+
+    let empty_abilities = IssueApiTokenRequest {
+        name: "Default Full".into(),
+        abilities: vec![],
+        expires_in_days: 30,
+    };
+    assert!(validate_issue_request(&empty_abilities, &catalog, 90).is_ok());
+    assert!(validate_issue_request(&empty_abilities, &[], 90).is_ok());
+    let forged_empty_catalog = IssueApiTokenRequest {
+        name: "Bot".into(),
+        abilities: vec!["admin:all".into()],
+        expires_in_days: 30,
+    };
+    assert_eq!(
+        validate_issue_request(&forged_empty_catalog, &[], 90),
+        Err(ApiTokenError::InvalidAbilities)
+    );
 
     let forged = IssueApiTokenRequest {
         name: "Bot".into(),
@@ -242,7 +259,7 @@ fn invalid_catalog_or_missing_service_fails_panel_registration() {
         tokens: Some(Arc::new(MemoryTokens::with_max_days(90))),
     });
     let err = Panel::new("admin", "/admin", with_service)
-        .with_api_tokens(Vec::new())
+        .with_api_tokens(vec![AbilityOption::new("bad code", "A", "")])
         .register(&runtime)
         .unwrap_err();
     assert_eq!(err, MountError::InvalidPath);
@@ -289,7 +306,7 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
         .set("field:expires_in_days", "30");
     page.submit(ACTION_ISSUE).await.unwrap();
     assert_eq!(tokens.issue_calls(), 0);
-    assert!(page.html().contains("Select at least one ability"));
+    assert!(page.html().contains("Abilities must be from the allowed catalog"));
 
     page.set("field:name", "MCP Client")
         .set("field:abilities", json!(["reports:read"]))

@@ -104,6 +104,35 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
     assert!(page.html.contains("Safari · iPhone"), "{}", page.html);
     assert!(page.html.contains("Current device"), "{}", page.html);
     assert!(
+        page.html.contains("kxed-account-brand-fallback")
+            && page.html.contains("Account center"),
+        "{}",
+        page.html
+    );
+    assert!(
+        page.html.contains("kxed-fly-sessions-table-wrap")
+            && page.html.contains("overflow-x: auto"),
+        "{}",
+        page.html
+    );
+    // 必须内联 Badge 样式表，且当前设备为语义徽章，不再裸铺多行原始 UA
+    assert!(page.html.contains(".kxed-badge {"), "{}", page.html);
+    assert!(
+        page.html.contains("kxed-badge kxed-color-success"),
+        "{}",
+        page.html
+    );
+    assert!(
+        !page.html.contains("kxed-fly-sessions-ua"),
+        "{}",
+        page.html
+    );
+    assert!(
+        page.html.contains(&format!("title=\"{chrome_mac}\"")),
+        "{}",
+        page.html
+    );
+    assert!(
         page.html.contains("data-livecell-local-time=\"datetime\""),
         "{}",
         page.html
@@ -114,10 +143,36 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
     // PAT 不出现在设备会话列表中
     assert!(!page.html.contains("ci-bot"), "{}", page.html);
 
-    // 中文语言协商校验
+    // 中文语言协商校验：统一侧栏无「登录会话」重复项，当前页高亮
+    let zh_profile = fixture
+        .browser
+        .get_in("/account/profile?return_to=/t/alpha/work", "zh-CN")
+        .await;
+    assert_eq!(zh_profile.status, StatusCode::OK);
+    assert!(zh_profile.html.contains("个人中心"), "{}", zh_profile.html);
+    assert!(
+        !zh_profile.html.contains("登录会话"),
+        "左侧导航不应出现与登录设备重复的「登录会话」: {}",
+        zh_profile.html
+    );
+    assert!(
+        zh_profile
+            .html
+            .contains("href=\"/account/sessions?return_to=%2Ft%2Falpha%2Fwork\">登录设备</a>"),
+        "{}",
+        zh_profile.html
+    );
+
     let zh = fixture.browser.get_in("/account/sessions", "zh-CN").await;
     assert_eq!(zh.status, StatusCode::OK);
+    assert!(zh.html.contains("个人中心"), "{}", zh.html);
     assert!(zh.html.contains("登录设备"), "{}", zh.html);
+    assert!(
+        zh.html
+            .contains("aria-current=\"page\" href=\"/account/sessions\">登录设备</a>"),
+        "{}",
+        zh.html
+    );
     assert!(zh.html.contains("当前设备"), "{}", zh.html);
     assert!(zh.html.contains("退出其他所有设备"), "{}", zh.html);
 

@@ -38,12 +38,15 @@ impl ApiTokenService for CatalogCheckedService {
     async fn issue(
         &self,
         viewer: &Viewer,
-        request: IssueApiTokenRequest,
+        mut request: IssueApiTokenRequest,
     ) -> Result<IssuedApiToken, ApiTokenError> {
         if viewer.impersonator().is_some() {
             return Err(ApiTokenError::ImpersonationForbidden);
         }
         validate_issue_request(&request, &self.abilities, self.inner.max_expiry_days())?;
+        if request.abilities.is_empty() {
+            request.abilities.push("*".to_owned());
+        }
         self.inner.issue(viewer, request).await
     }
 

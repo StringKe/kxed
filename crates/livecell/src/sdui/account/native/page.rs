@@ -4,6 +4,36 @@ use crate::sdui::{
     HtmlP, HtmlStyle, HtmlTitle, SimplePage, Style, ToHtml,
 };
 
+/// 工作区左侧导航条目，支持页内锚点与跨页链接。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountNavItem {
+    pub label: String,
+    pub href: String,
+    pub current: bool,
+    pub divider_before: bool,
+}
+
+impl AccountNavItem {
+    pub fn new(label: impl Into<String>, href: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            href: href.into(),
+            current: false,
+            divider_before: false,
+        }
+    }
+
+    pub fn current(mut self, current: bool) -> Self {
+        self.current = current;
+        self
+    }
+
+    pub fn divider_before(mut self) -> Self {
+        self.divider_before = true;
+        self
+    }
+}
+
 pub struct AccountPage {
     title: String,
     subheading: Option<String>,
@@ -15,6 +45,8 @@ pub struct AccountPage {
     lang: String,
     dir: Option<String>,
     brand: Option<Html>,
+    brand_title: Option<String>,
+    nav: Option<Vec<AccountNavItem>>,
     workspace: Option<(String, String)>,
     headless: bool,
 }
@@ -39,6 +71,8 @@ impl AccountPage {
             lang: "en".to_string(),
             dir: None,
             brand: None,
+            brand_title: None,
+            nav: None,
             workspace: None,
             headless: false,
         }
@@ -59,6 +93,18 @@ impl AccountPage {
     /// 品牌标识：单表单页写在面板顶部，工作区布局写在顶栏左侧。内容由使用者给出。
     pub fn brand(mut self, brand: Html) -> Self {
         self.brand = Some(brand);
+        self
+    }
+
+    /// 宿主未配置自定义品牌时，工作区顶栏左侧展示的兜底品牌标题。
+    pub fn brand_title(mut self, title: impl Into<String>) -> Self {
+        self.brand_title = Some(title.into());
+        self
+    }
+
+    /// 显式指定工作区左侧导航条目（支持页内锚点与跨页子路由），替代从卡片标题自动推导。
+    pub fn nav(mut self, items: Vec<AccountNavItem>) -> Self {
+        self.nav = Some(items);
         self
     }
 
@@ -151,6 +197,8 @@ impl AccountPage {
                         title: &self.title,
                         subheading: self.subheading,
                         brand: self.brand,
+                        brand_title: self.brand_title,
+                        nav: self.nav,
                         back,
                         feedback,
                     },
