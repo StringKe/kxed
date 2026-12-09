@@ -260,6 +260,7 @@ fly-account-go-back = Return to the previous page and try again
 
 fly-users-label = User
 fly-users-plural-label = Users
+fly-users-id = ID
 fly-users-username = Username
 fly-users-you = { $name } (you)
 fly-users-username-hint = Used to sign in; stored in lowercase

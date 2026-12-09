@@ -163,6 +163,19 @@ fn username_text(ctx: &ClosureCtx<'_>) -> String {
     }
 }
 
+fn id_column() -> TextColumn {
+    TextColumn::make("id")
+        .label(msg("fly-users-id"))
+        .nowrap()
+        .copyable()
+}
+
+fn id_entry() -> TextEntry {
+    TextEntry::make("id")
+        .label(msg("fly-users-id"))
+        .copyable()
+}
+
 fn username_column() -> TextColumn {
     TextColumn::make("username")
         .label(msg("fly-users-username"))

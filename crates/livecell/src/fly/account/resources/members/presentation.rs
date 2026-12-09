@@ -1,6 +1,8 @@
 //! 成员页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `MembersResource` 委托 `kxed_core::auth::Authorizer` 判定。
 
-use super::super::{status_column, status_entry, username_column, username_entry};
+use super::super::{
+    id_column, id_entry, status_column, status_entry, username_column, username_entry,
+};
 use crate::fly::account::{MemberRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::msg;
 use crate::fly::{ActionScope, ResourceAction};
@@ -38,6 +40,7 @@ pub(super) fn role_field() -> TextInput {
 pub(super) fn table(state: &TableState) -> Table {
     let role = BadgeColumn::make("role").label(msg("fly-members-role"));
     Table::make(state)
+        .column(id_column())
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(role)
@@ -59,6 +62,7 @@ pub(super) fn form() -> Schema {
 
 pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
+        .entry(id_entry())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
         .entry(TextEntry::make("role").label(msg("fly-members-role")).badge())

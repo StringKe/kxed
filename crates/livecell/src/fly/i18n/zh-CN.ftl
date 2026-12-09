@@ -248,6 +248,7 @@ fly-account-go-back = 请返回上一页后重试
 
 fly-users-label = 用户
 fly-users-plural-label = 用户
+fly-users-id = ID
 fly-users-username = 用户名
 fly-users-you = { $name }（你）
 fly-users-username-hint = 用于登录，按小写保存

@@ -260,6 +260,7 @@ fly-account-go-back = पिछले पेज पर वापस जाएं
 
 fly-users-label = उपयोगकर्ता
 fly-users-plural-label = उपयोगकर्ता
+fly-users-id = ID
 fly-users-username = उपयोगकर्ता नाम
 fly-users-you = { $name } (आप)
 fly-users-username-hint = साइन इन के लिए उपयोग होता है; छोटे अक्षरों में सहेजा जाता है

@@ -1,7 +1,8 @@
 //! 用户管理页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `UsersResource` 按调用者重新判定。
 
 use super::super::{
-    current_password_field, status_column, status_entry, username_column, username_entry,
+    current_password_field, id_column, id_entry, status_column, status_entry, username_column,
+    username_entry,
 };
 use crate::fly::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::{builtin, msg};
@@ -87,6 +88,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
     Table::make(state)
+        .column(id_column())
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status_column())
@@ -118,6 +120,7 @@ pub(super) fn form() -> Schema {
 
 pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
+        .entry(id_entry())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
         .entry(status_entry())
