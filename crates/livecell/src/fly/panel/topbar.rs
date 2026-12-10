@@ -139,10 +139,7 @@ impl AccountLinks {
                 tokens_url.to_owned(),
             ));
         } else if let Some(tokens_url) = account_tokens_url.filter(|url| !url.is_empty()) {
-            menu = menu.link(link(
-                "fly-api-tokens-title",
-                format!("{tokens_url}?{back}"),
-            ));
+            menu = menu.link(link("fly-api-tokens-title", format!("{tokens_url}?{back}")));
         }
         let menu = menu.divider().link(link(
             "fly-account-sign-out",

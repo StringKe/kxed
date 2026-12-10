@@ -28,7 +28,11 @@ impl LivecellRuntime {
             .unwrap_or_else(|e| e.into_inner())
             .drain()
             .collect();
-        self.inner.topics.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.inner
+            .topics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.inner
             .sessions
             .write()

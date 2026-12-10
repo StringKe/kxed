@@ -182,9 +182,11 @@ impl InfolistEntry for TextEntry {
                     let key = if *flag { "sdui-yes" } else { "sdui-no" };
                     crate::sdui::i18n::msg(key).get(prepared.ctx())
                 });
-                let color = self
-                    .mapped_color(raw)
-                    .unwrap_or(if *flag { Color::Success } else { Color::Gray });
+                let color = self.mapped_color(raw).unwrap_or(if *flag {
+                    Color::Success
+                } else {
+                    Color::Gray
+                });
                 return HtmlSpan::new()
                     .class("kxed-badge")
                     .class(color.class())

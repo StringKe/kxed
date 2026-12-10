@@ -1,10 +1,5 @@
-//! 骨架与导航体系：
-//! 1. `Layout`（`crate::page`）：纯 HTML 文档壳；
-//! 2. `PageLayout`：面向官网/落地页/公开页的通用页壳（header / main / footer / content width）；
-//! 3. `AppLayout`：登录后无侧栏应用页壳（Brand + 轻量返回 + 时区/用户菜单/暗色切换 + 居中 SubNavigation，用于 `/account/*` 等）；
-//! 4. `PanelLayout`：完整后台骨架（sidebar、topbar、content 三段式布局、应用切换器与多标签页，用于 `/admin/*`）。
-//!
-//! 权限裁剪是异步的而 render 是同步的，导航因此分成 `Navigation` 声明与 mount 里 await 出来的 `ResolvedNavigation` 可见树，render 只读后者。
+//! 骨架与导航体系：依次分层为 `Layout`、`PageLayout`、`AppLayout`（无侧栏应用壳）与 `PanelLayout`（完整后台骨架）。
+//! 导航拆分为声明式 `Navigation` 与异步权限裁剪后的 `ResolvedNavigation`，同步 render 只读后者。
 
 mod app_layout;
 mod brand;

@@ -2,16 +2,8 @@
 
 use super::page::{AccountBlock, AccountNavItem};
 use crate::sdui::{
-    Html, HtmlA, HtmlDiv, HtmlH1, HtmlHeader, HtmlNav, HtmlP, HtmlSection, HtmlSpan, ToHtml,
+    icons, Html, HtmlA, HtmlDiv, HtmlH1, HtmlHeader, HtmlNav, HtmlP, HtmlSection, HtmlSpan, ToHtml,
 };
-
-const DEFAULT_BRAND_ICON: &str = concat!(
-    "<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" ",
-    "stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">",
-    "<circle cx=\"12\" cy=\"8\" r=\"4\"/>",
-    "<path d=\"M4 20a8 8 0 0 1 16 0\"/>",
-    "</svg>"
-);
 
 pub(super) struct Parts<'a> {
     pub title: &'a str,
@@ -156,7 +148,7 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
                 HtmlSpan::new()
                     .class("kxed-account-brand-mark")
                     .aria("hidden", "true")
-                    .child(Html::dangerously_from_raw(DEFAULT_BRAND_ICON)),
+                    .child(icons::user()),
             )
             .child(
                 HtmlSpan::new()
@@ -168,7 +160,11 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
     let bar = HtmlHeader::new().class("kxed-account-bar").child(
         HtmlDiv::new()
             .class("kxed-account-bar-inner")
-            .child(HtmlDiv::new().class("kxed-account-brand").child(brand_content))
+            .child(
+                HtmlDiv::new()
+                    .class("kxed-account-brand")
+                    .child(brand_content),
+            )
             .child(
                 HtmlA::new()
                     .class("kxed-button kxed-color-default kxed-account-back")

@@ -17,7 +17,10 @@ impl RuntimeInner {
 
     /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与 opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
     pub(super) fn mint_token(&self) -> Result<String, AddressError> {
-        self.addressing.lock().unwrap_or_else(|e| e.into_inner()).mint()
+        self.addressing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .mint()
     }
 
     pub(super) fn mint_page_token(&self) -> Result<String, MountError> {
@@ -166,7 +169,11 @@ impl LivecellRuntime {
 
     /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 不内嵌节点 tag。
     pub fn set_addressing(&self, addressing: Arc<dyn PageAddressing>) {
-        *self.inner.addressing.lock().unwrap_or_else(|e| e.into_inner()) = addressing;
+        *self
+            .inner
+            .addressing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = addressing;
     }
 
     /// 注入集群扇出回调：服务端主动投递完成后经它把 effect 连同 assets 交给宿主跨节点转发。未注入时引擎不做任何跨节点动作。

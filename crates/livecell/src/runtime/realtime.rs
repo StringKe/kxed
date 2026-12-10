@@ -28,7 +28,11 @@ impl LivecellRuntime {
             .unwrap_or_else(|e| e.into_inner())
             .subscribers(topic);
         self.expire_stale_subscribers(&targets);
-        let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let sessions = self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
         let mut delivered = 0;
         let now = Instant::now();
         for (session, mut include_pages) in targets {
@@ -75,7 +79,11 @@ impl LivecellRuntime {
         reject_remount(&effect)?;
         let delivery = Arc::new(EffectDelivery::new(effect));
         let bytes = self.inner.delivery_bytes(&delivery)?;
-        let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let sessions = self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
         let mut delivered = 0;
         let now = Instant::now();
         for state in sessions.values() {

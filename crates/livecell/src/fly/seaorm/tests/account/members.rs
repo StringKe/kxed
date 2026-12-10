@@ -2,8 +2,7 @@
 
 use super::{fixture, source, Fixture, PASSWORD};
 use crate::fly::account::{
-    AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant,
-    MemberRecord,
+    AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant, MemberRecord,
 };
 use sea_orm::DatabaseConnection;
 
@@ -112,8 +111,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
-    let removed =
-        accounts.remove_member_in_tenant(fixture.carol, "globex");
+    let removed = accounts.remove_member_in_tenant(fixture.carol, "globex");
     assert_eq!(removed.await, Ok(()));
     assert!(!accounts
         .is_session_valid(&session, &principal.security_stamp)

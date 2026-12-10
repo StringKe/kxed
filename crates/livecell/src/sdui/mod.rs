@@ -68,13 +68,13 @@ pub use crate::{
     field_state_builders, field_ui_state_builders, field_validation_builders,
     field_visibility_builders, html, is_command_ack_requested, is_recording_procedure_uses,
     layout_columns_builders, layout_span_builders, lint, probe_frame_id, probe_page_uses,
-    record_procedure_use, schema, script, store, style, url, widget_chrome_builders, AddressError, AssetDescriptor,
-    AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource,
-    Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage, ClusterRelay,
-    CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
-    ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch, Document,
-    DocumentError, DomEvent, Effect, EffectDelivery, EncodedResponse, EventAction, EventCtx,
-    FieldErrors, HeadTag, Html, I18nError, Language, Layout, LiveComponent, LiveError,
+    record_procedure_use, schema, script, store, style, url, widget_chrome_builders, AddressError,
+    AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport,
+    AssetSource, Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage,
+    ClusterRelay, CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+    ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch,
+    Document, DocumentError, DomEvent, Effect, EffectDelivery, EncodedResponse, EventAction,
+    EventCtx, FieldErrors, HeadTag, Html, I18nError, Language, Layout, LiveComponent, LiveError,
     LiveErrorKind, LiveNotice, LiveResult, LiveResultExt, LiveStream, LiveTest, LivecellLimits,
     LivecellMetricsSnapshot, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
     MountCtx, MountError, MountReason, MountedPage, NavigationAuthorizeRequest,
@@ -102,9 +102,9 @@ pub use crate::{
 
 pub use account::{
     search_loader, AccountForm, AccountInput, AccountNavItem, AccountPage, GlobalSearch,
-    GlobalSearchError,
-    GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader, SearchQuery, SearchResult,
-    SearchStatus, SimplePage, TenantChoice, TenantSubmit, TenantSwitcher, UserMenu,
+    GlobalSearchError, GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader,
+    SearchQuery, SearchResult, SearchStatus, SimplePage, TenantChoice, TenantSubmit,
+    TenantSwitcher, UserMenu,
 };
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{
@@ -140,8 +140,8 @@ pub use fields::{
 };
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
-pub use infolist::DescriptionsLayout;
 pub use icons::{Icon, IntoIcon};
+pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, DateEntry, Entry, EntryAlign, EntryDefault, EntryWeight,
     IconEntry, ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry,

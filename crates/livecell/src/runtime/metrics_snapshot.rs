@@ -52,9 +52,24 @@ pub struct LivecellMetricsSnapshot {
 impl LivecellRuntime {
     pub fn metrics_snapshot(&self) -> LivecellMetricsSnapshot {
         let mut snapshot = LivecellMetricsSnapshot {
-            pages: self.inner.pages.read().unwrap_or_else(|e| e.into_inner()).len(),
-            sessions: self.inner.sessions.read().unwrap_or_else(|e| e.into_inner()).len(),
-            retired_replay_bytes: self.inner.retired.lock().unwrap_or_else(|e| e.into_inner()).bytes(),
+            pages: self
+                .inner
+                .pages
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .len(),
+            sessions: self
+                .inner
+                .sessions
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .len(),
+            retired_replay_bytes: self
+                .inner
+                .retired
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .bytes(),
             remount_replay_bytes: self
                 .inner
                 .remounts

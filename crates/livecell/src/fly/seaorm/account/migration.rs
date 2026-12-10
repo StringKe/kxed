@@ -162,7 +162,11 @@ pub(crate) async fn create_tables_and_indexes<C: ConnectionTrait>(
     memberships
         .table(tables.memberships_iden())
         .if_not_exists()
-        .col(ColumnDef::new(MembershipCol::UserId).big_integer().not_null())
+        .col(
+            ColumnDef::new(MembershipCol::UserId)
+                .big_integer()
+                .not_null(),
+        )
         .col(
             ColumnDef::new(MembershipCol::TenantId)
                 .string_len(191)
@@ -218,8 +222,16 @@ pub(crate) async fn create_tables_and_indexes<C: ConnectionTrait>(
                 .not_null(),
         )
         .col(ColumnDef::new(RecoveryCodeCol::Salt).string().not_null())
-        .col(ColumnDef::new(RecoveryCodeCol::CodeHash).string().not_null())
-        .col(ColumnDef::new(RecoveryCodeCol::Pending).boolean().not_null());
+        .col(
+            ColumnDef::new(RecoveryCodeCol::CodeHash)
+                .string()
+                .not_null(),
+        )
+        .col(
+            ColumnDef::new(RecoveryCodeCol::Pending)
+                .boolean()
+                .not_null(),
+        );
     mysql_options(&mut recovery_codes, backend);
     db.execute(&recovery_codes).await?;
 

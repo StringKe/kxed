@@ -95,8 +95,8 @@ impl GlobalSearch {
         for class in &self.extra_classes {
             wrapper = wrapper.class(class.get(ctx));
         }
-const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
-const PLATFORM_SHORTCUT_TEXT: &str = "($el.ownerDocument.defaultView && $el.ownerDocument.defaultView.clientInformation && /Mac|iPhone|iPad|iPod/i.test($el.ownerDocument.defaultView.clientInformation.platform || $el.ownerDocument.defaultView.clientInformation.userAgent)) ? '⌘K' : 'Ctrl K'";
+        const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
+        const PLATFORM_SHORTCUT_TEXT: &str = "($el.ownerDocument.defaultView && $el.ownerDocument.defaultView.clientInformation && /Mac|iPhone|iPad|iPod/i.test($el.ownerDocument.defaultView.clientInformation.platform || $el.ownerDocument.defaultView.clientInformation.userAgent)) ? '⌘K' : 'Ctrl K'";
 
         wrapper
             .attr("x-data", self.scope(&body))

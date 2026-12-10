@@ -88,7 +88,7 @@ impl AccountInput {
 
     /// 显式声明是否对 1Password 等密码管理器隐藏此输入项（输出 `data-1p-ignore="true"`）。
     /// 未显式调用时，非密码框且 `autocomplete="off"` 的普通输入默认自动忽略。
-    pub fn ignore_password_manager(mut self, ignore: bool) -> Self {
+    pub fn with_ignore_password_manager(mut self, ignore: bool) -> Self {
         self.ignore_password_manager = Some(ignore);
         self
     }
@@ -318,20 +318,24 @@ mod tests {
         );
         // 非凭据普通文本输入自动附加 data-1p-ignore="true" + autocomplete="off"
         let nick_idx = doc.find("name=\"nickname\"").expect("nickname input");
-        let nick_tag = &doc[doc[..nick_idx].rfind('<').unwrap()..nick_idx + doc[nick_idx..].find('>').unwrap()];
+        let nick_tag = &doc
+            [doc[..nick_idx].rfind('<').unwrap()..nick_idx + doc[nick_idx..].find('>').unwrap()];
         assert!(
-            nick_tag.contains("autocomplete=\"off\"") && nick_tag.contains("data-1p-ignore=\"true\""),
+            nick_tag.contains("autocomplete=\"off\"")
+                && nick_tag.contains("data-1p-ignore=\"true\""),
             "{nick_tag}"
         );
         // 用户名与密码框不带 data-1p-ignore
         let user_idx = doc.find("name=\"username\"").expect("username input");
-        let user_tag = &doc[doc[..user_idx].rfind('<').unwrap()..user_idx + doc[user_idx..].find('>').unwrap()];
+        let user_tag = &doc
+            [doc[..user_idx].rfind('<').unwrap()..user_idx + doc[user_idx..].find('>').unwrap()];
         assert!(!user_tag.contains("data-1p-ignore"), "{user_tag}");
         // 密码显隐按钮确保 type="button" 且 tabindex="-1"
         let toggle_idx = doc
             .find("data-kxed-password-toggle=")
             .expect("password toggle");
-        let toggle_tag = &doc[doc[..toggle_idx].rfind('<').unwrap()..toggle_idx + doc[toggle_idx..].find('>').unwrap()];
+        let toggle_tag = &doc[doc[..toggle_idx].rfind('<').unwrap()
+            ..toggle_idx + doc[toggle_idx..].find('>').unwrap()];
         assert!(
             toggle_tag.contains("type=\"button\"") && toggle_tag.contains("tabindex=\"-1\""),
             "{toggle_tag}"

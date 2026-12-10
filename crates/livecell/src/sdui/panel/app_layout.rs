@@ -1,8 +1,5 @@
-//! 登录后无侧栏应用页壳：直接组合 `PageLayout`（位于 `PageLayout` 与 `PanelLayout` 之间），
-//! 专供 `/account/*` 个人账号中心与登录后无业务侧栏的独立单页使用。
-//! 顶栏左侧提供 `Brand` + 轻量返回入口，右侧承载时区切换、语言切换、用户菜单与暗色切换；
-//! 正文居中并支持可选 `SubNavigation`，绝不渲染左侧业务侧栏或汉堡折叠按钮。
-//! `PanelLayout` 直接组合本结构复用顶栏与主内容区底座，避免重复实现两套顶栏与内容区。
+//! 登录后无侧栏应用页壳（位于 `PageLayout` 与 `PanelLayout` 之间），供 `/account/*` 等无侧栏单页使用。
+//! 顶栏承载品牌、返回入口与右侧工具条，正文居中并支持 `SubNavigation`；`PanelLayout` 直接组合本结构复用顶栏与主内容区。
 
 use super::brand::Brand;
 use super::page_layout::{slots, PageLayout};
@@ -179,10 +176,7 @@ impl AppLayout {
             .with_assets(&self.page.assets)
     }
 
-    /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：
-    /// 左侧依次排布 `start_leading`（如侧栏折叠键）、可选 9-dot `app_launcher`、轻量 `back_link`、
-    /// 可选 `app_switcher`、条件竖线分隔、可选 `Brand`（存在 `app_switcher` 时不重复渲染）、`start_trailing`（如面包屑）与 `topbar_start`；
-    /// 中间可选 `center`（如 Top/Mix 导航），右侧复用 `PageLayout::render_topbar_end`（时区/用户菜单/暗色切换）。
+    /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：左侧排布启动器、返回、应用切换器、品牌与前置槽，中间放主导航，右侧复用 `PageLayout::render_topbar_end`。
     pub(super) fn render_topbar(
         &self,
         ctx: &ClosureCtx<'_>,

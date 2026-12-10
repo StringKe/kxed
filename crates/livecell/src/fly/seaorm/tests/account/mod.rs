@@ -66,7 +66,10 @@ pub(super) async fn all_user_rows(db: &DatabaseConnection) -> Vec<UserRow> {
         .collect()
 }
 
-pub(super) async fn recovery_code_rows(db: &DatabaseConnection, user_id: i64) -> Vec<RecoveryCodeRow> {
+pub(super) async fn recovery_code_rows(
+    db: &DatabaseConnection,
+    user_id: i64,
+) -> Vec<RecoveryCodeRow> {
     let tables = test_tables();
     let query = Query::select()
         .columns([

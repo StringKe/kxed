@@ -153,8 +153,8 @@ pub(super) fn no_match_expression(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_
         .configured_options
         .iter()
         .map(|option| {
-            let encoded =
-                serde_json::to_string(&option.label.get(ctx)).expect("select option label serializes");
+            let encoded = serde_json::to_string(&option.label.get(ctx))
+                .expect("select option label serializes");
             format!("{encoded}.toLowerCase().includes(search.toLowerCase())")
         })
         .collect();

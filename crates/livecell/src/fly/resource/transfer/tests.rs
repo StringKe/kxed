@@ -328,7 +328,8 @@ fn transfer_single_and_framed_documents_include_dir_favicon_title_suffix_and_met
         tags: std::sync::Arc::from([]),
     };
     let ar = Language::new(Locale::parse("ar").unwrap(), None);
-    let single_html = super::document::page(&ar, "Import", None, &head, vec![crate::Html::text("body")]);
+    let single_html =
+        super::document::page(&ar, "Import", None, &head, vec![crate::Html::text("body")]);
     assert!(
         single_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
         "{single_html}"

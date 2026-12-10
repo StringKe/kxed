@@ -260,7 +260,10 @@ impl super::RuntimeInner {
     /// 从 page 表与 topic 索引移除；返回 page 表里是否确有该项。
     pub(super) fn forget_page(&self, page: &str) -> bool {
         let mut pages = self.pages.write().unwrap_or_else(|e| e.into_inner());
-        self.topics.lock().unwrap_or_else(|e| e.into_inner()).remove(page);
+        self.topics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(page);
         pages.remove(page).is_some()
     }
 }

@@ -241,7 +241,9 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 Ok((_, routes, frame)) => import::too_large(&import::Page {
                     routes: &routes,
                     request: &request,
-                    frame: frame.map(|frame| frame.with_head(head.tags.clone())).as_ref(),
+                    frame: frame
+                        .map(|frame| frame.with_head(head.tags.clone()))
+                        .as_ref(),
                     head: &head,
                     formats: &formats,
                 }),

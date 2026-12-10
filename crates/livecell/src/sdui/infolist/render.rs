@@ -89,9 +89,7 @@ fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
     let already_badge = value.__rendered().starts_with("<span class=\"kxed-badge");
     let mut content = attach_icon(entry, ctx, value);
     if entry.badge.get(ctx) && !already_badge {
-        let mut badge = HtmlSpan::new()
-            .class("kxed-badge")
-            .data("variant", "light");
+        let mut badge = HtmlSpan::new().class("kxed-badge").data("variant", "light");
         if let Some(color) = entry.color.as_ref().map(|color| color.get(ctx)) {
             badge = badge.class(color.class());
         }

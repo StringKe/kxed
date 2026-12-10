@@ -4,8 +4,8 @@ use super::{
     DETACHED_PAGE,
 };
 use crate::{
-    ClientKind, ClientMessage, ComponentEvent, ComponentOperation, Effect, RemountReason,
-    RenderOperation, ServerMessage, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentEvent, ComponentOperation, Effect, RenderOperation,
+    ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::time::Instant;
@@ -145,7 +145,11 @@ impl LivecellRuntime {
         message: &ClientMessage,
         viewer: &Viewer,
     ) -> Option<Result<Remounted, RuntimeError>> {
-        let mut echoes = self.inner.remounts.lock().unwrap_or_else(|e| e.into_inner());
+        let mut echoes = self
+            .inner
+            .remounts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         echoes.expire_while(|echo| {
             echo.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
         });
@@ -186,7 +190,11 @@ impl LivecellRuntime {
 
     fn remember_remount(&self, message: &ClientMessage, viewer: &Viewer, remounted: &Remounted) {
         let bytes = crate::store::json_len(message) + crate::store::json_len(&remounted.response);
-        let mut echoes = self.inner.remounts.lock().unwrap_or_else(|e| e.into_inner());
+        let mut echoes = self
+            .inner
+            .remounts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         echoes.push(
             (message.page.clone(), message.event_id.clone()),
             RemountEcho {
@@ -322,24 +330,5 @@ impl LivecellRuntime {
         };
         self.inner.check_response(&response)?;
         Ok((response, restored))
-    }
-}
-
-/// 已摘除 page 的 WS connect 回执：回显客户端的 page 与 revision 以通过浏览器响应校验，下发 `RemountReason::Gone`。
-pub(super) fn connect_remount_signal(message: &ClientMessage) -> ServerMessage {
-    ServerMessage {
-        version: PROTOCOL_VERSION,
-        page: message.page.clone(),
-        connection: None,
-        csrf: None,
-        event_id: Some(message.event_id.clone()),
-        revision: message.revision,
-        returns: Vec::new(),
-        dispatches: Vec::new(),
-        error: None,
-        assets: Vec::new(),
-        effects: vec![Effect::Remount {
-            reason: RemountReason::Gone,
-        }],
     }
 }

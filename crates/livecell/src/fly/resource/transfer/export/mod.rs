@@ -1,8 +1,9 @@
 //! 导出：按列表页同一份 `TableState` 声明解出筛选、排序与搜索，逐页经 `list` 取数，每行再按 `access(viewer, Some(id))`
 //! 要求 `View`，没放行的行不写出。通过可插拔 [`ExportFormat`] 按 `?format=` 切换 CSV/XLSX 等格式。
 
-#[path = "export_labels.rs"]
-mod export_labels;
+mod labels;
+#[cfg(test)]
+mod tests;
 
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use super::TransferRequest;
@@ -65,12 +66,8 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let columns = Arc::new(table.visible_column_names(&request.viewer));
     let temporal_kinds = Arc::new(table.visible_column_temporal_kinds(&request.viewer));
     let export_tz = resolve_export_timezone(request.query.as_deref());
-    let labels = export_labels::visible_column_labels(
-        &table,
-        &request.viewer,
-        &request.language,
-        columns.len(),
-    );
+    let column_labels =
+        labels::visible_column_labels(&table, &request.viewer, &request.language, columns.len());
     let mut query = state.query().clone();
     query.set_per_page(MAX_PER_PAGE);
     match query.uses_cursor() {
@@ -88,14 +85,14 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            let base = labels
+            let base = column_labels
                 .get(index)
                 .map(String::as_str)
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
                 .unwrap_or(name.as_str());
             let kind = temporal_kinds.get(index).copied().flatten();
-            let label = export_labels::annotate_export_header(base, kind, &export_tz);
+            let label = labels::annotate_export_header(base, kind, &export_tz);
             ExportColumn {
                 name: name.clone(),
                 label,
@@ -289,7 +286,7 @@ async fn collect_rows<R: ResourceContract>(
                 .enumerate()
                 .map(|(index, column)| {
                     let kind = temporal_kinds.get(index).copied().flatten();
-                    export_labels::format_export_cell(lookup(value, column), kind, export_tz)
+                    labels::format_export_cell(lookup(value, column), kind, export_tz)
                 })
                 .collect()
         })
@@ -299,99 +296,4 @@ async fn collect_rows<R: ResourceContract>(
 fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.')
         .try_fold(value, |value, segment| value.get(segment))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::fly::resource::{ResourceAccess, ResourceError};
-    use crate::sdui::table::{Record, RecordPage, TableQuery, TableState};
-    use crate::sdui::{Schema, Table, TextColumn};
-    use serde_json::json;
-    use std::sync::Mutex;
-
-    struct TzCapturingResource {
-        seen_tzs: Arc<Mutex<Vec<String>>>,
-    }
-
-    impl ResourceContract for TzCapturingResource {
-        type Record = Value;
-        type Id = i64;
-
-        fn label() -> String {
-            "Event".into()
-        }
-
-        fn plural_label() -> String {
-            "Events".into()
-        }
-
-        fn routes() -> ResourceRoutes {
-            ResourceRoutes::new("/events")
-        }
-
-        fn table(state: &TableState) -> Table {
-            Table::make(state).column(TextColumn::make("id").label("ID"))
-        }
-
-        fn form() -> Schema {
-            Schema::new()
-        }
-
-        async fn access(
-            &self,
-            _viewer: &Viewer,
-            _id: Option<&Self::Id>,
-        ) -> Result<ResourceAccess, ResourceError> {
-            Ok(ResourceAccess::all())
-        }
-
-        async fn list(
-            &self,
-            _viewer: &Viewer,
-            _query: &TableQuery,
-        ) -> Result<RecordPage, ResourceError> {
-            self.seen_tzs
-                .lock()
-                .unwrap()
-                .push(ViewerTimezone::current().as_str().to_owned());
-            Ok(RecordPage::new(vec![Record::new("1", json!({"id": 1}))]))
-        }
-
-        async fn find(&self, _viewer: &Viewer, _id: &Self::Id) -> Result<Value, ResourceError> {
-            Ok(json!({"id": 1}))
-        }
-
-        async fn create(&self, _viewer: &Viewer, _data: &Value) -> Result<Self::Id, ResourceError> {
-            Ok(1)
-        }
-
-        async fn update(
-            &self,
-            _viewer: &Viewer,
-            _id: &Self::Id,
-            _data: &Value,
-        ) -> Result<(), ResourceError> {
-            Ok(())
-        }
-
-        async fn delete(&self, _viewer: &Viewer, _id: &Self::Id) -> Result<(), ResourceError> {
-            Ok(())
-        }
-    }
-
-    #[tokio::test]
-    async fn export_load_runs_resource_list_inside_export_timezone_scope() {
-        let seen_tzs = Arc::new(Mutex::new(Vec::new()));
-        let resource = TzCapturingResource {
-            seen_tzs: seen_tzs.clone(),
-        };
-        let tz = ViewerTimezone::new("Asia/Shanghai").unwrap();
-        let query = TableQuery::default();
-        let page = load(&resource, &Viewer::anonymous(), &query, &tz)
-            .await
-            .unwrap();
-        assert_eq!(page.len(), 1);
-        assert_eq!(seen_tzs.lock().unwrap().as_slice(), &["Asia/Shanghai"]);
-    }
 }

@@ -47,8 +47,12 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
         -> AdminFuture<'a, bool>;
-    fn update_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
-        -> AdminFuture<'a, ()>;
+    fn update_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        role: &'a str,
+    ) -> AdminFuture<'a, ()>;
     fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;

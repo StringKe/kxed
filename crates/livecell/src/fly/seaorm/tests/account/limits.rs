@@ -210,7 +210,10 @@ pub(super) async fn username_variants_share_one_quota(db: &DatabaseConnection) {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!((shown.id, shown.identifier.as_str()), (accented, "b\u{f6}b"));
+    assert_eq!(
+        (shown.id, shown.identifier.as_str()),
+        (accented, "b\u{f6}b")
+    );
 }
 
 /// 攻击者用自己的账户登录成功只退回自己这一次，之前的失败仍然算数。

@@ -1,6 +1,7 @@
 mod head;
 
 use super::*;
+use crate::{Html, MountedPage};
 
 fn mounted() -> MountedPage {
     let locale = crate::Locale::parse("zh-CN").unwrap();
@@ -336,7 +337,10 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
         "{html}"
     );
     assert!(head.contains(r#"data-kxed-theme-vars="true""#), "{head}");
-    assert!(head.contains("--kxed-primary:var(--kxed-teal-8);"), "{head}");
+    assert!(
+        head.contains("--kxed-primary:var(--kxed-teal-8);"),
+        "{head}"
+    );
     assert!(
         head.contains("--kxed-primary-hover:var(--kxed-teal-9);"),
         "{head}"

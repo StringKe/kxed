@@ -96,11 +96,7 @@ fn single(language: &Language, title: &str, head: &Head, blocks: Vec<Html>) -> S
         .class("kxed-fly")
         .style(crate::fly::ADMIN_STYLE);
     for tag in head.tags.iter() {
-        if tag.is_theme_script()
-            || matches!(
-                tag,
-                crate::HeadTag::Meta(_) | crate::HeadTag::Link(_)
-            )
+        if tag.is_theme_script() || matches!(tag, crate::HeadTag::Meta(_) | crate::HeadTag::Link(_))
         {
             page = page.head(tag.clone());
         }

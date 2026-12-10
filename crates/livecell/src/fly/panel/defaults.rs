@@ -1,8 +1,6 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
-use crate::sdui::table::{
-    SortDirection, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE,
-};
+use crate::sdui::table::{SortDirection, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::future::Future;

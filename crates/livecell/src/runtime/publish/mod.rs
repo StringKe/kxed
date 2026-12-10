@@ -56,7 +56,11 @@ impl LivecellRuntime {
             .subscribers(&message.topic);
         self.expire_stale_subscribers(&targets);
         let live: Vec<String> = {
-            let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
+            let sessions = self
+                .inner
+                .sessions
+                .read()
+                .unwrap_or_else(|e| e.into_inner());
             let now = Instant::now();
             targets
                 .into_iter()

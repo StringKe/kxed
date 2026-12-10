@@ -24,7 +24,7 @@ impl AccountNavItem {
         }
     }
 
-    pub fn current(mut self, current: bool) -> Self {
+    pub fn with_current(mut self, current: bool) -> Self {
         self.current = current;
         self
     }
@@ -201,13 +201,8 @@ impl AccountPage {
                 .child(Html::text(&message))
                 .to_html()
         });
-        let content = workspace::render_cards(
-            self.subheading,
-            feedback,
-            self.blocks,
-            csrf,
-            &self.lang,
-        );
+        let content =
+            workspace::render_cards(self.subheading, feedback, self.blocks, csrf, &self.lang);
         let mut extra_styles = Vec::with_capacity(self.styles.len() + 1);
         extra_styles.push(ACCOUNT_FORM_STYLE);
         extra_styles.extend(self.styles);

@@ -1,5 +1,7 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
+mod projection;
+
 use super::action_slot;
 use super::procedures::{
     self as slots, not_implemented, slot_write, ResourceProcedures, Unimplemented,
@@ -13,7 +15,7 @@ use crate::sdui::schema::{Dehydrator, Schema, Validator};
 use crate::sdui::table::{
     FilterTabs, PaginationMode, RecordPage, SharedRecordSource, Table, TableQuery, TableState,
 };
-use crate::sdui::{cell_text, Html, Link, MountReason, PageLanguage, SearchQuery, Viewer};
+use crate::sdui::{Html, Link, MountReason, PageLanguage, SearchQuery, Viewer};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -54,14 +56,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；
     /// 默认依次回退记录里的 `name` / `title` / `label` / `key_field` 非空文本，均缺失时回退按 page 语言的 `localized_label`。
     fn record_label(record: &Value, page: &impl PageLanguage) -> String {
-        for field in ["name", "title", "label", Self::key_field()] {
-            let text = cell_text(record.get(field));
-            let trimmed = text.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_owned();
-            }
-        }
-        Self::localized_label(page)
+        projection::default_record_label::<Self>(record, page)
     }
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。
     fn key_field() -> &'static str {
@@ -92,7 +87,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         Vec::new()
     }
     /// 只读列表页是否在行尾独立保留「查看」入口列；缺省 `false`（由记录链接进入详情）。
-    fn show_view_row_action() -> bool {
+    fn should_show_view_row_action() -> bool {
         false
     }
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
@@ -158,38 +153,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.edit_form()` 声明的字段，
     /// 保证覆写 `edit_form(&self)` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
     fn edit_record_value(&self, record: &Self::Record) -> Value {
-        let mut projected = Self::record_value(record);
-        let raw = serde_json::to_value(record).unwrap_or_else(|error| {
-            panic!("{} record cannot be serialized: {error}", Self::label())
-        });
-        if let (Value::Object(dst), Value::Object(extra)) =
-            (&mut projected, self.edit_form().project(&raw))
-        {
-            for (key, value) in extra {
-                dst.entry(key).or_insert(value);
-            }
-        }
-        projected
+        projection::default_edit_record_value(self, record)
     }
     /// 详情与编辑表单读的记录投影，默认保留 `key_field`、`version_field`、`form()` 的顶层字段以及 `infolist()` 引用的字段，未声明的敏感列不进 store。序列化失败是实现错误。
     fn record_value(record: &Self::Record) -> Value {
-        let value = serde_json::to_value(record).unwrap_or_else(|error| {
-            panic!("{} record cannot be serialized: {error}", Self::label())
-        });
-        let mut projected = Self::form().project(&value);
-        for name in Self::infolist(&value).entry_names() {
-            if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
-                crate::sdui::schema::dehydrate::set_path(&mut projected, name, carried.clone());
-            }
-        }
-        if let Value::Object(fields) = &mut projected {
-            for name in std::iter::once(Self::key_field()).chain(Self::version_field()) {
-                if let Some(carried) = value.get(name) {
-                    fields.insert(name.to_owned(), carried.clone());
-                }
-            }
-        }
-        projected
+        projection::default_record_value::<Self>(record)
     }
     /// 详情页加载记录时的异步投影钩子，默认委托 `record_value`；需要异步查表翻译外键雪花 ID 等只读展示字段时覆盖此方法。
     fn view_record_value(
@@ -202,15 +170,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     /// 一条记录的身份；默认取 `record_value` 里 `key_field` 的文本再按 `FromStr` 解析，`key_field` 必须与 `Self::Id` 的文本形式一致。
     fn record_id(record: &Self::Record) -> Self::Id {
-        let value = Self::record_value(record);
-        let text = cell_text(value.get(Self::key_field()));
-        text.parse().unwrap_or_else(|_| {
-            panic!(
-                "{} record field `{}` is not a valid id: {text:?}",
-                Self::label(),
-                Self::key_field()
-            )
-        })
+        projection::default_record_id::<Self>(record)
     }
     /// 新建表单的初始值。它必须是纯函数：重挂会再执行一次。不是表单字段的键不会进入提交面。
     fn blank_form(&self) -> Value {
@@ -224,17 +184,14 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn procedures() -> Option<ResourceProcedures> {
         None
     }
-
     /// 资源是否支持新建记录。使用 procedure 槽位时默认按 `procedures.create.is_some()` 判定，否则默认 `true`。
     fn supports_create(&self) -> bool {
         Self::procedures().is_none_or(|procedures| procedures.create.is_some())
     }
-
     /// 资源是否支持删除记录。使用 procedure 槽位时默认按 `procedures.delete.is_some()` 判定，否则默认 `true`。
     fn supports_delete(&self) -> bool {
         Self::procedures().is_none_or(|procedures| procedures.delete.is_some())
     }
-
     /// 每次加载和事件重新读取权限；不能把角色或租户归属从浏览器字段中取回。缺省从槽位的 `admit` 派生，没有槽位时拒绝并写 warn。
     fn access(
         &self,
@@ -249,7 +206,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             }
         }
     }
-
     /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计；平铺列表只实现这一个方法即可。
     fn list(
         &self,
@@ -258,7 +214,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
         async move { Ok(self.records(viewer).load(query).await?) }
     }
-
     /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数，两者都不实现时列表页报错。
     fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
         match Self::procedures().and_then(|procedures| procedures.list) {
@@ -266,7 +221,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             None => SharedRecordSource::new(Unimplemented(Self::label())),
         }
     }
-
     fn find(
         &self,
         _viewer: &Viewer,
@@ -280,7 +234,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             slots::decode::<Self, _>(slots::call(name, input).await?, "find")
         }
     }
-
     /// 是否参与 `Panel::with_global_search`。顶栏搜索框的占位文字据此列出能搜的范围；覆盖 `global_search` 的 Resource 同时覆盖它并返回 `true`。
     fn has_global_search() -> bool {
         Self::procedures().is_some_and(|procedures| procedures.search.is_some())
@@ -291,20 +244,8 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         query: &SearchQuery,
     ) -> impl Future<Output = Result<Option<Vec<Self::Record>>, ResourceError>> + Send {
-        let input = serde_json::json!({"search": query.term(), "per_page": query.limit().min(100)});
-        async move {
-            let Some(name) = Self::procedures().and_then(|procedures| procedures.search) else {
-                return Ok(None);
-            };
-            let output = slots::call(name, input).await?;
-            let rows = output
-                .get("data")
-                .cloned()
-                .unwrap_or(Value::Array(Vec::new()));
-            Ok(Some(slots::decode::<Self, _>(rows, "search")?))
-        }
+        projection::default_global_search::<Self>(query)
     }
-
     /// 只读 Resource 的 `access` 不放行写入，无需实现三个写操作；若 `access` 放行却未实现，页面提示操作未开放并记录 warn 日志。
     fn create(
         &self,
@@ -319,7 +260,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             slots::created_id::<Self>(&slots::call(name, input).await?)
         }
     }
-
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
     fn update(
         &self,
@@ -330,7 +270,6 @@ pub trait ResourceContract: Send + Sync + 'static {
         let input = slots::with_id(data, id);
         slot_write::<Self>(|procedures| procedures.update, "update", input)
     }
-
     fn delete(
         &self,
         _viewer: &Viewer,
@@ -344,14 +283,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         query: &TableQuery,
     ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
-        let slot = Self::procedures().and_then(|procedures| procedures.list_deleted);
-        let source = slot.map(|name| slots::records::<Self>(name, true));
-        async move {
-            match source {
-                Some(source) => Ok(source.load(query).await?),
-                None => Err(not_implemented(&Self::label(), "list_deleted", None)),
-            }
-        }
+        projection::default_list_deleted::<Self>(query)
     }
     /// 恢复一条已删除的记录。回收站每行经 `access(viewer, Some(id))` 裁决，放行 `Restore` 的行才能恢复，`access` 因此要能对已删除的 id 作答；写入本身仍须带租户与行级条件。`SeaOrmStore::restore` 是现成实现。
     fn restore(
@@ -364,7 +296,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn actions() -> Vec<ResourceAction> {
         Vec::new()
     }
-
     /// 缺省从动作槽位的 `admit` 派生，没有槽位时拒绝；批量动作在任何写入前逐条重新检查。
     fn authorize_action(
         &self,
@@ -380,7 +311,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             }
         }
     }
-
     /// 缺省调用动作槽位，input 是 `{ action, id }` 或 `{ action, ids, data }`；没有槽位时是「这项操作还没有开放」。
     fn run_action(
         &self,
@@ -399,7 +329,6 @@ pub trait ResourceContract: Send + Sync + 'static {
             }
         }
     }
-
     /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行：`Navigate` 是 SPA 换页，`Remount` 是换进程重建。
     fn mount_form(
         &self,

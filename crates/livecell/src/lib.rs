@@ -57,6 +57,8 @@ pub mod __private {
     pub use crate::asset::{CompiledAsset, CompiledRemote};
     pub use inventory;
 }
+#[doc(hidden)]
+pub use kxed_utils::log_gate::WarnWindow;
 pub use notification::{LiveNotice, NotificationRecord, NotificationRenderer};
 pub use page::{
     Layout, NoticeCopy, StaticDocumentOptions, ALPINE_VERSION, ASSET_VERSION, FAVICON_SVG,
@@ -97,7 +99,5 @@ pub use store::{
 pub use testing::LiveBrowser;
 pub use testing::LiveTest;
 pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
-#[doc(hidden)]
-pub use kxed_utils::log_gate::WarnWindow;
 
 use elements::*;

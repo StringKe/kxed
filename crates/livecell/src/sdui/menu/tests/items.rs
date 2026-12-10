@@ -190,8 +190,16 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
 fn danger_actions_get_an_automatic_divider_after_regular_items() {
     let html = Menu::make("More")
         .action(Action::make("edit").label("Edit"))
-        .action(Action::make("disable").label("Disable").color(crate::sdui::Color::Danger))
-        .action(Action::make("delete").label("Delete").color(crate::sdui::Color::Danger))
+        .action(
+            Action::make("disable")
+                .label("Disable")
+                .color(crate::sdui::Color::Danger),
+        )
+        .action(
+            Action::make("delete")
+                .label("Delete")
+                .color(crate::sdui::Color::Danger),
+        )
         .render()
         .into_string();
     assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
@@ -205,7 +213,11 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
     );
 
     let danger_only = Menu::make("More")
-        .action(Action::make("delete").label("Delete").color(crate::sdui::Color::Danger))
+        .action(
+            Action::make("delete")
+                .label("Delete")
+                .color(crate::sdui::Color::Danger),
+        )
         .render()
         .into_string();
     assert_eq!(

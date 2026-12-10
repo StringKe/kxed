@@ -120,3 +120,57 @@ pub(super) async fn build_cluster_subnav(
     .or_unavailable()?;
     Ok((!subnav.is_empty()).then_some(subnav))
 }
+
+impl super::PanelPage {
+    pub(in crate::fly::panel) fn new(
+        shared: std::sync::Arc<Shared>,
+        factory: super::Factory,
+        crumb: Option<super::Crumb>,
+        cluster: Option<usize>,
+        catch_all: bool,
+    ) -> Self {
+        Self {
+            catch_all,
+            shared,
+            factory,
+            crumb,
+            cluster,
+            middle: None,
+            inner: None,
+            path: String::new(),
+            return_to: String::new(),
+            tenant: None,
+            entries: crate::sdui::Navigation::new(),
+            navigation: crate::sdui::ResolvedNavigation::default(),
+            sub_navigation: None,
+            language: Language::default(),
+            brand_name: String::new(),
+            profile: crate::sdui::ViewerProfile::default(),
+            apps: Vec::new(),
+            timezone: ViewerTimezone::utc(),
+            search: None,
+            inbox: None,
+            api_tokens_url: None,
+            missing: false,
+        }
+    }
+
+    /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
+    pub(super) fn resolve<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> impl std::future::Future<Output = LiveResult<Option<crate::sdui::ResolvedNavigation>>> + Send + 'a
+    {
+        let allowed = self.tenant_matches(viewer);
+        let (shared, entries, path, cluster) =
+            (&self.shared, &self.entries, &self.path, self.cluster);
+        async move {
+            if !allowed || !check_cluster_gate(shared, cluster, viewer).await? {
+                return Ok(None);
+            }
+            super::navigation::authorize(shared, entries, viewer, path)
+                .await
+                .or_unavailable()
+        }
+    }
+}

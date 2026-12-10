@@ -280,7 +280,7 @@ impl<R: ResourceContract> ListPage<R> {
             })
         };
         let view = operation_url(ResourceOperation::View, false).map(|url| {
-            if R::show_view_row_action() {
+            if R::should_show_view_row_action() {
                 RowLink::view_standalone(url)
             } else {
                 RowLink::view(url)

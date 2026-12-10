@@ -68,8 +68,14 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
         .expect("render doc");
 
     assert!(doc.contains(r#"data-kxed-theme="dark""#), "{doc}");
-    assert!(doc.contains("--kxed-primary:var(--kxed-indigo-8);"), "{doc}");
-    assert!(doc.contains("--kxed-radius:var(--kxed-radius-lg, 0.875rem);"), "{doc}");
+    assert!(
+        doc.contains("--kxed-primary:var(--kxed-indigo-8);"),
+        "{doc}"
+    );
+    assert!(
+        doc.contains("--kxed-radius:var(--kxed-radius-md);"),
+        "{doc}"
+    );
     assert!(doc.contains("--kxed-surface:#14161a;"), "{doc}");
     assert!(doc.contains("v2.4.0-prod"), "{doc}");
     assert!(!doc.contains("kxed-theme-switch"), "{doc}");

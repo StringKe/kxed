@@ -162,7 +162,11 @@ impl LivecellRuntime {
     ) {
         let now = Instant::now();
         let stale: Vec<(String, String)> = {
-            let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
+            let sessions = self
+                .inner
+                .sessions
+                .read()
+                .unwrap_or_else(|e| e.into_inner());
             targets
                 .iter()
                 .flat_map(|(session, pages)| pages.iter().map(move |page| (session, page)))

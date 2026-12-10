@@ -108,18 +108,19 @@ pub(super) fn form() -> Schema {
         .helper_text(msg("fly-users-display-name-hint"))
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
-    let grid = crate::sdui::Grid::make(2)
-        .schema(
-            Schema::new()
-                .component(name_field(
-                    "username",
-                    "fly-users-username",
-                    "fly-users-username-hint",
-                ))
-                .component(display_name)
-                .component(password_field("fly-users-password")),
-        );
-    Schema::new().component(crate::sdui::Section::make(msg("fly-users-label")).schema(Schema::new().component(grid)))
+    let grid = crate::sdui::Grid::make(2).schema(
+        Schema::new()
+            .component(name_field(
+                "username",
+                "fly-users-username",
+                "fly-users-username-hint",
+            ))
+            .component(display_name)
+            .component(password_field("fly-users-password")),
+    );
+    Schema::new().component(
+        crate::sdui::Section::make(msg("fly-users-label")).schema(Schema::new().component(grid)),
+    )
 }
 
 pub(super) fn infolist(record: &Value) -> Infolist {
@@ -155,7 +156,10 @@ mod presentation_tests {
         );
         state.load().await;
         let tbl = table(&state);
-        assert!(tbl.capabilities().declared_columns().contains(&"id".to_owned()));
+        assert!(tbl
+            .capabilities()
+            .declared_columns()
+            .contains(&"id".to_owned()));
         let html = tbl.render().into_string();
         assert!(html.contains("alice"), "{html}");
         assert!(html.contains(r#"type="checkbox" value="id""#), "{html}");
@@ -166,10 +170,7 @@ mod presentation_tests {
     #[test]
     fn users_form_renders_two_column_section_and_grid_with_expected_fields() {
         let schema = form();
-        assert_eq!(
-            schema.field_names(),
-            vec!["username", "display_name"]
-        );
+        assert_eq!(schema.field_names(), vec!["username", "display_name"]);
         let html = schema.render(&ClosureCtx::empty()).into_string();
         assert!(html.contains("kxed-section"), "{html}");
         assert!(html.contains("kxed-grid"), "{html}");

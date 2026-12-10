@@ -1,0 +1,126 @@
+use super::view::summary_infolist;
+use super::*;
+use crate::sdui::schema::SchemaComponent;
+use crate::sdui::{ClosureCtx, Language, RenderOperation, Viewer};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+#[test]
+fn record_label_localizes_entity_and_action_and_prefers_custom_labels() {
+    let zh = Language::parse("zh-CN").unwrap();
+    let builtin_record = json!({
+        "id": 42,
+        "entity": "user",
+        "action": "create"
+    });
+    assert_eq!(
+        AuditLogResource::record_label(&builtin_record, &zh),
+        "用户 · 新建 #42"
+    );
+
+    let custom_record = json!({
+        "id": 99,
+        "entity": "order",
+        "entity_label": "自定义订单",
+        "action": "approve",
+        "action_label": "审批通过"
+    });
+    assert_eq!(
+        AuditLogResource::record_label(&custom_record, &zh),
+        "自定义订单 · 审批通过 #99"
+    );
+}
+
+#[test]
+fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
+    let zh = Language::parse("zh-CN").unwrap();
+    let record = json!({
+        "id": 7,
+        "created_at": "2026-04-01T08:30:15.456Z",
+        "kind": "auth",
+        "entity": "user",
+        "subject_id": "u-7",
+        "action": "login",
+        "actor_id": "a-1",
+        "actor_label": "管理员甲",
+        "tenant_id": "default",
+        "request_id": "req-1"
+    });
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false)
+        .with_language(zh.locale(), zh.catalog());
+    let html = summary_infolist(&record).render_schema(&ctx).into_string();
+    assert!(html.contains("2026-04-01 08:30:15.456"), "{html}");
+    assert!(html.contains("datetime-ms"), "{html}");
+    assert!(html.contains("认证事件"), "{html}");
+    assert!(html.contains("用户"), "{html}");
+    assert!(html.contains("登录"), "{html}");
+    assert!(html.contains("管理员甲"), "{html}");
+    assert!(html.contains(">默认</dd>"), "{html}");
+}
+
+#[tokio::test]
+async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
+    use crate::sdui::table::MemoryRecords;
+
+    let mut single_state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "1",
+            "created_at": "2026-04-01T08:30:15.456Z",
+            "kind": "auth",
+            "entity": "user",
+            "subject_id": "u-1",
+            "action": "login",
+            "actor": "web:1",
+            "tenant_id": ""
+        })]),
+    );
+    single_state.load().await;
+
+    let resource = AuditLogResource::new();
+    let single_table = resource.table_for(&single_state);
+    assert!(
+        !single_table
+            .capabilities()
+            .declared_columns()
+            .contains(&"tenant_id".to_owned()),
+        "single-tenant audit table should hide empty tenant_id column"
+    );
+
+    let multi_table = AuditLogResource::new()
+        .with_multi_tenant(true)
+        .table_for(&single_state);
+    assert!(
+        multi_table
+            .capabilities()
+            .declared_columns()
+            .contains(&"tenant_id".to_owned()),
+        "multi-tenant audit table should keep tenant_id column"
+    );
+
+    let mut populated_state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "2",
+            "created_at": "2026-04-01T08:30:15.456Z",
+            "kind": "auth",
+            "entity": "user",
+            "subject_id": "u-2",
+            "action": "login",
+            "actor": "web:2",
+            "tenant_id": "acme"
+        })]),
+    );
+    populated_state.load().await;
+    let auto_multi = AuditLogResource::table(&populated_state);
+    assert!(
+        auto_multi
+            .capabilities()
+            .declared_columns()
+            .contains(&"tenant_id".to_owned()),
+        "audit table should show tenant_id when records contain non-empty tenant values"
+    );
+    assert!(AuditLogResource::should_show_view_row_action());
+}

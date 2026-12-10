@@ -187,5 +187,24 @@ struct ProcessedOutcome {
     outcome: Arc<ServerMessage>,
 }
 
+/// 已摘除 page 的 WS connect 回执：回显客户端的 page 与 revision 以通过浏览器响应校验，下发 `RemountReason::Gone`。
+pub(super) fn connect_remount_signal(message: &crate::ClientMessage) -> ServerMessage {
+    ServerMessage {
+        version: crate::PROTOCOL_VERSION,
+        page: message.page.clone(),
+        connection: None,
+        csrf: None,
+        event_id: Some(message.event_id.clone()),
+        revision: message.revision,
+        returns: Vec::new(),
+        dispatches: Vec::new(),
+        error: None,
+        assets: Vec::new(),
+        effects: vec![crate::Effect::Remount {
+            reason: crate::RemountReason::Gone,
+        }],
+    }
+}
+
 #[cfg(test)]
 mod tests;

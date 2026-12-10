@@ -27,8 +27,7 @@ impl Authorizer for TestOpsAuthorizer {
             if req.principal.id() == "3" {
                 return Err(AuthzError::Unavailable("auth store down".to_owned()));
             }
-            let allowed = req.principal.id() == "1"
-                && req.context.tenant.as_deref() == Some("ops");
+            let allowed = req.principal.id() == "1" && req.context.tenant.as_deref() == Some("ops");
             if allowed {
                 Ok(AuthzDecision::allow(vec!["ops-allow".to_owned()], 1))
             } else {

@@ -4,8 +4,6 @@ use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
 #[cfg(test)]
-mod head_tests;
-#[cfg(test)]
 mod tests;
 mod theme;
 

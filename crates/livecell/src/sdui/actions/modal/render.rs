@@ -63,9 +63,14 @@ pub(super) fn render(
         );
     }
     let (body_div, backdrop_close) = body(modal, ctx, key);
-    panel = panel
-        .child(body_div)
-        .child(footer(modal, ctx, trigger_color, action, arguments, metadata));
+    panel = panel.child(body_div).child(footer(
+        modal,
+        ctx,
+        trigger_color,
+        action,
+        arguments,
+        metadata,
+    ));
     root(modal, ctx, action, panel, backdrop_close)
 }
 

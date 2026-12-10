@@ -111,10 +111,7 @@ impl ActionState {
     }
 }
 
-/// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：
-/// 当 `has_primary_link` 为真（如详情页「编辑」、列表页「新建」、或编辑页正文已有实心「保存」），
-/// 或已有前序动作占用实心 Primary 名额时，其余实心 Primary 降为默认描边次级按钮；
-/// 非主动作的实心 `Color::Warning` / `Color::Info` 一并降为 `Variant::Outlined`，避免页头多枚高饱和实心按钮冲突。
+/// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：其余实心 Primary 及非主动作的实心 Warning/Info 统一降为描边样式。
 fn normalize_header_actions(actions: Vec<Action>, has_primary_link: bool) -> Vec<Action> {
     let mut primary_taken = has_primary_link;
     let empty = ClosureCtx::empty();
@@ -218,8 +215,7 @@ mod tests {
         let second_primary = Action::make("promote")
             .color(Color::Primary)
             .variant(Variant::Filled);
-        let normalized =
-            normalize_header_actions(vec![warning, primary, second_primary], false);
+        let normalized = normalize_header_actions(vec![warning, primary, second_primary], false);
         let ctx = ClosureCtx::empty();
 
         assert_eq!(normalized[0].chrome().color.get(&ctx), Color::Warning);
@@ -251,7 +247,10 @@ mod tests {
         }
         let page = state.page(ResourcePage::make("User"), Some("1"), PageHeader::default());
         let html = page
-            .render(&crate::sdui::RenderCtx::new("test", 0), crate::sdui::Html::default())
+            .render(
+                &crate::sdui::RenderCtx::new("test", 0),
+                crate::sdui::Html::default(),
+            )
             .into_string();
         let panel_idx = html
             .find("id=\"kxed-menu-resource-page-header\"")

@@ -1,5 +1,6 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，换进程重挂之后页面不依赖任何进程内状态。
 
+mod chrome;
 mod load;
 mod origin;
 mod submit;
@@ -10,18 +11,16 @@ pub(crate) use origin::{edit_from_view, view_return};
 use super::form::{self, FormView};
 use super::runner_of;
 use crate::fly::i18n;
-use crate::fly::resource::feedback::{back_link, failure_view, header_delete};
+use crate::fly::resource::feedback::{back_link, failure_view};
 use crate::fly::resource::{
-    access::authorize,
-    actions::{ActionState, PageHeader},
-    prepend_secret_reveal, OneTimeSecret, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
-    ACTION_SAVE,
+    access::authorize, actions::ActionState, prepend_secret_reveal, OneTimeSecret, ResourceAccess,
+    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
+    ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::sdui::{Button, Color, FormState, Link, SchemaRender};
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, MessageArg, MountCtx, PageLanguage, RenderCtx, Style, Text,
+    LiveResult, MountCtx, RenderCtx, Style, Text,
 };
 use serde_json::Value;
 
@@ -87,17 +86,6 @@ impl<R: ResourceContract> EditPage<R> {
         }
     }
 
-    fn edit_heading(&self, record: impl Into<MessageArg>) -> String {
-        let args = [("record", record.into())];
-        i18n::text(&self.language, "fly-edit-heading", &args)
-    }
-
-    /// 记录取回前的标题拼资源名，取回后拼记录名：两者在中文里的空格规则不同，各用一条文案。
-    fn default_heading(page: &impl PageLanguage) -> String {
-        let resource = R::localized_label(page).into();
-        i18n::text(page, "fly-edit-title", &[("resource", resource)])
-    }
-
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;
         self.auto_heading = false;
@@ -151,38 +139,6 @@ impl<R: ResourceContract> EditPage<R> {
 
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
-    }
-
-    fn chrome(&self) -> ResourcePage {
-        let mut page = self.page.clone();
-        // 没有记录时页头保留 mount 设好的「编辑 + 资源名」，状态标题只出现在结果页。
-        let language = &self.language;
-        if self.error.as_ref().is_some_and(ResourceError::is_not_found) {
-            return page.heading(i18n::text(language, "fly-record-not-found", &[]));
-        }
-        if self.auto_heading && !self.record.is_null() {
-            page = page.heading(self.edit_heading(R::record_label(&self.record, language)));
-        }
-        if self.error.is_some() {
-            return page;
-        }
-        let mut header = PageHeader {
-            primary_taken: true,
-            ..PageHeader::default()
-        };
-        if self.deletable
-            && self.resource.supports_delete()
-            && self.id.is_some()
-            && self.access.allows(ResourceOperation::Delete)
-        {
-            let recoverable = self.access.allows(ResourceOperation::Restore);
-            header.delete = Some(header_delete(R::localized_label(language), recoverable));
-        }
-        self.actions.page(
-            page,
-            self.id.as_ref().map(ToString::to_string).as_deref(),
-            header,
-        )
     }
 }
 

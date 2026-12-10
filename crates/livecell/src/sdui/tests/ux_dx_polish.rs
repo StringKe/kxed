@@ -22,14 +22,17 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
     let single = Select::make("role")
         .label("Role")
         .searchable()
-        .options([SelectOption::new("admin", "Admin"), SelectOption::new("user", "User")])
+        .options([
+            SelectOption::new("admin", "Admin"),
+            SelectOption::new("user", "User"),
+        ])
         .value("admin")
         .render()
         .into_string();
     assert!(single.contains("kxed-select-empty"), "{single}");
     assert!(single.contains("No matching options"), "{single}");
     assert!(single.contains("kxed-select-clear"), "{single}");
-    assert!(single.contains("×"), "{single}");
+    assert!(single.contains(&icons::x().into_string()), "{single}");
     crate::sdui::csp_subset::assert_csp_subset(&single);
 
     let required = Select::make("role")
@@ -62,7 +65,10 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
         .render()
         .into_string();
     assert!(bare_html.contains("kxed-empty-icon"), "{bare_html}");
-    assert!(bare_html.contains("<p class=\"kxed-label\">No records</p>"), "{bare_html}");
+    assert!(
+        bare_html.contains("<p class=\"kxed-label\">No records</p>"),
+        "{bare_html}"
+    );
 
     let mut filtered = TableState::new("items", Arc::new(MemoryRecords::new(Vec::new())))
         .with_defaults(TableQuery::new().with_search("ghost"));
@@ -71,9 +77,15 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
         .column(TextColumn::make("name"))
         .render()
         .into_string();
-    assert!(filtered_html.contains("No matching results"), "{filtered_html}");
+    assert!(
+        filtered_html.contains("No matching results"),
+        "{filtered_html}"
+    );
     assert!(filtered_html.contains("Reset filters"), "{filtered_html}");
-    assert!(filtered_html.contains("data-livecell-navigate"), "{filtered_html}");
+    assert!(
+        filtered_html.contains("data-livecell-navigate"),
+        "{filtered_html}"
+    );
 }
 
 #[test]
@@ -97,7 +109,10 @@ fn account_form_has_submit_guard_and_login_form_is_revealable_by_default() {
     let login = LoginForm::make().render().into_string();
     assert!(login.contains("type=\"button\""), "{login}");
 
-    let hidden = LoginForm::make().without_revealable().render().into_string();
+    let hidden = LoginForm::make()
+        .without_revealable()
+        .render()
+        .into_string();
     assert!(!hidden.contains("type=\"button\""), "{hidden}");
 }
 
@@ -121,7 +136,10 @@ fn section_and_fieldset_support_grid_columns_directly() {
         .schema(schema![TextInput::make("city"), TextInput::make("zip")])
         .render()
         .into_string();
-    assert!(fieldset.contains("kxed-fieldset-body kxed-grid"), "{fieldset}");
+    assert!(
+        fieldset.contains("kxed-fieldset-body kxed-grid"),
+        "{fieldset}"
+    );
     assert!(fieldset.contains("--kxed-cols:2"), "{fieldset}");
 }
 
@@ -152,8 +170,12 @@ fn action_order_independence_semantic_colors_and_modal_color_inheritance() {
         .modal_color(Color::Primary)
         .render()
         .into_string();
-    let overridden_footer = &overridden[overridden.find("kxed-modal-footer").expect("modal footer")..];
-    assert!(overridden_footer.contains("kxed-color-primary"), "{overridden_footer}");
+    let overridden_footer =
+        &overridden[overridden.find("kxed-modal-footer").expect("modal footer")..];
+    assert!(
+        overridden_footer.contains("kxed-color-primary"),
+        "{overridden_footer}"
+    );
 }
 
 #[tokio::test]
@@ -230,7 +252,8 @@ fn infolist_from_schema_reads_real_viewer_defaults_two_cols_and_maps_types() {
 
     let errors = BTreeMap::new();
     let admin = Viewer::authenticated("admin");
-    let admin_ctx = ClosureCtx::for_render(&errors, &record, &admin, RenderOperation::Direct, false);
+    let admin_ctx =
+        ClosureCtx::for_render(&errors, &record, &admin, RenderOperation::Direct, false);
     let admin_html = infolist.render_schema(&admin_ctx).into_string();
     assert!(admin_html.contains("--kxed-cols-md:2"), "{admin_html}");
     assert!(admin_html.contains("top-secret"), "{admin_html}");
@@ -238,7 +261,8 @@ fn infolist_from_schema_reads_real_viewer_defaults_two_cols_and_maps_types() {
     assert!(admin_html.contains("kxed-infolist-boolean"), "{admin_html}");
 
     let guest = Viewer::authenticated("guest");
-    let guest_ctx = ClosureCtx::for_render(&errors, &record, &guest, RenderOperation::Direct, false);
+    let guest_ctx =
+        ClosureCtx::for_render(&errors, &record, &guest, RenderOperation::Direct, false);
     let guest_html = infolist.render_schema(&guest_ctx).into_string();
     assert!(!guest_html.contains("top-secret"), "{guest_html}");
 }
@@ -262,7 +286,10 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
         .into_string();
     assert!(html.contains("kxed-color-success"), "{html}");
     assert!(!html.contains("kxed-color-danger"), "{html}");
-    assert!(html.contains(&Icon::CheckCircle.to_html().into_string()), "{html}");
+    assert!(
+        html.contains(&Icon::CheckCircle.to_html().into_string()),
+        "{html}"
+    );
 
     let action_html = Action::make("delete")
         .icon(Icon::Trash)
@@ -287,7 +314,10 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
         read: false,
     };
     let rendered_notice = NotificationTheme::new().render(&[record]).into_string();
-    assert!(rendered_notice.contains("custom-toast"), "{rendered_notice}");
+    assert!(
+        rendered_notice.contains("custom-toast"),
+        "{rendered_notice}"
+    );
     assert!(
         rendered_notice.contains(&Icon::Check.to_html().into_string()),
         "{rendered_notice}"
@@ -310,24 +340,26 @@ fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pi
         RepeatableEntry::make("items")
             .table()
             .entry(TextEntry::make("name"))
-            .entry(
-                TextEntry::make("status")
-                    .badge()
-                    .color(|ctx: &ClosureCtx| match ctx.get("status").and_then(|v| v.as_str()) {
-                        Some("active") => Color::Success,
-                        _ => Color::Danger,
-                    }),
-            ),
+            .entry(TextEntry::make("status").badge().color(|ctx: &ClosureCtx| {
+                match ctx.get("status").and_then(|v| v.as_str()) {
+                    Some("active") => Color::Success,
+                    _ => Color::Danger,
+                }
+            })),
     )
     .render()
     .into_string();
 
     assert!(
-        html.contains("<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">active</span>"),
+        html.contains(
+            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">active</span>"
+        ),
         "{html}"
     );
     assert!(
-        html.contains("<span class=\"kxed-badge kxed-color-danger\" data-variant=\"light\">failed</span>"),
+        html.contains(
+            "<span class=\"kxed-badge kxed-color-danger\" data-variant=\"light\">failed</span>"
+        ),
         "{html}"
     );
     assert!(
@@ -351,8 +383,8 @@ async fn table_head_never_renders_empty_search_row_without_visible_searchable_co
         .searchable()
         .render()
         .into_string();
-    let thead = &global_only
-        [global_only.find("<thead").unwrap()..global_only.find("</thead>").unwrap()];
+    let thead =
+        &global_only[global_only.find("<thead").unwrap()..global_only.find("</thead>").unwrap()];
     assert_eq!(thead.matches("<tr ").count(), 1, "{thead}");
     assert!(!thead.contains("kxed-table-search"), "{thead}");
 
@@ -364,7 +396,10 @@ async fn table_head_never_renders_empty_search_row_without_visible_searchable_co
     let thead_hidden = &hidden_col_search
         [hidden_col_search.find("<thead").unwrap()..hidden_col_search.find("</thead>").unwrap()];
     assert_eq!(thead_hidden.matches("<tr ").count(), 1, "{thead_hidden}");
-    assert!(!thead_hidden.contains("kxed-table-search"), "{thead_hidden}");
+    assert!(
+        !thead_hidden.contains("kxed-table-search"),
+        "{thead_hidden}"
+    );
 }
 
 #[test]
@@ -386,7 +421,13 @@ fn select_multiple_renders_option_checkboxes_and_removable_tag_pills() {
     assert!(html.contains("data-checked=\"false\""), "{html}");
     assert!(html.contains("kxed-select-tags"), "{html}");
     assert!(html.contains("kxed-select-tag"), "{html}");
-    assert!(html.contains("data-kxed-select-remove-tag=\"rust\""), "{html}");
-    assert!(html.contains("data-livecell-click=\"$field.toggle\""), "{html}");
+    assert!(
+        html.contains("data-kxed-select-remove-tag=\"rust\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-livecell-click=\"$field.toggle\""),
+        "{html}"
+    );
     crate::sdui::csp_subset::assert_csp_subset(&html);
 }

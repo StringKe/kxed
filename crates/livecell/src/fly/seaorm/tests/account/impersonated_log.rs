@@ -1,8 +1,6 @@
 //! 模拟期间成员页与用户管理页的 `kxed::livecell::admin` 日志：`actor` 是页面上被模拟的账户，`impersonator` 是真实操作者；不在模拟时没有 `impersonator`。
 
-use super::pages::{
-    member_with_auth, members_page, operator, users_page, TestAccountAuthorizer,
-};
+use super::pages::{member_with_auth, members_page, operator, users_page, TestAccountAuthorizer};
 use super::{fixture, Fixture, PASSWORD};
 use crate::fly::account::SharedAccountService;
 use crate::fly::{ActionTarget, ResourceContract};

@@ -76,7 +76,7 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
                             .attr("x-on:click.stop", "")
                             .attr("x-on:keydown.enter.stop", "")
                             .attr("x-on:keydown.space.stop", "")
-                            .child(Html::text("×")),
+                            .child(crate::sdui::icons::x()),
                     );
                 }
                 trigger_text = trigger_text.child(tag);
@@ -127,7 +127,7 @@ fn clear_button(ctx: &ClosureCtx<'_>, target: &str, multiple: bool) -> Html {
         .attr("x-on:click.stop", "open = false")
         .attr("x-on:keydown.enter.stop", "")
         .attr("x-on:keydown.space.stop", "")
-        .child(Html::text("×"))
+        .child(crate::sdui::icons::x())
         .to_html()
 }
 

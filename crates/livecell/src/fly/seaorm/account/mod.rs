@@ -4,6 +4,7 @@
 
 mod admin;
 mod enroll;
+mod identity;
 mod limits;
 mod login;
 mod members;
@@ -11,7 +12,9 @@ mod migration;
 mod profile;
 mod rekey;
 mod roster;
+mod service;
 pub mod tables;
+mod tenants;
 mod username;
 
 pub use crate::fly::account::primitives::{
@@ -24,14 +27,11 @@ pub use tables::{AccountTables, AccountTablesError};
 
 use super::error::log_cause;
 use crate::fly::account::{
-    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountService, AccountTenant, GuardBinding, MembershipChange,
-    MembershipSyncHook, NewAccount, PendingTotp, SecurityStamp,
+    AccountError, GuardBinding, MembershipChange, MembershipSyncHook, SecurityStamp,
 };
 use crate::sdui::{Viewer, WarnWindow};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
-use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tables::{decode_row, UserCol, UserRow};
@@ -218,137 +218,4 @@ fn now() -> i64 {
 
 fn new_stamp() -> Result<String, AccountError> {
     SecurityStamp::generate()
-}
-
-impl AccountService for SeaOrmAccountService {
-    async fn login(
-        &self,
-        identifier: &str,
-        password: &str,
-        source: Option<IpAddr>,
-    ) -> Result<AccountLogin, AccountError> {
-        self.sign_in(identifier, password, source).await
-    }
-
-    async fn challenge(
-        &self,
-        principal: &AccountPrincipal,
-        code: &str,
-    ) -> Result<AccountPrincipal, AccountError> {
-        self.two_factor(principal, code).await
-    }
-
-    async fn is_session_valid(
-        &self,
-        viewer: &Viewer,
-        security_stamp: &str,
-    ) -> Result<bool, AccountError> {
-        self.is_stamp_current(viewer, security_stamp).await
-    }
-
-    /// 已选租户且仍是其成员即放行；按 Panel 或路径细分权限的应用自己实现 `AccountService`。
-    async fn allows(
-        &self,
-        _panel: &str,
-        viewer: &Viewer,
-        _path: &str,
-    ) -> Result<bool, AccountError> {
-        self.member(viewer).await
-    }
-
-    async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
-        self.read_profile(viewer).await
-    }
-
-    async fn compliance_state(&self, viewer: &Viewer) -> Result<AccountCompliance, AccountError> {
-        self.read_compliance(viewer).await
-    }
-
-    async fn update_profile(
-        &self,
-        viewer: &Viewer,
-        display_name: &str,
-    ) -> Result<(), AccountError> {
-        self.rename(viewer, display_name).await
-    }
-
-    async fn change_password(
-        &self,
-        viewer: &Viewer,
-        current: &str,
-        password: &str,
-    ) -> Result<(), AccountError> {
-        self.replace_password(viewer, current, password).await
-    }
-
-    async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
-        self.memberships(viewer).await
-    }
-
-    async fn tenants_capped(
-        &self,
-        viewer: &Viewer,
-        search: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<AccountTenant>, AccountError> {
-        self.memberships_capped(viewer, search, limit).await
-    }
-
-    async fn find_member_tenant(
-        &self,
-        viewer: &Viewer,
-        tenant: &str,
-    ) -> Result<Option<AccountTenant>, AccountError> {
-        self.membership(viewer, tenant).await
-    }
-
-    async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
-        self.switch_tenant(viewer, tenant).await
-    }
-
-    async fn begin_totp(
-        &self,
-        viewer: &Viewer,
-        password: &str,
-    ) -> Result<PendingTotp, AccountError> {
-        self.start_totp(viewer, password).await
-    }
-
-    async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {
-        self.activate_totp(viewer, code).await
-    }
-
-    async fn disable_totp(
-        &self,
-        viewer: &Viewer,
-        password: &str,
-        code: &str,
-    ) -> Result<(), AccountError> {
-        self.remove_totp(viewer, password, code).await
-    }
-
-    async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
-        self.recheck_password(self.user_id(viewer)?, password).await
-    }
-
-    async fn register(
-        &self,
-        account: NewAccount<'_>,
-        source: Option<IpAddr>,
-    ) -> Result<AccountPrincipal, AccountError> {
-        Self::register(self, account, source).await
-    }
-
-    fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
-        Some(AccountAdminRef::new(self))
-    }
-
-    /// 按 viewer 读写账户的方法从此只认这个 guard 的 viewer，别的 guard 的 viewer 是 `Denied`。
-    fn set_guard(&self, guard: &str) -> bool {
-        self.guard.set(guard)
-    }
-
-    fn clear_guard(&self, guard: &str) {
-        self.guard.clear(guard)
-    }
 }

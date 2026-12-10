@@ -165,10 +165,7 @@ pub(super) async fn reset<C: ConnectionTrait>(
 }
 
 /// 窗口已过的行不影响判断，删掉它们让表的大小跟着活跃来源数走。
-pub(super) async fn prune<C: ConnectionTrait>(
-    db: &C,
-    tables: &AccountTables,
-) -> Result<(), DbErr> {
+pub(super) async fn prune<C: ConnectionTrait>(db: &C, tables: &AccountTables) -> Result<(), DbErr> {
     let expired_before = now() - FAILURE_WINDOW_SECONDS;
     let mut delete = Query::delete();
     delete

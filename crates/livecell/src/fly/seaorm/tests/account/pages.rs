@@ -70,7 +70,10 @@ impl Authorizer for TestAccountAuthorizer {
                 _ => false,
             };
             if allowed {
-                Ok(AuthzDecision::allow(vec!["test-account-allow".to_owned()], 1))
+                Ok(AuthzDecision::allow(
+                    vec!["test-account-allow".to_owned()],
+                    1,
+                ))
             } else {
                 Ok(AuthzDecision::deny(
                     Vec::new(),
@@ -93,11 +96,7 @@ pub(super) fn member_of(id: i64, tenant: &str) -> Viewer {
     Fixture::viewer(id).with_guard(GUARD).with_tenant(tenant)
 }
 
-pub(super) fn member_with_auth(
-    shared: &SharedAccountService,
-    id: i64,
-    tenant: &str,
-) -> Viewer {
+pub(super) fn member_with_auth(shared: &SharedAccountService, id: i64, tenant: &str) -> Viewer {
     member_of(id, tenant).with_authorizer(TestAccountAuthorizer::shared(shared))
 }
 

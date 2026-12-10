@@ -192,7 +192,7 @@ fn workspace_renders_default_brand_fallback_and_custom_cross_page_nav() {
             AccountNavItem::new("个人资料", "/account/profile#kxed-account-card-0"),
             AccountNavItem::new("登录设备", "/account/sessions")
                 .divider_before()
-                .current(true),
+                .with_current(true),
         ])
         .workspace("/account/profile", "返回账户页")
         .document("csrf");

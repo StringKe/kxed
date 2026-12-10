@@ -119,8 +119,8 @@ impl SeaOrmAccountService {
             return Err(AccountError::Conflict);
         }
         let secret = self.open_secret(id, &pending)?;
-        let step = TotpEngine::verify_code(&secret, code, now)
-            .ok_or(AccountError::InvalidCredentials)?;
+        let step =
+            TotpEngine::verify_code(&secret, code, now).ok_or(AccountError::InvalidCredentials)?;
         let stamp = new_stamp()?;
         let txn = self.db.begin().await.map_err(unavailable)?;
         let mut update = Query::update();

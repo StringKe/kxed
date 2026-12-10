@@ -55,9 +55,7 @@ pub(super) fn form() -> Schema {
         .rule(Rule::required())
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
-    Schema::new()
-        .component(username)
-        .component(role_field())
+    Schema::new().component(username).component(role_field())
 }
 
 pub(super) fn infolist(record: &Value) -> Infolist {
@@ -65,7 +63,11 @@ pub(super) fn infolist(record: &Value) -> Infolist {
         .entry(id_entry())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
-        .entry(TextEntry::make("role").label(msg("fly-members-role")).badge())
+        .entry(
+            TextEntry::make("role")
+                .label(msg("fly-members-role"))
+                .badge(),
+        )
         .entry(status_entry())
 }
 

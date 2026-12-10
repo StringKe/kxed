@@ -56,11 +56,7 @@ impl Infolist {
         self.derived_entry_names
             .iter()
             .map(String::as_str)
-            .chain(
-                self.entries
-                    .iter()
-                    .map(|entry| entry.entry().name.as_str()),
-            )
+            .chain(self.entries.iter().map(|entry| entry.entry().name.as_str()))
             .collect()
     }
 

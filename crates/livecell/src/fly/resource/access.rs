@@ -114,8 +114,7 @@ impl ResourceAccess {
                 Ok(decision) if decision.is_allowed() => {
                     access = access.allow(op);
                 }
-                Ok(_)
-                | Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {}
+                Ok(_) | Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {}
                 Err(error) => return Err(authz_error_to_resource_error(error)),
             }
         }

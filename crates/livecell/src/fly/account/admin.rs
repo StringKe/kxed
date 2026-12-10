@@ -1,6 +1,4 @@
-use super::{
-    AccountError, AccountIdentifier, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
-};
+use super::{AccountError, AccountIdentifier, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 use std::future::Future;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
@@ -207,10 +205,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 单组织默认入口：从默认组织（`"default"`）移出成员。
-    fn remove_member(
-        &self,
-        user: i64,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+    fn remove_member(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send {
         self.remove_member_in_tenant(user, DEFAULT_TENANT)
     }
 

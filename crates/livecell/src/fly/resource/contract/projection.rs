@@ -1,0 +1,92 @@
+use super::ResourceContract;
+use crate::sdui::{cell_text, PageLanguage};
+use serde_json::Value;
+
+pub(super) fn default_record_label<R: ResourceContract + ?Sized>(
+    record: &Value,
+    page: &impl PageLanguage,
+) -> String {
+    for field in ["name", "title", "label", R::key_field()] {
+        let text = cell_text(record.get(field));
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_owned();
+        }
+    }
+    R::localized_label(page)
+}
+
+pub(super) fn default_edit_record_value<R: ResourceContract + ?Sized>(
+    resource: &R,
+    record: &R::Record,
+) -> Value {
+    let mut projected = R::record_value(record);
+    let raw = serde_json::to_value(record)
+        .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
+    if let (Value::Object(dst), Value::Object(extra)) =
+        (&mut projected, resource.edit_form().project(&raw))
+    {
+        for (key, value) in extra {
+            dst.entry(key).or_insert(value);
+        }
+    }
+    projected
+}
+
+pub(super) fn default_record_value<R: ResourceContract + ?Sized>(record: &R::Record) -> Value {
+    let value = serde_json::to_value(record)
+        .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
+    let mut projected = R::form().project(&value);
+    for name in R::infolist(&value).entry_names() {
+        if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
+            crate::sdui::schema::dehydrate::set_path(&mut projected, name, carried.clone());
+        }
+    }
+    if let Value::Object(fields) = &mut projected {
+        for name in std::iter::once(R::key_field()).chain(R::version_field()) {
+            if let Some(carried) = value.get(name) {
+                fields.insert(name.to_owned(), carried.clone());
+            }
+        }
+    }
+    projected
+}
+
+pub(super) fn default_record_id<R: ResourceContract + ?Sized>(record: &R::Record) -> R::Id {
+    let value = R::record_value(record);
+    let text = cell_text(value.get(R::key_field()));
+    text.parse().unwrap_or_else(|_| {
+        panic!(
+            "{} record field `{}` is not a valid id: {text:?}",
+            R::label(),
+            R::key_field()
+        )
+    })
+}
+
+pub(super) async fn default_global_search<R: ResourceContract + ?Sized>(
+    query: &crate::sdui::SearchQuery,
+) -> Result<Option<Vec<R::Record>>, crate::fly::resource::ResourceError> {
+    use crate::fly::resource::procedures as slots;
+    let input = serde_json::json!({"search": query.term(), "per_page": query.limit().min(100)});
+    let Some(name) = R::procedures().and_then(|procedures| procedures.search) else {
+        return Ok(None);
+    };
+    let output = slots::call(name, input).await?;
+    let rows = output
+        .get("data")
+        .cloned()
+        .unwrap_or(Value::Array(Vec::new()));
+    Ok(Some(slots::decode::<R, _>(rows, "search")?))
+}
+
+pub(super) async fn default_list_deleted<R: ResourceContract + ?Sized>(
+    query: &crate::sdui::table::TableQuery,
+) -> Result<crate::sdui::table::RecordPage, crate::fly::resource::ResourceError> {
+    use crate::fly::resource::procedures::{self as slots, not_implemented};
+    let slot = R::procedures().and_then(|procedures| procedures.list_deleted);
+    match slot.map(|name| slots::records::<R>(name, true)) {
+        Some(source) => Ok(source.load(query).await?),
+        None => Err(not_implemented(&R::label(), "list_deleted", None)),
+    }
+}

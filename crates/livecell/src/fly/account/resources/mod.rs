@@ -171,9 +171,7 @@ fn id_column() -> TextColumn {
 }
 
 fn id_entry() -> TextEntry {
-    TextEntry::make("id")
-        .label(msg("fly-users-id"))
-        .copyable()
+    TextEntry::make("id").label(msg("fly-users-id")).copyable()
 }
 
 fn username_column() -> TextColumn {

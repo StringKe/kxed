@@ -183,8 +183,8 @@ impl SeaOrmAccountService {
                 let lowered = Expr::from(Func::lower(Expr::col(column)));
                 let by_lowered =
                     lowered.like(LikeExpr::new(lowered_pattern.clone()).escape(LIKE_ESCAPE));
-                let by_exact =
-                    Expr::col(column).like(LikeExpr::new(exact_pattern.clone()).escape(LIKE_ESCAPE));
+                let by_exact = Expr::col(column)
+                    .like(LikeExpr::new(exact_pattern.clone()).escape(LIKE_ESCAPE));
                 Cond::any().add(by_lowered).add(by_exact)
             };
             query.cond_where(

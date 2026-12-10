@@ -280,7 +280,13 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let hash = self.active_user(id).await?.password_hash;
         let reauth_bucket = limits::reauth_bucket(id);
-        reserved(&self.db, &self.tables, &reauth_bucket, MAX_CHALLENGE_FAILURES).await?;
+        reserved(
+            &self.db,
+            &self.tables,
+            &reauth_bucket,
+            MAX_CHALLENGE_FAILURES,
+        )
+        .await?;
         if !self.passwords.verify(password, Some(&hash)).await? {
             return Err(AccountError::InvalidCredentials);
         }

@@ -4,8 +4,7 @@ mod push;
 mod registry;
 mod table;
 
-use super::remount::connect_remount_signal;
-use super::{LivecellRuntime, RuntimeError};
+use super::{connect_remount_signal, LivecellRuntime, RuntimeError};
 use crate::sync::atomic::AtomicUsize;
 use crate::{
     ClientKind, ClientMessage, NotificationRecord, ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -199,7 +198,11 @@ impl LivecellRuntime {
             effects,
         };
         self.inner.check_response(&response)?;
-        let mut sessions = self.inner.sessions.write().unwrap_or_else(|e| e.into_inner());
+        let mut sessions = self
+            .inner
+            .sessions
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
         let lease = sessions
             .get_mut(&page_state.session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -224,7 +227,11 @@ impl LivecellRuntime {
 
     /// 刷新活跃连接的可达时刻。宿主在本地 WS 每帧与远端 keepalive 上调用；长时间无帧的连接到期后，`active_connections` 不无条件保活 page。
     pub fn touch_connection(&self, session: &str, page: &str) -> Result<(), RuntimeError> {
-        let sessions = self.inner.sessions.read().unwrap_or_else(|e| e.into_inner());
+        let sessions = self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
         let lease = sessions
             .get(session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -259,7 +266,11 @@ impl LivecellRuntime {
         if old_page == new_page {
             return Ok(());
         }
-        let mut sessions = self.inner.sessions.write().unwrap_or_else(|e| e.into_inner());
+        let mut sessions = self
+            .inner
+            .sessions
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
         let state = sessions
             .get_mut(session)
             .ok_or(RuntimeError::SessionNotFound)?;

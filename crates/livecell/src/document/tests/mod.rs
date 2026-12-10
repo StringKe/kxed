@@ -1,3 +1,5 @@
+mod head;
+
 use super::{Document, DocumentError, HeadTag, Slot};
 use crate::{Html, HtmlHtml};
 use serde_json::json;

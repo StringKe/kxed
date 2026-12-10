@@ -33,6 +33,7 @@ impl McpEndpoint {
 }
 
 /// 个人令牌页（`/account/tokens`）底部的「AI / MCP 接入指南与提示词」卡片配置。
+#[non_exhaustive]
 #[derive(Clone, Debug, Default)]
 pub struct McpGuideConfig {
     pub title: Option<String>,
@@ -124,13 +125,19 @@ pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
     }
 
     if !guide.endpoints.is_empty() {
-        let endpoints_heading = if zh { "MCP 端点地址" } else { "MCP Endpoints" };
+        let endpoints_heading = if zh {
+            "MCP 端点地址"
+        } else {
+            "MCP Endpoints"
+        };
         let items = guide.endpoints.iter().map(|ep| {
-            let mut info = HtmlDiv::new().class("kxed-fly-pat-mcp-endpoint-info").child(
-                HtmlSpan::new()
-                    .class("kxed-fly-pat-mcp-endpoint-name")
-                    .child(Html::text(&ep.name)),
-            );
+            let mut info = HtmlDiv::new()
+                .class("kxed-fly-pat-mcp-endpoint-info")
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-fly-pat-mcp-endpoint-name")
+                        .child(Html::text(&ep.name)),
+                );
             if let Some(desc) = &ep.description {
                 info = info.child(
                     HtmlP::new()
@@ -178,10 +185,7 @@ pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
             "Replace <YOUR_API_TOKEN> with a personal API token issued above."
         };
         let json = build_mcp_json(&guide.endpoints);
-        let code = Code::block(json)
-            .copyable()
-            .copy_label(copy_label)
-            .render();
+        let code = Code::block(json).copyable().copy_label(copy_label).render();
         root = root.child(
             HtmlDiv::new()
                 .class("kxed-fly-pat-mcp-section")

@@ -294,6 +294,10 @@ mod tests {
         assert!(tenant_admits(shared, &acme_viewer, |_| Some("acme")));
 
         let non_tenant_panel = Panel::new("admin", "/admin", Arc::new(AllowAll));
-        assert!(tenant_admits(&non_tenant_panel.shared, &anon_viewer, |_| None));
+        assert!(tenant_admits(
+            &non_tenant_panel.shared,
+            &anon_viewer,
+            |_| None
+        ));
     }
 }

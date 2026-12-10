@@ -1,15 +1,15 @@
 use crate::asset::{AssetDirError, AssetOverrideReport, AssetPublishReport};
-use crate::{
-    AssetSource, Assets, Document, HeadTag, Html, HtmlHtml, MountedPage, Script, Slot, Style,
-};
-use std::collections::{BTreeMap, HashSet};
+use crate::{Assets, Document, HeadTag, HtmlHtml, Script, Slot, Style};
 use std::path::Path;
 use std::sync::Arc;
 
+mod document;
 mod notices;
+mod static_doc;
 mod theme;
 
 pub use notices::NoticeCopy;
+pub use static_doc::StaticDocumentOptions;
 #[allow(unused_imports)]
 pub use theme::{PanelTheme, Radius, ThemePreference};
 
@@ -50,82 +50,6 @@ type HtmlTransform = Arc<dyn Fn(&mut HtmlHtml) + Send + Sync>;
 type HeadTransform = Arc<dyn Fn(&mut Vec<HeadTag>) + Send + Sync>;
 type BodyTransform = Arc<dyn Fn(&mut Vec<Slot>) + Send + Sync>;
 type DocumentTransform = Arc<dyn Fn(&mut Document) + Send + Sync>;
-
-/// 静态 SSR 文档（无 WebSocket 页面连接）的渲染选项：统一经 `Layout::static_document` 共享标题后缀、favicon、`PageHead`、主题脚本、CSS 资产管线与文档钩子。
-#[derive(Clone, Debug)]
-pub struct StaticDocumentOptions<'a> {
-    pub title: &'a str,
-    pub lang: &'a str,
-    pub dir: Option<&'a str>,
-    pub body_class: Option<&'a str>,
-    pub body_style: Option<&'a str>,
-    /// 为 `true` 时随文档加载完整宿主脚本（theme + runtime + alpine），用于 Panel 静态壳层（账户工作区、导入页）；
-    /// 为 `false` 时仅保留样式与 theme 同步脚本，不加载 WebSocket runtime（用于登录、确认页与错误结果页）。
-    pub include_scripts: bool,
-    /// 为 `true` 时将核心样式直接内联且不引用同源 `/_livecell/assets/`（用于未注册 `LivecellPlugin` 的独立场景）。
-    pub inline_core_styles: bool,
-    pub extra_styles: &'a [Style],
-    pub extra_head: &'a [HeadTag],
-    /// 兼容旧 `with_head` 调用方（已自行提供完整 head_tags 时跳过 Layout 自身默认资产，避免覆盖自定义 endpoint）。
-    pub(crate) skip_layout_assets: bool,
-}
-
-impl<'a> StaticDocumentOptions<'a> {
-    pub fn new(title: &'a str) -> Self {
-        Self {
-            title,
-            lang: "en",
-            dir: None,
-            body_class: None,
-            body_style: None,
-            include_scripts: false,
-            inline_core_styles: false,
-            extra_styles: &[],
-            extra_head: &[],
-            skip_layout_assets: false,
-        }
-    }
-
-    pub fn with_lang(mut self, lang: &'a str) -> Self {
-        self.lang = lang;
-        self
-    }
-
-    pub fn with_dir(mut self, dir: &'a str) -> Self {
-        self.dir = Some(dir);
-        self
-    }
-
-    pub fn with_body_class(mut self, class: &'a str) -> Self {
-        self.body_class = Some(class);
-        self
-    }
-
-    pub fn with_body_style(mut self, style: &'a str) -> Self {
-        self.body_style = Some(style);
-        self
-    }
-
-    pub fn with_scripts(mut self, include_scripts: bool) -> Self {
-        self.include_scripts = include_scripts;
-        self
-    }
-
-    pub fn with_inline_core_styles(mut self, inline: bool) -> Self {
-        self.inline_core_styles = inline;
-        self
-    }
-
-    pub fn with_extra_styles(mut self, styles: &'a [Style]) -> Self {
-        self.extra_styles = styles;
-        self
-    }
-
-    pub fn with_extra_head(mut self, head: &'a [HeadTag]) -> Self {
-        self.extra_head = head;
-        self
-    }
-}
 
 /// `page::Layout` 的无冲突别名，与 `fly::panel::PanelShellLayout` 区分文档壳与后台导航布局。
 #[allow(dead_code)]
@@ -359,201 +283,6 @@ impl Layout {
         self.head_tags().into_iter().find(HeadTag::is_theme_script)
     }
 
-    pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
-        let mut main = Slot::new("main", "div", mounted.html.clone())
-            .attribute("data-livecell-page", &mounted.page)
-            .attribute("data-livecell-connection", &mounted.connection)
-            .attribute("data-livecell-csrf", &mounted.csrf)
-            .attribute("data-livecell-revision", mounted.revision.to_string())
-            .attribute("data-livecell-endpoint", &self.endpoint);
-        if let Some(base) = &self.base_path {
-            main = main.attribute("data-livecell-base", base);
-        }
-        if let Some(guard) = &mounted.guard {
-            main = main.attribute("data-livecell-guard", guard);
-        }
-        if mounted.detached {
-            main = main.attribute("data-livecell-detached", "");
-        }
-        for (attribute, text) in mounted.notices.attributes() {
-            main = main.attribute(attribute, text);
-        }
-        let notifications = Slot::new("notifications", "div", Html::default())
-            .attribute("id", "lc-livecell-notifications")
-            .attribute("data-livecell-id", "livecell-notifications")
-            .attribute("aria-live", "polite");
-        // Layout 的 with_html 在其后执行，显式改写 lang 或 dir 时以它为准。
-        let mut html = HtmlHtml::new();
-        html.attributes_mut().set_lang(mounted.locale.as_str());
-        html.attributes_mut()
-            .set_dir(mounted.locale.direction().as_str());
-        let html = self.apply_theme_html_attributes(html);
-        let raw_title = title.into();
-        let mut document = Document {
-            html,
-            title: self.format_title(&raw_title),
-            head: {
-                let mut tags = vec![
-                    HeadTag::charset("utf-8"),
-                    HeadTag::meta_name("viewport", "width=device-width,initial-scale=1"),
-                ];
-                let exported = self.assets.source_keys();
-                let mut assets = self.assets.clone();
-                assets.extend(&mounted.assets);
-                let bundled_keys = assets.collapse_core_styles();
-                let mut head_assets = assets.head_tags_with_base(&crate::asset::HeadUrls {
-                    endpoint: &self.endpoint,
-                    base_url: self.asset_base_url.as_deref(),
-                    exported: &exported,
-                });
-                if let Some(bundled) = bundled_keys {
-                    for tag in &mut head_assets {
-                        if let Some(attrs) = tag.attributes_mut() {
-                            if attrs
-                                .get("data-kxed-asset")
-                                .is_some_and(|key| key.starts_with("style:file:assets/style.css:"))
-                            {
-                                attrs.insert("data-kxed-bundle".to_string(), bundled.clone());
-                                break;
-                            }
-                        }
-                    }
-                }
-                tags.extend(head_assets);
-                tags
-            },
-            body_attributes: Default::default(),
-            body: vec![main, notifications],
-        };
-        for transform in &self.html_transforms {
-            transform(&mut document.html);
-        }
-        for transform in &self.head_transforms {
-            transform(&mut document.head);
-        }
-        self.ensure_theme_style(&mut document.head);
-        self.ensure_favicon(&mut document.head);
-        document.merge_head(mounted.chrome.head.iter().cloned());
-        for transform in &self.body_transforms {
-            transform(&mut document.body);
-        }
-        for transform in &self.document_transforms {
-            transform(&mut document);
-        }
-        document
-    }
-
-    /// 渲染无 WebSocket 挂载属性的静态 SSR 文档，与 `Layout::document` 共享同一套标题后缀、`lang`/`dir`、`with_head`、favicon、`STYLE_CSS` 资产管线与 `html`/`body`/`document` 钩子。
-    pub fn static_document(&self, options: StaticDocumentOptions<'_>, body: Html) -> String {
-        let lang = if options.lang.trim().is_empty() {
-            "en"
-        } else {
-            options.lang
-        };
-        let dir = options.dir.map(str::to_owned).unwrap_or_else(|| {
-            crate::Locale::parse(lang)
-                .map_or("ltr", |locale| locale.direction().as_str())
-                .to_owned()
-        });
-        let mut html = HtmlHtml::new();
-        html.attributes_mut().set_lang(lang);
-        html.attributes_mut().set_dir(dir);
-        let html = self.apply_theme_html_attributes(html);
-
-        let mut head = vec![
-            HeadTag::charset("utf-8"),
-            HeadTag::meta_name("viewport", "width=device-width,initial-scale=1"),
-        ];
-        let mut included_style_keys: HashSet<String> = Assets::core_style_keys();
-        for style in self.assets.styles_slice() {
-            included_style_keys.insert(style.source.key());
-        }
-
-        let mut deferred_scripts = Vec::new();
-        if options.skip_layout_assets {
-            // 调用方通过 extra_head 自行提供了样式与脚本，不再重复注入默认 endpoint 资产。
-        } else if options.inline_core_styles {
-            head.push(HeadTag::inline_style(STYLE_CSS));
-            let core_keys = Assets::core_style_keys();
-            for style in self.assets.styles_slice() {
-                if core_keys.contains(&style.source.key()) {
-                    continue;
-                }
-                push_static_style(&mut head, *style);
-            }
-        } else {
-            let exported = self.assets.source_keys();
-            let mut assets = self.assets.clone();
-            assets.collapse_core_styles();
-            let asset_tags = assets.head_tags_with_base(&crate::asset::HeadUrls {
-                endpoint: &self.endpoint,
-                base_url: self.asset_base_url.as_deref(),
-                exported: &exported,
-            });
-            for tag in asset_tags {
-                if matches!(tag, HeadTag::Script { .. }) {
-                    if options.include_scripts || tag.is_theme_script() {
-                        deferred_scripts.push(tag);
-                    }
-                } else {
-                    head.push(tag);
-                }
-            }
-        }
-
-        for style in body
-            .assets()
-            .styles_slice()
-            .iter()
-            .chain(options.extra_styles.iter())
-        {
-            if included_style_keys.insert(style.source.key()) {
-                push_static_style(&mut head, *style);
-            }
-        }
-
-        for script in deferred_scripts {
-            push_unique_head_tag(&mut head, script);
-        }
-
-        let mut body_attributes = BTreeMap::new();
-        if let Some(class) = options.body_class.filter(|c| !c.is_empty()) {
-            body_attributes.insert("class".to_owned(), class.to_owned());
-        }
-        if let Some(style) = options.body_style.filter(|s| !s.is_empty()) {
-            body_attributes.insert("style".to_owned(), style.to_owned());
-        }
-
-        let main = Slot::new(Document::MAIN_SLOT, "div", body);
-        let mut document = Document {
-            html,
-            title: self.format_title(options.title),
-            head,
-            body_attributes,
-            body: vec![main],
-        };
-        for transform in &self.html_transforms {
-            transform(&mut document.html);
-        }
-        for transform in &self.head_transforms {
-            transform(&mut document.head);
-        }
-        self.ensure_theme_style(&mut document.head);
-        self.ensure_favicon(&mut document.head);
-        for tag in options.extra_head {
-            push_unique_head_tag(&mut document.head, tag.clone());
-        }
-        for transform in &self.body_transforms {
-            transform(&mut document.body);
-        }
-        for transform in &self.document_transforms {
-            transform(&mut document);
-        }
-        document
-            .to_static_html()
-            .expect("Layout::static_document produces a valid static HTML document")
-    }
-
     pub fn file(&self, logical_path: &str) -> Option<&'static str> {
         self.assets.file(logical_path)
     }
@@ -563,28 +292,6 @@ impl Default for Layout {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn push_static_style(head: &mut Vec<HeadTag>, style: Style) {
-    match style.source {
-        AssetSource::Remote(url) => head.push(HeadTag::link("stylesheet", url)),
-        AssetSource::File { content, .. } => head.push(HeadTag::inline_style(content)),
-    }
-}
-
-fn push_unique_head_tag(head: &mut Vec<HeadTag>, tag: HeadTag) {
-    if tag.is_theme_script() && head.iter().any(HeadTag::is_theme_script) {
-        return;
-    }
-    if let Some(asset_key) = tag.attributes().get("data-kxed-asset") {
-        if head
-            .iter()
-            .any(|existing| existing.attributes().get("data-kxed-asset") == Some(asset_key))
-        {
-            return;
-        }
-    }
-    HeadTag::upsert(head, tag);
 }
 
 fn has_icon_tag(tags: &[HeadTag]) -> bool {

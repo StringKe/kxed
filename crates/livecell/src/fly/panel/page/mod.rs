@@ -49,59 +49,6 @@ pub(super) struct PanelPage {
     catch_all: bool,
 }
 
-impl PanelPage {
-    pub(super) fn new(
-        shared: Arc<Shared>,
-        factory: Factory,
-        crumb: Option<Crumb>,
-        cluster: Option<usize>,
-        catch_all: bool,
-    ) -> Self {
-        Self {
-            catch_all,
-            shared,
-            factory,
-            crumb,
-            cluster,
-            middle: None,
-            inner: None,
-            path: String::new(),
-            return_to: String::new(),
-            tenant: None,
-            entries: Navigation::new(),
-            navigation: ResolvedNavigation::default(),
-            sub_navigation: None,
-            language: Language::default(),
-            brand_name: String::new(),
-            profile: ViewerProfile::default(),
-            apps: Vec::new(),
-            timezone: ViewerTimezone::utc(),
-            search: None,
-            inbox: None,
-            api_tokens_url: None,
-            missing: false,
-        }
-    }
-
-    /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
-    fn resolve<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-    ) -> impl Future<Output = LiveResult<Option<ResolvedNavigation>>> + Send + 'a {
-        let allowed = self.tenant_matches(viewer);
-        let (shared, entries, path, cluster) =
-            (&self.shared, &self.entries, &self.path, self.cluster);
-        async move {
-            if !allowed || !context::check_cluster_gate(shared, cluster, viewer).await? {
-                return Ok(None);
-            }
-            navigation::authorize(shared, entries, viewer, path)
-                .await
-                .or_unavailable()
-        }
-    }
-}
-
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();

@@ -242,8 +242,10 @@ impl TimezoneSwitcher {
             .cookie_name(&self.cookie_name)
             .aria_label(aria);
         if self.show_clock {
-            switch =
-                switch.clock_text(format_clock_full_for_tz(SystemTime::now(), current.as_str()));
+            switch = switch.clock_text(format_clock_full_for_tz(
+                SystemTime::now(),
+                current.as_str(),
+            ));
         }
         let cookie_marker = HtmlSpan::new()
             .attr("hidden", "")

@@ -31,10 +31,7 @@ pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &Databas
         for table in all_tables {
             assert!(manager.has_table(table).await.unwrap(), "{table}");
         }
-        assert!(manager
-            .has_column(&tables.users, "disabled")
-            .await
-            .unwrap());
+        assert!(manager.has_column(&tables.users, "disabled").await.unwrap());
         assert!(manager
             .has_column(&tables.users, "must_change_password")
             .await
@@ -58,10 +55,7 @@ pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &Databas
     for table in all_tables {
         assert!(manager.has_table(table).await.unwrap(), "{table}");
     }
-    assert!(manager
-        .has_column(&tables.users, "disabled")
-        .await
-        .unwrap());
+    assert!(manager.has_column(&tables.users, "disabled").await.unwrap());
     assert!(manager
         .has_column(&tables.users, "must_change_password")
         .await
