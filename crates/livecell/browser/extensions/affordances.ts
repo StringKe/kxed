@@ -7,6 +7,9 @@ const INDETERMINATE = 'data-livecell-indeterminate'
 const SHORTCUT = '[data-livecell-shortcut]'
 const SUBMIT_GUARD = 'form[data-kxed-submit-guard], form.kxed-account-form'
 const SUBMIT_BUTTON = 'button[type="submit"], button:not([type]), input[type="submit"]'
+const PAT_GROUP_TOGGLE = '[data-kxed-pat-group-toggle]'
+const PAT_GROUP_SCOPE = '.kxed-fly-pat-ability-group, .kxed-fly-pat-abilities'
+const PAT_ABILITY_BOX = 'input[type="checkbox"][name="abilities"]'
 const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
 
 // 由服务端渲染的 data 属性声明的 DOM 行为：Alpine CSP 构建不能访问 navigator、不能给 DOM 属性赋值，script-src 'self' 也不执行内联事件属性。
@@ -22,6 +25,8 @@ export const affordancesPlugin: KxedPlugin = {
     ]
     document.addEventListener('error', hideBroken, true)
     document.addEventListener('submit', guardNativeSubmit)
+    document.addEventListener('click', handlePatGroupToggle)
+    document.addEventListener('change', syncPatGroupToggleFromEvent)
     window.addEventListener('pageshow', resetNativeSubmitGuards)
     window.addEventListener('keydown', shortcut)
     settle(document)
@@ -29,6 +34,8 @@ export const affordancesPlugin: KxedPlugin = {
       for (const dispose of disposers) dispose()
       document.removeEventListener('error', hideBroken, true)
       document.removeEventListener('submit', guardNativeSubmit)
+      document.removeEventListener('click', handlePatGroupToggle)
+      document.removeEventListener('change', syncPatGroupToggleFromEvent)
       window.removeEventListener('pageshow', resetNativeSubmitGuards)
       window.removeEventListener('keydown', shortcut)
     }
@@ -93,7 +100,48 @@ function settle(scope: ParentNode) {
     const mixed = box.hasAttribute(INDETERMINATE)
     if (box.indeterminate !== mixed) box.indeterminate = mixed
   })
+  scope.querySelectorAll<HTMLElement>(PAT_GROUP_TOGGLE).forEach(syncPatGroupToggleLabel)
   syncDocumentTitle()
+}
+
+function patGroupCheckboxes(container: Element): HTMLInputElement[] {
+  return Array.from(container.querySelectorAll<HTMLInputElement>(PAT_ABILITY_BOX)).filter((box) => !box.disabled)
+}
+
+function syncPatGroupToggleLabel(button: HTMLElement) {
+  const container = button.closest(PAT_GROUP_SCOPE)
+  if (!container) return
+  const boxes = patGroupCheckboxes(container)
+  const allChecked = boxes.length > 0 && boxes.every((box) => box.checked)
+  const nextLabel = allChecked ? button.dataset.labelDeselectAll : button.dataset.labelSelectAll
+  if (nextLabel && button.textContent !== nextLabel) button.textContent = nextLabel
+  button.setAttribute('aria-pressed', allChecked ? 'true' : 'false')
+}
+
+export function handlePatGroupToggle(event: Event) {
+  const target = event.target instanceof Element ? event.target.closest<HTMLElement>(PAT_GROUP_TOGGLE) : null
+  if (!target || target.hasAttribute('disabled')) return
+  const container = target.closest(PAT_GROUP_SCOPE)
+  if (!container) return
+  const boxes = patGroupCheckboxes(container)
+  if (boxes.length === 0) return
+  const nextChecked = !boxes.every((box) => box.checked)
+  for (const box of boxes) {
+    if (box.checked !== nextChecked) {
+      box.checked = nextChecked
+      box.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  }
+  syncPatGroupToggleLabel(target)
+}
+
+function syncPatGroupToggleFromEvent(event: Event) {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement) || !target.matches(PAT_ABILITY_BOX)) return
+  const container = target.closest(PAT_GROUP_SCOPE)
+  if (!container) return
+  const toggle = container.querySelector<HTMLElement>(PAT_GROUP_TOGGLE)
+  if (toggle) syncPatGroupToggleLabel(toggle)
 }
 
 // SPA 换页或局部 morph 更新页面根节点上的 data-kxed-title 时同步浏览器标签页标题，优先取面板壳携带的品牌组合标题。

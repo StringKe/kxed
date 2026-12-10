@@ -31,6 +31,32 @@ impl FlyAccounts {
         self
     }
 
+    /// 在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
+    pub fn with_mcp_guide(mut self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
+        self.mcp_guide = Some(Arc::new(guide));
+        self
+    }
+
+    /// 在 `{base}/tokens` 个人令牌页底部追加自定义扩展卡片（按注册顺序渲染）。
+    pub fn with_tokens_card(
+        mut self,
+        title: impl Into<String>,
+        html: kxed_livecell::Html,
+    ) -> Self {
+        self.tokens_extra_cards.push((title.into(), html));
+        self
+    }
+
+    pub(in crate::livecell::fly) fn mcp_guide(
+        &self,
+    ) -> Option<&kxed_livecell::fly::account::McpGuideConfig> {
+        self.mcp_guide.as_deref()
+    }
+
+    pub(in crate::livecell::fly) fn tokens_extra_cards(&self) -> &[(String, kxed_livecell::Html)] {
+        &self.tokens_extra_cards
+    }
+
     pub(in crate::livecell::fly) fn api_tokens_catalog(&self) -> Option<&[AbilityOption]> {
         self.api_token_abilities.as_deref()
     }

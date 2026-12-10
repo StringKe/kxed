@@ -62,7 +62,7 @@ pub(in crate::livecell::fly::http) fn login_passkey_block(
 pub(super) fn build_page(
     accounts: &FlyAccounts,
     words: &Words,
-    profile: &AccountProfile,
+    _profile: &AccountProfile,
     credentials: &[PasskeyCredential],
     csrf: &str,
     return_to: Option<&str>,
@@ -75,7 +75,6 @@ pub(super) fn build_page(
     if let Some(notice) = notice {
         page = status::with_notice(page, words, notice);
     }
-    let page = page.user(&profile.display_name, profile.identifier());
     let page = if impersonating {
         page
     } else {

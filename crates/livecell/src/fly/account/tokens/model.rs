@@ -19,6 +19,7 @@ pub struct AbilityOption {
     pub code: String,
     pub label: String,
     pub description: String,
+    pub group: Option<String>,
 }
 
 impl AbilityOption {
@@ -31,7 +32,19 @@ impl AbilityOption {
             code: code.into(),
             label: label.into(),
             description: description.into(),
+            group: None,
         }
+    }
+
+    /// 为权限项指定所属分组（例如按业务应用名称分组）；空字符串会被忽略。
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        let trimmed = group.into().trim().to_owned();
+        self.group = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+        self
     }
 }
 

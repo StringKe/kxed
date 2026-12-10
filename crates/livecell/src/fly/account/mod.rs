@@ -42,10 +42,11 @@ pub use tenancy::{Tenancy, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 pub const ACCOUNT_SESSIONS_STYLE: crate::Style = crate::style!(file: "assets/account-sessions.css");
 pub use tokens::{
     expiry_choices, format_timestamp, format_timestamp_in_tz, is_valid_ability_code,
-    is_valid_api_token_name, validate_ability_catalog, validate_issue_request, AbilityOption,
-    ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest,
-    IssuedApiToken, SharedApiTokenService, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE,
-    ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN, ACTION_ISSUE, ACTION_RETRY, API_TOKENS_STYLE,
-    API_TOKEN_EXPIRY_PRESETS, MAX_API_TOKEN_ABILITIES, MAX_API_TOKEN_DAYS,
-    MAX_API_TOKEN_NAME_BYTES, MAX_API_TOKEN_NAME_CHARS,
+    is_valid_api_token_name, render_mcp_guide, validate_ability_catalog, validate_issue_request,
+    AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage,
+    IssueApiTokenRequest, IssuedApiToken, McpEndpoint, McpGuideConfig, SharedApiTokenService,
+    ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN,
+    ACTION_ISSUE, ACTION_RETRY, API_TOKENS_STYLE, API_TOKEN_EXPIRY_PRESETS,
+    MAX_API_TOKEN_ABILITIES, MAX_API_TOKEN_DAYS, MAX_API_TOKEN_NAME_BYTES,
+    MAX_API_TOKEN_NAME_CHARS,
 };

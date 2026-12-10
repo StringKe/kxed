@@ -192,7 +192,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         Some("/account?return_to=%2Fadmin")
     );
     for (path, expected_title) in [
-        ("/account/profile", "Account · Acme Console"),
+        ("/account/profile", "Profile · Acme Console"),
         ("/account/sessions", "Active sessions · Acme Console"),
         ("/account/tokens", "API tokens · Acme Console"),
     ] {

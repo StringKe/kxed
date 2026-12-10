@@ -520,3 +520,93 @@ async fn topbar_account_menu_includes_tokens_url_when_fly_accounts_enables_api_t
     );
     disabled_app.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_mcp_guide() {
+    let directory = Arc::new(Directory::default());
+    let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory).unwrap());
+    let livecell = LivecellPlugin::new();
+    Panel::new("ops", "/t/{tenant}", accounts.clone())
+        .tenant_parameter("tenant")
+        .page("work", "Workbench", || Work)
+        .register(&livecell.runtime())
+        .unwrap();
+    let abilities = vec![
+        AbilityOption::new("hub:read", "查看员工", "读取员工与分组列表").group("GW Hub"),
+        AbilityOption::new("hub:write", "编辑员工", "修改员工角色").group("GW Hub"),
+        AbilityOption::new("attr:read", "查看归因", "读取回传日志").group("GW Attr"),
+    ];
+    let guide = kxed_livecell::fly::account::McpGuideConfig::new()
+        .description("使用个人 API 令牌接入各应用 MCP 服务。")
+        .endpoint(
+            kxed_livecell::fly::account::McpEndpoint::new("gw-hub", "https://hub.example.com/mcp")
+                .description("平台权限中心"),
+        )
+        .prompt_template("请通过 MCP 查询平台状态。");
+    let mut app = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(
+            FlyAccountPlugin::new(accounts.clone())
+                .with_api_tokens(abilities)
+                .with_mcp_guide(guide)
+                .with_tokens_card(
+                    "自定义接入卡片",
+                    kxed_livecell::Html::text("custom-tokens-slot-content"),
+                ),
+        )
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+
+    let mut browser = Browser {
+        router: app.http().unwrap(),
+        cookie: None,
+    };
+    browser.login().await;
+
+    let profile = browser.get_in("/account/profile", "zh-CN").await;
+    assert_eq!(profile.status, StatusCode::OK);
+    assert!(
+        !profile.html.contains("class=\"kxed-account-user\""),
+        "profile page should not render redundant user strip"
+    );
+    assert!(profile.html.contains("个人资料"));
+    assert!(profile.html.contains("基本信息"));
+
+    let sessions = browser.get_in("/account/sessions", "zh-CN").await;
+    assert_eq!(sessions.status, StatusCode::OK);
+    assert!(
+        !sessions.html.contains("class=\"kxed-account-user\""),
+        "sessions page should not render redundant user strip"
+    );
+
+    let tokens = browser.get_in("/account/tokens", "zh-CN").await;
+    assert_eq!(tokens.status, StatusCode::OK);
+    assert!(
+        !tokens.html.contains("class=\"kxed-account-user\""),
+        "tokens page should not render redundant user strip"
+    );
+    assert!(tokens.html.contains("kxed-fly-pat-ability-group"));
+    assert!(tokens.html.contains("kxed-fly-pat-ability-grid"));
+    assert!(tokens.html.contains("kxed-fly-pat-ability-code"));
+    assert!(tokens.html.contains("data-kxed-pat-group-toggle=\"true\""));
+    assert!(tokens.html.contains("GW Hub"));
+    assert!(tokens.html.contains("GW Attr"));
+    assert!(tokens.html.contains("AI / MCP 接入指南"));
+    assert!(tokens.html.contains("https://hub.example.com/mcp"));
+    assert!(tokens.html.contains("mcpServers"));
+    assert!(tokens.html.contains("请通过 MCP 查询平台状态。"));
+    assert!(tokens.html.contains("custom-tokens-slot-content"));
+
+    app.shutdown().await.unwrap();
+}

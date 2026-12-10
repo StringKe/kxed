@@ -123,6 +123,21 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_api_tokens(abilities))
     }
 
+    /// 同 [`FlyAccountPlugin::with_mcp_guide`]：在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
+    pub fn with_mcp_guide(self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
+        self.with_accounts(|accounts| accounts.with_mcp_guide(guide))
+    }
+
+    /// 同 [`FlyAccountPlugin::with_tokens_card`]：在 `{base}/tokens` 个人令牌页底部追加自定义扩展卡片。
+    pub fn with_tokens_card(
+        self,
+        title: impl Into<String>,
+        html: kxed_livecell::Html,
+    ) -> Self {
+        let title = title.into();
+        self.with_accounts(|accounts| accounts.with_tokens_card(title, html))
+    }
+
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 管理页，默认复用 `SeaOrmPlugin` 连接与 [`crate::auth::SqlPasskeyStore`]（默认表名 `kxed_auth_passkeys`，仅在启用时幂等建表）。
     pub fn with_passkeys(mut self, config: crate::auth::PasskeyConfig) -> Self {
         self.passkey_config = Some(config);

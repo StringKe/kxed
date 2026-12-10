@@ -276,3 +276,42 @@ test('native account form submit guard sets aria-busy on first submit, blocks du
   })
   assert.deepEqual(failures, [])
 })
+
+test('pat ability group toggle selects and deselects checkboxes within its group and syncs label', async () => {
+  const body = `
+    <div class="kxed-fly-pat-ability-group" id="g1">
+      <button id="toggle-g1" type="button" data-kxed-pat-group-toggle="true" data-label-select-all="全选" data-label-deselect-all="取消全选">全选</button>
+      <input id="a1" type="checkbox" name="abilities" value="hub:read" />
+      <input id="a2" type="checkbox" name="abilities" value="hub:write" />
+    </div>
+    <div class="kxed-fly-pat-ability-group" id="g2">
+      <button id="toggle-g2" type="button" data-kxed-pat-group-toggle="true" data-label-select-all="全选" data-label-deselect-all="取消全选">全选</button>
+      <input id="b1" type="checkbox" name="abilities" value="attr:read" />
+    </div>`
+  const failures = await within(body, async (page) => {
+    await page.click('#toggle-g1')
+    const afterSelect = await page.evaluate(() => ({
+      a1: document.getElementById('a1').checked,
+      a2: document.getElementById('a2').checked,
+      b1: document.getElementById('b1').checked,
+      label1: document.getElementById('toggle-g1').textContent,
+      label2: document.getElementById('toggle-g2').textContent,
+    }))
+    assert.deepEqual(afterSelect, { a1: true, a2: true, b1: false, label1: '取消全选', label2: '全选' })
+
+    await page.click('#a1')
+    assert.equal(await page.evaluate(() => document.getElementById('toggle-g1').textContent), '全选')
+
+    await page.click('#toggle-g1')
+    assert.equal(await page.evaluate(() => document.getElementById('toggle-g1').textContent), '取消全选')
+
+    await page.click('#toggle-g1')
+    const afterClear = await page.evaluate(() => ({
+      a1: document.getElementById('a1').checked,
+      a2: document.getElementById('a2').checked,
+      label1: document.getElementById('toggle-g1').textContent,
+    }))
+    assert.deepEqual(afterClear, { a1: false, a2: false, label1: '全选' })
+  })
+  assert.deepEqual(failures, [])
+})

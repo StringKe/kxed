@@ -22,7 +22,7 @@ pub(super) fn sessions_url(accounts: &FlyAccounts, return_to: Option<&str>) -> S
 pub(super) fn build_page(
     accounts: &FlyAccounts,
     words: &Words,
-    profile: &AccountProfile,
+    _profile: &AccountProfile,
     sessions: &[AuthSessionInfo],
     csrf: &str,
     view: &PageView<'_>,
@@ -43,6 +43,5 @@ pub(super) fn build_page(
         csrf,
         view.return_to,
     );
-    page.user(&profile.display_name, profile.identifier())
-        .card(t("fly-sessions-list-heading"), list_html)
+    page.card(t("fly-sessions-list-heading"), list_html)
 }

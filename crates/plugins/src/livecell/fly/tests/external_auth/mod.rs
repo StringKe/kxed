@@ -199,7 +199,7 @@ async fn external_login_passwordless_service_end_to_end_flow() {
     let profile = browser.get("/admin/profile").await;
     assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
     assert!(
-        profile.html.contains("alice@example.com"),
+        profile.html.contains("Alice") && profile.html.contains("action=\"/admin/profile\""),
         "{}",
         profile.html
     );

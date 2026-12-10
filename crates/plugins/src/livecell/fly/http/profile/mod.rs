@@ -114,18 +114,15 @@ async fn profile_page(
     let profile = match accounts.resolve_account_profile(&viewer).await {
         Ok(profile) => profile,
         Err(AccountError::SignedOut | AccountError::NotFound) => {
-            if let Some(claims) = accounts.stateless_claims(&viewer) {
-                let page = super::status::blank(words, "fly-account-title").user(
-                    &claims.display_name(),
-                    claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
-                );
+            if accounts.stateless_claims(&viewer).is_some() {
+                let page = super::status::blank(words, "fly-account-profile");
                 let csrf = forms::csrf(session).await?;
                 return Ok(render_workspace_with_csrf(
                     accounts,
                     words,
                     &viewer,
                     query.return_to.as_deref(),
-                    &t("fly-account-title"),
+                    &t("fly-account-profile"),
                     super::status::AccountSection::Profile,
                     page,
                     &csrf,
@@ -139,15 +136,14 @@ async fn profile_page(
                 .ok()
                 .is_some_and(|installed| installed.spoke_shared_store)
             {
-                let sub = viewer.subject().unwrap_or_default();
-                let page = super::status::blank(words, "fly-account-title").user(sub, sub);
+                let page = super::status::blank(words, "fly-account-profile");
                 let csrf = forms::csrf(session).await?;
                 return Ok(render_workspace_with_csrf(
                     accounts,
                     words,
                     &viewer,
                     query.return_to.as_deref(),
-                    &t("fly-account-title"),
+                    &t("fly-account-profile"),
                     super::status::AccountSection::Profile,
                     page,
                     &csrf,
@@ -161,7 +157,7 @@ async fn profile_page(
         Err(error) => return Err(Failure(error)),
     };
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
-    let page = super::status::blank(words, "fly-account-title");
+    let page = super::status::blank(words, "fly-account-profile");
     let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
         "" => profile.identifier(),
         name => name,
@@ -171,9 +167,9 @@ async fn profile_page(
         _ => super::status::with_error(page, words, error),
     };
     let display_name = display_name.unwrap_or(&profile.display_name);
-    let mut page = page.user(&profile.display_name, profile.identifier()).form(
+    let mut page = page.form(
         AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
-            .heading(t("fly-account-profile"))
+            .heading(t("fly-account-basic-info"))
             .primary()
             .input(mark(
                 AccountInput::text("display_name", t("fly-account-display-name"), display_name)
@@ -240,7 +236,7 @@ async fn profile_page(
         words,
         &viewer,
         query.return_to.as_deref(),
-        &t("fly-account-title"),
+        &t("fly-account-profile"),
         super::status::AccountSection::Profile,
         page,
         &csrf,

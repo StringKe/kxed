@@ -161,6 +161,21 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_api_tokens(abilities))
     }
 
+    /// 在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
+    pub fn with_mcp_guide(self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
+        self.map_accounts(|a| a.with_mcp_guide(guide))
+    }
+
+    /// 在 `{base}/tokens` 个人令牌页底部追加自定义扩展卡片。
+    pub fn with_tokens_card(
+        self,
+        title: impl Into<String>,
+        html: kxed_livecell::Html,
+    ) -> Self {
+        let title = title.into();
+        self.map_accounts(|a| a.with_tokens_card(title, html))
+    }
+
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 通行密钥管理页；默认关闭。
     pub fn with_passkeys(
         mut self,

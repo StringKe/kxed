@@ -9,7 +9,7 @@ use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
     AbilityOption, AccountError, AccountLifecycleSink, AccountProfile, AccountService,
-    LoginFieldConfig, SharedAccountService, Tenancy,
+    LoginFieldConfig, McpGuideConfig, SharedAccountService, Tenancy,
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::sdui::{Brand, SchemaRender};
@@ -79,6 +79,8 @@ pub struct FlyAccounts {
     self_signup: bool,
     stateless_spoke: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
+    pub(in crate::livecell::fly) mcp_guide: Option<Arc<McpGuideConfig>>,
+    pub(in crate::livecell::fly) tokens_extra_cards: Vec<(String, Html)>,
     passkeys_configured: bool,
     passkeys: Arc<RwLock<Option<Arc<PasskeyRuntime>>>>,
     login_field: LoginFieldConfig,
@@ -118,6 +120,8 @@ impl FlyAccounts {
             self_signup: false,
             stateless_spoke: false,
             api_token_abilities: None,
+            mcp_guide: None,
+            tokens_extra_cards: Vec::new(),
             passkeys_configured: false,
             passkeys: Arc::new(RwLock::new(None)),
             login_field: LoginFieldConfig::default(),
