@@ -55,14 +55,7 @@ test('HttpChannel attaches x-request-id from response header or error body to Li
     json: async () => ({ error: 'unavailable', request_id: 'req-body-99' }),
   })
   const channel = new HttpChannel(() => '/_livecell')
-  await assert.rejects(
-    channel.get(),
-    (error) =>
-      error.name === 'LivecellHttpError' &&
-      error.status === 503 &&
-      error.code === 'unavailable' &&
-      error.requestId === 'req-hdr-42',
-  )
+  await assert.rejects(channel.get(), (error) => error.name === 'LivecellHttpError' && error.status === 503 && error.code === 'unavailable' && error.requestId === 'req-hdr-42')
 
   globalThis.fetch = async () => ({
     ok: false,
@@ -70,8 +63,5 @@ test('HttpChannel attaches x-request-id from response header or error body to Li
     headers: new Headers(),
     json: async () => ({ error: 'app_error', request_id: 'req-body-99' }),
   })
-  await assert.rejects(
-    channel.get(),
-    (error) => error.name === 'LivecellHttpError' && error.requestId === 'req-body-99',
-  )
+  await assert.rejects(channel.get(), (error) => error.name === 'LivecellHttpError' && error.requestId === 'req-body-99')
 })

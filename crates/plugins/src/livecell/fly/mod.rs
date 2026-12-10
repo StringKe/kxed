@@ -330,6 +330,7 @@ impl Plugin for FlyAccountPlugin {
             impersonation: authorizer.is_some(),
             authorizer,
             app_slug,
+            api_tokens_enabled: self.accounts.api_tokens_enabled(),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts.uninstall().map_err(|e| e.to_string())?;

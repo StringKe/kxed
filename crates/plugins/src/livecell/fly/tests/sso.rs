@@ -310,6 +310,7 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
 
     let sso = FlySsoConfig::enabled()
         .with_cookie_name("kxed_sso")
+        .with_cookie_domain(".example.com")
         .with_allowed_redirect_hosts(["spoke.example.com"])
         .with_strict_origin_check(move || strict_flag.load(Ordering::Relaxed));
 
@@ -368,9 +369,9 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
         .is_none());
     assert!(sso.validate_next("/account/login", &["/account"]).is_none());
 
-    // 登录后跳转应回到动态放行的目标地址。
+    // 登录后跳转应回到动态放行的目标地址（跨源使用 200 meta-refresh 页兼容严格 CSP）。
     let anon = cookie_pair(&cookies, "kxed_sso").unwrap();
-    let (s_post, _, loc, _) = send(
+    let (s_post, _, loc, body) = send(
         &router,
         "POST",
         "/account/login",
@@ -379,8 +380,14 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
         login_form(&csrf_of(&html)),
     )
     .await;
-    assert_eq!(s_post, StatusCode::SEE_OTHER);
-    assert_eq!(loc.as_deref(), Some("https://preview.example.com/admin"));
+    assert_eq!(s_post, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://preview.example.com/admin">"#
+        ),
+        "{body}"
+    );
 
     // 3. 运行时切回严格模式 -> 立即重新拒绝非白名单 origin。
     strict.store(true, Ordering::Relaxed);

@@ -29,6 +29,52 @@
   white-space: nowrap;
 }
 
+.kxed-select-trigger:has(> .kxed-select-tags) {
+  height: auto;
+  min-height: var(--kxed-control-height-md);
+  padding-block: var(--kxed-space-1);
+}
+
+.kxed-select-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  overflow: visible;
+  white-space: normal;
+}
+
+.kxed-select-tag {
+  max-width: 100%;
+}
+
+.kxed-select-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--kxed-icon-button-sm);
+  height: var(--kxed-icon-button-sm);
+  margin-inline-start: var(--kxed-space-1);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kxed-select-clear:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-select-clear:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
 .kxed-picker-root > .kxed-select-trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"], [aria-readonly="true"]) {
   border-color: var(--kxed-primary);
 }
@@ -94,6 +140,36 @@
   border-right: var(--kxed-icon-stroke) solid currentcolor;
   border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   transform: rotate(45deg);
+}
+
+.kxed-select-panel .kxed-select-option:has(> .kxed-select-option-check) {
+  justify-content: flex-start;
+}
+
+.kxed-select-panel .kxed-select-option:has(> .kxed-select-option-check)[aria-selected="true"]::after {
+  display: none;
+}
+
+.kxed-select-option-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  border: 1px solid var(--kxed-border-hover);
+  border-radius: var(--kxed-radius-xs);
+  background: var(--kxed-surface);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-select-option-check[data-checked="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+}
+
+.kxed-select-option-check > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
 }
 
 .kxed-select-option-empty:not([aria-selected="true"]) {

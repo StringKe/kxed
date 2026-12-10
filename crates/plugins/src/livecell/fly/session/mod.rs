@@ -61,6 +61,8 @@ pub(in crate::livecell::fly) struct Installed {
     pub authorizer: Option<Arc<dyn Authorizer>>,
     /// 当前应用的 `app.slug`（用于在跨应用切换菜单中标记当前激活应用）。
     pub app_slug: Option<String>,
+    /// 插件是否启用了 `{base}/tokens` 个人 API Token 账户页（供跨克隆 `FlyAccounts` 的顶栏菜单感知）。
+    pub api_tokens_enabled: bool,
     /// 应用已注册统一 `Authorizer`：用户管理页据此提供「以此用户身份」模拟入口。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,

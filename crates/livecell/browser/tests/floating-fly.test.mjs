@@ -315,6 +315,14 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
       await page.click('#form-sel-trigger')
       await reaches(page, '#form-sel-popup', true)
       await page.waitForFunction(() => document.getElementById('form-sel-popup').getAttribute('data-kxed-placement') === 'bottom')
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getElementById('form-sel-popup')
+            .getAnimations()
+            .map((a) => a.finished),
+        ),
+      )
       await nextFrame(page)
 
       const selMetrics = await page.evaluate(() => ({
@@ -341,6 +349,14 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
       await page.click('#form-tree-trigger')
       await reaches(page, '#form-tree-popup', true)
       await page.waitForFunction(() => document.getElementById('form-tree-popup').getAttribute('data-kxed-placement') === 'bottom')
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getElementById('form-tree-popup')
+            .getAnimations()
+            .map((a) => a.finished),
+        ),
+      )
       await nextFrame(page)
 
       const treeMetrics = await page.evaluate(() => ({

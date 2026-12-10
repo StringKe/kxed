@@ -108,11 +108,11 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
         guards.requires_identity("/account/tenant/members"),
         Some(true)
     );
-    assert_eq!(guards.requires_identity("/account"), Some(true));
+    assert_eq!(guards.requires_identity("/account"), Some(false));
     assert_eq!(guards.requires_identity("/admin"), Some(true));
     running.shutdown().await.unwrap();
 
-    let required = [("auth.required_paths", json!(["/account"]))];
+    let required = [("auth.required_paths", json!(["/"]))];
     preflight(&required, Vec::new()).expect("account routes outrank the shorter required prefix");
     let mut running = harness(accounts(), &required)
         .boot_http(application_routes(), None)

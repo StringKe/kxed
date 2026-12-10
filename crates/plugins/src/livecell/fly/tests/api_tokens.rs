@@ -13,7 +13,7 @@ use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use kxed_livecell::fly::account::{AbilityOption, ApiTokenError, ApiTokenService};
-use kxed_livecell::fly::Panel;
+use kxed_livecell::fly::{Panel, PanelAccess};
 use kxed_livecell::{Html, LiveComponent, RenderCtx, Viewer};
 use serde_json::json;
 use std::sync::Arc;
@@ -457,4 +457,66 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
         issued_zh.html
     );
     empty_catalog_app.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn topbar_account_menu_includes_tokens_url_when_fly_accounts_enables_api_tokens() {
+    // 1) 仅在 FlyAccountPlugin 启用 with_api_tokens（不单独调 Panel::with_api_tokens）时，
+    //    PanelAccess::account_tokens_url 应自动回退到 /account/tokens 并出现在顶栏用户菜单中。
+    let directory = Arc::new(Directory::default());
+    let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory).unwrap());
+    let livecell = LivecellPlugin::new();
+    Panel::new("admin", "/t/{tenant}", accounts.clone())
+        .tenant_parameter("tenant")
+        .page("work", "Workbench", || Work)
+        .register(&livecell.runtime())
+        .unwrap();
+    let mut enabled_app = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts.clone()).with_api_tokens(catalog()))
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        accounts.account_tokens_url().as_deref(),
+        Some("/account/tokens")
+    );
+    let mut browser = Browser {
+        router: enabled_app.http().unwrap(),
+        cookie: None,
+    };
+    browser.login().await;
+    let work_page = browser.get_in("/t/alpha/work", "zh-CN").await;
+    assert_eq!(work_page.status, StatusCode::OK);
+    assert!(
+        work_page
+            .html
+            .contains("href=\"/account/tokens?return_to=%2Ft%2Falpha%2Fwork\""),
+        "enabled api_tokens should expose /account/tokens in topbar user menu: {}",
+        work_page.html
+    );
+    enabled_app.shutdown().await.unwrap();
+
+    // 2) 未启用 with_api_tokens 时 account_tokens_url 返回 None，顶栏不出现 /account/tokens。
+    let (mut disabled_app, disabled_accounts, mut disabled_browser, _) = boot(false).await;
+    assert_eq!(disabled_accounts.account_tokens_url(), None);
+    disabled_browser.login().await;
+    let work_disabled = disabled_browser.get_in("/t/alpha/work", "zh-CN").await;
+    assert_eq!(work_disabled.status, StatusCode::OK);
+    assert!(
+        !work_disabled.html.contains("/account/tokens"),
+        "disabled api_tokens must not expose /account/tokens in topbar user menu: {}",
+        work_disabled.html
+    );
+    disabled_app.shutdown().await.unwrap();
 }

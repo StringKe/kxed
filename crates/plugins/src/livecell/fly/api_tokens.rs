@@ -37,6 +37,10 @@ impl FlyAccounts {
 
     pub(in crate::livecell::fly) fn api_tokens_enabled(&self) -> bool {
         self.api_token_abilities.is_some()
+            || self
+                .installed()
+                .ok()
+                .is_some_and(|installed| installed.api_tokens_enabled)
     }
 
     async fn verify_cookie_session(
