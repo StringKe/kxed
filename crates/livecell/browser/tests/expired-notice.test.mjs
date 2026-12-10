@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { announceExpired } from '../client/expired-notice.ts'
+import { announceExpired, resetAutoReloadGuardForTest } from '../client/expired-notice.ts'
 import { restoreFormDraft, saveFormDraft } from '../client/form-draft.ts'
 
 class FakeElement {
@@ -59,6 +59,7 @@ let registry = new Map()
 let focused = null
 
 function bootDocument(expiredText = {}) {
+  resetAutoReloadGuardForTest()
   const events = []
   const reloads = []
   registry = new Map()
@@ -98,79 +99,83 @@ function bootDocument(expiredText = {}) {
 }
 
 const notices = (body) => body.children.filter((child) => child.getAttribute('role') === 'alertdialog')
+const banners = (body) => body.children.filter((child) => child.className === 'kxed-expired-banner')
 
-test('an expired page shows an accessible notice and moves focus to the reload button', () => {
-  const { events, root, body } = bootDocument()
+test('a clean expired page silently auto-reloads instead of showing a blocking modal', () => {
+  const { events, reloads, root, body } = bootDocument()
   announceExpired('gone')
 
   assert.deepEqual(
     events.map((event) => [event.type, event.detail, event.cancelable]),
     [['livecell:expired', { reason: 'gone' }, true]],
   )
-  const [notice] = notices(body)
-  assert.ok(notice, 'the notice is attached to the body')
-  assert.equal(notice.getAttribute('aria-modal'), 'true')
-  const title = notice.find('kxed-expired-title')
-  const message = notice.find('kxed-expired-message')
-  assert.equal(notice.getAttribute('aria-labelledby'), title.id)
-  assert.equal(notice.getAttribute('aria-describedby'), message.id)
-  assert.equal(title.textContent, 'This page has expired', 'without page copy the built-in English applies')
-  const reload = notice.find('kxed-expired-reload')
-  assert.equal(reload.textContent, 'Reload')
-  assert.equal(reload.className, 'kxed-button kxed-color-primary kxed-expired-reload', 'the exit is a primary SDUI button')
-  assert.equal(focused, reload)
-  assert.equal(root.getAttribute('inert'), '', 'the dead page no longer takes input')
+  assert.equal(reloads.length, 1, 'clean page reloads silently on server restart')
+  assert.equal(notices(body).length, 0, 'never renders blocking alertdialog overlay')
+  assert.equal(banners(body).length, 0, 'no banner needed when silently reloading')
+  assert.equal(root.getAttribute('inert'), null, 'page is never locked inert')
 })
 
-test('the reload button reloads the page and Escape does not dismiss the notice', () => {
-  const { reloads, body } = bootDocument()
+test('repeated expiry within cooldown falls back to a non-blocking banner instead of reload looping', () => {
+  const { reloads, root, body } = bootDocument()
+  const store = new Map([['kxed:livecell:auto-reload', String(Date.now())]])
+  globalThis.window.sessionStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+  }
+
   announceExpired('remount')
-  const [notice] = notices(body)
-  const reload = notice.find('kxed-expired-reload')
 
-  let prevented = false
-  notice.listeners.get('keydown')({ key: 'Escape', preventDefault: () => (prevented = true) })
-  assert.equal(prevented, true)
-  assert.equal(notices(body).length, 1)
-
-  focused = null
-  notice.listeners.get('keydown')({ key: 'Tab', preventDefault() {} })
-  assert.equal(focused, reload, 'Tab stays on the only way out')
-
+  assert.equal(reloads.length, 0, 'cooldown prevents reload loop')
+  assert.equal(notices(body).length, 0, 'never locks screen with blocking modal')
+  assert.equal(root.getAttribute('inert'), null)
+  const [banner] = banners(body)
+  assert.ok(banner, 'falls back to non-blocking banner')
+  assert.equal(banner.getAttribute('role'), 'status')
+  const title = banner.find('kxed-expired-title')
+  const message = banner.find('kxed-expired-message')
+  assert.equal(banner.getAttribute('aria-labelledby'), title.id)
+  assert.equal(banner.getAttribute('aria-describedby'), message.id)
+  assert.equal(title.textContent, 'This page has expired')
+  const reload = banner.find('kxed-expired-reload')
+  assert.equal(reload.textContent, 'Reload')
+  assert.equal(reload.className, 'kxed-button kxed-color-primary kxed-expired-reload')
   reload.listeners.get('click')()
   assert.equal(reloads.length, 1)
 })
 
-test('text on the page root overrides the built-in copy', () => {
+test('text on the page root overrides the built-in copy on the fallback banner', () => {
   const { body } = bootDocument({ livecellExpiredTitle: '页面已失效', livecellExpiredMessage: '请重新加载页面。', livecellExpiredAction: '重新加载' })
-  announceExpired('gone')
-  const [notice] = notices(body)
+  announceExpired('unauthorized')
+  const [banner] = banners(body)
 
-  assert.equal(notice.find('kxed-expired-title').textContent, '页面已失效')
-  assert.equal(notice.find('kxed-expired-message').textContent, '请重新加载页面。')
-  assert.equal(notice.find('kxed-expired-reload').textContent, '重新加载')
+  assert.ok(banner)
+  assert.equal(banner.find('kxed-expired-title').textContent, '页面已失效')
+  assert.equal(banner.find('kxed-expired-message').textContent, '请重新加载页面。')
+  assert.equal(banner.find('kxed-expired-reload').textContent, '重新加载')
 })
 
-test('an application that prevents the default keeps its own UI', () => {
-  const { events, root, body } = bootDocument()
+test('an application that prevents the default keeps its own UI without auto-reloading', () => {
+  const { events, reloads, root, body } = bootDocument()
   window.addEventListener('livecell:expired', (event) => event.preventDefault())
   announceExpired('gone')
 
   assert.equal(events.length, 1)
+  assert.equal(reloads.length, 0)
   assert.equal(notices(body).length, 0)
+  assert.equal(banners(body).length, 0)
   assert.equal(root.getAttribute('inert'), null)
 })
 
-test('repeated expiry reports every event but shows a single notice', () => {
+test('repeated expiry reports every event but shows at most a single banner', () => {
   const { events, body } = bootDocument()
-  announceExpired('remount')
+  announceExpired('unauthorized')
   announceExpired('gone')
 
   assert.deepEqual(
     events.map((event) => event.detail),
-    [{ reason: 'remount' }, { reason: 'gone' }],
+    [{ reason: 'unauthorized' }, { reason: 'gone' }],
   )
-  assert.equal(notices(body).length, 1)
+  assert.equal(banners(body).length, 1)
 })
 
 test('a page with a dirty form shows a non-blocking banner instead of locking the page', () => {

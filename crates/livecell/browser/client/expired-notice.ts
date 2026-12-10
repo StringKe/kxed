@@ -1,12 +1,34 @@
-import { syncScrollLock } from '../components/alpine'
 import { node } from '../dom/node'
 import { noticeText } from '../dom/notice-text'
-import { modalStack } from '../dom/stack-manager'
 import { isTrackableHiddenInput, saveFormDraft } from './form-draft'
 
 const NOTICE_ID = 'lc-livecell-expired'
 const DIRTY_SELECTOR = '[data-livecell-dirty="true"], [data-kxed-form-dirty="true"]'
 const NON_TEXT_INPUT_TYPES = new Set(['hidden', 'button', 'submit', 'reset', 'image'])
+const AUTO_RELOAD_KEY = 'kxed:livecell:auto-reload'
+const AUTO_RELOAD_WINDOW_MS = 15_000
+
+let autoReloadAttempted = false
+
+function claimAutoReload(): boolean {
+  if (autoReloadAttempted) return false
+  autoReloadAttempted = true
+  try {
+    const storage = typeof window !== 'undefined' ? window.sessionStorage : undefined
+    if (!storage) return true
+    const now = Date.now()
+    const last = Number(storage.getItem(AUTO_RELOAD_KEY) || 0)
+    if (last > 0 && now - last < AUTO_RELOAD_WINDOW_MS) return false
+    storage.setItem(AUTO_RELOAD_KEY, String(now))
+    return true
+  } catch {
+    return true
+  }
+}
+
+export function resetAutoReloadGuardForTest() {
+  autoReloadAttempted = false
+}
 
 export function hasActiveOrDirtyForm(root: Document = document): boolean {
   if (typeof root.querySelector === 'function' && root.querySelector(DIRTY_SELECTOR)) return true
@@ -52,7 +74,7 @@ export function hasActiveOrDirtyForm(root: Document = document): boolean {
 
 export function announceExpired(reason: string) {
   const proceed = window.dispatchEvent(new CustomEvent('livecell:expired', { cancelable: true, detail: { reason } }))
-  if (proceed) showExpiredNotice()
+  if (proceed) showExpiredNotice(reason)
 }
 
 function showExpiredBanner(body: HTMLElement) {
@@ -84,34 +106,15 @@ function showExpiredBanner(body: HTMLElement) {
   body.append(banner)
 }
 
-export function showExpiredNotice() {
+// 对齐 Phoenix LiveView 的自动恢复策略：
+// 1）无未保存表单的页面（列表/概览/未编辑页）在防循环窗口内直接静默重载，绝不弹全屏阻塞弹窗；
+// 2）存在脏表单、认证持续被拒或短时间内已自动重载过时，一律退回右下角非阻塞提示条（点击重新加载前自动暂存草稿并在刷新后恢复）。
+export function showExpiredNotice(reason = 'gone') {
   const body = document.body
   if (!body || document.getElementById(NOTICE_ID)) return
-  if (hasActiveOrDirtyForm(document)) {
-    showExpiredBanner(body)
+  if (!hasActiveOrDirtyForm(document) && reason !== 'unauthorized' && typeof window.location?.reload === 'function' && claimAutoReload()) {
+    window.location.reload()
     return
   }
-  const text = noticeText('expired')
-  const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.action })
-  reload.addEventListener('click', () => {
-    saveFormDraft(document)
-    window.location.reload()
-  })
-  const notice = node(
-    'div',
-    { id: NOTICE_ID, className: 'kxed-expired' },
-    { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': NOTICE_ID + '-title', 'aria-describedby': NOTICE_ID + '-message' },
-    node('div', { className: 'kxed-expired-panel' }, {}, node('h2', { id: NOTICE_ID + '-title', className: 'kxed-expired-title', textContent: text.title }), node('p', { id: NOTICE_ID + '-message', className: 'kxed-expired-message', textContent: text.message }), reload),
-  )
-  // page 已不可操作，Esc 不关闭提示，Tab 始终回到唯一的出口按钮。
-  notice.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.key === 'Escape') event.preventDefault()
-    if (event.key !== 'Tab') return
-    event.preventDefault()
-    reload.focus()
-  })
-  body.append(notice)
-  modalStack.push({ element: notice, modal: true, portal: false, manageZIndex: false })
-  syncScrollLock()
-  reload.focus()
+  showExpiredBanner(body)
 }
