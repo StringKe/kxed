@@ -141,7 +141,6 @@ field_builders!(CheckboxList);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sdui::schema::SchemaComponent;
 
     #[test]
     fn bulk_toggle_renders_in_field_header_outside_options_grid() {

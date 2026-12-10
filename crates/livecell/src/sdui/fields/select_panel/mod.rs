@@ -190,7 +190,6 @@ fn load_more_button(
 #[cfg(test)]
 mod tests {
     use crate::sdui::fields::select::{Select, SelectOption};
-    use crate::sdui::schema::SchemaComponent;
 
     #[test]
     fn multiple_searchable_select_renders_as_dropdown_not_inline_list() {
