@@ -171,11 +171,15 @@ impl PanelAccess for FlyAccounts {
         })
     }
 
-    /// Panel 顶栏的缺省账户菜单指向这套账户路由：账户页、退出确认页与租户切换确认页。
+    /// Panel 顶栏的缺省账户菜单指向这套账户路由：无状态 Spoke 将资料与登录设备直接指向 Hub 账户中心，退出与租户切换保留在当前站点。
     fn account_links(&self) -> Option<AccountLinks> {
+        let (profile, sessions) = match self.hub_account_base() {
+            Some(hub_base) => (format!("{hub_base}/profile"), format!("{hub_base}/sessions")),
+            None => (self.path("profile"), self.path("sessions")),
+        };
         Some(AccountLinks {
-            profile: self.path("profile"),
-            sessions: self.path("sessions"),
+            profile,
+            sessions,
             logout: self.path("logout"),
             tenant: self.path("tenant"),
             stop_impersonating: self.path("stop-impersonating"),

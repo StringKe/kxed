@@ -64,6 +64,9 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
     Query(query): Query<SessionsQuery>,
 ) -> Result<Response, Failure> {
+    if let Some(hub_base) = accounts.hub_account_base() {
+        return Ok(Redirect::to(&format!("{hub_base}/sessions")).into_response());
+    }
     let viewer = match authenticated_with_headers(&accounts, &session, &headers).await {
         Ok(viewer) => viewer,
         Err(Failure(AccountError::SignedOut)) => {
@@ -259,7 +262,7 @@ async fn render_sessions_response(
     viewer: &Viewer,
     view: PageView<'_>,
 ) -> Result<Response, Failure> {
-    let profile = accounts.service()?.profile(viewer).await?;
+    let profile = accounts.resolve_account_profile(viewer).await?;
     let sessions = list_active_sessions(accounts, viewer).await?;
     let csrf = forms::csrf(session).await?;
     let page = render::build_page(accounts, words, &profile, &sessions, &csrf, &view);

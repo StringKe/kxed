@@ -10,7 +10,7 @@ use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use kxed_livecell::elements::{HtmlDd, HtmlDl, HtmlDt, HtmlH2, HtmlSection, ToHtml};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountIdentifier, AccountInput};
 use kxed_livecell::Html as Content;
@@ -101,12 +101,15 @@ async fn profile_page(
             .required();
         mark(input, form, name)
     };
+    if let Some(hub_base) = accounts.hub_account_base() {
+        return Ok(Redirect::to(&format!("{hub_base}/profile")).into_response());
+    }
     let Some(viewer) = accounts.current_with_headers(session, headers).await? else {
         return Ok(sign_in_again(accounts, query.return_to.as_deref(), headers));
     };
     let service = accounts.service()?;
     let supports_password = service.supports_password();
-    let profile = match service.profile(&viewer).await {
+    let profile = match accounts.resolve_account_profile(&viewer).await {
         Ok(profile) => profile,
         Err(AccountError::SignedOut | AccountError::NotFound) => {
             if let Some(claims) = accounts.stateless_claims(&viewer) {

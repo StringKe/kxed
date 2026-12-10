@@ -26,7 +26,8 @@ impl FlyAccountPlugin {
     /// 通过 `[fly.accounts.sso]`（`enabled = true`、`stateless = true`、`shared_key`、`login_url`）验签，
     /// 注册 `MeshIamSpoke` 时自动联动跨应用 RBAC 裁决与动态侧栏。
     pub fn stateless_spoke(base: &str, home: &str) -> Result<FlyStatelessSpokePlugin, PluginError> {
-        let accounts = Arc::new(FlyAccounts::new(base, home, StatelessSpokeService)?);
+        let accounts =
+            Arc::new(FlyAccounts::new(base, home, StatelessSpokeService)?.mark_stateless_spoke());
         let mut plugin = FlyStatelessSpokePlugin {
             routes: FlyAccountPlugin::new(accounts),
             session: SessionPlugin::embedded_cookie(),

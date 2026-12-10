@@ -205,7 +205,7 @@ async fn render_tokens_response(
     viewer: &kxed_livecell::Viewer,
     view: PageView<'_>,
 ) -> Result<Response, Failure> {
-    let profile = accounts.service()?.profile(viewer).await?;
+    let profile = accounts.resolve_account_profile(viewer).await?;
     let tokens = accounts
         .list(viewer)
         .await

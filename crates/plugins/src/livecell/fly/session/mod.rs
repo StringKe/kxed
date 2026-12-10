@@ -7,8 +7,8 @@ use kxed_core::auth::Authorizer;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
-    AbilityOption, AccountError, AccountLifecycleSink, AccountService, LoginFieldConfig,
-    SharedAccountService, Tenancy,
+    AbilityOption, AccountError, AccountLifecycleSink, AccountProfile, AccountService,
+    LoginFieldConfig, SharedAccountService, Tenancy,
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::sdui::{Brand, SchemaRender};
@@ -66,6 +66,7 @@ pub struct FlyAccounts {
     guard: Option<GuardName>,
     tenancy_override: Option<Tenancy>,
     self_signup: bool,
+    stateless_spoke: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
     login_field: LoginFieldConfig,
     login_subheading: Option<Text>,
@@ -102,6 +103,7 @@ impl FlyAccounts {
             guard: None,
             tenancy_override: None,
             self_signup: false,
+            stateless_spoke: false,
             api_token_abilities: None,
             login_field: LoginFieldConfig::default(),
             login_subheading: None,
@@ -112,6 +114,54 @@ impl FlyAccounts {
             registered_apps: Arc::new(RwLock::new(Vec::new())),
             panel_shells: Arc::new(RwLock::new(Vec::new())),
         })
+    }
+
+    pub(in crate::livecell::fly) fn mark_stateless_spoke(mut self) -> Self {
+        self.stateless_spoke = true;
+        self
+    }
+
+    /// 无状态 Spoke 场景下从 `sso.login_url` 推导出 Hub 账户中心根路径（如 `https://hub.example.com/account`），
+    /// 供顶栏用户菜单与本地 `/account/profile`、`/account/sessions` 直接跳转至 Hub 真实账户中心。
+    pub(in crate::livecell::fly) fn hub_account_base(&self) -> Option<String> {
+        if !self.stateless_spoke {
+            return None;
+        }
+        let installed = self.installed().ok()?;
+        let login_url = installed.sso.login_url.as_deref()?;
+        derive_hub_account_base(login_url)
+    }
+
+    /// 账户工作区页面统一解析当前用户资料：无状态 SSO 场景优先使用 SSO 载荷里的 `display_name` / `email`，
+    /// 避免在头像旁退化成裸雪花 ID。
+    pub(in crate::livecell::fly) async fn resolve_account_profile(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<AccountProfile, AccountError> {
+        if self.stateless_spoke || viewer.auth_session().is_none() {
+            if let Some(claims) = self.stateless_claims(viewer) {
+                return Ok(AccountProfile::with_identifier(
+                    claims.display_name(),
+                    claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
+                    false,
+                ));
+            }
+        }
+        match self.service()?.profile(viewer).await {
+            Ok(profile) => Ok(profile),
+            Err(AccountError::SignedOut | AccountError::NotFound) => {
+                if let Some(claims) = self.stateless_claims(viewer) {
+                    Ok(AccountProfile::with_identifier(
+                        claims.display_name(),
+                        claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
+                        false,
+                    ))
+                } else {
+                    Err(AccountError::SignedOut)
+                }
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub(in crate::livecell::fly) fn register_panel_shells(&self, shells: Vec<PanelShellHandle>) {
@@ -474,5 +524,53 @@ pub(super) fn auth_error(error: AuthError) -> AccountError {
         AuthError::Invalid => AccountError::Denied,
         AuthError::Capacity => AccountError::RateLimited,
         AuthError::Unavailable => AccountError::Unavailable,
+    }
+}
+
+fn derive_hub_account_base(login_url: &str) -> Option<String> {
+    let trimmed = login_url
+        .trim()
+        .split(['?', '#'])
+        .next()?
+        .trim_end_matches('/');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let stripped = trimmed.strip_suffix("/login").unwrap_or(trimmed);
+    if let Some(scheme_pos) = stripped.find("://") {
+        let rest = &stripped[scheme_pos + 3..];
+        if !rest.contains('/') {
+            return Some(format!("{stripped}/account"));
+        }
+    } else if stripped.is_empty() {
+        return Some("/account".to_owned());
+    }
+    Some(stripped.to_owned())
+}
+
+#[cfg(test)]
+mod hub_base_tests {
+    use super::derive_hub_account_base;
+
+    #[test]
+    fn derives_hub_account_base_from_login_url() {
+        assert_eq!(
+            derive_hub_account_base("https://hub.example.com/account/login").as_deref(),
+            Some("https://hub.example.com/account")
+        );
+        assert_eq!(
+            derive_hub_account_base("http://127.0.0.1:18000/account/login?next=%2Fadmin")
+                .as_deref(),
+            Some("http://127.0.0.1:18000/account")
+        );
+        assert_eq!(
+            derive_hub_account_base("https://hub.example.com/auth/login/").as_deref(),
+            Some("https://hub.example.com/auth")
+        );
+        assert_eq!(
+            derive_hub_account_base("https://hub.example.com/login").as_deref(),
+            Some("https://hub.example.com/account")
+        );
+        assert_eq!(derive_hub_account_base("   "), None);
     }
 }
