@@ -27,8 +27,13 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
   let floating: FloatingHandle | null = null
   const resolveHoverPanel = () => self.$el.querySelector<HTMLElement>(':scope > .kxed-tooltip-panel, :scope > .kxed-overlay-panel')
   const resolveHoverTrigger = (panel: HTMLElement) => {
-    const first = self.$el.firstElementChild
-    return first instanceof HTMLElement && first !== panel ? first : self.$el
+    for (const child of Array.from(self.$el.children)) {
+      if (!(child instanceof HTMLElement) || child === panel || child.hasAttribute('hidden')) continue
+      if (child.tagName === 'INPUT' && (child as HTMLInputElement).type === 'hidden') continue
+      if (typeof child.getClientRects === 'function' && child.getClientRects().length === 0) continue
+      return child
+    }
+    return self.$el
   }
   const delays = () => {
     if (tokens) return tokens

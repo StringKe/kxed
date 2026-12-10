@@ -16,6 +16,7 @@ const pendingCleanups = new WeakMap<HTMLElement, () => void>()
 function stageFloating(panel: HTMLElement) {
   if (!panel.style) return
   panel.setAttribute('data-kxed-floating', 'true')
+  panel.setAttribute('data-kxed-staging', 'true')
   panel.style.position = 'fixed'
   panel.style.inset = 'auto'
   panel.style.top = '0px'
@@ -23,6 +24,7 @@ function stageFloating(panel: HTMLElement) {
   panel.style.right = 'auto'
   panel.style.bottom = 'auto'
   panel.style.margin = '0'
+  panel.style.visibility = 'hidden'
 }
 
 function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placement: FloatingPlacement; align: FloatingAlign } {
@@ -90,6 +92,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
   if (!panel) return
   cancelPendingCleanup(panel)
   panel.removeAttribute('data-kxed-floating')
+  panel.removeAttribute('data-kxed-staging')
   panel.removeAttribute('data-kxed-placement')
   panel.removeAttribute('data-kxed-align')
   if (!panel.style) return
@@ -100,6 +103,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
   panel.style.bottom = ''
   panel.style.left = ''
   panel.style.margin = ''
+  panel.style.visibility = ''
   panel.style.minWidth = ''
   if (panel.hasAttribute('data-kxed-width-locked')) {
     panel.removeAttribute('data-kxed-width-locked')
@@ -135,6 +139,9 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
     if (shouldLockTriggerWidth(panel, options)) {
       panel.setAttribute('data-kxed-width-locked', 'true')
       panel.style.width = `${targetWidth}px`
+    } else if (panel.hasAttribute('data-kxed-width-locked')) {
+      panel.removeAttribute('data-kxed-width-locked')
+      panel.style.width = ''
     }
   }
 
@@ -185,6 +192,10 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
   panel.style.transformOrigin = originFor(layout.placement, rtl)
   panel.style.maxHeight = layout.maxHeight > 0 ? `${layout.maxHeight}px` : ''
   panel.style.overflowY = layout.clampScroll ? 'auto' : ''
+  if (panel.hasAttribute('data-kxed-staging')) {
+    panel.removeAttribute('data-kxed-staging')
+    panel.style.visibility = ''
+  }
 
   return layout
 }

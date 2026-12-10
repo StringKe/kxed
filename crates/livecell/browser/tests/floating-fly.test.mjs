@@ -355,3 +355,61 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
     { viewport: { width: 1280, height: 720 } },
   )
 })
+
+test('Cascader releases width lock when multi-column view renders and staged panels stay hidden until positioned', async () => {
+  const body = `
+    <div style="padding:40px 60px">
+      <div id="cas" class="kxed-picker-root kxed-cascader-root" style="width:220px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+        <div id="cas-trigger" class="kxed-input" role="combobox" tabindex="0" x-on:click="open = !open">Region</div>
+        <div id="cas-popup" class="kxed-picker-popup" x-show="open" x-cloak>
+          <div class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option" role="option">Search hit</button></div>
+        </div>
+      </div>
+    </div>`
+
+  await within(
+    body,
+    async (page) => {
+      await page.click('#cas-trigger')
+      await reaches(page, '#cas-popup', true)
+      await page.waitForFunction(() => document.getElementById('cas-popup').getAttribute('data-kxed-placement') === 'bottom')
+      await nextFrame(page)
+
+      const searchMetrics = await page.evaluate(() => {
+        const panel = document.getElementById('cas-popup')
+        return {
+          triggerWidth: document.getElementById('cas-trigger').getBoundingClientRect().width,
+          panelWidth: panel.getBoundingClientRect().width,
+          locked: panel.getAttribute('data-kxed-width-locked'),
+          visibility: getComputedStyle(panel).visibility,
+          staging: panel.getAttribute('data-kxed-staging'),
+        }
+      })
+      assert.equal(searchMetrics.locked, 'true')
+      assert.equal(searchMetrics.staging, null)
+      assert.equal(searchMetrics.visibility, 'visible')
+      assert.ok(Math.abs(searchMetrics.panelWidth - searchMetrics.triggerWidth) <= 2)
+
+      // 切回多列级联视图后释放固定宽度，允许三列横向展开。
+      await page.evaluate(() => {
+        const panel = document.getElementById('cas-popup')
+        panel.innerHTML = '<div class="kxed-cascader-columns"><div class="kxed-picker-list" style="min-width:160px">Col 1</div><div class="kxed-picker-list" style="min-width:160px">Col 2</div><div class="kxed-picker-list" style="min-width:160px">Col 3</div></div>'
+        window.dispatchEvent(new Event('resize'))
+      })
+      await nextFrame(page)
+      await nextFrame(page)
+
+      const multiMetrics = await page.evaluate(() => {
+        const panel = document.getElementById('cas-popup')
+        return {
+          locked: panel.getAttribute('data-kxed-width-locked'),
+          panelWidth: panel.getBoundingClientRect().width,
+          triggerWidth: document.getElementById('cas-trigger').getBoundingClientRect().width,
+        }
+      })
+      assert.equal(multiMetrics.locked, null)
+      assert.ok(multiMetrics.panelWidth > multiMetrics.triggerWidth + 100, `expected multi-column cascader (${multiMetrics.panelWidth}) to expand wider than trigger (${multiMetrics.triggerWidth})`)
+    },
+    { viewport: { width: 1280, height: 720 } },
+  )
+})
