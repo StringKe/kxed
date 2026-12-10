@@ -47,6 +47,7 @@
   top: calc(100% + var(--kxed-space-1));
   inset-inline-end: 0;
   min-width: 13rem;
+  max-width: min(22rem, calc(100vw - 2rem));
   max-height: var(--kxed-panel-max-height);
   transform-origin: top;
   overflow-y: auto;
@@ -92,6 +93,21 @@
 .kxed-user-menu-name {
   font-weight: var(--kxed-font-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.kxed-user-menu-trigger .kxed-user-menu-name,
+.kxed-tenant-switcher-trigger > :not(svg) {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-tenant-switcher-trigger {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kxed-user-menu-header {

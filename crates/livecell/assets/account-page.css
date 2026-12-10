@@ -72,6 +72,10 @@ body.kxed-account-body {
   text-wrap: balance;
 }
 
+.kxed-simple-page-heading + .kxed-simple-page-subheading {
+  margin-top: calc(var(--kxed-space-3) * -1);
+}
+
 .kxed-simple-page-body {
   display: grid;
   gap: var(--kxed-space-4);

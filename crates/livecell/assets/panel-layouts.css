@@ -89,6 +89,7 @@
   align-items: center;
   gap: var(--kxed-space-1);
   flex: none;
+  margin-inline-start: 0;
   white-space: nowrap;
 }
 

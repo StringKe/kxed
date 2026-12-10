@@ -204,7 +204,7 @@
 
 @media (max-width: 40rem), (pointer: coarse) {
   .kxed-modal-close {
-    width: var(--kxed-control-height-md);
-    height: var(--kxed-control-height-md);
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }

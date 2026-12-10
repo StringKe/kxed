@@ -101,6 +101,7 @@ body.kxed-account-body {
 .kxed-account-page .kxed-simple-page {
   box-sizing: border-box;
   min-height: 100dvh;
+  background: transparent;
 }
 
 .kxed-account-page .kxed-simple-page-panel {

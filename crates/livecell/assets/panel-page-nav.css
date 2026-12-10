@@ -111,3 +111,28 @@ span.kxed-sub-nav-item {
   border-bottom-color: var(--kxed-primary);
   font-weight: var(--kxed-font-weight-medium);
 }
+
+@media (max-width: 40rem) {
+  .kxed-sub-navigation,
+  .kxed-app-layout .kxed-sub-navigation {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+
+  .kxed-sub-navigation::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kxed-sub-nav-item {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-sub-nav-item {
+    height: auto;
+    min-height: 2.75rem;
+  }
+}

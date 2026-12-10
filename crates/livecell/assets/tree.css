@@ -68,12 +68,13 @@
 }
 
 .kxed-tree-toggle {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--kxed-icon-size-md);
-  height: var(--kxed-icon-size-md);
+  min-width: 1.5rem;
+  min-height: 1.5rem;
   color: var(--kxed-muted);
 }
 
@@ -107,16 +108,31 @@
 
 /* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size（独立的树取 md），选中与半选都是主色 filled。 */
 .kxed-tree-checkbox {
+  position: relative;
   box-sizing: border-box;
   display: inline-grid;
   place-content: center;
   flex: none;
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-tree-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem;
+  }
+
+  .kxed-tree-checkbox::before {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
 }
 
 .kxed-tree-checkbox[data-livecell-click] {

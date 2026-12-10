@@ -74,6 +74,6 @@
     input.kxed-checkbox:not(:checked, :disabled, [data-kxed-readonly="true"]),
     input.kxed-radio:not(:checked, :disabled, [data-kxed-readonly="true"])
   ):hover:not(:focus, .kxed-field-invalid *) {
-    border-color: var(--kxed-border-hover);
+    border-color: var(--kxed-control-border-hover);
   }
 }

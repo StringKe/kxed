@@ -136,14 +136,14 @@
   margin-top: var(--kxed-space-2);
 }
 
-/* 窄屏的顶栏占满整行，常驻的失败通知会盖住用户菜单与主题切换，通知栈改到视口底部，进场随之改为自下而上。bottom 的过渡用于断线条出现与收起时通知栈上下移动，见 offline-notice.css。 */
+/* 窄屏的顶栏占满整行，常驻的失败通知会盖住用户菜单与主题切换，通知栈改到视口底部，进场随之改为自下而上。translate 的过渡用于断线条与会话过期提示出现或收起时在合成层上下避让，见 offline-notice.css。 */
 @media (max-width: 40rem) {
   .kxed-notifications {
     top: auto;
     bottom: var(--kxed-space-3);
     inset-inline-end: var(--kxed-space-3);
     width: calc(100vw - 2 * var(--kxed-space-3));
-    transition: bottom var(--kxed-duration-mid) var(--kxed-ease-out);
+    transition: translate var(--kxed-duration-mid) var(--kxed-ease-out);
   }
 
   @starting-style {

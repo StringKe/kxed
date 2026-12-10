@@ -46,6 +46,18 @@
   touch-action: none;
 }
 
+.kxed-heatmap-slider::after {
+  content: "";
+  position: absolute;
+  inset: -0.5625rem 0;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-heatmap-slider::after {
+    inset: -1.1875rem -0.5rem;
+  }
+}
+
 .kxed-heatmap-slider:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
@@ -97,6 +109,10 @@
   inset-inline-start: 0;
   transform-origin: top left;
   background-color: var(--kxed-surface);
+}
+
+[dir="rtl"] .kxed-heatmap-stage {
+  transform-origin: top right;
 }
 
 .kxed-heatmap-stage[data-kxed-backdrop="blank"] {

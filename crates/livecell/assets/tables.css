@@ -123,6 +123,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-decoration: none;
@@ -170,6 +173,20 @@
   white-space: nowrap;
 }
 
+.kxed-table-cell:not(
+  [data-wrap="true"],
+  .kxed-table-lead,
+  .kxed-table-reorder-handle,
+  .kxed-table-fixed-start,
+  .kxed-table-fixed-end,
+  [data-pin],
+  :has(.kxed-table-row-actions, .kxed-overlay-anchor, .kxed-menu, .kxed-select-compact, .kxed-action)
+) {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .kxed-table-cell[data-wrap="true"] {
   min-width: 12rem;
   max-width: 24rem;
@@ -190,18 +207,10 @@
   background: color-mix(in srgb, var(--kxed-default-hover) 72%, var(--kxed-surface));
 }
 
-/* 选中行保留正文色、叠一层主色 light 底并垫 surface，首列画 2px 主色指示条；悬停时加深一档。 */
+/* 选中行保留正文色、叠一层主色 light 底并垫 surface；悬停时加深一档。 */
 .kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell {
   background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
   color: var(--kxed-text);
-}
-
-.kxed-table-body .kxed-table-row[aria-selected="true"] > .kxed-table-cell:first-child {
-  box-shadow: inset 2px 0 0 var(--kxed-primary);
-}
-
-[dir="rtl"] .kxed-table-body .kxed-table-row[aria-selected="true"] > .kxed-table-cell:first-child {
-  box-shadow: inset -2px 0 0 var(--kxed-primary);
 }
 
 .kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) .kxed-table-cell {

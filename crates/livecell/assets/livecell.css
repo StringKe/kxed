@@ -113,6 +113,7 @@ body {
 }
 
 .kxed-field-tooltip {
+  position: relative;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -128,6 +129,18 @@ body {
   font-size: var(--kxed-font-size-xs);
   line-height: 1;
   cursor: help;
+}
+
+.kxed-field-tooltip::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-field-tooltip::after {
+    inset: -0.9375rem;
+  }
 }
 
 .kxed-hint,
@@ -149,7 +162,7 @@ body {
   align-items: stretch;
   min-height: var(--kxed-input-height);
   overflow: hidden;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -252,7 +265,7 @@ body {
 /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
 :is(.kxed-field, .kxed-pagination-size) > .kxed-select {
   min-height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background-color: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -265,7 +278,7 @@ body {
 
 .kxed-select-panel .kxed-select {
   min-height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background-color: var(--kxed-surface);
 }

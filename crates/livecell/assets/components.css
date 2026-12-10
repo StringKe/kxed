@@ -18,7 +18,7 @@
 }
 
 :is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select):hover:not(:focus-within, :focus, :disabled, .kxed-field-invalid *) {
-  border-color: var(--kxed-border-hover);
+  border-color: var(--kxed-control-border-hover);
 }
 
 .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
@@ -68,7 +68,7 @@ input.kxed-radio {
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
   margin: 0;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   cursor: pointer;

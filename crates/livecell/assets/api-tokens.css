@@ -165,7 +165,7 @@
 .kxed-fly-pat-group-toggle {
   flex-shrink: 0;
   font-size: var(--kxed-font-size-xs);
-  color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
 }
 
 .kxed-fly-pat-ability-grid {
@@ -195,6 +195,10 @@
 .kxed-fly-pat-ability:has(input:checked) {
   border-color: color-mix(in srgb, var(--kxed-primary) 45%, var(--kxed-border));
   background: var(--kxed-primary-light);
+}
+
+.kxed-fly-pat-ability:has(input:checked) .kxed-fly-pat-ability-desc {
+  color: var(--kxed-text);
 }
 
 .kxed-fly-pat-ability > .kxed-checkbox {
@@ -320,6 +324,7 @@
 
 .kxed-fly-pat-table {
   width: 100%;
+  min-width: 40rem;
   border-collapse: collapse;
   text-align: start;
   font-size: var(--kxed-font-size-sm);
@@ -351,6 +356,13 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-fly-pat-name-cell {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

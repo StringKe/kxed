@@ -48,7 +48,16 @@
   }
 
   body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
-    bottom: calc(2 * var(--kxed-space-3) + var(--kxed-offline-notice-block-size));
+    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-offline-notice-block-size)));
+  }
+
+  .kxed-expired-banner {
+    bottom: var(--kxed-space-3);
+    inline-size: calc(100vw - 2 * var(--kxed-space-3));
+  }
+
+  body:has(.kxed-expired-banner:not([hidden])) .kxed-notifications {
+    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size, 8.5rem)));
   }
 }
 

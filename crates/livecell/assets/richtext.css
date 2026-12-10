@@ -170,7 +170,7 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
   min-width: 0;
   min-height: var(--kxed-control-height-sm);
   padding: 0 var(--kxed-input-px-sm);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: inherit;
@@ -180,7 +180,8 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
 }
 
 .kxed-rich-text-toolbar .trix-input--dialog:focus {
-  border-color: var(--kxed-primary);
+  border-color: var(--kxed-ring);
+  box-shadow: var(--kxed-focus-ring-shadow);
 }
 
 .kxed-rich-text-toolbar .trix-button--dialog {
