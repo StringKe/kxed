@@ -28,7 +28,7 @@ async function within(body, run, options = {}) {
   }
 }
 
-test('nested cards inside section/fieldset/tabs/card drop duplicate borders and shadows in light and dark themes', async () => {
+test('nested cards inside section/fieldset/tabs/card use secondary thin border and drop shadows in light and dark themes', async () => {
   const body = `
     <section id="outer" class="kxed-section" data-kxed-surface="card">
       <div id="inner-card" class="kxed-card" data-kxed-surface="card">inner</div>
@@ -43,16 +43,18 @@ test('nested cards inside section/fieldset/tabs/card drop duplicate borders and 
       const styles = await page.evaluate(() => {
         const read = (id) => {
           const s = getComputedStyle(document.getElementById(id))
-          return { border: s.borderTopWidth, shadow: s.boxShadow }
+          return { border: s.borderTopWidth, borderColor: s.borderTopColor, bg: s.backgroundColor, shadow: s.boxShadow }
         }
         return { outer: read('outer'), inner: read('inner-card'), forced: read('forced-card'), fieldset: read('inner-fieldset') }
       })
       assert.equal(styles.outer.border, '1px')
-      assert.equal(styles.inner.border, '0px')
+      assert.equal(styles.inner.border, '1px')
       assert.equal(styles.inner.shadow, 'none')
-      assert.equal(styles.fieldset.border, '0px')
+      assert.notEqual(styles.inner.bg, styles.outer.bg)
+      assert.equal(styles.fieldset.border, '1px')
       assert.equal(styles.fieldset.shadow, 'none')
       assert.equal(styles.forced.border, '1px')
+      assert.equal(styles.forced.bg, styles.outer.bg)
     }
   })
   assert.deepEqual(failures, [])
