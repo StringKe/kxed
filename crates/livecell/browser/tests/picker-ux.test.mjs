@@ -136,3 +136,135 @@ test('narrow right-edge triggers align .kxed-select-dropdown and .kxed-tree-sele
     { viewport: { width: 390, height: 844 } },
   )
 })
+
+test('searchable select intercepts Enter in .kxed-options-search without submitting outer form', async () => {
+  const body = `
+    <form id="outer-form">
+      <div class="kxed-select-panel" x-data="kxedPicker({search:''})">
+        <button id="open-sel" type="button" class="kxed-select-trigger" x-on:click="open = true">Select</button>
+        <div class="kxed-select-dropdown" x-show="open" x-cloak>
+          <input id="opt-search" type="search" class="kxed-options-search" />
+          <button id="opt-hidden" type="button" class="kxed-select-option" style="display:none">Hidden</button>
+          <button id="opt-1" type="button" class="kxed-select-option">Alpha</button>
+          <button id="opt-2" type="button" class="kxed-select-option">Beta</button>
+        </div>
+      </div>
+    </form>`
+  await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__submitted = 0
+      window.__picked = []
+      document.getElementById('outer-form').addEventListener('submit', (e) => {
+        e.preventDefault()
+        window.__submitted += 1
+      })
+      for (const id of ['opt-hidden', 'opt-1', 'opt-2']) {
+        document.getElementById(id).addEventListener('click', () => window.__picked.push(id))
+      }
+    })
+    await page.click('#open-sel')
+    await page.waitForFunction(() => document.activeElement?.id === 'opt-search')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => window.__submitted), 0)
+    assert.deepEqual(await page.evaluate(() => window.__picked), ['opt-1'])
+
+    // Even when no options are visible, Enter in search must not submit outer form
+    await page.evaluate(() => {
+      document.getElementById('opt-1').style.display = 'none'
+      document.getElementById('opt-2').style.display = 'none'
+    })
+    await page.focus('#opt-search')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => window.__submitted), 0)
+  })
+})
+
+test('calendar supports PageUp/PageDown month flipping and cross-month arrow navigation', async () => {
+  const body = `
+    <div id="rp" class="kxed-date-picker kxed-range-picker" data-livecell-date-range data-kxed-range-month="2026-04" data-kxed-range-months='["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]' data-kxed-first-day="1" x-data="kxedPicker()">
+      <div class="kxed-input-wrap">
+        <div class="kxed-date-range">
+          <input type="text" data-kxed-range-part="start" />
+          <input type="text" data-kxed-range-part="end" />
+        </div>
+        <button id="rp-open" type="button" class="kxed-date-trigger" x-on:click="open = !open">Open</button>
+      </div>
+      <input type="hidden" data-kxed-carrier />
+      <div id="rp-cal" class="kxed-calendar kxed-range-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak>
+        <div class="kxed-calendar-header">
+          <button id="nav-prev" type="button" class="kxed-calendar-nav" data-kxed-range-nav="-1">Prev</button>
+          <span id="rp-title" class="kxed-calendar-title" data-kxed-range-title>Apr 2026</span>
+          <button id="nav-next" type="button" class="kxed-calendar-nav" data-kxed-range-nav="1">Next</button>
+        </div>
+        <table class="kxed-calendar-grid"><tbody data-kxed-range-body></tbody></table>
+      </div>
+    </div>`
+  await within(body, async (page) => {
+    await page.click('#rp-open')
+    // Populate April 2026 cells via next then prev
+    await page.click('#nav-next')
+    await page.click('#nav-prev')
+    await page.waitForFunction(() => document.querySelector('button[data-kxed-range-date="2026-04-30"]') !== null)
+
+    // ArrowRight on last day of April crosses into May 1
+    await page.focus('button[data-kxed-range-date="2026-04-30"]')
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await page.textContent('#rp-title'), 'May 2026')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-05-01')
+
+    // ArrowLeft on May 1 crosses back to April 30
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await page.textContent('#rp-title'), 'Apr 2026')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-04-30')
+
+    // PageDown jumps to May preserving day index (clamped)
+    await page.keyboard.press('PageDown')
+    assert.equal(await page.textContent('#rp-title'), 'May 2026')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-05-30')
+
+    // PageUp jumps back to April
+    await page.keyboard.press('PageUp')
+    assert.equal(await page.textContent('#rp-title'), 'Apr 2026')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-04-30')
+  })
+})
+
+test('narrow sidebar drawer integrates with modalStack so Escape closes nested modal before sidebar', async () => {
+  const body = `
+    <div id="panel" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-on:keydown.escape="close()" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
+      <div class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()"></div>
+      <aside id="kxed-panel-sidebar" class="kxed-panel-sidebar" x-ref="sidebar">
+        <a id="nav-link" href="#x">Item</a>
+        <div id="nested-modal" x-data="kxedDisclosure({open:false, trigger:'open-modal', panel:'modal-panel'})" x-on:keydown.escape.window="escape($event)">
+          <button id="open-modal" type="button" x-ref="open-modal" x-on:click="open = true">Open Modal</button>
+          <div id="modal-panel" class="kxed-modal" role="dialog" aria-modal="true" x-ref="modal-panel" x-show="open" x-cloak>
+            <button id="modal-ok" type="button" x-on:click="close()">OK</button>
+          </div>
+        </div>
+      </aside>
+      <div class="kxed-panel-main"><header class="kxed-panel-topbar"><button id="toggle" type="button" class="kxed-panel-toggle" x-ref="toggle" x-on:click="toggle()">Toggle</button></header></div>
+    </div>`
+  await within(
+    body,
+    async (page) => {
+      await page.waitForFunction(() => document.getElementById('panel').dataset.kxedSidebarReady === 'true')
+      await page.click('#toggle')
+      await page.waitForFunction(() => document.getElementById('panel').dataset.kxedDrawer === 'open')
+
+      // Open nested modal from inside narrow sidebar
+      await page.click('#open-modal')
+      await page.waitForFunction(() => document.getElementById('modal-panel').getClientRects().length > 0)
+
+      // First Escape closes only the nested modal, sidebar remains open
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.getElementById('modal-panel').getClientRects().length === 0)
+      assert.equal(await page.evaluate(() => document.getElementById('panel').dataset.kxedDrawer), 'open')
+
+      // Second Escape closes the sidebar drawer
+      await page.focus('#nav-link')
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.getElementById('panel').dataset.kxedDrawer === 'closed')
+    },
+    { viewport: { width: 390, height: 844 } },
+  )
+})

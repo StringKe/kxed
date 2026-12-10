@@ -1,5 +1,6 @@
 import { LivecellHttpError } from '../transports/http'
-import { announceExpired } from './expired-notice'
+import { announceExpired, hasActiveOrDirtyForm } from './expired-notice'
+import { saveFormDraft } from './form-draft'
 
 export const PAGE_GONE = 'page_gone'
 export const UNAUTHORIZED = 'unauthorized'
@@ -50,6 +51,9 @@ export class PageRecovery {
     if (!claimReload()) {
       announceExpired('unauthorized')
       return
+    }
+    if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
+      saveFormDraft(document)
     }
     window.location.assign(window.location.href)
   }

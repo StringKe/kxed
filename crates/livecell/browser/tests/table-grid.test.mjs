@@ -269,6 +269,15 @@ test('cell focus supports Arrow key navigation and Ctrl+C copy without overridin
       await page.keyboard.press('Control+c')
       await page.waitForFunction(() => window.__copied.length === 1)
       assert.deepEqual(await page.evaluate(() => window.__copied), ['A1-CODE'])
+      await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
+      const feedback = await page.evaluate(() => ({
+        copiedAttr: document.getElementById('c00')?.getAttribute('data-kxed-copied'),
+        toast: document.querySelector('.kxed-notification[data-level="success"]')?.textContent?.trim() || '',
+        live: document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent || '',
+      }))
+      assert.equal(feedback.copiedAttr, 'true')
+      assert.match(feedback.toast, /Copied/)
+      assert.match(feedback.live, /Copied/)
 
       // 有文本选区时不劫持原生复制
       await page.evaluate(() => {

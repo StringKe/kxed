@@ -1,6 +1,14 @@
 import { stepIndex } from './combobox'
 import type { KxedPlugin } from './hooks'
 
+type CalendarFocusEdge = 'first' | 'last' | { index: number }
+
+interface PendingCalendarFocus {
+  calendar: HTMLElement
+  calendarId: string
+  edge: CalendarFocusEdge
+}
+
 function visibleOptions(panel: Element): HTMLButtonElement[] {
   return Array.from(panel.querySelectorAll<HTMLButtonElement>('.kxed-select-option:not(:disabled)')).filter((item) => item.getClientRects().length > 0)
 }
@@ -14,12 +22,22 @@ function focusOption(option: HTMLElement | undefined) {
 function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
   const panel = target.closest('.kxed-select-panel')
   if (!panel) return false
-  if (target.classList.contains('kxed-options-search') && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    const items = visibleOptions(panel)
-    if (items.length === 0) return false
-    event.preventDefault()
-    focusOption(items[event.key === 'ArrowDown' ? 0 : items.length - 1])
-    return true
+  if (target.classList.contains('kxed-options-search')) {
+    if (event.key === 'Enter') {
+      if (event.isComposing) return false
+      event.preventDefault()
+      const items = visibleOptions(panel)
+      if (items.length > 0) items[0].click()
+      return true
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const items = visibleOptions(panel)
+      if (items.length === 0) return false
+      event.preventDefault()
+      focusOption(items[event.key === 'ArrowDown' ? 0 : items.length - 1])
+      return true
+    }
+    return false
   }
   if (!target.classList.contains('kxed-select-option') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
   const items = visibleOptions(panel)
@@ -40,7 +58,25 @@ function handleTreeSearch(target: HTMLElement, event: KeyboardEvent): boolean {
   return true
 }
 
-function handleCalendar(target: HTMLElement, event: KeyboardEvent): boolean {
+function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButtonElement | null {
+  const explicit = calendar.querySelector<HTMLButtonElement>(`button[data-kxed-range-nav="${direction}"]`)
+  if (explicit) return explicit.disabled ? null : explicit
+  const navs = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-nav'))
+  if (navs.length < 2) return null
+  const button = direction < 0 ? navs[0] : navs[navs.length - 1]
+  return button && !button.disabled ? button : null
+}
+
+function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): boolean {
+  const enabled = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day:not(:disabled)'))
+  if (enabled.length === 0) return false
+  const target = edge === 'first' ? enabled[0] : edge === 'last' ? enabled[enabled.length - 1] : enabled[Math.max(0, Math.min(enabled.length - 1, edge.index))]
+  if (!target) return false
+  target.focus({ preventScroll: true })
+  return true
+}
+
+function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (pending: PendingCalendarFocus | null) => void): boolean {
   const picker = target.closest('.kxed-date-picker')
   if (!picker) return false
   const calendar = picker.querySelector<HTMLElement>('.kxed-calendar')
@@ -61,6 +97,30 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent): boolean {
     enabled[event.key === 'Home' ? 0 : enabled.length - 1].focus()
     return true
   }
+
+  const stepMonth = (direction: -1 | 1, edge: CalendarFocusEdge) => {
+    const nav = calendarNavButton(calendar, direction)
+    if (!nav) return
+    const beforeFirst = cells[0]
+    const beforeTitle = calendar.querySelector('.kxed-calendar-title')?.textContent ?? ''
+    nav.click()
+    const afterFirst = calendar.querySelector<HTMLButtonElement>('.kxed-calendar-day')
+    const afterTitle = calendar.querySelector('.kxed-calendar-title')?.textContent ?? ''
+    if (afterFirst !== beforeFirst || afterTitle !== beforeTitle) {
+      deferFocus(null)
+      focusCalendarEdge(calendar, edge)
+    } else {
+      deferFocus({ calendar, calendarId: calendar.id, edge })
+    }
+  }
+
+  if (event.key === 'PageUp' || event.key === 'PageDown') {
+    event.preventDefault()
+    const currentIndex = enabled.indexOf(target as HTMLButtonElement)
+    stepMonth(event.key === 'PageUp' ? -1 : 1, { index: currentIndex >= 0 ? currentIndex : 0 })
+    return true
+  }
+
   const cols = calendar.dataset.kxedCalendarView === 'day' ? 7 : 3
   const deltas: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }
   const delta = deltas[event.key]
@@ -73,18 +133,42 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent): boolean {
       return true
     }
   }
+  stepMonth(delta < 0 ? -1 : 1, delta < 0 ? 'last' : 'first')
   return true
 }
 
 export const pickerKeysPlugin: KxedPlugin = {
   name: 'kxed:picker-keys',
-  setup() {
+  setup(kxed) {
+    let pendingFocus: PendingCalendarFocus | null = null
+    const deferFocus = (next: PendingCalendarFocus | null) => {
+      pendingFocus = next
+    }
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
       if (handleSelectPanel(event.target, event) || handleTreeSearch(event.target, event)) return
-      handleCalendar(event.target, event)
+      handleCalendar(event.target, event, deferFocus)
     }
+    const disposers =
+      typeof kxed?.hook === 'function'
+        ? [
+            kxed.hook('morph.updated', () => {
+              if (!pendingFocus) return
+              const { calendar, calendarId, edge } = pendingFocus
+              pendingFocus = null
+              const target = calendar.isConnected ? calendar : calendarId ? document.getElementById(calendarId) : null
+              if (target && target.getClientRects().length > 0) focusCalendarEdge(target, edge)
+            }),
+            kxed.hook('page.changed', () => {
+              pendingFocus = null
+            }),
+          ]
+        : []
     document.addEventListener('keydown', onKeydown)
-    return () => document.removeEventListener('keydown', onKeydown)
+    return () => {
+      pendingFocus = null
+      document.removeEventListener('keydown', onKeydown)
+      for (const dispose of disposers) dispose()
+    }
   },
 }

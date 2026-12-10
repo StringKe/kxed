@@ -545,3 +545,45 @@ test('unsupported environment hides passkey buttons gracefully without throwing'
   applyPasskeySupport(regBtn)
   dispose()
 })
+
+test('page.changed aborts in-flight conditional passkey request and re-syncs new document scope', async () => {
+  const loginTrigger = new FakeElement('div', {
+    'data-kxed-passkey-conditional': '',
+    'data-kxed-passkey-start': '/auth/passkey/start',
+    'data-kxed-passkey-finish': '/auth/passkey/finish',
+  })
+  const signals = []
+  let activeTrigger = loginTrigger
+  const env = createEnv({
+    supported: true,
+    conditionalAvailable: true,
+    fetchImpl: async (_url, init) => {
+      signals.push(init.signal)
+      return new Promise(() => {})
+    },
+  })
+  env.fakeDocument.querySelector = (selector) => (selector === '[data-kxed-passkey-conditional]' ? activeTrigger : null)
+
+  const hooks = new KxedHooks()
+  const dispose = passkeyPlugin.setup(hooks)
+  await vi.waitFor(() => assert.equal(signals.length, 1))
+  assert.equal(signals[0].aborted, false)
+
+  // Navigating away via SPA page.changed aborts the pending conditional request
+  activeTrigger = null
+  hooks.emit('page.changed', {})
+  assert.equal(signals[0].aborted, true)
+
+  // Navigating back to a page with a conditional trigger starts a fresh request
+  activeTrigger = new FakeElement('div', {
+    'data-kxed-passkey-conditional': '',
+    'data-kxed-passkey-start': '/auth/passkey/start',
+    'data-kxed-passkey-finish': '/auth/passkey/finish',
+  })
+  hooks.emit('page.changed', {})
+  await vi.waitFor(() => assert.equal(signals.length, 2))
+  assert.equal(signals[1].aborted, false)
+
+  dispose()
+  assert.equal(signals[1].aborted, true)
+})

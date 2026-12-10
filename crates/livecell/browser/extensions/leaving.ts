@@ -35,9 +35,9 @@ function anchor(node: Element, kept: Set<string>, held: Set<Element>) {
 // 动画时长为 0（减少动态效果时 token 归零）返回 false，由调用方直接移除。服务端重新给出同一节点时，morph 用新属性覆盖 data-state，animationend 因此不移除它；子元素冒泡上来的 animationend 不算。
 export function startLeaving(node: HTMLElement) {
   if (node.dataset.state === 'leaving') return true
-  node.style.height = node.offsetHeight + 'px'
+  if (node.style) node.style.height = (node.offsetHeight ?? 0) + 'px'
   node.dataset.state = 'leaving'
-  if (!(parseFloat(getComputedStyle(node).animationDuration) > 0)) return false
+  if (typeof getComputedStyle !== 'function' || !(parseFloat(getComputedStyle(node).animationDuration) > 0)) return false
   node.addEventListener('animationend', function finish(event) {
     if (event.target !== node) return
     node.removeEventListener('animationend', finish)
@@ -89,20 +89,22 @@ export function holdLeaving(target: string, element: Element, html: string): () 
   }
 }
 
-function stackIn(area: Element) {
-  const stack = area.querySelector(STACK)
+function stackIn(area: Element, root?: Document) {
+  const stack = typeof area.querySelector === 'function' ? area.querySelector(STACK) : null
   if (stack) return stack
-  const created = document.createElement('section')
+  const created = (root ?? document).createElement('section')
   created.className = 'kxed-notifications'
   area.append(created)
   return created
 }
 
 /** runtime 自建通知挂进页面已有的通知栈，没有时在 engine 通知区（再没有时在 body）里建一个同 class 的栈。 */
-export function notificationStack(): Element | null {
-  const body = document.body
-  if (!body) return null
-  return stackIn(document.getElementById('lc-' + NOTIFICATIONS) ?? body)
+export function notificationStack(root?: Document): Element | null {
+  const doc = root ?? (typeof document !== 'undefined' ? document : null)
+  const body = doc?.body
+  if (!doc || !body) return null
+  const area = typeof doc.getElementById === 'function' ? doc.getElementById('lc-' + NOTIFICATIONS) : null
+  return stackIn(area ?? body, doc)
 }
 
 /** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */

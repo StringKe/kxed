@@ -5,6 +5,9 @@ import type { KxedPlugin } from './hooks'
 const HIDE_BROKEN = 'data-livecell-hide-broken'
 const INDETERMINATE = 'data-livecell-indeterminate'
 const SHORTCUT = '[data-livecell-shortcut]'
+const SUBMIT_GUARD = 'form[data-kxed-submit-guard], form.kxed-account-form'
+const SUBMIT_BUTTON = 'button[type="submit"], button:not([type]), input[type="submit"]'
+const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
 
 // 由服务端渲染的 data 属性声明的 DOM 行为：Alpine CSP 构建不能访问 navigator、不能给 DOM 属性赋值，script-src 'self' 也不执行内联事件属性。
 export const affordancesPlugin: KxedPlugin = {
@@ -18,14 +21,61 @@ export const affordancesPlugin: KxedPlugin = {
       kxed.hook('page.changed', () => settle(document)),
     ]
     document.addEventListener('error', hideBroken, true)
+    document.addEventListener('submit', guardNativeSubmit)
+    window.addEventListener('pageshow', resetNativeSubmitGuards)
     window.addEventListener('keydown', shortcut)
     settle(document)
     return () => {
       for (const dispose of disposers) dispose()
       document.removeEventListener('error', hideBroken, true)
+      document.removeEventListener('submit', guardNativeSubmit)
+      window.removeEventListener('pageshow', resetNativeSubmitGuards)
       window.removeEventListener('keydown', shortcut)
     }
   },
+}
+
+function findSubmitButton(form: HTMLFormElement, event: Event): HTMLElement | null {
+  const submitter = (event as SubmitEvent).submitter
+  if (submitter instanceof HTMLElement && submitter.matches(SUBMIT_BUTTON)) return submitter
+  return form.querySelector<HTMLElement>(SUBMIT_BUTTON)
+}
+
+// 原生账户表单（登录/改密/注册等耗时操作）首击置忙碌态并拦截连点，不禁用原生 submitter 以免丢失其 name/value 载荷。
+function guardNativeSubmit(event: Event) {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return
+  const form = event.target instanceof HTMLFormElement ? event.target : event.target.closest<HTMLFormElement>(SUBMIT_GUARD)
+  if (!form || !form.matches(SUBMIT_GUARD)) return
+  if (form.hasAttribute('data-livecell-submit') || form.hasAttribute('data-livecell-on-submit')) return
+  if (form.dataset.kxedSubmitting === 'true') {
+    event.preventDefault()
+    return
+  }
+  form.dataset.kxedSubmitting = 'true'
+  const button = findSubmitButton(form, event)
+  if (button) {
+    button.setAttribute('aria-busy', 'true')
+    if (!button.hasAttribute('aria-disabled')) {
+      button.setAttribute('aria-disabled', 'true')
+      button.dataset.kxedSubmitGuardDisabled = 'true'
+    }
+    button.dataset.kxedSubmitGuardBusy = 'true'
+  }
+}
+
+function resetNativeSubmitGuards(event: PageTransitionEvent) {
+  if (!event.persisted || typeof document === 'undefined') return
+  for (const form of Array.from(document.querySelectorAll<HTMLFormElement>('form[data-kxed-submitting="true"]'))) {
+    delete form.dataset.kxedSubmitting
+    for (const button of Array.from(form.querySelectorAll<HTMLElement>('[data-kxed-submit-guard-busy="true"]'))) {
+      button.removeAttribute('aria-busy')
+      delete button.dataset.kxedSubmitGuardBusy
+      if (button.dataset.kxedSubmitGuardDisabled === 'true') {
+        button.removeAttribute('aria-disabled')
+        delete button.dataset.kxedSubmitGuardDisabled
+      }
+    }
+  }
 }
 
 // error 不冒泡，只能在 document 的捕获阶段收。写 style.display 是 CSSOM 操作，不受 style-src 约束。
@@ -102,24 +152,46 @@ function shortcut(event: KeyboardEvent) {
   }
 }
 
-// 与 SDUI 的绑定写法一致：`mod` 是 Meta 或 Ctrl，其余修饰键按名字匹配，最后一段是字母或数字键；
+// 与 SDUI 的绑定写法一致：`mod` 是 Meta 或 Ctrl，其余修饰键严格匹配（未声明的修饰键必须为 false），最后一段是字母、数字或安全符号键；
 // 不可解析的绑定永不命中。
 export function matchesShortcut(binding: string, event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>) {
   let key = ''
+  let wantMod = false
+  let wantCtrl = false
+  let wantMeta = false
+  let wantAlt = false
+  let wantShift = false
   for (const token of binding.split('+')) {
     const name = token.trim().toLowerCase()
     if (!name) continue
-    if (name === 'mod') {
-      if (!event.metaKey && !event.ctrlKey) return false
-    } else if (name === 'ctrl' || name === 'control') {
-      if (!event.ctrlKey) return false
-    } else if (name === 'cmd' || name === 'command' || name === 'meta' || name === 'super') {
-      if (!event.metaKey) return false
-    } else if (name === 'alt' || name === 'option') {
-      if (!event.altKey) return false
-    } else if (name === 'shift') {
-      if (!event.shiftKey) return false
-    } else key = name
+    if (name === 'mod') wantMod = true
+    else if (name === 'ctrl' || name === 'control') wantCtrl = true
+    else if (name === 'cmd' || name === 'command' || name === 'meta' || name === 'super') wantMeta = true
+    else if (name === 'alt' || name === 'option') wantAlt = true
+    else if (name === 'shift') wantShift = true
+    else {
+      if (key) return false
+      key = name
+    }
   }
-  return /^[a-z0-9]+$/.test(key) && typeof event.key === 'string' && event.key.toLowerCase() === key
+  const validKey = /^[a-z0-9]+$/.test(key) || SYMBOL_KEYS.has(key)
+  if (!validKey || typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false
+  const meta = Boolean(event.metaKey)
+  const ctrl = Boolean(event.ctrlKey)
+  const alt = Boolean(event.altKey)
+  const shift = Boolean(event.shiftKey)
+  if (wantMod) {
+    if (!meta && !ctrl) return false
+    if (wantCtrl && !ctrl) return false
+    if (wantMeta && !meta) return false
+  } else {
+    if (ctrl !== wantCtrl || meta !== wantMeta) return false
+  }
+  if (alt !== wantAlt) return false
+  if (wantShift) {
+    if (!shift) return false
+  } else if (shift && key !== '?') {
+    return false
+  }
+  return true
 }

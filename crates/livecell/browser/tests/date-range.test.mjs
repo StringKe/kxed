@@ -101,7 +101,7 @@ function mountRange(options = {}) {
   const clear = new MiniElement('button', { kxedRangeClear: '' })
   grid.append(body)
   root.append(start, end, carrier, prev, next, title, grid, clear)
-  const fire = (target, type) => handler(root, { type, target }, '')
+  const fire = (target, type, extra = {}) => handler(root, { type, target, ...extra }, '')
   // 借一次翻月再翻回铺出当月日格按钮。
   fire(next, 'click')
   fire(prev, 'click')
@@ -131,7 +131,7 @@ test('clicking range calendar navigates months, selects sorted ranges and highli
     min: '2026-02-05',
     max: '2026-03-20',
   })
-  assert.deepEqual(registeredEvents, ['input', 'change', 'click'])
+  assert.deepEqual(registeredEvents, ['input', 'change', 'click', 'pointerover', 'pointerout'])
   assert.equal(title.textContent, 'Feb 2026')
   const day = (iso) => root.querySelector(`button[data-kxed-range-date="${iso}"]`)
   assert.equal(day('2026-02-04').disabled, true)
@@ -214,4 +214,51 @@ test('clicking a preset button writes start/end inputs, dispatches input/change 
   fire(disabledPreset, 'click')
   assert.equal(start.value, '2026-04-09')
   assert.equal(end.value, '2026-04-15')
+})
+
+test('picking state previews hovered range and auto-closes picker when both ends are valid', () => {
+  const scope = { open: true }
+  vi.stubGlobal('window', { Alpine: { $data: () => scope } })
+  try {
+    const { root, start, end, carrier, fire } = mountRange({ month: '2026-02' })
+    const day = (iso) => root.querySelector(`button[data-kxed-range-date="${iso}"]`)
+
+    // First click enters picking phase and keeps popover open
+    fire(day('2026-02-10'), 'click')
+    assert.equal(root.dataset.kxedRangePhase, 'picking')
+    assert.equal(scope.open, true)
+
+    // Hovering a later date previews the candidate range
+    fire(day('2026-02-14'), 'pointerover')
+    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'start')
+    assert.equal(day('2026-02-12').dataset.kxedInRange, 'true')
+    assert.equal(day('2026-02-14').dataset.kxedRangeEdge, 'end')
+
+    // Hovering an earlier date reverses the preview cleanly
+    fire(day('2026-02-07'), 'pointerover')
+    assert.equal(day('2026-02-07').dataset.kxedRangeEdge, 'start')
+    assert.equal(day('2026-02-08').dataset.kxedInRange, 'true')
+    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'end')
+    assert.equal(day('2026-02-12').dataset.kxedInRange, undefined)
+
+    // Leaving calendar body clears temporary preview back to anchor
+    fire(day('2026-02-07'), 'pointerout', { relatedTarget: root })
+    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'start')
+    assert.equal(day('2026-02-08').dataset.kxedInRange, undefined)
+
+    // Selecting second date with no error closes the popover
+    fire(day('2026-02-15'), 'click')
+    assert.equal(start.value, '2026-02-10')
+    assert.equal(end.value, '2026-02-15')
+    assert.equal(scope.open, false)
+
+    // When carrier is marked aria-invalid, completing range does NOT auto-close
+    scope.open = true
+    carrier.setAttribute('aria-invalid', 'true')
+    fire(day('2026-02-11'), 'click')
+    fire(day('2026-02-13'), 'click')
+    assert.equal(scope.open, true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

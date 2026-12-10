@@ -6,6 +6,26 @@ const CARRIER = 'input[data-kxed-carrier]'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const DEFAULT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
+interface PickerScope {
+  open?: unknown
+}
+
+function closePicker(root: HTMLElement) {
+  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => PickerScope | undefined } | undefined) : undefined
+  const scope = alpine?.$data?.(root)
+  if (scope && typeof scope.open === 'boolean') scope.open = false
+}
+
+function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement, startVal: string, endVal: string): boolean {
+  if (!ISO_DATE.test(startVal) || !ISO_DATE.test(endVal) || startVal > endVal) return true
+  const min = root.dataset.kxedRangeMin || ''
+  const max = root.dataset.kxedRangeMax || ''
+  if (min && (startVal < min || endVal < min)) return true
+  if (max && (startVal > max || endVal > max)) return true
+  if (start.getAttribute('aria-invalid') === 'true' || end.getAttribute('aria-invalid') === 'true' || carrier.getAttribute('aria-invalid') === 'true') return true
+  return typeof root.closest === 'function' && root.closest('[data-livecell-invalid="true"]') !== null
+}
+
 export function joinRange(start: string, end: string): string {
   const left = start.trim()
   const right = end.trim()
@@ -189,6 +209,7 @@ function rangeClick(root: HTMLElement, target: Element) {
       button.setAttribute('aria-pressed', btnVal === joined ? 'true' : 'false')
     }
     writeCarrier(carrier, joined, true)
+    if (!hasRangeError(root, start, end, carrier, appliedStart, appliedEnd)) closePicker(root)
     return
   }
 
@@ -224,11 +245,36 @@ function rangeClick(root: HTMLElement, target: Element) {
   else delete root.dataset.kxedRangePhase
   refreshHighlights(root, next.start, next.end, locked)
   writeCarrier(carrier, joinRange(next.start, next.end), true)
+  if (!next.picking && !hasRangeError(root, start, end, carrier, next.start, next.end)) closePicker(root)
+}
+
+function rangeHover(root: HTMLElement, event: Event) {
+  if (root.dataset.kxedRangePhase !== 'picking') return
+  const { start, end } = readParts(root)
+  if (!start || !end) return
+  const locked = (start.disabled && end.disabled) || (start.readOnly && end.readOnly)
+  if (locked) return
+  const anchor = start.value.trim()
+  if (!ISO_DATE.test(anchor)) return
+  if (event.type === 'pointerout') {
+    const related = (event as PointerEvent).relatedTarget
+    if (related instanceof Element && related.closest('[data-kxed-range-body]')) return
+    refreshHighlights(root, anchor, end.value.trim(), locked)
+    return
+  }
+  if (!(event.target instanceof Element)) return
+  const day = event.target.closest<HTMLButtonElement>('button[data-kxed-range-date]')
+  if (!day || day.disabled) return
+  const hover = day.dataset.kxedRangeDate || ''
+  if (!ISO_DATE.test(hover)) return
+  const [previewStart, previewEnd] = hover < anchor ? [hover, anchor] : [anchor, hover]
+  refreshHighlights(root, previewStart, previewEnd, locked)
 }
 
 function rangeEvent(root: HTMLElement, event: Event) {
   if (!(event.target instanceof Element)) return
   if (event.type === 'click') return rangeClick(root, event.target)
+  if (event.type === 'pointerover' || event.type === 'pointerout') return rangeHover(root, event)
   if (!event.target.matches(PART)) return
   const { start, end, carrier } = readParts(root)
   if (!start || !end || !carrier) return
@@ -245,6 +291,6 @@ function rangeEvent(root: HTMLElement, event: Event) {
 export const dateRangePlugin: KxedPlugin = {
   name: 'kxed:date-range',
   setup(kxed) {
-    return kxed.directive('date-range', ['input', 'change', 'click'], (root, event) => rangeEvent(root, event))
+    return kxed.directive('date-range', ['input', 'change', 'click', 'pointerover', 'pointerout'], (root, event) => rangeEvent(root, event))
   },
 }

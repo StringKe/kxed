@@ -236,3 +236,44 @@ test('a websocket stuck before its handshake answer is abandoned at the client d
   assert.equal(FakeWebSocket.instances[1].readyState, FakeWebSocket.CLOSING)
   assert.equal(named(browser.events, 'livecell:disconnected').length, 2)
 })
+
+test('401/403 reauthenticate saves dirty form draft to sessionStorage before reloading', async () => {
+  const { httpRequests, assigned } = startSession()
+  const store = new Map()
+  window.sessionStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  }
+  class FakeInput {
+    constructor() {
+      this.type = 'text'
+      this.name = 'title'
+      this.value = 'Unsaved 401 draft'
+      this.defaultValue = ''
+      this.disabled = false
+      this.readOnly = false
+      this.dataset = {}
+    }
+    matches() {
+      return false
+    }
+  }
+  const prevInput = globalThis.HTMLInputElement
+  globalThis.HTMLInputElement = FakeInput
+  const draftInput = new FakeInput()
+  document.body = { querySelectorAll: () => [draftInput] }
+  try {
+    const failure = assert.rejects(window.$kxed.send('save'), /Livecell HTTP 401/)
+    httpRequests[0].resolve(httpError(401))
+    await failure
+    await flush()
+
+    assert.deepEqual(assigned, ['http://example.test/a'])
+    const saved = store.get('kxed:form-draft:/a')
+    assert.ok(saved, 'dirty form draft must be saved before reauthenticate reload')
+    assert.equal(JSON.parse(saved).entries['name:title'].value, 'Unsaved 401 draft')
+  } finally {
+    globalThis.HTMLInputElement = prevInput
+  }
+})

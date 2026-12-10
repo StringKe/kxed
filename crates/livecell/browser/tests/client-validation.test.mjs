@@ -215,3 +215,40 @@ test('replacing form key on morph updates real DOM inputValue while same key pre
     await opened.close()
   }
 })
+
+test('both client check and server livecell:validation smoothly scroll to center and focus with preventScroll', async () => {
+  await within(form(), async (page) => {
+    await page.evaluate(() => {
+      window.__focusLog = []
+      const input = document.getElementById('name')
+      const origScroll = input.scrollIntoView.bind(input)
+      const origFocus = input.focus.bind(input)
+      input.scrollIntoView = (opts) => {
+        window.__focusLog.push(['scroll', opts])
+        return origScroll(opts)
+      }
+      input.focus = (opts) => {
+        window.__focusLog.push(['focus', opts])
+        return origFocus(opts)
+      }
+    })
+    // Client-side validation check()
+    await page.click('#save')
+    assert.deepEqual(await page.evaluate(() => window.__focusLog), [
+      ['scroll', { block: 'center', behavior: 'smooth' }],
+      ['focus', { preventScroll: true }],
+    ])
+
+    // Server-side livecell:validation -> focusFirstInvalid()
+    await page.evaluate(() => {
+      window.__focusLog = []
+      document.getElementById('name').blur()
+      window.dispatchEvent(new CustomEvent('livecell:validation'))
+    })
+    await page.waitForFunction(() => window.__focusLog.length === 2)
+    assert.deepEqual(await page.evaluate(() => window.__focusLog), [
+      ['scroll', { block: 'center', behavior: 'smooth' }],
+      ['focus', { preventScroll: true }],
+    ])
+  })
+})

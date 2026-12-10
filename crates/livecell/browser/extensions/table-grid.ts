@@ -1,9 +1,28 @@
 import { reportError } from '../client/errors'
-import { writeClipboardText } from './copy'
+import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, buildLogicalGrid, measureAutoFitWidth, MIN_COL_WIDTH, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 
 const FOCUSED_ATTR = 'data-kxed-cell-focused'
+const COPIED_FLASH_ATTR = 'data-kxed-cell-copied'
+const COPIED_FLASH_MS = 180
+const cellFlashTimers = new WeakMap<HTMLElement, number>()
+const cellFlashShadows = new WeakMap<HTMLElement, string>()
+
+function flashCopiedCell(cell: HTMLElement) {
+  const prev = cellFlashTimers.get(cell)
+  if (prev !== undefined) window.clearTimeout(prev)
+  if (!cellFlashShadows.has(cell)) cellFlashShadows.set(cell, cell.style.boxShadow)
+  cell.setAttribute(COPIED_FLASH_ATTR, 'true')
+  cell.style.boxShadow = 'inset 0 0 0 2px var(--kxed-primary, #3b82f6)'
+  const timer = window.setTimeout(() => {
+    cell.removeAttribute(COPIED_FLASH_ATTR)
+    cell.style.boxShadow = cellFlashShadows.get(cell) ?? ''
+    cellFlashShadows.delete(cell)
+    cellFlashTimers.delete(cell)
+  }, COPIED_FLASH_MS)
+  cellFlashTimers.set(cell, timer)
+}
 const RESIZING_ATTR = 'data-resizing'
 const INTERACTIVE =
   'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="option"],[role="combobox"],[role="dialog"],.kxed-menu-panel,.kxed-overlay-panel,.kxed-modal,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[data-kxed-copy],[data-livecell-copy],[data-livecell-click],[data-livecell-update],[data-livecell-navigate],[data-kxed-col-resize]'
@@ -298,9 +317,14 @@ export const tableGridPlugin: KxedPlugin = {
         event.preventDefault()
         void writeClipboardText(text).then(
           () => {
+            applyCopyFeedback(current, true)
+            flashCopiedCell(current)
             current.dispatchEvent(new CustomEvent('kxed:cell-copied', { bubbles: true, detail: { text } }))
           },
-          (error) => reportError(error),
+          (error) => {
+            applyCopyFeedback(current, false)
+            reportError(error)
+          },
         )
       }
     }

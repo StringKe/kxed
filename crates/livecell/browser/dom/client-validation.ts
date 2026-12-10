@@ -36,6 +36,14 @@ function focusTarget(carrier: HTMLElement): HTMLElement | null {
   return carrier.closest<HTMLElement>(FIELD)?.querySelector<HTMLElement>(FOCUSABLE) ?? null
 }
 
+function focusInvalid(target: HTMLElement | null) {
+  if (!target) return
+  if (typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+  target.focus({ preventScroll: true })
+}
+
 // 浏览器先判一遍常见规则，服务端结论始终为准：回执 morph 带回的错误位文字覆盖这里写的，这里只撤销自己写的（`data-livecell-client-error`），服务端渲染的错误留给下一次 morph。
 export class ClientValidation {
   private readonly shown = new Set<string>()
@@ -68,10 +76,7 @@ export class ClientValidation {
       if (!visible(candidate)) continue
       const target = focusTarget(candidate)
       if (!target) continue
-      if (typeof target.scrollIntoView === 'function') {
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      }
-      target.focus()
+      focusInvalid(target)
       return
     }
   }
@@ -96,7 +101,7 @@ export class ClientValidation {
       this.render(path, carriers, message)
       if (message !== null && !first) first = carriers[0]
     }
-    if (first) focusTarget(first)?.focus()
+    if (first) focusInvalid(focusTarget(first))
     return first === null
   }
 

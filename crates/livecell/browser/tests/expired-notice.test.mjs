@@ -10,6 +10,8 @@ class FakeElement {
     this.listeners = new Map()
     this.children = []
     this.dataset = {}
+    this.style = {}
+    this.offsetHeight = 0
     this.textContent = ''
   }
 
@@ -19,6 +21,15 @@ class FakeElement {
 
   getAttribute(name) {
     return this.attributes.get(name) ?? null
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name)
+  }
+
+  querySelector(selector) {
+    if (selector === '.kxed-notifications') return this.find('kxed-notifications')
+    return null
   }
 
   addEventListener(name, handler) {
@@ -356,10 +367,28 @@ test('custom Select hidden carrier change triggers non-blocking banner, saves dr
     assert.equal(freshEv2.checked, false)
     assert.equal(fresh.root.getAttribute('data-kxed-form-dirty'), 'true')
     assert.equal(store.has('kxed:form-draft:/admin/targets/create'), false, 'draft must be consumed once')
-    const toast = fresh.body.children.find((child) => child.className === 'kxed-draft-restored-toast')
+    const stack = fresh.body.find('kxed-notifications')
+    assert.ok(stack, 'draft restored toast is mounted in notificationStack')
+    const toast = stack.find('kxed-draft-restored-toast')
     assert.ok(toast, 'draft restored toast is shown')
-    assert.equal(toast.children[0].textContent, '已恢复刷新前填写的草稿')
+    assert.equal(toast.style.zIndex, undefined, 'must not override z-index inline')
+    assert.equal(toast.find('kxed-command-notice-title').textContent, '已恢复刷新前填写的草稿')
+    const closeBtn = toast.find('kxed-close-button')
+    assert.equal(closeBtn.getAttribute('aria-label'), '关闭')
     assert.equal(saveFormDraft(globalThis.document), true)
+
+    // Clicking the undo/discard draft button restores original pre-draft values and clears dirty marker
+    const discardBtn = toast.find('kxed-button')
+    assert.equal(discardBtn.textContent, '撤销草稿')
+    fresh.root.querySelectorAll = () => []
+    globalThis.document.querySelectorAll = (sel) => (sel.includes('data-kxed-form-dirty') ? [fresh.root] : [])
+    discardBtn.listeners.get('click')()
+    assert.equal(freshSelect.value, '')
+    assert.equal(freshCode.value, '')
+    assert.equal(freshToggle.checked, false)
+    assert.equal(freshEv2.checked, true)
+    assert.equal(fresh.root.getAttribute('data-kxed-form-dirty'), null)
+    assert.equal(stack.find('kxed-draft-restored-toast'), null)
   } finally {
     globalThis.HTMLInputElement = prevInput
     globalThis.Event = prevEvent

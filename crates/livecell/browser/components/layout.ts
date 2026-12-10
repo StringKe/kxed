@@ -1,3 +1,4 @@
+import { modalStack, type StackEntry } from '../dom/stack-manager'
 import { finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
@@ -99,11 +100,23 @@ const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 export function sidebar(): Component<SidebarState> {
   let self: SidebarState & AlpineMagics
   let media: MediaQueryList | null = null
+  let stackEntry: StackEntry | null = null
+  const enterStack = () => {
+    const element = self.$refs.sidebar ?? self.$el
+    if (!element || stackEntry) return
+    stackEntry = modalStack.push({ element, modal: true, portal: false, manageZIndex: false })
+  }
+  const leaveStack = () => {
+    const entry = stackEntry
+    stackEntry = null
+    modalStack.remove(entry, false)
+  }
   // 视口跨过窄屏断点是自动换形态，不是用户折叠：关过渡两帧，侧栏与分组标题直接落在新形态，不播收窄动画。
   const resized = (event: MediaQueryListEvent) => {
     self.ready = false
     self.narrow = event.matches
     self.sidebar = !self.narrow && self.desktop
+    if (!self.narrow || !self.sidebar) leaveStack()
     scheduleScrollLock()
     nextFrame(() =>
       nextFrame(() => {
@@ -130,6 +143,7 @@ export function sidebar(): Component<SidebarState> {
     },
     destroy() {
       media?.removeEventListener('change', resized)
+      leaveStack()
       scheduleScrollLock()
     },
     toggle() {
@@ -142,14 +156,19 @@ export function sidebar(): Component<SidebarState> {
         finishStalledAnimations(self.$refs.sidebar)
         finishLeaveIfStalled(backdrop)
         if (self.sidebar) {
+          enterStack()
           queueMicrotask(() => focusWhenShown(() => self.$refs.sidebar?.querySelector<HTMLElement>('button, a[href]')))
+        } else {
+          leaveStack()
         }
         queueMicrotask(scheduleScrollLock)
       }
     },
     close() {
       if (!self.narrow || !self.sidebar) return
+      if (stackEntry && !modalStack.isTop(stackEntry)) return
       self.sidebar = false
+      leaveStack()
       finishStalledAnimations(self.$refs.sidebar)
       finishLeaveIfStalled(self.$el.querySelector('.kxed-panel-backdrop'))
       queueMicrotask(() => {

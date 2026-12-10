@@ -185,3 +185,94 @@ test('shortcut ignores editable controls without modifiers and scopes to the top
   })
   assert.deepEqual(failures, [])
 })
+
+test('shortcut strictly checks undeclared modifiers and supports safe symbol keys like / and ?', async () => {
+  const body = `
+    <input id="search" type="text" />
+    <button id="create" type="button" data-livecell-shortcut='["c"]'>create</button>
+    <button id="cmdk" type="button" data-livecell-shortcut='["mod+k"]'>cmdk</button>
+    <button id="slash" type="button" data-livecell-shortcut='["/"]'>slash</button>
+    <button id="help" type="button" data-livecell-shortcut='["?"]'>help</button>`
+  const failures = await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__hits = { create: 0, cmdk: 0, slash: 0, help: 0 }
+      for (const id of Object.keys(window.__hits)) {
+        document.getElementById(id)?.addEventListener('click', () => (window.__hits[id] += 1))
+      }
+    })
+    // Cmd/Ctrl+C must NOT trigger plain "c"
+    await page.keyboard.press('Meta+c')
+    await page.keyboard.press('Control+c')
+    await page.keyboard.press('Shift+C')
+    assert.equal(await page.evaluate(() => window.__hits.create), 0)
+    await page.keyboard.press('c')
+    assert.equal(await page.evaluate(() => window.__hits.create), 1)
+
+    // Cmd+Shift+K must NOT trigger "mod+k"
+    await page.keyboard.press('Meta+Shift+K')
+    await page.keyboard.press('Control+Shift+K')
+    assert.equal(await page.evaluate(() => window.__hits.cmdk), 0)
+    await page.keyboard.press('Control+k')
+    assert.equal(await page.evaluate(() => window.__hits.cmdk), 1)
+
+    // Safe symbol keys "/" and "?" trigger when outside editable inputs
+    await page.keyboard.press('/')
+    await page.keyboard.press('?')
+    assert.deepEqual(await page.evaluate(() => [window.__hits.slash, window.__hits.help]), [1, 1])
+
+    // Inside editable inputs, "/" and "?" are not hijacked
+    await page.focus('#search')
+    await page.keyboard.press('/')
+    await page.keyboard.press('?')
+    assert.deepEqual(await page.evaluate(() => [window.__hits.slash, window.__hits.help]), [1, 1])
+  })
+  assert.deepEqual(failures, [])
+})
+
+test('native account form submit guard sets aria-busy on first submit, blocks duplicate submits and resets on bfcache pageshow', async () => {
+  const body = `
+    <form id="acct" class="kxed-account-form" action="#submitted">
+      <input name="email" value="ada@example.test" />
+      <button id="acct-btn" type="submit" class="kxed-button">Sign in</button>
+    </form>
+    <form id="guarded" data-kxed-submit-guard action="#guarded">
+      <button id="guarded-btn" type="submit" class="kxed-button">Save</button>
+    </form>`
+  const failures = await within(body, async (page) => {
+    const result = await page.evaluate(() => {
+      const acct = document.getElementById('acct')
+      const acctBtn = document.getElementById('acct-btn')
+      const guarded = document.getElementById('guarded')
+      const guardedBtn = document.getElementById('guarded-btn')
+
+      let acctAllowed = 0
+      let guardedAllowed = 0
+      const fireSubmit = (form, submitter) => {
+        const ev = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter })
+        form.dispatchEvent(ev)
+        return !ev.defaultPrevented
+      }
+
+      if (fireSubmit(acct, acctBtn)) acctAllowed += 1
+      const busyAfterFirst = acctBtn.getAttribute('aria-busy')
+      if (fireSubmit(acct, acctBtn)) acctAllowed += 1
+
+      if (fireSubmit(guarded, guardedBtn)) guardedAllowed += 1
+      if (fireSubmit(guarded, guardedBtn)) guardedAllowed += 1
+
+      const pageshow = new Event('pageshow')
+      Object.defineProperty(pageshow, 'persisted', { value: true })
+      window.dispatchEvent(pageshow)
+      const busyAfterPageshow = acctBtn.getAttribute('aria-busy')
+      if (fireSubmit(acct, acctBtn)) acctAllowed += 1
+
+      return { acctAllowed, guardedAllowed, busyAfterFirst, busyAfterPageshow, guardedBusy: guardedBtn.getAttribute('aria-busy') }
+    })
+    assert.equal(result.acctAllowed, 2)
+    assert.equal(result.guardedAllowed, 1)
+    assert.equal(result.busyAfterFirst, 'true')
+    assert.equal(result.busyAfterPageshow, null)
+    assert.equal(result.guardedBusy, null)
+  })
+  assert.deepEqual(failures, [])
+})
