@@ -4,7 +4,7 @@ use super::ComboboxState;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
 struct PanelOption {
     group: Option<String>,
@@ -119,8 +119,18 @@ fn panel_option(
         .data("livecell-click", action)
         .data("livecell-params", params)
         .data("livecell-label", &label)
-        .data("livecell-key", format!("option:{}:{value}", state.name))
-        .child(text.render());
+        .data("livecell-key", format!("option:{}:{value}", state.name));
+    if state.multiple {
+        let mut indicator = HtmlSpan::new()
+            .class("kxed-select-option-check")
+            .aria("hidden", "true")
+            .data("checked", if selected { "true" } else { "false" });
+        if selected {
+            indicator = indicator.child(crate::sdui::icons::check());
+        }
+        button = button.child(indicator);
+    }
+    button = button.child(text.render());
     if filter {
         button = button.attr("x-show", filter_expression(&[label.as_str()]));
     }

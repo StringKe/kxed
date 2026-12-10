@@ -86,7 +86,7 @@ fn plain_header(sticky: &Sticky) -> HtmlTh {
     )
 }
 
-/// 单列搜索独占表头第二行：它属于列，放进第一行会挤掉列标题与排序链接。
+/// 单列搜索独占表头第二行：它属于列，放进第一行会挤掉列标题与排序链接；没有任何可见列启用列级搜索时不渲染空行。
 fn search_row(frame: &Frame<'_>) -> Option<Html> {
     if !frame
         .columns
@@ -103,13 +103,18 @@ fn search_row(frame: &Frame<'_>) -> Option<Html> {
                 .to_html(),
         );
     }
+    let mut rendered_inputs = 0usize;
     for (position, column) in frame.columns.iter().enumerate() {
         let chrome = column.column();
         let mut cell = plain_header(&frame.sticky(position));
         if chrome.searchable {
+            rendered_inputs += 1;
             cell = cell.child(search_input(frame, chrome));
         }
         row = row.child(cell.to_html());
+    }
+    if rendered_inputs == 0 {
+        return None;
     }
     if frame.table.rows.actions.is_some() {
         row = row.child(plain_header(&frame.actions_sticky()).to_html());

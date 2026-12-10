@@ -293,3 +293,100 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
         "{rendered_notice}"
     );
 }
+
+#[test]
+fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pill_label() {
+    let html = Infolist::make(json!({
+        "enabled": true,
+        "disabled": false,
+        "items": [
+            {"name": "Alpha", "status": "active"},
+            {"name": "Beta", "status": "failed"}
+        ]
+    }))
+    .entry(BooleanEntry::make("enabled"))
+    .entry(BooleanEntry::make("disabled").false_label("Off"))
+    .entry(
+        RepeatableEntry::make("items")
+            .table()
+            .entry(TextEntry::make("name"))
+            .entry(
+                TextEntry::make("status")
+                    .badge()
+                    .color(|ctx: &ClosureCtx| match ctx.get("status").and_then(|v| v.as_str()) {
+                        Some("active") => Color::Success,
+                        _ => Color::Danger,
+                    }),
+            ),
+    )
+    .render()
+    .into_string();
+
+    assert!(
+        html.contains("<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">active</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-badge kxed-color-danger\" data-variant=\"light\">failed</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-badge kxed-infolist-boolean kxed-color-success\" data-variant=\"light\">"),
+        "{html}"
+    );
+    assert!(html.contains("<span>true</span></span>"), "{html}");
+    assert!(html.contains("<span>Off</span></span>"), "{html}");
+}
+
+#[tokio::test]
+async fn table_head_never_renders_empty_search_row_without_visible_searchable_columns() {
+    let mut state = TableState::new(
+        "users",
+        Arc::new(MemoryRecords::new(vec![json!({"id": 1, "name": "Ada"})])),
+    );
+    state.load().await;
+
+    let global_only = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .searchable()
+        .render()
+        .into_string();
+    let thead = &global_only
+        [global_only.find("<thead").unwrap()..global_only.find("</thead>").unwrap()];
+    assert_eq!(thead.matches("<tr ").count(), 1, "{thead}");
+    assert!(!thead.contains("kxed-table-search"), "{thead}");
+
+    let hidden_col_search = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .column(TextColumn::make("secret").searchable().visible(false))
+        .render()
+        .into_string();
+    let thead_hidden = &hidden_col_search
+        [hidden_col_search.find("<thead").unwrap()..hidden_col_search.find("</thead>").unwrap()];
+    assert_eq!(thead_hidden.matches("<tr ").count(), 1, "{thead_hidden}");
+    assert!(!thead_hidden.contains("kxed-table-search"), "{thead_hidden}");
+}
+
+#[test]
+fn select_multiple_renders_option_checkboxes_and_removable_tag_pills() {
+    let html = Select::make("tags")
+        .label("Tags")
+        .multiple()
+        .searchable()
+        .options([
+            SelectOption::new("rust", "Rust"),
+            SelectOption::new("ts", "TypeScript"),
+        ])
+        .values(["rust"])
+        .render()
+        .into_string();
+
+    assert!(html.contains("kxed-select-option-check"), "{html}");
+    assert!(html.contains("data-checked=\"true\""), "{html}");
+    assert!(html.contains("data-checked=\"false\""), "{html}");
+    assert!(html.contains("kxed-select-tags"), "{html}");
+    assert!(html.contains("kxed-select-tag"), "{html}");
+    assert!(html.contains("data-kxed-select-remove-tag=\"rust\""), "{html}");
+    assert!(html.contains("data-livecell-click=\"$field.toggle\""), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}

@@ -46,13 +46,15 @@ fn boolean_entries_pick_an_icon_and_a_semantic_colour_per_state() {
     );
 
     assert!(html.contains(&format!(
-        "<span class=\"kxed-infolist-boolean {}\" role=\"img\" aria-label=\"true\"><svg",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><svg",
         Color::Success.class()
     )));
+    assert!(html.contains("<span>true</span></span>"), "{html}");
     assert!(html.contains(&format!(
-        "<span class=\"kxed-infolist-boolean {}\" role=\"img\" aria-label=\"false\">",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><svg",
         Color::Danger.class()
     )));
+    assert!(html.contains("<span>false</span></span>"), "{html}");
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
     assert_eq!(html.matches("<svg").count(), 2);
 }
@@ -69,7 +71,7 @@ fn boolean_entries_take_product_icons_labels_and_colours() {
     });
 
     assert!(html.contains(&format!(
-        "<span class=\"kxed-infolist-boolean {}\" role=\"img\" aria-label=\"Enabled\">Y</span>",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\">Y<span>Enabled</span></span>",
         Color::Primary.class()
     )));
 }

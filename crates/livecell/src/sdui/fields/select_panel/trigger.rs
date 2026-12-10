@@ -38,22 +38,51 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
             .attr("x-on:keydown.arrow-down.prevent", "open = true")
     };
     if state.multiple {
-        let labels: Vec<String> = state
+        let selected_items: Vec<(String, String)> = state
             .configured_options
             .iter()
-            .filter(|option| state.selected_values.contains(&option.value.get(ctx)))
-            .map(|option| option.label.get(ctx))
+            .filter_map(|option| {
+                let value = option.value.get(ctx);
+                state
+                    .selected_values
+                    .contains(&value)
+                    .then(|| (value, option.label.get(ctx)))
+            })
             .collect();
-        let content = if labels.is_empty() {
-            placeholder_span(&state.placeholder)
+        let mut trigger_text = HtmlSpan::new().class("kxed-select-trigger-text");
+        if selected_items.is_empty() {
+            trigger_text = trigger_text.child(placeholder_span(&state.placeholder));
         } else {
-            Html::text(&labels.join(", "))
-        };
-        let mut rendered = trigger.child(
-            HtmlSpan::new()
-                .class("kxed-select-trigger-text")
-                .child(content),
-        );
+            trigger_text = trigger_text.class("kxed-select-tags");
+            for (value, label) in selected_items {
+                let mut tag = HtmlSpan::new()
+                    .class(ElementKind::TAG.default_classes())
+                    .class("kxed-select-tag")
+                    .data("kxed-select-tag-value", &value)
+                    .child(HtmlSpan::new().child(Html::text(&label)));
+                if state.interactive {
+                    let remove_params = serde_json::to_string(&[target.as_str(), value.as_str()])
+                        .expect("select tag remove params serialize");
+                    let remove_label =
+                        ctx.sdui_with("sdui-remove-item", &[("item", label.as_str().into())]);
+                    tag = tag.child(
+                        HtmlButton::new()
+                            .class("kxed-tag-close")
+                            .r#type("button")
+                            .aria("label", remove_label)
+                            .data("kxed-select-remove-tag", &value)
+                            .data("livecell-click", crate::sdui::FIELD_TOGGLE)
+                            .data("livecell-params", remove_params)
+                            .attr("x-on:click.stop", "")
+                            .attr("x-on:keydown.enter.stop", "")
+                            .attr("x-on:keydown.space.stop", "")
+                            .child(Html::text("×")),
+                    );
+                }
+                trigger_text = trigger_text.child(tag);
+            }
+        }
+        let mut rendered = trigger.child(trigger_text);
         if state.interactive && !state.required && !state.selected_values.is_empty() {
             rendered = rendered.child(clear_button(ctx, &target, true));
         }

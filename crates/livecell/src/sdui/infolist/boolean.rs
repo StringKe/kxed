@@ -3,6 +3,7 @@
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
+use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;
 use crate::sdui::{Html, HtmlSpan, ToHtml};
@@ -79,13 +80,16 @@ impl InfolistEntry for BooleanEntry {
         } else {
             (&self.false_icon, &self.false_color, &self.false_label)
         };
+        let text = label.get(ctx);
         HtmlSpan::new()
+            .class("kxed-badge")
             .class(ElementKind::INFOLIST_BOOLEAN.default_classes())
             .class(color.get(ctx).class())
-            .role("img")
-            .aria("label", label.get(ctx))
+            .data("variant", "light")
             .child(icon.get(ctx))
+            .child(HtmlSpan::new().child(Html::text(&text)))
             .to_html()
+            .style(display_style())
     }
 }
 
