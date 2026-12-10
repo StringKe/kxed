@@ -91,6 +91,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn row_links() -> Vec<Link> {
         Vec::new()
     }
+    /// 只读列表页是否在行尾独立保留「查看」入口列；缺省 `false`（由记录链接进入详情）。
+    fn show_view_row_action() -> bool {
+        false
+    }
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
     fn table_defaults() -> TableQuery {
         TableQuery::new()

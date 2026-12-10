@@ -279,7 +279,13 @@ impl<R: ResourceContract> ListPage<R> {
                     })
             })
         };
-        let view = operation_url(ResourceOperation::View, false).map(RowLink::view);
+        let view = operation_url(ResourceOperation::View, false).map(|url| {
+            if R::show_view_row_action() {
+                RowLink::view_standalone(url)
+            } else {
+                RowLink::view(url)
+            }
+        });
         let edit = operation_url(ResourceOperation::Update, true).map(RowLink::edit);
         view.into_iter().chain(edit).collect()
     }

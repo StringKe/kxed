@@ -174,6 +174,10 @@ mod presentation_tests {
         assert!(html.contains("kxed-section"), "{html}");
         assert!(html.contains("kxed-grid"), "{html}");
         assert!(html.contains("--kxed-cols:2"), "{html}");
+        assert!(html.contains("kxed-icon-eye"), "{html}");
+        assert!(html.contains("kxed-icon-eye-off"), "{html}");
+        assert!(html.contains("kxed-affix"), "{html}");
+        assert!(html.contains("x-on:click=\"reveal=!reveal\""), "{html}");
     }
 }
 
@@ -237,8 +241,6 @@ pub(super) fn actions() -> Vec<ResourceAction> {
             .modal_submit_label(msg("fly-users-enable"))
     });
     vec![
-        record_action(DISABLE, "fly-users-disable", Color::Danger, disable)
-            .success_notification(Text::msg("fly-users-disable-done")),
         enable.success_notification(Text::msg("fly-users-enable-done")),
         record_action(
             RESET_PASSWORD,
@@ -247,6 +249,8 @@ pub(super) fn actions() -> Vec<ResourceAction> {
             reset,
         )
         .success_notification(Text::msg("fly-users-reset-password-done")),
+        record_action(DISABLE, "fly-users-disable", Color::Danger, disable)
+            .success_notification(Text::msg("fly-users-disable-done")),
         record_action(
             RESET_TWO_FACTOR,
             "fly-users-reset-two-factor",
@@ -293,9 +297,9 @@ mod tests {
         assert_eq!(
             notices,
             [
-                "已停用用户",
                 "已启用用户",
                 "已重置密码",
+                "已停用用户",
                 "已重置两步验证",
                 "已撤销该用户全部活跃会话",
                 "已删除用户"

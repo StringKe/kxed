@@ -2,38 +2,79 @@
 
 use axum::http::StatusCode;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ErrorLang {
+    En,
+    ZhCn,
+}
+
+impl ErrorLang {
+    const fn html_lang(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::ZhCn => "zh-CN",
+        }
+    }
+
+    const fn refresh_label(self) -> &'static str {
+        match self {
+            Self::En => "Refresh page",
+            Self::ZhCn => "刷新页面",
+        }
+    }
+
+    const fn home_label(self) -> &'static str {
+        match self {
+            Self::En => "Back to home",
+            Self::ZhCn => "返回首页",
+        }
+    }
+
+    const fn request_id_prefix(self) -> &'static str {
+        match self {
+            Self::En => "Request ID: ",
+            Self::ZhCn => "请求编号：",
+        }
+    }
+}
+
 pub(super) fn render_html(
     status: StatusCode,
     code: Option<&str>,
     retry_path: &str,
     request_id: Option<&str>,
+    lang: ErrorLang,
 ) -> String {
-    let (title, detail, transient) = copy_for(status, code);
+    let (title, detail, transient) = copy_for(status, code, lang);
     let status_num = status.as_u16();
     let mut actions = String::new();
     let is_root = retry_path == "/";
     if transient || is_root {
         let href = escape_html(retry_path);
+        let refresh = lang.refresh_label();
         actions.push_str(&format!(
-            "<a class=\"kxed-err-btn kxed-err-primary\" href=\"{href}\">Refresh page</a>"
+            "<a class=\"kxed-err-btn kxed-err-primary\" href=\"{href}\">{refresh}</a>"
         ));
     }
     if !is_root {
         let primary = if transient { "" } else { " kxed-err-primary" };
+        let home = lang.home_label();
         actions.push_str(&format!(
-            "<a class=\"kxed-err-btn{primary}\" href=\"/\">Back to home</a>"
+            "<a class=\"kxed-err-btn{primary}\" href=\"/\">{home}</a>"
         ));
     }
     let footer = request_id
         .map(|id| {
             format!(
-                "<p class=\"kxed-err-meta\">Request ID: <code>{}</code></p>",
+                "<p class=\"kxed-err-meta\">{}<code>{}</code></p>",
+                lang.request_id_prefix(),
                 escape_html(id)
             )
         })
         .unwrap_or_default();
+    let html_lang = lang.html_lang();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"{html_lang}\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>{status_num} {title}</title><style>{STYLE}</style></head>\
 <body><main class=\"kxed-err\" role=\"alert\">\
@@ -44,7 +85,18 @@ pub(super) fn render_html(
     )
 }
 
-fn copy_for(status: StatusCode, code: Option<&str>) -> (&'static str, &'static str, bool) {
+fn copy_for(
+    status: StatusCode,
+    code: Option<&str>,
+    lang: ErrorLang,
+) -> (&'static str, &'static str, bool) {
+    match lang {
+        ErrorLang::En => copy_for_en(status, code),
+        ErrorLang::ZhCn => copy_for_zh_cn(status, code),
+    }
+}
+
+fn copy_for_en(status: StatusCode, code: Option<&str>) -> (&'static str, &'static str, bool) {
     if code == Some("maintenance") {
         return (
             "Service under maintenance",
@@ -116,6 +168,62 @@ fn copy_for(status: StatusCode, code: Option<&str>) -> (&'static str, &'static s
     }
 }
 
+fn copy_for_zh_cn(status: StatusCode, code: Option<&str>) -> (&'static str, &'static str, bool) {
+    if code == Some("maintenance") {
+        return (
+            "服务维护中",
+            "服务正在维护，请稍后刷新重试。",
+            true,
+        );
+    }
+    match status {
+        StatusCode::BAD_REQUEST => ("请求无效", "服务器无法理解当前请求。", false),
+        StatusCode::UNAUTHORIZED => ("需要登录", "请先登录后再访问此页面。", false),
+        StatusCode::FORBIDDEN => ("无权访问", "你没有打开此页面的权限。", false),
+        StatusCode::NOT_FOUND => (
+            "页面不存在",
+            "链接可能已经失效，或者地址输入有误。",
+            false,
+        ),
+        StatusCode::REQUEST_TIMEOUT => (
+            "请求超时",
+            "服务器等待请求超时，请刷新后重试。",
+            true,
+        ),
+        StatusCode::PAYLOAD_TOO_LARGE => (
+            "请求内容过大",
+            "提交的数据超过了允许的大小限制。",
+            false,
+        ),
+        StatusCode::TOO_MANY_REQUESTS => (
+            "请求过于频繁",
+            "短时间内发送了过多请求，请稍后再刷新。",
+            true,
+        ),
+        StatusCode::BAD_GATEWAY => (
+            "网关响应异常",
+            "上游服务返回了无效响应，请刷新后重试。",
+            true,
+        ),
+        StatusCode::SERVICE_UNAVAILABLE => (
+            "服务暂不可用",
+            "服务繁忙，请稍后刷新页面。",
+            true,
+        ),
+        StatusCode::GATEWAY_TIMEOUT => (
+            "网关超时",
+            "请求处理时间过长，请刷新后重试。",
+            true,
+        ),
+        s if s.is_server_error() => (
+            "页面无法打开",
+            "打开页面时出错，请刷新后重试。",
+            true,
+        ),
+        _ => ("无法完成请求", "当前请求无法显示页面。", false),
+    }
+}
+
 fn escape_html(input: &str) -> std::borrow::Cow<'_, str> {
     kxed_utils::text::escape_html(input)
 }
@@ -138,7 +246,7 @@ h1{margin:0.875rem 0 0;font-size:1.375rem;line-height:1.3}\
 .kxed-err-btn{display:inline-flex;align-items:center;justify-content:center;\
 min-height:2.25rem;padding:0 1rem;border-radius:0.375rem;border:1px solid #ced4da;\
 text-decoration:none;font-size:0.875rem;font-weight:500;color:inherit;background:transparent}\
-.kxed-err-primary{background:#228be6;border-color:#228be6;color:#fff}\
+.kxed-err-primary{background:var(--kxed-primary,#2563eb);border-color:var(--kxed-primary,#2563eb);color:#fff}\
 .kxed-err-meta{margin:1.25rem 0 0;font-size:0.75rem;color:#868e96}\
 @media(prefers-color-scheme:dark){\
 body{background:#141517;color:#e9ecef}\
@@ -146,4 +254,4 @@ body{background:#141517;color:#e9ecef}\
 .kxed-err-code{background:rgba(255,107,107,.18);color:#ff8787}\
 .kxed-err-detail{color:#adb5bd}\
 .kxed-err-btn{border-color:#495057}\
-.kxed-err-primary{background:#339af0;border-color:#339af0;color:#0b1320}}";
+.kxed-err-primary{background:var(--kxed-primary,#2563eb);border-color:var(--kxed-primary,#2563eb);color:#fff}}";

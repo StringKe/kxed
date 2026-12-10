@@ -11,12 +11,22 @@ use serde_json::Value;
 
 /// 操作审计日志只读资源页。只对 `operators` 登记的运维开放，其他人在导航里看不到这一页，直接打开得到无权页。
 #[derive(Clone, Default)]
-pub struct AuditLogResource;
+pub struct AuditLogResource {
+    multi_tenant: bool,
+}
 
 impl AuditLogResource {
     /// 审计日志页的授权判定统一由宿主 `kxed_core::auth::Authorizer` 与 procedure 承担。
     pub fn new() -> Self {
-        Self
+        Self {
+            multi_tenant: false,
+        }
+    }
+
+    /// 显式开启多租户模式以始终展示「租户」列；默认单租户模式下仅在存在非空 `tenant_id` 数据时展示该列。
+    pub fn multi_tenant(mut self, enabled: bool) -> Self {
+        self.multi_tenant = enabled;
+        self
     }
 }
 
@@ -75,153 +85,15 @@ impl ResourceContract for AuditLogResource {
     }
 
     fn table(state: &TableState) -> Table {
-        let created_at = DateColumn::make("created_at")
-            .label(msg("fly-audit-log-created-at"))
-            .viewer_time_zone()
-            .with_millis();
-        let kind = BadgeColumn::make("kind")
-            .label(msg("fly-audit-log-kind"))
-            .labels([
-                ("entity", msg("fly-audit-log-kind-entity")),
-                ("record", msg("fly-audit-log-kind-record")),
-                ("auth", msg("fly-audit-log-kind-auth")),
-                ("authz_change", msg("fly-audit-log-kind-authz-change")),
-                ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
-            ])
-            .colors([
-                ("entity", Color::Primary),
-                ("record", Color::Info),
-                ("auth", Color::Warning),
-                ("authz_change", Color::Primary),
-                ("authz_decision", Color::Default),
-            ])
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
-        let entity = TextColumn::make("entity")
-            .label(msg("fly-audit-log-entity"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let custom = cell_text(ctx.get("entity_label"));
-                if !custom.is_empty() {
-                    return custom;
-                }
-                let raw = cell_text(ctx.get("entity"));
-                localized_entity(ctx, &raw)
-            })
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
-        let action = BadgeColumn::make("action")
-            .label(msg("fly-audit-log-action"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let custom = cell_text(ctx.get("action_label"));
-                if !custom.is_empty() {
-                    return custom;
-                }
-                let raw = cell_text(ctx.get("action"));
-                localized_action(ctx, &raw)
-            })
-            .colors([
-                ("create", Color::Success),
-                ("enable", Color::Success),
-                ("restore", Color::Success),
-                ("allow", Color::Success),
-                ("entity_created", Color::Success),
-                ("edge_granted", Color::Success),
-                ("policy_published", Color::Success),
-                ("update", Color::Info),
-                ("entity_updated", Color::Info),
-                ("role_migrated", Color::Info),
-                ("export", Color::Info),
-                ("import", Color::Info),
-                ("login", Color::Info),
-                ("logout", Color::Default),
-                ("delete", Color::Danger),
-                ("disable", Color::Danger),
-                ("deny", Color::Danger),
-                ("entity_deleted", Color::Danger),
-                ("edge_revoked", Color::Danger),
-                ("policy_deleted", Color::Danger),
-                ("reset", Color::Warning),
-                ("role_deprecated", Color::Warning),
-                ("evaluation_error", Color::Warning),
-            ])
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("action")));
-        let actor = TextColumn::make("actor_label")
-            .label(msg("fly-audit-log-actor"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let label = cell_text(ctx.get("actor_label"));
-                let raw = cell_text(ctx.get("actor"));
-                if label == "system" || raw == "system" {
-                    builtin().text(ctx, "fly-audit-log-actor-system")
-                } else if !label.is_empty() {
-                    label
-                } else {
-                    raw
-                }
-            })
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
-        let tenant = TextColumn::make("tenant_id")
-            .label(msg("fly-audit-log-tenant"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let raw = cell_text(ctx.get("tenant_id"));
-                if raw.is_empty() {
-                    "—".to_owned()
-                } else if raw == "default" {
-                    builtin().text(ctx, "fly-audit-log-tenant-default")
-                } else {
-                    raw
-                }
-            })
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("tenant_id")));
-        let kind_filter = SelectFilter::make("kind")
-            .label(msg("fly-audit-log-kind"))
-            .options([
-                FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
-                FilterOption::new("all", msg("fly-audit-log-kind-all")),
-                FilterOption::new("entity", msg("fly-audit-log-kind-entity")),
-                FilterOption::new("record", msg("fly-audit-log-kind-record")),
-                FilterOption::new("auth", msg("fly-audit-log-kind-auth")),
-                FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
-                FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
-            ]);
-        let entity_filter =
-            CustomFilter::bound(msg("fly-audit-log-entity"), ["entity"], |filter| {
-                Schema::new().component(
-                    TextInput::make(filter.field_name("entity"))
-                        .label(msg("fly-audit-log-entity"))
-                        .placeholder(msg("fly-audit-log-entity-placeholder")),
-                )
-            });
-        let actor_filter =
-            CustomFilter::bound(msg("fly-audit-log-actor-id"), ["actor_id"], |filter| {
-                Schema::new().component(
-                    TextInput::make(filter.field_name("actor_id"))
-                        .label(msg("fly-audit-log-actor-id"))
-                        .placeholder(msg("fly-audit-log-actor-id-placeholder")),
-                )
-            });
+        build_table(state, has_tenant_values(state))
+    }
 
-        let subject = TextColumn::make("subject_label")
-            .label(msg("fly-audit-log-subject-id"))
-            .format_state_using(|ctx: &ClosureCtx<'_>| {
-                let label = cell_text(ctx.get("subject_label"));
-                if !label.is_empty() {
-                    label
-                } else {
-                    cell_text(ctx.get("subject_id"))
-                }
-            })
-            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
-            .nowrap();
+    fn table_for(&self, state: &TableState) -> Table {
+        build_table(state, self.multi_tenant || has_tenant_values(state))
+    }
 
-        Table::make(state)
-            .column(created_at)
-            .column(kind)
-            .column(entity)
-            .column(action)
-            .column(subject)
-            .column(actor)
-            .column(tenant)
-            .filter(kind_filter)
-            .filter(entity_filter)
-            .filter(actor_filter)
+    fn show_view_row_action() -> bool {
+        true
     }
 
     fn table_defaults() -> TableQuery {
@@ -274,6 +146,166 @@ impl ResourceContract for AuditLogResource {
                 .find("ops.audit_log.find"),
         )
     }
+}
+
+fn has_tenant_values(state: &TableState) -> bool {
+    state
+        .records()
+        .iter()
+        .any(|record| !cell_text(record.value().get("tenant_id")).is_empty())
+}
+
+fn build_table(state: &TableState, show_tenant: bool) -> Table {
+    let created_at = DateColumn::make("created_at")
+        .label(msg("fly-audit-log-created-at"))
+        .viewer_time_zone()
+        .with_millis();
+    let kind = BadgeColumn::make("kind")
+        .label(msg("fly-audit-log-kind"))
+        .labels([
+            ("entity", msg("fly-audit-log-kind-entity")),
+            ("record", msg("fly-audit-log-kind-record")),
+            ("auth", msg("fly-audit-log-kind-auth")),
+            ("authz_change", msg("fly-audit-log-kind-authz-change")),
+            ("authz_decision", msg("fly-audit-log-kind-authz-decision")),
+        ])
+        .colors([
+            ("entity", Color::Primary),
+            ("record", Color::Info),
+            ("auth", Color::Warning),
+            ("authz_change", Color::Primary),
+            ("authz_decision", Color::Default),
+        ])
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("kind")));
+    let entity = TextColumn::make("entity")
+        .label(msg("fly-audit-log-entity"))
+        .format_state_using(|ctx: &ClosureCtx<'_>| {
+            let custom = cell_text(ctx.get("entity_label"));
+            if !custom.is_empty() {
+                return custom;
+            }
+            let raw = cell_text(ctx.get("entity"));
+            localized_entity(ctx, &raw)
+        })
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("entity")));
+    let action = BadgeColumn::make("action")
+        .label(msg("fly-audit-log-action"))
+        .format_state_using(|ctx: &ClosureCtx<'_>| {
+            let custom = cell_text(ctx.get("action_label"));
+            if !custom.is_empty() {
+                return custom;
+            }
+            let raw = cell_text(ctx.get("action"));
+            localized_action(ctx, &raw)
+        })
+        .colors([
+            ("create", Color::Success),
+            ("enable", Color::Success),
+            ("restore", Color::Success),
+            ("allow", Color::Success),
+            ("entity_created", Color::Success),
+            ("edge_granted", Color::Success),
+            ("policy_published", Color::Success),
+            ("update", Color::Info),
+            ("entity_updated", Color::Info),
+            ("role_migrated", Color::Info),
+            ("export", Color::Info),
+            ("import", Color::Info),
+            ("login", Color::Info),
+            ("logout", Color::Default),
+            ("delete", Color::Danger),
+            ("disable", Color::Danger),
+            ("deny", Color::Danger),
+            ("entity_deleted", Color::Danger),
+            ("edge_revoked", Color::Danger),
+            ("policy_deleted", Color::Danger),
+            ("reset", Color::Warning),
+            ("role_deprecated", Color::Warning),
+            ("evaluation_error", Color::Warning),
+        ])
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("action")));
+    let actor = TextColumn::make("actor_label")
+        .label(msg("fly-audit-log-actor"))
+        .format_state_using(|ctx: &ClosureCtx<'_>| {
+            let label = cell_text(ctx.get("actor_label"));
+            let raw = cell_text(ctx.get("actor"));
+            if label == "system" || raw == "system" {
+                builtin().text(ctx, "fly-audit-log-actor-system")
+            } else if !label.is_empty() {
+                label
+            } else {
+                raw
+            }
+        })
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("actor")));
+    let kind_filter = SelectFilter::make("kind")
+        .label(msg("fly-audit-log-kind"))
+        .options([
+            FilterOption::new("operations", msg("fly-audit-log-kind-operations")),
+            FilterOption::new("all", msg("fly-audit-log-kind-all")),
+            FilterOption::new("entity", msg("fly-audit-log-kind-entity")),
+            FilterOption::new("record", msg("fly-audit-log-kind-record")),
+            FilterOption::new("auth", msg("fly-audit-log-kind-auth")),
+            FilterOption::new("authz_change", msg("fly-audit-log-kind-authz-change")),
+            FilterOption::new("authz_decision", msg("fly-audit-log-kind-authz-decision")),
+        ]);
+    let entity_filter =
+        CustomFilter::bound(msg("fly-audit-log-entity"), ["entity"], |filter| {
+            Schema::new().component(
+                TextInput::make(filter.field_name("entity"))
+                    .label(msg("fly-audit-log-entity"))
+                    .placeholder(msg("fly-audit-log-entity-placeholder")),
+            )
+        });
+    let actor_filter =
+        CustomFilter::bound(msg("fly-audit-log-actor-id"), ["actor_id"], |filter| {
+            Schema::new().component(
+                TextInput::make(filter.field_name("actor_id"))
+                    .label(msg("fly-audit-log-actor-id"))
+                    .placeholder(msg("fly-audit-log-actor-id-placeholder")),
+            )
+        });
+
+    let subject = TextColumn::make("subject_label")
+        .label(msg("fly-audit-log-subject-id"))
+        .format_state_using(|ctx: &ClosureCtx<'_>| {
+            let label = cell_text(ctx.get("subject_label"));
+            if !label.is_empty() {
+                label
+            } else {
+                cell_text(ctx.get("subject_id"))
+            }
+        })
+        .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
+        .nowrap();
+
+    let mut table = Table::make(state)
+        .column(created_at)
+        .column(kind)
+        .column(entity)
+        .column(action)
+        .column(subject)
+        .column(actor);
+    if show_tenant {
+        let tenant = TextColumn::make("tenant_id")
+            .label(msg("fly-audit-log-tenant"))
+            .format_state_using(|ctx: &ClosureCtx<'_>| {
+                let raw = cell_text(ctx.get("tenant_id"));
+                if raw.is_empty() {
+                    "—".to_owned()
+                } else if raw == "default" {
+                    builtin().text(ctx, "fly-audit-log-tenant-default")
+                } else {
+                    raw
+                }
+            })
+            .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("tenant_id")));
+        table = table.column(tenant);
+    }
+    table
+        .filter(kind_filter)
+        .filter(entity_filter)
+        .filter(actor_filter)
 }
 
 fn summary_infolist(record: &Value) -> Infolist {
@@ -509,5 +541,70 @@ mod tests {
         assert!(html.contains("登录"), "{html}");
         assert!(html.contains("管理员甲"), "{html}");
         assert!(html.contains(">默认</dd>"), "{html}");
+    }
+
+    #[tokio::test]
+    async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
+        use crate::sdui::table::MemoryRecords;
+
+        let mut single_state = TableState::new(
+            "audit_logs",
+            MemoryRecords::new([json!({
+                "id": "1",
+                "created_at": "2026-04-01T08:30:15.456Z",
+                "kind": "auth",
+                "entity": "user",
+                "subject_id": "u-1",
+                "action": "login",
+                "actor": "web:1",
+                "tenant_id": ""
+            })]),
+        );
+        single_state.load().await;
+
+        let resource = AuditLogResource::new();
+        let single_table = resource.table_for(&single_state);
+        assert!(
+            !single_table
+                .capabilities()
+                .declared_columns()
+                .contains(&"tenant_id".to_owned()),
+            "single-tenant audit table should hide empty tenant_id column"
+        );
+
+        let multi_table = AuditLogResource::new()
+            .multi_tenant(true)
+            .table_for(&single_state);
+        assert!(
+            multi_table
+                .capabilities()
+                .declared_columns()
+                .contains(&"tenant_id".to_owned()),
+            "multi-tenant audit table should keep tenant_id column"
+        );
+
+        let mut populated_state = TableState::new(
+            "audit_logs",
+            MemoryRecords::new([json!({
+                "id": "2",
+                "created_at": "2026-04-01T08:30:15.456Z",
+                "kind": "auth",
+                "entity": "user",
+                "subject_id": "u-2",
+                "action": "login",
+                "actor": "web:2",
+                "tenant_id": "acme"
+            })]),
+        );
+        populated_state.load().await;
+        let auto_multi = AuditLogResource::table(&populated_state);
+        assert!(
+            auto_multi
+                .capabilities()
+                .declared_columns()
+                .contains(&"tenant_id".to_owned()),
+            "audit table should show tenant_id when records contain non-empty tenant values"
+        );
+        assert!(AuditLogResource::show_view_row_action());
     }
 }

@@ -19,6 +19,29 @@ fn all_locales_parse_and_share_english_keys() {
     }
 }
 
+#[test]
+fn features_css_includes_mobile_card_stacking_under_40rem() {
+    let css = include_str!("features.css");
+    let block = css
+        .split("@media (max-width: 40rem)")
+        .nth(1)
+        .expect("features.css should define @media (max-width: 40rem)");
+    assert!(
+        block.contains(".kxed-features-table > .kxed-table-head"),
+        "{block}"
+    );
+    assert!(block.contains("display: none"), "{block}");
+    assert!(
+        block.contains(".kxed-features-table .kxed-table-row"),
+        "{block}"
+    );
+    assert!(
+        block.contains("grid-template-columns: minmax(0, 1fr)"),
+        "{block}"
+    );
+    assert!(block.contains("overflow-wrap: anywhere"), "{block}");
+}
+
 #[cfg(feature = "seaorm-sqlite")]
 mod integration {
     use super::super::{

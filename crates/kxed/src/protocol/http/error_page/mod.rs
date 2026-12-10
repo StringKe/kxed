@@ -6,6 +6,7 @@ mod render;
 
 use crate::protocol::ws::is_websocket_upgrade;
 use axum::extract::Request;
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{HeaderMap, Method};
 use axum::response::Response;
 use axum::Router as AxumRouter;
@@ -31,6 +32,7 @@ pub(crate) struct BrowserNav {
     pub(crate) head_only: bool,
     pub(crate) retry_path: String,
     pub(crate) request_id: Option<String>,
+    pub(crate) lang: render::ErrorLang,
 }
 
 impl BrowserNav {
@@ -47,11 +49,91 @@ impl BrowserNav {
             .extensions()
             .get::<RequestContext>()
             .map(|ctx| ctx.request_id().to_owned());
+        let lang = resolve_error_lang(request.headers());
         Some(Self {
             head_only: *request.method() == Method::HEAD,
             retry_path,
             request_id,
+            lang,
         })
+    }
+}
+
+const MAX_ACCEPT_LANGUAGE_BYTES: usize = 1024;
+
+pub(crate) fn resolve_error_lang(headers: &HeaderMap) -> render::ErrorLang {
+    if let Some(lang) = headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(lang_from_cookie_header)
+    {
+        return lang;
+    }
+    if let Some(lang) = headers
+        .get(ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|h| h.len() <= MAX_ACCEPT_LANGUAGE_BYTES)
+        .and_then(lang_from_accept_language)
+    {
+        return lang;
+    }
+    render::ErrorLang::En
+}
+
+fn lang_from_cookie_header(header: &str) -> Option<render::ErrorLang> {
+    for part in header.split(';') {
+        let Some((name, value)) = part.split_once('=') else {
+            continue;
+        };
+        if name.trim() == "kxed_locale" {
+            if let Some(lang) = parse_lang_tag(value.trim()) {
+                return Some(lang);
+            }
+        }
+    }
+    None
+}
+
+fn lang_from_accept_language(header: &str) -> Option<render::ErrorLang> {
+    let mut best: Option<(f32, render::ErrorLang)> = None;
+    for item in header.split(',') {
+        let mut parts = item.split(';');
+        let Some(tag) = parts.next().map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let mut q = 1.0_f32;
+        for param in parts {
+            let Some((k, v)) = param.split_once('=') else {
+                continue;
+            };
+            if k.trim().eq_ignore_ascii_case("q") {
+                if let Ok(parsed) = v.trim().parse::<f32>() {
+                    q = parsed;
+                }
+            }
+        }
+        if q <= 0.0 || !q.is_finite() {
+            continue;
+        }
+        let Some(lang) = parse_lang_tag(tag) else {
+            continue;
+        };
+        if best.is_none_or(|(best_q, _)| q > best_q) {
+            best = Some((q, lang));
+        }
+    }
+    best.map(|(_, lang)| lang)
+}
+
+fn parse_lang_tag(tag: &str) -> Option<render::ErrorLang> {
+    let primary = tag.split(['-', '_']).next().unwrap_or("").trim();
+    if primary.eq_ignore_ascii_case("zh") {
+        Some(render::ErrorLang::ZhCn)
+    } else if primary.eq_ignore_ascii_case("en") {
+        Some(render::ErrorLang::En)
+    } else {
+        None
     }
 }
 
@@ -78,6 +160,7 @@ pub(crate) fn negotiate_response(mut response: Response, nav: Option<&BrowserNav
             meta.code,
             &nav.retry_path,
             meta.request_id,
+            nav.lang,
         ))
     })
 }
@@ -182,13 +265,55 @@ mod tests {
 
     #[test]
     fn render_html_includes_refresh_for_transient_and_root() {
-        let html_503 =
-            render::render_html(StatusCode::SERVICE_UNAVAILABLE, None, "/", Some("req-1"));
+        let html_503 = render::render_html(
+            StatusCode::SERVICE_UNAVAILABLE,
+            None,
+            "/",
+            Some("req-1"),
+            render::ErrorLang::En,
+        );
         assert!(html_503.contains("503"));
+        assert!(html_503.contains("lang=\"en\""));
         assert!(html_503.contains("Refresh page"));
         assert!(html_503.contains("req-1"));
-        let html_404 = render::render_html(StatusCode::NOT_FOUND, None, "/missing", None);
+        let html_404 = render::render_html(
+            StatusCode::NOT_FOUND,
+            None,
+            "/missing",
+            None,
+            render::ErrorLang::En,
+        );
         assert!(html_404.contains("404"));
         assert!(html_404.contains("Back to home"));
+        assert!(html_404.contains("var(--kxed-primary,#2563eb)"));
+        assert!(!html_404.contains("#228be6"));
+        assert!(!html_404.contains("#1d9bf0"));
+    }
+
+    #[test]
+    fn render_html_supports_zh_cn_localization_and_resolves_cookie_over_accept_language() {
+        let html_404_zh = render::render_html(
+            StatusCode::NOT_FOUND,
+            None,
+            "/missing",
+            Some("req-zh"),
+            render::ErrorLang::ZhCn,
+        );
+        assert!(html_404_zh.contains("lang=\"zh-CN\""), "{html_404_zh}");
+        assert!(html_404_zh.contains("页面不存在"), "{html_404_zh}");
+        assert!(html_404_zh.contains("返回首页"), "{html_404_zh}");
+        assert!(html_404_zh.contains("请求编号："), "{html_404_zh}");
+
+        let mut zh_headers = HeaderMap::new();
+        zh_headers.insert(ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.5".parse().unwrap());
+        assert_eq!(resolve_error_lang(&zh_headers), render::ErrorLang::ZhCn);
+
+        zh_headers.insert(COOKIE, "theme=dark; kxed_locale=en".parse().unwrap());
+        assert_eq!(resolve_error_lang(&zh_headers), render::ErrorLang::En);
+
+        let mut cookie_zh = HeaderMap::new();
+        cookie_zh.insert(ACCEPT_LANGUAGE, "en-US,en;q=0.9".parse().unwrap());
+        cookie_zh.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());
+        assert_eq!(resolve_error_lang(&cookie_zh), render::ErrorLang::ZhCn);
     }
 }

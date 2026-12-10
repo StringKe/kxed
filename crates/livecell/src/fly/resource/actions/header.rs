@@ -17,6 +17,8 @@ pub(crate) struct PageHeader {
     pub primary: Option<Link>,
     pub toggle: Option<Link>,
     pub delete: Option<Popconfirm>,
+    /// 页面正文已存在实心主按钮（如编辑页底部「保存」）时设为 `true`，使页头所有动作降为次级样式。
+    pub primary_taken: bool,
 }
 
 impl ActionState {
@@ -26,10 +28,18 @@ impl ActionState {
         record: Option<&str>,
         header: PageHeader,
     ) -> ResourcePage {
-        let actions = normalize_header_actions(self.page_actions(record), header.primary.is_some());
+        let actions = normalize_header_actions(
+            self.page_actions(record),
+            header.primary.is_some() || header.primary_taken,
+        );
+        let empty = ClosureCtx::empty();
+        let (normal_actions, danger_actions): (Vec<Action>, Vec<Action>) = actions
+            .into_iter()
+            .partition(|action| action.chrome().color.get(&empty) != Color::Danger);
         let primary = header.primary.map(Link::button);
         let toggle = header.toggle.map(Link::button);
-        let count = actions.len()
+        let count = normal_actions.len()
+            + danger_actions.len()
             + usize::from(primary.is_some())
             + usize::from(toggle.is_some())
             + usize::from(header.delete.is_some());
@@ -40,7 +50,8 @@ impl ActionState {
             if let Some(toggle) = toggle {
                 page = page.action(toggle);
             }
-            page = page.actions(actions);
+            page = page.actions(normal_actions);
+            page = page.actions(danger_actions);
             if let Some(delete) = header.delete {
                 page = page.action(delete);
             }
@@ -51,17 +62,29 @@ impl ActionState {
             page = page.action(link);
             slots -= 1;
         }
-        let mut actions = actions.into_iter();
-        page = page.actions(actions.by_ref().take(slots));
+        let mut normal_actions = normal_actions.into_iter();
+        page = page.actions(normal_actions.by_ref().take(slots));
+        let remaining_normal: Vec<Action> = normal_actions.collect();
+        let has_normal_in_menu = !remaining_normal.is_empty();
         let mut menu = Menu::make(crate::fly::i18n::msg("fly-more"))
             .key("resource-page-header")
             .color(Color::Default)
             .outlined()
-            .items(actions.map(MenuItem::action));
-        if let Some(delete) = header.delete {
-            // 页头贴着视口右缘，菜单向下展开，确认面板从菜单项左侧弹出才不会越出视口。
-            let delete = delete.placement(OverlayPlacement::Start);
-            menu = menu.divider().item(MenuItem::popconfirm(delete).danger());
+            .items(remaining_normal.into_iter().map(MenuItem::action));
+        if !danger_actions.is_empty() || header.delete.is_some() {
+            if has_normal_in_menu {
+                menu = menu.divider();
+            }
+            menu = menu.items(
+                danger_actions
+                    .into_iter()
+                    .map(|action| MenuItem::action(action).danger()),
+            );
+            if let Some(delete) = header.delete {
+                // 页头贴着视口右缘，菜单向下展开，确认面板从菜单项左侧弹出才不会越出视口。
+                let delete = delete.placement(OverlayPlacement::Start);
+                menu = menu.item(MenuItem::popconfirm(delete).danger());
+            }
         }
         page.action(menu)
     }
@@ -89,8 +112,9 @@ impl ActionState {
 }
 
 /// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：
-/// 当 `has_primary_link` 为真（如详情页「编辑」、列表页「新建」），或已有前序动作占用实心 Primary 名额时，
-/// 其余实心 Primary 辅助动作自动降级为默认描边次级按钮，避免页头多枚蓝色实心按钮视觉冲突。
+/// 当 `has_primary_link` 为真（如详情页「编辑」、列表页「新建」、或编辑页正文已有实心「保存」），
+/// 或已有前序动作占用实心 Primary 名额时，其余实心 Primary 降为默认描边次级按钮；
+/// 非主动作的实心 `Color::Warning` / `Color::Info` 一并降为 `Variant::Outlined`，避免页头多枚高饱和实心按钮冲突。
 fn normalize_header_actions(actions: Vec<Action>, has_primary_link: bool) -> Vec<Action> {
     let mut primary_taken = has_primary_link;
     let empty = ClosureCtx::empty();
@@ -105,7 +129,7 @@ fn normalize_header_actions(actions: Vec<Action>, has_primary_link: bool) -> Vec
                 primary_taken = true;
                 action
             } else {
-                action
+                demote_non_primary_filled(action)
             }
         })
         .collect()
@@ -130,11 +154,113 @@ fn demote_secondary_primary(mut action: Action) -> Action {
     action.chrome_mut().variant = Closure::new(move |ctx| {
         let color = orig_color.get(ctx);
         let variant = orig_variant.get(ctx);
-        if color == Color::Primary && variant == Variant::Filled {
+        if variant == Variant::Filled
+            && matches!(color, Color::Primary | Color::Warning | Color::Info)
+        {
             Variant::Outlined
         } else {
             variant
         }
     });
     action
+}
+
+fn demote_non_primary_filled(mut action: Action) -> Action {
+    let orig_color = action.chrome().color.clone();
+    let orig_variant = action.chrome().variant.clone();
+    action.chrome_mut().variant = Closure::new(move |ctx| {
+        let color = orig_color.get(ctx);
+        let variant = orig_variant.get(ctx);
+        if variant == Variant::Filled && matches!(color, Color::Warning | Color::Info) {
+            Variant::Outlined
+        } else {
+            variant
+        }
+    });
+    action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fly::ResourceAction;
+
+    #[test]
+    fn demotes_primary_warning_and_info_filled_when_primary_taken() {
+        let primary = Action::make("publish")
+            .color(Color::Primary)
+            .variant(Variant::Filled);
+        let warning = Action::make("suspend")
+            .color(Color::Warning)
+            .variant(Variant::Filled);
+        let info = Action::make("sync")
+            .color(Color::Info)
+            .variant(Variant::Filled);
+        let normalized = normalize_header_actions(vec![primary, warning, info], true);
+        let ctx = ClosureCtx::empty();
+
+        assert_eq!(normalized[0].chrome().color.get(&ctx), Color::Default);
+        assert_eq!(normalized[0].chrome().variant.get(&ctx), Variant::Outlined);
+        assert_eq!(normalized[1].chrome().color.get(&ctx), Color::Warning);
+        assert_eq!(normalized[1].chrome().variant.get(&ctx), Variant::Outlined);
+        assert_eq!(normalized[2].chrome().color.get(&ctx), Color::Info);
+        assert_eq!(normalized[2].chrome().variant.get(&ctx), Variant::Outlined);
+    }
+
+    #[test]
+    fn keeps_first_solid_primary_but_demotes_warning_and_info_filled() {
+        let warning = Action::make("warn")
+            .color(Color::Warning)
+            .variant(Variant::Filled);
+        let primary = Action::make("publish")
+            .color(Color::Primary)
+            .variant(Variant::Filled);
+        let second_primary = Action::make("promote")
+            .color(Color::Primary)
+            .variant(Variant::Filled);
+        let normalized =
+            normalize_header_actions(vec![warning, primary, second_primary], false);
+        let ctx = ClosureCtx::empty();
+
+        assert_eq!(normalized[0].chrome().color.get(&ctx), Color::Warning);
+        assert_eq!(normalized[0].chrome().variant.get(&ctx), Variant::Outlined);
+        assert_eq!(normalized[1].chrome().color.get(&ctx), Color::Primary);
+        assert_eq!(normalized[1].chrome().variant.get(&ctx), Variant::Filled);
+        assert_eq!(normalized[2].chrome().color.get(&ctx), Color::Default);
+        assert_eq!(normalized[2].chrome().variant.get(&ctx), Variant::Outlined);
+    }
+
+    #[test]
+    fn page_moves_danger_actions_into_more_menu_when_overflowing() {
+        let mut state = ActionState::new(vec![
+            ResourceAction::new("disable", ActionScope::Record)
+                .configure(|a| a.label("Disable").color(Color::Danger)),
+            ResourceAction::new("reset_password", ActionScope::Record)
+                .configure(|a| a.label("Reset password").color(Color::Default)),
+            ResourceAction::new("revoke", ActionScope::Record)
+                .configure(|a| a.label("Revoke").color(Color::Danger)),
+            ResourceAction::new("delete_user", ActionScope::Record)
+                .configure(|a| a.label("Delete").color(Color::Danger)),
+        ]);
+        for name in ["disable", "reset_password", "revoke", "delete_user"] {
+            state
+                .allowed
+                .entry(name.to_owned())
+                .or_default()
+                .insert(Some("1".to_owned()));
+        }
+        let page = state.page(ResourcePage::make("User"), Some("1"), PageHeader::default());
+        let html = page
+            .render(&crate::sdui::RenderCtx::new("test", 0), crate::sdui::Html::default())
+            .into_string();
+        let panel_idx = html
+            .find("id=\"kxed-menu-resource-page-header\"")
+            .expect("overflow menu");
+        let (inline, folded) = html.split_at(panel_idx);
+        assert!(inline.contains("Reset password"), "{inline}");
+        assert!(!inline.contains("Disable"), "{inline}");
+        assert!(folded.contains("Disable"), "{folded}");
+        assert!(folded.contains("Revoke"), "{folded}");
+        assert!(folded.contains("Delete"), "{folded}");
+    }
 }

@@ -60,6 +60,15 @@ impl RowLink {
         }
     }
 
+    pub fn view_standalone(url: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
+        Self {
+            label: "fly-view",
+            skeleton: RouteSkeleton::Detail,
+            accompanies: false,
+            url: Arc::new(url),
+        }
+    }
+
     pub fn edit(url: impl Fn(&str) -> Option<String> + Send + Sync + 'static) -> Self {
         Self {
             label: "fly-edit",
