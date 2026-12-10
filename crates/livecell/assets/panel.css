@@ -7,7 +7,7 @@
   grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--kxed-body);
+  background: var(--kxed-canvas);
   color: var(--kxed-text);
   font-family: var(--kxed-font);
   font-size: var(--kxed-font-size-sm);
@@ -32,7 +32,7 @@
   padding: var(--kxed-space-3);
   overflow: hidden auto;
   border-inline-end: 1px solid var(--kxed-divider);
-  background: var(--kxed-body);
+  background: var(--kxed-surface);
   position: sticky;
   top: 0;
   z-index: calc(var(--kxed-z-topbar) - 1);
@@ -99,7 +99,8 @@
   min-height: var(--kxed-topbar-height);
   padding: var(--kxed-space-2) var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-divider);
-  background: var(--kxed-body);
+  background: color-mix(in srgb, var(--kxed-surface) 84%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-topbar);
@@ -238,6 +239,8 @@
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
   font-weight: var(--kxed-font-weight-semibold);
+  letter-spacing: var(--kxed-tracking-tight);
+  text-wrap: balance;
 }
 
 .kxed-panel-subheading {
@@ -278,6 +281,7 @@
     inset: 0;
     z-index: calc(var(--kxed-z-sidebar) - 1);
     background: var(--kxed-overlay);
+    backdrop-filter: blur(4px);
   }
 
   .kxed-panel-sidebar-close,

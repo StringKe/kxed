@@ -130,8 +130,7 @@
   border-block-end-width: 3px;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-1);
-  background: var(--kxed-gray-0);
-  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  background: var(--kxed-code-bg);
   color: var(--kxed-text);
   font-family: var(--kxed-font-mono);
   font-size: var(--kxed-font-size-xs);
@@ -151,8 +150,7 @@
 .kxed-highlight {
   border-radius: var(--kxed-radius-xs);
   padding-inline: var(--kxed-space-half);
-  background: var(--kxed-yellow-2);
-  background: light-dark(var(--kxed-yellow-2), color-mix(in srgb, var(--kxed-yellow-5) 40%, transparent));
+  background: var(--kxed-mark-bg);
   color: inherit;
 }
 

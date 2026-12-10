@@ -79,7 +79,7 @@
 
 .kxed-fly-sessions-meta {
   white-space: nowrap;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
   font-variant-numeric: tabular-nums;
   color: var(--kxed-text);
 }

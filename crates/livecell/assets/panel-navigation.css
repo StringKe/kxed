@@ -123,8 +123,8 @@ button.kxed-nav-group-header[aria-expanded='false']::after {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
-  min-height: var(--kxed-row-height-default);
-  padding: var(--kxed-space-2) var(--kxed-space-3);
+  min-height: var(--kxed-row-height-dense);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
   border-radius: var(--kxed-radius);
   color: var(--kxed-text);
   text-decoration: none;

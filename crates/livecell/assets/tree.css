@@ -1,8 +1,7 @@
 /* 树与 TreeSelect。缩进由嵌套的 role="group" 列表承担，连接线画在同一层列表的左边框上；颜色全部取主题变量，深色模式跟随主题切换。 */
 
 .kxed-tree {
-  --kxed-tree-line: var(--kxed-gray-3);
-  --kxed-tree-line: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-tree-line: var(--kxed-border);
   display: grid;
   gap: var(--kxed-space-2);
   min-width: 0;
@@ -179,8 +178,7 @@
 .kxed-tree-mark {
   padding: 0;
   border-radius: var(--kxed-radius-xs);
-  background: var(--kxed-yellow-2);
-  background: light-dark(var(--kxed-yellow-2), color-mix(in srgb, var(--kxed-yellow-5) 40%, transparent));
+  background: var(--kxed-mark-bg);
   color: inherit;
 }
 

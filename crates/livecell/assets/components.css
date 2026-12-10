@@ -141,10 +141,9 @@ input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
   background: var(--kxed-readonly);
 }
 
-/* Switch：拇指比轨道高少 --kxed-space-1，四周各留一半，开合位移是轨道宽减轨道高；关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
+/* Switch：拇指比轨道高少 --kxed-space-1，四周各留一半，开合位移是轨道宽减轨道高；关闭轨道取 --kxed-track，开关色可由字段注入。 */
 input.kxed-toggle {
-  --kxed-switch-off: var(--kxed-gray-2);
-  --kxed-switch-off: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+  --kxed-switch-off: var(--kxed-track);
   --kxed-switch-thumb: calc(var(--kxed-check-size) - var(--kxed-space-1));
   appearance: none;
   position: relative;
@@ -168,10 +167,10 @@ input.kxed-toggle::after {
   inset-inline-start: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
   width: var(--kxed-switch-thumb);
   height: var(--kxed-switch-thumb);
-  border: 1px solid var(--kxed-disabled-border);
+  border: 0;
   border-radius: 50%;
   background: var(--kxed-white);
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
   transform: translateY(-50%);
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }

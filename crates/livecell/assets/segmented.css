@@ -1,10 +1,8 @@
 /* SegmentedControl 字段：共享底槽包住一组原生 radio，选中态靠 `input:checked + span` 相邻兄弟选择器点亮。 */
 
 .kxed-segmented {
-  --kxed-segmented-root: var(--kxed-gray-1);
-  --kxed-segmented-root: light-dark(var(--kxed-gray-1), var(--kxed-dark-8));
-  --kxed-segmented-indicator: var(--kxed-white);
-  --kxed-segmented-indicator: light-dark(var(--kxed-white), var(--kxed-dark-5));
+  --kxed-segmented-root: var(--kxed-segmented-bg);
+  --kxed-segmented-indicator: var(--kxed-segmented-thumb);
   box-sizing: border-box;
   display: inline-flex;
   align-items: stretch;

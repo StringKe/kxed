@@ -157,8 +157,7 @@
 
 .kxed-code,
 .kxed-code-pre {
-  background: var(--kxed-gray-0);
-  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  background: var(--kxed-code-bg);
   color: var(--kxed-text);
   font-family: var(--kxed-font-mono);
 }

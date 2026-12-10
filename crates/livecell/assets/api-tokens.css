@@ -202,7 +202,7 @@
 
 .kxed-fly-pat-meta {
   white-space: nowrap;
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 

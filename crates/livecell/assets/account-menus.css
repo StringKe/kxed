@@ -53,8 +53,8 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-md);
+  background: var(--kxed-surface-elevated);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
 }
 
 .kxed-user-menu-panel:focus,

@@ -35,14 +35,14 @@
   --kxed-orange-5: #ff922b; --kxed-orange-6: #fd7e14; --kxed-orange-7: #f76707; --kxed-orange-8: #b45309; --kxed-orange-9: #92400e;
 
   /* 语义色的档位规则与 color.css 命名色相同：文字与实心均取满足 WCAG AA 对比度（>= 4.5:1）的深色档配白字。 */
-  --kxed-primary: var(--kxed-blue-8);
-  --kxed-primary-hover: var(--kxed-blue-9);
+  --kxed-primary: #2563eb; --kxed-primary: light-dark(#2563eb, #2f6feb);
+  --kxed-primary-hover: #1d4ed8; --kxed-primary-hover: light-dark(#1d4ed8, #2563eb);
   --kxed-primary-fg: var(--kxed-white);
-  --kxed-primary-light: color-mix(in srgb, var(--kxed-blue-6) 10%, transparent); --kxed-primary-light: light-dark(color-mix(in srgb, var(--kxed-blue-6) 10%, transparent), color-mix(in srgb, var(--kxed-blue-6) 15%, transparent));
-  --kxed-primary-light-hover: color-mix(in srgb, var(--kxed-blue-6) 12%, transparent); --kxed-primary-light-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 12%, transparent), color-mix(in srgb, var(--kxed-blue-6) 20%, transparent));
-  --kxed-primary-light-color: var(--kxed-blue-9); --kxed-primary-light-color: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
-  --kxed-primary-text: var(--kxed-blue-9); --kxed-primary-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
-  --kxed-primary-outline-hover: color-mix(in srgb, var(--kxed-blue-6) 5%, transparent); --kxed-primary-outline-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 5%, transparent), color-mix(in srgb, var(--kxed-blue-4) 5%, transparent));
+  --kxed-primary-light: color-mix(in srgb, #2563eb 10%, transparent); --kxed-primary-light: light-dark(color-mix(in srgb, #2563eb 10%, transparent), color-mix(in srgb, #3b82f6 16%, transparent));
+  --kxed-primary-light-hover: color-mix(in srgb, #2563eb 14%, transparent); --kxed-primary-light-hover: light-dark(color-mix(in srgb, #2563eb 14%, transparent), color-mix(in srgb, #3b82f6 22%, transparent));
+  --kxed-primary-light-color: #1d4ed8; --kxed-primary-light-color: light-dark(#1d4ed8, #60a5fa);
+  --kxed-primary-text: #1d4ed8; --kxed-primary-text: light-dark(#1d4ed8, #60a5fa);
+  --kxed-primary-outline-hover: color-mix(in srgb, #2563eb 6%, transparent); --kxed-primary-outline-hover: light-dark(color-mix(in srgb, #2563eb 6%, transparent), color-mix(in srgb, #60a5fa 8%, transparent));
 
   --kxed-danger: var(--kxed-red-8);
   --kxed-danger-hover: var(--kxed-red-9);
@@ -96,30 +96,39 @@
   --kxed-yellow-text: color-mix(in srgb, var(--kxed-yellow-9) 75%, black); --kxed-yellow-text: light-dark(color-mix(in srgb, var(--kxed-yellow-9) 75%, black), var(--kxed-yellow-4));
   --kxed-orange-text: var(--kxed-orange-9); --kxed-orange-text: light-dark(var(--kxed-orange-9), var(--kxed-orange-4));
 
-  --kxed-body: var(--kxed-white); --kxed-body: light-dark(var(--kxed-white), var(--kxed-dark-7));
-  --kxed-surface: var(--kxed-white); --kxed-surface: light-dark(var(--kxed-white), var(--kxed-dark-6));
-  --kxed-subtle: var(--kxed-gray-1); --kxed-subtle: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
-  --kxed-text: var(--kxed-gray-9); --kxed-text: light-dark(var(--kxed-gray-9), var(--kxed-dark-0));
+  --kxed-canvas: #f8f9fb; --kxed-canvas: light-dark(#f8f9fb, #0c0d10);
+  --kxed-body: var(--kxed-white); --kxed-body: light-dark(var(--kxed-white), #0c0d10);
+  --kxed-surface: var(--kxed-white); --kxed-surface: light-dark(var(--kxed-white), #14161a);
+  --kxed-surface-elevated: var(--kxed-white); --kxed-surface-elevated: light-dark(var(--kxed-white), #1c1f26);
+  --kxed-subtle: var(--kxed-gray-1); --kxed-subtle: light-dark(var(--kxed-gray-1), #1d2027);
+  --kxed-text: var(--kxed-gray-9); --kxed-text: light-dark(var(--kxed-gray-9), #d4d7dd);
   --kxed-bright: var(--kxed-gray-9); --kxed-bright: light-dark(var(--kxed-gray-9), var(--kxed-white));
-  --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
-  --kxed-placeholder: color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)); --kxed-placeholder: light-dark(color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)), color-mix(in srgb, var(--kxed-dark-1) 65%, var(--kxed-dark-2)));
-  --kxed-table-head-bg: var(--kxed-gray-0); --kxed-table-head-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-7));
-  --kxed-border: var(--kxed-gray-3); --kxed-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-2));
-  --kxed-border-hover: var(--kxed-gray-4); --kxed-border-hover: light-dark(var(--kxed-gray-4), var(--kxed-dark-1));
-  --kxed-divider: var(--kxed-gray-2); --kxed-divider: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
-  --kxed-skeleton: var(--kxed-gray-4); --kxed-skeleton: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
-  --kxed-skeleton-glow: var(--kxed-gray-3); --kxed-skeleton-glow: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
-  --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
-  --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-8));
-  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-2));
-  --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
-  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), var(--kxed-dark-9));
+  --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), #9ca3af);
+  --kxed-placeholder: color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)); --kxed-placeholder: light-dark(color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)), #7c8494);
+  --kxed-table-head-bg: var(--kxed-gray-0); --kxed-table-head-bg: light-dark(var(--kxed-gray-0), #101216);
+  --kxed-border: var(--kxed-gray-3); --kxed-border: light-dark(var(--kxed-gray-3), rgb(255 255 255 / 0.14));
+  --kxed-border-hover: var(--kxed-gray-4); --kxed-border-hover: light-dark(var(--kxed-gray-4), rgb(255 255 255 / 0.24));
+  --kxed-divider: var(--kxed-gray-2); --kxed-divider: light-dark(var(--kxed-gray-2), rgb(255 255 255 / 0.08));
+  --kxed-code-bg: var(--kxed-gray-0); --kxed-code-bg: light-dark(var(--kxed-gray-0), #1e222a);
+  --kxed-track: var(--kxed-gray-2); --kxed-track: light-dark(var(--kxed-gray-2), #262b35);
+  --kxed-mark-bg: var(--kxed-yellow-2); --kxed-mark-bg: light-dark(var(--kxed-yellow-2), color-mix(in srgb, var(--kxed-yellow-5) 36%, transparent));
+  --kxed-rating-empty: var(--kxed-gray-3); --kxed-rating-empty: light-dark(var(--kxed-gray-3), #343a46);
+  --kxed-rating-fill: var(--kxed-yellow-6);
+  --kxed-segmented-bg: var(--kxed-gray-1); --kxed-segmented-bg: light-dark(var(--kxed-gray-1), #0f1115);
+  --kxed-segmented-thumb: var(--kxed-white); --kxed-segmented-thumb: light-dark(var(--kxed-white), #222630);
+  --kxed-skeleton: var(--kxed-gray-3); --kxed-skeleton: light-dark(var(--kxed-gray-3), #252932);
+  --kxed-skeleton-glow: var(--kxed-gray-2); --kxed-skeleton-glow: light-dark(var(--kxed-gray-2), #2f3542);
+  --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), #232730);
+  --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), #111318);
+  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), #6b7280);
+  --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), rgb(255 255 255 / 0.1));
+  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), #0f1115);
   --kxed-tooltip-bg: var(--kxed-gray-9); --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
   --kxed-tooltip-fg: var(--kxed-white); --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black));
-  --kxed-overlay: rgb(0 0 0 / 0.6);
+  --kxed-overlay: rgb(0 0 0 / 0.56);
 
-  /* 焦点环取高对比主色实线 outline 加 2px 偏移；暗色改取 blue-4 保证 >= 4.5:1，会裁切的容器里改用向内偏移。 */
-  --kxed-ring: var(--kxed-primary); --kxed-ring: light-dark(var(--kxed-primary), var(--kxed-blue-4));
+  /* 焦点环取高对比主色实线 outline 加 2px 偏移；暗色改取 #60a5fa 保证 >= 4.5:1，会裁切的容器里改用向内偏移。 */
+  --kxed-ring: var(--kxed-primary); --kxed-ring: light-dark(var(--kxed-primary), #60a5fa);
   --kxed-focus-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-ring) 22%, transparent);
   --kxed-danger-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-danger-text) 22%, transparent);
   --kxed-focus-width: 2px;
@@ -144,6 +153,7 @@
   --kxed-shadow-c1: rgb(0 0 0 / 0.05); --kxed-shadow-c1: light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.35));
   --kxed-shadow-c2: rgb(0 0 0 / 0.1); --kxed-shadow-c2: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5));
   --kxed-shadow-c3: rgb(0 0 0 / 0.04); --kxed-shadow-c3: light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.28));
+  --kxed-elevated-highlight: inset 0 1px 0 transparent; --kxed-elevated-highlight: light-dark(inset 0 1px 0 transparent, inset 0 1px 0 rgb(255 255 255 / 0.06));
   --kxed-shadow-xs: 0 0.0625rem 0.125rem var(--kxed-shadow-c1), 0 0.0625rem 0.0625rem var(--kxed-shadow-c3);
   --kxed-shadow-sm: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 0.625rem 0.9375rem -0.3125rem, var(--kxed-shadow-c3) 0 0.4375rem 0.4375rem -0.3125rem;
   --kxed-shadow-md: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 1.25rem 1.5625rem -0.3125rem, var(--kxed-shadow-c3) 0 0.625rem 0.625rem -0.3125rem;
@@ -154,6 +164,7 @@
   --kxed-radius-xs: 0.1875rem;
   --kxed-radius-sm: 0.375rem;
   --kxed-radius-md: 0.625rem;
+  --kxed-radius-lg: 0.75rem;
   --kxed-radius-xl: 2rem;
   --kxed-radius: var(--kxed-radius-sm);
   --kxed-radius-pill: 999px;
@@ -161,6 +172,7 @@
   --kxed-font: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", Roboto, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
+  --kxed-font-size-2xs: 0.6875rem;
   --kxed-font-size-xs: 0.75rem;
   --kxed-font-size-sm: 0.875rem;
   --kxed-font-size-md: 1rem;
@@ -168,6 +180,7 @@
   --kxed-font-size-xl: 1.5rem;
   --kxed-font-size-h2: 1.875rem;
   --kxed-font-size-h1: 2.375rem;
+  --kxed-tracking-tight: -0.02em;
   --kxed-line-height-xs: calc(20 / 12);
   --kxed-line-height-sm: calc(22 / 14);
   --kxed-line-height-md: calc(24 / 16);
@@ -308,6 +321,8 @@
   --kxed-ease-out-back: cubic-bezier(0.16, 1, 0.3, 1);
   --kxed-motion-scale-from: 0.96;
   --kxed-motion-scale-y-from: 0.8;
+  --kxed-motion-slide-scale-from: 0.98;
+  --kxed-motion-slide-shift: calc(-1 * var(--kxed-space-1));
   --kxed-motion-shift: 0.5rem;
   --kxed-motion-shift-lg: 2rem;
   --kxed-loop-spin: 0.8s;
@@ -325,6 +340,8 @@
     --kxed-duration-progress: 0s;
     --kxed-motion-scale-from: 1;
     --kxed-motion-scale-y-from: 1;
+    --kxed-motion-slide-scale-from: 1;
+    --kxed-motion-slide-shift: 0px;
     --kxed-motion-shift: 0;
     --kxed-motion-shift-lg: 0;
     --kxed-loop-pulse: 0s;

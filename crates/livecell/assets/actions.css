@@ -44,6 +44,7 @@
   position: fixed;
   inset: 0;
   background: var(--kxed-overlay);
+  backdrop-filter: blur(4px);
 }
 
 .kxed-modal-panel {
@@ -53,13 +54,13 @@
   box-sizing: border-box;
   width: min(var(--kxed-overlay-size), 100%);
   max-height: calc(100dvh - 2 * var(--kxed-space-4));
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-md);
+  border-radius: var(--kxed-radius-lg);
   padding: var(--kxed-space-5);
-  background: var(--kxed-surface);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow-xl);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-xl);
 }
 
 :root[data-kxed-scroll-lock] {
@@ -78,7 +79,7 @@
 
 .kxed-modal-leave,
 .kxed-modal-leave > .kxed-modal-panel {
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-back), scale var(--kxed-duration-mid) var(--kxed-ease-in-back);
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out), scale var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-modal-hidden {
@@ -100,9 +101,12 @@
   flex: 1;
   min-width: 0;
   margin: 0;
+  color: var(--kxed-bright);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
+  letter-spacing: var(--kxed-tracking-tight);
+  text-wrap: balance;
 }
 
 .kxed-modal-close {
@@ -195,5 +199,12 @@
   .kxed-modal-panel {
     max-height: calc(100dvh - 2 * var(--kxed-space-3));
     padding: var(--kxed-space-4);
+  }
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-modal-close {
+    width: var(--kxed-control-height-md);
+    height: var(--kxed-control-height-md);
   }
 }

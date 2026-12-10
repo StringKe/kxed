@@ -147,9 +147,9 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-3) var(--kxed-space-4);
-  background: var(--kxed-surface);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow-md);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   text-align: start;

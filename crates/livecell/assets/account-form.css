@@ -90,7 +90,9 @@ body.kxed-account-body {
 
 .kxed-account-page {
   min-height: 100dvh;
-  background: var(--kxed-subtle);
+  background:
+    radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, var(--kxed-primary) 6%, transparent), transparent),
+    var(--kxed-canvas);
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);

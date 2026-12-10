@@ -179,8 +179,7 @@
   overflow-x: auto;
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-2) var(--kxed-space-3);
-  background: var(--kxed-gray-0);
-  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  background: var(--kxed-code-bg);
   font-family: var(--kxed-font-mono);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);

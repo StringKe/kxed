@@ -74,6 +74,7 @@ a.kxed-topnav-link:hover,
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kxed-primary) 14%, transparent);
 }
 
 .kxed-topnav-link[data-kxed-active='true']:hover {
@@ -128,8 +129,8 @@ a.kxed-topnav-link:hover,
   list-style: none;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-md);
+  background: var(--kxed-surface-elevated);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
   transform-origin: top;
 }
 

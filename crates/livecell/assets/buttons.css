@@ -15,7 +15,7 @@
   padding: 0 var(--kxed-button-px);
   font: inherit;
   font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
@@ -309,4 +309,28 @@
 
 .kxed-link:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-close-button {
+    position: relative;
+    min-width: var(--kxed-control-height-md);
+    min-height: var(--kxed-control-height-md);
+  }
+
+  .kxed-close-button::after {
+    content: "";
+    position: absolute;
+    inset: -0.25rem;
+  }
+
+  .kxed-tag-close {
+    position: relative;
+  }
+
+  .kxed-tag-close::after {
+    content: "";
+    position: absolute;
+    inset: -0.5625rem;
+  }
 }

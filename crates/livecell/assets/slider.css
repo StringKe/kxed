@@ -2,8 +2,7 @@
 
 .kxed-slider-root {
   --kxed-slider-direction: to right;
-  --kxed-slider-rail: var(--kxed-gray-2);
-  --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
+  --kxed-slider-rail: var(--kxed-track);
   --kxed-slider-track-height: calc(var(--kxed-check-size) * 0.3);
   display: grid;
   gap: var(--kxed-space-2);

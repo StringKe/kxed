@@ -160,8 +160,7 @@
 .kxed-skeleton-block {
   display: block;
   border-radius: var(--kxed-radius);
-  background: var(--kxed-gray-3);
-  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  background: var(--kxed-skeleton);
 }
 
 .kxed-skeleton-round .kxed-skeleton-block {
@@ -216,7 +215,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--kxed-space-4);
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, currentcolor 18%, transparent);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-4);
   background: var(--kxed-role-light, var(--kxed-subtle));

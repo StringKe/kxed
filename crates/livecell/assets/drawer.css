@@ -15,6 +15,7 @@
   position: absolute;
   inset: 0;
   background: var(--kxed-overlay);
+  backdrop-filter: blur(4px);
   pointer-events: auto;
 }
 
@@ -26,9 +27,9 @@
   max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--kxed-body);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow-xl);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-xl);
   pointer-events: auto;
   outline: none;
 }
@@ -107,7 +108,7 @@
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-sticky);
-  background: var(--kxed-body);
+  background: var(--kxed-surface-elevated);
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -119,9 +120,12 @@
   flex: 1;
   min-width: 0;
   margin: 0;
+  color: var(--kxed-bright);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
+  letter-spacing: var(--kxed-tracking-tight);
+  text-wrap: balance;
 }
 
 .kxed-drawer-description {
@@ -142,7 +146,7 @@
   position: sticky;
   bottom: 0;
   z-index: var(--kxed-z-sticky);
-  background: var(--kxed-body);
+  background: var(--kxed-surface-elevated);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;

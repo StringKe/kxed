@@ -1,9 +1,7 @@
 /* Fly 后台页面结构层：定义页面模板布局、宽度、密度与字阶，颜色、阴影、圆角与明暗切换均读取 tokens.css。 */
 :where(.kxed-fly) {
   --kxed-fly-form-width: 56rem;
-  --kxed-fly-canvas: color-mix(in srgb, var(--kxed-subtle) 55%, var(--kxed-surface));
-  --kxed-fly-canvas: light-dark(color-mix(in srgb, var(--kxed-subtle) 55%, var(--kxed-surface)), var(--kxed-body));
-  --kxed-gauge-rail: var(--kxed-gray-2); --kxed-gauge-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-gauge-rail: var(--kxed-track);
   --kxed-gauge-ink: var(--kxed-text);
   --kxed-gauge-axis: var(--kxed-muted);
   --kxed-gauge-linecap: round;
@@ -25,9 +23,7 @@
   color: var(--kxed-text);
 }
 
-/* 侧栏与顶栏取面板表面色，主工作区垫一层微弱中性底色，卡片、表格与表单纸面的边界自然浮现。 */
-.kxed-fly .kxed-panel { background: var(--kxed-fly-canvas); }
-.kxed-fly :is(.kxed-panel-sidebar, .kxed-panel-topbar) { background: var(--kxed-surface); }
+/* 面板画布与侧栏/顶栏背景直接由 panel.css 消费 --kxed-canvas / --kxed-surface 与毛玻璃顶栏。 */
 .kxed-fly .kxed-panel-content-inner { min-width: 0; }
 
 /* 侧栏图标在未激活态退后半档，当前激活项与祖先分支提亮为主色，扫读时视线直接落在当前位置。 */
@@ -66,8 +62,7 @@
   rotate: -135deg;
 }
 
-/* 后台卡片只画一层 1px 边线，不叠阴影；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
-.kxed-fly :is(.kxed-widget, .kxed-table-wrap, [data-kxed-surface="card"], [data-kxed-surface="auto"]) { box-shadow: none; }
+/* 一级卡片与独立表格统一采用 1px 细边 + --kxed-shadow-xs；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
 .kxed-fly .kxed-stat-link::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .kxed-fly .kxed-stat-link::after { position: static; inset: auto; outline: none; }
 .kxed-fly .kxed-stat-link:focus-visible::before { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
@@ -113,6 +108,7 @@
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
 }
 .kxed-fly .kxed-resource-page-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
 .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }

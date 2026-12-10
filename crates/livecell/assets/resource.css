@@ -27,9 +27,12 @@
 
 .kxed-resource-page-heading {
   margin: 0;
+  color: var(--kxed-bright);
   font-size: var(--kxed-font-size-xl);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-xl);
+  letter-spacing: var(--kxed-tracking-tight);
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 

@@ -152,7 +152,7 @@ body {
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
-  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 /* 文本与下拉控件聚焦只换主色边框，不叠 outline：套 .kxed-input-wrap 的看 :focus-within，外框画在自身的看 :focus。不用 :focus-visible，鼠标点开的原生 select 不匹配它。各组件的这条规则只写在这里。 */

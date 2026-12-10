@@ -33,9 +33,9 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
-  background: var(--kxed-surface);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow-md);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-md);
   text-align: start;
   outline: none;
   transform-origin: top;
@@ -350,7 +350,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--kxed-space-1);
-  font-size: 0.6875rem;
+  font-size: var(--kxed-font-size-2xs);
   font-weight: var(--kxed-font-weight-regular);
   line-height: 1.1;
   color: var(--kxed-muted);

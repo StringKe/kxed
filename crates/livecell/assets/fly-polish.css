@@ -1,8 +1,6 @@
 /* Fly 后台默认视觉精修：画布层次、排版字阶、卡片呼吸感、嵌套指标自适应与侧栏/顶栏细节，全部读取 design tokens。 */
 
 :where(.kxed-fly) {
-  --kxed-fly-canvas: var(--kxed-gray-0);
-  --kxed-fly-canvas: light-dark(var(--kxed-gray-0), var(--kxed-body));
   text-rendering: optimizeLegibility;
 }
 
@@ -39,7 +37,8 @@
 
 /* 页头标题收紧字距，卡片与表格容器加一层极轻柔微阴影与清晰边线。 */
 .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
-  letter-spacing: -0.02em;
+  letter-spacing: var(--kxed-tracking-tight);
+  text-wrap: balance;
   color: var(--kxed-bright);
 }
 
@@ -83,15 +82,7 @@
   gap: var(--kxed-space-2);
 }
 
-/* 按钮字重由粗重 600 调为干练 500，描边默认按钮加微阴影提升触感。 */
-.kxed-fly .kxed-button {
-  font-weight: var(--kxed-font-weight-medium);
-}
-
-.kxed-fly .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
-  box-shadow: var(--kxed-shadow-xs);
-}
-
+/* 行内表格操作按钮保持扁平，不叠卡片阴影。 */
 .kxed-fly .kxed-table-row-actions .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
   box-shadow: none;
 }

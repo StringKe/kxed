@@ -156,7 +156,11 @@
 .kxed-button {
   background: var(--kxed-role-bg, var(--kxed-subtle));
   color: var(--kxed-role-fg, var(--kxed-text));
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-button:not(.kxed-button-outlined, .kxed-button-ghost, .kxed-button-light, .kxed-color-default, :disabled, [data-kxed-disabled]) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), var(--kxed-shadow-xs);
 }
 
 .kxed-button:hover:not(:disabled):not([aria-disabled="true"]) {
@@ -187,9 +191,10 @@
 }
 
 /* default 的 outline 色是边框灰，不能兼作文字色；实心 default 同样保留外边框。这条比 buttons.css 的 :disabled 特异度高，必须排除禁用态，否则禁用的 default 按钮仍是正常外观。 */
-.kxed-button.kxed-color-default:not(.kxed-button-ghost, :disabled) {
+.kxed-button.kxed-color-default:not(.kxed-button-ghost, :disabled, [data-kxed-disabled]) {
   border-color: var(--kxed-border);
   color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 链接缺省是中性色，正文里仍显示为主色文字；按钮区里按按钮呈现的链接由所在主题改写。 */

@@ -21,13 +21,14 @@
   align-items: start;
   gap: var(--kxed-space-3);
   overflow: hidden;
+  interpolate-size: allow-keywords;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
   padding-block: var(--kxed-space-2);
   padding-inline: var(--kxed-space-5) var(--kxed-space-2);
-  background: var(--kxed-surface);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
-  box-shadow: var(--kxed-shadow-lg);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-lg);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   pointer-events: auto;
@@ -84,12 +85,14 @@
 
 /* 服务端删掉的通知由 runtime 留在原位并写 data-state="leaving"：反向播放 kxed-fade 淡出，同时收拢高度与它下方的间距，runtime 在这段动画的 animationend 后移出 DOM。淡出的终点由 both 保持，这里不写 opacity，起点才是通知当前的不透明度；同时向右滑出。 */
 .kxed-notification[data-state="leaving"] {
+  height: 0;
+  border-block-width: 0;
   margin-block-end: calc(-1 * var(--kxed-space-3));
   padding-block: 0;
   translate: var(--kxed-notification-shift) 0;
   pointer-events: none;
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
-  transition: height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in), translate var(--kxed-duration-mid) var(--kxed-ease-in);
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in), border-width var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in), translate var(--kxed-duration-mid) var(--kxed-ease-in);
 }
 
 .kxed-notification > .kxed-close-button {

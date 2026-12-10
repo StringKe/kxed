@@ -13,11 +13,11 @@
   }
 }
 
-/* 起点的纵向缩放由使用方的 --kxed-motion-from-scale-y 给出，下拉面板与树的子层都取 --kxed-motion-scale-y-from。 */
+/* 下拉面板与树的子层用轻微纵向位移加等比微缩放展开，避免 scaleY 造成的文字纵向压扁。 */
 @keyframes kxed-slide {
   from {
     opacity: 0;
-    transform: scaleY(var(--kxed-motion-from-scale-y, 1));
+    transform: translateY(var(--kxed-motion-from-y, var(--kxed-motion-slide-shift))) scale(var(--kxed-motion-from-scale, var(--kxed-motion-slide-scale-from)));
   }
 }
 
@@ -94,12 +94,14 @@
 
 .kxed-motion-slide-enter,
 .kxed-motion-slide-leave {
-  --kxed-motion-from-scale-y: var(--kxed-motion-scale-y-from);
+  --kxed-motion-from-y: var(--kxed-motion-slide-shift);
+  --kxed-motion-from-scale: var(--kxed-motion-slide-scale-from);
   transform-origin: top;
 }
 
 .kxed-motion-slide-enter[data-kxed-placement="top"],
 .kxed-motion-slide-leave[data-kxed-placement="top"] {
+  --kxed-motion-from-y: calc(-1 * var(--kxed-motion-slide-shift));
   transform-origin: bottom;
 }
 

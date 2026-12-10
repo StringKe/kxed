@@ -3,8 +3,7 @@
 .kxed-progress,
 .kxed-ring-progress,
 .kxed-semi-circle-progress {
-  --kxed-progress-track: var(--kxed-gray-2);
-  --kxed-progress-track: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-progress-track: var(--kxed-track);
 }
 
 .kxed-progress {

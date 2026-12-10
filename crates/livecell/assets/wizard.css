@@ -74,8 +74,7 @@ button.kxed-wizard-step {
 
 .kxed-wizard-step-icon,
 .kxed-wizard-step-dot {
-  --kxed-step-color: var(--kxed-gray-2);
-  --kxed-step-color: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+  --kxed-step-color: var(--kxed-track);
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -86,8 +85,7 @@ button.kxed-wizard-step {
   border: 2px solid var(--kxed-step-color);
   border-radius: 50%;
   background: var(--kxed-step-color);
-  color: var(--kxed-gray-7);
-  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
+  color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;

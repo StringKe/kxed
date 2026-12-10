@@ -75,7 +75,7 @@
   font-size: var(--kxed-input-font-size);
   line-height: var(--kxed-input-line-height);
   outline: none;
-  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-table-search::placeholder {
@@ -188,10 +188,18 @@
   background: color-mix(in srgb, var(--kxed-default-hover) 72%, var(--kxed-surface));
 }
 
-/* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容；悬停时仍是选中色，只加深一档。 */
+/* 选中行保留正文色、叠一层主色 light 底并垫 surface，首列画 2px 主色指示条；悬停时加深一档。 */
 .kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell {
   background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
-  color: var(--kxed-primary-light-color);
+  color: var(--kxed-text);
+}
+
+.kxed-table-body .kxed-table-row[aria-selected="true"] > .kxed-table-cell:first-child {
+  box-shadow: inset 2px 0 0 var(--kxed-primary);
+}
+
+[dir="rtl"] .kxed-table-body .kxed-table-row[aria-selected="true"] > .kxed-table-cell:first-child {
+  box-shadow: inset -2px 0 0 var(--kxed-primary);
 }
 
 .kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) .kxed-table-cell {
@@ -232,6 +240,23 @@
   font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-medium);
   box-shadow: none;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
+  .kxed-button.kxed-table-inline-action {
+    position: relative;
+    height: auto;
+    min-height: var(--kxed-control-height-md);
+    padding-inline: var(--kxed-space-3);
+  }
+
+  .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *)::after,
+  .kxed-button.kxed-table-inline-action::after {
+    content: "";
+    position: absolute;
+    inset: -0.25rem 0;
+  }
 }
 
 /* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */

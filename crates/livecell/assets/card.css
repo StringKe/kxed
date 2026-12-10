@@ -61,10 +61,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--kxed-text);
+  color: var(--kxed-bright);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
+  letter-spacing: var(--kxed-tracking-tight);
 }
 
 .kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header {

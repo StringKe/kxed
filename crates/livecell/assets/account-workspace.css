@@ -2,7 +2,7 @@
 
 .kxed-account-workspace {
   min-height: 100dvh;
-  background: var(--kxed-subtle);
+  background: var(--kxed-canvas);
 }
 
 .kxed-account-bar {
@@ -10,7 +10,8 @@
   top: 0;
   z-index: var(--kxed-z-sticky);
   border-bottom: 1px solid var(--kxed-divider);
-  background: var(--kxed-surface);
+  background: color-mix(in srgb, var(--kxed-surface) 84%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
 }
 
 .kxed-account-bar-inner {

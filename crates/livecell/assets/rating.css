@@ -19,9 +19,7 @@
 }
 
 .kxed-rating {
-  --kxed-rating-empty: var(--kxed-gray-3);
-  --kxed-rating-empty: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
-  --kxed-rating-fill: var(--kxed-rating-color, var(--kxed-yellow-6));
+  --kxed-rating-active: var(--kxed-rating-color, var(--kxed-rating-fill));
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
@@ -32,7 +30,7 @@
 
 .kxed-rating:has(:disabled) {
   --kxed-rating-empty: var(--kxed-disabled-border);
-  --kxed-rating-fill: var(--kxed-disabled-color);
+  --kxed-rating-active: var(--kxed-disabled-color);
 }
 
 .kxed-rating-star,
@@ -75,7 +73,7 @@
 }
 
 .kxed-rating-input:checked ~ .kxed-rating-star {
-  color: var(--kxed-rating-fill);
+  color: var(--kxed-rating-active);
 }
 
 /* 悬停预览：先把全部星退回空色，再点亮悬停星及其视觉左侧的星，松开鼠标恢复已选分值。 */
@@ -85,7 +83,7 @@
 
 .kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover,
 .kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover ~ .kxed-rating-star {
-  color: var(--kxed-rating-fill);
+  color: var(--kxed-rating-active);
 }
 
 .kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover {
@@ -108,8 +106,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-half);
-  color: var(--kxed-gray-3);
-  color: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  color: var(--kxed-rating-empty);
   font-size: var(--kxed-rating-size);
   line-height: 1;
 }
@@ -128,5 +125,5 @@
 }
 
 .kxed-rating-display-star[data-filled] {
-  color: var(--kxed-rating-color, var(--kxed-yellow-6));
+  color: var(--kxed-rating-color, var(--kxed-rating-fill));
 }
