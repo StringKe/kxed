@@ -77,6 +77,15 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
     assert!(tokens_page.html.contains("alpine-csp.min.js"));
     let csrf = tokens_page.csrf();
 
+    let empty_fields = [("name", "NoAbilities"), ("expires_in_days", "30")];
+    let empty_res = browser.post("/account/tokens", &csrf, &empty_fields).await;
+    assert_eq!(empty_res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        empty_res.html.contains("Select at least one ability"),
+        "empty abilities with non-empty catalog must show validation error: {}",
+        empty_res.html
+    );
+
     let forged_fields = [
         ("name", "Forged"),
         ("abilities", "admin:delete"),

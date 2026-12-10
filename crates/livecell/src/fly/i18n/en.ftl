@@ -508,7 +508,7 @@ fly-cron-trigger-done = Cron schedule triggered
 
 fly-api-tokens-impersonation-forbidden = Personal API tokens cannot be issued while acting as another user
 fly-api-tokens-invalid-name = Token name must be 1 to 64 characters without control or invisible characters
-fly-api-tokens-invalid-abilities = Abilities must be from the allowed catalog without duplicates
+fly-api-tokens-invalid-abilities = Select at least one ability from the allowed catalog without duplicates
 fly-api-tokens-invalid-expiry = Token expiration is outside the allowed range
 fly-api-tokens-not-found = The API token does not exist or has already been revoked
 fly-api-tokens-signed-out = Your sign-in has ended; sign in again to manage API tokens
@@ -523,7 +523,7 @@ fly-api-tokens-list-heading = Active API tokens
 fly-api-tokens-name = Name
 fly-api-tokens-name-placeholder = e.g. Claude MCP, CI deploy script
 fly-api-tokens-abilities = Abilities
-fly-api-tokens-abilities-optional-hint = Optional. Leave unchecked to grant full access to your account.
+fly-api-tokens-abilities-optional-hint = Select at least one ability.
 fly-api-tokens-abilities-full-hint = This token inherits your account's full access.
 fly-api-tokens-select-all = Select all
 fly-api-tokens-deselect-all = Deselect all

@@ -16,8 +16,8 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 #[tokio::test]
-async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
-    // 1) 非空目录不勾选 abilities -> 默认全权令牌（"*"）
+async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_catalog_empty() {
+    // 1) 非空目录不勾选 abilities -> 返回 422 校验错误，禁止静默签发全权令牌（"*"）
     let (mut running, _, mut browser, _) = boot(true).await;
     browser.login().await;
     let profile = browser.get("/account/profile").await;
@@ -41,28 +41,29 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
         tokens_page.html
     );
     let csrf = tokens_page.csrf();
-    let issued = browser
+    let rejected = browser
         .post(
             "/account/tokens",
             &csrf,
             &[("name", "Full Access CLI"), ("expires_in_days", "30")],
         )
         .await;
-    assert_eq!(issued.status, StatusCode::OK, "{}", issued.html);
-    let plain = extract_token(&issued.html);
-    assert!(plain.starts_with("kxt2_"), "{plain}");
-    assert!(issued.html.contains(".kxed-badge {"), "{}", issued.html);
-    assert!(issued.html.contains("Full access"), "{}", issued.html);
-
-    let router = browser.router.clone();
-    for path in ["/api/reports", "/api/admin-delete"] {
-        let req = Request::get(path)
-            .header(header::AUTHORIZATION, format!("Bearer {plain}"))
-            .body(Body::empty())
-            .unwrap();
-        let status = router.clone().oneshot(req).await.unwrap().status();
-        assert_eq!(status, StatusCode::OK, "{path}");
-    }
+    assert_eq!(
+        rejected.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        rejected.html
+    );
+    assert!(
+        rejected.html.contains("Select at least one ability"),
+        "{}",
+        rejected.html
+    );
+    assert!(
+        !rejected.html.contains("kxt2_"),
+        "must not issue a token when catalog is non-empty and abilities are empty: {}",
+        rejected.html
+    );
     running.shutdown().await.unwrap();
 
     // 2) 空目录模式：不配置 abilities，表单不显示空 fieldset，仅填名称即可签发全权令牌
@@ -117,6 +118,22 @@ async fn pat_supports_issuing_full_access_token_without_selecting_abilities() {
     assert_eq!(issued_zh.status, StatusCode::OK, "{}", issued_zh.html);
     let plain_zh = extract_token(&issued_zh.html);
     assert!(plain_zh.starts_with("kxt2_"), "{plain_zh}");
+    let req = Request::get("/api/reports")
+        .header(header::AUTHORIZATION, format!("Bearer {plain_zh}"))
+        .body(Body::empty())
+        .unwrap();
+    let status = empty_browser
+        .router
+        .clone()
+        .oneshot(req)
+        .await
+        .unwrap()
+        .status();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "empty-catalog token must grant full access"
+    );
     assert!(
         !issued_zh.html.contains("<th>Abilities</th>")
             && !issued_zh.html.contains("<th>权限范围</th>"),

@@ -110,7 +110,7 @@ impl ApiTokensPage {
             self.form_error = Some(error);
             return;
         }
-        if request.abilities.is_empty() {
+        if self.abilities.is_empty() && request.abilities.is_empty() {
             request.abilities.push("*".to_owned());
         }
         match self.service.issue(&viewer, request).await {

@@ -508,7 +508,7 @@ fly-cron-trigger-done = क्रॉन शेड्यूल चलाया �
 
 fly-api-tokens-impersonation-forbidden = किसी अन्य उपयोगकर्ता के रूप में कार्य करते समय व्यक्तिगत API टोकन जारी नहीं किए जा सकते
 fly-api-tokens-invalid-name = टोकन नाम 1 से 64 वर्ण का होना चाहिए और इसमें नियंत्रण या अदृश्य वर्ण नहीं होने चाहिए
-fly-api-tokens-invalid-abilities = अनुमतियाँ अनुमत सूची से होनी चाहिए और उनमें दोहराव नहीं होना चाहिए
+fly-api-tokens-invalid-abilities = कृपया अनुमत सूची से कम से कम एक अनुमति चुनें और दोहराव से बचें
 fly-api-tokens-invalid-expiry = टोकन की समाप्ति अवधि अनुमत सीमा से बाहर है
 fly-api-tokens-not-found = यह API टोकन मौजूद नहीं है या पहले ही निरस्त किया जा चुका है
 fly-api-tokens-signed-out = आपका सत्र समाप्त हो गया है; API टोकन प्रबंधित करने के लिए फिर से साइन इन करें
@@ -523,7 +523,7 @@ fly-api-tokens-list-heading = सक्रिय API टोकन
 fly-api-tokens-name = नाम
 fly-api-tokens-name-placeholder = जैसे: Claude MCP, CI डिप्लॉय स्क्रिप्ट
 fly-api-tokens-abilities = अनुमतियाँ
-fly-api-tokens-abilities-optional-hint = वैकल्पिक: कुछ न चुनने पर आपके खाते की पूर्ण पहुँच दी जाएगी।
+fly-api-tokens-abilities-optional-hint = कृपया कम से कम एक अनुमति चुनें।
 fly-api-tokens-abilities-full-hint = यह टोकन आपके खाते की पूर्ण पहुँच प्राप्त करेगा।
 fly-api-tokens-select-all = सभी चुनें
 fly-api-tokens-deselect-all = सभी हटाएँ

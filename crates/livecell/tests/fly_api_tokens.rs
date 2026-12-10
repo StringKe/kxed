@@ -168,7 +168,10 @@ fn domain_validators_enforce_name_ability_expiry_and_redacted_debug() {
         abilities: vec![],
         expires_in_days: 30,
     };
-    assert!(validate_issue_request(&empty_abilities, &catalog, 90).is_ok());
+    assert_eq!(
+        validate_issue_request(&empty_abilities, &catalog, 90),
+        Err(ApiTokenError::InvalidAbilities)
+    );
     assert!(validate_issue_request(&empty_abilities, &[], 90).is_ok());
     let forged_empty_catalog = IssueApiTokenRequest {
         name: "Bot".into(),
@@ -301,6 +304,15 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
     assert!(page.html().contains("data-livecell-custom-select=\"\""));
     assert!(page.html().contains("role=\"combobox\""));
     assert!(page.html().contains("role=\"listbox\""));
+    page.set("field:name", "Empty Abilities")
+        .set("field:abilities", json!([]))
+        .set("field:expires_in_days", "30");
+    page.submit(ACTION_ISSUE).await.unwrap();
+    assert_eq!(tokens.issue_calls(), 0);
+    assert!(page
+        .html()
+        .contains("Select at least one ability from the allowed catalog"));
+
     page.set("field:name", "Forge Attempt")
         .set("field:abilities", json!(["evil:root"]))
         .set("field:expires_in_days", "30");
@@ -308,7 +320,7 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
     assert_eq!(tokens.issue_calls(), 0);
     assert!(page
         .html()
-        .contains("Abilities must be from the allowed catalog"));
+        .contains("Select at least one ability from the allowed catalog"));
 
     page.set("field:name", "MCP Client")
         .set("field:abilities", json!(["reports:read"]))

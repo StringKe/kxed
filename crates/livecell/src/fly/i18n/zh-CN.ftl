@@ -496,7 +496,7 @@ fly-cron-trigger-done = 已触发定时任务
 
 fly-api-tokens-impersonation-forbidden = 模拟登录状态下禁止为被模拟用户签发个人 API 令牌
 fly-api-tokens-invalid-name = 令牌名称须为 1 至 64 个字符，且不能包含控制字符或不可显示字符
-fly-api-tokens-invalid-abilities = 权限范围须来自允许的权限目录，且不能包含重复或未授权项
+fly-api-tokens-invalid-abilities = 请至少选择一项允许的权限，且不能包含重复或未授权项
 fly-api-tokens-invalid-expiry = 令牌有效期超出允许范围
 fly-api-tokens-not-found = 该 API 令牌不存在或已被吊销
 fly-api-tokens-signed-out = 登录状态已失效，请重新登录后管理 API 令牌
@@ -511,7 +511,7 @@ fly-api-tokens-list-heading = 有效 API 令牌
 fly-api-tokens-name = 名称
 fly-api-tokens-name-placeholder = 例如：Claude MCP、CI 部署脚本
 fly-api-tokens-abilities = 权限范围
-fly-api-tokens-abilities-optional-hint = 可选：不勾选时默认授予当前账户的完整权限。
+fly-api-tokens-abilities-optional-hint = 请至少选择一项权限。
 fly-api-tokens-abilities-full-hint = 此令牌将继承当前账户的完整访问权限。
 fly-api-tokens-select-all = 全选
 fly-api-tokens-deselect-all = 取消全选

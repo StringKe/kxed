@@ -135,7 +135,7 @@ impl fmt::Display for ApiTokenError {
                 "Token name must be 1 to 64 characters without control or invisible characters"
             }
             Self::InvalidAbilities => {
-                "Abilities must be from the allowed catalog without duplicates"
+                "Select at least one ability from the allowed catalog without duplicates"
             }
             Self::InvalidExpiry => "Token expiration is outside the allowed range",
             Self::NotFound => "The API token does not exist or has already been revoked",
@@ -197,7 +197,7 @@ pub fn validate_ability_catalog(catalog: &[AbilityOption]) -> Result<(), String>
     Ok(())
 }
 
-/// 校验签发请求：名称合法、有效期在 `1..=max_days` 内；`abilities` 允许留空（表示授予默认全权 `"*"`），非空时须为目录白名单的无重复子集。
+/// 校验签发请求：名称合法、有效期在 `1..=max_days` 内；能力目录为空时 `abilities` 允许留空（默认授予 `"*"`），能力目录非空时至少选择一项且须为目录白名单的无重复子集。
 pub fn validate_issue_request(
     request: &IssueApiTokenRequest,
     catalog: &[AbilityOption],
@@ -211,7 +211,11 @@ pub fn validate_issue_request(
         return Err(ApiTokenError::InvalidExpiry);
     }
     if request.abilities.is_empty() {
-        return Ok(());
+        return if catalog.is_empty() {
+            Ok(())
+        } else {
+            Err(ApiTokenError::InvalidAbilities)
+        };
     }
     if request.abilities.len() > MAX_API_TOKEN_ABILITIES {
         return Err(ApiTokenError::InvalidAbilities);

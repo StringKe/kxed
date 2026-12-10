@@ -99,7 +99,10 @@ impl ApiTokenService for FlyAccounts {
         request.name = request.name.trim().to_owned();
         let max_days = self.max_token_days();
         validate_request(&request, self.api_tokens_catalog(), max_days)?;
-        if request.abilities.is_empty() {
+        let catalog_empty = self
+            .api_tokens_catalog()
+            .is_none_or(<[AbilityOption]>::is_empty);
+        if catalog_empty && request.abilities.is_empty() {
             request.abilities.push("*".to_owned());
         }
         let mut principal = AuthPrincipal::new(record.principal.subject.clone());

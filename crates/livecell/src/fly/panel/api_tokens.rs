@@ -44,7 +44,7 @@ impl ApiTokenService for CatalogCheckedService {
             return Err(ApiTokenError::ImpersonationForbidden);
         }
         validate_issue_request(&request, &self.abilities, self.inner.max_expiry_days())?;
-        if request.abilities.is_empty() {
+        if self.abilities.is_empty() && request.abilities.is_empty() {
             request.abilities.push("*".to_owned());
         }
         self.inner.issue(viewer, request).await
