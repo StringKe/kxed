@@ -48,6 +48,16 @@ impl Words {
         }
     }
 
+    #[cfg(test)]
+    pub fn chinese() -> Self {
+        Self {
+            language: Language::from(Locale::parse("zh-CN").expect("valid zh-CN locale")),
+            layout: None,
+            brand: None,
+            timezone: None,
+        }
+    }
+
     pub fn timezone(&self) -> Option<&str> {
         self.timezone.as_deref()
     }

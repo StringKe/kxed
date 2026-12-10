@@ -227,7 +227,7 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
         send(&hub, "GET", cross_next, None, &hub_lan_host, String::new()).await;
     assert_eq!(s, StatusCode::OK);
     let anon = cookie_pair(&cookies, "kxed_sso").unwrap();
-    let (s, cookies, loc, _) = send(
+    let (s, cookies, loc, body) = send(
         &hub,
         "POST",
         "/account/login",
@@ -236,10 +236,13 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
         login_form(&csrf_of(&html)),
     )
     .await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(
-        loc.as_deref(),
-        Some("http://192.168.22.206:18100/admin/work?tab=2")
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=http://192.168.22.206:18100/admin/work?tab=2">"#
+        ),
+        "{body}"
     );
     let authed = cookie_pair(&cookies, "kxed_sso").unwrap();
 

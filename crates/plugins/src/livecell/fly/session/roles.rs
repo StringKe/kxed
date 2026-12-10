@@ -87,8 +87,20 @@ impl FlyAccounts {
         Ok(own.then_some(user))
     }
 
-    pub(super) fn registered_role_label(&self, _role: &str) -> Option<Text> {
-        None
+    pub(super) fn registered_role_label(&self, role: &str) -> Option<Text> {
+        match role.trim().to_ascii_lowercase().as_str() {
+            "owner" => Some(Text::literal("所有者")),
+            "super_admin" | "super-admin" | "superadmin" => {
+                Some(Text::msg("fly-iam-role-super-admin"))
+            }
+            "admin" | "administrator" => Some(Text::literal("管理员")),
+            "manager" => Some(Text::literal("主管")),
+            "operator" => Some(Text::literal("运维")),
+            "editor" => Some(Text::literal("编辑")),
+            "member" => Some(Text::msg("fly-members-label")),
+            "viewer" | "readonly" | "read_only" => Some(Text::literal("只读成员")),
+            _ => None,
+        }
     }
 
     /// 预检与 start 同一个判定：核对外部登录路径与 API Token 能力目录。
@@ -98,5 +110,56 @@ impl FlyAccounts {
             kxed_livecell::fly::account::validate_ability_catalog(catalog)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FlyAccounts;
+    use kxed_livecell::fly::account::{
+        AccountError, AccountProfile, AccountService, AccountTenant,
+    };
+    use kxed_livecell::fly::PanelAccess;
+    use kxed_livecell::{Text, Viewer};
+    use std::sync::Arc;
+
+    struct DummyService;
+
+    impl AccountService for DummyService {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(AccountError::SignedOut)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Ok(Vec::new())
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn common_role_keys_map_to_localized_display_labels() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        assert_eq!(accounts.role_label("owner"), Some(Text::literal("所有者")));
+        assert_eq!(accounts.role_label("admin"), Some(Text::literal("管理员")));
+        assert_eq!(
+            accounts.role_label("super_admin"),
+            Some(Text::msg("fly-iam-role-super-admin"))
+        );
+        assert_eq!(
+            accounts.role_label("member"),
+            Some(Text::msg("fly-members-label"))
+        );
+        assert_eq!(accounts.role_label("custom_role"), None);
     }
 }

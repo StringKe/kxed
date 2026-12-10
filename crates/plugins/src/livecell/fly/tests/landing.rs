@@ -333,7 +333,8 @@ async fn custom_login_field_and_profile_identifiers_render_in_html() {
     assert!(profile.html.contains("alice@corp.io"), "{}", profile.html);
     assert!(profile.html.contains("13800138000"), "{}", profile.html);
     assert!(profile.html.contains("E-007"), "{}", profile.html);
-    assert!(profile.html.contains("employee_no"), "{}", profile.html);
+    assert!(profile.html.contains("Employee ID"), "{}", profile.html);
+    assert!(!profile.html.contains(">employee_no<"), "{}", profile.html);
 
     running.shutdown().await.unwrap();
 }

@@ -188,7 +188,7 @@ async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
     let (s, cookies, _, html) = send(&hub, "GET", login_uri, None, &[], String::new()).await;
     assert_eq!(s, StatusCode::OK);
     let anon = cookie_pair(&cookies, "kxed_sso").expect("kxed_sso anon");
-    let (s, cookies, loc, _) = send(
+    let (s, cookies, loc, body) = send(
         &hub,
         "POST",
         "/account/login",
@@ -197,10 +197,13 @@ async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
         login_form(&csrf_of(&html)),
     )
     .await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(
-        loc.as_deref(),
-        Some("https://miniapp.example.com/admin/work")
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://miniapp.example.com/admin/work">"#
+        ),
+        "{body}"
     );
     let sso_hdr = cookies
         .iter()

@@ -156,12 +156,15 @@ async fn stateless_aead_cookie_sso_across_independent_seaorm_databases() {
         ("username", "alice"),
         ("password", PASSWORD),
     ]);
-    let (s, cookies, loc, _) =
+    let (s, cookies, loc, body) =
         send(&hub, "POST", "/account/login", Some(&hub_sess), &[], body).await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(
-        loc.as_deref(),
-        Some("https://miniapp.example.com/admin/work")
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://miniapp.example.com/admin/work">"#
+        ),
+        "{body}"
     );
     let sso_hdr = cookies
         .iter()

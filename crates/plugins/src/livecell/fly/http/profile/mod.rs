@@ -186,7 +186,7 @@ async fn profile_page(
         let heading = t("fly-account-identifiers");
         page = page.card(
             heading.clone(),
-            render_identifiers(&heading, &profile.identifiers),
+            render_identifiers(words, &heading, &profile.identifiers),
         );
     }
     if supports_password && !accounts.uses_external_login() {
@@ -257,14 +257,19 @@ async fn profile_page(
     Ok(reply)
 }
 
-fn render_identifiers(heading: &str, identifiers: &[AccountIdentifier]) -> Content {
+fn render_identifiers(
+    words: &Words,
+    heading: &str,
+    identifiers: &[AccountIdentifier],
+) -> Content {
     let mut list = HtmlDl::new().class("kxed-infolist kxed-account-identifiers");
     for item in identifiers {
+        let label = identifier_label(words, &item.kind);
         list = list
             .child(
                 HtmlDt::new()
                     .class("kxed-infolist-label")
-                    .child(Content::text(&item.kind)),
+                    .child(Content::text(&label)),
             )
             .child(
                 HtmlDd::new()
@@ -281,4 +286,55 @@ fn render_identifiers(heading: &str, identifiers: &[AccountIdentifier]) -> Conte
         )
         .child(list)
         .to_html()
+}
+
+fn identifier_label(words: &Words, kind: &str) -> String {
+    let zh = words.locale().as_str().starts_with("zh");
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "username" => words.t("fly-account-username"),
+        "employee_no" | "employee-no" | "employee_id" | "employee-id" => {
+            if zh { "工号" } else { "Employee ID" }.to_owned()
+        }
+        "email" => if zh { "邮箱" } else { "Email" }.to_owned(),
+        "phone" | "mobile" | "phone_number" | "phone-number" => {
+            if zh { "手机号" } else { "Phone" }.to_owned()
+        }
+        _ => kind.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_identifiers;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::fly::account::AccountIdentifier;
+
+    #[test]
+    fn profile_identifiers_localize_common_internal_kinds() {
+        let identifiers = vec![
+            AccountIdentifier::new("username", "zhangsan"),
+            AccountIdentifier::new("employee_no", "E0042"),
+            AccountIdentifier::new("email", "zhangsan@corp.io"),
+            AccountIdentifier::new("phone", "13800138000"),
+        ];
+
+        let en_rendered =
+            render_identifiers(&Words::english(), "Sign-in identifiers", &identifiers);
+        let en_html = en_rendered.__rendered();
+        assert!(en_html.contains("Username"), "{en_html}");
+        assert!(en_html.contains("Employee ID"), "{en_html}");
+        assert!(en_html.contains("Email"), "{en_html}");
+        assert!(en_html.contains("Phone"), "{en_html}");
+        assert!(!en_html.contains(">employee_no<"), "{en_html}");
+        assert!(!en_html.contains(">username<"), "{en_html}");
+
+        let zh_rendered = render_identifiers(&Words::chinese(), "登录标识", &identifiers);
+        let zh_html = zh_rendered.__rendered();
+        assert!(zh_html.contains("用户名"), "{zh_html}");
+        assert!(zh_html.contains("工号"), "{zh_html}");
+        assert!(zh_html.contains("邮箱"), "{zh_html}");
+        assert!(zh_html.contains("手机号"), "{zh_html}");
+        assert!(!zh_html.contains(">employee_no<"), "{zh_html}");
+        assert!(!zh_html.contains(">username<"), "{zh_html}");
+    }
 }

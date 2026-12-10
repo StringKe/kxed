@@ -74,7 +74,7 @@ async fn post_login(
     login_uri: &str,
     username: &str,
     password: &str,
-) -> (StatusCode, String, Option<String>, Vec<String>) {
+) -> (StatusCode, String, Option<String>, Vec<String>, String) {
     let (s, cookies, _, html) = send(router, "GET", login_uri, None, &[], String::new()).await;
     assert_eq!(s, StatusCode::OK);
     let sess = cookie_pair(&cookies, "hub_session").unwrap();
@@ -83,9 +83,10 @@ async fn post_login(
         ("username", username),
         ("password", password),
     ]);
-    let (s, cookies, loc, _) = send(router, "POST", "/account/login", Some(&sess), &[], body).await;
+    let (s, cookies, loc, resp_body) =
+        send(router, "POST", "/account/login", Some(&sess), &[], body).await;
     let next_sess = cookie_pair(&cookies, "hub_session").unwrap_or(sess);
-    (s, next_sess, loc, cookies)
+    (s, next_sess, loc, cookies, resp_body)
 }
 
 async fn boot_app(
@@ -167,9 +168,15 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         .unwrap();
 
     let next_uri = "/account/login?next=https%3A%2F%2Fspoke.example.com%2Fadmin%2Fwork";
-    let (s, _, loc, cookies) = post_login(&hub, next_uri, "alice", PASSWORD).await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(loc.as_deref(), Some("https://spoke.example.com/admin/work"));
+    let (s, _, loc, cookies, body) = post_login(&hub, next_uri, "alice", PASSWORD).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://spoke.example.com/admin/work">"#
+        ),
+        "{body}"
+    );
     let sso_cookie = cookie_pair(&cookies, "kxed_sso").expect("kxed_sso after login");
     let claims = verify_cookie(&spoke_sso, &sso_cookie).await;
     assert_eq!(claims.tenant.as_deref(), Some("acme"));
@@ -207,7 +214,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     let secret = TotpSecret::from_bytes(b"kxed-sso-totp-secret").unwrap();
     admin.import_totp(bob, secret.as_bytes()).await.unwrap();
 
-    let (s, chall_sess, loc, _) = post_login(&hub, next_uri, "bob", PASSWORD).await;
+    let (s, chall_sess, loc, _, _) = post_login(&hub, next_uri, "bob", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
     assert_eq!(loc.as_deref(), Some("/account/challenge"));
 
@@ -225,7 +232,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
     let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
     let body = form_encoded(&[("csrf", &csrf_of(&html)), ("code", &code)]);
-    let (s, cookies, loc, _) = send(
+    let (s, cookies, loc, resp_body) = send(
         &hub,
         "POST",
         "/account/challenge",
@@ -234,8 +241,14 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         body,
     )
     .await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(loc.as_deref(), Some("https://spoke.example.com/admin/work"));
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        resp_body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://spoke.example.com/admin/work">"#
+        ),
+        "{resp_body}"
+    );
     let chall_cookie = cookie_pair(&cookies, "kxed_sso").expect("kxed_sso after challenge");
     let claims = verify_cookie(&spoke_sso, &chall_cookie).await;
     assert_eq!(claims.tenant.as_deref(), Some("acme"));
@@ -271,7 +284,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         .await
         .unwrap();
 
-    let (s, sess, _, _) = post_login(&hub, "/account/login", "carol", PASSWORD).await;
+    let (s, sess, _, _, _) = post_login(&hub, "/account/login", "carol", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
     let (s, cookies, _, html) = send(
         &hub,
@@ -293,7 +306,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     assert_eq!(claims.roles, vec!["admin"]);
 
     // 4. 改密：清除旧无状态 Cookie，新密码重登后重新签出带 tenant 与 roles 的新 Cookie。
-    let (s, alice_sess, _, cookies) = post_login(&hub, "/account/login", "alice", PASSWORD).await;
+    let (s, alice_sess, _, cookies, _) = post_login(&hub, "/account/login", "alice", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
     let alice_sso = cookie_pair(&cookies, "kxed_sso").expect("alice kxed_sso");
     assert_eq!(
@@ -341,8 +354,15 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         "{cleared}"
     );
 
-    let (s, _, _, cookies) = post_login(&hub, next_uri, "alice", new_password).await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
+    let (s, _, loc, cookies, body) = post_login(&hub, next_uri, "alice", new_password).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(loc.is_none());
+    assert!(
+        body.contains(
+            r#"<meta http-equiv="refresh" content="0;url=https://spoke.example.com/admin/work">"#
+        ),
+        "{body}"
+    );
     let reissued = cookie_pair(&cookies, "kxed_sso").expect("kxed_sso after password relogin");
     let claims = verify_cookie(&spoke_sso, &reissued).await;
     assert_eq!(claims.tenant.as_deref(), Some("acme"));
