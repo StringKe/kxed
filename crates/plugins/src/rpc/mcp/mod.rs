@@ -2,10 +2,15 @@
 
 mod governance;
 mod protocol;
+mod restricted;
 mod schema;
 
 pub use governance::{EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
 pub use kxed_runtime::procedure::{ProcedureGovernance, ProcedureRisk};
+pub use restricted::{
+    RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity,
+    RestrictedMcpRequest, DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES, DEFAULT_RESTRICTED_TIMEOUT,
+};
 
 use axum::http::Method;
 use axum::routing::post;
@@ -15,8 +20,11 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 use kxed_core::ConfigRepository;
-use kxed_runtime::procedure::ProcedureTransportEndpoint;
+use kxed_runtime::procedure::{Procedure, ProcedureTransportEndpoint};
+use restricted::{RestrictedMcpBuilder, RestrictedMcpRuntime};
+use serde::Serialize;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// `search_tools` 默认返回条数。
 pub const DEFAULT_SEARCH_LIMIT: usize = 10;
@@ -115,14 +123,28 @@ impl McpGovernanceConfig {
     }
 }
 
-pub(crate) struct McpState {
-    pub(crate) governance: Option<McpGovernanceConfig>,
+pub(crate) enum McpModeState {
+    Flat,
+    Governance(McpGovernanceConfig),
+    Restricted(RestrictedMcpRuntime),
 }
 
-/// `McpPlugin::new()` 挂 `POST /mcp`（Streamable HTTP，无会话模式），导出对外且非 subscription 的 procedure。
+pub(crate) struct McpState {
+    pub(crate) mode: McpModeState,
+}
+
+enum McpPluginMode {
+    Flat,
+    Governance(McpGovernanceConfig),
+    Restricted(RestrictedMcpBuilder),
+}
+
+/// `McpPlugin::new()` 挂 `POST /mcp`（Streamable HTTP，无会话模式），导出对外且非 subscription 的 procedure；
+/// `McpPlugin::restricted(...)` 启用显式只读查询注册模式，强制 PAT 验证与单请求 Cedar 裁决且无平铺回退。
 pub struct McpPlugin {
     path: String,
-    governance: Option<McpGovernanceConfig>,
+    mode: McpPluginMode,
+    config_error: Option<String>,
 }
 
 impl Default for McpPlugin {
@@ -136,7 +158,28 @@ impl McpPlugin {
     pub fn new() -> Self {
         Self {
             path: "/mcp".to_owned(),
-            governance: None,
+            mode: McpPluginMode::Flat,
+            config_error: None,
+        }
+    }
+
+    /// 创建显式受限只读查询模式 MCP 服务插件：仅暴露经 `.with_query::<P>(...)` 显式注册的内部查询，无平铺回退。
+    pub fn restricted(authenticator: impl RestrictedMcpAuthenticator) -> Self {
+        Self::restricted_with_config(authenticator, RestrictedMcpConfig::default())
+    }
+
+    /// 使用自定义单请求预算配置创建显式受限只读查询模式 MCP 服务插件。
+    pub fn restricted_with_config(
+        authenticator: impl RestrictedMcpAuthenticator,
+        config: RestrictedMcpConfig,
+    ) -> Self {
+        Self {
+            path: "/mcp".to_owned(),
+            mode: McpPluginMode::Restricted(RestrictedMcpBuilder::new(
+                Arc::new(authenticator),
+                config,
+            )),
+            config_error: None,
         }
     }
 
@@ -149,16 +192,85 @@ impl McpPlugin {
 
     /// 启用后台治理模式：`tools/list` 精简暴露 `search_tools` 与 `execute_tools`，支持按权限搜索、风险提示、`dry_run` 与乐观锁/幂等透传。
     #[must_use]
-    pub fn with_governance_mode(mut self) -> Self {
-        self.governance = Some(McpGovernanceConfig::default());
-        self
+    pub fn with_governance_mode(self) -> Self {
+        self.with_governance_config(McpGovernanceConfig::default())
     }
 
     /// 使用自定义治理配置启用后台治理模式。
     #[must_use]
     pub fn with_governance_config(mut self, config: McpGovernanceConfig) -> Self {
-        self.governance = Some(config);
+        if matches!(self.mode, McpPluginMode::Restricted(_)) {
+            self.config_error =
+                Some("restricted mcp mode cannot be combined with governance mode".to_owned());
+            return self;
+        }
+        self.mode = McpPluginMode::Governance(config);
         self
+    }
+
+    /// 在受限模式下显式注册一个强类型只读查询 procedure，绑定产品能力码与精确 read Cedar Action。
+    #[must_use]
+    pub fn with_query<P>(
+        mut self,
+        product_scope: impl Into<String>,
+        cedar_action: impl Into<String>,
+    ) -> Self
+    where
+        P: Procedure,
+        P::Output: Serialize,
+    {
+        match &mut self.mode {
+            McpPluginMode::Restricted(builder) => {
+                builder.push_query::<P>(product_scope.into(), cedar_action.into());
+            }
+            _ => {
+                self.config_error = Some(
+                    "McpPlugin::with_query is only available in restricted mode (use McpPlugin::restricted)"
+                        .to_owned(),
+                );
+            }
+        }
+        self
+    }
+
+    /// 设置受限模式单请求超时上限（默认 4 秒）。
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        match &mut self.mode {
+            McpPluginMode::Restricted(builder) => builder.set_timeout(timeout),
+            _ => {
+                self.config_error =
+                    Some("McpPlugin::with_timeout is only available in restricted mode".to_owned());
+            }
+        }
+        self
+    }
+
+    /// 设置受限模式单响应体最大字节数（默认 64 KiB）。
+    #[must_use]
+    pub fn with_max_response_bytes(mut self, max_bytes: usize) -> Self {
+        match &mut self.mode {
+            McpPluginMode::Restricted(builder) => builder.set_max_response_bytes(max_bytes),
+            _ => {
+                self.config_error = Some(
+                    "McpPlugin::with_max_response_bytes is only available in restricted mode"
+                        .to_owned(),
+                );
+            }
+        }
+        self
+    }
+
+    fn validate_all(&self) -> PluginResult {
+        check_path(&self.path)?;
+        if let Some(message) = &self.config_error {
+            return Err(PluginError::config(message.clone()));
+        }
+        match &self.mode {
+            McpPluginMode::Flat => Ok(()),
+            McpPluginMode::Governance(config) => config.validate(),
+            McpPluginMode::Restricted(builder) => builder.validate(),
+        }
     }
 }
 
@@ -168,11 +280,7 @@ impl Plugin for McpPlugin {
     }
 
     fn check_config(&self, _probe: &kxed_core::plugin::ProcessLocalProbe) -> PluginResult {
-        check_path(&self.path)?;
-        if let Some(config) = &self.governance {
-            config.validate()?;
-        }
-        Ok(())
+        self.validate_all()
     }
 
     fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
@@ -180,14 +288,16 @@ impl Plugin for McpPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        check_path(&self.path)?;
-        if let Some(config) = &self.governance {
-            config.validate()?;
-        }
+        self.validate_all()?;
         let path = self.path.clone();
-        let state = Arc::new(McpState {
-            governance: self.governance.clone(),
-        });
+        let mode = match &self.mode {
+            McpPluginMode::Flat => McpModeState::Flat,
+            McpPluginMode::Governance(config) => McpModeState::Governance(config.clone()),
+            McpPluginMode::Restricted(builder) => {
+                McpModeState::Restricted(builder.build_runtime()?)
+            }
+        };
+        let state = Arc::new(McpState { mode });
         let mounted = Router::new()
             .route(&path, post(protocol::handle))
             .with_state(state);

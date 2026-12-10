@@ -4,8 +4,9 @@ use super::governance::{
     execute_tools, format_app_error, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME,
     SEARCH_TOOLS_NAME,
 };
+use super::restricted;
 use super::schema::{flat_tools, governance_tools};
-use super::{McpGovernanceConfig, McpState};
+use super::{McpGovernanceConfig, McpModeState, McpState};
 use crate::rpc::http::{check_origin, is_json_content, resolve_bearer_credential};
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
@@ -50,20 +51,52 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
     let outcome = match method {
         "initialize" => Ok(initialize()),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(match &state.governance {
-            Some(config) => governance_tools(config),
-            None => flat_tools(),
-        }),
-        "tools/call" => match call(
-            state.governance.as_ref(),
-            &parts.headers,
-            &parts.extensions,
-            message.get("params"),
-        )
-        .await
-        {
-            CallOutcome::JsonRpc(result) => result,
-            CallOutcome::Http(response) => return response,
+        "tools/list" => match &state.mode {
+            McpModeState::Flat => Ok(flat_tools()),
+            McpModeState::Governance(config) => Ok(governance_tools(config)),
+            McpModeState::Restricted(runtime) => {
+                match restricted::handle_tools_list(runtime, &parts.headers, &parts.extensions)
+                    .await
+                {
+                    CallOutcome::JsonRpc(result) => result,
+                    CallOutcome::Http(response) => return response,
+                }
+            }
+        },
+        "tools/call" => match &state.mode {
+            McpModeState::Flat => match call(
+                None,
+                &parts.headers,
+                &parts.extensions,
+                message.get("params"),
+            )
+            .await
+            {
+                CallOutcome::JsonRpc(result) => result,
+                CallOutcome::Http(response) => return response,
+            },
+            McpModeState::Governance(config) => match call(
+                Some(config),
+                &parts.headers,
+                &parts.extensions,
+                message.get("params"),
+            )
+            .await
+            {
+                CallOutcome::JsonRpc(result) => result,
+                CallOutcome::Http(response) => return response,
+            },
+            McpModeState::Restricted(runtime) => match restricted::handle_tools_call(
+                runtime,
+                &parts.headers,
+                &parts.extensions,
+                message.get("params"),
+            )
+            .await
+            {
+                CallOutcome::JsonRpc(result) => result,
+                CallOutcome::Http(response) => return response,
+            },
         },
         _ if id.is_none() => return StatusCode::ACCEPTED.into_response(),
         _ => Err((-32601, "method not found")),
@@ -92,7 +125,7 @@ fn initialize() -> Value {
     })
 }
 
-enum CallOutcome {
+pub(super) enum CallOutcome {
     JsonRpc(Result<Value, (i64, &'static str)>),
     Http(Response),
 }
@@ -201,7 +234,7 @@ async fn call_flat(
     CallOutcome::JsonRpc(Ok(outcome))
 }
 
-fn tool_success(value: Value) -> Value {
+pub(super) fn tool_success(value: Value) -> Value {
     tool_structured(value, false)
 }
 
@@ -213,7 +246,7 @@ fn tool_structured(value: Value, is_error: bool) -> Value {
     })
 }
 
-fn tool_app_error(error: &AppErr) -> Value {
+pub(super) fn tool_app_error(error: &AppErr) -> Value {
     let text = error.to_string();
     let structured = format_app_error(error, None);
     json!({
