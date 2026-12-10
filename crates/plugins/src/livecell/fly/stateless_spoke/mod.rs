@@ -93,6 +93,17 @@ impl FlyStatelessSpokePlugin {
         self
     }
 
+    /// 同 [`FlyAccountPlugin::with_token_issuance_paused`]：显式开启个人 API Token「暂停签发」模式。
+    pub fn with_token_issuance_paused(mut self, reason: impl Into<String>) -> Self {
+        self.routes = self.routes.with_token_issuance_paused(reason);
+        self
+    }
+
+    /// 查询当前是否开启个人 API Token「暂停签发」模式及其原因。
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.routes.token_issuance_paused_reason()
+    }
+
     /// 指定账户所属 guard 名（缺省为 `auth.default_guard`）。
     pub fn with_account_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
         let accounts = Arc::make_mut(&mut self.routes.accounts);

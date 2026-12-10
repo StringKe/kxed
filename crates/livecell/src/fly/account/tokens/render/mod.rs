@@ -12,6 +12,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
+    let paused_reason = page.token_issuance_paused_reason();
+    let subheading_key = if paused_reason.is_some() {
+        "fly-api-tokens-subheading-paused"
+    } else {
+        "fly-api-tokens-subheading"
+    };
     let mut root = HtmlDiv::new().class("kxed-fly-pat").child(
         HtmlDiv::new()
             .class("kxed-fly-pat-header")
@@ -23,9 +29,19 @@ pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
             .child(
                 HtmlP::new()
                     .class("kxed-fly-pat-subheading")
-                    .child(Html::text(&t("fly-api-tokens-subheading"))),
+                    .child(Html::text(&t(subheading_key))),
             ),
     );
+    if let Some(raw_reason) = paused_reason {
+        let description = if raw_reason.trim().is_empty() {
+            t("fly-api-tokens-issuance-paused")
+        } else {
+            raw_reason.trim().to_owned()
+        };
+        root = root.child(
+            ctx.render(Alert::warning(t("fly-api-tokens-paused-title")).description(description)),
+        );
+    }
     if page.impersonating {
         root = root.child(ctx.render(Alert::warning(t("fly-api-tokens-impersonation-forbidden"))));
     }
@@ -35,9 +51,10 @@ pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
     if let Some(error) = page.form_error {
         root = root.child(ctx.render(Alert::error(t(error.message_key()))));
     }
-    root = root
-        .child(issue::issue_card(page, ctx))
-        .child(list::list_card(page, ctx));
+    if paused_reason.is_none() {
+        root = root.child(issue::issue_card(page, ctx));
+    }
+    root = root.child(list::list_card(page, ctx));
     root.to_html()
 }
 

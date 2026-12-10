@@ -24,6 +24,20 @@ impl FlyAccounts {
         self
     }
 
+    /// 显式开启个人 API Token「暂停签发」模式：拒绝所有新签发并隐藏表单与接入指南，保留已有令牌查看与吊销。
+    pub fn with_token_issuance_paused(mut self, reason: impl Into<String>) -> Self {
+        let trimmed = reason.into().trim().to_owned();
+        self.token_issuance_paused = Some(Arc::from(trimmed));
+        self
+    }
+
+    /// 查询当前是否开启「暂停签发」模式及其原因（`Some` 即表示暂停，空串由展示层回退默认说明）。
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.token_issuance_paused
+            .as_deref()
+            .or_else(|| self.installed_token_pause.get().map(Arc::as_ref))
+    }
+
     /// 在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
     pub fn with_mcp_guide(mut self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
         self.mcp_guide = Some(Arc::new(guide));
@@ -90,6 +104,9 @@ impl ApiTokenService for FlyAccounts {
         mut request: IssueApiTokenRequest,
     ) -> Result<IssuedApiToken, ApiTokenError> {
         let (installed, record) = self.verify_cookie_session(viewer).await?;
+        if self.token_issuance_paused_reason().is_some() {
+            return Err(ApiTokenError::IssuancePaused);
+        }
         if viewer.impersonator().is_some()
             || record.impersonator.is_some()
             || record.principal.impersonator().is_some()
@@ -188,5 +205,9 @@ impl ApiTokenService for FlyAccounts {
 
     fn max_expiry_days(&self) -> u32 {
         self.max_token_days()
+    }
+
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        FlyAccounts::token_issuance_paused_reason(self)
     }
 }

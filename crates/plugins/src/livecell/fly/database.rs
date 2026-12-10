@@ -117,6 +117,17 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_api_tokens(abilities))
     }
 
+    /// 同 [`FlyAccountPlugin::with_token_issuance_paused`]：显式开启个人 API Token「暂停签发」模式。
+    pub fn with_token_issuance_paused(self, reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        self.with_accounts(|accounts| accounts.with_token_issuance_paused(reason))
+    }
+
+    /// 查询当前是否开启个人 API Token「暂停签发」模式及其原因。
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.accounts().token_issuance_paused_reason()
+    }
+
     /// 同 [`FlyAccountPlugin::with_mcp_guide`]：在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
     pub fn with_mcp_guide(self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
         self.with_accounts(|accounts| accounts.with_mcp_guide(guide))

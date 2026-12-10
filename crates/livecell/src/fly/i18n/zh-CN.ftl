@@ -495,6 +495,8 @@ fly-cron-trigger-done = 已触发定时任务
 ## 个人 API 令牌
 
 fly-api-tokens-impersonation-forbidden = 模拟登录状态下禁止为被模拟用户签发个人 API 令牌
+fly-api-tokens-issuance-paused = 个人 API 令牌签发已暂停，您仍可查看和吊销已有令牌
+fly-api-tokens-paused-title = API 令牌签发已暂停
 fly-api-tokens-invalid-name = 令牌名称须为 1 至 64 个字符，且不能包含控制字符或不可显示字符
 fly-api-tokens-invalid-abilities = 请至少选择一项允许的权限，且不能包含重复或未授权项
 fly-api-tokens-invalid-expiry = 令牌有效期超出允许范围
@@ -506,6 +508,7 @@ fly-api-tokens-unavailable = API 令牌服务暂不可用，请稍后重试
 fly-api-tokens-title = API 令牌
 fly-api-tokens-subheading = 按最小权限创建和吊销用于外部自动化与工具调用的个人 API 令牌。
 fly-api-tokens-subheading-full = 创建和吊销用于外部自动化与工具调用的个人 API 令牌，令牌将继承当前账户的完整访问权限。
+fly-api-tokens-subheading-paused = 新建个人 API 令牌当前已暂停，您仍可在下方查看并吊销已有令牌。
 fly-api-tokens-create-heading = 创建 API 令牌
 fly-api-tokens-list-heading = 有效 API 令牌
 fly-api-tokens-name = 名称

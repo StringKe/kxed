@@ -102,6 +102,9 @@ impl Plugin for FlyAccountPlugin {
             .config::<kxed_core::crypto::AppConfig>()
             .ok()
             .and_then(|cfg| cfg.slug().map(str::to_owned));
+        if let Some(reason) = &self.accounts.token_issuance_paused {
+            let _ = self.accounts.installed_token_pause.set(Arc::clone(reason));
+        }
         self.accounts.install(session::Installed {
             auth: sessions,
             tenancy: self.accounts.resolve_tenancy(config.tenancy),

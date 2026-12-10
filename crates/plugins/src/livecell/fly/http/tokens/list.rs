@@ -16,11 +16,13 @@ pub(super) fn token_list(
     return_to: Option<&str>,
 ) -> Content {
     let t = |key: &str| words.t(key);
+    let is_paused = accounts.token_issuance_paused_reason().is_some();
     let body = if tokens.is_empty() {
-        EmptyState::make()
+        let mut empty = EmptyState::make()
             .title(t("fly-api-tokens-empty"))
-            .description(t("fly-api-tokens-empty-description"))
-            .actions(
+            .description(t("fly-api-tokens-empty-description"));
+        if !is_paused {
+            empty = empty.actions(
                 Schema::new().component(
                     Link::make(
                         words.t_or(
@@ -35,11 +37,13 @@ pub(super) fn token_list(
                     .color(Color::Primary)
                     .size(Size::Sm),
                 ),
-            )
-            .render()
+            );
+        }
+        empty.render()
     } else {
         let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
-        let show_abilities = !catalog.is_empty();
+        let show_abilities = !catalog.is_empty()
+            || (is_paused && tokens.iter().any(|tok| !tok.abilities.is_empty()));
         let tz = words.timezone();
         let mut cols = vec!["fly-api-tokens-name"];
         if show_abilities {

@@ -30,6 +30,7 @@ pub struct ApiTokensPage {
     pub(super) newly_issued: Option<IssuedApiToken>,
     pub(super) confirm_revoke: Option<String>,
     pub(super) impersonating: bool,
+    pub(super) issuance_paused_reason: Option<String>,
     pub(super) language: Language,
 }
 
@@ -37,6 +38,7 @@ impl ApiTokensPage {
     pub fn new(service: SharedApiTokenService, abilities: Arc<[AbilityOption]>) -> Self {
         let choices = expiry_choices(service.max_expiry_days());
         let default_days = choices.first().copied().unwrap_or(7);
+        let issuance_paused_reason = service.token_issuance_paused_reason().map(str::to_owned);
         Self {
             service,
             abilities,
@@ -49,8 +51,22 @@ impl ApiTokensPage {
             newly_issued: None,
             confirm_revoke: None,
             impersonating: false,
+            issuance_paused_reason,
             language: Language::default(),
         }
+    }
+
+    /// 开启「暂停签发」模式并记录展示原因（空串 trim 后仍保持暂停语义，展示层回退默认本地化说明）。
+    pub fn with_token_issuance_paused(mut self, reason: impl Into<String>) -> Self {
+        self.issuance_paused_reason = Some(reason.into().trim().to_owned());
+        self
+    }
+
+    /// 返回当前生效的暂停签发原因（`Some` 即表示处于暂停签发模式）。
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.issuance_paused_reason
+            .as_deref()
+            .or_else(|| self.service.token_issuance_paused_reason())
     }
 
     async fn reload(&mut self, viewer: &Viewer) {
@@ -93,6 +109,10 @@ impl ApiTokensPage {
 
     async fn handle_issue(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
+        if self.token_issuance_paused_reason().is_some() {
+            self.form_error = Some(ApiTokenError::IssuancePaused);
+            return;
+        }
         let viewer = ctx.viewer().clone();
         self.impersonating = viewer.impersonator().is_some();
         if self.impersonating {
@@ -198,11 +218,12 @@ impl LiveComponent for ApiTokensPage {
     }
 
     fn subheading(&self) -> Option<String> {
-        Some(crate::fly::i18n::text(
-            &self.language,
-            "fly-api-tokens-subheading",
-            &[],
-        ))
+        let key = if self.token_issuance_paused_reason().is_some() {
+            "fly-api-tokens-subheading-paused"
+        } else {
+            "fly-api-tokens-subheading"
+        };
+        Some(crate::fly::i18n::text(&self.language, key, &[]))
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {

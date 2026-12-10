@@ -1,6 +1,7 @@
 //! 账户中心个人 API Token（PAT）原生 HTTP 端到端集成测试：默认关闭零影响、CSRF 防护、白名单校验、一次性明文与刷新不泄露、真 Bearer Token 调受保护接口与吊销后立即 401、防自毁 Cookie 会话以及 AuthObserver 审计事件。
 
 mod cases;
+mod pause_cases;
 mod ui_cases;
 
 use super::service::Directory;

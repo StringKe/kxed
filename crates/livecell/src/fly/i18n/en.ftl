@@ -507,6 +507,8 @@ fly-cron-trigger-done = Cron schedule triggered
 ## Personal API tokens
 
 fly-api-tokens-impersonation-forbidden = Personal API tokens cannot be issued while acting as another user
+fly-api-tokens-issuance-paused = Personal API token issuance is currently paused; existing tokens can still be viewed and revoked
+fly-api-tokens-paused-title = API token issuance is paused
 fly-api-tokens-invalid-name = Token name must be 1 to 64 characters without control or invisible characters
 fly-api-tokens-invalid-abilities = Select at least one ability from the allowed catalog without duplicates
 fly-api-tokens-invalid-expiry = Token expiration is outside the allowed range
@@ -518,6 +520,7 @@ fly-api-tokens-unavailable = API token service unavailable; try again later
 fly-api-tokens-title = API tokens
 fly-api-tokens-subheading = Create and revoke personal API tokens scoped to specific abilities for automated calls.
 fly-api-tokens-subheading-full = Create and revoke personal API tokens for automated calls; tokens inherit your account's full access.
+fly-api-tokens-subheading-paused = Creating new personal API tokens is temporarily paused. You can still view and revoke existing tokens below.
 fly-api-tokens-create-heading = Create API token
 fly-api-tokens-list-heading = Active API tokens
 fly-api-tokens-name = Name

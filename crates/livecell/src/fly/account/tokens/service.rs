@@ -31,6 +31,11 @@ pub trait ApiTokenService: Send + Sync + 'static {
     fn max_expiry_days(&self) -> u32 {
         MAX_API_TOKEN_DAYS
     }
+
+    /// 若服务端开启了「暂停签发」模式则返回暂停原因；空串亦表示已暂停（展示层回退默认说明）。
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        None
+    }
 }
 
 impl<S: ApiTokenService> ApiTokenService for Arc<S> {
@@ -60,6 +65,10 @@ impl<S: ApiTokenService> ApiTokenService for Arc<S> {
     fn max_expiry_days(&self) -> u32 {
         S::max_expiry_days(self)
     }
+
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        S::token_issuance_paused_reason(self)
+    }
 }
 
 trait ErasedApiTokenService: Send + Sync + 'static {
@@ -81,6 +90,8 @@ trait ErasedApiTokenService: Send + Sync + 'static {
     ) -> ComponentFuture<'a, Result<(), ApiTokenError>>;
 
     fn max_expiry_days(&self) -> u32;
+
+    fn token_issuance_paused_reason(&self) -> Option<&str>;
 }
 
 impl<S: ApiTokenService> ErasedApiTokenService for S {
@@ -109,6 +120,10 @@ impl<S: ApiTokenService> ErasedApiTokenService for S {
 
     fn max_expiry_days(&self) -> u32 {
         ApiTokenService::max_expiry_days(self)
+    }
+
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        ApiTokenService::token_issuance_paused_reason(self)
     }
 }
 
@@ -139,5 +154,9 @@ impl SharedApiTokenService {
 
     pub fn max_expiry_days(&self) -> u32 {
         self.0.max_expiry_days()
+    }
+
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.0.token_issuance_paused_reason()
     }
 }

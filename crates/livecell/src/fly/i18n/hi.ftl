@@ -507,6 +507,8 @@ fly-cron-trigger-done = क्रॉन शेड्यूल चलाया �
 ## व्यक्तिगत API टोकन
 
 fly-api-tokens-impersonation-forbidden = किसी अन्य उपयोगकर्ता के रूप में कार्य करते समय व्यक्तिगत API टोकन जारी नहीं किए जा सकते
+fly-api-tokens-issuance-paused = व्यक्तिगत API टोकन जारी करना अभी रोका गया है; आप मौजूदा टोकन देख और निरस्त कर सकते हैं
+fly-api-tokens-paused-title = API टोकन जारी करना रोका गया है
 fly-api-tokens-invalid-name = टोकन नाम 1 से 64 वर्ण का होना चाहिए और इसमें नियंत्रण या अदृश्य वर्ण नहीं होने चाहिए
 fly-api-tokens-invalid-abilities = कृपया अनुमत सूची से कम से कम एक अनुमति चुनें और दोहराव से बचें
 fly-api-tokens-invalid-expiry = टोकन की समाप्ति अवधि अनुमत सीमा से बाहर है
@@ -518,6 +520,7 @@ fly-api-tokens-unavailable = API टोकन सेवा उपलब्ध �
 fly-api-tokens-title = API टोकन
 fly-api-tokens-subheading = स्वचालित कॉल के लिए सीमित अनुमतियों वाले व्यक्तिगत API टोकन बनाएं और निरस्त करें।
 fly-api-tokens-subheading-full = स्वचालित कॉल के लिए व्यक्तिगत API टोकन बनाएं और निरस्त करें; टोकन को आपके खाते की पूर्ण पहुंच प्राप्त होती है।
+fly-api-tokens-subheading-paused = नए व्यक्तिगत API टोकन बनाना अस्थायी रूप से रोका गया है। आप नीचे मौजूदा टोकन देख और निरस्त कर सकते हैं।
 fly-api-tokens-create-heading = API टोकन बनाएं
 fly-api-tokens-list-heading = सक्रिय API टोकन
 fly-api-tokens-name = नाम

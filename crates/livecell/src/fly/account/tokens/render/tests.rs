@@ -72,3 +72,87 @@ fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_fo
         );
     }
 }
+
+struct PausedTokenService(&'static str);
+
+impl ApiTokenService for PausedTokenService {
+    async fn list(&self, _viewer: &Viewer) -> Result<Vec<ApiTokenSummary>, ApiTokenError> {
+        Ok(Vec::new())
+    }
+
+    async fn issue(
+        &self,
+        _viewer: &Viewer,
+        _request: IssueApiTokenRequest,
+    ) -> Result<IssuedApiToken, ApiTokenError> {
+        Err(ApiTokenError::IssuancePaused)
+    }
+
+    async fn revoke(&self, _viewer: &Viewer, _token_id: &str) -> Result<(), ApiTokenError> {
+        Ok(())
+    }
+
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        Some(self.0)
+    }
+}
+
+#[test]
+fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
+    let service = SharedApiTokenService::new(StubTokenService);
+    let ctx = RenderCtx::new("tokens", 0);
+
+    for abilities in [
+        Arc::from([]),
+        Arc::from([AbilityOption::new(
+            "hub:mcp.read",
+            "Read Hub",
+            "Read IAM directory",
+        )]),
+    ] {
+        let mut page_state = ApiTokensPage::new(service.clone(), abilities)
+            .with_token_issuance_paused("MCP tools are under rollout");
+        assert_eq!(
+            page_state.token_issuance_paused_reason(),
+            Some("MCP tools are under rollout")
+        );
+        page_state.tokens.push(ApiTokenSummary {
+            id: "tok-1".to_owned(),
+            name: "Existing bot".to_owned(),
+            abilities: vec!["hub:mcp.read".to_owned()],
+            created_at: 1_700_000_000,
+            last_used_at: None,
+            expires_at: 1_700_604_800,
+        });
+        let html = page(&page_state, &ctx).into_string();
+        assert!(html.contains("API token issuance is paused"), "{html}");
+        assert!(html.contains("MCP tools are under rollout"), "{html}");
+        assert!(!html.contains("kxed-fly-pat-form"), "{html}");
+        assert!(!html.contains("id=\"kxed-fly-pat-name\""), "{html}");
+        assert!(!html.contains("kxed-fly-pat-abilities"), "{html}");
+        assert!(html.contains("Active API tokens"), "{html}");
+        assert!(html.contains("Existing bot"), "{html}");
+        assert!(html.contains("Revoke"), "{html}");
+    }
+
+    let blank_reason_page = ApiTokensPage::new(
+        SharedApiTokenService::new(PausedTokenService("   ")),
+        Arc::from([]),
+    );
+    assert_eq!(
+        blank_reason_page.token_issuance_paused_reason(),
+        Some("   ")
+    );
+    let blank_html = page(&blank_reason_page, &ctx).into_string();
+    assert!(
+        blank_html.contains("API token issuance is paused"),
+        "{blank_html}"
+    );
+    assert!(
+        blank_html.contains(
+            "Personal API token issuance is currently paused; existing tokens can still be viewed and revoked"
+        ),
+        "{blank_html}"
+    );
+    assert!(!blank_html.contains("kxed-fly-pat-form"), "{blank_html}");
+}

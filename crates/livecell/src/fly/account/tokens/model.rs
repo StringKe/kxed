@@ -90,6 +90,8 @@ pub struct IssueApiTokenRequest {
 pub enum ApiTokenError {
     /// 模拟登录状态禁止为被模拟用户签发个人 API Token。
     ImpersonationForbidden,
+    /// 个人 API Token 新签发已暂停，仅保留已有令牌的查看与吊销。
+    IssuancePaused,
     /// 令牌名称为空、超长或包含控制字符与不可显示字符。
     InvalidName,
     /// 未勾选能力、存在重复项，或包含不在应用能力目录白名单中的能力码。
@@ -113,6 +115,7 @@ impl ApiTokenError {
     pub const fn message_key(&self) -> &'static str {
         match self {
             Self::ImpersonationForbidden => "fly-api-tokens-impersonation-forbidden",
+            Self::IssuancePaused => "fly-api-tokens-issuance-paused",
             Self::InvalidName => "fly-api-tokens-invalid-name",
             Self::InvalidAbilities => "fly-api-tokens-invalid-abilities",
             Self::InvalidExpiry => "fly-api-tokens-invalid-expiry",
@@ -130,6 +133,9 @@ impl fmt::Display for ApiTokenError {
         formatter.write_str(match self {
             Self::ImpersonationForbidden => {
                 "Personal API tokens cannot be issued while acting as another user"
+            }
+            Self::IssuancePaused => {
+                "Personal API token issuance is currently paused; existing tokens can still be viewed and revoked"
             }
             Self::InvalidName => {
                 "Token name must be 1 to 64 characters without control or invisible characters"

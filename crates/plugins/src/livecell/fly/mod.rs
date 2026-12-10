@@ -158,6 +158,17 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_api_tokens(abilities))
     }
 
+    /// 显式开启个人 API Token「暂停签发」模式：拒绝所有新签发并隐藏表单与接入指南，保留已有令牌查看与吊销。
+    pub fn with_token_issuance_paused(self, reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        self.map_accounts(|a| a.with_token_issuance_paused(reason))
+    }
+
+    /// 查询当前是否开启个人 API Token「暂停签发」模式及其原因。
+    pub fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.accounts.token_issuance_paused_reason()
+    }
+
     /// 在 `{base}/tokens` 个人令牌页底部追加「AI / MCP 接入指南与提示词」卡片。
     pub fn with_mcp_guide(self, guide: kxed_livecell::fly::account::McpGuideConfig) -> Self {
         self.map_accounts(|a| a.with_mcp_guide(guide))

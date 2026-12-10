@@ -9,7 +9,7 @@ use kxed_livecell::elements::{
     HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlLabel, HtmlSection, ToHtml,
 };
 use kxed_livecell::fly::account::{
-    expiry_choices, render_mcp_guide, AccountPage, AccountProfile, ApiTokenService,
+    expiry_choices, render_mcp_guide, AccountPage, AccountProfile, ApiTokenError, ApiTokenService,
     ApiTokenSummary, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS,
 };
 use kxed_livecell::sdui::{Alert, Code};
@@ -37,12 +37,28 @@ pub(super) fn build_page(
     view: &PageView<'_>,
 ) -> AccountPage {
     let t = |key: &str| words.t(key);
-    let subheading_key = if accounts.api_tokens_catalog().unwrap_or(&[]).is_empty() {
+    let paused_reason = accounts.token_issuance_paused_reason();
+    let subheading_key = if paused_reason.is_some() {
+        "fly-api-tokens-subheading-paused"
+    } else if accounts.api_tokens_catalog().unwrap_or(&[]).is_empty() {
         "fly-api-tokens-subheading-full"
     } else {
         "fly-api-tokens-subheading"
     };
     let mut page = status::blank(words, "fly-api-tokens-title").subheading(t(subheading_key));
+    if let Some(raw_reason) = paused_reason {
+        let description = if raw_reason.trim().is_empty() {
+            t("fly-api-tokens-issuance-paused")
+        } else {
+            raw_reason.trim().to_owned()
+        };
+        page = status::with(
+            page,
+            Alert::warning(t("fly-api-tokens-paused-title"))
+                .description(description)
+                .render(),
+        );
+    }
     let impersonating = viewer.impersonator().is_some();
     if impersonating {
         page = status::with(
@@ -51,7 +67,13 @@ pub(super) fn build_page(
         );
     }
     if let Some(error) = view.error {
-        page = status::with(page, Alert::error(t(error.message_key())).render());
+        let mut alert = Alert::error(t(error.message_key()));
+        if error == ApiTokenError::IssuancePaused {
+            if let Some(reason) = paused_reason.map(str::trim).filter(|s| !s.is_empty()) {
+                alert = alert.description(reason.to_owned());
+            }
+        }
+        page = status::with(page, alert.render());
     } else if let Some(notice) = view.notice {
         page = status::with_notice(page, words, notice);
     }
@@ -59,18 +81,21 @@ pub(super) fn build_page(
         page = status::with(page, reveal_block(words, issued));
     }
     let list_html = token_list(accounts, words, tokens, csrf, view.return_to);
-    page = page
-        .card(
+    if paused_reason.is_none() {
+        page = page.card(
             t("fly-api-tokens-create-heading"),
             issue_form(accounts, words, csrf, impersonating, view),
-        )
-        .card(t("fly-api-tokens-list-heading"), list_html);
-    if let Some(guide) = accounts.mcp_guide() {
-        let lang = words.locale().to_string();
-        page = page.card(guide.resolved_title(&lang), render_mcp_guide(guide, &lang));
+        );
     }
-    for (title, html) in accounts.tokens_extra_cards() {
-        page = page.card(title.clone(), html.clone());
+    page = page.card(t("fly-api-tokens-list-heading"), list_html);
+    if paused_reason.is_none() {
+        if let Some(guide) = accounts.mcp_guide() {
+            let lang = words.locale().to_string();
+            page = page.card(guide.resolved_title(&lang), render_mcp_guide(guide, &lang));
+        }
+        for (title, html) in accounts.tokens_extra_cards() {
+            page = page.card(title.clone(), html.clone());
+        }
     }
     page
 }

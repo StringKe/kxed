@@ -112,6 +112,16 @@ pub(super) async fn issue(
         expires_in_days: form.expires_in_days.unwrap_or(0),
     };
     let return_to = form.return_to.as_deref();
+    if accounts.token_issuance_paused_reason().is_some() {
+        let view = PageView {
+            return_to,
+            draft: &draft,
+            newly_issued: None,
+            error: Some(ApiTokenError::IssuancePaused),
+            notice: None,
+        };
+        return render_tokens_response(&accounts, &words, &session, &viewer, view).await;
+    }
     if viewer.impersonator().is_some() {
         let view = PageView {
             return_to,
@@ -245,7 +255,9 @@ async fn render_tokens_response(
 
 fn status_of(error: ApiTokenError) -> StatusCode {
     match error {
-        ApiTokenError::ImpersonationForbidden | ApiTokenError::Denied => StatusCode::FORBIDDEN,
+        ApiTokenError::ImpersonationForbidden
+        | ApiTokenError::IssuancePaused
+        | ApiTokenError::Denied => StatusCode::FORBIDDEN,
         ApiTokenError::InvalidName
         | ApiTokenError::InvalidAbilities
         | ApiTokenError::InvalidExpiry => StatusCode::UNPROCESSABLE_ENTITY,
@@ -260,7 +272,9 @@ fn status_of(error: ApiTokenError) -> StatusCode {
 fn token_to_account_error(error: ApiTokenError) -> Failure {
     Failure(match error {
         ApiTokenError::SignedOut => AccountError::SignedOut,
-        ApiTokenError::Denied | ApiTokenError::ImpersonationForbidden => AccountError::Denied,
+        ApiTokenError::Denied
+        | ApiTokenError::ImpersonationForbidden
+        | ApiTokenError::IssuancePaused => AccountError::Denied,
         ApiTokenError::NotFound => AccountError::NotFound,
         ApiTokenError::LimitReached => AccountError::RateLimited,
         _ => AccountError::Unavailable,
