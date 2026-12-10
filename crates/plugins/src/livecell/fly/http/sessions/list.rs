@@ -162,6 +162,7 @@ fn revoke_session_control(
     let mut form = HtmlForm::new()
         .attr("method", "post")
         .attr("action", accounts.path("sessions/revoke"))
+        .attr("data-kxed-submit-guard", "true")
         .child(hidden_input("csrf", csrf))
         .child(hidden_input("session_id", session_id));
     if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
@@ -201,6 +202,7 @@ fn revoke_others_control(
     let mut form = HtmlForm::new()
         .attr("method", "post")
         .attr("action", accounts.path("sessions/revoke-others"))
+        .attr("data-kxed-submit-guard", "true")
         .child(hidden_input("csrf", csrf));
     if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
         form = form.child(hidden_input("return_to", &back));
@@ -282,5 +284,55 @@ mod tests {
         let html = rendered.__rendered();
         assert!(html.contains("No active sessions"), "{html}");
         assert!(!html.contains("sessions/revoke-others"), "{html}");
+    }
+
+    #[test]
+    fn session_revoke_forms_include_submit_guard() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        let words = Words::english();
+        let sessions = vec![
+            crate::auth::AuthSessionInfo {
+                id: "current-id".to_owned(),
+                guard: kxed_core::GuardName::new("web").expect("valid guard"),
+                subject: "u-1".to_owned(),
+                tenant: None,
+                kind: crate::auth::AuthKind::Session,
+                device: "Chrome".to_owned(),
+                abilities: Vec::new(),
+                created_at: 1_700_000_000,
+                last_seen_at: 1_700_000_100,
+                expires_at: 1_700_100_000,
+                idle_secs: 0,
+                remember: false,
+                impersonator: None,
+                ip: None,
+                user_agent: Some("Chrome/120".to_owned()),
+            },
+            crate::auth::AuthSessionInfo {
+                id: "other-id".to_owned(),
+                guard: kxed_core::GuardName::new("web").expect("valid guard"),
+                subject: "u-1".to_owned(),
+                tenant: None,
+                kind: crate::auth::AuthKind::Session,
+                device: "Safari".to_owned(),
+                abilities: Vec::new(),
+                created_at: 1_700_000_000,
+                last_seen_at: 1_700_000_100,
+                expires_at: 1_700_100_000,
+                idle_secs: 0,
+                remember: false,
+                impersonator: None,
+                ip: None,
+                user_agent: Some("Safari/17".to_owned()),
+            },
+        ];
+        let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);
+        let html = rendered.__rendered();
+        assert_eq!(
+            html.matches(r#"data-kxed-submit-guard="true""#).count(),
+            2,
+            "{html}"
+        );
     }
 }

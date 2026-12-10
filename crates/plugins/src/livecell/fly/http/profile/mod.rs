@@ -195,12 +195,15 @@ async fn profile_page(
                     "password",
                     false,
                 ))
-                .input(password(
-                    "password",
-                    "fly-account-new-password",
-                    "password",
-                    true,
-                ))
+                .input(
+                    password("password", "fly-account-new-password", "password", true).helper(
+                        words.t_or(
+                            "fly-account-password-hint",
+                            "至少 12 个字符",
+                            "At least 12 characters",
+                        ),
+                    ),
+                )
                 .input(password(
                     "password_confirmation",
                     "fly-account-confirm-password",
@@ -285,15 +288,14 @@ fn render_identifiers(
 }
 
 fn identifier_label(words: &Words, kind: &str) -> String {
-    let zh = words.locale().as_str().starts_with("zh");
     match kind.trim().to_ascii_lowercase().as_str() {
         "username" => words.t("fly-account-username"),
         "employee_no" | "employee-no" | "employee_id" | "employee-id" => {
-            if zh { "工号" } else { "Employee ID" }.to_owned()
+            words.t_or("fly-account-identifier-employee-id", "工号", "Employee ID")
         }
-        "email" => if zh { "邮箱" } else { "Email" }.to_owned(),
+        "email" => words.t_or("fly-account-identifier-email", "邮箱", "Email"),
         "phone" | "mobile" | "phone_number" | "phone-number" => {
-            if zh { "手机号" } else { "Phone" }.to_owned()
+            words.t_or("fly-account-identifier-phone", "手机号", "Phone")
         }
         _ => kind.to_owned(),
     }

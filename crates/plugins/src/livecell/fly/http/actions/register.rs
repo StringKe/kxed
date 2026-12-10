@@ -88,20 +88,14 @@ fn credentials(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), Fie
     Ok((username, password))
 }
 
-/// 服务端结论（用户名已被占用、密码太短、限流）贴在表单上方并带对应状态码，输入问题是 422；用户名保留，密码要求重新输入。
-async fn form(
+fn build_register_page(
     accounts: &FlyAccounts,
     words: &Words,
-    session: &Session,
     username: &str,
     return_to: Option<&str>,
-    feedback: Option<Feedback>,
-) -> Result<Response, Failure> {
-    let (error, issue) = match feedback {
-        Some(Feedback::Account(error)) => (Some(error), None),
-        Some(Feedback::Field(issue)) => (None, Some(issue)),
-        None => (None, None),
-    };
+    error: Option<AccountError>,
+    issue: Option<FieldIssue>,
+) -> kxed_livecell::fly::account::AccountPage {
     let t = |key: &str| words.t(key);
     let mark = |input: AccountInput, name: &str| match issue {
         Some(issue) if issue.field == name => input.error(t(issue.message)),
@@ -111,6 +105,11 @@ async fn form(
         .autocomplete("username")
         .required();
     let password = AccountInput::new_password("password", t("fly-account-password"))
+        .helper(words.t_or(
+            "fly-account-password-hint",
+            "至少 12 个字符",
+            "At least 12 characters",
+        ))
         .reveal_labels(
             t("fly-account-password-show"),
             t("fly-account-password-hide"),
@@ -135,9 +134,26 @@ async fn form(
         }
         None => accounts.login_path(),
     };
-    let page = super::super::status::page(words, "fly-account-register", error)
+    super::super::status::page(words, "fly-account-register", error)
         .form(register)
-        .child(pages::link(sign_in, &t("fly-account-sign-in-link")));
+        .child(pages::link(sign_in, &t("fly-account-sign-in-link")))
+}
+
+/// 服务端结论（用户名已被占用、密码太短、限流）贴在表单上方并带对应状态码，输入问题是 422；用户名保留，密码要求重新输入。
+async fn form(
+    accounts: &FlyAccounts,
+    words: &Words,
+    session: &Session,
+    username: &str,
+    return_to: Option<&str>,
+    feedback: Option<Feedback>,
+) -> Result<Response, Failure> {
+    let (error, issue) = match feedback {
+        Some(Feedback::Account(error)) => (Some(error), None),
+        Some(Feedback::Field(issue)) => (None, Some(issue)),
+        None => (None, None),
+    };
+    let page = build_register_page(accounts, words, username, return_to, error, issue);
     let mut reply = match error {
         Some(error) => pages::render_error(page, words, session, error).await?,
         None => pages::render(page, words, session).await?,
@@ -146,4 +162,59 @@ async fn form(
         *reply.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
     }
     Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_register_page;
+    use crate::livecell::fly::http::words::Words;
+    use crate::livecell::fly::FlyAccounts;
+    use kxed_livecell::fly::account::{
+        AccountError, AccountProfile, AccountService, AccountTenant,
+    };
+    use kxed_livecell::Viewer;
+    use std::sync::Arc;
+
+    struct DummyService;
+
+    impl AccountService for DummyService {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(AccountError::SignedOut)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Ok(Vec::new())
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn register_password_input_renders_helper_hint_with_aria_describedby() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        let zh = Words::chinese();
+        let zh_html = zh.render_account_page(
+            build_register_page(&accounts, &zh, "", None, None, None),
+            "csrf-tok",
+        );
+        assert!(zh_html.contains("至少 12 个字符"), "{zh_html}");
+        assert!(zh_html.contains("aria-describedby="), "{zh_html}");
+
+        let en = Words::english();
+        let en_html = en.render_account_page(
+            build_register_page(&accounts, &en, "", None, None, None),
+            "csrf-tok",
+        );
+        assert!(en_html.contains("At least 12 characters"), "{en_html}");
+    }
 }

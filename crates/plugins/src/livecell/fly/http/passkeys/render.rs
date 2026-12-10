@@ -3,10 +3,11 @@ use crate::livecell::fly::http::status;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::elements::{
-    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, HtmlSummary,
-    ToHtml,
+    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlLabel, HtmlP, HtmlSpan,
+    HtmlSummary, ToHtml,
 };
 use kxed_livecell::fly::account::{format_timestamp_in_tz, AccountPage, AccountProfile};
+use kxed_livecell::sdui::{Color, EmptyState, Link, Schema, Size};
 use kxed_livecell::{Html, MessageArg};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
@@ -135,9 +136,21 @@ fn register_card(accounts: &FlyAccounts, words: &Words, csrf: &str) -> Html {
         .class("kxed-field-hint")
         .child(Html::text(&words.t("fly-passkeys-register-hint")))
         .to_html();
+    let unsupported = HtmlP::new()
+        .class("kxed-account-note")
+        .attr("data-kxed-passkey-unsupported-fallback", "true")
+        .attr("hidden", "")
+        .child(Html::text(&words.t_or(
+            "fly-passkeys-unsupported",
+            "当前浏览器不支持通行密钥，或页面未使用 HTTPS 访问。请换用现代浏览器并通过 HTTPS 打开后重试。",
+            "Passkeys require HTTPS and a browser that supports WebAuthn.",
+        )))
+        .to_html();
 
     HtmlDiv::new()
         .class("kxed-passkey-register")
+        .child(HtmlH2::new().child(Html::text(&words.t("fly-passkeys-register-heading"))))
+        .child(unsupported)
         .child(
             HtmlDiv::new()
                 .class("kxed-field")
@@ -158,53 +171,98 @@ fn credential_list(
     return_to: Option<&str>,
     impersonating: bool,
 ) -> Html {
-    if credentials.is_empty() {
-        return HtmlP::new()
-            .class("kxed-sessions-empty")
-            .child(Html::text(&words.t("fly-passkeys-empty")))
-            .to_html();
-    }
-    let mut rows = HtmlDiv::new().class("kxed-sessions-list");
-    for cred in credentials {
-        let created = render_labeled_time(words, "fly-passkeys-created-at", cred.created_at);
-        let used = match cred.last_used_at {
-            Some(ts) => render_labeled_time(words, "fly-passkeys-last-used-at", ts),
-            None => HtmlSpan::new()
-                .child(Html::text(&words.t("fly-passkeys-never-used")))
-                .to_html(),
-        };
-        let mut meta = HtmlDiv::new()
-            .class("kxed-session-meta")
-            .child(created)
-            .child(used);
-        if !cred.transports.is_empty() {
-            meta = meta.child(
-                HtmlSpan::new()
-                    .class("kxed-badge")
-                    .child(Html::text(&cred.transports.join(", "))),
-            );
-        }
-        let info = HtmlDiv::new()
-            .class("kxed-session-info")
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-session-device")
-                    .child(Html::text(&cred.name)),
-            )
-            .child(meta);
-
-        let mut item = HtmlDiv::new().class("kxed-session-item").child(info);
+    let body = if credentials.is_empty() {
+        let mut empty = EmptyState::make()
+            .title(words.t("fly-passkeys-empty"))
+            .description(words.t("fly-passkeys-register-hint"));
         if !impersonating {
-            let delete_control = delete_passkey_control(accounts, words, cred.id, csrf, return_to);
-            item = item.child(
-                HtmlDiv::new()
-                    .class("kxed-session-actions")
-                    .child(delete_control),
+            empty = empty.actions(
+                Schema::new().component(
+                    Link::make(
+                        words.t_or("fly-passkeys-empty-cta", "添加通行密钥", "Add passkey"),
+                        "#kxed-passkey-name",
+                    )
+                    .external()
+                    .button()
+                    .color(Color::Primary)
+                    .size(Size::Sm),
+                ),
             );
         }
-        rows = rows.child(item);
+        empty.render()
+    } else {
+        let mut rows = HtmlDiv::new().class("kxed-sessions-list");
+        for cred in credentials {
+            let created = render_labeled_time(words, "fly-passkeys-created-at", cred.created_at);
+            let used = match cred.last_used_at {
+                Some(ts) => render_labeled_time(words, "fly-passkeys-last-used-at", ts),
+                None => HtmlSpan::new()
+                    .child(Html::text(&words.t("fly-passkeys-never-used")))
+                    .to_html(),
+            };
+            let mut meta = HtmlDiv::new()
+                .class("kxed-session-meta")
+                .child(created)
+                .child(used);
+            if !cred.transports.is_empty() {
+                let labels: Vec<String> = cred
+                    .transports
+                    .iter()
+                    .map(|tr| transport_label(words, tr))
+                    .collect();
+                meta = meta.child(
+                    HtmlSpan::new()
+                        .class("kxed-badge")
+                        .child(Html::text(&labels.join(", "))),
+                );
+            }
+            let info = HtmlDiv::new()
+                .class("kxed-session-info")
+                .child(
+                    HtmlDiv::new()
+                        .class("kxed-session-device")
+                        .child(Html::text(&cred.name)),
+                )
+                .child(meta);
+
+            let mut item = HtmlDiv::new().class("kxed-session-item").child(info);
+            if !impersonating {
+                let delete_control =
+                    delete_passkey_control(accounts, words, cred.id, csrf, return_to);
+                item = item.child(
+                    HtmlDiv::new()
+                        .class("kxed-session-actions")
+                        .child(delete_control),
+                );
+            }
+            rows = rows.child(item);
+        }
+        rows.to_html()
+    };
+    HtmlDiv::new()
+        .class("kxed-account-form")
+        .child(HtmlH2::new().child(Html::text(&words.t("fly-passkeys-list-heading"))))
+        .child(body)
+        .to_html()
+}
+
+fn transport_label(words: &Words, transport: &str) -> String {
+    match transport.trim().to_ascii_lowercase().as_str() {
+        "internal" => words.t_or("fly-passkeys-transport-internal", "本机认证器", "This device"),
+        "hybrid" => words.t_or(
+            "fly-passkeys-transport-hybrid",
+            "手机或跨设备",
+            "Phone or cross-device",
+        ),
+        "usb" => words.t_or("fly-passkeys-transport-usb", "USB 安全密钥", "USB security key"),
+        "nfc" => words.t_or("fly-passkeys-transport-nfc", "NFC 安全密钥", "NFC security key"),
+        "ble" => words.t_or(
+            "fly-passkeys-transport-ble",
+            "蓝牙安全密钥",
+            "Bluetooth security key",
+        ),
+        other => other.to_owned(),
     }
-    rows.to_html()
 }
 
 fn delete_passkey_control(
@@ -252,7 +310,11 @@ fn delete_passkey_control(
             .attr("type", "submit")
             .class("kxed-button kxed-color-danger")
             .attr("data-kxed-size", "sm")
-            .child(Html::text(&words.t("fly-operation-confirm-action"))),
+            .child(Html::text(&words.t_or(
+                "fly-passkeys-delete-confirm-action",
+                "确认删除",
+                "Delete passkey",
+            ))),
     );
     HtmlDetails::new()
         .class("kxed-fly-sessions-details")
@@ -390,5 +452,36 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("Never used"), "{html}");
+    }
+
+    #[test]
+    fn passkey_page_renders_headings_fallback_human_transports_and_empty_state() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        let zh = Words::chinese();
+        let reg_rendered = super::register_card(&accounts, &zh, "csrf-tok");
+        let reg_html = reg_rendered.__rendered();
+        assert!(reg_html.contains("<h2>"), "{reg_html}");
+        assert!(
+            reg_html.contains(r#"data-kxed-passkey-unsupported-fallback="true""#),
+            "{reg_html}"
+        );
+        assert!(reg_html.contains("hidden"), "{reg_html}");
+
+        let empty_rendered = credential_list(&accounts, &zh, &[], "csrf-tok", None, false);
+        let empty_html = empty_rendered.__rendered();
+        assert!(empty_html.contains("<h2>"), "{empty_html}");
+        assert!(empty_html.contains("kxed-empty"), "{empty_html}");
+        assert!(empty_html.contains(r##"href="#kxed-passkey-name""##), "{empty_html}");
+
+        let mut cred = sample_cred(7, None);
+        cred.transports = vec!["internal".to_owned(), "usb".to_owned(), "hybrid".to_owned()];
+        let list_rendered = credential_list(&accounts, &zh, &[cred], "csrf-tok", None, false);
+        let list_html = list_rendered.__rendered();
+        assert!(list_html.contains("本机认证器"), "{list_html}");
+        assert!(list_html.contains("USB 安全密钥"), "{list_html}");
+        assert!(list_html.contains("手机或跨设备"), "{list_html}");
+        assert!(!list_html.contains(">internal"), "{list_html}");
+        assert!(list_html.contains("确认删除"), "{list_html}");
     }
 }

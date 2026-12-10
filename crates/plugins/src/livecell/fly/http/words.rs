@@ -124,6 +124,19 @@ impl Words {
         kxed_livecell::fly::i18n::builtin().text_with(&self.language, key, args)
     }
 
+    /// 优先取 FTL 词典，返回仍等于 key 本身时按语言回退。
+    pub fn t_or(&self, key: &str, zh_fallback: &str, en_fallback: &str) -> String {
+        let resolved = self.t(key);
+        if resolved != key {
+            return resolved;
+        }
+        if self.locale().as_str().starts_with("zh") {
+            zh_fallback.to_owned()
+        } else {
+            en_fallback.to_owned()
+        }
+    }
+
     /// 应用给的文案：`Text::msg` 取应用目录里这种语言的条目。
     pub fn resolve(&self, text: &Text) -> String {
         text.resolve(&self.language).into_owned()

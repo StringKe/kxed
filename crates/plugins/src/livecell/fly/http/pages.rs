@@ -31,11 +31,7 @@ pub(super) async fn login(
     let validated_next = match back.next.as_deref() {
         Some(raw) if sso.enabled => match sso.validate_next(raw, &accounts.account_routes()) {
             Some(valid) => Some(valid),
-            None => {
-                return Ok(protected(
-                    (StatusCode::BAD_REQUEST, "invalid redirect target").into_response(),
-                ))
-            }
+            None => return Ok(invalid_redirect_response(&accounts, &words)),
         },
         _ => None,
     };
@@ -78,11 +74,7 @@ pub(super) async fn login(
             None => match return_to {
                 Some(raw) => match sso.validate_next(raw, &accounts.account_routes()) {
                     Some(valid) => Some(valid),
-                    None => {
-                        return Ok(protected(
-                            (StatusCode::BAD_REQUEST, "invalid redirect target").into_response(),
-                        ))
-                    }
+                    None => return Ok(invalid_redirect_response(&accounts, &words)),
                 },
                 None => Some(accounts.home(None)),
             },
@@ -95,9 +87,7 @@ pub(super) async fn login(
                     target: "kxed::livecell",
                     "rejecting SSO login redirect: request Host is missing, invalid, or unauthorized"
                 );
-                Ok(protected(
-                    (StatusCode::BAD_REQUEST, "invalid redirect host").into_response(),
-                ))
+                Ok(invalid_redirect_response(&accounts, &words))
             }
         };
     }
@@ -397,7 +387,10 @@ pub(super) fn sign_in_again(
         let next = return_to.and_then(|path| sso.validate_next(path, &accounts.account_routes()));
         return match sso.login_redirect_url(next.as_deref(), headers, None) {
             Some(target) => protected(Redirect::to(&target).into_response()),
-            None => protected((StatusCode::BAD_REQUEST, "invalid redirect host").into_response()),
+            None => {
+                let words = Words::negotiate(accounts, headers);
+                invalid_redirect_response(accounts, &words)
+            }
         };
     }
     let target = match return_to.and_then(|path| accounts.return_path(path)) {
@@ -405,6 +398,28 @@ pub(super) fn sign_in_again(
         None => accounts.login_path(),
     };
     protected(Redirect::to(&target).into_response())
+}
+
+fn invalid_redirect_response(accounts: &FlyAccounts, words: &Words) -> Response {
+    let page = build_invalid_redirect_page(accounts, words);
+    let mut response = protected(Html(words.render_account_page(page, "")).into_response());
+    *response.status_mut() = StatusCode::BAD_REQUEST;
+    response
+}
+
+fn build_invalid_redirect_page(accounts: &FlyAccounts, words: &Words) -> AccountPage {
+    let recovery = if accounts.uses_external_login() {
+        (accounts.home(None), "fly-account-back-to-panel")
+    } else {
+        (accounts.login_path(), "fly-account-sign-in")
+    };
+    let block = status::failure(
+        words,
+        words.t("fly-invalid-request"),
+        kxed_livecell::sdui::ResultStatus::Error,
+        Some(recovery),
+    );
+    status::with(status::blank(words, "fly-invalid-request-title"), block)
 }
 
 /// 确认页的「返回」：顶栏菜单带来的站内地址通过校验时回到那一页，否则回到当前租户的后台首页。
@@ -650,5 +665,25 @@ mod tests {
             invalid_html.contains("kxed-field-invalid"),
             "{invalid_html}"
         );
+    }
+
+    #[test]
+    fn invalid_redirect_renders_localized_account_error_page_with_400() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+
+        let zh = Words::chinese();
+        let zh_resp = super::invalid_redirect_response(&accounts, &zh);
+        assert_eq!(zh_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        let zh_html = zh.render_account_page(super::build_invalid_redirect_page(&accounts, &zh), "");
+        assert!(zh_html.contains("请求无效"), "{zh_html}");
+        assert!(zh_html.contains(r#"href="/account/login""#), "{zh_html}");
+
+        let en = Words::english();
+        let en_resp = super::invalid_redirect_response(&accounts, &en);
+        assert_eq!(en_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        let en_html = en.render_account_page(super::build_invalid_redirect_page(&accounts, &en), "");
+        assert!(en_html.contains("Invalid request"), "{en_html}");
+        assert!(en_html.contains(r#"href="/account/login""#), "{en_html}");
     }
 }
