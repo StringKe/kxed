@@ -166,15 +166,35 @@ impl<R: ResourceContract> ListPage<R> {
     ) -> Result<(), ResourceError> {
         // 取数失败由表格自己呈现：永久失败（如无效游标）已清空快照，页面保持可操作以便改查询；
         // 拒权只由 authorize_list 判定。主键解析不了的行是数据缺陷，重试不会变好：只收回该行的权限与动作。
-        let rows: Vec<(String, R::Id)> = self
-            .table
-            .loaded_records()
+        let loaded = self.table.loaded_records();
+        let mut missing_key_sample: Option<Vec<String>> = None;
+        let rows: Vec<(String, R::Id)> = loaded
             .into_iter()
             .filter_map(|row| {
                 let key = cell_text(row.value().get(R::key_field()));
+                if key.is_empty() {
+                    if missing_key_sample.is_none() {
+                        missing_key_sample = Some(
+                            row.value()
+                                .as_object()
+                                .map(|map| map.keys().cloned().collect())
+                                .unwrap_or_default(),
+                        );
+                    }
+                    return None;
+                }
                 key.parse::<R::Id>().ok().map(|id| (key, id))
             })
             .collect();
+        if let Some(available_fields) = missing_key_sample {
+            tracing::warn!(
+                target: "kxed::livecell",
+                resource = %R::label(),
+                key_field = R::key_field(),
+                ?available_fields,
+                "Fly list record is missing key_field; row links and row actions will be hidden for affected rows"
+            );
+        }
         let resource = self.resource.as_ref();
         let page = slots::prefetch::<R>(rows.iter().map(|(key, _)| key.clone()).collect()).await?;
         let grants = slots::with_prefetch(page, async {

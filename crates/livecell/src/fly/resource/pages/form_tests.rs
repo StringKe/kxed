@@ -527,3 +527,116 @@ fn default_record_label_falls_back_in_documented_order() {
         "Member"
     );
 }
+
+#[test]
+fn chinese_headings_include_natural_spacing() {
+    use crate::sdui::{Language, Locale};
+    let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
+    assert_eq!(
+        crate::fly::i18n::text(&zh, "fly-create-heading", &[("resource", "API 令牌".into())]),
+        "新建 API 令牌"
+    );
+    assert_eq!(
+        crate::fly::i18n::text(&zh, "fly-edit-heading", &[("record", "OKCall".into())]),
+        "编辑 OKCall"
+    );
+    assert_eq!(
+        crate::fly::i18n::text(&zh, "fly-view-heading", &[("resource", "OKCall".into())]),
+        "OKCall 详情"
+    );
+    assert_eq!(
+        crate::fly::i18n::text(&zh, "fly-import-heading", &[("resource", "API 令牌".into())]),
+        "导入 API 令牌"
+    );
+}
+
+#[tokio::test]
+async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_field() {
+    use crate::fly::resource::{ActionScope, ResourceAction, ViewPage};
+
+    #[derive(Clone, Default)]
+    struct MultiActionResource;
+
+    impl ResourceContract for MultiActionResource {
+        type Record = MemberRecord;
+        type Id = u64;
+
+        fn label() -> String {
+            "Member".to_owned()
+        }
+
+        fn form() -> Schema {
+            Schema::new().component(TextInput::make("name").label("Name"))
+        }
+
+        fn actions() -> Vec<ResourceAction> {
+            vec![ResourceAction::new("publish", ActionScope::Record)
+                .configure(|a| a.label("Publish").primary())]
+        }
+
+        async fn access(
+            &self,
+            _viewer: &Viewer,
+            _id: Option<&Self::Id>,
+        ) -> Result<ResourceAccess, ResourceError> {
+            Ok(ResourceAccess::all())
+        }
+
+        async fn authorize_action(
+            &self,
+            _viewer: &Viewer,
+            _action: &str,
+            _id: Option<&Self::Id>,
+        ) -> Result<bool, ResourceError> {
+            Ok(true)
+        }
+
+        async fn find(&self, _viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
+            Ok(MemberRecord {
+                id: *id,
+                name: "OKCall".to_owned(),
+                edit_note: String::new(),
+            })
+        }
+
+        async fn list(
+            &self,
+            _viewer: &Viewer,
+            _query: &TableQuery,
+        ) -> Result<RecordPage, ResourceError> {
+            // 故意缺少默认 key_field ("id")，验证不会 panic 且走完告警分支。
+            Ok(RecordPage::new(vec![Record::new(
+                "row-1",
+                json!({"uid": 1, "name": "MissingKey"}),
+            )]))
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/multi/{id}", || ViewPage::make(MultiActionResource))
+        .unwrap();
+    runtime
+        .page("/multi", || ListPage::make(MultiActionResource))
+        .unwrap();
+
+    let view = runtime
+        .test("/multi/7", Viewer::anonymous())
+        .await
+        .expect("mount view");
+    let html = view.html();
+    // 页头只保留一个实心 Primary（Edit），自定义 Publish 自动降为默认描边次级按钮。
+    assert_eq!(
+        html.matches("kxed-color-primary").count(),
+        1,
+        "only Edit should stay solid primary: {html}"
+    );
+    assert!(html.contains("Publish"), "{html}");
+    assert!(html.contains("kxed-button-outlined"), "{html}");
+
+    let list = runtime
+        .test("/multi", Viewer::anonymous())
+        .await
+        .expect("mount list with missing key_field");
+    list.assert_see("MissingKey");
+}

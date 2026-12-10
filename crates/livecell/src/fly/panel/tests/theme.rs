@@ -75,3 +75,88 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     assert!(!doc.contains("kxed-theme-switch"), "{doc}");
     assert!(doc.contains(r#"data-kxed-skeleton="dashboard""#), "{doc}");
 }
+
+#[tokio::test]
+async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_works() {
+    use super::Panel;
+    use crate::fly::panel::{collect_shells, AccountLinks, FrameVisit, PanelAccess};
+    use crate::sdui::{Html, Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, Viewer};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    struct AccountAccess;
+
+    impl PanelAccess for AccountAccess {
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        fn account_links(&self) -> Option<AccountLinks> {
+            Some(AccountLinks {
+                profile: "/account/profile".to_owned(),
+                sessions: "/account/sessions".to_owned(),
+                logout: "/account/logout".to_owned(),
+                tenant: "/account/tenant".to_owned(),
+                stop_impersonating: "/account/stop-impersonating".to_owned(),
+            })
+        }
+
+        fn account_tokens_url(&self) -> Option<String> {
+            Some("/account/tokens".to_owned())
+        }
+    }
+
+    #[derive(Default)]
+    struct Home;
+
+    impl LiveComponent for Home {
+        fn render(&self, _: RenderCtx<'_>) -> Html {
+            Html::text("home")
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    let (res, shells) = collect_shells(|| {
+        Panel::new("admin", "/admin", Arc::new(AccountAccess))
+            .page("/home", "Home", Home::default)
+            .register(&runtime)
+    });
+    res.expect("register panel");
+    let shell = shells.into_iter().next().expect("collected shell");
+
+    for tag in ["zh", "zh-CN"] {
+        let lang = Language::new(Locale::parse(tag).unwrap(), None);
+        let frame = (shell.framer)(FrameVisit {
+            viewer: Viewer::authenticated("alice"),
+            active_path: None,
+            params: BTreeMap::new(),
+            language: lang.clone(),
+            return_to: "/admin/home".to_owned(),
+        })
+        .await
+        .expect("framer ok")
+        .expect("framer allowed");
+
+        let html = frame
+            .render_app_page(
+                &lang,
+                Some("个人中心"),
+                None,
+                Some(("返回后台", "/admin/home")),
+                None,
+                Html::text("profile-body"),
+            )
+            .into_string();
+
+        assert!(html.contains(">浅色<"), "{tag}: {html}");
+        assert!(html.contains(">深色<"), "{tag}: {html}");
+        assert!(html.contains(">跟随系统<"), "{tag}: {html}");
+        assert!(!html.contains(">Light<"), "{tag}: {html}");
+        assert!(!html.contains(">Dark<"), "{tag}: {html}");
+        assert!(!html.contains(">Auto<"), "{tag}: {html}");
+        assert!(
+            html.contains("/account/tokens?return_to=%2Fadmin%2Fhome"),
+            "{tag}: {html}"
+        );
+    }
+}

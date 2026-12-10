@@ -55,12 +55,20 @@ impl<'a> TopbarCtx<'a> {
     /// `without_account_menu()` 之后自己在 `topbar_item` 里组合菜单时用它；没有账户地址或 viewer 未登录时为空。
     pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
         match self.links {
-            Some(links) if self.viewer.is_authenticated() => links.menu(
-                ctx,
-                &self.labelled_profile(ctx),
-                self.return_to,
-                self.api_tokens_url,
-            ),
+            Some(links) if self.viewer.is_authenticated() => {
+                let fallback_tokens = self
+                    .api_tokens_url
+                    .is_none()
+                    .then(|| self.access.account_tokens_url())
+                    .flatten();
+                links.menu(
+                    ctx,
+                    &self.labelled_profile(ctx),
+                    self.return_to,
+                    self.api_tokens_url,
+                    fallback_tokens.as_deref(),
+                )
+            }
             _ => Vec::new(),
         }
     }
@@ -103,6 +111,7 @@ impl AccountLinks {
         profile: &ViewerProfile,
         return_to: &str,
         api_tokens_url: Option<&str>,
+        account_tokens_url: Option<&str>,
     ) -> Vec<Html> {
         let back = format!("return_to={}", encode_url_component(return_to));
         let mut slots = Vec::new();
@@ -128,6 +137,11 @@ impl AccountLinks {
             menu = menu.link(Link::make(
                 crate::fly::i18n::msg("fly-api-tokens-title"),
                 tokens_url.to_owned(),
+            ));
+        } else if let Some(tokens_url) = account_tokens_url.filter(|url| !url.is_empty()) {
+            menu = menu.link(link(
+                "fly-api-tokens-title",
+                format!("{tokens_url}?{back}"),
             ));
         }
         let menu = menu.divider().link(link(

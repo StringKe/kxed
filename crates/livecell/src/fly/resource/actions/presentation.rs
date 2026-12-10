@@ -141,6 +141,19 @@ impl SchemaComponent for RowActions {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let id = cell_text(ctx.get(self.key_field));
         if id.is_empty() {
+            if !self.actions.is_empty() || !self.record_links.is_empty() || self.delete.is_some() {
+                let available_fields: Vec<&str> = ctx
+                    .get("")
+                    .and_then(Value::as_object)
+                    .map(|map| map.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    key_field = self.key_field,
+                    ?available_fields,
+                    "Fly row actions skipped because record is missing key_field; check ResourceContract::key_field()"
+                );
+            }
             return Html::default();
         }
         // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的链接与动作不占平铺名额。

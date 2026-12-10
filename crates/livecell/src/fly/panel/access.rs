@@ -108,6 +108,12 @@ pub trait PanelAccess: Send + Sync + 'static {
         None
     }
 
+    /// 顶栏用户菜单里「个人 API 令牌」独立账户页地址（如 `/account/tokens`）；
+    /// 缺省为 `None`，当 Panel 未单独调用 `with_api_tokens` 时由 `topbar` 自动回退读取并附带 `?return_to=...`。
+    fn account_tokens_url(&self) -> Option<String> {
+        None
+    }
+
     /// 返回当前 `viewer` 有权进入的跨应用侧栏链接列表；缺省返回空列表。
     fn accessible_apps(&self, _viewer: &Viewer) -> impl Future<Output = Vec<AppLink>> + Send {
         std::future::ready(Vec::new())
@@ -142,6 +148,8 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
 
     fn role_label(&self, role: &str) -> Option<Text>;
 
+    fn account_tokens_url(&self) -> Option<String>;
+
     fn accessible_apps<'a>(&'a self, viewer: &'a Viewer) -> ComponentFuture<'a, Vec<AppLink>>;
 }
 
@@ -173,6 +181,10 @@ impl<A: PanelAccess> ErasedPanelAccess for A {
 
     fn role_label(&self, role: &str) -> Option<Text> {
         PanelAccess::role_label(self, role)
+    }
+
+    fn account_tokens_url(&self) -> Option<String> {
+        PanelAccess::account_tokens_url(self)
     }
 
     fn accessible_apps<'a>(&'a self, viewer: &'a Viewer) -> ComponentFuture<'a, Vec<AppLink>> {

@@ -9,8 +9,8 @@ use super::{navigation, AppLink, PanelTheme, Shared, TopbarCtx};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{
-    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
-    ResolvedNavigation, SchemaRender, Viewer, ViewerProfile,
+    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, Locale, RenderCtx,
+    RenderOperation, ResolvedNavigation, SchemaRender, Viewer, ViewerProfile,
 };
 use crate::LivecellRuntime;
 use serde_json::Value;
@@ -224,8 +224,10 @@ impl PanelFrame {
         content: Html,
     ) -> Html {
         let state = Value::Null;
+        let resolved_locale = normalize_builtin_locale(language.locale());
+        let effective_locale = resolved_locale.as_ref().unwrap_or_else(|| language.locale());
         let base = RenderCtx::new("kxed-fly-frame", 0)
-            .with_locale(language.locale(), language.catalog());
+            .with_locale(effective_locale, language.catalog());
         let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
         let ctx = ctx.with_viewer_profile(&self.profile);
         let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
@@ -266,8 +268,10 @@ impl PanelFrame {
         content: Html,
     ) -> Html {
         let state = Value::Null;
+        let resolved_locale = normalize_builtin_locale(language.locale());
+        let effective_locale = resolved_locale.as_ref().unwrap_or_else(|| language.locale());
         let base = RenderCtx::new("kxed-fly-app-frame", 0)
-            .with_locale(language.locale(), language.catalog());
+            .with_locale(effective_locale, language.catalog());
         let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
         let ctx = ctx.with_viewer_profile(&self.profile);
         let timezone = requested_timezone
@@ -317,4 +321,18 @@ impl PanelFrame {
             .child(ctx.render(layout))
             .to_html()
     }
+}
+
+/// 将不带地区后缀的简体中文 tag（如 `zh`、`zh-Hans`）归一到内置目录存在的 `zh-CN`，
+/// 避免 `AppLayout` / `PanelLayout` 内的 `ThemeSwitch` 等 SDUI 内置文案意外回退英文。
+fn normalize_builtin_locale(locale: &Locale) -> Option<Locale> {
+    let tag = locale.as_str();
+    if tag.eq_ignore_ascii_case("zh")
+        || tag.eq_ignore_ascii_case("zh-hans")
+        || tag.eq_ignore_ascii_case("zh-hans-cn")
+        || tag.eq_ignore_ascii_case("zh-sg")
+    {
+        return Locale::parse("zh-CN").ok();
+    }
+    None
 }

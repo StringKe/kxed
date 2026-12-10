@@ -3,7 +3,8 @@
 
 use super::{ActionScope, ActionState};
 use crate::sdui::{
-    Action, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm, ResourcePage,
+    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm,
+    ResourcePage, Variant,
 };
 use serde_json::Value;
 
@@ -25,7 +26,7 @@ impl ActionState {
         record: Option<&str>,
         header: PageHeader,
     ) -> ResourcePage {
-        let actions = self.page_actions(record);
+        let actions = normalize_header_actions(self.page_actions(record), header.primary.is_some());
         let primary = header.primary.map(Link::button);
         let toggle = header.toggle.map(Link::button);
         let count = actions.len()
@@ -85,4 +86,55 @@ impl ActionState {
         }
         bound
     }
+}
+
+/// 保证单页页头至多存在一个实心 `Color::Primary` 主按钮：
+/// 当 `has_primary_link` 为真（如详情页「编辑」、列表页「新建」），或已有前序动作占用实心 Primary 名额时，
+/// 其余实心 Primary 辅助动作自动降级为默认描边次级按钮，避免页头多枚蓝色实心按钮视觉冲突。
+fn normalize_header_actions(actions: Vec<Action>, has_primary_link: bool) -> Vec<Action> {
+    let mut primary_taken = has_primary_link;
+    let empty = ClosureCtx::empty();
+    actions
+        .into_iter()
+        .map(|action| {
+            let is_solid_primary = action.chrome().color.get(&empty) == Color::Primary
+                && action.chrome().variant.get(&empty) == Variant::Filled;
+            if primary_taken {
+                demote_secondary_primary(action)
+            } else if is_solid_primary {
+                primary_taken = true;
+                action
+            } else {
+                action
+            }
+        })
+        .collect()
+}
+
+fn demote_secondary_primary(mut action: Action) -> Action {
+    let orig_color = action.chrome().color.clone();
+    let orig_variant = action.chrome().variant.clone();
+    action.chrome_mut().color = Closure::new({
+        let orig_color = orig_color.clone();
+        let orig_variant = orig_variant.clone();
+        move |ctx| {
+            let color = orig_color.get(ctx);
+            let variant = orig_variant.get(ctx);
+            if color == Color::Primary && variant == Variant::Filled {
+                Color::Default
+            } else {
+                color
+            }
+        }
+    });
+    action.chrome_mut().variant = Closure::new(move |ctx| {
+        let color = orig_color.get(ctx);
+        let variant = orig_variant.get(ctx);
+        if color == Color::Primary && variant == Variant::Filled {
+            Variant::Outlined
+        } else {
+            variant
+        }
+    });
+    action
 }
