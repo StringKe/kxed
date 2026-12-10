@@ -3,7 +3,7 @@
 
 use super::Frame;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{Button, Html, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
+use crate::sdui::{Button, Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 
 /// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案。
 pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool) -> Html {
@@ -85,19 +85,44 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
     let mut cell = HtmlTd::new()
         .class(ElementKind::TABLE_EMPTY.default_classes())
         .colspan(frame.span());
-    if !empty.is_rich() {
-        return line(
-            cell.child(Html::text(&empty.message.get(&frame.ctx))),
-            "empty",
-        );
+    if empty.heading.is_none() && empty.actions.is_none() && has_active_filters(frame.state) {
+        let reset = HtmlA::new()
+            .class(ElementKind::BUTTON.default_classes())
+            .class("kxed-color-default")
+            .href(frame.state.clear_all_filters_url())
+            .data("livecell-navigate", "")
+            .child(Html::text(&frame.ctx.sdui("sdui-table-reset-filters")));
+        cell = cell
+            .child(
+                HtmlDiv::new()
+                    .class("kxed-empty-icon")
+                    .aria("hidden", "true")
+                    .child(crate::sdui::icons::search()),
+            )
+            .child(
+                HtmlP::new()
+                    .class(ElementKind::LABEL.default_classes())
+                    .child(Html::text(&frame.ctx.sdui("sdui-no-matching-results"))),
+            )
+            .child(
+                HtmlDiv::new()
+                    .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
+                    .child(reset),
+            );
+        return line(cell, "empty");
     }
-    if let Some(icon) = &empty.icon {
-        cell = cell.child(
-            HtmlDiv::new()
-                .aria("hidden", "true")
-                .child(icon.get(&frame.ctx)),
-        );
-    }
+    let icon = empty
+        .icon
+        .as_ref()
+        .map_or_else(crate::sdui::feedback::empty::tray, |icon| {
+            icon.get(&frame.ctx)
+        });
+    cell = cell.child(
+        HtmlDiv::new()
+            .class("kxed-empty-icon")
+            .aria("hidden", "true")
+            .child(icon),
+    );
     let heading = match &empty.heading {
         Some(heading) => heading.get(&frame.ctx),
         None => empty.message.get(&frame.ctx),
@@ -122,6 +147,16 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
         );
     }
     line(cell, "empty")
+}
+
+fn has_active_filters(state: &crate::sdui::table::TableState) -> bool {
+    let query = state.query();
+    !query.search().trim().is_empty()
+        || query
+            .column_searches()
+            .values()
+            .any(|term| !term.trim().is_empty())
+        || !query.filters().is_empty()
 }
 
 fn line(cell: HtmlTd, state: &str) -> Html {

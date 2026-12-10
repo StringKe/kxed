@@ -36,7 +36,7 @@ impl DateEntry {
             suffix: None,
             date_only: false,
             calendar_date: false,
-            viewer_time_zone: false,
+            viewer_time_zone: true,
             relative: false,
             with_millis: false,
             utc_tooltip: None,
@@ -44,9 +44,20 @@ impl DateEntry {
         }
     }
 
-    /// 按查看者/业务时区显示：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
+    /// 按查看者/业务时区显示（瞬时时刻默认开启）：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
     pub fn viewer_time_zone(mut self) -> Self {
         self.viewer_time_zone = true;
+        self
+    }
+
+    /// 显式关闭查看者/业务时区换算，固定按 UTC 输出。
+    pub fn utc(self) -> Self {
+        self.without_viewer_time_zone()
+    }
+
+    /// 显式关闭查看者/业务时区换算，固定按 UTC 输出。
+    pub fn without_viewer_time_zone(mut self) -> Self {
+        self.viewer_time_zone = false;
         self
     }
 

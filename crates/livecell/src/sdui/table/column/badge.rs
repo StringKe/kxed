@@ -57,9 +57,11 @@ impl BadgeColumn {
         self
     }
 
-    /// 取值文本化后等于 `value` 时用这个语义色。
+    /// 取值文本化后等于 `value` 时用这个语义色；重复登记时后者覆盖前者。
     pub fn color_for(mut self, value: impl Into<String>, color: Color) -> Self {
-        self.colors.push((value.into(), color));
+        let value = value.into();
+        self.colors.retain(|(known, _)| known != &value);
+        self.colors.push((value, color));
         self
     }
 
@@ -68,17 +70,40 @@ impl BadgeColumn {
     where
         S: Into<String>,
     {
-        self.colors.extend(
-            colors
-                .into_iter()
-                .map(|(value, color)| (value.into(), color)),
-        );
+        for (value, color) in colors {
+            self = self.color_for(value, color);
+        }
         self
     }
 
-    /// 取值文本化后等于 `value` 时在药丸里贴一个图标。schema 层不自带图标集，图标由产品提供。
+    /// 一站式登记状态值对应的展示文案与语义色。
+    pub fn state(
+        self,
+        value: impl Into<String>,
+        label: impl IntoClosure<String>,
+        color: Color,
+    ) -> Self {
+        let value = value.into();
+        self.label_for(value.clone(), label).color_for(value, color)
+    }
+
+    /// 批量登记状态值对应的展示文案与语义色。
+    pub fn states<S, L>(mut self, states: impl IntoIterator<Item = (S, L, Color)>) -> Self
+    where
+        S: Into<String>,
+        L: IntoClosure<String>,
+    {
+        for (value, label, color) in states {
+            self = self.state(value, label, color);
+        }
+        self
+    }
+
+    /// 取值文本化后等于 `value` 时在药丸里贴一个图标；重复登记时后者覆盖前者。
     pub fn icon_for(mut self, value: impl Into<String>, icon: impl IntoClosure<Html>) -> Self {
-        self.icons.push((value.into(), icon.into_closure()));
+        let value = value.into();
+        self.icons.retain(|(known, _)| known != &value);
+        self.icons.push((value, icon.into_closure()));
         self
     }
 }

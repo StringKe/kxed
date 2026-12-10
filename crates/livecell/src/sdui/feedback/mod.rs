@@ -2,7 +2,7 @@
 //! 组件只呈现调用方算好的状态，不取数；在途与断线指示走 runtime 已有的 `data-livecell-loading` 与 `data-livecell-offline`。
 
 mod alert;
-mod empty;
+pub(crate) mod empty;
 mod illustration;
 mod offline;
 mod progress;

@@ -5,7 +5,9 @@ use super::level::CalendarLevel;
 use super::temporal::{self, Temporal, TemporalKind};
 use super::tz::{TemporalTimezone, TemporalTimezoneKind, TemporalTimezoneSource};
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, ClosureCtx, ElementKind, IntoClosure,
+    field::{DerivedEntryKind, Field},
+    field_api::field_builders,
+    ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::Html;
 
@@ -17,8 +19,10 @@ pub struct DatePicker {
 
 impl DatePicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::TEXT_INPUT);
+        field.derived_entry = DerivedEntryKind::Date;
         Self {
-            field: Field::new(name, ElementKind::TEXT_INPUT),
+            field,
             temporal: Temporal::new(),
         }
     }
@@ -74,8 +78,10 @@ pub struct DateTimePicker {
 
 impl DateTimePicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::TEXT_INPUT);
+        field.derived_entry = DerivedEntryKind::DateTime;
         Self {
-            field: Field::new(name, ElementKind::TEXT_INPUT),
+            field,
             temporal: Temporal::new(),
         }
     }

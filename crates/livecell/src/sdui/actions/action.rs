@@ -18,6 +18,8 @@ pub struct Action {
     arguments: Closure<Vec<Value>>,
     metadata: Closure<Value>,
     pub(super) call: Option<ProcedureCall>,
+    pending_input: Option<Closure<Value>>,
+    pending_success: Option<Closure<String>>,
     /// 写过 `.arguments` 或 `.metadata`：与 `.run` 互斥，`ActionSet` 收入时拒绝。
     pub(super) wired: bool,
 }
@@ -40,6 +42,8 @@ impl Action {
             arguments: Closure::value(Vec::new()),
             metadata: Closure::value(Value::Object(Default::default())),
             call: None,
+            pending_input: None,
+            pending_success: None,
             wired: false,
         }
     }
@@ -51,8 +55,8 @@ impl Action {
         crate::sdui::record_procedure_use(procedure, crate::sdui::ProcedureUsage::Action);
         self.call = Some(ProcedureCall {
             procedure,
-            input: None,
-            success: None,
+            input: self.pending_input.take(),
+            success: self.pending_success.take(),
         });
         self
     }
@@ -71,20 +75,31 @@ impl Action {
         }
     }
 
-    /// 页面动作的 input，缺省空对象；行动作与批量动作的 input 由 `ActionSet` 构造。
+    /// 页面动作的 input，缺省空对象；行动作与批量动作的 input 由 `ActionSet` 构造。可在 `.run(...)` 前后任意顺序调用。
     pub fn input(mut self, input: impl IntoClosure<Value>) -> Self {
+        let input = input.into_closure();
         if let Some(call) = &mut self.call {
-            call.input = Some(input.into_closure());
+            call.input = Some(input);
+        } else {
+            self.pending_input = Some(input);
         }
         self
     }
 
-    /// 成功通知的文案，缺省是「`<label>`已完成」。
+    /// 成功通知的文案，缺省是「`<label>`已完成」。可在 `.run(...)` 前后任意顺序调用。
     pub fn success(mut self, text: impl IntoClosure<String>) -> Self {
+        let text = text.into_closure();
         if let Some(call) = &mut self.call {
-            call.success = Some(text.into_closure());
+            call.success = Some(text);
+        } else {
+            self.pending_success = Some(text);
         }
         self
+    }
+
+    /// `success` 的清晰别名，避免与语义色命名混淆。
+    pub fn success_message(self, text: impl IntoClosure<String>) -> Self {
+        self.success(text)
     }
 
     pub(crate) fn name_with(&self, ctx: &ClosureCtx<'_>) -> String {
@@ -198,6 +213,7 @@ impl Action {
             trigger.render_control(ctx),
             modal.render_with_context(
                 ctx,
+                self.chrome.color.get(ctx),
                 &key,
                 &name,
                 &self.chrome.label_text(ctx),
@@ -214,3 +230,42 @@ impl Action {
 }
 
 action_builders!(Action);
+
+#[cfg(test)]
+mod order_tests {
+    use super::Action;
+    use crate::sdui::ClosureCtx;
+    use serde_json::json;
+
+    #[test]
+    fn input_and_success_work_before_or_after_run() {
+        let before = Action::make("ban")
+            .input(json!({"force": true}))
+            .success_message("Banned")
+            .run("users.ban");
+        let call = before.call.as_ref().expect("call");
+        assert_eq!(call.procedure, "users.ban");
+        assert_eq!(
+            call.input.as_ref().unwrap().get(&ClosureCtx::empty()),
+            json!({"force": true})
+        );
+        assert_eq!(
+            call.success.as_ref().unwrap().get(&ClosureCtx::empty()),
+            "Banned"
+        );
+
+        let after = Action::make("ban")
+            .run("users.ban")
+            .input(json!({"force": false}))
+            .success("Done");
+        let call = after.call.as_ref().expect("call");
+        assert_eq!(
+            call.input.as_ref().unwrap().get(&ClosureCtx::empty()),
+            json!({"force": false})
+        );
+        assert_eq!(
+            call.success.as_ref().unwrap().get(&ClosureCtx::empty()),
+            "Done"
+        );
+    }
+}

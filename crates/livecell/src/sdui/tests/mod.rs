@@ -3,6 +3,7 @@ mod procedures;
 mod remote_fields;
 mod surface;
 mod tooltips;
+mod ux_dx_polish;
 
 use crate::sdui::*;
 use std::collections::BTreeMap;

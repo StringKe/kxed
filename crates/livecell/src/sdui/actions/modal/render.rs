@@ -16,9 +16,11 @@ const TRANSITION: [(&str, &str); 4] = [
     ("x-transition:leave-end", "kxed-modal-hidden"),
 ];
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     modal: &Modal,
     ctx: &ClosureCtx<'_>,
+    trigger_color: Color,
     key: &str,
     action: &str,
     heading: &str,
@@ -63,7 +65,7 @@ pub(super) fn render(
     let (body_div, backdrop_close) = body(modal, ctx, key);
     panel = panel
         .child(body_div)
-        .child(footer(modal, ctx, action, arguments, metadata));
+        .child(footer(modal, ctx, trigger_color, action, arguments, metadata));
     root(modal, ctx, action, panel, backdrop_close)
 }
 
@@ -111,6 +113,7 @@ fn body(modal: &Modal, ctx: &ClosureCtx<'_>, key: &str) -> (HtmlDiv, bool) {
 fn footer(
     modal: &Modal,
     ctx: &ClosureCtx<'_>,
+    trigger_color: Color,
     action: &str,
     arguments: Vec<Value>,
     metadata: Value,
@@ -120,7 +123,7 @@ fn footer(
         .outlined()
         .alpine("x-on:click", CLOSE_EXPRESSION);
     let submit = Button::make(modal.submit_label.get(ctx))
-        .color(modal.color.get(ctx))
+        .color(modal.resolve_color(ctx, trigger_color))
         .action(action.to_string())
         .arguments(arguments)
         .metadata(metadata)

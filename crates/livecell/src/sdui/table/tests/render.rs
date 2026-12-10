@@ -104,7 +104,9 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
         .empty_message("Nothing here")
         .render_schema(&context.ctx())
         .into_string();
-    assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">Nothing here</td>"));
+    assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
+    assert!(html.contains("kxed-empty-icon"));
+    assert!(html.contains("<p class=\"kxed-label\">Nothing here</p>"));
 
     let mut flaky = TableState::new(
         "users",

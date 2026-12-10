@@ -8,12 +8,21 @@ use serde_json::json;
 #[test]
 fn date_cells_keep_the_machine_value_and_delegate_the_human_text() {
     let iso = cell(
-        &DateColumn::make("created_at").date_only(),
+        &DateColumn::make("created_at").date_only().utc(),
         json!({"created_at": "2026-09-05T11:22:33Z"}),
     );
     assert!(
         iso.contains("<time datetime=\"2026-09-05T11:22:33Z\">2026-09-05</time>"),
         "{iso}"
+    );
+
+    let default_tz = cell(
+        &DateColumn::make("created_at"),
+        json!({"created_at": "2026-09-05T11:22:33Z"}),
+    );
+    assert!(
+        default_tz.contains("data-livecell-local-time=\"datetime\""),
+        "{default_tz}"
     );
 
     let formatted = cell(
@@ -121,7 +130,7 @@ fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative(
 
     // 纯 4 位年份字符串不被 Auto 误判为 1970 Unix 秒
     let year_str = cell(
-        &DateColumn::make("created_at"),
+        &DateColumn::make("created_at").utc(),
         json!({"created_at": "2026"}),
     );
     assert!(

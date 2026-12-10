@@ -5,6 +5,7 @@ use super::render::render_entry;
 use super::InfolistEntry;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    SchemaSource,
 };
 use crate::sdui::{Assets, Html, HtmlDl, ToHtml};
 use serde_json::Value;
@@ -13,6 +14,8 @@ use serde_json::Value;
 pub struct Infolist {
     record: Closure<Value>,
     entries: Vec<Box<dyn InfolistEntry>>,
+    pub(super) derived_schema: Option<SchemaSource>,
+    pub(super) derived_entry_names: Vec<String>,
     pub(super) descriptions: Descriptions,
     assets: Assets,
 }
@@ -22,6 +25,8 @@ impl Infolist {
         Self {
             record: record.into_closure(),
             entries: Vec::new(),
+            derived_schema: None,
+            derived_entry_names: Vec::new(),
             descriptions: Descriptions::default(),
             assets: Assets::default(),
         }
@@ -48,9 +53,14 @@ impl Infolist {
 
     /// 返回当前列表所有条目引用的字段路径（按声明顺序）。
     pub fn entry_names(&self) -> Vec<&str> {
-        self.entries
+        self.derived_entry_names
             .iter()
-            .map(|entry| entry.entry().name.as_str())
+            .map(String::as_str)
+            .chain(
+                self.entries
+                    .iter()
+                    .map(|entry| entry.entry().name.as_str()),
+            )
             .collect()
     }
 
@@ -59,6 +69,11 @@ impl Infolist {
         let record_ctx = ctx.for_record(&record);
         let list = HtmlDl::new().class(ElementKind::INFOLIST.default_classes());
         let (mut list, styled) = self.descriptions.apply(list, ctx);
+        if let Some(schema) = &self.derived_schema {
+            for entry in super::derived::build_entries(schema, &record_ctx) {
+                list = list.child(render_entry(entry.as_ref(), &record_ctx));
+            }
+        }
         for entry in &self.entries {
             list = list.child(render_entry(entry.as_ref(), &record_ctx));
         }

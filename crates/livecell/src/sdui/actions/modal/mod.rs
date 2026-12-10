@@ -46,7 +46,7 @@ pub struct Modal {
     submit_label: Closure<String>,
     cancel_label: Closure<String>,
     close_label: Closure<String>,
-    color: Closure<Color>,
+    color: Option<Closure<Color>>,
     close_on_escape: Closure<bool>,
     close_on_backdrop_click: Option<Closure<bool>>,
     closable: Closure<bool>,
@@ -68,7 +68,7 @@ impl Default for Modal {
             submit_label: crate::sdui::i18n::msg("sdui-confirm"),
             cancel_label: crate::sdui::i18n::msg("sdui-cancel"),
             close_label: crate::sdui::i18n::msg("sdui-close"),
-            color: Closure::value(Color::Primary),
+            color: None,
             close_on_escape: Closure::value(true),
             close_on_backdrop_click: None,
             closable: Closure::value(true),
@@ -129,10 +129,20 @@ impl Modal {
         self
     }
 
-    /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。
+    /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。未显式设置时继承触发按钮语义色（`Default` 退回 `Primary`）。
     pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.color = color.into_closure();
+        self.color = Some(color.into_closure());
         self
+    }
+
+    pub(super) fn resolve_color(&self, ctx: &ClosureCtx<'_>, trigger_color: Color) -> Color {
+        match &self.color {
+            Some(color) => color.get(ctx),
+            None => match trigger_color {
+                Color::Default => Color::Primary,
+                semantic => semantic,
+            },
+        }
     }
 
     /// 按 Escape 不关闭对话框，默认关闭；与 `Drawer::without_close_on_escape` 同名同义。
@@ -214,9 +224,11 @@ impl Modal {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_with_context(
         &self,
         ctx: &ClosureCtx<'_>,
+        trigger_color: Color,
         key: &str,
         action: &str,
         label: &str,
@@ -224,7 +236,16 @@ impl Modal {
         metadata: serde_json::Value,
     ) -> Html {
         let heading = self.resolve_heading(ctx, label);
-        render::render(self, ctx, key, action, &heading, arguments, metadata)
+        render::render(
+            self,
+            ctx,
+            trigger_color,
+            key,
+            action,
+            &heading,
+            arguments,
+            metadata,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]

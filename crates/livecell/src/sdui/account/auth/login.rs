@@ -29,7 +29,7 @@ impl LoginForm {
             password_label: crate::sdui::i18n::msg("sdui-login-password"),
             remember_label: crate::sdui::i18n::msg("sdui-login-remember"),
             remember: true,
-            revealable: false,
+            revealable: true,
             username_rules: Vec::new(),
             password_rules: Vec::new(),
             submit: None,
@@ -62,9 +62,15 @@ impl LoginForm {
         self
     }
 
-    /// 给密码框加明文切换按钮。
+    /// 给密码框加明文切换按钮（默认已开启）。
     pub fn revealable(mut self) -> Self {
         self.revealable = true;
+        self
+    }
+
+    /// 隐藏密码框的明文切换按钮。
+    pub fn without_revealable(mut self) -> Self {
+        self.revealable = false;
         self
     }
 

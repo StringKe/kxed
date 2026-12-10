@@ -2,7 +2,7 @@ use super::{ComboboxState, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::list_id;
 use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
 /// 收起时显示当前选中项的触发器。可访问名称与 listbox 同指向字段 label。
 pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> Html {
@@ -49,13 +49,15 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
         } else {
             Html::text(&labels.join(", "))
         };
-        return trigger
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-select-trigger-text")
-                    .child(content),
-            )
-            .to_html();
+        let mut rendered = trigger.child(
+            HtmlSpan::new()
+                .class("kxed-select-trigger-text")
+                .child(content),
+        );
+        if state.interactive && !state.required && !state.selected_values.is_empty() {
+            rendered = rendered.child(clear_button(ctx, &target, true));
+        }
+        return rendered.to_html();
     }
     let selected = state.selected_values.first().and_then(|value| {
         state
@@ -64,16 +66,39 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
             .find(|option| &option.value.get(ctx) == value)
             .map(|option| option.label.get(ctx))
     });
+    let has_selection = selected.is_some();
     let text = match selected {
         Some(label) => Html::text(&label),
         None => placeholder_span(&state.placeholder),
     };
-    trigger
-        .child(
-            HtmlSpan::new()
-                .data("livecell-selected-label", target)
-                .child(text),
-        )
+    let mut rendered = trigger.child(
+        HtmlSpan::new()
+            .data("livecell-selected-label", &target)
+            .child(text),
+    );
+    if state.interactive && !state.required && state.searchable && has_selection {
+        rendered = rendered.child(clear_button(ctx, &target, false));
+    }
+    rendered.to_html()
+}
+
+fn clear_button(ctx: &ClosureCtx<'_>, target: &str, multiple: bool) -> Html {
+    let params = if multiple {
+        serde_json::to_string(&serde_json::json!([target, []]))
+            .expect("select clear multiple params serialize")
+    } else {
+        serde_json::to_string(&[target, ""]).expect("select clear params serialize")
+    };
+    HtmlButton::new()
+        .class("kxed-select-clear")
+        .r#type("button")
+        .aria("label", ctx.sdui("sdui-clear-selection"))
+        .data("livecell-click", crate::sdui::FIELD_SELECT)
+        .data("livecell-params", params)
+        .attr("x-on:click.stop", "open = false")
+        .attr("x-on:keydown.enter.stop", "")
+        .attr("x-on:keydown.space.stop", "")
+        .child(Html::text("×"))
         .to_html()
 }
 

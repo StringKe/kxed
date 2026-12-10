@@ -49,7 +49,7 @@ pub(super) fn render(
         .outlined()
         .alpine("x-on:click", "kxedSet(false)");
     let submit = Button::make(modal.submit_label.get(ctx))
-        .color(modal.color.get(ctx))
+        .color(modal.resolve_color(ctx, chrome.color.get(ctx)))
         .action(action.to_string())
         .arguments(arguments)
         .metadata(metadata)

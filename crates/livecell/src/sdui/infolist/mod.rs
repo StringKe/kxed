@@ -52,3 +52,24 @@ pub trait InfolistEntry: Send + Sync + 'static {
 
     fn value(&self, prepared: &PreparedEntry<'_>) -> Html;
 }
+
+impl InfolistEntry for Box<dyn InfolistEntry> {
+    fn entry(&self) -> &Entry {
+        (**self).entry()
+    }
+
+    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+        (**self).value(prepared)
+    }
+}
+
+/// 异构详情条目集合宏，免去手动装箱与类型擦除样板。
+#[macro_export]
+macro_rules! entries {
+    () => {
+        ::std::vec::Vec::<::std::boxed::Box<dyn $crate::sdui::InfolistEntry>>::new()
+    };
+    ($($entry:expr),+ $(,)?) => {
+        ::std::vec![$(::std::boxed::Box::new($entry) as ::std::boxed::Box<dyn $crate::sdui::InfolistEntry>),+]
+    };
+}

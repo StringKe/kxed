@@ -46,6 +46,16 @@ impl AsField for Field {
     }
 }
 
+/// `Infolist::from_schema` 派生详情条目时使用的字段语义提示。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DerivedEntryKind {
+    #[default]
+    Text,
+    Boolean,
+    Date,
+    DateTime,
+}
+
 /// 字段的通用 chrome 载体，本身不是字段：它只持有 label、helper、校验、live 绑定与可见性这类所有字段共用的状态，控件 HTML 由持有它的组件自己渲染。自定义字段把它作为名为 `field` 的成员，再用 `field_builders!` 生成链式 builder。
 #[derive(Clone)]
 #[non_exhaustive]
@@ -103,6 +113,7 @@ pub struct Field {
     pub copy_label: Closure<String>,
     /// 容器字段的子字段来源，批量 validator 与 dehydrator 据此逐条执行子字段声明。
     pub(crate) nested: Option<NestedRender>,
+    pub(crate) derived_entry: DerivedEntryKind,
 }
 
 impl Field {
@@ -115,6 +126,11 @@ impl Field {
     /// 外部唯一的构造入口：`kind` 决定控件默认 class，`ElementKind::input_control` 声明的槽位会先叠加 `ElementKind::INPUT` 基类。
     pub fn new(name: impl IntoClosure<String>, kind: ElementKind) -> Self {
         let base = kind.has_input_base().then_some(ElementKind::INPUT);
+        let derived_entry = if kind == ElementKind::CHECKBOX || kind == ElementKind::TOGGLE {
+            DerivedEntryKind::Boolean
+        } else {
+            DerivedEntryKind::Text
+        };
         Self {
             name: name.into_closure(),
             state: None,
@@ -167,6 +183,7 @@ impl Field {
             copyable: Closure::value(false),
             copy_label: crate::sdui::i18n::msg("sdui-copy"),
             nested: None,
+            derived_entry,
         }
     }
 

@@ -43,19 +43,32 @@ mod tests;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use crate::LiveBrowser;
+/// 异构组件 `Schema` 构造宏，支持混合不同 `SchemaComponent` 类型。
+#[macro_export]
+macro_rules! schema {
+    () => {
+        $crate::sdui::Schema::new()
+    };
+    ($($item:expr),+ $(,)?) => {{
+        let mut schema = $crate::sdui::Schema::new();
+        $(schema = schema.component($item);)+
+        schema
+    }};
+}
+
 pub use crate::{
     action_builders, action_chrome_builders, action_control_builders, action_keybinding_builders,
     action_modal_builders, append_html, check_asset_directory, column_builders,
     column_common_builders, column_edit_builders, column_link_builders, column_text_builders,
-    command_ack_frame, component_asset_builders, content_hash, current_procedures, elements,
-    entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
-    escape_attribute, escape_text, field_alpine_builders, field_asset_builders, field_builders,
-    field_class_builders, field_input_attribute_builders, field_layout_builders,
-    field_live_builders, field_slot_builder, field_slot_builders, field_state_builders,
-    field_ui_state_builders, field_validation_builders, field_visibility_builders, html,
-    is_command_ack_requested, is_recording_procedure_uses, layout_columns_builders,
-    layout_span_builders, lint, probe_frame_id, probe_page_uses, record_procedure_use, script,
-    store, style, url, widget_chrome_builders, AddressError, AssetDescriptor,
+    columns, command_ack_frame, component_asset_builders, content_hash, current_procedures,
+    elements, entries, entry_builders, entry_common_builders, entry_slot_builder,
+    entry_slot_builders, escape_attribute, escape_text, field_alpine_builders,
+    field_asset_builders, field_builders, field_class_builders, field_input_attribute_builders,
+    field_layout_builders, field_live_builders, field_slot_builder, field_slot_builders,
+    field_state_builders, field_ui_state_builders, field_validation_builders,
+    field_visibility_builders, html, is_command_ack_requested, is_recording_procedure_uses,
+    layout_columns_builders, layout_span_builders, lint, probe_frame_id, probe_page_uses,
+    record_procedure_use, schema, script, store, style, url, widget_chrome_builders, AddressError, AssetDescriptor,
     AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource,
     Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage, ClusterRelay,
     CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
@@ -128,6 +141,7 @@ pub use fields::{
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
 pub use infolist::DescriptionsLayout;
+pub use icons::{Icon, IntoIcon};
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, DateEntry, Entry, EntryAlign, EntryDefault, EntryWeight,
     IconEntry, ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry,

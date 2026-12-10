@@ -75,9 +75,9 @@ impl Notification {
         self
     }
 
-    /// 图标是调用方给出的 `Html`，通常是一段 inline SVG，渲染时挂 `aria-hidden`。
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.payload.icon = Some(icon.__rendered().to_string());
+    /// 图标接受内置 [`crate::sdui::Icon`] 或自定义 `Html`（如 inline SVG），渲染时挂 `aria-hidden`。
+    pub fn icon(mut self, icon: impl crate::sdui::icons::IntoIcon) -> Self {
+        self.payload.icon = Some(icon.into_icon().__rendered().to_string());
         self
     }
 
@@ -96,6 +96,11 @@ impl Notification {
     pub fn extra_class(mut self, class: impl Into<String>) -> Self {
         self.payload.classes.push(class.into());
         self
+    }
+
+    /// `extra_class` 的统一别名，与全仓其他组件的 `.class(...)` 保持一致。
+    pub fn class(self, class: impl Into<String>) -> Self {
+        self.extra_class(class)
     }
 
     /// 自动消失前的存活时长，传 `Duration`；零时长等于 `persistent()`。

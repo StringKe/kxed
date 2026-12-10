@@ -4,7 +4,7 @@ mod options;
 pub(crate) mod simple;
 mod trigger;
 
-use self::options::render_options;
+use self::options::{no_match_expression, render_options};
 use self::trigger::trigger;
 use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
 use super::select::{Select, SelectOption};
@@ -75,6 +75,18 @@ pub(super) fn render_combobox(
         body.push(search_input(field, ctx, &state).to_html());
     }
     body.push(list.to_html());
+    if state.searchable && !state.remote_search {
+        body.push(
+            HtmlP::new()
+                .class(ElementKind::SELECT_STATUS.default_classes())
+                .class("kxed-select-empty")
+                .role("status")
+                .attr("x-show", no_match_expression(ctx, &state))
+                .attr("x-cloak", "")
+                .child(Html::text(&ctx.sdui("sdui-no-matching-options")))
+                .to_html(),
+        );
+    }
     if field.loading.get(ctx) {
         body.push(
             HtmlP::new()

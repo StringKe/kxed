@@ -137,6 +137,23 @@ fn panel_option(
     }
 }
 
+/// 本地过滤无匹配时的 Alpine 表达式。搜索词非空且全部选项均不命中时返回 true。
+pub(super) fn no_match_expression(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> String {
+    let clauses: Vec<String> = state
+        .configured_options
+        .iter()
+        .map(|option| {
+            let encoded =
+                serde_json::to_string(&option.label.get(ctx)).expect("select option label serializes");
+            format!("{encoded}.toLowerCase().includes(search.toLowerCase())")
+        })
+        .collect();
+    if clauses.is_empty() {
+        return "search !== ''".to_string();
+    }
+    format!("search !== '' && !({})", clauses.join(" || "))
+}
+
 /// 本地过滤的 Alpine 表达式。搜索词为空时全部显示，否则任一标签命中即显示，因此同一个函数既能管单条选项也能管一整个分组。
 fn filter_expression(labels: &[&str]) -> String {
     let clauses: Vec<String> = labels

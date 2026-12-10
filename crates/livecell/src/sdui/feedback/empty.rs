@@ -103,7 +103,7 @@ impl SchemaComponent for EmptyState {
 }
 
 /// 默认图形：一个敞口的空盒，线条取 `currentcolor`，深浅色主题下都跟随正文弱化色。
-fn tray() -> Html {
+pub(crate) fn tray() -> Html {
     HtmlElement::new("svg")
         .attr("xmlns", "http://www.w3.org/2000/svg")
         .attr("viewBox", "0 0 64 48")

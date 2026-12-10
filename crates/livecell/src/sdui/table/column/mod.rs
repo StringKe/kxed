@@ -71,3 +71,36 @@ pub trait TableColumn: Send + Sync + 'static {
         None
     }
 }
+
+impl TableColumn for Box<dyn TableColumn> {
+    fn column(&self) -> &Column {
+        (**self).column()
+    }
+
+    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+        (**self).cell(cell)
+    }
+
+    fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
+        (**self).accepts_edit(cell, value)
+    }
+
+    fn shows_thumbnail(&self) -> bool {
+        (**self).shows_thumbnail()
+    }
+
+    fn temporal_kind(&self) -> Option<crate::sdui::temporal::TemporalColumnKind> {
+        (**self).temporal_kind()
+    }
+}
+
+/// 异构表格列集合宏，免去手动装箱与类型擦除样板。
+#[macro_export]
+macro_rules! columns {
+    () => {
+        ::std::vec::Vec::<::std::boxed::Box<dyn $crate::sdui::TableColumn>>::new()
+    };
+    ($($col:expr),+ $(,)?) => {
+        ::std::vec![$(::std::boxed::Box::new($col) as ::std::boxed::Box<dyn $crate::sdui::TableColumn>),+]
+    };
+}

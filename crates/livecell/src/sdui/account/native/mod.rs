@@ -69,6 +69,7 @@ impl AccountForm {
         let mut form = HtmlForm::new()
             .attr("method", "post")
             .attr("action", &self.action)
+            .data("kxed-submit-guard", "true")
             .class(if self.continues {
                 "kxed-account-form kxed-account-form-continued"
             } else {

@@ -85,7 +85,7 @@ impl Stat {
         self
     }
 
-    /// 图标由产品提供，schema 层不自带图标集。图标是装饰，标签已经说明了数字含义。
+    /// 装饰图标，接受内置 `Icon` 或自定义 `Html`。图标是装饰，标签已经说明了数字含义。
     pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
         self.icon = Some(icon.into_closure());
         self

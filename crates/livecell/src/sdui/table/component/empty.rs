@@ -25,14 +25,6 @@ impl TableEmpty {
             forbidden_actions: None,
         }
     }
-
-    /// 除了那一句话之外还有别的内容吗。只有一句话时空态仍是单行文本，不套多余的盒子。
-    pub(crate) fn is_rich(&self) -> bool {
-        self.heading.is_some()
-            || self.description.is_some()
-            || self.icon.is_some()
-            || self.actions.is_some()
-    }
 }
 
 pub(crate) struct TablePagination {
@@ -70,7 +62,7 @@ impl Table {
         self
     }
 
-    /// 空态图标。schema 层不自带图标集，图标由产品提供。
+    /// 空态图标，接受内置 `Icon` 或自定义 `Html`。
     pub fn empty_icon(mut self, icon: impl IntoClosure<Html>) -> Self {
         self.empty.icon = Some(icon.into_closure());
         self

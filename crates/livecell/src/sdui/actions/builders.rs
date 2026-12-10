@@ -83,6 +83,12 @@ macro_rules! action_chrome_builders {
             pub fn primary(self) -> Self {
                 self.color($crate::sdui::Color::Primary)
             }
+            pub fn danger(self) -> Self {
+                self.color($crate::sdui::Color::Danger)
+            }
+            pub fn warning(self) -> Self {
+                self.color($crate::sdui::Color::Warning)
+            }
             pub fn class(mut self, classes: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.chrome.extra_classes.push(classes.into_closure());
                 self

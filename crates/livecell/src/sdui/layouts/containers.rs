@@ -13,6 +13,7 @@ pub struct Fieldset {
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<Html>,
+    columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -25,6 +26,7 @@ impl Fieldset {
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            columns: GridColumns::default(),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -32,6 +34,7 @@ impl Fieldset {
 
     component_asset_builders!(assets);
     crate::sdui::layouts::layout_span_builders!(span);
+    crate::sdui::layouts::layout_columns_builders!(columns);
 
     /// 收紧内边距与行距，与 `Section::compact` 同一档。
     pub fn compact(self) -> Self {
@@ -75,12 +78,16 @@ impl Fieldset {
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             fieldset = fieldset.attr("style", style);
         }
+        let mut body = HtmlDiv::new().class(ElementKind::FIELDSET_BODY.default_classes());
+        if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
+            body = body
+                .class(ElementKind::GRID.default_classes())
+                .attr("style", style);
+        }
         let html = fieldset
             .child(HtmlLegend::new().child(Html::text(&self.legend.get(ctx))))
             .child(
-                HtmlDiv::new()
-                    .class(ElementKind::FIELDSET_BODY.default_classes())
-                    .child(self.schema.get(ctx).render(ctx))
+                body.child(self.schema.get(ctx).render(ctx))
                     .children(self.children.clone()),
             )
             .to_html();

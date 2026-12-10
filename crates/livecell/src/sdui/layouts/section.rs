@@ -1,6 +1,6 @@
 //! Section：分节容器，可紧凑、可选外观、可折叠。折叠态放在 Alpine 的 `x-data` 里会被每一次服务端 morph 重新初始化，因此用 `<details>` 拿原生开合，再用 `$set` 把结果暂存进 field store；暂存值随下一次批次与重挂回到服务端，渲染出的 `open` 与浏览器一致。
 
-use super::span::{layouts_style, span_declarations, style_attribute, token};
+use super::span::{layouts_style, span_declarations, style_attribute, token, GridColumns};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaSource, Surface,
@@ -22,6 +22,7 @@ pub struct Section {
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<Html>,
+    columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -38,6 +39,7 @@ impl Section {
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            columns: GridColumns::default(),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -45,6 +47,7 @@ impl Section {
 
     component_asset_builders!(assets);
     crate::sdui::layouts::layout_span_builders!(span);
+    crate::sdui::layouts::layout_columns_builders!(columns);
 
     /// 折叠态在 store 里的键。缺省时由标题规整而来，同页出现同名标题时用它区分开。
     pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
@@ -154,9 +157,13 @@ impl Section {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .class(ElementKind::SECTION_BODY.default_classes())
-            .child(self.schema.get(ctx).render(ctx))
+        let mut body = HtmlDiv::new().class(ElementKind::SECTION_BODY.default_classes());
+        if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
+            body = body
+                .class(ElementKind::GRID.default_classes())
+                .attr("style", style);
+        }
+        body.child(self.schema.get(ctx).render(ctx))
             .children(self.children.clone())
             .to_html()
     }

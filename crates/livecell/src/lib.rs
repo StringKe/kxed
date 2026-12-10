@@ -85,6 +85,9 @@ pub use runtime::{
     TopicMessage, UploadCredentials, UploadReservation, UploadTokenKey, DETACHED_PAGE,
     MAX_TOPIC_MESSAGE_BYTES,
 };
+#[cfg(feature = "sdui")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
+pub use sdui::{Icon, IntoIcon};
 pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,

@@ -21,6 +21,7 @@ pub struct TextEntry {
     viewer_time_zone: bool,
     raw_bool: bool,
     labels: Vec<(String, Closure<String>)>,
+    colors: Vec<(String, Color)>,
 }
 
 impl TextEntry {
@@ -36,6 +37,7 @@ impl TextEntry {
             viewer_time_zone: false,
             raw_bool: false,
             labels: Vec::new(),
+            colors: Vec::new(),
         }
     }
 
@@ -105,11 +107,60 @@ impl TextEntry {
         self
     }
 
+    /// 为指定取值登记语义色徽章；同一取值重复登记时后者覆盖前者。
+    pub fn color_for(mut self, value: impl Into<String>, color: Color) -> Self {
+        let value = value.into();
+        self.colors.retain(|(known, _)| known != &value);
+        self.colors.push((value, color));
+        self
+    }
+
+    /// 批量登记取值到语义色徽章的映射。
+    pub fn colors<S>(mut self, colors: impl IntoIterator<Item = (S, Color)>) -> Self
+    where
+        S: Into<String>,
+    {
+        for (value, color) in colors {
+            self = self.color_for(value, color);
+        }
+        self
+    }
+
+    /// 一站式登记状态值对应的展示文案与语义色徽章，与 `BadgeColumn::state` 写法对等。
+    pub fn state(
+        self,
+        value: impl Into<String>,
+        label: impl IntoClosure<String>,
+        color: Color,
+    ) -> Self {
+        let value = value.into();
+        self.label_for(value.clone(), label).color_for(value, color)
+    }
+
+    /// 批量登记状态值对应的展示文案与语义色徽章，与 `BadgeColumn::states` 写法对等。
+    pub fn states<S, L>(mut self, states: impl IntoIterator<Item = (S, L, Color)>) -> Self
+    where
+        S: Into<String>,
+        L: IntoClosure<String>,
+    {
+        for (value, label, color) in states {
+            self = self.state(value, label, color);
+        }
+        self
+    }
+
     fn mapped_label(&self, value: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
         self.labels
             .iter()
             .find(|(known, _)| known == value)
             .map(|(_, label)| label.get(ctx))
+    }
+
+    fn mapped_color(&self, value: &str) -> Option<Color> {
+        self.colors
+            .iter()
+            .find(|(known, _)| known == value)
+            .map(|(_, color)| *color)
     }
 }
 
@@ -131,7 +182,9 @@ impl InfolistEntry for TextEntry {
                     let key = if *flag { "sdui-yes" } else { "sdui-no" };
                     crate::sdui::i18n::msg(key).get(prepared.ctx())
                 });
-                let color = if *flag { Color::Success } else { Color::Gray };
+                let color = self
+                    .mapped_color(raw)
+                    .unwrap_or(if *flag { Color::Success } else { Color::Gray });
                 return HtmlSpan::new()
                     .class("kxed-badge")
                     .class(color.class())
@@ -141,14 +194,16 @@ impl InfolistEntry for TextEntry {
                     .style(display_style());
             }
         }
+        let raw_state = prepared.state();
+        let mapped_color = self.mapped_color(&raw_state);
         let mut text = match &self.text {
             Some(text) => text.get(prepared.ctx()),
             None => {
-                let state = prepared.state();
-                if state.is_empty() {
+                if raw_state.is_empty() {
                     return prepared.placeholder();
                 }
-                self.mapped_label(&state, prepared.ctx()).unwrap_or(state)
+                self.mapped_label(&raw_state, prepared.ctx())
+                    .unwrap_or_else(|| raw_state.clone())
             }
         };
         if text.is_empty() {
@@ -185,6 +240,15 @@ impl InfolistEntry for TextEntry {
         }
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(prepared.ctx()));
+        }
+        if let Some(color) = mapped_color {
+            return HtmlSpan::new()
+                .class("kxed-badge")
+                .class(color.class())
+                .data("variant", "light")
+                .child(Html::text(&text))
+                .to_html()
+                .style(display_style());
         }
         Html::text(&text)
     }

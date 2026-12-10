@@ -1,0 +1,295 @@
+use crate::sdui::account::auth::LoginForm;
+use crate::sdui::account::{
+    AccountForm, AccountPage, GlobalSearch, GlobalSearchError, GlobalSearchSource,
+    GlobalSearchState, SearchQuery, SearchResult,
+};
+use crate::sdui::table::MemoryRecords;
+use crate::sdui::*;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+struct EmptySearch;
+
+impl GlobalSearchSource for EmptySearch {
+    async fn search(&self, _query: &SearchQuery) -> Result<Vec<SearchResult>, GlobalSearchError> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn select_searchable_renders_no_match_hint_and_clear_button() {
+    let single = Select::make("role")
+        .label("Role")
+        .searchable()
+        .options([SelectOption::new("admin", "Admin"), SelectOption::new("user", "User")])
+        .value("admin")
+        .render()
+        .into_string();
+    assert!(single.contains("kxed-select-empty"), "{single}");
+    assert!(single.contains("No matching options"), "{single}");
+    assert!(single.contains("kxed-select-clear"), "{single}");
+    assert!(single.contains("×"), "{single}");
+    crate::sdui::csp_subset::assert_csp_subset(&single);
+
+    let required = Select::make("role")
+        .searchable()
+        .required()
+        .options([SelectOption::new("admin", "Admin")])
+        .value("admin")
+        .render()
+        .into_string();
+    assert!(!required.contains("kxed-select-clear"), "{required}");
+
+    let multiple = Select::make("tags")
+        .multiple()
+        .searchable()
+        .options([SelectOption::new("a", "A"), SelectOption::new("b", "B")])
+        .values(["a"])
+        .render()
+        .into_string();
+    assert!(multiple.contains("kxed-select-clear"), "{multiple}");
+    assert!(multiple.contains("[&quot;tags&quot;,[]]"), "{multiple}");
+    crate::sdui::csp_subset::assert_csp_subset(&multiple);
+}
+
+#[tokio::test]
+async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_when_bare() {
+    let mut bare = TableState::new("items", Arc::new(MemoryRecords::new(Vec::new())));
+    bare.load().await;
+    let bare_html = Table::make(&bare)
+        .column(TextColumn::make("name"))
+        .render()
+        .into_string();
+    assert!(bare_html.contains("kxed-empty-icon"), "{bare_html}");
+    assert!(bare_html.contains("<p class=\"kxed-label\">No records</p>"), "{bare_html}");
+
+    let mut filtered = TableState::new("items", Arc::new(MemoryRecords::new(Vec::new())))
+        .with_defaults(TableQuery::new().with_search("ghost"));
+    filtered.load().await;
+    let filtered_html = Table::make(&filtered)
+        .column(TextColumn::make("name"))
+        .render()
+        .into_string();
+    assert!(filtered_html.contains("No matching results"), "{filtered_html}");
+    assert!(filtered_html.contains("Reset filters"), "{filtered_html}");
+    assert!(filtered_html.contains("data-livecell-navigate"), "{filtered_html}");
+}
+
+#[test]
+fn global_search_guards_modals_selects_on_focus_and_supports_platform_shortcut() {
+    let state = GlobalSearchState::new("global", Arc::new(EmptySearch));
+    let html = GlobalSearch::make(&state).render().into_string();
+    assert!(html.contains("$refs.input.select()"), "{html}");
+    assert!(html.contains("$el.closest("), "{html}");
+    assert!(html.contains("Ctrl K"), "{html}");
+    assert!(html.contains("⌘K"), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn account_form_has_submit_guard_and_login_form_is_revealable_by_default() {
+    let page = AccountPage::new("Sign in")
+        .form(AccountForm::new("/login", "Sign in").primary())
+        .document("csrf-token");
+    assert!(page.contains("data-kxed-submit-guard=\"true\""), "{page}");
+
+    let login = LoginForm::make().render().into_string();
+    assert!(login.contains("type=\"button\""), "{login}");
+
+    let hidden = LoginForm::make().without_revealable().render().into_string();
+    assert!(!hidden.contains("type=\"button\""), "{hidden}");
+}
+
+#[test]
+fn section_and_fieldset_support_grid_columns_directly() {
+    let section = Section::make("Profile")
+        .columns(2)
+        .columns_md(3)
+        .schema(schema![
+            TextInput::make("name"),
+            TextInput::make("bio").column_span(2),
+        ])
+        .render()
+        .into_string();
+    assert!(section.contains("kxed-section-body kxed-grid"), "{section}");
+    assert!(section.contains("--kxed-cols:2"), "{section}");
+    assert!(section.contains("--kxed-cols-md:3"), "{section}");
+
+    let fieldset = Fieldset::make("Address")
+        .columns(2)
+        .schema(schema![TextInput::make("city"), TextInput::make("zip")])
+        .render()
+        .into_string();
+    assert!(fieldset.contains("kxed-fieldset-body kxed-grid"), "{fieldset}");
+    assert!(fieldset.contains("--kxed-cols:2"), "{fieldset}");
+}
+
+#[test]
+fn action_order_independence_semantic_colors_and_modal_color_inheritance() {
+    let before = Action::make("ban")
+        .label("Ban")
+        .danger()
+        .input(json!({"force": true}))
+        .success_message("Banned")
+        .run("users.ban")
+        .requires_confirmation();
+
+    let html = before.render().into_string();
+    let footer = &html[html.find("kxed-modal-footer").expect("modal footer")..];
+    assert!(footer.contains("kxed-color-danger"), "{footer}");
+
+    let warn = Action::make("archive")
+        .warning()
+        .requires_confirmation()
+        .render()
+        .into_string();
+    let warn_footer = &warn[warn.find("kxed-modal-footer").expect("modal footer")..];
+    assert!(warn_footer.contains("kxed-color-warning"), "{warn_footer}");
+
+    let overridden = Action::make("ban")
+        .danger()
+        .modal_color(Color::Primary)
+        .render()
+        .into_string();
+    let overridden_footer = &overridden[overridden.find("kxed-modal-footer").expect("modal footer")..];
+    assert!(overridden_footer.contains("kxed-color-primary"), "{overridden_footer}");
+}
+
+#[tokio::test]
+async fn heterogeneous_macros_compile_and_render() {
+    let form = schema![
+        TextInput::make("name"),
+        Checkbox::make("active"),
+        DatePicker::make("birthday"),
+    ];
+    let form_html = form.render(&ClosureCtx::empty()).into_string();
+    assert!(form_html.contains("name=\"name\""));
+    assert!(form_html.contains("name=\"active\""));
+    assert!(form_html.contains("name=\"birthday\""));
+
+    let mut state = TableState::new(
+        "users",
+        Arc::new(MemoryRecords::new(vec![json!({
+            "id": 1,
+            "name": "Ada",
+            "status": "paid",
+            "created_at": "2026-09-05T11:22:33Z"
+        })])),
+    );
+    state.load().await;
+    let table_html = Table::make(&state)
+        .columns(columns![
+            TextColumn::make("name"),
+            BadgeColumn::make("status").states([("paid", "Paid", Color::Success)]),
+            DateColumn::make("created_at"),
+        ])
+        .render()
+        .into_string();
+    assert!(table_html.contains("Ada"));
+    assert!(table_html.contains("Paid"));
+    assert!(table_html.contains("kxed-color-success"));
+    assert!(table_html.contains("data-livecell-local-time=\"datetime\""));
+
+    let info_html = Infolist::make(json!({
+        "name": "Ada",
+        "status": "paid",
+        "created_at": "2026-09-05T11:22:33Z"
+    }))
+    .entries(entries![
+        TextEntry::make("name"),
+        TextEntry::make("status").states([("paid", "Paid", Color::Success)]),
+        DateEntry::make("created_at"),
+    ])
+    .render()
+    .into_string();
+    assert!(info_html.contains("Ada"));
+    assert!(info_html.contains("kxed-badge kxed-color-success"));
+    assert!(info_html.contains("data-livecell-local-time=\"datetime\""));
+}
+
+#[test]
+fn infolist_from_schema_reads_real_viewer_defaults_two_cols_and_maps_types() {
+    let form = schema![
+        TextInput::make("name").label("Name"),
+        Checkbox::make("active").label("Active"),
+        DatePicker::make("joined_on").label("Joined"),
+        TextInput::make("secret_note")
+            .label("Admin Note")
+            .visible(|ctx: &ClosureCtx| {
+                ctx.viewer().and_then(Viewer::subject) == Some("admin")
+            }),
+    ];
+    let record = json!({
+        "name": "Ada",
+        "active": true,
+        "joined_on": "2026-09-05",
+        "secret_note": "top-secret"
+    });
+    let infolist = Infolist::from_schema(record.clone(), form);
+
+    let errors = BTreeMap::new();
+    let admin = Viewer::authenticated("admin");
+    let admin_ctx = ClosureCtx::for_render(&errors, &record, &admin, RenderOperation::Direct, false);
+    let admin_html = infolist.render_schema(&admin_ctx).into_string();
+    assert!(admin_html.contains("--kxed-cols-md:2"), "{admin_html}");
+    assert!(admin_html.contains("top-secret"), "{admin_html}");
+    assert!(admin_html.contains("<time"), "{admin_html}");
+    assert!(admin_html.contains("kxed-infolist-boolean"), "{admin_html}");
+
+    let guest = Viewer::authenticated("guest");
+    let guest_ctx = ClosureCtx::for_render(&errors, &record, &guest, RenderOperation::Direct, false);
+    let guest_html = infolist.render_schema(&guest_ctx).into_string();
+    assert!(!guest_html.contains("top-secret"), "{guest_html}");
+}
+
+#[tokio::test]
+async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work() {
+    let mut state = TableState::new(
+        "orders",
+        Arc::new(MemoryRecords::new(vec![json!({"id": 1, "status": "paid"})])),
+    );
+    state.load().await;
+    let html = Table::make(&state)
+        .column(
+            BadgeColumn::make("status")
+                .color_for("paid", Color::Danger)
+                .color_for("paid", Color::Success)
+                .icon_for("paid", Icon::Trash)
+                .icon_for("paid", Icon::CheckCircle),
+        )
+        .render()
+        .into_string();
+    assert!(html.contains("kxed-color-success"), "{html}");
+    assert!(!html.contains("kxed-color-danger"), "{html}");
+    assert!(html.contains(&Icon::CheckCircle.to_html().into_string()), "{html}");
+
+    let action_html = Action::make("delete")
+        .icon(Icon::Trash)
+        .modal_icon(Icon::AlertTriangle)
+        .render()
+        .into_string();
+    assert!(action_html.contains(&Icon::Trash.to_html().into_string()));
+
+    let stat_html = Stat::make("Users", "42")
+        .icon(Icon::Users)
+        .render(&ClosureCtx::empty())
+        .into_string();
+    assert!(stat_html.contains(&Icon::Users.to_html().into_string()));
+
+    let notif = Notification::success("Saved")
+        .icon(Icon::Check)
+        .class("custom-toast");
+    let record = NotificationRecord {
+        id: "n1".to_string(),
+        level: notif.level_name().to_string(),
+        message: notif.message(),
+        read: false,
+    };
+    let rendered_notice = NotificationTheme::new().render(&[record]).into_string();
+    assert!(rendered_notice.contains("custom-toast"), "{rendered_notice}");
+    assert!(
+        rendered_notice.contains(&Icon::Check.to_html().into_string()),
+        "{rendered_notice}"
+    );
+}

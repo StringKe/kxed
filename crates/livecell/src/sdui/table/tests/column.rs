@@ -50,7 +50,7 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
     let html = Table::make(&state)
         .column(NumberColumn::make("amount").currency("¥"))
         .column(NumberColumn::make("count"))
-        .column(DateColumn::make("at"))
+        .column(DateColumn::make("at").utc())
         .column(TextColumn::make("note"))
         .render_schema(&Render::empty().ctx())
         .into_string();

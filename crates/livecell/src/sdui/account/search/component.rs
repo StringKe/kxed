@@ -95,21 +95,28 @@ impl GlobalSearch {
         for class in &self.extra_classes {
             wrapper = wrapper.class(class.get(ctx));
         }
+const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
+const PLATFORM_SHORTCUT_TEXT: &str = "($el.ownerDocument.defaultView && $el.ownerDocument.defaultView.clientInformation && /Mac|iPhone|iPad|iPod/i.test($el.ownerDocument.defaultView.clientInformation.platform || $el.ownerDocument.defaultView.clientInformation.userAgent)) ? '⌘K' : 'Ctrl K'";
+
         wrapper
             .attr("x-data", self.scope(&body))
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "open=false")
-            .attr("x-on:keydown.meta.k.window.prevent", "$refs.input.focus()")
-            .attr("x-on:keydown.ctrl.k.window.prevent", "$refs.input.focus()")
+            .attr("x-on:keydown.meta.k.window", FOCUS_SHORTCUT)
+            .attr("x-on:keydown.ctrl.k.window", FOCUS_SHORTCUT)
             .child(decoration(
                 ElementKind::GLOBAL_SEARCH_ICON,
                 crate::sdui::icons::search(),
             ))
             .child(self.input(ctx, &panel_id))
-            .child(decoration(
-                ElementKind::GLOBAL_SEARCH_SHORTCUT,
-                Html::text("⌘K"),
-            ))
+            .child(
+                HtmlSpan::new()
+                    .class(ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes())
+                    .aria("hidden", "true")
+                    .attr("x-text", PLATFORM_SHORTCUT_TEXT)
+                    .child(Html::text("⌘K"))
+                    .to_html(),
+            )
             .child(body.html)
             .to_html()
             .with_assets(&self.assets)
