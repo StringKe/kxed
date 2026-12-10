@@ -85,31 +85,41 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
     let mut cell = HtmlTd::new()
         .class(ElementKind::TABLE_EMPTY.default_classes())
         .colspan(frame.span());
-    if empty.heading.is_none() && empty.actions.is_none() && has_active_filters(frame.state) {
-        let reset = HtmlA::new()
-            .class(ElementKind::BUTTON.default_classes())
-            .class("kxed-color-default")
-            .href(frame.state.clear_all_filters_url())
-            .data("livecell-navigate", "")
-            .child(Html::text(&frame.ctx.sdui("sdui-table-reset-filters")));
-        cell = cell
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-empty-icon")
-                    .aria("hidden", "true")
-                    .child(crate::sdui::icons::search()),
-            )
-            .child(
-                HtmlP::new()
-                    .class(ElementKind::LABEL.default_classes())
-                    .child(Html::text(&frame.ctx.sdui("sdui-no-matching-results"))),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
-                    .child(reset),
-            );
-        return line(cell, "empty");
+    let rendered_actions = empty
+        .actions
+        .as_ref()
+        .map(|actions| actions.get(&frame.ctx).render(&frame.ctx));
+    if has_active_filters(frame.state) {
+        let reset_url = frame.state.clear_all_filters_url();
+        let has_custom_reset = rendered_actions
+            .as_ref()
+            .is_some_and(|actions| contains_reset_href(actions.__rendered(), &reset_url));
+        if !has_custom_reset {
+            let reset = HtmlA::new()
+                .class(ElementKind::BUTTON.default_classes())
+                .class("kxed-color-default")
+                .href(reset_url)
+                .data("livecell-navigate", "")
+                .child(Html::text(&frame.ctx.sdui("sdui-table-reset-filters")));
+            cell = cell
+                .child(
+                    HtmlDiv::new()
+                        .class("kxed-empty-icon")
+                        .aria("hidden", "true")
+                        .child(crate::sdui::icons::search()),
+                )
+                .child(
+                    HtmlP::new()
+                        .class(ElementKind::LABEL.default_classes())
+                        .child(Html::text(&frame.ctx.sdui("sdui-no-matching-results"))),
+                )
+                .child(
+                    HtmlDiv::new()
+                        .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
+                        .child(reset),
+                );
+            return line(cell, "empty");
+        }
     }
     let icon = empty
         .icon
@@ -139,14 +149,28 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
                 .child(Html::text(&description.get(&frame.ctx))),
         );
     }
-    if let Some(actions) = &empty.actions {
+    if let Some(actions) = rendered_actions {
         cell = cell.child(
             HtmlDiv::new()
                 .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
-                .child(actions.get(&frame.ctx).render(&frame.ctx)),
+                .child(actions),
         );
     }
     line(cell, "empty")
+}
+
+fn contains_reset_href(actions_html: &str, reset_url: &str) -> bool {
+    if reset_url.is_empty() {
+        return false;
+    }
+    let probe = HtmlA::new().href(reset_url).to_html().into_string();
+    let Some(href_attr) = probe
+        .strip_prefix("<a ")
+        .and_then(|rest| rest.strip_suffix("></a>"))
+    else {
+        return false;
+    };
+    !href_attr.is_empty() && actions_html.contains(href_attr)
 }
 
 fn has_active_filters(state: &crate::sdui::table::TableState) -> bool {

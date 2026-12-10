@@ -31,6 +31,11 @@ pub struct Popconfirm {
 }
 
 impl Popconfirm {
+    pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.chrome.color.get(ctx) == Color::Danger
+            || self.confirm_color.get(ctx) == Color::Danger
+    }
+
     /// `action` 是确认后调用的服务端动作名。
     pub fn make(action: impl IntoClosure<String>) -> Self {
         let action = action.into_closure();

@@ -139,6 +139,15 @@ impl MenuItem {
         }
     }
 
+    fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+        match &self.kind {
+            Kind::Action(action) => action.is_danger(ctx),
+            Kind::Link(link) => link.is_danger(ctx),
+            Kind::Popconfirm(popconfirm) => popconfirm.is_danger(ctx),
+            _ => false,
+        }
+    }
+
     fn render(&self, ctx: &ClosureCtx<'_>, id: &str) -> Option<Piece> {
         let html = match &self.kind {
             Kind::Divider => return Some(Piece::Divider),
@@ -181,20 +190,23 @@ impl MenuItem {
     }
 }
 
-/// 渲染一层菜单项。被隐藏的项不留痕迹，首尾与连续的分隔线随之折叠。
+/// 渲染一层菜单项。被隐藏的项不留痕迹，首尾与连续的分隔线随之折叠，危险项前自动补分隔线与常规项隔离。
 pub(super) fn render_items(items: &[MenuItem], ctx: &ClosureCtx<'_>, prefix: &str) -> Vec<Html> {
     let mut rows = Vec::new();
     let mut pending_divider = false;
+    let mut prev_was_danger = false;
     for (index, item) in items.iter().enumerate() {
         match item.render(ctx, &format!("{prefix}-{index}")) {
             None => {}
             Some(Piece::Divider) => pending_divider = !rows.is_empty(),
             Some(Piece::Row(html)) => {
-                if pending_divider {
+                let is_danger = item.is_danger(ctx);
+                if pending_divider || (is_danger && !rows.is_empty() && !prev_was_danger) {
                     rows.push(divider());
                     pending_divider = false;
                 }
                 rows.push(html);
+                prev_was_danger = is_danger;
             }
         }
     }

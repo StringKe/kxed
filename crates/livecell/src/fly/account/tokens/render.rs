@@ -80,6 +80,7 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         .attr("id", "kxed-fly-pat-name")
         .attr("name", "name")
         .attr("value", &page.name)
+        .attr("placeholder", t("fly-api-tokens-name-placeholder"))
         .attr("maxlength", MAX_API_TOKEN_NAME_CHARS.to_string())
         .attr("autocomplete", "off")
         .attr("data-1p-ignore", "true")
@@ -281,12 +282,16 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         submit = submit.attr("disabled", "");
     }
 
+    let inline_fields = HtmlDiv::new()
+        .class("kxed-fly-pat-inline-fields")
+        .child(name_field)
+        .child(expiry_field);
+
     let form = HtmlForm::new()
         .class("kxed-fly-pat-form")
         .data("livecell-submit", ACTION_ISSUE)
-        .child(name_field)
+        .child(inline_fields)
         .child(abilities_block)
-        .child(expiry_field)
         .child(submit);
 
     HtmlSection::new()
@@ -335,6 +340,7 @@ fn token_table(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
     let rows = page.tokens.iter().map(|token| token_row(page, ctx, token));
     HtmlDiv::new()
         .class("kxed-fly-pat-table-wrap")
+        .attr("tabindex", "0")
         .child(
             HtmlTable::new()
                 .class("kxed-fly-pat-table")
@@ -432,4 +438,81 @@ pub fn format_timestamp_in_tz(unix_secs: i64, tz: Option<&str>) -> Html {
         el = el.attr("data-livecell-tz", tz);
     }
     el.to_html()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fly::account::tokens::{
+        AbilityOption, ApiTokenError, ApiTokenService, IssueApiTokenRequest, SharedApiTokenService,
+    };
+    use crate::sdui::Viewer;
+    use std::sync::Arc;
+
+    struct StubTokenService;
+
+    impl ApiTokenService for StubTokenService {
+        async fn list(&self, _viewer: &Viewer) -> Result<Vec<ApiTokenSummary>, ApiTokenError> {
+            Ok(Vec::new())
+        }
+
+        async fn issue(
+            &self,
+            _viewer: &Viewer,
+            _request: IssueApiTokenRequest,
+        ) -> Result<IssuedApiToken, ApiTokenError> {
+            Err(ApiTokenError::Unavailable)
+        }
+
+        async fn revoke(&self, _viewer: &Viewer, _token_id: &str) -> Result<(), ApiTokenError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_focusable() {
+        let service = SharedApiTokenService::new(StubTokenService);
+        let ctx = RenderCtx::new("tokens", 0);
+
+        for abilities in [
+            Arc::from([]),
+            Arc::from([AbilityOption::new(
+                "orders.read",
+                "Read orders",
+                "View order records",
+            )]),
+        ] {
+            let mut page_state = ApiTokensPage::new(service.clone(), abilities);
+            page_state.tokens.push(ApiTokenSummary {
+                id: "tok-1".to_owned(),
+                name: "CI bot".to_owned(),
+                abilities: vec!["*".to_owned()],
+                created_at: 1_700_000_000,
+                last_used_at: None,
+                expires_at: 1_700_604_800,
+            });
+            let html = page(&page_state, &ctx).into_string();
+            let inline_pos = html
+                .find("class=\"kxed-fly-pat-inline-fields\"")
+                .expect("inline fields wrapper");
+            let name_pos = html
+                .find("id=\"kxed-fly-pat-name\"")
+                .expect("token name input");
+            let expiry_pos = html
+                .find("id=\"kxed-fly-pat-expiry\"")
+                .expect("token expiry select");
+            assert!(
+                inline_pos < name_pos && name_pos < expiry_pos,
+                "name and expiry should be paired inside inline fields: {html}"
+            );
+            assert!(
+                html.contains("placeholder=\"e.g. Claude MCP, CI deploy script\""),
+                "{html}"
+            );
+            assert!(
+                html.contains("class=\"kxed-fly-pat-table-wrap\" tabindex=\"0\""),
+                "{html}"
+            );
+        }
+    }
 }

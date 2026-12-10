@@ -97,6 +97,10 @@ impl Action {
         self
     }
 
+    pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.chrome.color.get(ctx) == crate::sdui::schema::Color::Danger
+    }
+
     /// `success` 的清晰别名，避免与语义色命名混淆。
     pub fn success_message(self, text: impl IntoClosure<String>) -> Self {
         self.success(text)

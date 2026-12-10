@@ -69,12 +69,14 @@ fn total_text(frame: &Frame<'_>) -> Option<Html> {
     let start = u64::from(frame.state.query().page().saturating_sub(1))
         * u64::from(frame.state.query().per_page())
         + 1;
+    let end = start + shown - 1;
+    let total = total.max(end);
     let number = |value: u64| MessageArg::Number(value as f64);
     let text = frame.ctx.sdui_with(
         "sdui-pagination-total",
         &[
             ("start", number(start)),
-            ("end", number(start + shown - 1)),
+            ("end", number(end)),
             ("total", number(total)),
         ],
     );

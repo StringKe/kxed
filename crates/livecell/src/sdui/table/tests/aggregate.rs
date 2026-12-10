@@ -155,3 +155,49 @@ async fn an_empty_table_can_carry_a_heading_description_and_action() {
         .contains("<p class=\"kxed-table-description\">Add the first record to get started</p>"));
     assert!(html.contains("aria-hidden=\"true\""));
 }
+
+#[tokio::test]
+async fn active_filters_or_search_override_custom_empty_heading_and_actions() {
+    let caps = crate::sdui::TableCapabilities::new()
+        .global_search()
+        .filters(["status"]);
+    let mut state =
+        TableState::new("users", Arc::new(MemoryRecords::new(Vec::new()))).declare(caps.clone());
+    state.read_location("/users", Some("users_search=nonexistent"));
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .empty_heading("Nothing yet")
+        .empty_description("Add the first record to get started")
+        .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("data-state=\"empty\""), "{html}");
+    assert!(html.contains("No matching results"), "{html}");
+    assert!(html.contains("Reset filters"), "{html}");
+    assert!(html.contains("href=\"/users\""), "{html}");
+    assert!(html.contains("data-livecell-navigate"), "{html}");
+    assert!(!html.contains("Nothing yet"), "{html}");
+    assert!(!html.contains("/users/create"), "{html}");
+
+    let mut filtered =
+        TableState::new("users", Arc::new(MemoryRecords::new(Vec::new()))).declare(caps);
+    filtered.read_location("/users", Some("users_f_status=archived"));
+    filtered.load().await;
+    let filtered_html = Table::make(&filtered)
+        .column(TextColumn::make("name"))
+        .empty_heading("Nothing yet")
+        .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(
+        filtered_html.contains("No matching results"),
+        "{filtered_html}"
+    );
+    assert!(filtered_html.contains("Reset filters"), "{filtered_html}");
+    assert!(!filtered_html.contains("Nothing yet"), "{filtered_html}");
+    assert!(!filtered_html.contains("/users/create"), "{filtered_html}");
+}

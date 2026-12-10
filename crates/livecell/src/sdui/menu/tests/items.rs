@@ -185,3 +185,43 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
         .into_string();
     assert!(!empty.contains("kxed-menu-subtrigger"), "{empty}");
 }
+
+#[test]
+fn danger_actions_get_an_automatic_divider_after_regular_items() {
+    let html = Menu::make("More")
+        .action(Action::make("edit").label("Edit"))
+        .action(Action::make("disable").label("Disable").color(crate::sdui::Color::Danger))
+        .action(Action::make("delete").label("Delete").color(crate::sdui::Color::Danger))
+        .render()
+        .into_string();
+    assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
+    let edit_pos = html.find(">Edit<").expect("edit item");
+    let divider_pos = html.find("kxed-menu-divider").expect("divider");
+    let disable_pos = html.find(">Disable<").expect("disable item");
+    let delete_pos = html.find(">Delete<").expect("delete item");
+    assert!(
+        edit_pos < divider_pos && divider_pos < disable_pos && disable_pos < delete_pos,
+        "{html}"
+    );
+
+    let danger_only = Menu::make("More")
+        .action(Action::make("delete").label("Delete").color(crate::sdui::Color::Danger))
+        .render()
+        .into_string();
+    assert_eq!(
+        danger_only.matches("kxed-menu-divider").count(),
+        0,
+        "danger item as first entry should not get a leading divider: {danger_only}"
+    );
+
+    let with_popconfirm = Menu::make("More")
+        .action(Action::make("edit").label("Edit"))
+        .popconfirm(crate::sdui::Popconfirm::make("delete").label("Delete"))
+        .render()
+        .into_string();
+    assert_eq!(
+        with_popconfirm.matches("kxed-menu-divider").count(),
+        1,
+        "danger popconfirm after regular action should get an automatic divider: {with_popconfirm}"
+    );
+}

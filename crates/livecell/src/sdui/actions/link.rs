@@ -41,6 +41,10 @@ impl Link {
         self
     }
 
+    pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.chrome.color.get(ctx) == crate::sdui::schema::Color::Danger
+    }
+
     /// 尺寸只属于按钮外观，设了即换成 `button()`。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.chrome.size = size.into_closure();
