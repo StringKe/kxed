@@ -28,6 +28,9 @@
 }
 
 :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"]) {
+  color: var(--kxed-disabled-color);
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
   cursor: not-allowed;
 }
 

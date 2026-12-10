@@ -220,6 +220,42 @@ body.kxed-account-body {
   width: auto;
 }
 
+.kxed-account-identifiers {
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+  max-width: 30rem;
+}
+
+.kxed-account-identifiers > dt {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+  white-space: nowrap;
+}
+
+.kxed-account-identifiers > dd {
+  margin: 0;
+  color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .kxed-account-identifiers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kxed-space-1);
+  }
+
+  .kxed-account-identifiers > dd {
+    margin-bottom: var(--kxed-space-2);
+  }
+
+  .kxed-account-identifiers > dd:last-child {
+    margin-bottom: 0;
+  }
+}
+
 @media (max-width: 52rem) {
   .kxed-account-card {
     padding: var(--kxed-space-4);

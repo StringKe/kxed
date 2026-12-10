@@ -86,6 +86,7 @@
 
 /* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。单元格内边距只来自 table-view.css 的密度变量。 */
 .kxed-table {
+  box-sizing: border-box;
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -107,6 +108,7 @@
 }
 
 .kxed-table-header-cell {
+  box-sizing: border-box;
   position: relative;
   border-bottom: 1px solid var(--kxed-divider);
   background: var(--kxed-table-head-bg);
@@ -147,21 +149,24 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 排序方向用 CSS 三角表示，不依赖字体里的箭头字形。未排序时只露淡色提示。 */
+/* 排序方向用 SVG mask 表示：未排序显示上下双箭头弱提示，已排序切为单向高亮箭头。 */
 .kxed-table-sort::after {
   content: "";
-  width: 0;
-  height: 0;
-  border-right: var(--kxed-caret-half) solid transparent;
-  border-bottom: var(--kxed-caret-height) solid currentcolor;
-  border-left: var(--kxed-caret-half) solid transparent;
-  color: var(--kxed-placeholder);
-  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  background-color: var(--kxed-placeholder);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,
 .kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
-  color: var(--kxed-primary-text);
+  background-color: var(--kxed-primary-text);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 .kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
@@ -169,6 +174,7 @@
 }
 
 .kxed-table-cell {
+  box-sizing: border-box;
   vertical-align: middle;
   white-space: nowrap;
 }

@@ -43,12 +43,23 @@
   flex: 1 1 8rem;
 }
 
-/* 可复制的值与「复制」按钮同排时留出间距。 */
+/* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
 .kxed-infolist-entry-value:has(> .kxed-infolist-copy) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
+}
+
+.kxed-infolist-entry-value:has(> .kxed-infolist-code) {
+  position: relative;
+  display: block;
+}
+
+.kxed-infolist-entry-value:has(> .kxed-infolist-code) > .kxed-infolist-copy {
+  position: absolute;
+  top: var(--kxed-space-2);
+  inset-inline-end: var(--kxed-space-2);
 }
 
 .kxed-infolist-entry-helper {
@@ -175,6 +186,8 @@
 
 /* 长行保留原样，在代码块自身里横向滚动，不撑宽页面。 */
 .kxed-infolist-code {
+  box-sizing: border-box;
+  width: 100%;
   margin: 0;
   overflow-x: auto;
   border-radius: var(--kxed-radius);
@@ -183,6 +196,10 @@
   font-family: var(--kxed-font-mono);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-entry-value:has(> .kxed-infolist-copy) > .kxed-infolist-code {
+  padding-inline-end: 4.5rem;
 }
 
 .kxed-infolist-key-values {

@@ -122,7 +122,7 @@
   --kxed-skeleton-glow: var(--kxed-gray-2); --kxed-skeleton-glow: light-dark(var(--kxed-gray-2), #2f3542);
   --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), #232730);
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), #111318);
-  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), #6b7280);
+  --kxed-disabled-color: #5c646d; --kxed-disabled-color: light-dark(#5c646d, #8c95a6);
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), rgb(255 255 255 / 0.1));
   --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), #0f1115);
   --kxed-tooltip-bg: var(--kxed-gray-9); --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));

@@ -168,6 +168,16 @@
   }
 }
 
+@media (max-width: 40rem) {
+  .kxed-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-grid > * {
+    grid-column: span 1;
+  }
+}
+
 .kxed-sr-only-focusable {
   position: absolute;
   width: 1px;

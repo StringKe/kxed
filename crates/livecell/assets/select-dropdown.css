@@ -83,6 +83,7 @@
   border-color: var(--kxed-disabled-border);
   background-color: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 1;
   cursor: not-allowed;
 }
 
