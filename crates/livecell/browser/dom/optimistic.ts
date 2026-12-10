@@ -1,3 +1,4 @@
+import { markFormDirty } from '../client/form-draft'
 import type { KxedHooks } from '../extensions'
 import type { CommandTag } from '../protocol'
 import { FIELD_PREFIX, fieldPathSegments } from './field-path'
@@ -98,6 +99,7 @@ export class OptimisticFields {
     const op = new OptimisticOp(this, path, plan)
     this.ops.push(op)
     this.paint(op, op.before)
+    markFormDirty(this.store.carriers(path)[0] || null)
     this.store.bump()
     this.changed(path)
     return op

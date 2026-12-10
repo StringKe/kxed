@@ -35,8 +35,9 @@ impl PreparedField<'_> {
         control: Html,
         chrome: FieldChrome,
         ctx: &ClosureCtx<'_>,
+        header_action: Option<Html>,
     ) -> Vec<Html> {
-        let label = self.label_section(chrome, ctx);
+        let label = self.label_section(chrome, ctx, header_action);
         let content = self.content_section(control, ctx);
         let mut children = if matches!(chrome, FieldChrome::Boolean) {
             [content, label].concat()
@@ -48,7 +49,12 @@ impl PreparedField<'_> {
         children
     }
 
-    fn label_section(&self, chrome: FieldChrome, ctx: &ClosureCtx<'_>) -> Vec<Html> {
+    fn label_section(
+        &self,
+        chrome: FieldChrome,
+        ctx: &ClosureCtx<'_>,
+        header_action: Option<Html>,
+    ) -> Vec<Html> {
         let slots = &self.field.slots;
         let mut children = Vec::new();
         push_slot(
@@ -65,7 +71,7 @@ impl PreparedField<'_> {
         );
         let label = match chrome {
             FieldChrome::Boolean => self.titled_label(ctx),
-            _ => self.header(ctx),
+            _ => self.header(ctx, header_action),
         };
         children.extend(label);
         push_slot(
@@ -115,7 +121,7 @@ impl PreparedField<'_> {
         children
     }
 
-    fn header(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+    fn header(&self, ctx: &ClosureCtx<'_>, action: Option<Html>) -> Option<Html> {
         let label = self.titled_label(ctx);
         let hint = resolved(&self.field.hint, ctx).map(|hint| {
             HtmlSpan::new()
@@ -123,15 +129,27 @@ impl PreparedField<'_> {
                 .child(Html::text(&hint))
                 .to_html()
         });
-        match (label, hint) {
+        let trailing = match (hint, action) {
+            (None, None) => None,
+            (Some(hint), None) => Some(hint),
+            (None, Some(action)) => Some(action),
+            (Some(hint), Some(action)) => Some(
+                HtmlDiv::new()
+                    .class("kxed-field-header-actions")
+                    .child(hint)
+                    .child(action)
+                    .to_html(),
+            ),
+        };
+        match (label, trailing) {
             (None, None) => None,
             (Some(label), None) => Some(label),
-            (label, Some(hint)) => {
+            (label, Some(trailing)) => {
                 let mut header = HtmlDiv::new().class(ElementKind::FIELD_HEADER.default_classes());
                 if let Some(label) = label {
                     header = header.child(label);
                 }
-                Some(header.child(hint).to_html())
+                Some(header.child(trailing).to_html())
             }
         }
     }

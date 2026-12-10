@@ -34,7 +34,7 @@ impl CheckboxList {
 
         let mut all_options = self.options.clone();
         all_options.extend(self.options_resolver.get(&ctx));
-        let content = self.render_flat(
+        let (content, header_action) = self.render_flat(
             &prepared,
             &ctx,
             &values,
@@ -44,7 +44,7 @@ impl CheckboxList {
             &select_all_label,
             &deselect_all_label,
         );
-        prepared.wrap(content, FieldChrome::Group, None)
+        prepared.wrap_with_header_action(content, FieldChrome::Group, None, header_action)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -58,7 +58,7 @@ impl CheckboxList {
         bulk: bool,
         select_all_label: &str,
         deselect_all_label: &str,
-    ) -> Html {
+    ) -> (Html, Option<Html>) {
         let mut rendered = Vec::with_capacity(all_options.len());
         let mut option_values = Vec::with_capacity(all_options.len());
         for (index, option) in all_options.iter().enumerate() {
@@ -89,23 +89,24 @@ impl CheckboxList {
         if prepared.is_inline() {
             group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
         }
-        let leading_rows = usize::from(searchable) + usize::from(bulk && !option_values.is_empty());
+        let leading_rows = usize::from(searchable);
         group = apply_grid(group, &self.grid, ctx, all_options.len(), leading_rows);
         if searchable {
             group = group
                 .attr("x-data", "{search:''}")
                 .child(self.search_input(prepared, ctx));
         }
-        if bulk && !option_values.is_empty() {
-            group = group.child(bulk_toggle_button(
+        let header_action = (bulk && !option_values.is_empty()).then(|| {
+            bulk_toggle_button(
                 &prepared.name,
                 &option_values,
                 values,
                 select_all_label,
                 deselect_all_label,
-            ));
-        }
-        group.children(rendered).to_html()
+            )
+            .to_html()
+        });
+        (group.children(rendered).to_html(), header_action)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -308,10 +309,6 @@ fn bulk_toggle_button(
         .r#type("button")
         .class("kxed-checkbox-bulk-toggle")
         .data("kxed-bulk-toggle", field_name)
-        .attr(
-            "style",
-            "font-size:0.8125rem;padding:0.125rem 0.5rem;border:1px solid var(--kxed-border, #d1d5db);border-radius:0.375rem;background:transparent;cursor:pointer;",
-        )
         .attr("x-on:click", on_click)
         .attr("x-text", label_expr)
         .child(Html::text(initial_label))

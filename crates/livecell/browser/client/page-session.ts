@@ -14,6 +14,7 @@ import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { reportError } from './errors'
 import { FailureNotice } from './failure-notice'
+import { clearFormDirty, restoreFormDraft } from './form-draft'
 import { switchLocale } from './locale'
 import { fallbackNavigation } from './nav-fallback'
 import { PageRecovery, recoveryAction } from './page-recovery'
@@ -91,7 +92,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       const { target, eventId } = detail as { target: string; eventId: string }
       this.failureNotice.settled(target, eventId)
     })
-    hooks.core('page.changed', () => this.failureNotice.close())
+    hooks.core('page.changed', () => {
+      this.failureNotice.close()
+      clearFormDirty()
+    })
     this.remountController = new RemountController({
       hooks,
       state: this.state,
@@ -133,6 +137,11 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       if (this.dropped && (event as PageTransitionEvent).persisted) window.location.assign(window.location.href)
     })
     document.addEventListener('alpine:init', () => this.initializeAlpine(), { once: true })
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => restoreFormDraft(), { once: true })
+    } else {
+      restoreFormDraft()
+    }
   }
 
   private envelope(command: Command, id = this.hooks.eventId()): WireMessage {

@@ -82,9 +82,16 @@ body {
 
 .kxed-field-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
+}
+
+.kxed-field-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  margin-inline-start: auto;
 }
 
 .kxed-label {
@@ -342,6 +349,33 @@ body {
 
 .kxed-expired-reload {
   justify-self: end;
+}
+
+.kxed-expired-banner,
+.kxed-draft-restored-toast {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-lg, var(--kxed-shadow-xl));
+}
+
+.kxed-expired-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-draft-restored-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-select-more:focus-visible {

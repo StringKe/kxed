@@ -92,6 +92,16 @@ impl<'a> PreparedField<'a> {
         chrome: FieldChrome,
         extra_class: Option<&'static str>,
     ) -> Html {
+        self.wrap_with_header_action(control, chrome, extra_class, None)
+    }
+
+    pub(crate) fn wrap_with_header_action(
+        self,
+        control: impl Into<Html>,
+        chrome: FieldChrome,
+        extra_class: Option<&'static str>,
+        header_action: Option<Html>,
+    ) -> Html {
         let ctx = self.ctx();
         let visible = self.field.visible.get(&ctx);
         // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。不可见字段与禁用、只读字段同样禁止浏览器写入。
@@ -122,7 +132,7 @@ impl<'a> PreparedField<'a> {
             wrapper = wrapper.data(Size::DATA, size);
         }
         let control = self.with_chrome(control.into(), chrome, &ctx);
-        for child in self.body(control, chrome, &ctx) {
+        for child in self.body(control, chrome, &ctx, header_action) {
             wrapper = wrapper.child(child);
         }
         wrapper.to_html().with_assets(&self.field.assets)

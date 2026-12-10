@@ -2,6 +2,7 @@ import { syncScrollLock } from '../components/alpine'
 import { node } from '../dom/node'
 import { noticeText } from '../dom/notice-text'
 import { modalStack } from '../dom/stack-manager'
+import { isTrackableHiddenInput, saveFormDraft } from './form-draft'
 
 const NOTICE_ID = 'lc-livecell-expired'
 const DIRTY_SELECTOR = '[data-livecell-dirty="true"], [data-kxed-form-dirty="true"]'
@@ -15,7 +16,11 @@ export function hasActiveOrDirtyForm(root: Document = document): boolean {
     for (let index = 0; index < controls.length; index += 1) {
       const control = controls[index]
       if (typeof HTMLInputElement !== 'undefined' && control instanceof HTMLInputElement) {
-        if (control.type === 'hidden' || control.disabled || control.readOnly) continue
+        if (control.disabled || control.readOnly) continue
+        if (control.type === 'hidden') {
+          if (isTrackableHiddenInput(control) && control.value !== control.defaultValue) return true
+          continue
+        }
         if (control.type === 'checkbox' || control.type === 'radio') {
           if (control.checked !== control.defaultChecked) return true
         } else if (control.value !== control.defaultValue) {
@@ -54,7 +59,10 @@ function showExpiredBanner(body: HTMLElement) {
   const text = noticeText('expired')
   const dismissText = noticeText('command-failed').dismiss
   const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.action })
-  reload.addEventListener('click', () => window.location.reload())
+  reload.addEventListener('click', () => {
+    saveFormDraft(document)
+    window.location.reload()
+  })
   const dismiss = node('button', { type: 'button', className: 'kxed-button kxed-expired-dismiss', textContent: dismissText })
   const actions = node('div', { className: 'kxed-expired-actions' }, {}, reload, dismiss)
   const banner = node(
@@ -85,7 +93,10 @@ export function showExpiredNotice() {
   }
   const text = noticeText('expired')
   const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.action })
-  reload.addEventListener('click', () => window.location.reload())
+  reload.addEventListener('click', () => {
+    saveFormDraft(document)
+    window.location.reload()
+  })
   const notice = node(
     'div',
     { id: NOTICE_ID, className: 'kxed-expired' },

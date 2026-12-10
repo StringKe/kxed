@@ -1,3 +1,4 @@
+import { markFormDirty } from '../client/form-draft'
 import type { KxedHooks } from '../extensions'
 import type { KxedFieldState } from '../extensions'
 import type { AlpineRuntime } from '../globals'
@@ -52,7 +53,9 @@ export class KxedFieldStore implements KxedFieldState {
 
   set(path: string, value: unknown): boolean {
     if (!fieldPathSegments(path)) return false
-    writeFieldValue(this.controls(path), value)
+    const controls = this.controls(path)
+    writeFieldValue(controls, value)
+    markFormDirty(controls[0] || this.root())
     this.staged.set(path, value)
     stageField(FIELD_PREFIX + path)
     this.touch()

@@ -137,3 +137,43 @@ impl CheckboxList {
 }
 
 field_builders!(CheckboxList);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sdui::schema::SchemaComponent;
+
+    #[test]
+    fn bulk_toggle_renders_in_field_header_outside_options_grid() {
+        let html = CheckboxList::make("events")
+            .label("采集转化事件清单")
+            .bulk_toggleable()
+            .columns(3)
+            .options([
+                CheckboxOption::new("visit", "访问"),
+                CheckboxOption::new("register", "注册"),
+                CheckboxOption::new("first_deposit", "首充"),
+            ])
+            .render()
+            .into_string();
+
+        let header_pos = html
+            .find("class=\"kxed-field-header\"")
+            .expect("field header rendered");
+        let toggle_pos = html
+            .find("class=\"kxed-checkbox-bulk-toggle\"")
+            .expect("bulk toggle rendered");
+        let grid_pos = html
+            .find("id=\"events-options\"")
+            .expect("options grid rendered");
+
+        assert!(
+            header_pos < toggle_pos && toggle_pos < grid_pos,
+            "bulk toggle must sit inside .kxed-field-header before options grid: {html}"
+        );
+        assert!(
+            !html[grid_pos..].contains("kxed-checkbox-bulk-toggle"),
+            "bulk toggle must not be inside .kxed-checkbox-list grid"
+        );
+    }
+}

@@ -1,3 +1,4 @@
+import { isTrackableHiddenInput, markFormDirty } from '../client/form-draft'
 import type { KxedPlugin } from './hooks'
 
 const BACKDROP = '.kxed-modal-backdrop, .kxed-drawer-backdrop'
@@ -26,7 +27,11 @@ export function hasDirtyFormControls(overlay: Element): boolean {
   for (let index = 0; index < controls.length; index += 1) {
     const control = controls[index]
     if (control instanceof HTMLInputElement) {
-      if (control.type === 'hidden' || control.disabled || control.readOnly) continue
+      if (control.type === 'hidden') {
+        if (isTrackableHiddenInput(control) && control.value !== control.defaultValue) return true
+        continue
+      }
+      if (control.disabled || control.readOnly) continue
       if (control.type === 'checkbox' || control.type === 'radio') {
         if (control.checked !== control.defaultChecked) return true
       } else if (control.value !== control.defaultValue) {
@@ -76,7 +81,8 @@ export const backdropGuardPlugin: KxedPlugin = {
     const markDirty = (event: Event) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target instanceof HTMLInputElement && target.type === 'hidden') return
+      if (target instanceof HTMLInputElement && target.type === 'hidden' && !isTrackableHiddenInput(target)) return
+      markFormDirty(target)
       const panel = target.closest(PANEL)
       if (!panel) return
       const overlay = panel.closest(OVERLAY)
