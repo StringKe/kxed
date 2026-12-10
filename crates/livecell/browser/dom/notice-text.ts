@@ -46,3 +46,33 @@ export function noticeText<N extends NoticeName>(notice: N, from: Element | null
   }
   return text as (typeof NOTICE_DEFAULTS)[N]
 }
+
+function isZhDocument(): boolean {
+  return typeof document !== 'undefined' && (document.documentElement?.lang || '').toLowerCase().startsWith('zh')
+}
+
+export interface RequestIdNoticeText {
+  label: string
+  copy: string
+  copied: string
+  format: (requestId: string) => string
+}
+
+export function requestIdText(from: Element | null = null): RequestIdNoticeText {
+  const root = document.querySelector<HTMLElement>('[data-livecell-page]')
+  const zh = isZhDocument()
+  const labelOverride = (from?.closest<HTMLElement>('[data-livecell-command-failed-request-id]') ?? root)?.dataset?.livecellCommandFailedRequestId
+  const label = labelOverride || (zh ? '请求编号' : 'Request ID')
+  const copyOverride = (from?.closest<HTMLElement>('[data-livecell-copy-action]') ?? root)?.dataset?.livecellCopyAction
+  const copy = copyOverride || (zh ? '复制' : 'Copy')
+  const copyNotice = noticeText('copy', from)
+  const hasExplicitDone = Boolean((from?.closest<HTMLElement>('[data-livecell-copy-done]') ?? root)?.dataset?.livecellCopyDone)
+  const copied = !hasExplicitDone && zh && copyNotice.done === NOTICE_DEFAULTS.copy.done ? '已复制' : copyNotice.done
+  const separator = zh && !labelOverride ? '：' : ': '
+  return {
+    label,
+    copy,
+    copied,
+    format: (requestId: string) => `${label}${separator}${requestId}`,
+  }
+}

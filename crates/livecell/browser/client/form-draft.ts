@@ -6,7 +6,7 @@ const DIRTY_ATTR = 'data-kxed-form-dirty'
 const DRAFT_PREFIX = 'kxed:form-draft:'
 const DRAFT_TTL_MS = 10 * 60 * 1000
 const TOAST_ID = 'lc-livecell-draft-restored'
-const TOAST_DURATION_MS = 4500
+export const TOAST_DURATION_MS = 8000
 const SKIP_INPUT_TYPES = new Set(['password', 'file', 'button', 'submit', 'reset', 'image'])
 const SKIP_NAMES = new Set(['_token', 'csrf_token', '_method', '_csrf'])
 const SEARCH_CONTROL = '.kxed-options-search, .kxed-table-search, [data-kxed-column-search]'
@@ -221,17 +221,69 @@ function showDraftRestoredToast(root: Document, onDiscard: () => void) {
   const close = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': dismissLabel(root) }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
   const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text }), node('div', { className: 'kxed-command-notice-actions' }, {}, discard))
   const toast = node('div', { id: TOAST_ID, className: 'kxed-notification kxed-draft-restored-toast' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
-  const timer = typeof setTimeout === 'function' ? setTimeout(() => toast.isConnected !== false && dismissNotification(toast), TOAST_DURATION_MS) : null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let dismissed = false
+  let hovered = false
+  let focused = false
+  let remaining = TOAST_DURATION_MS
+  let startedAt = 0
+
   const dismiss = () => {
-    if (timer !== null) clearTimeout(timer)
+    if (dismissed) return
+    dismissed = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
     dismissNotification(toast)
   }
+
+  const schedule = () => {
+    if (dismissed || hovered || focused || typeof setTimeout !== 'function') return
+    if (timer !== null) clearTimeout(timer)
+    startedAt = Date.now()
+    timer = setTimeout(
+      () => {
+        timer = null
+        if (!dismissed && toast.isConnected !== false) dismiss()
+      },
+      Math.max(0, remaining),
+    )
+  }
+
+  const pause = () => {
+    if (timer === null) return
+    clearTimeout(timer)
+    timer = null
+    remaining = Math.max(0, remaining - Math.max(0, Date.now() - startedAt))
+  }
+
+  toast.addEventListener('mouseenter', () => {
+    hovered = true
+    pause()
+  })
+  toast.addEventListener('mouseleave', () => {
+    hovered = false
+    schedule()
+  })
+  toast.addEventListener('focusin', () => {
+    focused = true
+    pause()
+  })
+  toast.addEventListener('focusout', (event) => {
+    const next = (event as FocusEvent | undefined)?.relatedTarget
+    if (next && typeof Node !== 'undefined' && next instanceof Node && typeof toast.contains === 'function' && toast.contains(next)) return
+    focused = false
+    schedule()
+  })
+
   discard.addEventListener('click', () => {
     onDiscard()
     dismiss()
   })
   close.addEventListener('click', dismiss)
   stack.append(toast)
+  schedule()
 }
 
 export function restoreFormDraft(root: Document = document): number {

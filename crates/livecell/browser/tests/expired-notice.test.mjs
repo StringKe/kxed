@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { test, vi } from 'vite-plus/test'
 import { announceExpired, resetAutoReloadGuardForTest } from '../client/expired-notice.ts'
-import { restoreFormDraft, saveFormDraft } from '../client/form-draft.ts'
+import { restoreFormDraft, saveFormDraft, TOAST_DURATION_MS } from '../client/form-draft.ts'
 
 class FakeElement {
   constructor(tag) {
@@ -208,6 +208,11 @@ test('a page with a dirty form shows a non-blocking banner instead of locking th
   assert.ok(banner, 'non-blocking banner is attached')
   assert.equal(banner.getAttribute('role'), 'status')
   assert.equal(banner.getAttribute('aria-modal'), null)
+  assert.equal(banner.style.position, undefined, 'CSS controls banner positioning')
+  assert.equal(banner.style.right, undefined, 'CSS controls banner horizontal alignment')
+  assert.equal(banner.style.bottom, undefined, 'CSS controls banner vertical offset')
+  assert.equal(banner.style.zIndex, undefined, 'CSS token controls banner z-index')
+  assert.equal(banner.style.maxWidth, undefined, 'CSS controls banner max-width')
 
   const reload = banner.find('kxed-expired-reload')
   const dismiss = banner.find('kxed-expired-dismiss')
@@ -390,6 +395,95 @@ test('custom Select hidden carrier change triggers non-blocking banner, saves dr
     assert.equal(fresh.root.getAttribute('data-kxed-form-dirty'), null)
     assert.equal(stack.find('kxed-draft-restored-toast'), null)
   } finally {
+    globalThis.HTMLInputElement = prevInput
+    globalThis.Event = prevEvent
+  }
+})
+
+test('draft restored toast waits 8000ms and pauses countdown while hovered or focused', () => {
+  vi.useFakeTimers()
+  const store = new Map()
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  }
+  class FakeInput extends FakeElement {
+    constructor(name, value) {
+      super('input')
+      this.type = 'text'
+      this.name = name
+      this.value = value
+      this.defaultValue = ''
+      this.disabled = false
+      this.readOnly = false
+    }
+    hasAttribute() {
+      return false
+    }
+    matches() {
+      return false
+    }
+    closest() {
+      return null
+    }
+    dispatchEvent() {
+      return true
+    }
+  }
+  const prevInput = globalThis.HTMLInputElement
+  const prevEvent = globalThis.Event
+  globalThis.HTMLInputElement = FakeInput
+  globalThis.Event = class {
+    constructor(type) {
+      this.type = type
+    }
+  }
+
+  try {
+    assert.equal(TOAST_DURATION_MS, 8000)
+
+    const bootWithDraft = () => {
+      store.set('kxed:form-draft:/form', JSON.stringify({ savedAt: Date.now(), entries: { 'name:title': { kind: 'value', value: 'Saved' } } }))
+      const env = bootDocument()
+      globalThis.document.documentElement = { lang: 'zh-CN' }
+      globalThis.window.location = { pathname: '/form', search: '', reload: () => {} }
+      globalThis.window.sessionStorage = storage
+      const input = new FakeInput('title', '')
+      env.body.querySelectorAll = (sel) => (sel.includes('input') ? [input] : [])
+      assert.equal(restoreFormDraft(globalThis.document), 1)
+      const stack = env.body.find('kxed-notifications')
+      const toast = stack.find('kxed-draft-restored-toast')
+      assert.ok(toast)
+      return { stack, toast }
+    }
+
+    // Hover pauses countdown beyond 10s, mouseleave resumes remaining time
+    const hoverCase = bootWithDraft()
+    vi.advanceTimersByTime(3000)
+    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'))
+    hoverCase.toast.listeners.get('mouseenter')()
+    vi.advanceTimersByTime(12_000)
+    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'), 'must stay visible while hovered')
+    hoverCase.toast.listeners.get('mouseleave')()
+    vi.advanceTimersByTime(4900)
+    assert.ok(hoverCase.stack.find('kxed-draft-restored-toast'), 'must wait for remaining 5000ms')
+    vi.advanceTimersByTime(200)
+    assert.equal(hoverCase.stack.find('kxed-draft-restored-toast'), null)
+
+    // Focus pauses countdown beyond 10s, focusout resumes remaining time
+    const focusCase = bootWithDraft()
+    vi.advanceTimersByTime(2000)
+    focusCase.toast.listeners.get('focusin')()
+    vi.advanceTimersByTime(12_000)
+    assert.ok(focusCase.stack.find('kxed-draft-restored-toast'), 'must stay visible while focused')
+    focusCase.toast.listeners.get('focusout')({})
+    vi.advanceTimersByTime(5900)
+    assert.ok(focusCase.stack.find('kxed-draft-restored-toast'))
+    vi.advanceTimersByTime(200)
+    assert.equal(focusCase.stack.find('kxed-draft-restored-toast'), null)
+  } finally {
+    vi.useRealTimers()
     globalThis.HTMLInputElement = prevInput
     globalThis.Event = prevEvent
   }

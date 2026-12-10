@@ -43,7 +43,29 @@
     }
   }
 
-  function drawReach(ctx2d, segments, width, foldY) {
+  var COMPLEX_COLOR_RE = /\b(?:var|light-dark|color-mix)\s*\(/i;
+
+  function resolveShellColor(shell, varName, fallback, probeRef) {
+    if (typeof getComputedStyle !== "function") return fallback;
+    var raw = getComputedStyle(shell).getPropertyValue(varName).trim();
+    if (!raw) return fallback;
+    if (!COMPLEX_COLOR_RE.test(raw)) return raw;
+    var probe = probeRef.node;
+    if (!probe) {
+      probe = document.createElement("span");
+      probe.style.display = "none";
+      probe.setAttribute("aria-hidden", "true");
+      shell.appendChild(probe);
+      probeRef.node = probe;
+    }
+    probe.style.color = "";
+    probe.style.color = "var(" + varName + ")";
+    return getComputedStyle(probe).color || fallback;
+  }
+
+  function drawReach(ctx2d, segments, width, foldY, colors) {
+    var textColor = (colors && colors.text) || "rgba(15, 23, 42, 0.88)";
+    var borderColor = (colors && colors.border) || textColor;
     ctx2d.font = "600 14px ui-sans-serif, system-ui, sans-serif";
     ctx2d.textBaseline = "middle";
     for (var i = 0; i < segments.length; i++) {
@@ -58,20 +80,20 @@
       var bandHeight = Math.max(1, toY - fromY);
       ctx2d.fillStyle = "rgba(" + red + ", " + green + ", " + blue + ", 0.28)";
       ctx2d.fillRect(0, fromY, width, bandHeight);
-      ctx2d.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx2d.fillStyle = textColor;
       var label = seg.label ? String(seg.label) + " " + rate.toFixed(2) + "%" : rate.toFixed(2) + "%";
       ctx2d.fillText(label, 12, fromY + bandHeight / 2);
     }
     if (typeof foldY === "number" && foldY > 0) {
       ctx2d.save();
-      ctx2d.strokeStyle = "rgba(15, 23, 42, 0.72)";
+      ctx2d.strokeStyle = borderColor;
       ctx2d.lineWidth = 2;
       ctx2d.setLineDash([8, 6]);
       ctx2d.beginPath();
       ctx2d.moveTo(0, foldY);
       ctx2d.lineTo(width, foldY);
       ctx2d.stroke();
-      ctx2d.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx2d.fillStyle = textColor;
       ctx2d.fillText("Fold " + String(foldY) + "px", Math.max(12, width - 110), Math.max(14, foldY - 12));
       ctx2d.restore();
     }
@@ -125,6 +147,7 @@
       "aria-valuemin": "10",
       "aria-valuemax": "100",
       "aria-valuenow": "85",
+      "aria-valuetext": "85%",
     });
     var opacityBar = elOf("div", "kxed-heatmap-slider-bar");
     var opacityThumb = elOf("div", "kxed-heatmap-slider-thumb");
@@ -156,12 +179,19 @@
       opacity: 85,
       backdropKey: "",
       observer: null,
+      themeObserver: null,
+      mediaQuery: null,
+      onMediaChange: null,
+      activeDragCleanup: null,
+      colorProbe: { node: null },
+      disposed: false,
     };
 
     function applyOpacity() {
       var pct = clamp(state.opacity, 10, 100);
       var ratio = ((pct - 10) / 90) * 100;
       opacityTrack.setAttribute("aria-valuenow", String(pct));
+      opacityTrack.setAttribute("aria-valuetext", pct + "%");
       opacityBar.style.width = ratio + "%";
       opacityThumb.style.insetInlineStart = ratio + "%";
       canvas.style.opacity = toggleInput.checked ? String(pct / 100) : "0";
@@ -224,7 +254,12 @@
       if (ctx2d) {
         ctx2d.clearRect(0, 0, width, height);
         if (p.mode === "reach") {
-          drawReach(ctx2d, Array.isArray(p.segments) ? p.segments : [], width, p.foldY);
+          var reachText = resolveShellColor(shell, "--kxed-text", "rgba(15, 23, 42, 0.88)", state.colorProbe);
+          var reachBorder = resolveShellColor(shell, "--kxed-border", reachText, state.colorProbe);
+          drawReach(ctx2d, Array.isArray(p.segments) ? p.segments : [], width, p.foldY, {
+            text: reachText,
+            border: reachBorder,
+          });
         } else {
           drawClicks(ctx2d, Array.isArray(p.points) ? p.points : [], p.palette || "thermal", p.radius);
         }
@@ -250,17 +285,52 @@
     opacityTrack.addEventListener("pointerdown", function (event) {
       if (event.button !== 0) return;
       event.preventDefault();
+      if (state.activeDragCleanup) state.activeDragCleanup();
       opacityTrack.focus();
+      var pointerId = event.pointerId;
+      if (typeof opacityTrack.setPointerCapture === "function" && pointerId !== undefined) {
+        try {
+          opacityTrack.setPointerCapture(pointerId);
+        } catch (_) {}
+      }
       setOpacityFromClientX(event.clientX);
       var move = function (e) { setOpacityFromClientX(e.clientX); };
-      var up = function () {
+      var cleaned = false;
+      var cleanup = function () {
+        if (cleaned) return;
+        cleaned = true;
         window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        window.removeEventListener("blur", cleanup);
+        opacityTrack.removeEventListener("lostpointercapture", cleanup);
+        if (typeof opacityTrack.releasePointerCapture === "function" && pointerId !== undefined) {
+          try {
+            opacityTrack.releasePointerCapture(pointerId);
+          } catch (_) {}
+        }
+        if (state.activeDragCleanup === cleanup) state.activeDragCleanup = null;
       };
+      state.activeDragCleanup = cleanup;
       window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+      window.addEventListener("blur", cleanup);
+      opacityTrack.addEventListener("lostpointercapture", cleanup);
     });
     opacityTrack.addEventListener("keydown", function (event) {
+      if (event.key === "Home") {
+        event.preventDefault();
+        state.opacity = 10;
+        applyOpacity();
+        return;
+      }
+      if (event.key === "End") {
+        event.preventDefault();
+        state.opacity = 100;
+        applyOpacity();
+        return;
+      }
       var step = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -5 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 5 : 0;
       if (!step) return;
       event.preventDefault();
@@ -282,9 +352,13 @@
       var pt = hit.point;
       var prefix = pt.label ? String(pt.label) + " · " : "";
       tooltip.textContent = prefix + "(" + Math.round(pt.x) + ", " + Math.round(pt.y) + "): " + String(pt.count);
-      tooltip.style.left = Math.max(8, pos.localX + 12) + "px";
-      tooltip.style.top = Math.max(8, pos.localY + 12) + "px";
       tooltip.hidden = false;
+      var rawLeft = pos.localX + 12;
+      var rawTop = pos.localY + 12;
+      var maxLeft = viewport.clientWidth > 0 ? Math.max(8, viewport.clientWidth - (tooltip.offsetWidth || 0) - 8) : rawLeft;
+      var maxTop = viewport.clientHeight > 0 ? Math.max(8, viewport.clientHeight - (tooltip.offsetHeight || 0) - 8) : rawTop;
+      tooltip.style.left = clamp(rawLeft, 8, maxLeft) + "px";
+      tooltip.style.top = clamp(rawTop, 8, maxTop) + "px";
     });
 
     viewport.addEventListener("mouseleave", function () {
@@ -310,6 +384,28 @@
       state.observer.observe(viewport);
     }
 
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      state.themeObserver = new MutationObserver(function () {
+        if (!state.disposed) render();
+      });
+      state.themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "data-kxed-theme", "data-theme"],
+      });
+    }
+
+    if (typeof globalThis.matchMedia === "function") {
+      state.mediaQuery = globalThis.matchMedia("(prefers-color-scheme: dark)");
+      state.onMediaChange = function () {
+        if (!state.disposed) render();
+      };
+      if (state.mediaQuery && typeof state.mediaQuery.addEventListener === "function") {
+        state.mediaQuery.addEventListener("change", state.onMediaChange);
+      } else if (state.mediaQuery && typeof state.mediaQuery.addListener === "function") {
+        state.mediaQuery.addListener(state.onMediaChange);
+      }
+    }
+
     render();
 
     state.update = function (nextPayload, nextCtx) {
@@ -319,8 +415,25 @@
       render();
     };
     state.dispose = function () {
+      state.disposed = true;
+      if (state.activeDragCleanup) state.activeDragCleanup();
       if (state.observer) state.observer.disconnect();
       state.observer = null;
+      if (state.themeObserver) state.themeObserver.disconnect();
+      state.themeObserver = null;
+      if (state.mediaQuery && state.onMediaChange) {
+        if (typeof state.mediaQuery.removeEventListener === "function") {
+          state.mediaQuery.removeEventListener("change", state.onMediaChange);
+        } else if (typeof state.mediaQuery.removeListener === "function") {
+          state.mediaQuery.removeListener(state.onMediaChange);
+        }
+      }
+      state.mediaQuery = null;
+      state.onMediaChange = null;
+      if (state.colorProbe.node) {
+        state.colorProbe.node.remove();
+        state.colorProbe.node = null;
+      }
     };
     return state;
   }

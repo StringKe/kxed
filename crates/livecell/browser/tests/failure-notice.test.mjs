@@ -54,6 +54,14 @@ class FakeElement {
     this.attributes.set(name, value)
   }
 
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name)
+  }
+
   closest(selector) {
     const key = dataKey(selector.slice(1, -1))
     for (let element = this; element; element = element.parent) if (element.dataset[key] !== undefined) return element
@@ -226,14 +234,43 @@ test('a later answer for the same target, dismiss and a cancelled event all leav
   assert.equal(cancelled.shown(), null)
 })
 
-test('failure notice exposes x-request-id in custom event detail and rendered alert', () => {
+test('failure notice exposes x-request-id in custom event detail and rendered alert with localized label and copy button', async () => {
   const { notice, events, shown } = setup()
-  notice.show(command(null), new LivecellHttpError(503, true, 'unavailable', 1000, 'req-trace-42'))
-  assert.equal(events.length, 1)
-  assert.equal(events[0].type, 'livecell:command-failed')
-  assert.equal(events[0].detail.requestId, 'req-trace-42')
-  const badge = shown().find('kxed-command-notice-request-id')
-  assert.ok(badge)
-  assert.equal(badge.attributes.get('data-request-id'), 'req-trace-42')
-  assert.match(badge.textContent, /req-trace-42/)
+  const copied = []
+  const prevNavigator = globalThis.navigator
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { clipboard: { writeText: (value) => (copied.push(value), Promise.resolve()) } },
+    configurable: true,
+  })
+  try {
+    globalThis.document.documentElement = { lang: 'en' }
+    notice.show(command(null), new LivecellHttpError(503, true, 'unavailable', 1000, 'req-trace-42'))
+    assert.equal(events.length, 1)
+    assert.equal(events[0].type, 'livecell:command-failed')
+    assert.equal(events[0].detail.requestId, 'req-trace-42')
+    const badge = shown().find('kxed-command-notice-request-id')
+    assert.ok(badge)
+    assert.equal(badge.attributes.get('data-request-id'), 'req-trace-42')
+    assert.equal(badge.textContent, 'Request ID: req-trace-42')
+    const copyBtn = badge.find('kxed-command-notice-copy')
+    assert.ok(copyBtn, 'copy button is mounted next to request id')
+    assert.equal(copyBtn.attributes.get('data-kxed-copy'), 'req-trace-42')
+    assert.equal(copyBtn.textContent, 'Copy')
+
+    copyBtn.listeners.get('click')({ stopPropagation() {} })
+    await Promise.resolve()
+    assert.deepEqual(copied, ['req-trace-42'])
+    assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'true')
+
+    globalThis.document.documentElement = { lang: 'zh-CN' }
+    notice.show(command(null), new LivecellHttpError(500, true, 'internal', 1000, 'req-zh-99'))
+    const zhBadge = shown().find('kxed-command-notice-request-id')
+    assert.equal(zhBadge.textContent, '请求编号：req-zh-99')
+    const zhCopy = zhBadge.find('kxed-command-notice-copy')
+    assert.equal(zhCopy.textContent, '复制')
+    assert.equal(zhCopy.attributes.get('data-kxed-copy'), 'req-zh-99')
+    assert.equal(zhCopy.attributes.get('data-kxed-copy-done'), '已复制')
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: prevNavigator, configurable: true })
+  }
 })

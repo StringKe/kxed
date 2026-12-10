@@ -15,8 +15,70 @@ const ATTR = {
   redirect: 'data-kxed-passkey-redirect',
   busy: 'data-kxed-passkey-busy',
   unsupported: 'data-kxed-passkey-unsupported',
+  unsupportedFallback: 'data-kxed-passkey-unsupported-fallback',
+  msgInvalidState: 'data-kxed-passkey-msg-invalid-state',
+  msgNetwork: 'data-kxed-passkey-msg-network',
+  msgServer: 'data-kxed-passkey-msg-server',
+  msgGeneric: 'data-kxed-passkey-msg-generic',
 } as const
 const CHUNK_SIZE = 0x2000
+
+const DOM_EXCEPTION_NAMES = new Set(['DataError', 'ConstraintError', 'InvalidCharacterError', 'TimeoutError', 'UnknownError', 'EncodingError', 'OperationError'])
+
+class PasskeyHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`Passkey request failed (${status})`)
+    this.name = 'PasskeyHttpError'
+    this.status = status
+  }
+}
+
+function isZhDocument(): boolean {
+  return typeof document !== 'undefined' && (document.documentElement?.lang || '').toLowerCase().startsWith('zh')
+}
+
+function readMsgOverride(trigger: Element, attr: string): string | null {
+  const direct = trigger.getAttribute(attr)?.trim()
+  if (direct) return direct
+  const host = typeof trigger.closest === 'function' ? trigger.closest(`[${attr}]`) : null
+  const inherited = host?.getAttribute(attr)?.trim()
+  return inherited || null
+}
+
+export function formatPasskeyError(trigger: Element, error: unknown): string {
+  const zh = isZhDocument()
+  if (error instanceof PasskeyHttpError) {
+    const override = readMsgOverride(trigger, ATTR.msgServer)
+    if (override) return override
+    if (error.status >= 500) {
+      return zh ? `服务暂时不可用（${error.status}），请稍后重试。` : `Service temporarily unavailable (${error.status}). Please try again later.`
+    }
+    return zh ? `通行密钥请求失败（${error.status}），请稍后重试。` : `Passkey request failed (${error.status}). Please try again.`
+  }
+
+  const name = error && typeof error === 'object' ? String((error as { name?: unknown }).name || '') : ''
+  const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+
+  if (name === 'InvalidStateError') {
+    return readMsgOverride(trigger, ATTR.msgInvalidState) || (zh ? '此设备或通行密钥已绑定，请换用其他验证器。' : 'This device or passkey is already registered. Try another authenticator.')
+  }
+  if (name === 'SecurityError') {
+    return zh ? '当前页面环境不满足通行密钥安全要求，请使用 HTTPS 访问。' : 'Passkeys require a secure HTTPS context.'
+  }
+  if (name === 'NotSupportedError') {
+    return zh ? '当前浏览器或设备不支持此通行密钥操作。' : 'This browser or device does not support this passkey operation.'
+  }
+  if (error instanceof TypeError || name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(rawMessage)) {
+    return readMsgOverride(trigger, ATTR.msgNetwork) || (zh ? '网络连接异常，请检查网络后重试。' : 'Network error. Check your connection and try again.')
+  }
+  const isDomException = (typeof DOMException !== 'undefined' && error instanceof DOMException) || DOM_EXCEPTION_NAMES.has(name)
+  if (isDomException) {
+    return readMsgOverride(trigger, ATTR.msgGeneric) || (zh ? '通行密钥操作未能完成，请重试或改用其他登录方式。' : rawMessage || 'Passkey operation could not be completed. Please try again.')
+  }
+  return rawMessage || readMsgOverride(trigger, ATTR.msgGeneric) || (zh ? '通行密钥操作未能完成，请重试。' : 'Passkey operation failed. Please try again.')
+}
 
 type RawDescriptor = { id: string; type: PublicKeyCredentialType; transports?: AuthenticatorTransport[] }
 type RawCreationPublicKey = Omit<PublicKeyCredentialCreationOptions, 'challenge' | 'user' | 'excludeCredentials'> & { challenge: string; user: Omit<PublicKeyCredentialUserEntity, 'id'> & { id: string }; excludeCredentials?: RawDescriptor[] }
@@ -175,7 +237,8 @@ async function postJson<T>(url: string, body: Record<string, unknown>, csrf: str
   const parsed = parseJsonSafe(await response.text())
   if (!response.ok) {
     const err = (parsed && typeof parsed === 'object' ? parsed : {}) as { message?: string; error?: string }
-    throw new Error(err.message || err.error || `Passkey request failed (${response.status})`)
+    if (err.message || err.error) throw new Error(err.message || err.error)
+    throw new PasskeyHttpError(response.status)
   }
   return (parsed ?? {}) as T
 }
@@ -190,6 +253,13 @@ function navigateAfterSuccess(trigger: Element, result: PasskeyFinishResult, fal
   window.location.assign('/')
 }
 
+function disableFormControl(control: HTMLElement | null | undefined) {
+  if (!control) return
+  if ('disabled' in control) (control as HTMLInputElement).disabled = true
+  control.setAttribute('disabled', '')
+  control.setAttribute('aria-disabled', 'true')
+}
+
 export function applyPasskeySupport(scope: ParentNode) {
   if (isPasskeySupported()) return
   const selector = `[${ATTR.register}], [${ATTR.login}], [${ATTR.unsupported}="hide"]`
@@ -198,6 +268,28 @@ export function applyPasskeySupport(scope: ParentNode) {
   for (const element of elements) {
     element.hidden = true
     element.setAttribute('aria-hidden', 'true')
+    if (element.hasAttribute(ATTR.register)) {
+      disableFormControl(queryInput(element, ATTR.nameInput, ['input[name="name"]']))
+      const container = typeof element.closest === 'function' ? element.closest('.kxed-passkey-register') : null
+      if (container && typeof container.querySelectorAll === 'function') {
+        for (const field of Array.from(container.querySelectorAll<HTMLElement>('input:not([type="hidden"]), textarea, select'))) {
+          disableFormControl(field)
+        }
+      }
+    }
+  }
+  const disableSelector = `[${ATTR.unsupported}="disable"]`
+  const disableTargets = [...scope.querySelectorAll<HTMLElement>(disableSelector)]
+  if (typeof HTMLElement !== 'undefined' && scope instanceof HTMLElement && scope.matches(disableSelector)) disableTargets.push(scope)
+  for (const control of disableTargets) disableFormControl(control)
+
+  const fallbackSelector = `[${ATTR.unsupportedFallback}]`
+  const fallbacks = [...scope.querySelectorAll<HTMLElement>(fallbackSelector)]
+  if (typeof HTMLElement !== 'undefined' && scope instanceof HTMLElement && scope.matches(fallbackSelector)) fallbacks.push(scope)
+  for (const fallback of fallbacks) {
+    fallback.hidden = false
+    fallback.removeAttribute('hidden')
+    fallback.removeAttribute('aria-hidden')
   }
 }
 
@@ -229,7 +321,7 @@ async function runTriggerAction(trigger: HTMLElement, work: (urls: { startUrl: s
     return await work(urls, resolveCsrf(trigger))
   } catch (error) {
     if (isUserCancelledError(error)) return false
-    setErrorMessage(trigger, error instanceof Error ? error.message : String(error))
+    setErrorMessage(trigger, formatPasskeyError(trigger, error))
     reportError(error)
     return false
   } finally {
@@ -295,7 +387,7 @@ export async function startConditionalPasskey(trigger: HTMLElement): Promise<boo
   try {
     return await finishAuth(trigger, urls.finishUrl, csrf, credential)
   } catch (error) {
-    setErrorMessage(trigger, error instanceof Error ? error.message : String(error))
+    setErrorMessage(trigger, formatPasskeyError(trigger, error))
     reportError(error)
     return false
   }

@@ -72,10 +72,11 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
     init: () => {
       window.WebSocket = undefined
     },
-    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
+    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
     application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script><script defer src="/heatmap-overlay.js"></script>',
     files: {
       '/tokens.css': { type: 'text/css', body: asset('tokens.css') },
+      '/color.css': { type: 'text/css', body: asset('color.css') },
       '/island.css': { type: 'text/css', body: asset('island.css') },
       '/chart.css': { type: 'text/css', body: asset('chart.css') },
       '/heatmap-overlay.css': { type: 'text/css', body: asset('heatmap-overlay.css') },
@@ -135,6 +136,209 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
     await page.click('.kxed-heatmap-controls input[type="checkbox"]')
     const hiddenAfterToggle = await page.evaluate(() => document.querySelector('.kxed-heatmap-canvas').style.opacity)
     assert.equal(hiddenAfterToggle, '0')
+
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge clamping, reach theme redraw, and echarts system theme + cached color probe', async () => {
+  const barPayload = {
+    option: {
+      xAxis: { type: 'category', data: ['A', 'B'] },
+      yAxis: { type: 'value' },
+      series: [
+        {
+          type: 'bar',
+          name: 'Direct',
+          data: [10, 20],
+          itemStyle: { color: 'var(--kxed-violet-6)' },
+        },
+        {
+          type: 'bar',
+          name: 'Complex',
+          data: [5, 15],
+          itemStyle: { color: 'var(--kxed-primary)' },
+        },
+      ],
+    },
+    meta: {},
+    renderer: 'canvas',
+    theme: 'auto',
+    ariaLabel: 'System theme chart',
+    events: {},
+  }
+  const clickPayload = {
+    mode: 'click',
+    viewportWidth: 320,
+    viewportHeight: 200,
+    palette: 'thermal',
+    radius: 24,
+    opacity: 0.85,
+    showControls: true,
+    backdrop: { kind: 'blank' },
+    points: [{ x: 310, y: 190, count: 99, label: 'Corner hotspot edge' }],
+    segments: [],
+  }
+  const reachPayload = {
+    mode: 'reach',
+    viewportWidth: 320,
+    viewportHeight: 200,
+    opacity: 1,
+    showControls: false,
+    foldY: 120,
+    backdrop: { kind: 'blank' },
+    points: [],
+    segments: [{ fromY: 0, toY: 120, rate: 82.5, label: 'Above fold' }],
+  }
+
+  const body = `<main id="lc-page-b" data-livecell-page="page-b" data-livecell-endpoint="/_livecell" data-livecell-connection="c2" data-livecell-csrf="t2" data-livecell-revision="0" style="width:320px">${chartIsland('bar-sys', 'h-bar-sys', barPayload)}${overlayIsland('heat-click', 'h-heat-click', clickPayload)}${overlayIsland('heat-reach', 'h-heat-reach', reachPayload)}</main>`
+
+  const opened = await openPage(browser, body, {
+    init: () => {
+      window.WebSocket = undefined
+      window.__schemeListeners = []
+      window.__darkMatches = false
+      const origMatchMedia = window.matchMedia.bind(window)
+      window.matchMedia = (query) => {
+        if (query === '(prefers-color-scheme: dark)') {
+          return {
+            media: query,
+            get matches() {
+              return window.__darkMatches
+            },
+            addEventListener(type, fn) {
+              if (type === 'change') window.__schemeListeners.push(fn)
+            },
+            removeEventListener(type, fn) {
+              if (type === 'change') window.__schemeListeners = window.__schemeListeners.filter((item) => item !== fn)
+            },
+          }
+        }
+        return origMatchMedia(query)
+      }
+      window.__triggerSchemeChange = (dark) => {
+        window.__darkMatches = dark
+        for (const fn of window.__schemeListeners.slice()) fn({ matches: dark })
+      }
+    },
+    head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/color.css"><link rel="stylesheet" href="/island.css"><link rel="stylesheet" href="/chart.css"><link rel="stylesheet" href="/heatmap-overlay.css">',
+    application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script><script defer src="/heatmap-overlay.js"></script>',
+    files: {
+      '/tokens.css': { type: 'text/css', body: asset('tokens.css') },
+      '/color.css': { type: 'text/css', body: asset('color.css') },
+      '/island.css': { type: 'text/css', body: asset('island.css') },
+      '/chart.css': { type: 'text/css', body: asset('chart.css') },
+      '/heatmap-overlay.css': { type: 'text/css', body: asset('heatmap-overlay.css') },
+      '/vendor/echarts.min.js': { type: 'text/javascript', body: asset('vendor/echarts.min.js') },
+      '/echarts-driver.js': { type: 'text/javascript', body: asset('echarts-driver.js') },
+      '/heatmap-overlay.js': { type: 'text/javascript', body: asset('heatmap-overlay.js') },
+      '/_livecell': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['get', 'post'] }) },
+    },
+  })
+
+  try {
+    const { page } = opened
+    await page.waitForFunction(() => document.querySelectorAll('.kxed-chart-canvas canvas').length === 1)
+    await page.waitForFunction(() => document.querySelectorAll('.kxed-heatmap-canvas').length === 2)
+    await nextFrame(page)
+
+    // 1) Heatmap Home/End keys + aria-valuetext + pointercancel cleanup
+    const sliderCheck = await page.evaluate(() => {
+      const track = document.querySelector('[data-livecell-island-id="heat-click"] .kxed-heatmap-slider')
+      const initialText = track.getAttribute('aria-valuetext')
+      track.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
+      const afterHome = [track.getAttribute('aria-valuenow'), track.getAttribute('aria-valuetext')]
+      track.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+      const afterEnd = [track.getAttribute('aria-valuenow'), track.getAttribute('aria-valuetext')]
+
+      let capturedId = null
+      track.setPointerCapture = (id) => {
+        capturedId = id
+      }
+      const rect = track.getBoundingClientRect()
+      track.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 7, clientX: rect.left + rect.width * 0.5, bubbles: true, cancelable: true }))
+      const midVal = track.getAttribute('aria-valuenow')
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7 }))
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: rect.left }))
+      const afterCancelMove = track.getAttribute('aria-valuenow')
+      return { initialText, afterHome, afterEnd, capturedId, midVal, afterCancelMove }
+    })
+    assert.equal(sliderCheck.initialText, '85%')
+    assert.deepEqual(sliderCheck.afterHome, ['10', '10%'])
+    assert.deepEqual(sliderCheck.afterEnd, ['100', '100%'])
+    assert.equal(sliderCheck.capturedId, 7)
+    assert.equal(sliderCheck.afterCancelMove, sliderCheck.midVal, 'pointermove after pointercancel must not change opacity')
+
+    // 2) Heatmap tooltip clamps inside 320x200 container on corner hotspot
+    const tooltipBounds = await page.evaluate(() => {
+      const viewport = document.querySelector('[data-livecell-island-id="heat-click"] .kxed-heatmap-viewport')
+      const tooltip = viewport.querySelector('.kxed-heatmap-tooltip')
+      const rect = viewport.getBoundingClientRect()
+      viewport.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.left + 310, clientY: rect.top + 190, bubbles: true }))
+      const left = parseFloat(tooltip.style.left)
+      const top = parseFloat(tooltip.style.top)
+      return {
+        hidden: tooltip.hidden,
+        left,
+        top,
+        rightEdge: left + tooltip.offsetWidth,
+        bottomEdge: top + tooltip.offsetHeight,
+        viewportWidth: viewport.clientWidth,
+        viewportHeight: viewport.clientHeight,
+      }
+    })
+    assert.equal(tooltipBounds.hidden, false)
+    assert.ok(tooltipBounds.left >= 8 && tooltipBounds.rightEdge <= tooltipBounds.viewportWidth, `tooltip overflowed X: ${JSON.stringify(tooltipBounds)}`)
+    assert.ok(tooltipBounds.top >= 8 && tooltipBounds.bottomEdge <= tooltipBounds.viewportHeight, `tooltip overflowed Y: ${JSON.stringify(tooltipBounds)}`)
+
+    // 3) Reach mode redraws with theme colors when data-kxed-theme switches to dark
+    const reachDiff = await page.evaluate(async () => {
+      const canvas = document.querySelector('[data-livecell-island-id="heat-reach"] .kxed-heatmap-canvas')
+      const before = canvas.toDataURL()
+      document.documentElement.setAttribute('data-kxed-theme', 'dark')
+      await new Promise((r) => setTimeout(r, 30))
+      const after = canvas.toDataURL()
+      document.documentElement.setAttribute('data-kxed-theme', 'system')
+      await new Promise((r) => setTimeout(r, 30))
+      return { changed: before !== after }
+    })
+    assert.equal(reachDiff.changed, true, 'reach canvas should redraw when theme changes')
+
+    // 4) ECharts responds to matchMedia('(prefers-color-scheme: dark)') change and avoids repeated probe DOM churn
+    const echartsCheck = await page.evaluate(async () => {
+      const mount = document.querySelector('[data-livecell-island-id="bar-sys"] .kxed-island-mount')
+      let spanMutations = 0
+      const mo = new MutationObserver((records) => {
+        for (const rec of records) {
+          for (const node of [...rec.addedNodes, ...rec.removedNodes]) {
+            if (node instanceof HTMLSpanElement) spanMutations += 1
+          }
+        }
+      })
+      mo.observe(mount, { childList: true, subtree: true })
+
+      const origInit = window.echarts.init
+      const themes = []
+      window.echarts.init = function (el, theme, opts) {
+        themes.push(theme || 'light')
+        return origInit.call(this, el, theme, opts)
+      }
+      window.__triggerSchemeChange(true)
+      await new Promise((r) => setTimeout(r, 30))
+      const afterDark = themes.slice()
+      window.__triggerSchemeChange(false)
+      await new Promise((r) => setTimeout(r, 30))
+      const afterLight = themes.slice(afterDark.length)
+      mo.disconnect()
+      window.echarts.init = origInit
+      return { afterDark, afterLight, spanMutations, activeSchemeListeners: window.__schemeListeners.length }
+    })
+    assert.ok(echartsCheck.afterDark.length >= 1 && echartsCheck.afterDark.every((t) => t === 'dark'), `expected dark redraws: ${JSON.stringify(echartsCheck.afterDark)}`)
+    assert.ok(echartsCheck.afterLight.length >= 1 && echartsCheck.afterLight.every((t) => t === 'light'), `expected light redraws: ${JSON.stringify(echartsCheck.afterLight)}`)
+    assert.equal(echartsCheck.spanMutations, 0, 'repeated renders should reuse cached probe without DOM span churn')
+    assert.ok(echartsCheck.activeSchemeListeners >= 2, 'both echarts and heatmap subscribe to prefers-color-scheme')
 
     assert.deepEqual(await opened.failures(), [])
   } finally {

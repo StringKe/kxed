@@ -520,13 +520,24 @@ test('server failure displays error message in target and reports error while re
   assert.equal(env.reportedErrors.length, 1)
 })
 
-test('unsupported environment hides passkey buttons gracefully without throwing', () => {
-  const regBtn = new FakeElement('button', { 'data-kxed-passkey-register': '' })
-  const loginBtn = new FakeElement('button', { 'data-kxed-passkey-login': '' })
+test('unsupported environment hides passkey buttons, shows fallback and disables registration inputs', () => {
+  const nameInput = new FakeElement('input', { id: 'kxed-passkey-name', name: 'name' })
+  const usernameInput = new FakeElement('input', { name: 'username' })
+  const regBtn = new FakeElement('button', { 'data-kxed-passkey-register': '', 'data-kxed-passkey-name-input': '#kxed-passkey-name' })
+  const loginBtn = new FakeElement('button', { 'data-kxed-passkey-login': '', 'data-kxed-passkey-username-input': 'input[name="username"]' })
   const section = new FakeElement('div', { 'data-kxed-passkey-unsupported': 'hide' })
+  const fallback = new FakeElement('div', { 'data-kxed-passkey-unsupported-fallback': '', hidden: '', 'aria-hidden': 'true' })
+  fallback.hidden = true
   const env = createEnv({
     supported: false,
-    selectors: { a: regBtn, b: loginBtn, c: section },
+    selectors: {
+      a: regBtn,
+      b: loginBtn,
+      c: section,
+      d: fallback,
+      '#kxed-passkey-name': nameInput,
+      'input[name="username"]': usernameInput,
+    },
   })
 
   assert.equal(isPasskeySupported(), false)
@@ -536,6 +547,12 @@ test('unsupported environment hides passkey buttons gracefully without throwing'
   assert.equal(regBtn.getAttribute('aria-hidden'), 'true')
   assert.equal(loginBtn.hidden, true)
   assert.equal(section.hidden, true)
+  assert.equal(fallback.hidden, false)
+  assert.equal(fallback.hasAttribute('hidden'), false)
+  assert.equal(fallback.hasAttribute('aria-hidden'), false)
+  assert.equal(nameInput.disabled, true, 'registration name input should be disabled when WebAuthn is unsupported')
+  assert.equal(nameInput.getAttribute('aria-disabled'), 'true')
+  assert.equal(usernameInput.disabled, false, 'login username input must stay enabled for password fallback')
   assert.equal(env.reportedErrors.length, 0)
 
   // Clicking a hidden/unsupported button never throws
@@ -544,6 +561,65 @@ test('unsupported environment hides passkey buttons gracefully without throwing'
   click({ defaultPrevented: false, target: loginBtn, preventDefault() {} })
   applyPasskeySupport(regBtn)
   dispose()
+})
+
+test('passkey errors localize InvalidStateError, network failure, and non-JSON 5xx responses without leaking raw DOMException in Chinese', async () => {
+  const errorBox = new FakeElement('p')
+  errorBox.hidden = true
+  const button = new FakeElement('button', {
+    'data-kxed-passkey-register': '',
+    'data-kxed-passkey-start': '/account/passkeys/register/start',
+    'data-kxed-passkey-finish': '/account/passkeys/register/finish',
+    'data-kxed-passkey-error-target': '#err',
+  })
+
+  // 1) InvalidStateError in zh-CN
+  const env = createEnv({
+    selectors: { '#err': errorBox },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          publicKey: {
+            challenge: encodeBase64Url(bytesFrom([1, 2])),
+            user: { id: encodeBase64Url(bytesFrom([3, 4])), name: 'alice', displayName: 'Alice' },
+          },
+        }),
+    }),
+  })
+  env.fakeDocument.documentElement = { lang: 'zh-CN' }
+
+  const dupErr = new Error('The authenticator was previously registered')
+  dupErr.name = 'InvalidStateError'
+  env.credentials.create.mockRejectedValueOnce(dupErr)
+  assert.equal(await registerPasskey(button), false)
+  assert.match(errorBox.textContent, /已绑定/)
+  assert.doesNotMatch(errorBox.textContent, /authenticator|InvalidStateError/i)
+
+  // 2) Network TypeError in zh-CN
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('Failed to fetch')
+  })
+  assert.equal(await registerPasskey(button), false)
+  assert.match(errorBox.textContent, /网络/)
+  assert.doesNotMatch(errorBox.textContent, /Failed to fetch/i)
+
+  // 3) Non-JSON 502 HTML gateway error in zh-CN
+  vi.stubGlobal('fetch', async () => ({
+    ok: false,
+    status: 502,
+    text: async () => '<html><body>502 Bad Gateway</body></html>',
+  }))
+  assert.equal(await registerPasskey(button), false)
+  assert.match(errorBox.textContent, /502/)
+  assert.match(errorBox.textContent, /服务暂时不可用/)
+  assert.doesNotMatch(errorBox.textContent, /Passkey request failed/i)
+
+  // 4) Non-JSON 502 in English
+  env.fakeDocument.documentElement = { lang: 'en' }
+  assert.equal(await registerPasskey(button), false)
+  assert.match(errorBox.textContent, /Service temporarily unavailable \(502\)/)
 })
 
 test('page.changed aborts in-flight conditional passkey request and re-syncs new document scope', async () => {

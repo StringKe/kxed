@@ -10,7 +10,13 @@ const SUBMIT_BUTTON = 'button[type="submit"], button:not([type]), input[type="su
 const PAT_GROUP_TOGGLE = '[data-kxed-pat-group-toggle]'
 const PAT_GROUP_SCOPE = '.kxed-fly-pat-ability-group, .kxed-fly-pat-abilities'
 const PAT_ABILITY_BOX = 'input[type="checkbox"][name="abilities"]'
+const DISMISS_TARGET_ATTR = 'data-kxed-dismiss-target'
+const DISMISS_TARGET = `[${DISMISS_TARGET_ATTR}]`
+const TABLE_SCROLL = '.kxed-table-scroll'
 const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
+
+let tableScrollObserver: ResizeObserver | null = null
+let observedTableScrolls = new WeakSet<Element>()
 
 // 由服务端渲染的 data 属性声明的 DOM 行为：Alpine CSP 构建不能访问 navigator、不能给 DOM 属性赋值，script-src 'self' 也不执行内联事件属性。
 export const affordancesPlugin: KxedPlugin = {
@@ -23,18 +29,36 @@ export const affordancesPlugin: KxedPlugin = {
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
       kxed.hook('page.changed', () => settle(document)),
     ]
+    if (typeof ResizeObserver === 'function') {
+      observedTableScrolls = new WeakSet<Element>()
+      tableScrollObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const target = entry.target
+          if (!(target instanceof HTMLElement)) continue
+          const container = target.matches(TABLE_SCROLL) ? target : target.closest<HTMLElement>(TABLE_SCROLL)
+          if (container) syncTableScrollEnd(container)
+        }
+      })
+    }
     document.addEventListener('error', hideBroken, true)
+    document.addEventListener('scroll', handleTableScroll, true)
     document.addEventListener('submit', guardNativeSubmit)
     document.addEventListener('click', handlePatGroupToggle)
+    document.addEventListener('click', handleDismissTarget)
     document.addEventListener('change', syncPatGroupToggleFromEvent)
     window.addEventListener('pageshow', resetNativeSubmitGuards)
     window.addEventListener('keydown', shortcut)
     settle(document)
     return () => {
       for (const dispose of disposers) dispose()
+      tableScrollObserver?.disconnect()
+      tableScrollObserver = null
+      observedTableScrolls = new WeakSet<Element>()
       document.removeEventListener('error', hideBroken, true)
+      document.removeEventListener('scroll', handleTableScroll, true)
       document.removeEventListener('submit', guardNativeSubmit)
       document.removeEventListener('click', handlePatGroupToggle)
+      document.removeEventListener('click', handleDismissTarget)
       document.removeEventListener('change', syncPatGroupToggleFromEvent)
       window.removeEventListener('pageshow', resetNativeSubmitGuards)
       window.removeEventListener('keydown', shortcut)
@@ -101,7 +125,39 @@ function settle(scope: ParentNode) {
     if (box.indeterminate !== mixed) box.indeterminate = mixed
   })
   scope.querySelectorAll<HTMLElement>(PAT_GROUP_TOGGLE).forEach(syncPatGroupToggleLabel)
+  syncTableScrolls(scope)
   syncDocumentTitle()
+}
+
+export function syncTableScrollEnd(element: HTMLElement) {
+  const canScrollRight = element.scrollWidth > element.clientWidth + 1 && Math.abs(element.scrollLeft) + element.clientWidth < element.scrollWidth - 1
+  if (canScrollRight) {
+    if (element.dataset.kxedScrollEnd !== 'true') element.dataset.kxedScrollEnd = 'true'
+  } else if (element.dataset.kxedScrollEnd !== undefined) {
+    delete element.dataset.kxedScrollEnd
+  }
+}
+
+function handleTableScroll(event: Event) {
+  const target = event.target
+  if (target instanceof HTMLElement && target.matches(TABLE_SCROLL)) syncTableScrollEnd(target)
+}
+
+function syncTableScrolls(scope: ParentNode) {
+  const containers = Array.from(scope.querySelectorAll<HTMLElement>(TABLE_SCROLL))
+  if (scope instanceof HTMLElement && scope.matches(TABLE_SCROLL)) containers.push(scope)
+  for (const container of containers) {
+    syncTableScrollEnd(container)
+    if (tableScrollObserver && !observedTableScrolls.has(container)) {
+      observedTableScrolls.add(container)
+      tableScrollObserver.observe(container)
+      const table = container.querySelector('table')
+      if (table && !observedTableScrolls.has(table)) {
+        observedTableScrolls.add(table)
+        tableScrollObserver.observe(table)
+      }
+    }
+  }
 }
 
 function patGroupCheckboxes(container: Element): HTMLInputElement[] {
@@ -116,6 +172,26 @@ function syncPatGroupToggleLabel(button: HTMLElement) {
   const nextLabel = allChecked ? button.dataset.labelDeselectAll : button.dataset.labelSelectAll
   if (nextLabel && button.textContent !== nextLabel) button.textContent = nextLabel
   button.setAttribute('aria-pressed', allChecked ? 'true' : 'false')
+}
+
+export function handleDismissTarget(event: Event) {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return
+  const trigger = event.target.closest<HTMLElement>(DISMISS_TARGET)
+  if (!trigger || trigger.hasAttribute('disabled') || trigger.getAttribute('aria-disabled') === 'true') return
+  const selector = trigger.getAttribute(DISMISS_TARGET_ATTR)?.trim() || ''
+  let target: Element | null = null
+  if (selector) {
+    try {
+      target = trigger.closest(selector) ?? document.querySelector(selector)
+    } catch {
+      target = null
+    }
+  } else {
+    target = trigger.parentElement
+  }
+  if (!target) return
+  event.preventDefault()
+  target.remove()
 }
 
 export function handlePatGroupToggle(event: Event) {

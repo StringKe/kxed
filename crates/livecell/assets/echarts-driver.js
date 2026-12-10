@@ -27,29 +27,78 @@
     return Boolean(globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches);
   }
 
-  function resolveTokenColor(host, raw, cache) {
-    if (typeof raw !== "string" || raw.indexOf("var(") === -1) return raw;
-    if (cache.has(raw)) return cache.get(raw);
-    var probe = document.createElement("span");
-    probe.style.display = "none";
-    probe.style.color = raw;
-    (host || document.body || document.documentElement).appendChild(probe);
-    var computed = getComputedStyle(probe).color || raw;
-    probe.remove();
-    cache.set(raw, computed);
-    return computed;
+  var SIMPLE_VAR_RE = /^var\(\s*(--[a-zA-Z0-9_-]+)\s*\)$/;
+  var COMPLEX_COLOR_RE = /\b(?:var|light-dark|color-mix)\s*\(/i;
+
+  function themeCacheKey(mode) {
+    var root = document.documentElement;
+    var attr = root ? (root.getAttribute("data-kxed-theme") || root.getAttribute("data-theme") || "") : "";
+    var darkClass = root && root.classList && root.classList.contains("dark") ? "1" : "0";
+    return (detectDarkTheme(mode) ? "dark" : "light") + "|" + attr + "|" + darkClass;
   }
 
-  function resolveOptionColors(host, value, cache) {
-    if (typeof value === "string") return resolveTokenColor(host, value, cache);
+  function createColorResolver(host, probeParent) {
+    var cache = new Map();
+    var currentKey = "";
+    var probe = null;
+
+    function syncTheme(mode) {
+      var nextKey = themeCacheKey(mode);
+      if (nextKey !== currentKey) {
+        currentKey = nextKey;
+        cache.clear();
+      }
+    }
+
+    function ensureProbe() {
+      if (probe && probe.isConnected !== false) return probe;
+      probe = document.createElement("span");
+      probe.style.display = "none";
+      probe.setAttribute("aria-hidden", "true");
+      (probeParent || host || document.body || document.documentElement).appendChild(probe);
+      return probe;
+    }
+
+    function resolve(raw) {
+      if (typeof raw !== "string" || !COMPLEX_COLOR_RE.test(raw)) return raw;
+      if (cache.has(raw)) return cache.get(raw);
+      var simple = SIMPLE_VAR_RE.exec(raw.trim());
+      if (simple && typeof getComputedStyle === "function") {
+        var direct = getComputedStyle(host || document.documentElement).getPropertyValue(simple[1]).trim();
+        if (direct && !COMPLEX_COLOR_RE.test(direct)) {
+          cache.set(raw, direct);
+          return direct;
+        }
+      }
+      var node = ensureProbe();
+      node.style.color = "";
+      node.style.color = raw;
+      var computed = getComputedStyle(node).color || raw;
+      cache.set(raw, computed);
+      return computed;
+    }
+
+    function dispose() {
+      if (probe) {
+        probe.remove();
+        probe = null;
+      }
+      cache.clear();
+    }
+
+    return { syncTheme: syncTheme, resolve: resolve, dispose: dispose };
+  }
+
+  function resolveOptionColors(resolver, value) {
+    if (typeof value === "string") return resolver.resolve(value);
     if (Array.isArray(value)) {
-      return value.map(function (item) { return resolveOptionColors(host, item, cache); });
+      return value.map(function (item) { return resolveOptionColors(resolver, item); });
     }
     if (value && typeof value === "object") {
       var out = {};
       Object.keys(value).forEach(function (key) {
         if (key === "__proto__" || key === "constructor" || key === "prototype") return;
-        out[key] = resolveOptionColors(host, value[key], cache);
+        out[key] = resolveOptionColors(resolver, value[key]);
       });
       return out;
     }
@@ -84,13 +133,13 @@
     return option;
   }
 
-  function prepareOption(host, payload) {
-    var cache = new Map();
-    var option = resolveOptionColors(host, payload.option || {}, cache);
+  function prepareOption(resolver, payload) {
+    resolver.syncTheme(payload.theme);
+    var option = resolveOptionColors(resolver, payload.option || {});
     if (!option.backgroundColor) option.backgroundColor = "transparent";
     if (!option.color) {
       option.color = DEFAULT_COLORS.map(function (pair) {
-        var resolved = resolveTokenColor(host, pair[0], cache);
+        var resolved = resolver.resolve(pair[0]);
         return resolved && resolved.indexOf("var(") === -1 ? resolved : pair[1];
       });
     }
@@ -106,6 +155,7 @@
     }
     el.replaceChildren(host);
 
+    var colorResolver = createColorResolver(host, el);
     var state = {
       payload: initialPayload || {},
       ctx: ctx,
@@ -115,6 +165,8 @@
       disposed: false,
       resizeObserver: null,
       themeObserver: null,
+      mediaQuery: null,
+      onMediaChange: null,
       resizeTimer: null,
       retryTimer: null,
       retries: 0,
@@ -167,7 +219,7 @@
         state.renderer = wantRenderer;
         state.chart = globalThis.echarts.init(host, wantDark ? "dark" : undefined, { renderer: wantRenderer });
       }
-      state.chart.setOption(prepareOption(host, state.payload), { notMerge: true, lazyUpdate: true });
+      state.chart.setOption(prepareOption(colorResolver, state.payload), { notMerge: true, lazyUpdate: true });
       bindEvents(state.chart);
     }
 
@@ -195,6 +247,20 @@
       });
     }
 
+    if (typeof globalThis.matchMedia === "function") {
+      state.mediaQuery = globalThis.matchMedia("(prefers-color-scheme: dark)");
+      state.onMediaChange = function () {
+        if (!state.disposed && state.chart && (!state.payload.theme || state.payload.theme === "auto")) {
+          render(true);
+        }
+      };
+      if (state.mediaQuery && typeof state.mediaQuery.addEventListener === "function") {
+        state.mediaQuery.addEventListener("change", state.onMediaChange);
+      } else if (state.mediaQuery && typeof state.mediaQuery.addListener === "function") {
+        state.mediaQuery.addListener(state.onMediaChange);
+      }
+    }
+
     state.update = function (nextPayload, nextCtx) {
       state.payload = nextPayload || {};
       state.ctx = nextCtx;
@@ -207,6 +273,16 @@
       if (state.resizeTimer) clearTimeout(state.resizeTimer);
       if (state.resizeObserver) state.resizeObserver.disconnect();
       if (state.themeObserver) state.themeObserver.disconnect();
+      if (state.mediaQuery && state.onMediaChange) {
+        if (typeof state.mediaQuery.removeEventListener === "function") {
+          state.mediaQuery.removeEventListener("change", state.onMediaChange);
+        } else if (typeof state.mediaQuery.removeListener === "function") {
+          state.mediaQuery.removeListener(state.onMediaChange);
+        }
+      }
+      state.mediaQuery = null;
+      state.onMediaChange = null;
+      colorResolver.dispose();
       if (state.chart) state.chart.dispose();
       state.chart = null;
     };

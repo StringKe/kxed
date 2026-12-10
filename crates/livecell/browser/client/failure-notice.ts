@@ -1,5 +1,6 @@
 import { node } from '../dom/node'
-import { noticeText } from '../dom/notice-text'
+import { noticeText, requestIdText } from '../dom/notice-text'
+import { performCopy } from '../extensions/copy'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { ActiveCommand, Command } from '../protocol'
 import { LivecellHttpError, LivecellResponseFormatError } from '../transports/http'
@@ -56,7 +57,22 @@ export class FailureNotice {
     dismiss.addEventListener('click', () => this.close())
     const extras: HTMLElement[] = []
     if (requestId) {
-      extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: `Request ID: ${requestId}` }, { 'data-request-id': requestId }))
+      const reqText = requestIdText(command.loading)
+      const copyButton = node(
+        'button',
+        { type: 'button', className: 'kxed-button kxed-button-ghost kxed-command-notice-copy', textContent: reqText.copy },
+        {
+          'data-kxed-size': 'xs',
+          'data-kxed-copy': requestId,
+          'data-kxed-copy-done': reqText.copied,
+          'aria-label': `${reqText.copy} ${reqText.label}`,
+        },
+      )
+      copyButton.addEventListener('click', (event) => {
+        event?.stopPropagation?.()
+        performCopy(copyButton, requestId)
+      })
+      extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton))
     }
     extras.push(node('div', { className: 'kxed-command-notice-actions' }, {}, retry))
     this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))

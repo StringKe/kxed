@@ -95,13 +95,6 @@ function showExpiredBanner(body: HTMLElement) {
     node('p', { id: NOTICE_ID + '-message', className: 'kxed-expired-message', textContent: text.message }),
     actions,
   )
-  if (banner.style) {
-    banner.style.position = 'fixed'
-    banner.style.right = '1rem'
-    banner.style.bottom = '1rem'
-    banner.style.zIndex = '9999'
-    banner.style.maxWidth = '28rem'
-  }
   dismiss.addEventListener('click', () => banner.remove())
   body.append(banner)
 }
