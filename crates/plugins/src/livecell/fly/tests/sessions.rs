@@ -161,10 +161,15 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
         .await;
     assert_eq!(zh_profile.status, StatusCode::OK);
     assert!(zh_profile.html.contains("个人中心"), "{}", zh_profile.html);
+    let zh_profile_subnav = zh_profile
+        .html
+        .split("<nav class=\"kxed-sub-navigation\"")
+        .nth(1)
+        .and_then(|rest| rest.split("</nav>").next())
+        .unwrap_or("");
     assert!(
-        !zh_profile.html.contains("登录会话"),
-        "左侧导航不应出现与登录设备重复的「登录会话」: {}",
-        zh_profile.html
+        !zh_profile_subnav.contains("登录会话"),
+        "导航不应出现与登录设备重复的「登录会话」: {zh_profile_subnav}",
     );
     assert!(
         zh_profile
@@ -190,7 +195,7 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
         zh.html
     );
     assert!(zh.html.contains("当前设备"), "{}", zh.html);
-    assert!(zh.html.contains("退出其他所有设备"), "{}", zh.html);
+    assert!(zh.html.contains("退出其他设备"), "{}", zh.html);
 
     fixture.running.shutdown().await.unwrap();
 }

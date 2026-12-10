@@ -139,13 +139,13 @@ async fn resource_labels_follow_the_negotiated_locale() {
         .unwrap();
     let html = list.html.__rendered();
     assert!(html.contains(">便签<"), "{html}");
-    assert!(html.contains("新建 便签"), "{html}");
+    assert!(html.contains("新建便签"), "{html}");
     assert!(!html.contains(">Notes<"), "{html}");
     let create = runtime
         .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    assert_eq!(create.chrome.title.as_deref(), Some("新建 便签 · admin"));
+    assert_eq!(create.chrome.title.as_deref(), Some("新建便签 · admin"));
 
     let english = runtime
         .mount_localized("/admin/notes", None, viewer, None, Locale::en())

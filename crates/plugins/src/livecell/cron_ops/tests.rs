@@ -145,10 +145,10 @@ fn contract_labels_empty_copy_and_clock_icon_match_locales() {
         .unwrap()
         .contains("手动立即执行"));
 
-    assert_eq!(CronSchedulesResource::localized_label(&en), "Cron Schedule");
+    assert_eq!(CronSchedulesResource::localized_label(&en), "Cron schedule");
     assert_eq!(
         CronSchedulesResource::localized_plural_label(&en),
-        "Cron Schedules"
+        "Cron schedules"
     );
     assert_eq!(
         CronSchedulesResource::empty_heading(&en).as_deref(),
@@ -224,21 +224,21 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     let en_html = en_page.html.__rendered();
     assert_eq!(
         en_page.chrome.title.as_deref(),
-        Some("Cron Schedules · admin")
+        Some("Cron schedules · admin")
     );
     assert!(
         en_html.contains(&clock_svg),
         "sidebar should render clock svg"
     );
     for expected in [
-        "Cron Schedules",
+        "Cron schedules",
         "Name",
         "Task",
         "Expression",
         "Misfire",
         "Overlap",
         "Status",
-        "Next Fire",
+        "Next fire",
         "Declared",
         "Undeclared",
         "Latest",
@@ -246,7 +246,7 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         "Default",
         "Skip",
         "Not scheduled",
-        "Trigger Now",
+        "Trigger now",
         "Trigger this cron schedule now?",
         "Submits one immediate run to the task queue without changing the regular schedule.",
     ] {

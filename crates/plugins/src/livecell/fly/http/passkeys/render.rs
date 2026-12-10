@@ -248,7 +248,7 @@ fn credential_list(
 
 fn transport_label(words: &Words, transport: &str) -> String {
     match transport.trim().to_ascii_lowercase().as_str() {
-        "internal" => words.t_or("fly-passkeys-transport-internal", "本机认证器", "This device"),
+        "internal" => words.t_or("fly-passkeys-transport-internal", "本机设备", "This device"),
         "hybrid" => words.t_or(
             "fly-passkeys-transport-hybrid",
             "手机或跨设备",
@@ -478,7 +478,7 @@ mod tests {
         cred.transports = vec!["internal".to_owned(), "usb".to_owned(), "hybrid".to_owned()];
         let list_rendered = credential_list(&accounts, &zh, &[cred], "csrf-tok", None, false);
         let list_html = list_rendered.__rendered();
-        assert!(list_html.contains("本机认证器"), "{list_html}");
+        assert!(list_html.contains("本机设备"), "{list_html}");
         assert!(list_html.contains("USB 安全密钥"), "{list_html}");
         assert!(list_html.contains("手机或跨设备"), "{list_html}");
         assert!(!list_html.contains(">internal"), "{list_html}");

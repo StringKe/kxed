@@ -529,16 +529,16 @@ fn default_record_label_falls_back_in_documented_order() {
 }
 
 #[test]
-fn chinese_headings_include_natural_spacing() {
+fn chinese_headings_omit_redundant_prefix_spacing() {
     use crate::sdui::{Language, Locale};
     let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-create-heading", &[("resource", "API 令牌".into())]),
-        "新建 API 令牌"
+        "新建API 令牌"
     );
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-edit-heading", &[("record", "OKCall".into())]),
-        "编辑 OKCall"
+        "编辑OKCall"
     );
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-view-heading", &[("resource", "OKCall".into())]),
@@ -546,7 +546,7 @@ fn chinese_headings_include_natural_spacing() {
     );
     assert_eq!(
         crate::fly::i18n::text(&zh, "fly-import-heading", &[("resource", "API 令牌".into())]),
-        "导入 API 令牌"
+        "导入API 令牌"
     );
 }
 
