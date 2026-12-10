@@ -2,7 +2,8 @@ mod context;
 mod render;
 
 pub(in crate::fly::panel) use render::{
-    host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
+    host_topbar_end_items, resolve_app_launcher_url, viewer_apps, viewer_profile,
+    wrap_impersonation_banner, Shell,
 };
 
 use super::notifications::Inbox;

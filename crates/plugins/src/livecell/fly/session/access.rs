@@ -369,7 +369,7 @@ fn resolve_viewer_auth_context(viewer: &Viewer) -> AuthContext {
     ctx
 }
 
-fn expand_admin_url(raw: &str, viewer: &Viewer) -> Option<String> {
+pub(in crate::livecell::fly) fn expand_admin_url(raw: &str, viewer: &Viewer) -> Option<String> {
     let needs_host = raw.contains("{host}");
     let needs_scheme = raw.starts_with("{scheme}://");
     if !needs_host && !needs_scheme {

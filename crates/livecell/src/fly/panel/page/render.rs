@@ -184,14 +184,23 @@ impl Shell<'_> {
         } else {
             self.apps
         };
-        let launcher_url = self.shared.effective_app_launcher_url();
+        let launcher_url = self
+            .shared
+            .effective_app_launcher_url()
+            .and_then(|raw| resolve_app_launcher_url(&raw, ctx.viewer()));
+        if let Some(url) = launcher_url.as_deref() {
+            layout = layout.app_launcher(
+                url.to_owned(),
+                crate::fly::i18n::text(ctx, "fly-app-launcher", &[]),
+            );
+        }
         if let Some(switcher) = crate::fly::panel::apps::render(
             ctx,
             apps,
             self.shared.app_switcher_mode,
             launcher_url.as_deref(),
         ) {
-            layout = layout.sidebar_header(switcher);
+            layout = layout.app_switcher(switcher);
         }
         if let Some(sub_navigation) = self.sub_navigation {
             layout = layout.sub_navigation(sub_navigation.clone());
@@ -220,6 +229,40 @@ impl Shell<'_> {
         }
         shell.child(ctx.render(layout)).to_html()
     }
+}
+
+/// 展开 `app_launcher_url` 中的 `{scheme}` / `{host}` 占位符，与 Spoke `login_url` / `AppLink` 口径一致。
+/// 无占位符时原样返回；若存在占位符但当前 `Viewer` 缺少请求 `Host` 或仍有未解析占位符则返回 `None`。
+pub(in crate::fly::panel) fn resolve_app_launcher_url(
+    raw: &str,
+    viewer: Option<&Viewer>,
+) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let needs_host = trimmed.contains("{host}");
+    let needs_scheme = trimmed.starts_with("{scheme}://");
+    if !needs_host && !needs_scheme {
+        return Some(trimmed.to_owned());
+    }
+    let viewer = viewer?;
+    let mut expanded = if let Some(rest) = trimmed.strip_prefix("{scheme}://") {
+        let scheme = viewer.request_scheme().unwrap_or("http");
+        format!("{scheme}://{rest}")
+    } else {
+        trimmed.to_owned()
+    };
+    if needs_host {
+        let host = viewer.request_host()?;
+        let formatted = if host.contains(':') && !host.starts_with('[') {
+            format!("[{host}]")
+        } else {
+            host.to_owned()
+        };
+        expanded = expanded.replacen("{host}", &formatted, 1);
+    }
+    (!expanded.contains('{') && !expanded.contains('}')).then_some(expanded)
 }
 
 /// 供 `PanelLayout`（`Shell::render`）与 `AppLayout`（`PanelFrame::render_app_page`）共用的模拟横幅包装。

@@ -570,6 +570,12 @@ pub(super) async fn render_workspace_with_csrf(
         .sub_navigation(sub_nav)
         .heading(title.to_owned())
         .child(body);
+    if let Some(launcher_url) = accounts
+        .app_launcher_url()
+        .and_then(|raw| crate::livecell::fly::session::expand_admin_url(&raw, viewer))
+    {
+        layout = layout.app_launcher(launcher_url, words.t("fly-app-launcher"));
+    }
     if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
         layout = layout.back_link(back_label, back_href);
     }

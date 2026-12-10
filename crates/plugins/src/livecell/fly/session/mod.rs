@@ -25,6 +25,7 @@ mod roles;
 mod sso;
 
 pub use access::{fly_access_schema_fragment, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION};
+pub(in crate::livecell::fly) use access::expand_admin_url;
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::PendingChallenge;
 use paths::checked_account_paths;

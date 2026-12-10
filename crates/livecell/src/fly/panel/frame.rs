@@ -2,7 +2,8 @@
 //! 配合 `Layout::static_document` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠、租户切换与配色切换照常可用。
 
 use super::page::{
-    host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
+    host_topbar_end_items, resolve_app_launcher_url, viewer_apps, viewer_profile,
+    wrap_impersonation_banner, Shell,
 };
 use super::resource::tenant_admits;
 use super::{navigation, AppLink, PanelTheme, Shared, TopbarCtx};
@@ -306,6 +307,16 @@ impl PanelFrame {
         }
         if let Some((label, href)) = back {
             layout = layout.back_link(label.to_owned(), href.to_owned());
+        }
+        if let Some(launcher_url) = self
+            .shared
+            .effective_app_launcher_url()
+            .and_then(|raw| resolve_app_launcher_url(&raw, Some(&self.viewer)))
+        {
+            layout = layout.app_launcher(
+                launcher_url,
+                crate::fly::i18n::text(&ctx, "fly-app-launcher", &[]),
+            );
         }
         if let Some(sub_navigation) = sub_navigation {
             layout = layout.sub_navigation(sub_navigation.clone());
