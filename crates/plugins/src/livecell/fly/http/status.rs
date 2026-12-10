@@ -128,7 +128,7 @@ pub(super) fn account_sub_navigation(
     if accounts.is_passkeys_enabled() {
         nav = nav.item(make_item(t("fly-passkeys-title"), "passkeys"));
     }
-    if accounts.api_tokens_enabled() {
+    if accounts.api_tokens_enabled() || accounts.tokens_forwarded_to_hub() {
         nav = nav.item(make_item(t("fly-api-tokens-title"), "tokens"));
     }
     nav

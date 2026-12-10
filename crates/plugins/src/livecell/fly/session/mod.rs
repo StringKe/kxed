@@ -146,6 +146,18 @@ impl FlyAccounts {
         self
     }
 
+    pub(in crate::livecell::fly) fn is_stateless_spoke(&self) -> bool {
+        self.stateless_spoke
+    }
+
+    pub(in crate::livecell::fly) fn tokens_forwarded_to_hub(&self) -> bool {
+        self.stateless_spoke
+            && self
+                .installed()
+                .ok()
+                .is_some_and(|installed| installed.sso.enabled && installed.sso.login_url.is_some())
+    }
+
     pub(super) fn provide_service(&self, service: impl AccountService) -> Result<(), String> {
         self.service
             .set(SharedAccountService::new(service))

@@ -261,3 +261,65 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
 
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spoke_account_tokens_route_and_menu_forward_to_hub() {
+    let mut sso = test_spoke_sso(71);
+    sso.login_url = Some("{scheme}://{host}/account/login".to_owned());
+    sso.allowed_redirect_hosts = vec!["spoke.example.com".to_owned()];
+
+    let fly = FlyAccountPlugin::stateless_spoke("/account", "/admin/work")
+        .unwrap()
+        .with_tenancy(Tenancy::Single)
+        .with_sso(sso);
+
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "spoke_tokens")
+        .config_override("app.key", b64_key(72).as_str())
+        .config_override("session.cookie.secure", false)
+        .plugin(fly)
+        .boot_http(biz_router(), None)
+        .await
+        .unwrap();
+
+    let accounts = running.state::<FlyAccounts>().unwrap();
+    assert_eq!(
+        accounts.account_tokens_url().as_deref(),
+        Some("/account/tokens")
+    );
+
+    let router = running.http().unwrap();
+    let headers = [(axum::http::header::HOST, "spoke.example.com")];
+    for action in ["profile", "sessions", "tokens"] {
+        let path = format!("/account/{action}?return_to=%2Fadmin%2Fwork");
+        let (status, _, loc, _) = send(&router, "GET", &path, None, &headers, String::new()).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "path={path}");
+        assert_eq!(
+            loc.as_deref(),
+            Some(
+                format!(
+                    "http://spoke.example.com/account/{action}?return_to=http%3A%2F%2Fspoke.example.com%2Fadmin%2Fwork"
+                )
+                .as_str()
+            ),
+            "path={path}"
+        );
+    }
+
+    let (status, _, loc, _) = send(
+        &router,
+        "GET",
+        "/account/tokens",
+        None,
+        &headers,
+        String::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        loc.as_deref(),
+        Some("http://spoke.example.com/account/tokens")
+    );
+
+    running.shutdown().await.unwrap();
+}

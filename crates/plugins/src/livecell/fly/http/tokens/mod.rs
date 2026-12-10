@@ -65,6 +65,11 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
     Query(query): Query<TokensQuery>,
 ) -> Result<Response, Failure> {
+    if let Some(target) =
+        accounts.hub_account_redirect(&headers, "tokens", query.return_to.as_deref())
+    {
+        return Ok(Redirect::to(&target).into_response());
+    }
     let viewer = match authenticated_with_headers(&accounts, &session, &headers).await {
         Ok(viewer) => viewer,
         Err(Failure(AccountError::SignedOut)) => {

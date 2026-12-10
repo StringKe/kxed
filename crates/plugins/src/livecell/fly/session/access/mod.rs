@@ -193,7 +193,7 @@ impl PanelAccess for FlyAccounts {
     }
 
     fn account_tokens_url(&self) -> Option<String> {
-        self.api_tokens_enabled().then(|| self.path("tokens"))
+        (self.api_tokens_enabled() || self.tokens_forwarded_to_hub()).then(|| self.path("tokens"))
     }
 
     async fn accessible_apps(&self, viewer: &Viewer) -> Vec<AppLink> {

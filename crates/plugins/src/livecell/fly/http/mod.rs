@@ -68,11 +68,14 @@ const PASSKEY_LOGIN_ROUTES: [&str; 2] = ["login/passkey/start", "login/passkey/f
 
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
-    let tokens = accounts
-        .api_tokens_enabled()
-        .then_some(API_TOKENS)
-        .into_iter()
-        .flatten();
+    let tokens: &[&str] = if accounts.api_tokens_enabled() {
+        &API_TOKENS
+    } else if accounts.is_stateless_spoke() {
+        &["tokens"]
+    } else {
+        &[]
+    };
+    let tokens = tokens.iter().copied();
     let passkey_account = accounts
         .is_passkeys_enabled()
         .then_some(PASSKEY_ACCOUNT_ROUTES)
@@ -111,6 +114,8 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
     let token_page = accounts.api_tokens_enabled().then_some("tokens");
+    let spoke_token_redirect =
+        (!accounts.api_tokens_enabled() && accounts.is_stateless_spoke()).then_some("tokens");
     let token_revoke = accounts.api_tokens_enabled().then_some("tokens/revoke");
     let passkey_page = accounts.is_passkeys_enabled().then_some("passkeys");
     let passkey_actions = accounts
@@ -142,6 +147,7 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
             [Method::GET],
             accounts.path("sessions"),
         )))
+        .chain(spoke_token_redirect.map(|page| RouteInfo::http([Method::GET], accounts.path(page))))
         .chain(passkey_page.map(|page| RouteInfo::http([Method::GET], accounts.path(page))))
         .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
         .collect()
@@ -207,6 +213,8 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 &accounts.path("tokens/revoke"),
                 axum::routing::post(tokens::revoke),
             );
+    } else if accounts.is_stateless_spoke() {
+        router = router.route(&accounts.path("tokens"), get(tokens::page));
     }
     if accounts.is_passkeys_enabled() {
         router = router
