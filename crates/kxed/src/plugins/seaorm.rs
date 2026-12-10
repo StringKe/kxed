@@ -13,13 +13,15 @@ pub use kxed_plugins::seaorm::testing;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
 pub use kxed_plugins::seaorm::Attachment;
 pub use kxed_plugins::seaorm::{
-    audit, bound_release, close_budget, ddl_lock_key, dialect, fence, lock_for_ddl,
-    lock_for_ddl_named, lock_version, schema_current,
-    sea_orm, tenant, transaction, AppCtxDatabase, AppCtxList, AsConnection, DatabaseCapability,
-    DatabaseConfig, DatabaseConnection, DatabaseConnectionName, Encrypted, ErrorCause, Found,
-    FoundOf, FoundWithTrashed, FoundWithTrashedOf, ListSpec, NamedConnection, NamedConnections,
-    NamedSeeders, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
-    SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode, Translatable,
+    audit, bound_release, close_budget, create_table_with_options, ddl_lock_key, dialect,
+    ensure_tiflash_replica, fence, lock_for_ddl, lock_for_ddl_named, lock_version,
+    render_create_table, schema_current, sea_orm, tenant, tidb, transaction, AppCtxDatabase,
+    AppCtxList, AsConnection, ColumnCommentExt, DatabaseCapability, DatabaseConfig,
+    DatabaseConnection, DatabaseConnectionName, Encrypted, ErrorCause, Found, FoundOf,
+    FoundWithTrashed, FoundWithTrashedOf, ListSpec, NamedConnection, NamedConnections,
+    NamedSeeders, PaginateJson, RangeBound, RangePartition, RouteBinding, SeaOrmPlugin, Seed,
+    Seeder, Seeders, SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode,
+    TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome, Translatable,
     DATABASE_CONNECTION_MISSING,
 };
 #[cfg(feature = "seaorm-migration")]

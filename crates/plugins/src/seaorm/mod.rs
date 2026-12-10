@@ -27,6 +27,7 @@ pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
+pub mod tidb;
 mod translatable;
 
 #[cfg(feature = "seaorm-object-store")]
@@ -76,6 +77,10 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+pub use tidb::{
+    create_table_with_options, ensure_tiflash_replica, render_create_table, ColumnCommentExt,
+    RangeBound, RangePartition, TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome,
+};
 pub use translatable::Translatable;
 
 #[cfg(all(test, feature = "seaorm-migration"))]
