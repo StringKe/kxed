@@ -14,6 +14,7 @@ use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlHeader, HtmlSpan, Script, Style, ToH
 
 pub struct AppLayout {
     pub(super) page: PageLayout,
+    pub(super) app_launcher: Option<(Closure<String>, Closure<String>)>,
     pub(super) back_link: Option<(Closure<String>, Closure<String>)>,
     pub(super) sub_navigation: Option<SubNavigation>,
 }
@@ -22,6 +23,7 @@ impl AppLayout {
     pub fn make() -> Self {
         Self {
             page: PageLayout::make().theme_switch(ThemeSwitch::make()),
+            app_launcher: None,
             back_link: None,
             sub_navigation: None,
         }
@@ -39,6 +41,16 @@ impl AppLayout {
 
     pub fn brand(mut self, brand: Brand) -> Self {
         self.page = self.page.brand(brand);
+        self
+    }
+
+    /// 顶栏最左端的应用启动器 9-dot 入口。
+    pub fn app_launcher(
+        mut self,
+        url: impl IntoClosure<String>,
+        label: impl IntoClosure<String>,
+    ) -> Self {
+        self.app_launcher = Some((url.into_closure(), label.into_closure()));
         self
     }
 
@@ -156,7 +168,7 @@ impl AppLayout {
         if let Some(doc_title) = self.page.document_title(ctx, None) {
             root = root.data("kxed-title", doc_title);
         }
-        root.child(self.render_topbar(ctx, Html::default(), None, true))
+        root.child(self.render_topbar(ctx, Html::default(), None, Html::default(), None, true))
             .child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_MAIN.default_classes())
@@ -168,12 +180,15 @@ impl AppLayout {
     }
 
     /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：
-    /// 左侧 `start_leading`（如侧栏折叠键/面包屑）+ 可选 `Brand` + 轻量 `back_link` + `topbar_start`，
+    /// 左侧依次排布 `start_leading`（如侧栏折叠键）、可选 9-dot `app_launcher`、轻量 `back_link`、
+    /// 可选 `app_switcher`、条件竖线分隔、可选 `Brand`（存在 `app_switcher` 时不重复渲染）、`start_trailing`（如面包屑）与 `topbar_start`；
     /// 中间可选 `center`（如 Top/Mix 导航），右侧复用 `PageLayout::render_topbar_end`（时区/用户菜单/暗色切换）。
     pub(super) fn render_topbar(
         &self,
         ctx: &ClosureCtx<'_>,
         start_leading: Html,
+        app_switcher: Option<Html>,
+        start_trailing: Html,
         center: Option<Html>,
         include_brand: bool,
     ) -> Html {
@@ -181,15 +196,44 @@ impl AppLayout {
         if !start_leading.__rendered().is_empty() {
             start = start.child(start_leading);
         }
-        if include_brand {
-            if let Some(brand) = &self.page.brand {
-                start = start.child(brand.render_with_context(ctx));
-            }
+        let launcher = self.app_launcher_html(ctx);
+        let back = self.back_link_html(ctx);
+        let switcher = app_switcher.filter(|html| !html.__rendered().is_empty());
+        let brand = (include_brand && switcher.is_none())
+            .then(|| self.page.brand.as_ref().map(|b| b.render_with_context(ctx)))
+            .flatten();
+        let extra_start = slots(&self.page.header_start, ctx);
+        let has_trailing =
+            !start_trailing.__rendered().is_empty() || !extra_start.__rendered().is_empty();
+        let has_center = center.as_ref().is_some_and(|c| !c.__rendered().is_empty());
+        let has_launcher_or_back = launcher.is_some() || back.is_some();
+        let divider_after_controls = if switcher.is_some() {
+            has_center || has_trailing
+        } else {
+            has_launcher_or_back && (brand.is_some() || has_center || has_trailing)
+        };
+
+        if let Some(launcher) = launcher {
+            start = start.child(launcher);
         }
-        if let Some(back) = self.back_link_html(ctx) {
+        if let Some(back) = back {
             start = start.child(back);
         }
-        start = start.child(slots(&self.page.header_start, ctx));
+        if let Some(switcher) = switcher {
+            start = start.child(switcher);
+        }
+        if divider_after_controls {
+            start = start.child(Self::topbar_divider());
+        }
+        if let Some(brand) = brand {
+            start = start.child(brand);
+        }
+        if !start_trailing.__rendered().is_empty() {
+            start = start.child(start_trailing);
+        }
+        if !extra_start.__rendered().is_empty() {
+            start = start.child(extra_start);
+        }
 
         let mut header = HtmlHeader::new()
             .class(ElementKind::PANEL_TOPBAR.default_classes())
@@ -217,6 +261,36 @@ impl AppLayout {
             ElementKind::PANEL_CONTENT_INNER.default_classes(),
             leading,
         )
+    }
+
+    pub(super) fn app_launcher_resolved(&self, ctx: &ClosureCtx<'_>) -> Option<(String, String)> {
+        let (url, label) = self.app_launcher.as_ref()?;
+        let url = url.get(ctx);
+        if url.is_empty() || !crate::sdui::url::is_safe_href(&url) {
+            return None;
+        }
+        Some((url, label.get(ctx)))
+    }
+
+    fn app_launcher_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        let (url, label) = self.app_launcher_resolved(ctx)?;
+        Some(
+            HtmlA::new()
+                .class("kxed-launcher-trigger")
+                .href(url)
+                .aria("label", &label)
+                .attr("title", &label)
+                .data("livecell-external", "true")
+                .child(crate::sdui::icons::app_launcher())
+                .to_html(),
+        )
+    }
+
+    fn topbar_divider() -> Html {
+        HtmlSpan::new()
+            .class("kxed-topbar-divider")
+            .aria("hidden", "true")
+            .to_html()
     }
 
     fn back_link_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {

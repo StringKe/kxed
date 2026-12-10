@@ -7,7 +7,7 @@ use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNaviga
 use crate::sdui::panel::page_layout::{slots, PageLayout};
 use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{Html, HtmlAside, HtmlButton, HtmlDiv, ToHtml};
+use crate::sdui::{Html, HtmlA, HtmlAside, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use std::borrow::Cow;
 
 /// 侧栏的 DOM id。折叠按钮用 `aria-controls` 指向它，读屏因此知道按钮控制的是哪块区域。
@@ -186,9 +186,15 @@ impl PanelLayout {
                 .child(Html::text(label))
                 .to_html()
         });
+        // Side 模式下将 app_switcher 渲染在侧栏头部；Mix 左侧栏绝不渲染 Brand 或 AppSwitcher。
+        let switcher = (self.mode == NavigationMode::Side)
+            .then(|| self.app_switcher.as_ref().map(|slot| slot.get(ctx)))
+            .flatten()
+            .filter(|html| !html.__rendered().is_empty());
         let extra = Html::fragment(
             section
                 .into_iter()
+                .chain(switcher)
                 .chain(std::iter::once(slots(&self.sidebar_header, ctx))),
         );
         let close = drawer.then(|| {
@@ -217,16 +223,49 @@ impl PanelLayout {
                 .child(navigation)
                 .to_html(),
         );
+        let launcher_link = self.sidebar_launcher_link(ctx);
         let footer = slots(&self.sidebar_footer, ctx);
-        if !footer.__rendered().is_empty() {
+        if launcher_link.is_some() || !footer.__rendered().is_empty() {
             aside = aside.child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_SIDEBAR_FOOTER.default_classes())
-                    .child(footer)
+                    .children(launcher_link.into_iter().chain(std::iter::once(footer)))
                     .to_html(),
             );
         }
         aside.to_html()
+    }
+
+    /// 窄屏抽屉底部的应用启动器入口（桌面展开侧栏由 CSS 隐藏，窄屏抽屉展示）。
+    fn sidebar_launcher_link(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        let (url, label) = self.app.app_launcher_resolved(ctx)?;
+        Some(
+            HtmlA::new()
+                .class("kxed-sidebar-launcher-link")
+                .href(url)
+                .data("livecell-external", "true")
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-sidebar-launcher-icon")
+                        .aria("hidden", "true")
+                        .child(crate::sdui::icons::app_launcher())
+                        .to_html(),
+                )
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-sidebar-launcher-label")
+                        .child(Html::text(&label))
+                        .to_html(),
+                )
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-sidebar-launcher-arrow")
+                        .aria("hidden", "true")
+                        .child(Html::text("→"))
+                        .to_html(),
+                )
+                .to_html(),
+        )
     }
 
     fn main_column(&self, ctx: &ClosureCtx<'_>, drawer: bool) -> Html {

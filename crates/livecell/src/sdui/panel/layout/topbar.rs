@@ -10,28 +10,38 @@ use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
 impl PanelLayout {
     pub(super) fn topbar_html(&self, ctx: &ClosureCtx<'_>, drawer: bool) -> Html {
-        let mut leading = Vec::new();
-        if drawer {
-            leading.push(self.toggle(ctx));
-        }
+        let leading = if drawer {
+            self.toggle(ctx)
+        } else {
+            Html::default()
+        };
         if self.mode == NavigationMode::Side {
+            let mut trailing = Vec::new();
             // 窄屏侧栏收进抽屉，顶栏左端补一个只有 logo 的品牌位，桌面上由 CSS 隐藏。
             if let Some(brand) = self.app.page.brand.as_ref().filter(|_| drawer) {
-                leading.push(
+                trailing.push(
                     HtmlDiv::new()
                         .class(ElementKind::PANEL_TOPBAR_BRAND.default_classes())
                         .child(brand.clone().hidden_name().render_with_context(ctx))
                         .to_html(),
                 );
             }
-            leading.push(self.breadcrumb.render_with_context(ctx));
+            let crumb = self.breadcrumb.render_with_context(ctx);
+            if !crumb.__rendered().is_empty() {
+                trailing.push(crumb);
+            }
             self.app
-                .render_topbar(ctx, Html::fragment(leading), None, false)
+                .render_topbar(ctx, leading, None, Html::fragment(trailing), None, false)
         } else {
             let nav =
                 render_top_navigation(&self.navigation, ctx, &self.navigation_name(ctx), self.mode);
+            let switcher = self
+                .app_switcher
+                .as_ref()
+                .map(|slot| slot.get(ctx))
+                .filter(|html| !html.__rendered().is_empty());
             self.app
-                .render_topbar(ctx, Html::fragment(leading), Some(nav), true)
+                .render_topbar(ctx, leading, switcher, Html::default(), Some(nav), true)
         }
     }
 

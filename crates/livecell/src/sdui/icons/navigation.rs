@@ -30,6 +30,17 @@ const BAR_CHART_BODY: &str = r#"<line x1="12" x2="12" y1="20" y2="10"/><line x1=
 const PIE_CHART_BODY: &str = r#"<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>"#;
 const TRENDING_UP_BODY: &str =
     r#"<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>"#;
+const APP_LAUNCHER_BODY: &str = concat!(
+    r#"<circle cx="5" cy="5" r="1.75"/>"#,
+    r#"<circle cx="12" cy="5" r="1.75"/>"#,
+    r#"<circle cx="19" cy="5" r="1.75"/>"#,
+    r#"<circle cx="5" cy="12" r="1.75"/>"#,
+    r#"<circle cx="12" cy="12" r="1.75"/>"#,
+    r#"<circle cx="19" cy="12" r="1.75"/>"#,
+    r#"<circle cx="5" cy="19" r="1.75"/>"#,
+    r#"<circle cx="12" cy="19" r="1.75"/>"#,
+    r#"<circle cx="19" cy="19" r="1.75"/>"#,
+);
 
 pub fn chevron_up() -> Html {
     render(CHEVRON_UP_BODY)
@@ -105,6 +116,9 @@ pub fn pie_chart() -> Html {
 }
 pub fn trending_up() -> Html {
     render(TRENDING_UP_BODY)
+}
+pub fn app_launcher() -> Html {
+    super::render_filled(APP_LAUNCHER_BODY)
 }
 
 pub(super) fn lookup(name: &str) -> Option<&'static str> {

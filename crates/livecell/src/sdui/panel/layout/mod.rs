@@ -31,6 +31,7 @@ pub struct PanelLayout {
     pub(super) tabs_bar: Option<String>,
     pub(super) tab_title: Option<Closure<String>>,
     pub(super) toggle_label: Closure<String>,
+    pub(super) app_switcher: Option<Closure<Html>>,
     pub(super) sidebar_header: Vec<Closure<Html>>,
     pub(super) sidebar_footer: Vec<Closure<Html>>,
 }
@@ -57,6 +58,7 @@ impl PanelLayout {
             tabs_bar: None,
             tab_title: None,
             toggle_label: crate::sdui::i18n::msg("sdui-panel-toggle-sidebar"),
+            app_switcher: None,
             sidebar_header: Vec::new(),
             sidebar_footer: Vec::new(),
         }
@@ -74,6 +76,22 @@ impl PanelLayout {
 
     pub fn brand(mut self, brand: Brand) -> Self {
         self.app = self.app.brand(brand);
+        self
+    }
+
+    /// 顶栏最左端的应用启动器 9-dot 入口（透传给内置 `AppLayout`，同时在窄屏抽屉底部展示快捷入口）。
+    pub fn app_launcher(
+        mut self,
+        url: impl IntoClosure<String>,
+        label: impl IntoClosure<String>,
+    ) -> Self {
+        self.app = self.app.app_launcher(url, label);
+        self
+    }
+
+    /// 应用切换器统一槽位：`Side` 模式落在侧栏头部，`Top`/`Mix` 模式落在顶栏左端并替代裸 `Brand`。
+    pub fn app_switcher(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.app_switcher = Some(content.into_closure());
         self
     }
 

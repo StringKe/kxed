@@ -25,6 +25,12 @@ pub(crate) fn render_with_class(body: &str, class: &str) -> Html {
     ))
 }
 
+pub(crate) fn render_filled(body: &str) -> Html {
+    Html::dangerously_from_raw(format!(
+        "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\">{body}</svg>"
+    ))
+}
+
 /// 内置线性图标枚举（Lucide 24×24 网格），可经 [`IntoIcon`] 与自定义 [`Html`] 互换传入各组件 `.icon(...)`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
@@ -120,6 +126,7 @@ pub enum Icon {
     BarChart,
     PieChart,
     TrendingUp,
+    AppLauncher,
     // editor
     Bold,
     Italic,
@@ -228,6 +235,7 @@ impl Icon {
             Self::BarChart => "bar-chart",
             Self::PieChart => "pie-chart",
             Self::TrendingUp => "trending-up",
+            Self::AppLauncher => "app-launcher",
             Self::Bold => "bold",
             Self::Italic => "italic",
             Self::Strikethrough => "strikethrough",
@@ -281,6 +289,9 @@ impl crate::sdui::schema::IntoClosure<Html> for Icon {
 
 /// 按 kebab-case 名称查找内置图标（例如 `"users"`、`"eye-off"`、`"layout-dashboard"`）。
 pub fn by_name(name: &str) -> Option<Html> {
+    if matches!(name, "app-launcher" | "launcher") {
+        return Some(navigation::app_launcher());
+    }
     actions::lookup(name)
         .or_else(|| navigation::lookup(name))
         .or_else(|| business::lookup(name))
@@ -314,6 +325,14 @@ mod tests {
         assert!(by_name("indent-increase").is_some());
         assert!(by_name("indent-decrease").is_some());
         assert!(by_name("paperclip").is_some());
+        let launcher = app_launcher().into_string();
+        assert!(launcher.contains("viewBox=\"0 0 24 24\""));
+        assert!(launcher.contains("fill=\"currentColor\""));
+        assert!(launcher.contains("aria-hidden=\"true\""));
+        assert_eq!(launcher.matches("<circle ").count(), 9);
+        assert_eq!(Icon::AppLauncher.as_str(), "app-launcher");
+        assert_eq!(Icon::AppLauncher.to_html().into_string(), launcher);
+        assert_eq!(by_name("app-launcher").unwrap().into_string(), launcher);
         assert!(by_name("unknown-icon-xyz").is_none());
     }
 }
