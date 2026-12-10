@@ -3,6 +3,7 @@ mod failure;
 pub(crate) mod forms;
 mod impersonate;
 mod pages;
+mod passkeys;
 mod profile;
 mod sessions;
 mod source;
@@ -54,6 +55,17 @@ const API_TOKENS: [&str; 2] = ["tokens", "tokens/revoke"];
 /// 账户中心登录设备与活跃会话管理路由。
 const ACTIVE_SESSIONS: [&str; 3] = ["sessions", "sessions/revoke", "sessions/revoke-others"];
 
+/// `with_passkeys` 启用后的账户中心通行密钥管理与注册路由。
+const PASSKEY_ACCOUNT_ROUTES: [&str; 4] = [
+    "passkeys",
+    "passkeys/register/start",
+    "passkeys/register/finish",
+    "passkeys/delete",
+];
+
+/// `with_passkeys` 启用后的 Passkey 登录认证路由（外部登录模式下不挂载）。
+const PASSKEY_LOGIN_ROUTES: [&str; 2] = ["login/passkey/start", "login/passkey/finish"];
+
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
     let tokens = accounts
@@ -61,11 +73,22 @@ pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static st
         .then_some(API_TOKENS)
         .into_iter()
         .flatten();
+    let passkey_account = accounts
+        .passkeys_enabled()
+        .then_some(PASSKEY_ACCOUNT_ROUTES)
+        .into_iter()
+        .flatten();
+    let passkey_login = (accounts.passkeys_enabled() && !accounts.uses_external_login())
+        .then_some(PASSKEY_LOGIN_ROUTES)
+        .into_iter()
+        .flatten();
     entry_pages(accounts)
         .chain(session_actions(accounts))
         .chain(IMPERSONATION)
         .chain(ACTIVE_SESSIONS)
         .chain(tokens)
+        .chain(passkey_account)
+        .chain(passkey_login)
 }
 
 fn entry_pages(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
@@ -89,6 +112,20 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
     let token_page = accounts.api_tokens_enabled().then_some("tokens");
     let token_revoke = accounts.api_tokens_enabled().then_some("tokens/revoke");
+    let passkey_page = accounts.passkeys_enabled().then_some("passkeys");
+    let passkey_actions = accounts
+        .passkeys_enabled()
+        .then_some([
+            "passkeys/register/start",
+            "passkeys/register/finish",
+            "passkeys/delete",
+        ])
+        .into_iter()
+        .flatten();
+    let passkey_login = (accounts.passkeys_enabled() && !accounts.uses_external_login())
+        .then_some(PASSKEY_LOGIN_ROUTES)
+        .into_iter()
+        .flatten();
     let pages = entry_pages(accounts)
         .chain(SESSION_PAGES)
         .chain(IMPERSONATION)
@@ -96,13 +133,16 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
     let actions = session_actions(accounts)
         .filter(|action| !SESSION_PAGES.contains(action))
         .chain(["sessions/revoke", "sessions/revoke-others"])
-        .chain(token_revoke);
+        .chain(token_revoke)
+        .chain(passkey_actions)
+        .chain(passkey_login);
     std::iter::once(RouteInfo::http([Method::GET], accounts.base().to_owned()))
         .chain(pages.map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page))))
         .chain(std::iter::once(RouteInfo::http(
             [Method::GET],
             accounts.path("sessions"),
         )))
+        .chain(passkey_page.map(|page| RouteInfo::http([Method::GET], accounts.path(page))))
         .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
         .collect()
 }
@@ -167,6 +207,33 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 &accounts.path("tokens/revoke"),
                 axum::routing::post(tokens::revoke),
             );
+    }
+    if accounts.passkeys_enabled() {
+        router = router
+            .route(&accounts.path("passkeys"), get(passkeys::page))
+            .route(
+                &accounts.path("passkeys/register/start"),
+                axum::routing::post(passkeys::register_start),
+            )
+            .route(
+                &accounts.path("passkeys/register/finish"),
+                axum::routing::post(passkeys::register_finish),
+            )
+            .route(
+                &accounts.path("passkeys/delete"),
+                axum::routing::post(passkeys::delete),
+            );
+        if !accounts.uses_external_login() {
+            router = router
+                .route(
+                    &accounts.path("login/passkey/start"),
+                    axum::routing::post(passkeys::login_start),
+                )
+                .route(
+                    &accounts.path("login/passkey/finish"),
+                    axum::routing::post(passkeys::login_finish),
+                );
+        }
     }
     for action in session_actions(&accounts) {
         router = router.route(

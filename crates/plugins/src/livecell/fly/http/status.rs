@@ -88,6 +88,7 @@ pub(super) fn failure(
 pub(super) enum AccountSection {
     Profile,
     Sessions,
+    Passkeys,
     Tokens,
 }
 
@@ -96,6 +97,7 @@ impl AccountSection {
         match self {
             Self::Profile => "profile",
             Self::Sessions => "sessions",
+            Self::Passkeys => "passkeys",
             Self::Tokens => "tokens",
         }
     }
@@ -123,6 +125,9 @@ pub(super) fn account_sub_navigation(
         .label(t("fly-account-center-title"))
         .item(make_item(t("fly-account-profile"), "profile"))
         .item(make_item(t("fly-sessions-title"), "sessions"));
+    if accounts.passkeys_enabled() {
+        nav = nav.item(make_item(t("fly-passkeys-title"), "passkeys"));
+    }
     if accounts.api_tokens_enabled() {
         nav = nav.item(make_item(t("fly-api-tokens-title"), "tokens"));
     }

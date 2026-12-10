@@ -1,6 +1,7 @@
 use super::{FlyAccountConfig, FlyAdmin, FlyConfig, FlySsoConfig};
 use crate::auth::{
-    AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
+    AuthError, AuthKind, AuthSessionValidator, AuthSessions, PasskeyConfig, PasskeyConfigError,
+    PasskeyStore, SharedPasskeyStore, StoredAuthSession, UnavailableCause,
 };
 use crate::session::Session;
 use kxed_core::auth::Authorizer;
@@ -33,6 +34,14 @@ pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
+pub(in crate::livecell::fly) const PASSKEY_REG_KEY: &str = "fly.passkey.reg";
+pub(in crate::livecell::fly) const PASSKEY_AUTH_KEY: &str = "fly.passkey.auth";
+
+/// Passkey 运行期上下文（已校验的 `Webauthn` 引擎与持久化存储）。
+pub(in crate::livecell::fly) struct PasskeyRuntime {
+    pub webauthn: webauthn_rs::Webauthn,
+    pub store: SharedPasskeyStore,
+}
 
 pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
@@ -68,6 +77,8 @@ pub struct FlyAccounts {
     self_signup: bool,
     stateless_spoke: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
+    passkeys_configured: bool,
+    passkeys: Arc<RwLock<Option<Arc<PasskeyRuntime>>>>,
     login_field: LoginFieldConfig,
     login_subheading: Option<Text>,
     /// 账户页顶栏与登录页面板上的品牌标识，应用不给时账户页不带品牌。
@@ -105,6 +116,8 @@ impl FlyAccounts {
             self_signup: false,
             stateless_spoke: false,
             api_token_abilities: None,
+            passkeys_configured: false,
+            passkeys: Arc::new(RwLock::new(None)),
             login_field: LoginFieldConfig::default(),
             login_subheading: None,
             account_brand: None,
@@ -119,6 +132,63 @@ impl FlyAccounts {
     pub(in crate::livecell::fly) fn mark_stateless_spoke(mut self) -> Self {
         self.stateless_spoke = true;
         self
+    }
+
+    /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心通行密钥管理，使用指定的 [`PasskeyStore`]。
+    pub fn with_passkeys(
+        mut self,
+        config: PasskeyConfig,
+        store: impl PasskeyStore,
+    ) -> Result<Self, PasskeyConfigError> {
+        let webauthn = config.build_webauthn()?;
+        let runtime = Arc::new(PasskeyRuntime {
+            webauthn,
+            store: SharedPasskeyStore::new(store),
+        });
+        if let Ok(mut guard) = self.passkeys.write() {
+            *guard = Some(runtime);
+        }
+        self.passkeys_configured = true;
+        Ok(self)
+    }
+
+    /// 在 `start()` 之前预先声明已启用 Passkey（供数据库入口在启动前即暴露完整路由清单）。
+    #[cfg(feature = "livecell-fly-seaorm")]
+    pub(in crate::livecell::fly) fn mark_passkeys_enabled(mut self) -> Self {
+        self.passkeys_configured = true;
+        self
+    }
+
+    /// 在 `start()` 时装配 Passkey 运行期上下文（如 `SqlPasskeyStore` 建表完成后注入）。
+    #[cfg(feature = "livecell-fly-seaorm")]
+    pub(in crate::livecell::fly) fn install_passkeys(
+        &self,
+        config: PasskeyConfig,
+        store: SharedPasskeyStore,
+    ) -> Result<(), PasskeyConfigError> {
+        let webauthn = config.build_webauthn()?;
+        let runtime = Arc::new(PasskeyRuntime { webauthn, store });
+        if let Ok(mut guard) = self.passkeys.write() {
+            *guard = Some(runtime);
+        }
+        Ok(())
+    }
+
+    /// 当前是否已启用 Passkey。
+    pub fn passkeys_enabled(&self) -> bool {
+        self.passkeys_configured
+            || self
+                .passkeys
+                .read()
+                .ok()
+                .is_some_and(|guard| guard.is_some())
+    }
+
+    pub(in crate::livecell::fly) fn passkey_runtime(&self) -> Option<Arc<PasskeyRuntime>> {
+        self.passkeys
+            .read()
+            .ok()
+            .and_then(|guard| guard.clone())
     }
 
     /// 无状态 Spoke 场景下从 `sso.login_url` 推导出 Hub 账户中心根路径（如 `https://hub.example.com/account`），

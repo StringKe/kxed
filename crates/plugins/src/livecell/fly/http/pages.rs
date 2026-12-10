@@ -109,12 +109,11 @@ pub(super) async fn login(
         Some(notice) => status::notice_page(&words, "fly-account-sign-in", notice),
         None => status::page(&words, "fly-account-sign-in", None),
     };
-    render(
-        login_form(page, &accounts, &words, "", false, true),
-        &words,
-        &session,
-    )
-    .await
+    let csrf = forms::csrf(&session).await?;
+    let page = login_form(page, &accounts, &words, &csrf, "", false, true);
+    Ok(protected(
+        Html(words.render_account_page(page, &csrf)).into_response(),
+    ))
 }
 
 pub(super) async fn login_response(
@@ -125,15 +124,21 @@ pub(super) async fn login_response(
     remember: bool,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
+    let csrf = forms::csrf(session).await?;
     let page = status::page(words, "fly-account-sign-in", error);
-    let page = login_form(page, accounts, words, username, remember, false);
-    response(page, words, session, error).await
+    let page = login_form(page, accounts, words, &csrf, username, remember, false);
+    let mut reply = protected(Html(words.render_account_page(page, &csrf)).into_response());
+    if let Some(err) = error {
+        Failure(err).apply(&mut reply);
+    }
+    Ok(reply)
 }
 
 fn login_form(
     page: AccountPage,
     accounts: &FlyAccounts,
     words: &Words,
+    csrf: &str,
     username: &str,
     remember: bool,
     prefill: bool,
@@ -194,6 +199,13 @@ fn login_form(
                 remember,
             )),
     );
+    let page = if accounts.passkeys_enabled() {
+        page.child(super::passkeys::render::login_passkey_block(
+            accounts, words, csrf,
+        ))
+    } else {
+        page
+    };
     // 登录页 GET 时认证层已存下原地址，注册完成后同样取出，链接不必再带 `return_to`。
     if accounts.signup_open() {
         page.child(link(

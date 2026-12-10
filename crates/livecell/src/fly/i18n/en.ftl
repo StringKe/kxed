@@ -640,3 +640,33 @@ fly-form-invalid-string = Enter a valid text value
 fly-form-invalid-integer = Enter a valid integer
 fly-form-invalid-unsigned = Enter a valid non-negative integer
 fly-form-invalid-boolean = Enter a valid boolean value
+
+## Passkeys
+
+fly-passkeys-title = Passkeys
+fly-passkeys-subheading = Sign in without a password using biometrics, 1Password, or a security key
+fly-passkeys-sign-in-button = Sign in with a passkey
+fly-passkeys-register-heading = Add a passkey
+fly-passkeys-register-button = Add passkey
+fly-passkeys-register-hint = Once registered, sign in passwordlessly on this device or synced keychain
+fly-passkeys-name-label = Device name
+fly-passkeys-name-placeholder = e.g. MacBook Pro, 1Password
+fly-passkeys-default-name = Passkey
+fly-passkeys-list-heading = Registered passkeys
+fly-passkeys-empty = No passkeys registered yet
+fly-passkeys-created-at = Created { $time }
+fly-passkeys-last-used-at = Last used { $time }
+fly-passkeys-never-used = Never used
+fly-passkeys-delete-button = Delete
+fly-passkeys-added = Passkey added
+fly-passkeys-deleted = Passkey deleted
+fly-passkeys-disabled = Passkey authentication is not enabled
+fly-passkeys-invalid-request = Invalid passkey request
+fly-passkeys-impersonation-forbidden = Passkeys cannot be managed while impersonating another user
+fly-passkeys-limit-reached = Maximum number of passkeys reached for this account
+fly-passkeys-challenge-expired = Passkey challenge expired; try again
+fly-passkeys-register-failed = Passkey registration verification failed
+fly-passkeys-login-failed = Passkey authentication failed
+fly-passkeys-invalid-name = Device name must be between 1 and 64 characters
+fly-passkeys-duplicate = This passkey is already registered
+fly-passkeys-not-found = Passkey not found

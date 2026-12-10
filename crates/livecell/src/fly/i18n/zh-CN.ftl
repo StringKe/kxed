@@ -628,3 +628,33 @@ fly-form-invalid-string = 请输入有效的文本内容
 fly-form-invalid-integer = 请输入有效的整数
 fly-form-invalid-unsigned = 请输入有效的非负整数
 fly-form-invalid-boolean = 请输入有效的布尔值
+
+## 通行密钥（Passkey）
+
+fly-passkeys-title = 通行密钥
+fly-passkeys-subheading = 使用设备生物识别、1Password 或安全密钥快速无密码登录
+fly-passkeys-sign-in-button = 使用通行密钥登录
+fly-passkeys-register-heading = 添加通行密钥
+fly-passkeys-register-button = 添加通行密钥
+fly-passkeys-register-hint = 绑定后可在本设备或同步钥匙串上免密登录
+fly-passkeys-name-label = 设备名称
+fly-passkeys-name-placeholder = 例如：MacBook Pro、1Password
+fly-passkeys-default-name = 通行密钥
+fly-passkeys-list-heading = 已绑定的通行密钥
+fly-passkeys-empty = 尚未绑定任何通行密钥
+fly-passkeys-created-at = 创建于 { $time }
+fly-passkeys-last-used-at = 最近使用 { $time }
+fly-passkeys-never-used = 尚未使用
+fly-passkeys-delete-button = 删除
+fly-passkeys-added = 已添加通行密钥
+fly-passkeys-deleted = 已删除通行密钥
+fly-passkeys-disabled = 当前未启用通行密钥登录
+fly-passkeys-invalid-request = 通行密钥请求格式无效
+fly-passkeys-impersonation-forbidden = 模拟登录期间不能管理通行密钥
+fly-passkeys-limit-reached = 已达到单个账户通行密钥数量上限
+fly-passkeys-challenge-expired = 通行密钥验证已过期，请重新发起
+fly-passkeys-register-failed = 通行密钥注册校验失败
+fly-passkeys-login-failed = 通行密钥验证失败
+fly-passkeys-invalid-name = 设备名称不能为空且不能超过 64 个字符
+fly-passkeys-duplicate = 该通行密钥已绑定
+fly-passkeys-not-found = 未找到该通行密钥

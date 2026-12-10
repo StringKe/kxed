@@ -33,6 +33,8 @@ pub struct FlyDatabaseAccountPlugin {
     audit_log: bool,
     audit_tables: Option<crate::seaorm::audit::history::AuditTables>,
     audit_store: Option<Arc<dyn crate::seaorm::audit::history::AuditLogStore>>,
+    passkey_config: Option<crate::auth::PasskeyConfig>,
+    passkey_tables: Option<crate::auth::PasskeyTables>,
 }
 
 impl FlyDatabaseAccountPlugin {
@@ -49,6 +51,8 @@ impl FlyDatabaseAccountPlugin {
             audit_log: false,
             audit_tables: None,
             audit_store: None,
+            passkey_config: None,
+            passkey_tables: None,
         };
         plugin.assemble();
         plugin
@@ -117,6 +121,30 @@ impl FlyDatabaseAccountPlugin {
     ) -> Self {
         let abilities: Vec<_> = abilities.into_iter().collect();
         self.with_accounts(|accounts| accounts.with_api_tokens(abilities))
+    }
+
+    /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 管理页，默认复用 `SeaOrmPlugin` 连接与 [`crate::auth::SqlPasskeyStore`]（默认表名 `kxed_auth_passkeys`，仅在启用时幂等建表）。
+    pub fn with_passkeys(mut self, config: crate::auth::PasskeyConfig) -> Self {
+        self.passkey_config = Some(config);
+        self.with_accounts(FlyAccounts::mark_passkeys_enabled)
+    }
+
+    /// 自定义 `SqlPasskeyStore` 使用的表名（默认 `kxed_auth_passkeys`）。
+    pub fn with_passkey_tables(mut self, tables: crate::auth::PasskeyTables) -> Self {
+        self.passkey_tables = Some(tables);
+        self
+    }
+
+    /// 启用 Passkey 并注入自定义 [`crate::auth::PasskeyStore`] 实现（不触发默认 SQL 建表）。
+    pub fn with_passkey_store(
+        mut self,
+        config: crate::auth::PasskeyConfig,
+        store: impl crate::auth::PasskeyStore,
+    ) -> Result<Self, crate::auth::PasskeyConfigError> {
+        self.passkey_config = None;
+        let accounts = Arc::make_mut(&mut self.routes.accounts);
+        *accounts = accounts.clone().with_passkeys(config, store)?;
+        Ok(self)
     }
 
     /// 同 `AuthPlugin::with_audit_log`：将登录、登出、个人 API Token 签发与吊销等认证事件写入审计日志表（`kind = "auth"`）。
@@ -376,6 +404,25 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.auth.start(context.clone()).await?;
         if let Some(tables) = self.account_tables.clone() {
             seaorm::install_service(self.accounts(), &context, tables).await?;
+        }
+        if let Some(passkey_config) = self.passkey_config.clone() {
+            let db = context
+                .require_state::<sea_orm::DatabaseConnection>()
+                .map_err(|_| {
+                    PluginError::config(
+                        "Passkey SQL store requires SeaOrmPlugin DatabaseConnection",
+                    )
+                })?;
+            let tables = self.passkey_tables.clone().unwrap_or_default();
+            let store = crate::auth::SqlPasskeyStore::new_with_tables(db.as_ref().clone(), tables)
+                .map_err(|err| PluginError::config(err.to_string()))?;
+            store
+                .ensure_schema()
+                .await
+                .map_err(|err| PluginError::message(err.to_string()))?;
+            self.accounts()
+                .install_passkeys(passkey_config, crate::auth::SharedPasskeyStore::new(store))
+                .map_err(|err| PluginError::config(err.to_string()))?;
         }
         self.routes.start(context.clone()).await?;
         if let Some(tables) = self.audit_tables.clone() {

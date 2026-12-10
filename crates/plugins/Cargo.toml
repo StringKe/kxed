@@ -66,6 +66,14 @@ auth-otp = [
     "cache",
     "dep:metrics",
 ]
+auth-passkey = [
+    "auth",
+    "dep:url",
+    "dep:uuid",
+    "uuid/v4",
+    "uuid/v5",
+    "dep:webauthn-rs",
+]
 auth-sync = [
     "auth",
     "mesh",
@@ -262,7 +270,7 @@ livecell = [
     "dep:utoipa",
 ]
 livecell-sdui = ["livecell", "kxed-livecell/sdui"]
-livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "auth-session", "dep:time"]
+livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "auth-session", "auth-passkey", "dep:time"]
 livecell-fly-seaorm = [
     "livecell-fly",
     "kxed-livecell/fly-seaorm",
@@ -818,6 +826,7 @@ utoipa = { workspace = true, features = ["macros"], optional = true }
 utoipa-axum = { workspace = true, optional = true }
 uuid = { workspace = true, default-features = true, optional = true }
 walkdir = { workspace = true, optional = true }
+webauthn-rs = { workspace = true, features = ["danger-allow-state-serialisation", "conditional-ui", "resident-key-support"], optional = true }
 zeroize = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]

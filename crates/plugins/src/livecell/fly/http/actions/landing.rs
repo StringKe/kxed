@@ -6,7 +6,7 @@ use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::Viewer;
 
 /// `intended` 是认证层在登录页 GET 上存下、登录后由 `take_intended` 取出的原地址，已从 session 删除，只用这一次。
-pub(super) async fn landing(
+pub(in crate::livecell::fly::http) async fn landing(
     accounts: &FlyAccounts,
     session: &Session,
     intended: Option<String>,
@@ -83,7 +83,7 @@ pub(in crate::livecell::fly::http) fn resolve_sso_next(
 }
 
 /// 账户所属 guard 的登录页存下的原地址，取出即删除；另一个 guard 的登录页存下的地址不在这里取出。
-pub(super) async fn take_intended(
+pub(in crate::livecell::fly::http) async fn take_intended(
     accounts: &FlyAccounts,
     session: &Session,
 ) -> Result<Option<String>, Failure> {

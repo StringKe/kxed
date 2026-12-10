@@ -14,7 +14,7 @@ use kxed_livecell::fly::account::{AccountError, AccountLogin};
 use session::PendingChallenge as Pending;
 use std::sync::Arc;
 
-mod landing;
+pub(in crate::livecell::fly::http) mod landing;
 mod mutations;
 mod qr;
 pub(super) mod register;
@@ -270,7 +270,7 @@ fn redirect(path: &str) -> Response {
     protected(Redirect::to(path).into_response())
 }
 
-pub(super) fn attach_cookie(
+pub(in crate::livecell::fly::http) fn attach_cookie(
     mut response: Response,
     cookie: Option<axum::http::HeaderValue>,
 ) -> Response {

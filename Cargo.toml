@@ -222,6 +222,7 @@ utoipa = { version = "6.0.0", default-features = false }
 utoipa-axum = { version = "0.3.0", default-features = false }
 uuid = { version = "1.29.2", default-features = false }
 walkdir = { version = "2.5.0", default-features = false }
+webauthn-rs = { version = "0.6.3", default-features = false }
 webpki-roots = { version = "1.0.12", default-features = false }
 zeroize = { version = "1.9.1", default-features = false }
 

@@ -161,6 +161,17 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_api_tokens(abilities))
     }
 
+    /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 通行密钥管理页；默认关闭。
+    pub fn with_passkeys(
+        mut self,
+        config: crate::auth::PasskeyConfig,
+        store: impl crate::auth::PasskeyStore,
+    ) -> Result<Self, crate::auth::PasskeyConfigError> {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_passkeys(config, store)?;
+        Ok(self)
+    }
+
     /// 自定义登录页主标识输入框的标签、占位提示、HTML `type` 与 `autocomplete`。
     pub fn with_login_field(self, config: LoginFieldConfig) -> Self {
         self.map_accounts(|a| a.with_login_field(config))

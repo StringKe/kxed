@@ -640,3 +640,33 @@ fly-form-invalid-string = कृपया एक मान्य टेक्स
 fly-form-invalid-integer = कृपया एक मान्य पूर्णांक दर्ज करें
 fly-form-invalid-unsigned = कृपया एक मान्य गैर-ऋणात्मक पूर्णांक दर्ज करें
 fly-form-invalid-boolean = कृपया एक मान्य बूलियन मान दर्ज करें
+
+## पासकी (Passkey)
+
+fly-passkeys-title = पासकी
+fly-passkeys-subheading = बायोमेट्रिक्स, 1Password या सुरक्षा कुंजी से बिना पासवर्ड साइन इन करें
+fly-passkeys-sign-in-button = पासकी से साइन इन करें
+fly-passkeys-register-heading = पासकी जोड़ें
+fly-passkeys-register-button = पासकी जोड़ें
+fly-passkeys-register-hint = पंजीकरण के बाद इस डिवाइस या सिंक किए गए कीचेन से बिना पासवर्ड साइन इन करें
+fly-passkeys-name-label = डिवाइस का नाम
+fly-passkeys-name-placeholder = जैसे: MacBook Pro, 1Password
+fly-passkeys-default-name = पासकी
+fly-passkeys-list-heading = पंजीकृत पासकी
+fly-passkeys-empty = अभी कोई पासकी पंजीकृत नहीं है
+fly-passkeys-created-at = निर्माण समय { $time }
+fly-passkeys-last-used-at = अंतिम उपयोग { $time }
+fly-passkeys-never-used = कभी उपयोग नहीं किया गया
+fly-passkeys-delete-button = हटाएं
+fly-passkeys-added = पासकी जोड़ी गई
+fly-passkeys-deleted = पासकी हटाई गई
+fly-passkeys-disabled = पासकी प्रमाणीकरण सक्षम नहीं है
+fly-passkeys-invalid-request = अमान्य पासकी अनुरोध
+fly-passkeys-impersonation-forbidden = प्रतिरूपण के दौरान पासकी प्रबंधित नहीं की जा सकती
+fly-passkeys-limit-reached = इस खाते के लिए पासकी की अधिकतम सीमा पूरी हो गई है
+fly-passkeys-challenge-expired = पासकी चुनौती समाप्त हो गई है, पुनः प्रयास करें
+fly-passkeys-register-failed = पासकी पंजीकरण सत्यापन विफल रहा
+fly-passkeys-login-failed = पासकी प्रमाणीकरण विफल रहा
+fly-passkeys-invalid-name = डिवाइस का नाम 1 से 64 वर्णों के बीच होना चाहिए
+fly-passkeys-duplicate = यह पासकी पहले से पंजीकृत है
+fly-passkeys-not-found = पासकी नहीं मिली

@@ -24,6 +24,9 @@ mod observer;
 #[cfg(feature = "auth-otp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
 pub mod otp;
+#[cfg(feature = "auth-passkey")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]
+pub mod passkey;
 mod password;
 mod pat;
 mod plugin;
@@ -80,6 +83,25 @@ pub use oauth::{
     DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 pub use observer::{AuthEvent, AuthObserver};
+#[cfg(feature = "auth-passkey")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]
+pub use passkey::{
+    is_valid_passkey_name, user_uuid_for_subject, MemoryPasskeyStore, PasskeyConfig,
+    PasskeyConfigError, PasskeyCredential, PasskeyStore, PasskeyStoreError, PasskeyTables,
+    SharedPasskeyStore, DEFAULT_PASSKEYS_TABLE, MAX_PASSKEYS_PER_SUBJECT, MAX_PASSKEY_NAME_CHARS,
+};
+#[cfg(all(
+    feature = "auth-passkey",
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        feature = "auth-passkey",
+        any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
+    )))
+)]
+pub use passkey::SqlPasskeyStore;
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use pat::{AlwaysValidSession, PersonalAccessTokens};
 pub use plugin::{AuthCapability, AuthPlugin, DeactivatePrincipalReport, LoginPageRegistration};

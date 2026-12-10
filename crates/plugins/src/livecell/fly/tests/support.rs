@@ -101,6 +101,19 @@ impl Fixture {
         Self::assemble(store, livecell, harness, |auth| auth, fly).await
     }
 
+    /// 启用 Passkey（使用内存 PasskeyStore）进行端到端 HTTP 集成测试。
+    pub async fn with_passkeys(passkey_store: crate::auth::MemoryPasskeyStore) -> Self {
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        let (livecell, harness) = (LivecellPlugin::new(), PluginHarness::new());
+        let config = crate::auth::PasskeyConfig::new("localhost", "http://localhost:8080")
+            .with_rp_name("kxed test");
+        let fly = move |fly: FlyAccountPlugin| {
+            fly.with_passkeys(config, passkey_store)
+                .expect("valid passkey test config")
+        };
+        Self::assemble(store, livecell, harness, |auth| auth, fly).await
+    }
+
     /// 认证事件交给 `observer`；带 `app.key`，JSON 两步登录能签 challenge。
     pub async fn observed(observer: impl AuthObserver) -> Self {
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
