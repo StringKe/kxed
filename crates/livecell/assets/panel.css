@@ -83,6 +83,50 @@
   border-top: 1px solid var(--kxed-divider);
 }
 
+.kxed-panel:not([data-kxed-drawer='open']) .kxed-panel-sidebar-footer:has(> .kxed-sidebar-launcher-link:only-child) {
+  display: none;
+}
+
+.kxed-sidebar-launcher-link {
+  display: none;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-subtle);
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+  text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-panel[data-kxed-drawer='open'] .kxed-sidebar-launcher-link {
+  display: flex;
+}
+
+.kxed-sidebar-launcher-link:hover {
+  background: var(--kxed-default-hover);
+  border-color: var(--kxed-border-hover);
+}
+
+.kxed-sidebar-launcher-link:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-sidebar-launcher-link > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
+  color: var(--kxed-muted);
+}
+
 .kxed-panel-main {
   display: flex;
   flex-direction: column;
@@ -153,9 +197,48 @@
 }
 
 .kxed-panel-toggle:focus-visible,
-.kxed-panel-sidebar-close:focus-visible {
+.kxed-panel-sidebar-close:focus-visible,
+.kxed-launcher-trigger:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-launcher-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-launcher-trigger:hover {
+  background: var(--kxed-subtle);
+  border-color: var(--kxed-border);
+  color: var(--kxed-bright);
+}
+
+.kxed-launcher-trigger > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
+}
+
+.kxed-topbar-divider {
+  display: inline-block;
+  flex: none;
+  width: 1px;
+  height: 1.125rem;
+  background: var(--kxed-divider);
 }
 
 .kxed-panel-backdrop,
@@ -259,6 +342,10 @@
 
 /* 手机宽度的顶栏只放一段：当前页名称已是页头标题，有上级时只留上级作返回链接，长记录名不再被截成半截。 */
 @media (max-width: 40rem) {
+  .kxed-panel-topbar {
+    padding-block: var(--kxed-space-1);
+  }
+
   .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) {
     display: none;
   }
@@ -270,6 +357,13 @@
   .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) > .kxed-breadcrumb-item:last-child,
   .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) .kxed-breadcrumb-separator {
     display: none;
+  }
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .kxed-launcher-trigger {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }
 
@@ -349,5 +443,12 @@
     position: static;
     width: auto;
     max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-launcher-trigger,
+  .kxed-sidebar-launcher-link {
+    transition: none;
   }
 }

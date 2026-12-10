@@ -18,13 +18,19 @@
 /* 品牌位在顶栏左端，名字不截成省略号之外的样子；横排导航占满品牌与工具区之间的空间。 */
 .kxed-panel-topbar > .kxed-panel-topbar-start > .kxed-brand {
   flex: none;
+  min-height: var(--kxed-control-height-md);
   padding-inline: 0;
 }
 
-/* Mix 侧栏在顶栏下沿起排，固定顶栏时自己滚动且不钻到顶栏下面。 */
+/* Mix 侧栏定宽 220px，在 56px 顶栏下沿起排且无上边线，避免双线与错位。 */
+.kxed-panel[data-kxed-layout='mix'] {
+  --kxed-sidebar-width: 13.75rem;
+}
+
 .kxed-panel[data-kxed-layout='mix'] > .kxed-panel-sidebar {
   top: var(--kxed-topbar-height);
   max-height: calc(100dvh - var(--kxed-topbar-height));
+  gap: var(--kxed-space-3);
 }
 
 .kxed-panel[data-kxed-layout='mix'][data-kxed-header='static'] > .kxed-panel-sidebar {
@@ -36,10 +42,50 @@
   position: relative;
 }
 
+/* Top 与 Mix 顶栏内的应用切换器采用 34px 紧凑胶囊，与启动器图标按钮和一级横向导航高度和谐对齐。 */
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar-start {
+  gap: var(--kxed-space-2);
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-switcher {
+  width: auto;
+  flex: none;
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-switcher-trigger {
+  width: auto;
+  min-height: 2.125rem;
+  height: 2.125rem;
+  padding: 0 0.625rem;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-switcher-trigger:hover {
+  background: var(--kxed-default-hover);
+  border-color: var(--kxed-border);
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-badge {
+  width: 1.375rem;
+  height: 1.375rem;
+  font-size: var(--kxed-font-size-2xs);
+}
+
 /* 桌面上品牌位与工具区都不收缩，横排导航只拿它们之间剩下的宽度，放不下的入口进「更多」，不再压到 logo 上。 */
 @media (width > 48rem) {
   .kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar-start {
     flex: none;
+  }
+
+  .kxed-panel[data-kxed-layout='mix'] > .kxed-panel-sidebar > .kxed-panel-sidebar-header {
+    min-height: 0;
+    padding-bottom: var(--kxed-space-2);
+    border-bottom: 1px solid var(--kxed-divider);
   }
 }
 
