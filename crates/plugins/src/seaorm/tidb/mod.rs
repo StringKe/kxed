@@ -1,6 +1,6 @@
 //! TiDB Cloud / TiFlash 原生 DDL 与跨方言安全降级原语：
 //! - [`TiDbTableOptions`]：统一声明 `utf8mb4`、`NONCLUSTERED` 主键、`SHARD_ROW_ID_BITS`、`PRE_SPLIT_REGIONS`、原生 `TTL`、`PARTITION BY RANGE` 与中文表注释，在 TiDB / MySQL / SQLite / PostgreSQL 下自动按方言裁剪。
-//! - [`ensure_tiflash_replica`]：幂等执行 `ALTER TABLE SET TIFLASH REPLICA <n>`，自动探测方言与 `information_schema.CLUSTER_INFO`，SQLite / MySQL / PostgreSQL 或无 TiFlash 节点的本地 TiDB 自动跳过不报错。
+//! - [`ensure_tiflash_replica`]：幂等执行 `ALTER TABLE SET TIFLASH REPLICA <n>` 并从 `information_schema.tiflash_replica` 读回实际生效的 `REPLICA_COUNT`（兼容 TiDB Cloud Starter / Essential，不依赖 `CLUSTER_INFO`），SQLite / MySQL / PostgreSQL 或无 TiFlash 节点的本地 TiDB 自动跳过不报错。
 //! - [`ColumnCommentExt`]：跨方言列中文注释辅助，在 MySQL / TiDB 写入 `COMMENT`，在 SQLite / PostgreSQL 自动忽略。
 
 mod options;
