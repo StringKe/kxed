@@ -160,9 +160,12 @@ fn render_feature_row(
     let status_cell = HtmlTd::new()
         .class("kxed-table-cell")
         .child(render_status(ctx, item));
-    let actions_cell = HtmlTd::new()
-        .class("kxed-table-cell")
-        .child(render_actions(ctx, item, has_scope, is_expanded));
+    let actions_cell = HtmlTd::new().class("kxed-table-cell").child(render_actions(
+        ctx,
+        item,
+        has_scope,
+        is_expanded,
+    ));
 
     HtmlTr::new()
         .class("kxed-table-row")

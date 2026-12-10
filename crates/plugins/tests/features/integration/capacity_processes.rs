@@ -1,10 +1,10 @@
 use crate::capacity::seed;
 use crate::support::{serving, sqlite, until_async, EVENT_LIMIT};
-use kxed_plugins::settings::{AppCtxFeatures, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES};
 use kxed_plugins::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, SqliteTransactionMode, TransactionOptions,
     TransactionTrait,
 };
+use kxed_plugins::settings::{AppCtxFeatures, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 

@@ -16,7 +16,10 @@ pub trait AuditLogStore: Send + Sync {
     fn write(&self, line: LogLine<'_>) -> AuditStoreFuture<'_, Result<(), DbErr>>;
 
     /// 按条件查询审计日志。
-    fn query(&self, query: AuditLogQuery) -> AuditStoreFuture<'_, Result<Vec<AuditLogEntry>, DbErr>>;
+    fn query(
+        &self,
+        query: AuditLogQuery,
+    ) -> AuditStoreFuture<'_, Result<Vec<AuditLogEntry>, DbErr>>;
 
     /// 按主键 `id` 查询单条审计日志。
     fn find_by_id(&self, id: i64) -> AuditStoreFuture<'_, Result<Option<AuditLogEntry>, DbErr>>;
@@ -86,7 +89,10 @@ impl AuditLogStore for SqlAuditLogStore {
         })
     }
 
-    fn query(&self, query: AuditLogQuery) -> AuditStoreFuture<'_, Result<Vec<AuditLogEntry>, DbErr>> {
+    fn query(
+        &self,
+        query: AuditLogQuery,
+    ) -> AuditStoreFuture<'_, Result<Vec<AuditLogEntry>, DbErr>> {
         Box::pin(async move { query_on(&self.db, &self.tables, &query).await })
     }
 
@@ -162,9 +168,7 @@ mod tests {
             .execute_unprepared("UPDATE acme_audit_log SET action = 'tampered'")
             .await;
         assert!(update_err.is_err());
-        let delete_err = db
-            .execute_unprepared("DELETE FROM acme_audit_log")
-            .await;
+        let delete_err = db.execute_unprepared("DELETE FROM acme_audit_log").await;
         assert!(delete_err.is_err());
     }
 
@@ -202,10 +206,7 @@ mod tests {
                 .unwrap()
                 .iter()
                 .filter(|entry| {
-                    query
-                        .kind
-                        .as_deref()
-                        .is_none_or(|kind| entry.kind == kind)
+                    query.kind.as_deref().is_none_or(|kind| entry.kind == kind)
                         && query
                             .subject
                             .as_deref()
@@ -217,7 +218,10 @@ mod tests {
             Box::pin(async move { Ok(rows) })
         }
 
-        fn find_by_id(&self, id: i64) -> AuditStoreFuture<'_, Result<Option<AuditLogEntry>, DbErr>> {
+        fn find_by_id(
+            &self,
+            id: i64,
+        ) -> AuditStoreFuture<'_, Result<Option<AuditLogEntry>, DbErr>> {
             let found = self
                 .entries
                 .lock()

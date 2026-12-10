@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 #[test]
-fn ed25519_signing_key_roundtrips_and_rejects_tampering() {
+fn ed25519_signing_key_round_trips_and_rejects_tampering() {
     let key = NshSigningKey::generate().unwrap();
     let pub_b64 = key.public_key_base64();
     let payload = br#"{"version":"1.2.0","build":12}"#;
@@ -177,9 +177,11 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
     let asset_resp = app
         .clone()
         .oneshot(
-            Request::get("/_nsh/updates/com.example.notes/stable/assets/com.example.notes-11.nshpkg")
-                .body(Body::empty())
-                .unwrap(),
+            Request::get(
+                "/_nsh/updates/com.example.notes/stable/assets/com.example.notes-11.nshpkg",
+            )
+            .body(Body::empty())
+            .unwrap(),
         )
         .await
         .unwrap();
@@ -258,10 +260,7 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
         .await
         .unwrap();
     assert_eq!(root.status(), StatusCode::OK);
-    assert_eq!(
-        root.headers().get("cache-control").unwrap(),
-        "no-cache"
-    );
+    assert_eq!(root.headers().get("cache-control").unwrap(), "no-cache");
 
     let wasm = router
         .clone()
@@ -293,11 +292,7 @@ async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() 
     // 缺失的静态资产返回 404，不回退 HTML
     let missing_js = router
         .clone()
-        .oneshot(
-            Request::get("/app/missing.js")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(Request::get("/app/missing.js").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(missing_js.status(), StatusCode::NOT_FOUND);
@@ -333,7 +328,7 @@ fn nsh_rpc_codegen_emits_signal_hooks_and_snowflake_string_type() {
 
 #[cfg(all(feature = "nsh-sql", feature = "seaorm-sqlite"))]
 #[tokio::test]
-async fn sql_nsh_store_with_custom_table_prefix_roundtrips_and_enforces_guards() {
+async fn sql_nsh_store_with_custom_table_prefix_round_trips_and_enforces_guards() {
     use super::SqlNshStore;
     use crate::seaorm::sea_orm::Database;
 

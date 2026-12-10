@@ -1,12 +1,10 @@
-//! TiDB Cloud / TiFlash 原生 DDL 与跨方言安全降级原语：
-//! - [`TiDbTableOptions`]：统一声明 `utf8mb4`、`NONCLUSTERED` 主键、`SHARD_ROW_ID_BITS`、`PRE_SPLIT_REGIONS`、原生 `TTL`、`PARTITION BY RANGE` 与中文表注释，在 TiDB / MySQL / SQLite / PostgreSQL 下自动按方言裁剪。
-//! - [`ensure_tiflash_replica`]：幂等执行 `ALTER TABLE SET TIFLASH REPLICA <n>` 并从 `information_schema.tiflash_replica` 读回实际生效的 `REPLICA_COUNT`（兼容 TiDB Cloud Starter / Essential，不依赖 `CLUSTER_INFO`），SQLite / MySQL / PostgreSQL 或无 TiFlash 节点的本地 TiDB 自动跳过不报错。
-//! - [`ColumnCommentExt`]：跨方言列中文注释辅助，在 MySQL / TiDB 写入 `COMMENT`，在 SQLite / PostgreSQL 自动忽略。
+//! TiDB Cloud / TiFlash 原生 DDL 与跨方言安全降级原语。
+//! 提供 [`TiDbTableOptions`] 建表选项裁剪、[`ensure_tiflash_replica`] 幂等列存副本配置与 [`ColumnCommentExt`] 列注释辅助。
 
 mod options;
-mod tiflash;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
+mod tiflash;
 
 pub use options::{
     render_create_table, ColumnCommentExt, RangeBound, RangePartition, TiDbTableOptions, TiDbTtl,
@@ -51,9 +49,7 @@ impl<'a> TiDbMigrationTarget for sea_orm_migration::SchemaManager<'a> {
 }
 
 /// 按当前数据库连接真实方言渲染并执行带 [`TiDbTableOptions`] 的建表语句。
-/// - `TiDb`：输出完整 TiDB 语法（`NONCLUSTERED`、`SHARD_ROW_ID_BITS`、`PRE_SPLIT_REGIONS`、`TTL`、`COMMENT`、`PARTITION BY RANGE`）。
-/// - `MySql`：仅保留标准 MySQL 选项（`ENGINE`/`CHARSET`/`COLLATE`、`COMMENT`、`PARTITION BY RANGE`）。
-/// - `Sqlite` / `Postgres`：安全忽略 TiDB/MySQL 专有尾缀，保证内存 SQLite 单测 100% 跑通。
+/// TiDB 输出完整语法，MySQL 保留标准选项，SQLite / PostgreSQL 安全忽略专有尾缀。
 pub async fn create_table_with_options<T: TiDbMigrationTarget + ?Sized>(
     target: &T,
     stmt: &TableCreateStatement,

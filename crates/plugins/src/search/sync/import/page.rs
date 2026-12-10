@@ -54,7 +54,8 @@ async fn commit<E: IndexWriter, M: Searchable>(
         scanned,
     } = page;
     let db = search.database().clone();
-    let written = write_page::<E, M>(&search, store.as_ref(), &target, &rows, ops, &mut dead).await?;
+    let written =
+        write_page::<E, M>(&search, store.as_ref(), &target, &rows, ops, &mut dead).await?;
     let changed = if search.engine().capabilities().external_versions {
         Vec::new()
     } else {

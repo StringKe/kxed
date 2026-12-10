@@ -162,7 +162,7 @@ async fn the_database_store_session_block_lease_contract() {
 
 /// 自定义表前缀时，SessionPlugin 仅创建前缀表并完整跑通 HTTP 会话往返与租约契约，不创建默认 `kxed_session_*` 表。
 #[tokio::test]
-async fn custom_table_prefix_creates_prefixed_tables_and_roundtrips_sessions() {
+async fn custom_table_prefix_creates_prefixed_tables_and_round_trips_sessions() {
     use crate::session::tests::support::{body, counter, request};
     use axum::http::header::SET_COOKIE;
     use tower::ServiceExt;
@@ -245,6 +245,8 @@ async fn custom_tables_and_invalid_table_names_are_validated() {
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
         .plugin(SessionPlugin::new().with_table_prefix("bad;drop"));
-    let error = boot(bad_harness).await.expect_err("must reject invalid prefix");
+    let error = boot(bad_harness)
+        .await
+        .expect_err("must reject invalid prefix");
     assert!(error.contains("invalid character"), "{error}");
 }

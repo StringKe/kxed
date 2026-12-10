@@ -1,11 +1,11 @@
 use super::mapping::field_path;
 use super::{missing_index, Cluster};
 use crate::search::http::Reply;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::{
     Filter, FilterValue, IndexSchema, SearchError, SearchHits, SearchRequest, SortOrder, Total,
     MAX_LIMIT,
 };
+use kxed_utils::log_gate::LogWindow;
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{json, Value};

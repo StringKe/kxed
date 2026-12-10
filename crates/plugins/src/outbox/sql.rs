@@ -43,9 +43,7 @@ pub fn create_index_statements(
 }
 
 /// 跨方言 SQL Outbox 表的租约与认领描述符。
-///
-/// 采用三步条件 UPDATE 原子认领协议（`SELECT id` -> `UPDATE ... WHERE <due> AND id IN (...)` -> `SELECT <cols> WHERE lease_owner = ?`），
-/// 在 SQLite、PostgreSQL、MySQL 与 TiDB 上均逐行原子且不依赖 `SKIP LOCKED`。
+/// 采用三步条件 UPDATE 原子认领协议，在 SQLite、PostgreSQL、MySQL 与 TiDB 上均不依赖 `SKIP LOCKED`。
 #[derive(Clone, Copy, Debug)]
 pub struct SqlLeaseTable {
     pub table: &'static str,
@@ -60,10 +58,7 @@ pub struct SqlLeaseTable {
 impl SqlLeaseTable {
     fn lease_expired_expr(&self) -> String {
         if self.lease_until_nullable {
-            format!(
-                "({col} IS NULL OR {col} <= ?)",
-                col = self.lease_until_col
-            )
+            format!("({col} IS NULL OR {col} <= ?)", col = self.lease_until_col)
         } else {
             format!("{} <= ?", self.lease_until_col)
         }

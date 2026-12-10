@@ -3,9 +3,9 @@
 #![cfg(feature = "cache-redis")]
 
 mod cluster;
-mod sentinel;
 #[path = "../../common/redis_topology/mod.rs"]
-mod support;
+mod redis_topology;
+mod sentinel;
 
 use kxed_core::testing::{
     geometric_midpoint, PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE,
@@ -97,7 +97,12 @@ async fn shares_values_and_invalidations(a: &Cache, b: &Cache, key: &str) {
 }
 
 /// 两个进程与整个拓扑分区期间，写入与读取都在 `command_timeout` 量级内返回 `Unavailable`；分区解除后不重启，一个进程写入、另一个进程读回。
-async fn rides_out_partition(a: &Cache, b: &Cache, key: &str, partition: support::Partition) {
+async fn rides_out_partition(
+    a: &Cache,
+    b: &Cache,
+    key: &str,
+    partition: redis_topology::Partition,
+) {
     let bound = geometric_midpoint(COMMAND_TIMEOUT, EVENT_LIMIT);
     for _ in 0..3 {
         let sent = Instant::now();

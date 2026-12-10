@@ -7,9 +7,9 @@ pub(crate) use wire::ResultSet;
 
 use super::dsn::Endpoint;
 use crate::search::http::{HttpClient, Reply};
-use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
 use kill::KillGuard;
+use kxed_utils::log_gate::LogWindow;
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, StatusCode};
 use std::collections::BTreeMap;

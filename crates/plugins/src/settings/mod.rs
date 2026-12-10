@@ -1,8 +1,5 @@
-//! 为 kxed 提供运行期动态配置与特性开关：
-//! - [`groups`]：强类型配置组（`#[derive(SettingsGroup)]`），整组存进 `kxed_settings` 并带乐观版本控制；
-//! - [`flags`]：特性开关与按 scope 灰度放量，强制覆盖存进 `kxed_features`；
-//!
-//! 两者共享同一份 `[settings]` 配置段（`settings.refresh_interval`）、同一套后台定时刷新任务与 Fly 运维入口。
+//! 为 kxed 提供运行期动态配置组（[`groups`]）与特性开关/灰度放量（[`flags`]）。
+//! 两者共享 `[settings]` 配置段、后台定时刷新任务与 Fly 运维入口。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};
@@ -74,8 +71,8 @@ pub use groups::{
 };
 pub use plugin::SettingsPlugin;
 pub use tables::{
-    SettingsTables, SettingsTablesError, DEFAULT_FEATURES_TABLE,
-    DEFAULT_FEATURES_WRITE_LOCK_TABLE, DEFAULT_SETTINGS_TABLE,
+    SettingsTables, SettingsTablesError, DEFAULT_FEATURES_TABLE, DEFAULT_FEATURES_WRITE_LOCK_TABLE,
+    DEFAULT_SETTINGS_TABLE,
 };
 
 #[cfg(doctest)]

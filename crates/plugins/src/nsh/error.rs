@@ -65,9 +65,7 @@ impl std::error::Error for NshError {}
 impl From<NshError> for AppErr {
     fn from(error: NshError) -> Self {
         match error {
-            NshError::InvalidInput(msg) | NshError::RpcCodegen(msg) => {
-                AppErr::bad_request(msg)
-            }
+            NshError::InvalidInput(msg) | NshError::RpcCodegen(msg) => AppErr::bad_request(msg),
             NshError::RollbackRejected { .. } | NshError::RevocationSequenceRejected { .. } => {
                 AppErr::conflict(error.to_string())
             }

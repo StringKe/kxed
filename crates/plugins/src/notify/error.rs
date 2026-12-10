@@ -1,7 +1,7 @@
-use kxed_utils::log_gate::LogWindow;
 use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
 use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_utils::log_gate::LogWindow;
 use std::fmt;
 
 /// 通知调用的稳定错误类别。消息只由本 crate 构造，不携带连接串、SQL 或通知正文。

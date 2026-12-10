@@ -1,7 +1,7 @@
 use super::*;
+use kxed_i18n::Locale;
 use std::fs;
 use std::path::Path;
-use kxed_i18n::Locale;
 use std::time::Instant;
 
 fn write_ftl(root: &Path, rel: &str, content: &str) {

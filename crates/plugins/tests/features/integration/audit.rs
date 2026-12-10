@@ -2,13 +2,13 @@
 
 use crate::support::{audited, declared, serving, sqlite};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::settings::{AppCtxFeatures, SettingsPlugin};
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed_plugins::settings::{AppCtxFeatures, SettingsPlugin};
 use serde_json::{json, Value};
 
 pub async fn trail(connection: &DatabaseConnection) -> Vec<(String, Value)> {

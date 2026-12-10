@@ -172,7 +172,14 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             read,
             scanned,
         };
-        match detached(commit_page(search.clone(), store.clone(), rows.clone(), page)).await?? {
+        match detached(commit_page(
+            search.clone(),
+            store.clone(),
+            rows.clone(),
+            page,
+        ))
+        .await??
+        {
             Some(failed) => {
                 report.failed += failed;
                 report.rows = scanned;

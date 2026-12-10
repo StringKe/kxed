@@ -15,11 +15,8 @@ pub struct NshCapability;
 
 impl kxed_core::plugin::PluginCapability for NshCapability {}
 
-/// Native Shell（[nsh.dev](https://nsh.dev)）全栈服务端集成插件：
-/// 1. `.nshpkg` 签名包托管、OTA 更新清单（`latest.json` + Ed25519 `latest.json.sig` + 多语言 `notes.<locale>.md`）、同源资产下载与签名吊销列表（`revocations.json`）；
-/// 2. 原生 App 整包更新分发（支持多平台归档、商店链接与 zstd 差分补丁）；
-/// 3. NSH Web 静态托管（`nsh package --target web`，自动 `.wasm` MIME、哈希资产长缓存与 SPA 回退）与本地 `nsh dev` 反向代理；
-/// 4. 配套 [`crate::nsh::generate_nsh_rpc_client`] 生成适配 NSH TSX（QuickJS `fetch` + `nsh` `signal`）的类型安全 RPC 客户端。
+/// Native Shell（[nsh.dev](https://nsh.dev)）全栈服务端集成插件。
+/// 提供 `.nshpkg` 与原生 App 更新分发、Web 静态托管/dev 代理及配套 RPC 客户端生成（见 [`crate::nsh::generate_nsh_rpc_client`]）。
 #[derive(Default)]
 pub struct NshPlugin {
     prefix: Option<String>,
@@ -120,9 +117,7 @@ impl NshPlugin {
     }
 
     fn effective_prefix(&self, config: &NshConfig) -> String {
-        self.prefix
-            .clone()
-            .unwrap_or_else(|| config.prefix.clone())
+        self.prefix.clone().unwrap_or_else(|| config.prefix.clone())
     }
 
     fn effective_web(&self, config: &NshConfig) -> Option<NshWebConfig> {

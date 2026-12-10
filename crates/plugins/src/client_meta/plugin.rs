@@ -106,7 +106,9 @@ async fn start_ip(ctx: &PluginRun, config: &crate::client_meta::IpConfig) -> Plu
     let reader = tokio::task::spawn_blocking(move || database::open(&path))
         .await
         .map_err(|error| {
-            PluginError::message(format!("client_meta.ip: the database load task failed: {error}"))
+            PluginError::message(format!(
+                "client_meta.ip: the database load task failed: {error}"
+            ))
         })?
         .map_err(PluginError::config)?;
     let _database = ctx.provide(IpDatabase::new(reader))?;

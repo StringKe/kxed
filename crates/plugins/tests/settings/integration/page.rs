@@ -33,7 +33,9 @@ impl Authorizer for OpsAuthorizer {
                     DenyReason::NoMatchingPermit,
                     0,
                 )),
-                _ => Err(AuthzError::Unavailable("role backend unavailable".to_owned())),
+                _ => Err(AuthzError::Unavailable(
+                    "role backend unavailable".to_owned(),
+                )),
             }
         })
     }

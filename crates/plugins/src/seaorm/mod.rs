@@ -42,9 +42,9 @@ pub use connection::named::{NamedConnections, DATABASE_CONNECTION_MISSING};
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use connection::named_ops::NamedMigrations;
 pub use connection::named_ops::NamedSeeders;
-pub use connection::startup_schema::{ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current};
-#[doc(hidden)]
-pub use sql::statement as sql_statement;
+pub use connection::startup_schema::{
+    ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current,
+};
 pub use connection::transaction::transaction;
 pub use connection::AsConnection;
 pub use ctx::AppCtxDatabase;
@@ -77,6 +77,8 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+#[doc(hidden)]
+pub use sql::statement as sql_statement;
 pub use tidb::{
     create_table_with_options, ensure_tiflash_replica, render_create_table, ColumnCommentExt,
     RangeBound, RangePartition, TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome,

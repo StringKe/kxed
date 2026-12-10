@@ -1,9 +1,9 @@
 use super::settle::Settle;
 use super::Pending;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::batch;
 use crate::search::sync::registry::Loaded;
 use crate::search::{EngineCapabilities, IndexOperation, SearchError};
+use kxed_utils::log_gate::LogWindow;
 use std::collections::BTreeMap;
 
 pub(super) type Chunk = Vec<(String, IndexOperation)>;

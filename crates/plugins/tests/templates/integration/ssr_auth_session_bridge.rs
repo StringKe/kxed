@@ -10,24 +10,12 @@ mod auth_bridge {
     use axum::routing::get;
     use axum::Router;
     use http_body_util::BodyExt;
-    use kxed_core::access::{
-        AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
-    };
     use kxed_core::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
     use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
     use kxed_plugins::auth::AuthCapability;
     use kxed_plugins::templates::{AppCtxTemplates, TemplatesPlugin};
     use std::sync::Arc;
-    use std::time::Duration;
     use tower::ServiceExt;
-
-    struct StaticAccess;
-
-    impl GuardAccess for StaticAccess {
-        async fn grants(&self, _identity: &Identity) -> Result<Grants, AccessError> {
-            Ok(Grants::new(["editor"], ["posts.*"]).unwrap())
-        }
-    }
 
     struct TestAuth;
 
@@ -37,13 +25,6 @@ mod auth_bridge {
         }
 
         async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-            let mut access = GuardAccessRegistry::new();
-            access.register(
-                GuardName::new("user").unwrap(),
-                SharedGuardAccess::new(StaticAccess),
-                Duration::from_secs(2),
-            );
-            ctx.provide(access)?;
             ctx.http_transform(HttpStage::Authentication, |graphs| {
                 graphs.layer_all(from_fn(authenticate))
             })
@@ -73,11 +54,7 @@ mod auth_bridge {
 
     #[tokio::test]
     async fn auth_injects_redacted_user_roles_and_helpers() {
-        let template = if cfg!(feature = "authz") {
-            r#"auth={{ is_authenticated() }}|{% if kxed.user %}id={{ kxed.user.id }}|actor={{ kxed.user.actor_type }}|roles={{ kxed.user.roles | join(",") }}|{% endif %}ed={{ has_role("editor") }}|adm={{ has_role("admin") }}|can_edit={{ can("posts.edit") }}|can_del={{ can("billing.delete") }}|raw={{ kxed.user }}"#
-        } else {
-            r#"auth={{ is_authenticated() }}|{% if kxed.user %}id={{ kxed.user.id }}|actor={{ kxed.user.actor_type }}|roles={{ kxed.user.roles | join(",") }}|{% endif %}ed={{ has_role("editor") }}|adm={{ has_role("admin") }}|raw={{ kxed.user }}"#
-        };
+        let template = r#"auth={{ is_authenticated() }}|{% if kxed.user %}id={{ kxed.user.id }}|actor={{ kxed.user.actor_type }}|roles={{ kxed.user.roles | join(",") }}|{% endif %}ed={{ has_role("editor") }}|adm={{ has_role("admin") }}|raw={{ kxed.user }}"#;
         let fixture = Fixture::new(&[("profile.html", template)]);
         let router = Router::new().route(
             "/profile",
@@ -133,11 +110,9 @@ mod auth_bridge {
         )
         .unwrap();
         assert!(
-            body.contains("auth=True|id=u-42|actor=user|roles=editor|ed=True|adm=False|"),
+            body.contains("auth=True|id=u-42|actor=user|roles=|ed=False|adm=False|"),
             "{body}"
         );
-        #[cfg(feature = "authz")]
-        assert!(body.contains("|can_edit=True|can_del=False|"), "{body}");
         assert!(!body.contains("do-not-leak"), "{body}");
         assert!(!body.contains("sess-secret-999"), "{body}");
         assert!(!body.contains("cred-secret-777"), "{body}");

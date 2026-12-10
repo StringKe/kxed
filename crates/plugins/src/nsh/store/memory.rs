@@ -174,9 +174,10 @@ impl NshStore for MemoryNshStore {
                 .state
                 .write()
                 .map_err(|_| NshError::Store("memory nsh store lock poisoned".to_owned()))?;
-            state
-                .blobs
-                .insert((app_id.to_owned(), channel.to_owned(), file_name.to_owned()), bytes);
+            state.blobs.insert(
+                (app_id.to_owned(), channel.to_owned(), file_name.to_owned()),
+                bytes,
+            );
             Ok(())
         })
     }

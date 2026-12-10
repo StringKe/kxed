@@ -92,7 +92,10 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
     let due_index = tables.due_index();
     let owner_index = tables.owner_index();
     let indexes = [
-        (due_index.as_str(), "status, next_attempt_at_ms, lease_until_ms"),
+        (
+            due_index.as_str(),
+            "status, next_attempt_at_ms, lease_until_ms",
+        ),
         (owner_index.as_str(), "lease_owner"),
     ];
     let mysql = sql_dialect.is_mysql_family();

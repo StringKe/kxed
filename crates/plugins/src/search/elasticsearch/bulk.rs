@@ -1,7 +1,7 @@
 use super::{missing_index, Cluster};
 use crate::search::http::Reply;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::{IndexOperation, OperationOutcome, SearchError};
+use kxed_utils::log_gate::LogWindow;
 use reqwest::{header, Method};
 use serde::Deserialize;
 use serde_json::{json, Value};

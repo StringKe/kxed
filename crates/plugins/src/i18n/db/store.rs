@@ -98,12 +98,7 @@ impl TranslationStore for SqlTranslationStore {
                      value = excluded.value, updated_at = excluded.updated_at"
                 ),
             };
-            let values = vec![
-                locale.into(),
-                key.into(),
-                value.into(),
-                updated_at.into(),
-            ];
+            let values = vec![locale.into(), key.into(), value.into(), updated_at.into()];
             self.db
                 .execute_raw(self.statement(&sql, values))
                 .await

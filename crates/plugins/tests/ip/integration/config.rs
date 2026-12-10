@@ -158,9 +158,12 @@ async fn a_missing_database_file_fails_the_check_and_the_start_alike() {
         assert!(error.contains("is not an existing file"), "{error}");
     }
     let fine = ProcessLocalProbe::new(
-        loader(&[("client_meta.ip.database", fixture(COUNTRY).to_str().unwrap())])
-            .load()
-            .unwrap(),
+        loader(&[(
+            "client_meta.ip.database",
+            fixture(COUNTRY).to_str().unwrap(),
+        )])
+        .load()
+        .unwrap(),
         Vec::new(),
     );
     ClientMetaPlugin::new()
@@ -177,7 +180,10 @@ async fn a_bad_interval_fails_the_check_and_the_start_alike() {
     ])
     .await;
     for error in [&checked, &started] {
-        assert!(error.contains("ip.update.interval must be between"), "{error}");
+        assert!(
+            error.contains("ip.update.interval must be between"),
+            "{error}"
+        );
     }
 }
 

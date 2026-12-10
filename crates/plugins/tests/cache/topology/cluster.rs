@@ -1,4 +1,4 @@
-use super::support::{docker, env, owner, password, rejoin_cluster, Partition};
+use super::redis_topology::{docker, env, owner, password, rejoin_cluster, Partition};
 use super::{
     generation_key, prefix, process, rides_out_failover, rides_out_partition,
     shares_values_and_invalidations, value_key,

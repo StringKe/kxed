@@ -53,10 +53,7 @@ impl Default for RollupTables {
 
 impl RollupTables {
     /// 显式指定两张账本表名；严格校验每张表名符合 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
-    pub fn new(
-        windows: impl Into<String>,
-        marks: impl Into<String>,
-    ) -> Result<Self, RollupError> {
+    pub fn new(windows: impl Into<String>, marks: impl Into<String>) -> Result<Self, RollupError> {
         let tables = Self {
             windows: windows.into(),
             marks: marks.into(),

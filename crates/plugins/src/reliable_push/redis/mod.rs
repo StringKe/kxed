@@ -256,7 +256,11 @@ impl ReliablePush for RedisPush {
         );
         Box::pin(async move {
             let raw: Vec<String> = REPLAY_SCRIPT
-                .eval(&pool, vec![seq_key, log_key, epoch_key], Vec::<String>::new())
+                .eval(
+                    &pool,
+                    vec![seq_key, log_key, epoch_key],
+                    Vec::<String>::new(),
+                )
                 .await
                 .map_err(redis_error_of)?;
             let current_seq = raw

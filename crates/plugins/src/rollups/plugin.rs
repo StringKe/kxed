@@ -4,6 +4,9 @@ use crate::rollups::engine::{wrap_registered, RegisteredRollup, RollupEngine};
 use crate::rollups::error::RollupError;
 use crate::rollups::handle::Rollups;
 use crate::rollups::model::RollupSpec;
+use crate::rollups::scheduler::{
+    enforce_cluster_lock_backend, has_shared_cache_in_probe, run_scheduler, PROCESS_LOCAL_SCHEDULER,
+};
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsageCollector};
 use crate::rollups::store::{RollupLedgerStore, RollupStore, RollupTables};
 use crate::seaorm::sea_orm::DatabaseConnection;
@@ -11,13 +14,10 @@ use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    PluginStopToken, ProcessLocalProbe,
+    ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
 use std::sync::Arc;
-use std::time::Duration;
-
-const PROCESS_LOCAL_SCHEDULER: &str = "rollups.scheduler_enabled = true without a shared Redis CachePlugin only uses a process-local write lock, allowing cluster nodes to run overlapping rollup ticks; register CachePlugin with cache.backend = \"redis\" and RedisPlugin (feature `cache-redis`), disable rollups.scheduler_enabled on non-worker nodes, or set fabric.allow_process_local = [\"cache\"]";
 
 /// 依赖预聚合能力的插件通过 `require_capability::<RollupsCapability>()` 排在本插件之后。
 pub struct RollupsCapability;
@@ -251,29 +251,6 @@ impl Plugin for RollupsPlugin {
     }
 }
 
-async fn run_scheduler(rollups: Arc<Rollups>, stop: PluginStopToken) -> PluginResult {
-    let poll = rollups
-        .config()
-        .tick_interval
-        .min(Duration::from_secs(60))
-        .max(Duration::from_secs(1));
-    let mut interval = tokio::time::interval(poll);
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    loop {
-        tokio::select! {
-            _ = stop.cancelled() => return Ok(()),
-            _ = interval.tick() => {
-                if let Err(error) = rollups.run_tick().await {
-                    tracing::warn!(error = %error, "scheduled rollup tick failed");
-                }
-                if let Err(error) = rollups.run_work(Some(1)).await {
-                    tracing::warn!(error = %error, "scheduled rollup worker round failed");
-                }
-            }
-        }
-    }
-}
-
 fn missing_tables(error: RollupError) -> PluginError {
     match error {
         RollupError::Unavailable(_) => PluginError::message(error.to_string()),
@@ -291,68 +268,4 @@ impl PluginErrorExt for PluginError {
     fn message_from(error: RollupError) -> Self {
         Self::message(error.to_string())
     }
-}
-
-#[cfg(feature = "cache")]
-fn has_shared_cache_in_probe(probe: &ProcessLocalProbe) -> PluginResult<bool> {
-    if !probe.is_registered::<crate::cache::CachePlugin>() {
-        return Ok(false);
-    }
-    let cache = probe.config::<crate::cache::CacheConfig>()?;
-    match cache.backend {
-        crate::cache::CacheBackendKind::Memory => Ok(false),
-        crate::cache::CacheBackendKind::Redis => Ok(cfg!(feature = "cache-redis")),
-        crate::cache::CacheBackendKind::Database => {
-            #[cfg(feature = "cache-sql")]
-            {
-                if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
-                    return Ok(false);
-                }
-                let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
-                Ok(!database.is_process_local())
-            }
-            #[cfg(not(feature = "cache-sql"))]
-            {
-                Ok(false)
-            }
-        }
-    }
-}
-
-#[cfg(not(feature = "cache"))]
-fn has_shared_cache_in_probe(_probe: &ProcessLocalProbe) -> PluginResult<bool> {
-    Ok(false)
-}
-
-fn enforce_cluster_lock_backend(
-    ctx: &PluginRun,
-    #[cfg(feature = "cache")] has_cache: bool,
-) -> PluginResult {
-    #[cfg(feature = "cache")]
-    let shared_cache = has_cache
-        && ctx
-            .app_state()
-            .get::<crate::cache::CacheScope>()
-            .is_some_and(|scope| scope.locality() == crate::cache::CacheLocality::Shared);
-    #[cfg(not(feature = "cache"))]
-    let shared_cache = false;
-    if shared_cache {
-        return Ok(());
-    }
-    let Some(topology) = ctx.app_state().get::<ProcessTopology>() else {
-        return Ok(());
-    };
-    let uses = [ProcessLocalUse::new(
-        ProcessLocalSurface::Cache,
-        PROCESS_LOCAL_SCHEDULER,
-    )];
-    topology.check_process_local(&uses)?;
-    if !topology.acknowledges_process_local(ProcessLocalSurface::Cache) {
-        topology.when_clustered(|| {
-            tracing::warn!(
-                "rollups: this process joined a cluster with rollups.scheduler_enabled = true without a shared Redis cache; {PROCESS_LOCAL_SCHEDULER}"
-            );
-        });
-    }
-    Ok(())
 }

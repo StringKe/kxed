@@ -2,11 +2,11 @@ use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedAr
 pub use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::settings::{FeatureRollout, SettingsPlugin};
 use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
+use kxed_plugins::settings::{FeatureRollout, SettingsPlugin};
 use std::time::Duration;
 use tempfile::TempDir;
 

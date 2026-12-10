@@ -4,4 +4,4 @@
 
 mod cluster;
 #[path = "../../common/redis_topology/mod.rs"]
-mod support;
+mod redis_topology;

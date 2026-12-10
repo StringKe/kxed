@@ -1,8 +1,8 @@
 use crate::support::{command_process, serving, sqlite, EVENT_LIMIT};
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use kxed_plugins::settings::{
     AppCtxFeatures, Features, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES,
 };
-use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use std::sync::Arc;
 use tokio::sync::Barrier;
 

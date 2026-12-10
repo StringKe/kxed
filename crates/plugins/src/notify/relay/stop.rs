@@ -69,7 +69,7 @@ impl NotifyRelay {
 
     /// stop 之后手动推进拒绝领取，防止新领取的行在进程退出后停滞一个租约。
     pub(super) fn stopping(&self) -> bool {
-        self.stop_gate.stopping()
+        self.stop_gate.is_stopping()
     }
 }
 

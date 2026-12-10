@@ -179,7 +179,9 @@ pub(crate) async fn replay_ids(
     for chunk in ids.chunks(REPLAY_CHUNK as usize) {
         let requeued = match by_id(db, &tables.dead_letter, chunk).await {
             Ok(batch) if batch.is_empty() => continue,
-            Ok(batch) => requeue(db, tables, &batch).await.map(|()| batch.len() as u64),
+            Ok(batch) => requeue(db, tables, &batch)
+                .await
+                .map(|()| batch.len() as u64),
             Err(error) => Err(error),
         };
         match requeued {
@@ -269,7 +271,10 @@ async fn requeue(
         .map_err(failed("notify dead letter replay"))
 }
 
-async fn newest_id(db: &DatabaseConnection, dead_letter_table: &str) -> Result<Option<u64>, NotifyError> {
+async fn newest_id(
+    db: &DatabaseConnection,
+    dead_letter_table: &str,
+) -> Result<Option<u64>, NotifyError> {
     let sql = format!("SELECT id FROM {dead_letter_table} ORDER BY id DESC LIMIT 1");
     let row = db
         .query_one_raw(statement(db.get_database_backend(), &sql, Vec::new()))

@@ -76,12 +76,10 @@ async fn create(
             .map_err(unavailable)?;
     }
     if backend != DbBackend::MySql {
-        let idx_records = format!(
-            "CREATE INDEX IF NOT EXISTS {records_idx} ON {records} (expires_at)"
-        );
-        let idx_leases = format!(
-            "CREATE INDEX IF NOT EXISTS {leases_idx} ON {leases} (expires_unix_ms)"
-        );
+        let idx_records =
+            format!("CREATE INDEX IF NOT EXISTS {records_idx} ON {records} (expires_at)");
+        let idx_leases =
+            format!("CREATE INDEX IF NOT EXISTS {leases_idx} ON {leases} (expires_unix_ms)");
         for statement in [&idx_records, &idx_leases] {
             database
                 .execute_unprepared(statement)

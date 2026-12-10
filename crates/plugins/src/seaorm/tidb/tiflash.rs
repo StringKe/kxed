@@ -25,15 +25,8 @@ pub enum TiFlashOutcome {
     SkippedNoTiFlashNodes,
 }
 
-/// 幂等开启（或设为 `0` 关闭）指定表的 TiFlash 列存副本。
-/// - 非 TiDB 连接（SQLite / PostgreSQL / MySQL）：直接返回 `Ok(TiFlashOutcome::SkippedUnsupportedDialect)`；
-/// - TiDB 方言下不依赖 `information_schema.CLUSTER_INFO`（TiDB Cloud Starter / Essential 不支持该系统表），
-///   直接执行 `ALTER TABLE \`<table>\` SET TIFLASH REPLICA <replicas>`：
-///   - 仅当服务端返回 `1105` 且报文严格匹配 TiDB 源码固定错误（`pkg/ddl/executor.go`：`the tiflash replica count: %d should be less than the total tiflash server count: %d`）时，记录 info 日志并返回 `Ok(TiFlashOutcome::SkippedNoTiFlashNodes)`；
-///   - 其余所有错误（其他原因的 `1105`、DDL 不支持 `8200`、表不存在 `1146`、权限不足 `1142`、语法错误 `1064`、连接/超时等）原样向上返回 `Err`；
-/// - DDL 执行成功后查询 `information_schema.tiflash_replica` 读回真实 `REPLICA_COUNT`，以读回值构造 `TiFlashOutcome::Applied { replicas }`。
-///
-/// 支持直接传入 `&SchemaManager`、`&DatabaseConnection` 或 `&DatabaseTransaction`。
+/// 幂等开启（或设为 `0` 关闭）指定表的 TiFlash 列存副本，支持 `&SchemaManager`、`&DatabaseConnection` 或 `&DatabaseTransaction`。
+/// 非 TiDB 方言或 TiDB 集群缺少足够 TiFlash 节点（1105 固定错误）时安全跳过；成功后读回 `information_schema.tiflash_replica` 确认副本数。
 pub async fn ensure_tiflash_replica<T: TiDbMigrationTarget + ?Sized>(
     target: &T,
     table_name: &str,
@@ -164,9 +157,7 @@ fn is_tiflash_replica_count_exceeded_message(message: &str) -> bool {
         .take_while(|b| b.is_ascii_digit())
         .count();
     let available = &available_tail[..available_len];
-    !requested.is_empty()
-        && requested.bytes().all(|b| b.is_ascii_digit())
-        && !available.is_empty()
+    !requested.is_empty() && requested.bytes().all(|b| b.is_ascii_digit()) && !available.is_empty()
 }
 
 fn mysql_error_number(error: &dyn DatabaseError) -> Option<u16> {

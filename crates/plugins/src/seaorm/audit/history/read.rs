@@ -129,9 +129,7 @@ pub async fn query_on(
 ) -> Result<Vec<AuditLogEntry>, DbErr> {
     tables.validate()?;
     let mut select = Query::select();
-    select
-        .columns(row::Col::ALL)
-        .from(tables.audit_log_iden());
+    select.columns(row::Col::ALL).from(tables.audit_log_iden());
     if let Some(kind) = query.kind.as_deref().filter(|value| !value.is_empty()) {
         select.and_where(Expr::col(row::Col::Kind).eq(kind));
     } else if !query.exclude_kinds.is_empty() {

@@ -122,7 +122,10 @@ mod tests {
         };
         let html = page(&config, "/docs/scalar.js", "/docs/init.js");
         assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
-        assert!(html.contains("<title>Acme Billing · API Reference</title>"), "{html}");
+        assert!(
+            html.contains("<title>Acme Billing · API Reference</title>"),
+            "{html}"
+        );
         assert!(
             html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/brand/icon.svg\">"),
             "{html}"
@@ -133,7 +136,10 @@ mod tests {
         config.favicon = None;
         let fallback = page(&config, "/docs/scalar.js", "/docs/init.js");
         assert!(fallback.contains("<html lang=\"en\">"), "{fallback}");
-        assert!(fallback.contains("<title>API Reference</title>"), "{fallback}");
+        assert!(
+            fallback.contains("<title>API Reference</title>"),
+            "{fallback}"
+        );
         assert!(!fallback.contains("rel=\"icon\""), "{fallback}");
     }
 }

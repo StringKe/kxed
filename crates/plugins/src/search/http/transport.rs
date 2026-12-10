@@ -1,6 +1,6 @@
 use super::HttpClient;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
+use kxed_utils::log_gate::LogWindow;
 use reqwest::{RequestBuilder, Response, StatusCode};
 
 /// 成功回包的字节上限：`MAX_ANALYTICS_ROWS + 1` 行按平均每行 640 字节约 61 MiB，100000 条 bulk 结果按每条约 200 字节约 19 MiB，都在上限以内。

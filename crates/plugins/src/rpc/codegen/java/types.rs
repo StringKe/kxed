@@ -1,7 +1,9 @@
 //! 规范化 schema 到 Java 类型：对象是 record，字符串 enum 是 enum，内部标签 enum 是带 `@JsonTypeInfo` 的 sealed interface；内联的对象按所在位置起名提升成嵌套类型。Java 没有类型别名，标量与无标签联合的命名类型在引用处内联，无标签联合写成 `JsonNode`。
 //! 全部成员都是对象的 `allOf`（`WithId`）合并成一个 record，字段是 `id` 加表单字段。
 
-use crate::rpc::codegen::java::names::{constant, javadoc, member, one_line, pascal, with_params, RESERVED};
+use crate::rpc::codegen::java::names::{
+    constant, javadoc, member, one_line, pascal, with_params, RESERVED,
+};
 use kxed_runtime::procedure::description::{
     merge_all_of, ref_name, split_nullable, string_enum, tagged_union,
 };

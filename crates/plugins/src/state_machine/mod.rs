@@ -20,7 +20,6 @@ pub use core::{
 pub use ctx::AppCtxStateMachine;
 pub use error::StateMachineError;
 pub use plugin::{StateMachineCapability, StateMachinePlugin};
-pub use tables::StateMachineTables;
 #[cfg(any(
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")
@@ -53,3 +52,4 @@ pub use store::{
     CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord,
     MemoryStateMachineStore, StateMachineStore, StoreError, StoreFuture, TransitionRecord,
 };
+pub use tables::StateMachineTables;

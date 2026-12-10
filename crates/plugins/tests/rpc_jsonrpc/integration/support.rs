@@ -5,9 +5,12 @@ use axum::middleware::Next;
 use axum::Router;
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt;
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture as AuthzBoxFuture, DenyReason,
+    FilterPlan, FilterRequest,
+};
 use kxed_core::plugin::AppState;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, UNTESTED_DEADLINE};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, ClientIp, GuardName, Identity, RequestContext};
 use kxed_plugins::rpc::jsonrpc::JsonRpcPlugin;
 use kxed_runtime::procedure::{LayerKey, ProcedureDescriptor, ProcedureLayer, ProcedureLayers};
@@ -18,15 +21,32 @@ use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;
 
-struct TestAccess;
+struct TestAuthorizer;
 
-impl GuardAccess for TestAccess {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let roles: &[&str] = match identity.subject() {
-            "admin" => &["admin"],
-            _ => &[],
-        };
-        Ok(Grants::new(roles.iter().copied(), std::iter::empty::<&str>()).unwrap())
+impl Authorizer for TestAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> AuthzBoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let allowed = request.principal.id() == "admin" && request.action == "role:admin";
+        Box::pin(async move {
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["test-admin".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> AuthzBoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
     }
 }
 
@@ -76,14 +96,11 @@ impl ProcedureLayer for FixedQuotaLayer {
 }
 
 pub(crate) async fn boot(plugin: JsonRpcPlugin) -> RunningPluginHarness {
-    let mut access = GuardAccessRegistry::new();
-    let guard = GuardName::new("user").unwrap();
-    assert!(access.register(guard, SharedGuardAccess::new(TestAccess), UNTESTED_DEADLINE));
-
+    let authorizer: Arc<dyn Authorizer> = Arc::new(TestAuthorizer);
     let layers = ProcedureLayers::new().with("rate_limit", FixedQuotaLayer::new());
 
     PluginHarness::new()
-        .state(access)
+        .state(authorizer)
         .state(layers)
         .plugin(plugin)
         .boot_http(Router::new(), None)

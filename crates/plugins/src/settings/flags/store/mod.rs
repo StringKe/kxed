@@ -99,7 +99,9 @@ impl SqlFeatureFlagStore {
             .map_err(|err| FeaturesError::Storage(err.to_string()))?;
         let table = &self.tables.features;
         let limit = MAX_OVERRIDES + 1;
-        let sql = format!("SELECT feature, scope, active FROM {table} ORDER BY feature, scope LIMIT {limit}");
+        let sql = format!(
+            "SELECT feature, scope, active FROM {table} ORDER BY feature, scope LIMIT {limit}"
+        );
         let rows = self
             .db
             .query_all_raw(Statement::from_string(self.backend(), sql));

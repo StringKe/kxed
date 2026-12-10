@@ -16,7 +16,10 @@ const OUTSIDER: [u8; 4] = [192, 0, 2, 9];
 
 async fn redirecting(extra: &[(&str, Value)]) -> TestApp {
     let mut overrides = vec![("security.https_redirect.enabled", json!(true))];
-    if !extra.iter().any(|(key, _)| *key == "security.trusted_hosts") {
+    if !extra
+        .iter()
+        .any(|(key, _)| *key == "security.trusted_hosts")
+    {
         overrides.push(("security.trusted_hosts", json!(["app.example.com"])));
     }
     overrides.extend(extra.iter().cloned());

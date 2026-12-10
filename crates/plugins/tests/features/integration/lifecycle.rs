@@ -7,8 +7,8 @@ use kxed_core::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
-use kxed_plugins::settings::{Features, SettingsPlugin};
 use kxed_plugins::seaorm::SeaOrmPlugin;
+use kxed_plugins::settings::{Features, SettingsPlugin};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 

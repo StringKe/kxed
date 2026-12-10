@@ -54,7 +54,9 @@ pub fn translations_migrations_for(
     Ok(translations_migrations_unchecked(tables))
 }
 
-pub(crate) fn translations_migrations_unchecked(tables: I18nTables) -> Vec<Box<dyn MigrationTrait>> {
+pub(crate) fn translations_migrations_unchecked(
+    tables: I18nTables,
+) -> Vec<Box<dyn MigrationTrait>> {
     vec![Box::new(TranslationsTable { tables })]
 }
 
@@ -99,6 +101,9 @@ mod tests {
         }
         let custom = I18nTables::with_prefix("cms").unwrap();
         let ddl = create_statement(SqlDialect::Postgres, &custom);
-        assert!(ddl.contains("CREATE TABLE IF NOT EXISTS cms_translations ("), "{ddl}");
+        assert!(
+            ddl.contains("CREATE TABLE IF NOT EXISTS cms_translations ("),
+            "{ddl}"
+        );
     }
 }

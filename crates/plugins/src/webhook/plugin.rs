@@ -11,7 +11,8 @@ use std::sync::Arc;
 pub struct WebhookCapability;
 
 impl PluginCapability for WebhookCapability {
-    const HINT: Option<CapabilityHint> = Some(CapabilityHint::new("WebhookPlugin::new()", "webhook"));
+    const HINT: Option<CapabilityHint> =
+        Some(CapabilityHint::new("WebhookPlugin::new()", "webhook"));
 }
 
 /// 出站签名 Webhook Outbox 官方插件：注册迁移（启用 `webhook-sql` 时）、装配 Outbox Store 并声明 Webhook 投递能力。
@@ -102,7 +103,9 @@ impl Plugin for WebhookPlugin {
                 if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
                     super::SqlWebhookOutboxStore::migrate_with_tables(&db, &self.tables)
                         .await
-                        .map_err(|err| PluginError::context("webhook outbox table migration", err))?;
+                        .map_err(|err| {
+                            PluginError::context("webhook outbox table migration", err)
+                        })?;
                     let sql_store = super::SqlWebhookOutboxStore::new((*db).clone())
                         .with_tables(self.tables.clone())
                         .map_err(|err| PluginError::config(err.to_string()))?;

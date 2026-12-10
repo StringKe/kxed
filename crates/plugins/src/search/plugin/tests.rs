@@ -1,0 +1,48 @@
+use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+use crate::search::SearchConfig;
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::ConfigLoader;
+use std::time::Duration;
+
+/// 被撤销的查询让 SQLite worker 继续执行，SQLx 自带的归还 ping 排在它后面；归还检查在 acquire 期限处放弃这条连接，池名额让给新连接，而不是等慢查询结束。
+#[tokio::test]
+async fn a_cancelled_analytics_query_releases_its_pool_slot_within_the_bound() {
+    let config = ConfigLoader::testing()
+        .with_override("search.analytics.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("search.analytics.max_connections", 1)
+        .unwrap()
+        .with_override("search.analytics.acquire_timeout", "300ms")
+        .unwrap()
+        .load()
+        .unwrap()
+        .config::<SearchConfig>()
+        .unwrap();
+    let analytics = Database::connect(config.analytics_connect_options().unwrap())
+        .await
+        .unwrap();
+    let statement = |sql: &str| Statement::from_string(DbBackend::Sqlite, sql);
+    analytics
+        .query_one_raw(statement("SELECT 1"))
+        .await
+        .unwrap();
+    let slow = statement(
+        "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 50000000) SELECT COUNT(*) FROM n",
+    );
+    let cancel_after = Duration::from_millis(100);
+    let cancelled = tokio::time::timeout(cancel_after, analytics.query_one_raw(slow)).await;
+    assert!(cancelled.is_err(), "the slow query must still be running");
+    // 慢查询结束后归还检查会通过、连接回到空闲队列；池里一条连接都不剩只能是归还检查到期硬关闭。
+    let pool = analytics.get_sqlite_connection_pool();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while pool.size() > 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the release check must give up on the connection held by the cancelled query");
+    analytics
+        .query_one_raw(statement("SELECT 1"))
+        .await
+        .expect("the pool slot held by the cancelled query must be released");
+}

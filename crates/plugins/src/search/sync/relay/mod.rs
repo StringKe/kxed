@@ -53,8 +53,9 @@ pub struct SyncRelay<E = ConfiguredSearchEngine> {
 impl<E: IndexWriter> SyncRelay<E> {
     /// 运行参数取自 `search.sync_settings()`。同一进程可以有多个 relay，各自持有独立的租约令牌。
     pub fn new(search: Arc<Search<E>>, registry: Arc<SyncRegistry>) -> Self {
-        let store: Arc<dyn SearchSyncStore> =
-            Arc::new(SqlSearchSyncStore::with_default_tables(search.database().clone()));
+        let store: Arc<dyn SearchSyncStore> = Arc::new(SqlSearchSyncStore::with_default_tables(
+            search.database().clone(),
+        ));
         Self::with_store(search, registry, store)
     }
 
@@ -113,11 +114,8 @@ impl<E: IndexWriter> SyncRelay<E> {
             return Err(SearchError::Unavailable);
         }
         let token = self.next_token();
-        let mut claim = RoundClaim::new(
-            self.store.clone(),
-            token.clone(),
-            self.settings().lease / 4,
-        );
+        let mut claim =
+            RoundClaim::new(self.store.clone(), token.clone(), self.settings().lease / 4);
         let started = Instant::now();
         let result = self.round(&token, started, &mut claim.kept).await;
         if matches!(&result, Ok(report) if report.abandoned > 0) {

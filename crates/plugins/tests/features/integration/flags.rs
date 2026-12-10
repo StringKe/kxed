@@ -2,10 +2,10 @@
 
 use crate::support::{serving, sqlite, until_async};
 use kxed_core::{AppErr, StatusCode};
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::settings::{
     AppCtxFeatures, Features, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };
-use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 
 fn scopes() -> Vec<String> {
     (0..200).map(|n| format!("user:{n}")).collect()

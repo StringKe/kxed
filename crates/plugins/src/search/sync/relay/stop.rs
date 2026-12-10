@@ -93,7 +93,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// 收到停止指令后拒绝手动推进领取，避免进程退出前产生新的占用租约。
     pub(in crate::search::sync) fn stopping(&self) -> bool {
-        self.stop_gate.stopping()
+        self.stop_gate.is_stopping()
     }
 }
 
@@ -127,11 +127,7 @@ pub(super) struct RoundClaim {
 }
 
 impl RoundClaim {
-    pub(super) fn new(
-        store: Arc<dyn SearchSyncStore>,
-        token: String,
-        within: Duration,
-    ) -> Self {
+    pub(super) fn new(store: Arc<dyn SearchSyncStore>, token: String, within: Duration) -> Self {
         Self {
             store: Some(store),
             token,

@@ -33,9 +33,10 @@ impl WebhookTransport for HttpWebhookTransport {
         request: WebhookDeliveryRequest,
     ) -> BoxFuture<'_, Result<WebhookDeliveryResponse, WebhookTransportError>> {
         Box::pin(async move {
-            let headers = request.headers.iter().filter_map(|(name, value)| {
-                value.to_str().ok().map(|text| (name.as_str(), text))
-            });
+            let headers = request
+                .headers
+                .iter()
+                .filter_map(|(name, value)| value.to_str().ok().map(|text| (name.as_str(), text)));
             match post_webhook_bytes(&self.client, &request.url, headers, request.body).await {
                 Ok(status) => Ok(WebhookDeliveryResponse { status }),
                 Err(err) if err.retryable => {

@@ -118,7 +118,10 @@ fn invalid_sender_timeouts_and_pool_bounds_are_rejected() {
             &[("mail.smtp.from_name", json!("No Address"))],
             "from_name requires from_address",
         ),
-        (&[("mail.smtp.from_address", json!("bad-email"))], "from_address"),
+        (
+            &[("mail.smtp.from_address", json!("bad-email"))],
+            "from_address",
+        ),
         (
             &[
                 ("mail.smtp.connect_timeout", json!("10s")),

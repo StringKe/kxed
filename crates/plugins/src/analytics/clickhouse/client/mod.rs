@@ -7,8 +7,8 @@ pub(super) use params::Params;
 pub(super) use wire::{decode, text_cell, Rows};
 
 use crate::search::http::HttpClient;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
+use kxed_utils::log_gate::LogWindow;
 use reqwest::{Method, StatusCode};
 
 /// 回包里的异常码头；有它时按码分类，没有时退回到 HTTP 状态码。

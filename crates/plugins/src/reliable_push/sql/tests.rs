@@ -377,7 +377,12 @@ async fn sqlite_custom_table_prefix_isolates_from_default_tables() {
         .unwrap();
     assert_eq!(push.tables(), &tables);
     let (seq, epoch) = push
-        .append_at("room.1".to_owned(), "Ping".to_owned(), json!({"v": 1}), 1000)
+        .append_at(
+            "room.1".to_owned(),
+            "Ping".to_owned(),
+            json!({"v": 1}),
+            1000,
+        )
         .await
         .unwrap();
     assert_eq!(seq, 1);
@@ -423,7 +428,12 @@ async fn plugin_with_custom_store_and_custom_table_prefix() {
     let ctx = AppCtx::new(AppState::default());
     let seq = shared
         .inner()
-        .append(ctx.clone(), "orders".to_owned(), "Created".to_owned(), json!({"id": 1}))
+        .append(
+            ctx.clone(),
+            "orders".to_owned(),
+            "Created".to_owned(),
+            json!({"id": 1}),
+        )
         .await
         .unwrap();
     assert_eq!(seq, 1);

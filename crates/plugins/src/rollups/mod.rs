@@ -13,6 +13,7 @@ mod handle;
 mod metrics;
 mod model;
 mod plugin;
+mod scheduler;
 mod snapshot;
 mod store;
 #[cfg(test)]

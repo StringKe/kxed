@@ -46,10 +46,10 @@ impl Guard for HttpsRedirect {
             return Ok(());
         }
         Err(Box::new(
-            location(request, self.trusted_hosts.as_ref()).map_or_else(
-                https_required,
-                |location| (StatusCode::PERMANENT_REDIRECT, [(LOCATION, location)]).into_response(),
-            ),
+            location(request, self.trusted_hosts.as_ref())
+                .map_or_else(https_required, |location| {
+                    (StatusCode::PERMANENT_REDIRECT, [(LOCATION, location)]).into_response()
+                }),
         ))
     }
 }

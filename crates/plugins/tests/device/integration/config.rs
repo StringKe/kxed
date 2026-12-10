@@ -80,11 +80,7 @@ fn environment_overrides_file_and_defaults_for_device_config() {
     )
     .unwrap();
     let base = || ConfigLoader::testing().root(root.path()).read_files(true);
-    let from_file = base()
-        .load()
-        .unwrap()
-        .config::<ClientMetaConfig>()
-        .unwrap();
+    let from_file = base().load().unwrap().config::<ClientMetaConfig>().unwrap();
     assert_eq!(from_file.device.max_ua_bytes, 512);
     assert_eq!(from_file.device.cache_capacity, 4096);
     assert_eq!(
@@ -111,7 +107,10 @@ fn environment_overrides_file_and_defaults_for_device_config() {
 #[test]
 fn invalid_keys_ranges_urls_and_digests_are_rejected_without_leaking_secrets() {
     let cases: [(&[(&str, &str)], &str); 8] = [
-        (&[("client_meta.device.max_ua_bytess", "512")], "max_ua_bytess"),
+        (
+            &[("client_meta.device.max_ua_bytess", "512")],
+            "max_ua_bytess",
+        ),
         (
             &[("client_meta.device.max_ua_bytes", "16")],
             "device.max_ua_bytes must be",

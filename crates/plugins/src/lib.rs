@@ -45,6 +45,9 @@ pub mod http_client;
 #[cfg(feature = "i18n")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n")))]
 pub mod i18n;
+#[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
+#[path = "cache/idempotency_key.rs"]
+mod idempotency_key;
 #[cfg(feature = "inspect")]
 #[cfg_attr(docsrs, doc(cfg(feature = "inspect")))]
 pub mod inspect;
@@ -96,9 +99,6 @@ pub mod reliable_push;
 #[cfg(feature = "rollups")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
 pub mod rollups;
-#[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
-#[path = "cache/idempotency_key.rs"]
-mod idempotency_key;
 #[cfg(any(
     feature = "grpc",
     feature = "rpc-grpc",

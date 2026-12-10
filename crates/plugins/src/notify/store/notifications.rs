@@ -42,8 +42,7 @@ pub(crate) async fn page<C: ConnectionTrait>(
     before: Option<&str>,
     limit: u64,
 ) -> Result<Vec<DatabaseNotification>, NotifyError> {
-    let mut sql =
-        format!("SELECT id, name, body, read_at, created_at FROM {table} WHERE {OWNED}");
+    let mut sql = format!("SELECT id, name, body, read_at, created_at FROM {table} WHERE {OWNED}");
     let mut values = owner(of);
     if unread_only {
         sql.push_str(" AND read_at IS NULL");
@@ -98,8 +97,7 @@ pub(crate) async fn mark_read<C: ConnectionTrait>(
     id: Option<&str>,
     now: i64,
 ) -> Result<u64, NotifyError> {
-    let mut sql =
-        format!("UPDATE {table} SET read_at = ? WHERE {OWNED} AND read_at IS NULL");
+    let mut sql = format!("UPDATE {table} SET read_at = ? WHERE {OWNED} AND read_at IS NULL");
     let mut values = vec![Value::from(now)];
     values.extend(owner(of));
     if let Some(id) = id {

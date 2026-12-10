@@ -193,11 +193,11 @@ async fn preview_reset(
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests {
     use super::{preview_reset, preview_set};
+    use crate::seaorm::sea_orm::{ConnectOptions, Database};
+    use crate::seaorm::sea_orm_migration::SchemaManager;
     use crate::settings::flags::handle::{DeclaredFeature, FeatureSnapshot};
     use crate::settings::flags::store::SqlFeatureFlagStore;
     use crate::settings::{FeatureMeta, FeatureRollout, Features, SettingsPlugin};
-    use crate::seaorm::sea_orm::{ConnectOptions, Database};
-    use crate::seaorm::sea_orm_migration::SchemaManager;
     use kxed_core::command::{Output, USAGE_CODE};
     use serde_json::json;
     use std::collections::HashMap;

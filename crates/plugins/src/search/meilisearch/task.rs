@@ -1,6 +1,6 @@
 use crate::search::http::HttpClient;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
+use kxed_utils::log_gate::LogWindow;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::Value;

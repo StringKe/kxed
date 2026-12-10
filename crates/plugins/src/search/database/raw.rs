@@ -1,11 +1,11 @@
 use super::decode::raw_row;
+use crate::analytics::guard::read_only_statement;
+use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, MAX_ANALYTICS_ROWS};
 use crate::seaorm::sea_orm::{
     AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
     QueryResult, Statement, StreamTrait, TransactionTrait,
 };
 use crate::seaorm::{ErrorCause, SqlDialect};
-use crate::analytics::guard::read_only_statement;
-use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, MAX_ANALYTICS_ROWS};
 use crate::search::condition::sql_value;
 use crate::search::SearchError;
 use futures_util::{StreamExt, TryStreamExt};

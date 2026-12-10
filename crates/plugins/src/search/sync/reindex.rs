@@ -51,7 +51,8 @@ impl<E: IndexWriter> SyncRelay<E> {
             page_size: options.page_size,
             max_pages: None,
         };
-        let imported = import::run::<E, M>(&self.search, &self.store, import, false, resume).await?;
+        let imported =
+            import::run::<E, M>(&self.search, &self.store, import, false, resume).await?;
         let horizon = self.store.allocate_seq().await?;
         let caught_up = self
             .catch_up(M::INDEX, horizon, options.catch_up_timeout)
@@ -97,8 +98,11 @@ impl<E: IndexWriter> SyncRelay<E> {
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
         // 别名切换、标记 done 与回收被替换索引置于同一独立任务内，确保调用方中途取消时切换流程仍完整收口。
-        let (search, store, keep_previous) =
-            (self.search.clone(), self.store.clone(), options.keep_previous);
+        let (search, store, keep_previous) = (
+            self.search.clone(),
+            self.store.clone(),
+            options.keep_previous,
+        );
         report.previous = detached(async move {
             let engine = search.engine();
             let swapped = match engine.swap_alias(M::INDEX, &physical).await {

@@ -1,8 +1,8 @@
 use super::SyncRelay;
-use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::sql::now_ms;
 use crate::search::sync::status;
 use crate::search::{IndexWriter, SearchError};
+use kxed_utils::log_gate::LogWindow;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 

@@ -1,8 +1,8 @@
 //! 持久化 Signed Webhook Outbox 的核心数据结构、退避策略与存储/传输 trait。
 
+use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use axum::http::HeaderMap;
 use futures_util::future::BoxFuture;
-use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_utils::text::{mask_url_credentials, truncate_chars_with_ellipsis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -293,9 +293,10 @@ pub trait WebhookOutboxStore: Send + Sync {
 }
 
 impl<T: WebhookOutboxStore + ?Sized> WebhookOutboxStore for std::sync::Arc<T> {
-    fn enqueue(&self, record: WebhookOutboxRecord)
-        -> BoxFuture<'_, Result<(), WebhookOutboxError>>
-    {
+    fn enqueue(
+        &self,
+        record: WebhookOutboxRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
         (**self).enqueue(record)
     }
 

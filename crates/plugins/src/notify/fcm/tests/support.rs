@@ -75,7 +75,10 @@ pub(super) async fn setup_relay(
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).min_connections(1);
     let db = Arc::new(Database::connect(options).await.unwrap());
-    for sql in create_statements(SqlDialect::Sqlite) {
+    for sql in create_statements(
+        SqlDialect::Sqlite,
+        &crate::notify::store::NotifyTables::default(),
+    ) {
         db.execute_unprepared(&sql).await.unwrap();
     }
     let mut registry = ChannelRegistry::default();

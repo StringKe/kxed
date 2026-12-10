@@ -77,7 +77,10 @@ mod tests {
             Duration::from_secs(30),
             BackoffSchedule::new(Duration::from_millis(500), Duration::from_secs(60)),
         );
-        assert_eq!(policy.round_budget() + policy.release_fallback(), policy.lease_duration);
+        assert_eq!(
+            policy.round_budget() + policy.release_fallback(),
+            policy.lease_duration
+        );
         assert_eq!(policy.release_fallback(), Duration::from_millis(7_500));
         assert_eq!(policy.lease_duration_ms(), 30_000);
         assert_eq!(policy.backoff(1), Duration::from_millis(500));

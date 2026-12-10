@@ -50,7 +50,10 @@ impl NshHandle {
     }
 
     /// 发布新的 `.nshpkg` 签名包：校验 `app_id`/`channel`/`file_name`、计算 SHA-256、强制 `build` 严格递增并存入同源资产。
-    pub async fn publish_package(&self, input: NewNshPackage) -> Result<NshPackageRecord, NshError> {
+    pub async fn publish_package(
+        &self,
+        input: NewNshPackage,
+    ) -> Result<NshPackageRecord, NshError> {
         validate_app_id(&input.app_id)?;
         validate_channel(&input.channel)?;
         validate_asset_file_name(&input.file_name)?;

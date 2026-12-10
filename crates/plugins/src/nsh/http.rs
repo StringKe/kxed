@@ -12,11 +12,7 @@ use std::sync::Arc;
 static HEADER_CONTENT_SHA256: HeaderName = HeaderName::from_static("x-content-sha256");
 
 /// 构建 NSH 服务端更新与吊销列表 HTTP 路由（挂载于 `prefix` 下）：
-/// - `GET {prefix}/updates/{app_id}/{channel}/latest.json`
-/// - `GET {prefix}/updates/{app_id}/{channel}/latest.json.sig`
-/// - `GET {prefix}/updates/{app_id}/{channel}/notes.<locale>.md`
-/// - `GET {prefix}/updates/{app_id}/{channel}/assets/{file_name}`
-/// - `GET {prefix}/revocations/{app_id}/revocations.json`
+/// 提供 `updates/{app_id}/{channel}/{file}`、`assets/{file_name}` 与 `revocations/{app_id}/revocations.json`。
 pub(crate) fn router(handle: Arc<NshHandle>) -> Router {
     let base = handle.prefix().trim_end_matches('/');
     Router::new()
@@ -132,7 +128,8 @@ async fn download_asset(
         HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
     if let Ok(val) = HeaderValue::from_str(&digest) {
-        resp.headers_mut().insert(HEADER_CONTENT_SHA256.clone(), val);
+        resp.headers_mut()
+            .insert(HEADER_CONTENT_SHA256.clone(), val);
     }
     Ok(resp)
 }

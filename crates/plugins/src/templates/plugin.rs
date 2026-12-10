@@ -170,7 +170,11 @@ impl Plugin for TemplatesPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<TemplatesConfig>()?;
         if let Some(manifest) = &self.asset_manifest {
-            if ctx.app_state().get::<kxed_web_site::AssetManifest>().is_none() {
+            if ctx
+                .app_state()
+                .get::<kxed_web_site::AssetManifest>()
+                .is_none()
+            {
                 ctx.provide((**manifest).clone())?;
             }
         }

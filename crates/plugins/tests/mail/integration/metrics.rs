@@ -27,7 +27,9 @@ async fn verify_on_startup_fails_boot_when_smtp_endpoint_is_unreachable() {
             panic!("boot must fail when verify_on_startup cannot reach SMTP");
         }
         Err(error) => assert!(
-            error.to_string().contains("mail.smtp readiness check failed"),
+            error
+                .to_string()
+                .contains("mail.smtp readiness check failed"),
             "{error}"
         ),
     }

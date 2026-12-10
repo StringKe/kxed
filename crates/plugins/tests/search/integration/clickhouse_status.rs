@@ -4,9 +4,7 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use kxed_plugins::analytics::{
-    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, RawQuery,
-};
+use kxed_plugins::analytics::{AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, RawQuery};
 use kxed_plugins::search::{
     FieldType, Filter, IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError,
     SearchRequest,

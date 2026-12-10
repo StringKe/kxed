@@ -130,7 +130,12 @@ impl SettingsTables {
         let short = &tag.as_str()[..8];
         let overhead = "idx_".len() + 1 + short.len() + 1 + suffix.len();
         let keep = MAX_SQL_IDENTIFIER_LEN.saturating_sub(overhead);
-        format!("idx_{}_{}_{}", &table[..keep.min(table.len())], short, suffix)
+        format!(
+            "idx_{}_{}_{}",
+            &table[..keep.min(table.len())],
+            short,
+            suffix
+        )
     }
 }
 

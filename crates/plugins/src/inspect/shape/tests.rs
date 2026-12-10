@@ -118,7 +118,10 @@ fn an_unknown_dialect_redacts_what_it_cannot_delimit() {
             ),
         ],
     );
-    assert_eq!(SqlDialect::from_backend_name("mysql"), Some(SqlDialect::MySql));
+    assert_eq!(
+        SqlDialect::from_backend_name("mysql"),
+        Some(SqlDialect::MySql)
+    );
     assert_eq!(SqlDialect::from_backend_name("oracle"), None);
 }
 

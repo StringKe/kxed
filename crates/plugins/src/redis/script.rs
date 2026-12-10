@@ -10,8 +10,7 @@ use fred::types::{FromValue, MultipleKeys, MultipleValues};
 pub(crate) use kxed_core::redis_script::LuaScript;
 
 #[cfg(any(feature = "session-redis", feature = "cache-redis"))]
-pub(crate) const RELEASE_LOCK_LUA: &str =
-    r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
+pub(crate) const RELEASE_LOCK_LUA: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
 
 /// 锁 key 值与持有者令牌一致时才删除，防止误删已过期的锁被他人接管后的新租约。
 #[cfg(any(feature = "session-redis", feature = "cache-redis"))]

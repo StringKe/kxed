@@ -1,13 +1,13 @@
 //! 每个可写外部引擎在真实服务器上跑完整同步链路：outbox 投递、并发写入下的零停机重建、再次重建。
 //! 业务库是临时 SQLite；引擎地址沿用各引擎测试的环境变量，每个用例使用随机前缀并在结束时删除自己的索引。
 
+use kxed_plugins::analytics::{ClickHouseEngine, ClickHouseOptions};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
     DatabaseConnection, EntityTrait, Select, TransactionTrait,
 };
 use kxed_plugins::search::sync::{self, ReindexOptions, SyncRegistry, SyncRelay, SyncSettings};
-use kxed_plugins::analytics::{ClickHouseEngine, ClickHouseOptions};
 use kxed_plugins::search::{
     ConfiguredSearchEngine, ElasticsearchEngine, ElasticsearchOptions, FieldType, IndexSchema,
     IndexWriter, MeilisearchEngine, OpenSearchEngine, Refresh, Scope, Search, SearchRequest,

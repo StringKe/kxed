@@ -146,7 +146,7 @@ async fn multi_instance_lease_is_exclusive_and_recovers_after_expiry_or_surrende
 }
 
 #[tokio::test]
-async fn single_clean_migration_includes_trace_columns_and_roundtrips() {
+async fn single_clean_migration_includes_trace_columns_and_round_trips() {
     use crate::domain_events::store::domain_events_migrations;
     use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
     use sea_orm::{ConnectOptions, Database};
@@ -204,7 +204,7 @@ async fn single_clean_migration_includes_trace_columns_and_roundtrips() {
 }
 
 #[tokio::test]
-async fn custom_table_prefix_and_override_tables_roundtrip_end_to_end() {
+async fn custom_table_prefix_and_override_tables_round_trip_end_to_end() {
     use crate::domain_events::store::InboxCommit;
     use crate::domain_events::types::{InboxOutcome, VersionedKey};
     use crate::domain_events::{DomainEventTables, DomainEvents, DomainEventsPlugin};
@@ -223,7 +223,8 @@ async fn custom_table_prefix_and_override_tables_roundtrip_end_to_end() {
     let mut running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(
-            SeaOrmPlugin::new().migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_test")),
+            SeaOrmPlugin::new()
+                .migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_test")),
         )
         .plugin(
             DomainEventsPlugin::new("gw-orders")
@@ -316,12 +317,12 @@ async fn custom_table_prefix_and_override_tables_roundtrip_end_to_end() {
         .is_some());
     running.shutdown().await.unwrap();
 
-    let custom =
-        DomainEventTables::new("my_outbox", "my_inbox", "my_watermark").unwrap();
+    let custom = DomainEventTables::new("my_outbox", "my_inbox", "my_watermark").unwrap();
     let mut custom_run = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(
-            SeaOrmPlugin::new().migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_custom")),
+            SeaOrmPlugin::new()
+                .migrate::<EmptyAppMigrator>(MigrationLock::new("domain_events_custom")),
         )
         .plugin(DomainEventsPlugin::new("gw-orders").with_tables(custom))
         .boot()

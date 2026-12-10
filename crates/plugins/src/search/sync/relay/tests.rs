@@ -345,7 +345,10 @@ mod store_tests {
         let db = running.app().db().unwrap();
         let manager = SchemaManager::new(&*db);
         assert!(manager.has_table("tenant_search_outbox").await.unwrap());
-        assert!(manager.has_table("tenant_search_dead_letter").await.unwrap());
+        assert!(manager
+            .has_table("tenant_search_dead_letter")
+            .await
+            .unwrap());
         assert!(manager
             .has_table("tenant_search_import_progress")
             .await
@@ -363,8 +366,7 @@ mod store_tests {
         running.shutdown().await.unwrap();
 
         let sql_db = Arc::new(Database::connect("sqlite::memory:").await.unwrap());
-        let explicit =
-            SearchSyncTables::new("s_outbox", "s_dead_letter", "s_progress").unwrap();
+        let explicit = SearchSyncTables::new("s_outbox", "s_dead_letter", "s_progress").unwrap();
         let sql_store = SqlSearchSyncStore::new(sql_db.clone(), explicit).unwrap();
         sql_store.migrate().await.unwrap();
         let manager = SchemaManager::new(&*sql_db);

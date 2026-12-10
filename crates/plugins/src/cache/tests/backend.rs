@@ -279,10 +279,7 @@ mod redis {
         let cache = running.require_state::<crate::cache::Cache>().unwrap();
         let lock = cache.try_lock("job", kxed_core::testing::UNTESTED_LEASE);
         assert!(lock.await.unwrap().expect("free").release().await.unwrap());
-        let uncached = Script::new(
-            UNLOCK.source(),
-            "0000000000000000000000000000000000000000",
-        );
+        let uncached = Script::new(UNLOCK.source(), "0000000000000000000000000000000000000000");
         let exists: Vec<i64> = pool
             .custom(
                 crate::redis::fred::cmd!("SCRIPT"),

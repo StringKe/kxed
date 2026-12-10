@@ -113,11 +113,7 @@ async fn proxy_wildcard(
     proxy_to_dev(&state, &path, req).await
 }
 
-async fn proxy_to_dev(
-    state: &WebState,
-    rel_path: &str,
-    req: Request,
-) -> Result<Response, AppErr> {
+async fn proxy_to_dev(state: &WebState, rel_path: &str, req: Request) -> Result<Response, AppErr> {
     let Some(upstream) = &state.dev_proxy_url else {
         return Err(AppErr::not_found());
     };

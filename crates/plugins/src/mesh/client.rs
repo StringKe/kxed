@@ -260,7 +260,9 @@ impl MeshPeerClient {
             .clone()
             .or_else(kxed_core::audit::current_request_id)
         {
-            merged.entry("x-request-id".to_owned()).or_insert(request_id);
+            merged
+                .entry("x-request-id".to_owned())
+                .or_insert(request_id);
         }
         if let Some(tenant_id) = &self.tenant_id {
             merged

@@ -10,12 +10,12 @@ mod sql;
 
 pub use config::{LakeConfig, TextMatchSetting};
 
-use crate::seaorm::SqlDialect;
 use crate::analytics::guard::read_only_statement;
 use crate::analytics::{
     AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Dimension, RawQuery,
     MAX_ANALYTICS_ROWS,
 };
+use crate::seaorm::SqlDialect;
 use crate::search::{
     Engine, EngineCapabilities, IndexSchema, SearchEngine, SearchError, SearchHits, SearchRequest,
     Total, MAX_LIMIT,

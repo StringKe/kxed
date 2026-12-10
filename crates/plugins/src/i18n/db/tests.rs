@@ -224,7 +224,8 @@ async fn refresh_loop_stops_promptly_when_cancelled() {
 
 #[derive(Default)]
 struct InMemoryTranslationStore {
-    entries: std::sync::Mutex<std::collections::BTreeMap<(String, String), super::TranslationEntry>>,
+    entries:
+        std::sync::Mutex<std::collections::BTreeMap<(String, String), super::TranslationEntry>>,
 }
 
 impl super::TranslationStore for InMemoryTranslationStore {
@@ -335,7 +336,9 @@ async fn custom_table_prefix_and_explicit_tables_isolate_sql_storage() {
     let mut running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .config_override("i18n.db.refresh_interval", "60s")
-        .plugin(SeaOrmPlugin::new().migrate::<PrefixedMigrator>(MigrationLock::new("kxed-i18n-prefix")))
+        .plugin(
+            SeaOrmPlugin::new().migrate::<PrefixedMigrator>(MigrationLock::new("kxed-i18n-prefix")),
+        )
         .plugin(
             I18nPlugin::with_locales("en", ["en", "zh-CN"])
                 .with_bundle("en", "greeting = Static EN")

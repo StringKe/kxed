@@ -4,7 +4,6 @@ mod settle;
 mod stop;
 
 use crate::notify::channel::{self, Outcome};
-use kxed_utils::log_gate::LogWindow;
 use crate::notify::store::outbox::Delivery;
 use crate::notify::store::sql::{millis, now_ms};
 use crate::notify::store::{NotifyStore, MAX_PURGE_IDS};
@@ -13,6 +12,7 @@ use crate::outbox::{LeaseOwner, StopGate};
 use futures_util::stream::{self, StreamExt};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
+use kxed_utils::log_gate::LogWindow;
 use settle::Settle;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -166,7 +166,9 @@ impl NotifyRelay {
             .commit(backend.as_ref(), token, settings, backoff, &mut report)
             .await?;
         if report.released > 0 {
-            backend.surrender_outbox(&[token.to_owned()], now_ms()).await?;
+            backend
+                .surrender_outbox(&[token.to_owned()], now_ms())
+                .await?;
         }
         Ok(report)
     }

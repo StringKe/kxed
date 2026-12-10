@@ -107,10 +107,7 @@ pub(crate) async fn drop_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
     drop_table_with(db, &AuditTables::default()).await
 }
 
-pub async fn drop_table_with(
-    db: &impl ConnectionTrait,
-    tables: &AuditTables,
-) -> Result<(), DbErr> {
+pub async fn drop_table_with(db: &impl ConnectionTrait, tables: &AuditTables) -> Result<(), DbErr> {
     tables.validate()?;
     db.execute(Table::drop().table(tables.audit_log_iden()).if_exists())
         .await?;

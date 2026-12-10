@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, Request};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{RequestContext, RequestScheme};
-use kxed_web_site::SitePolicy;
 use kxed_i18n::{Locale, TextDirection};
+use kxed_web_site::SitePolicy;
 use std::sync::Arc;
 
 fn setup(cookie_name: Option<&str>) -> Arc<LanguageSetup> {

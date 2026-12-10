@@ -1,5 +1,5 @@
-use crate::search::config::duration_text;
 use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
+use crate::search::config::duration_text;
 use kxed_core::ConfigError;
 use serde::Deserialize;
 use serde_json::{json, Value};

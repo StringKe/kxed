@@ -5,7 +5,12 @@ async fn memory_cache() -> (PluginManager, Cache) {
     let mut manager = manager();
     manager.register(CachePlugin::new()).unwrap();
     manager.boot().await.unwrap();
-    let cache = manager.app_state().require::<Cache>().unwrap().as_ref().clone();
+    let cache = manager
+        .app_state()
+        .require::<Cache>()
+        .unwrap()
+        .as_ref()
+        .clone();
     (manager, cache)
 }
 

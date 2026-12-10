@@ -149,7 +149,10 @@ mod tests {
         assert_eq!(def.outbox_claim_index(), "kxed_search_outbox_claim");
         assert_eq!(def.outbox_key_index(), "kxed_search_outbox_key");
         assert_eq!(def.outbox_owner_index(), "kxed_search_outbox_owner");
-        assert_eq!(def.dead_letter_index_name(), "kxed_search_dead_letter_index");
+        assert_eq!(
+            def.dead_letter_index_name(),
+            "kxed_search_dead_letter_index"
+        );
 
         let p1 = SearchSyncTables::with_prefix("app").unwrap();
         let p2 = SearchSyncTables::with_prefix("app_").unwrap();

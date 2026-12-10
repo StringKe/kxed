@@ -1,7 +1,7 @@
 use super::{Cluster, Flavor};
-use crate::seaorm::SqlDialect;
 use crate::analytics::guard::read_only_statement;
 use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, MAX_ANALYTICS_ROWS};
+use crate::seaorm::SqlDialect;
 use crate::search::http::HttpClient;
 use crate::search::{FilterValue, SearchError};
 use kxed_utils::log_gate::LogWindow;

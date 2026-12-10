@@ -1,13 +1,16 @@
 //! `label_key` 与 `help_key` 写应用目录 key：设置页的标题、字段名与说明按页面语言取文案，没写 key 的字段照常显示字面文案。
 
 use crate::support::{serving, sqlite};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
+};
 use kxed_core::testing::RunningPluginHarness;
-use kxed_livecell::fly::account::Operators;
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
-use kxed_livecell::fly::ResourceError;
 use kxed_plugins::settings::{SettingsGroup, SettingsPage};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 const PATH: &str = "/ops/settings/mail";
 
@@ -25,14 +28,42 @@ const MESSAGES: &[(&str, &str)] = &[
     ("zh-CN", "mail-settings = 邮件设置\nmail-sender = 发件地址\nmail-sender-help = 显示在发件人一栏"),
 ];
 
-async fn role_of(_: Viewer) -> Result<Option<String>, ResourceError> {
-    Ok(Some("operator".to_owned()))
+struct OpsTenantAuthorizer;
+
+impl Authorizer for OpsTenantAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let allowed = request.context.tenant.as_deref() == Some("ops");
+        Box::pin(async move {
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["ops-settings".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
+    }
 }
 
 fn viewer(tenant: &str) -> Viewer {
+    let authorizer: Arc<dyn Authorizer> = Arc::new(OpsTenantAuthorizer);
     Viewer::authenticated("1")
         .with_guard("web")
         .with_tenant(tenant)
+        .with_principal(PrincipalUid::new("user", "1").unwrap())
+        .with_authorizer(authorizer)
 }
 
 async fn rendered(runtime: &LivecellRuntime, locale: Locale) -> String {
@@ -55,12 +86,7 @@ async fn denied(runtime: &LivecellRuntime, locale: Locale) -> String {
 }
 
 async fn localized_runtime(running: &RunningPluginHarness) -> LivecellRuntime {
-    let page = SettingsPage::<Mail>::new(
-        running.app().clone(),
-        Operators::in_tenant("ops", ["operator"]),
-        role_of,
-    )
-    .unwrap();
+    let page = SettingsPage::<Mail>::new(running.app().clone());
     let runtime = LivecellRuntime::default();
     runtime.page(PATH, move || page.clone()).unwrap();
     let messages = Builtin::new(MESSAGES).unwrap();

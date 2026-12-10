@@ -29,7 +29,8 @@ where
     ) -> Result<TypedRecord<S, C>, StateMachineError> {
         let entity_id = entity_id.into();
         let record = self.initial_record(&entity_id, &data)?;
-        let res = SqlStateMachineStore::create_on_with_tables(tx, &self.sql_tables, &record).await?;
+        let res =
+            SqlStateMachineStore::create_on_with_tables(tx, &self.sql_tables, &record).await?;
         match res {
             CreateResult::Created(created) => self.decode_record(created),
             CreateResult::AlreadyExists(_) => Err(StateMachineError::AlreadyExists {

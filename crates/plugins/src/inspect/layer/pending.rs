@@ -2,8 +2,8 @@
 
 use super::{RESPONSE_TARGET, SQLX_QUERY_TARGET, STATEMENT_TARGET};
 use crate::inspect::shape::statement_shape;
-use kxed_core::audit::SqlDialect;
 use crate::inspect::store::{InspectedLog, InspectedRequest, InspectedStatement};
+use kxed_core::audit::SqlDialect;
 use std::fmt::{Debug, Write as _};
 use std::time::{Duration, SystemTime};
 use tracing::field::{Field, Visit};

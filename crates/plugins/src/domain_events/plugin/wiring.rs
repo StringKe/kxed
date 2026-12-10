@@ -1,0 +1,95 @@
+use super::DomainEventsPlugin;
+use crate::domain_events::config::DomainEventsConfig;
+#[cfg(feature = "domain-events-sql")]
+use crate::domain_events::store::SqlDomainEventStore;
+use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
+use crate::domain_events::tables::DomainEventTables;
+#[cfg(feature = "domain-events-mesh")]
+use crate::domain_events::transport::MeshDomainEventTransport;
+use crate::domain_events::transport::{BridgedTransport, DomainEventTransport, NoopTransport};
+#[cfg(feature = "domain-events-mesh")]
+use crate::mesh::AppCtxMesh;
+#[cfg(feature = "domain-events-sql")]
+use kxed_core::plugin::PluginError;
+use kxed_core::plugin::{PluginResult, PluginRun};
+#[cfg(feature = "domain-events-mesh")]
+use kxed_core::AppCtx;
+#[cfg(feature = "domain-events-sql")]
+use sea_orm::DatabaseConnection;
+use std::sync::Arc;
+
+impl DomainEventsPlugin {
+    pub(super) async fn resolve_store(
+        &self,
+        ctx: &PluginRun,
+        command: bool,
+        #[cfg_attr(not(feature = "domain-events-sql"), expect(unused_variables))]
+        tables: &DomainEventTables,
+    ) -> PluginResult<Arc<dyn DomainEventStore>> {
+        if let Some(store) = &self.store_override {
+            return Ok(Arc::clone(store));
+        }
+        #[cfg(feature = "domain-events-sql")]
+        if let Some(db) = ctx.app_state().get::<DatabaseConnection>() {
+            let sql_store = SqlDomainEventStore::new((*db).clone())
+                .with_tables(tables.clone())
+                .map_err(|err| PluginError::config(err.to_string()))?;
+            if !command {
+                sql_store
+                    .check_tables()
+                    .await
+                    .map_err(|err| PluginError::message(err.to_string()))?;
+            }
+            return Ok(Arc::new(sql_store));
+        }
+        let _ = (ctx, command);
+        Ok(Arc::new(MemoryDomainEventStore::new()))
+    }
+
+    #[cfg(feature = "domain-events-mesh")]
+    pub(super) fn resolve_transport(
+        &self,
+        ctx: &PluginRun,
+        config: &DomainEventsConfig,
+    ) -> (
+        Arc<dyn DomainEventTransport>,
+        Option<crate::mesh::MeshClient>,
+    ) {
+        let app_ctx = AppCtx::new(ctx.app_state());
+        let mesh_client = app_ctx.mesh();
+        let has_mesh = mesh_client.local_instance_id().is_some();
+        let base: Arc<dyn DomainEventTransport> = if let Some(custom) = &self.transport_override {
+            Arc::clone(custom)
+        } else if has_mesh {
+            Arc::new(MeshDomainEventTransport::new(
+                mesh_client.clone(),
+                config.routes.clone(),
+            ))
+        } else {
+            Arc::new(NoopTransport)
+        };
+        let transport = self.wrap_bridges(base);
+        (transport, has_mesh.then_some(mesh_client))
+    }
+
+    #[cfg(not(feature = "domain-events-mesh"))]
+    pub(super) fn resolve_transport(
+        &self,
+        _ctx: &PluginRun,
+        _config: &DomainEventsConfig,
+    ) -> Arc<dyn DomainEventTransport> {
+        let base: Arc<dyn DomainEventTransport> = self
+            .transport_override
+            .clone()
+            .unwrap_or_else(|| Arc::new(NoopTransport));
+        self.wrap_bridges(base)
+    }
+
+    fn wrap_bridges(&self, base: Arc<dyn DomainEventTransport>) -> Arc<dyn DomainEventTransport> {
+        if self.webhook_bridges.is_empty() {
+            base
+        } else {
+            Arc::new(BridgedTransport::new(base, self.webhook_bridges.clone()))
+        }
+    }
+}

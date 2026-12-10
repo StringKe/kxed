@@ -21,10 +21,10 @@ pub(crate) struct NamedBacklog {
 pub(crate) async fn backlogs<C: ConnectionTrait>(
     db: &C,
 ) -> Result<BTreeMap<String, NamedBacklog>, SearchError> {
-    backlogs_in(db, &SearchSyncTables::default()).await
+    backlogs_within(db, &SearchSyncTables::default()).await
 }
 
-pub(crate) async fn backlogs_in<C: ConnectionTrait>(
+pub(crate) async fn backlogs_within<C: ConnectionTrait>(
     db: &C,
     tables: &SearchSyncTables,
 ) -> Result<BTreeMap<String, NamedBacklog>, SearchError> {
@@ -55,8 +55,7 @@ pub(crate) async fn backlogs_in<C: ConnectionTrait>(
             },
         );
     }
-    let dead =
-        format!("SELECT index_name, COUNT(*) FROM {dead_letter_table} GROUP BY index_name");
+    let dead = format!("SELECT index_name, COUNT(*) FROM {dead_letter_table} GROUP BY index_name");
     let rows = db
         .query_all_raw(statement(backend, &dead, Vec::new()))
         .await
@@ -82,10 +81,10 @@ pub(crate) struct Purged {
 
 /// 删除默认表中一个索引名下的全部 outbox 行与 dead letter，每批一条语句；同样的参数重跑会接着删。
 pub(crate) async fn purge<C: ConnectionTrait>(db: &C, index: &str) -> Purged {
-    purge_in(db, &SearchSyncTables::default(), index).await
+    purge_within(db, &SearchSyncTables::default(), index).await
 }
 
-pub(crate) async fn purge_in<C: ConnectionTrait>(
+pub(crate) async fn purge_within<C: ConnectionTrait>(
     db: &C,
     tables: &SearchSyncTables,
     index: &str,

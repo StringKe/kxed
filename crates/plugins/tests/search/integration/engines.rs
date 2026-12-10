@@ -2,8 +2,8 @@
 
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::analytics::{LakeEngine, TextMatchSetting};
+use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::{
     ConfiguredSearchEngine, IndexSchema, RefreshSetting, Scope, Search, SearchConfig, SearchEngine,
     SearchEngineKind, SearchError, SearchPlugin, SearchRequest,

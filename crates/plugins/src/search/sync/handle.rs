@@ -101,8 +101,9 @@ impl<E: IndexWriter> Search<E> {
         self: &Arc<Self>,
         options: ImportOptions,
     ) -> Result<ImportReport, SearchError> {
-        let store: Arc<dyn SearchSyncStore> =
-            Arc::new(SqlSearchSyncStore::with_default_tables(self.database().clone()));
+        let store: Arc<dyn SearchSyncStore> = Arc::new(SqlSearchSyncStore::with_default_tables(
+            self.database().clone(),
+        ));
         import::run::<E, M>(self, &store, options, true, None).await
     }
 }

@@ -1,6 +1,8 @@
 //! 拼出一个 PHP 源文件：`RpcException`、客户端类与全部类型，每个对外 procedure 一个方法。
 
-use crate::rpc::codegen::php::names::{class_problem, doc_block, is_identifier, literal, member, pascal};
+use crate::rpc::codegen::php::names::{
+    class_problem, doc_block, is_identifier, literal, member, pascal,
+};
 use crate::rpc::codegen::php::shape::Shape;
 use crate::rpc::codegen::php::types::Types;
 use kxed_runtime::procedure::description::{is_unit, DescribedProcedure, ProcedureDescription};

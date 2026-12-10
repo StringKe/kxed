@@ -3,9 +3,9 @@
 #![cfg(feature = "security-redis")]
 
 mod cluster;
-mod sentinel;
 #[path = "../../common/redis_topology/mod.rs"]
-mod support;
+mod redis_topology;
+mod sentinel;
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -231,7 +231,7 @@ async fn rides_out_partition(
     first: &RunningPluginHarness,
     second: &RunningPluginHarness,
     peer: Ipv4Addr,
-    partition: support::Partition,
+    partition: redis_topology::Partition,
 ) {
     let mut unavailable = 0;
     for _ in 0..3 {

@@ -150,7 +150,11 @@ mod tests {
         for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 3, "{dialect:?}");
-            assert!(!statements[0].contains("AUTO_ID_CACHE"), "{:?}", statements[0]);
+            assert!(
+                !statements[0].contains("AUTO_ID_CACHE"),
+                "{:?}",
+                statements[0]
+            );
             assert!(statements[0].contains("INDEX kxed_search_outbox_claim"));
             assert!(statements[1].contains("INDEX kxed_search_dead_letter_index"));
             assert!(statements[2].contains("previous_index VARCHAR(160) NULL"));
@@ -158,7 +162,9 @@ mod tests {
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 7, "{dialect:?}");
-            assert!(statements[3].starts_with("CREATE INDEX IF NOT EXISTS kxed_search_outbox_claim"));
+            assert!(
+                statements[3].starts_with("CREATE INDEX IF NOT EXISTS kxed_search_outbox_claim")
+            );
         }
         let custom = SearchSyncTables::with_prefix("app").unwrap();
         let statements = create_statements(SqlDialect::Postgres, &custom);

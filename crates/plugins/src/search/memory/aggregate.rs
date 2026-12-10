@@ -1,7 +1,5 @@
 use super::matching::{compare_values, matches};
-use crate::analytics::{
-    AnalyticsQuery, AnalyticsRows, Comparison, Dimension, Interval, Metric,
-};
+use crate::analytics::{AnalyticsQuery, AnalyticsRows, Comparison, Dimension, Interval, Metric};
 use crate::search::SortOrder;
 use jiff::civil::Date;
 use jiff::{tz::TimeZone, Timestamp};

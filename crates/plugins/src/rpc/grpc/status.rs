@@ -13,17 +13,17 @@ pub fn grpc_code_of(error: &AppErr) -> i32 {
         FailureClass::Settled => {}
     }
     match error.status() {
-        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => 3, // INVALID_ARGUMENT
-        StatusCode::UNAUTHORIZED => 16,                                  // UNAUTHENTICATED
-        StatusCode::FORBIDDEN => 7,                                      // PERMISSION_DENIED
-        StatusCode::NOT_FOUND => 5,                                      // NOT_FOUND
-        StatusCode::CONFLICT => 10,                                      // ABORTED
-        StatusCode::PRECONDITION_FAILED => 9,                            // FAILED_PRECONDITION
-        StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => 8, // RESOURCE_EXHAUSTED
-        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT => 4,  // DEADLINE_EXCEEDED
-        StatusCode::NOT_IMPLEMENTED => 12,                               // UNIMPLEMENTED
-        status if status.is_client_error() => 9,                         // FAILED_PRECONDITION
-        _ => 13,                                                         // INTERNAL
+        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => 3,
+        StatusCode::UNAUTHORIZED => 16,
+        StatusCode::FORBIDDEN => 7,
+        StatusCode::NOT_FOUND => 5,
+        StatusCode::CONFLICT => 10,
+        StatusCode::PRECONDITION_FAILED => 9,
+        StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => 8,
+        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT => 4,
+        StatusCode::NOT_IMPLEMENTED => 12,
+        status if status.is_client_error() => 9,
+        _ => 13,
     }
 }
 
