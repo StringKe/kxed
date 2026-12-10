@@ -366,21 +366,37 @@ mod tiflash_mock {
     }
 
     #[test]
-    fn error_code_classifier_accepts_tidb_1105_and_8200_and_rejects_others() {
-        let e1105_numeric = db_exec_err(Some("1105"), "the tiflash replica count: 1 should be less than the total tiflash server count: 0");
+    fn error_code_classifier_accepts_only_tidb_1105_with_exact_replica_count_message() {
+        let e1105_numeric = db_exec_err(
+            Some("1105"),
+            "the tiflash replica count: 1 should be less than the total tiflash server count: 0",
+        );
         assert_eq!(extract_tidb_error_number(&e1105_numeric), Some(1105));
         assert!(is_tiflash_unavailable_error(&e1105_numeric));
 
         let e1105_sqlstate = db_exec_err(
             Some("HY000"),
-            "1105 (HY000): the tiflash replica count: 1 should be less than the total tiflash server count: 0",
+            "1105 (HY000): [ddl] the tiflash replica count: 2 should be less than the total tiflash server count: 0",
         );
         assert_eq!(extract_tidb_error_number(&e1105_sqlstate), Some(1105));
         assert!(is_tiflash_unavailable_error(&e1105_sqlstate));
 
-        let e8200 = db_exec_err(Some("8200"), "Unsupported TiFlash DDL");
+        // 其他原因的 1105（PD 超时、DDL 冲突、泛化内部错误）绝不能被吞成跳过
+        let e1105_pd_timeout = db_exec_err(Some("1105"), "PD server timeout");
+        assert_eq!(extract_tidb_error_number(&e1105_pd_timeout), Some(1105));
+        assert!(!is_tiflash_unavailable_error(&e1105_pd_timeout));
+
+        let e1105_ddl_conflict = db_exec_err(
+            Some("HY000"),
+            "1105 (HY000): Information schema is out of date",
+        );
+        assert_eq!(extract_tidb_error_number(&e1105_ddl_conflict), Some(1105));
+        assert!(!is_tiflash_unavailable_error(&e1105_ddl_conflict));
+
+        // 8200（ErrUnsupportedDDLOperation）表示表/列不支持该 DDL，必须向上抛
+        let e8200 = db_exec_err(Some("8200"), "Unsupported DDL operation");
         assert_eq!(extract_tidb_error_number(&e8200), Some(8200));
-        assert!(is_tiflash_unavailable_error(&e8200));
+        assert!(!is_tiflash_unavailable_error(&e8200));
 
         let e1146 = db_exec_err(Some("1146"), "Table 'db.an_events' doesn't exist");
         assert_eq!(extract_tidb_error_number(&e1146), Some(1146));
@@ -391,6 +407,32 @@ mod tiflash_mock {
 
         let timeout = DbErr::Exec(RuntimeErr::SqlxError(SqlxError::PoolTimedOut.into()));
         assert!(!is_tiflash_unavailable_error(&timeout));
+    }
+
+    #[tokio::test]
+    async fn tidb_propagates_unrelated_1105_and_8200_errors() {
+        let conn_1105 = FakeTiDbConn::new(
+            "8.0.11-TiDB-v8.5.8",
+            Err(db_exec_err(Some("1105"), "PD server timeout")),
+            None,
+        );
+        let err = ensure_tiflash_replica(&conn_1105, "an_events", 1)
+            .await
+            .expect_err("unrelated 1105 must propagate");
+        assert_eq!(extract_tidb_error_number(&err), Some(1105));
+
+        let conn_8200 = FakeTiDbConn::new(
+            "8.0.11-TiDB-v8.5.8",
+            Err(db_exec_err(
+                Some("8200"),
+                "Unsupported DDL operation: temporary table does not support TiFlash",
+            )),
+            None,
+        );
+        let err = ensure_tiflash_replica(&conn_8200, "an_events", 1)
+            .await
+            .expect_err("8200 unsupported DDL must propagate");
+        assert_eq!(extract_tidb_error_number(&err), Some(8200));
     }
 
     #[tokio::test]

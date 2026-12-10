@@ -5,10 +5,9 @@ use kxed_core::database::validate_table_name;
 use sea_orm::sqlx::error::DatabaseError;
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, RuntimeErr, SqlxError, Statement};
 
-/// TiDB `pkg/ddl/executor.go` 在 TiFlash 节点不足或未部署时返回的 wire 错误号（`HY000` / `ErrUnknown`）。
+/// TiDB `pkg/ddl/executor.go`（`checkTiFlashReplicaCount`）与 `pkg/ddl/partition.go`
+/// 在 TiFlash 节点不足或未部署时返回的 wire 错误号（`ER_UNKNOWN_ERROR` / `HY000`）。
 const TIDB_ERR_UNKNOWN: u16 = 1105;
-/// TiDB 结构化 DDL 不支持错误号（`ErrUnsupportedDDLOperation`）。
-const TIDB_ERR_UNSUPPORTED_DDL: u16 = 8200;
 
 /// [`ensure_tiflash_replica`] 的执行结论。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +19,9 @@ pub enum TiFlashOutcome {
     Applied { replicas: u8 },
     /// 当前连接非 TiDB（SQLite / PostgreSQL / MySQL），安全跳过。
     SkippedUnsupportedDialect,
-    /// 当前 TiDB 集群无可用 TiFlash 节点或请求副本数超过可用节点（按 TiDB 真实错误码 `1105`/`8200` 判定），安全跳过。
+    /// 当前 TiDB 集群无可用 TiFlash 节点或请求副本数超过可用节点
+    ///（仅当错误码为 `1105` 且报文严格匹配 TiDB 源码固定格式
+    /// `the tiflash replica count: <n> should be less than the total tiflash server count: <m>` 时判定），安全跳过。
     SkippedNoTiFlashNodes,
 }
 
@@ -28,8 +29,8 @@ pub enum TiFlashOutcome {
 /// - 非 TiDB 连接（SQLite / PostgreSQL / MySQL）：直接返回 `Ok(TiFlashOutcome::SkippedUnsupportedDialect)`；
 /// - TiDB 方言下不依赖 `information_schema.CLUSTER_INFO`（TiDB Cloud Starter / Essential 不支持该系统表），
 ///   直接执行 `ALTER TABLE \`<table>\` SET TIFLASH REPLICA <replicas>`：
-///   - 若服务端返回 TiFlash 不可用/节点不足错误码（`1105` / `8200`），记录 info 日志并返回 `Ok(TiFlashOutcome::SkippedNoTiFlashNodes)`；
-///   - 其余所有错误（表不存在 `1146`、权限不足 `1142`、语法错误 `1064`、连接/超时等）原样向上返回 `Err`；
+///   - 仅当服务端返回 `1105` 且报文严格匹配 TiDB 源码固定错误（`pkg/ddl/executor.go`：`the tiflash replica count: %d should be less than the total tiflash server count: %d`）时，记录 info 日志并返回 `Ok(TiFlashOutcome::SkippedNoTiFlashNodes)`；
+///   - 其余所有错误（其他原因的 `1105`、DDL 不支持 `8200`、表不存在 `1146`、权限不足 `1142`、语法错误 `1064`、连接/超时等）原样向上返回 `Err`；
 /// - DDL 执行成功后查询 `information_schema.tiflash_replica` 读回真实 `REPLICA_COUNT`，以读回值构造 `TiFlashOutcome::Applied { replicas }`。
 ///
 /// 支持直接传入 `&SchemaManager`、`&DatabaseConnection` 或 `&DatabaseTransaction`。
@@ -115,16 +116,21 @@ async fn readback_replica_count(
 }
 
 pub(super) fn is_tiflash_unavailable_error(error: &DbErr) -> bool {
-    matches!(
-        extract_tidb_error_number(error),
-        Some(TIDB_ERR_UNKNOWN | TIDB_ERR_UNSUPPORTED_DDL)
-    )
+    let Some((code, message)) = extract_tidb_error(error) else {
+        return false;
+    };
+    code == TIDB_ERR_UNKNOWN && is_tiflash_replica_count_exceeded_message(message)
 }
 
-/// 从 `DbErr` 提取 MySQL/TiDB 服务端数字错误码：
+/// 从 `DbErr` 提取 MySQL/TiDB 服务端数字错误码。
+pub(super) fn extract_tidb_error_number(error: &DbErr) -> Option<u16> {
+    extract_tidb_error(error).map(|(code, _)| code)
+}
+
+/// 从 `DbErr` 提取 MySQL/TiDB 服务端数字错误码与原始服务端报文：
 /// 优先读取 `DatabaseError::code()`（sqlx-mysql 返回纯数字串如 `"1105"`），
 /// 否则按 `kxed-core` 的 `cause.rs` 约定解析 Display 前缀 `{number} ({sqlstate}): ` 或 `{number}: `。
-pub(super) fn extract_tidb_error_number(error: &DbErr) -> Option<u16> {
+fn extract_tidb_error(error: &DbErr) -> Option<(u16, &str)> {
     let runtime = match error {
         DbErr::Exec(runtime) | DbErr::Query(runtime) | DbErr::Conn(runtime) => runtime,
         _ => return None,
@@ -135,7 +141,32 @@ pub(super) fn extract_tidb_error_number(error: &DbErr) -> Option<u16> {
     let SqlxError::Database(db_err) = sqlx_err.as_ref() else {
         return None;
     };
-    mysql_error_number(&**db_err)
+    let code = mysql_error_number(&**db_err)?;
+    Some((code, db_err.message()))
+}
+
+/// 严格匹配 TiDB 源码 `pkg/ddl/executor.go`（`checkTiFlashReplicaCount`）与 `pkg/ddl/partition.go` 中的固定报错格式：
+/// `the tiflash replica count: %d should be less than the total tiflash server count: %d`。
+fn is_tiflash_replica_count_exceeded_message(message: &str) -> bool {
+    const PREFIX: &str = "the tiflash replica count: ";
+    const MIDDLE: &str = " should be less than the total tiflash server count: ";
+    let Some(pos) = message.find(PREFIX) else {
+        return false;
+    };
+    let rest = &message[pos + PREFIX.len()..];
+    let Some(mid_pos) = rest.find(MIDDLE) else {
+        return false;
+    };
+    let requested = &rest[..mid_pos];
+    let available_tail = &rest[mid_pos + MIDDLE.len()..];
+    let available_len = available_tail
+        .bytes()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    let available = &available_tail[..available_len];
+    !requested.is_empty()
+        && requested.bytes().all(|b| b.is_ascii_digit())
+        && !available.is_empty()
 }
 
 fn mysql_error_number(error: &dyn DatabaseError) -> Option<u16> {
