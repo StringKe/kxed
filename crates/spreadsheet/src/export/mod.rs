@@ -8,9 +8,7 @@ pub(crate) use csv_stream::{encode_csv_header, encode_csv_rows};
 pub(crate) use xlsx_stream::{export_xlsx_tempfile, TempFileChunkReader};
 
 use crate::config::{DEFAULT_EXPORT_PAGE_SIZE, DEFAULT_MAX_EXPORT_ROWS};
-use crate::{
-    CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema,
-};
+use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema};
 use axum::response::Response;
 use std::future::Future;
 

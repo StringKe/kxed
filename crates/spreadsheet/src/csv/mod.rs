@@ -4,9 +4,7 @@ mod writer;
 pub use reader::CsvReader;
 pub use writer::CsvWriter;
 
-use crate::config::{
-    DEFAULT_MAX_COLUMNS, DEFAULT_MAX_IMPORT_ROWS, DEFAULT_MAX_SYNC_BYTES,
-};
+use crate::config::{DEFAULT_MAX_COLUMNS, DEFAULT_MAX_IMPORT_ROWS, DEFAULT_MAX_SYNC_BYTES};
 use crate::SpreadsheetConfig;
 
 /// 流式 RFC 4180 CSV 读写选项。

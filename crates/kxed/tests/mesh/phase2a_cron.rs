@@ -1,14 +1,45 @@
 #![cfg(feature = "livecell-fly")]
 
-use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::sdui::{TableQuery, Viewer};
 use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract, ResourceError};
 use kxed::plugins::livecell::{
     CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource,
 };
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
+};
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+
+struct AliceCronAuthorizer;
+
+impl Authorizer for AliceCronAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.principal.id() == "alice" {
+                Ok(AuthzDecision::allow(vec!["alice-cron".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
+    }
+}
 
 struct FakeCronAdmin {
     triggers: Arc<AtomicUsize>,
@@ -58,15 +89,16 @@ async fn p1_7_cron_schedules_resource_lists_and_triggers_for_operators() {
     let admin: Arc<dyn CronAdmin> = Arc::new(FakeCronAdmin {
         triggers: triggers.clone(),
     });
-    let operators = Operators::in_tenant("t1", ["admin"]);
-    let role_of = |viewer: Viewer| async move {
-        Ok::<Option<String>, ResourceError>(
-            (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),
-        )
-    };
-    let resource = CronSchedulesResource::new(admin, operators, role_of).unwrap();
-    let op = Viewer::authenticated("alice").with_tenant("t1");
-    let guest = Viewer::authenticated("bob").with_tenant("t1");
+    let resource = CronSchedulesResource::new(admin);
+    let authorizer: Arc<dyn Authorizer> = Arc::new(AliceCronAuthorizer);
+    let op = Viewer::authenticated("alice")
+        .with_tenant("t1")
+        .with_principal(PrincipalUid::new("user", "alice").unwrap())
+        .with_authorizer(authorizer.clone());
+    let guest = Viewer::authenticated("bob")
+        .with_tenant("t1")
+        .with_principal(PrincipalUid::new("user", "bob").unwrap())
+        .with_authorizer(authorizer);
     assert_eq!(
         resource
             .list(&op, &TableQuery::new())

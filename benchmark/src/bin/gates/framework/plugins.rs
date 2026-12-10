@@ -100,11 +100,7 @@ pub(super) async fn run(
     {
         return Err("a framework plugin was not ready".into());
     }
-    for plugin in [
-        "SecurityPlugin",
-        "SessionPlugin",
-        "AuthPlugin",
-    ] {
+    for plugin in ["SecurityPlugin", "SessionPlugin", "AuthPlugin"] {
         if !statuses
             .iter()
             .any(|status| status.plugin.ends_with(plugin))

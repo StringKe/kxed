@@ -196,9 +196,7 @@ fn recent_auth(label: &str, value: &LitStr) -> syn::Result<u64> {
     crate::support::duration::parse_whole_secs_nonzero(&value.value()).ok_or_else(|| {
         syn::Error::new_spanned(
             value,
-            format!(
-                "#[{label}(recent_auth = ..)] takes whole seconds such as \"900s\" or \"15m\""
-            ),
+            format!("#[{label}(recent_auth = ..)] takes whole seconds such as \"900s\" or \"15m\""),
         )
     })
 }

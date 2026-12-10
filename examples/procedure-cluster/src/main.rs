@@ -30,9 +30,7 @@ fn app(mut loader: ConfigLoader) -> kxed::Result<App> {
     for (path, value) in overrides {
         loader = loader.with_override(path, value)?;
     }
-    Ok(App::new()
-        .config(loader)
-        .plugin(AuthPlugin::new()))
+    Ok(App::new().config(loader).plugin(AuthPlugin::new()))
 }
 
 /// 用 `auth.jwt.secret` 签发本机演示用的 10 分钟 Bearer JWT。

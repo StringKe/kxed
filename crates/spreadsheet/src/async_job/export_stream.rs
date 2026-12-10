@@ -1,12 +1,10 @@
 use super::storage_error;
-use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectWriter};
 use crate::export::{encode_csv_header, encode_csv_rows};
 #[cfg(feature = "xlsx")]
 use crate::export::{export_xlsx_tempfile, TempFileChunkReader};
-use crate::{
-    CellValue, CursorPage, ExportOptions, SpreadsheetError, TabularFormat, TabularSchema,
-};
+use crate::{CellValue, CursorPage, ExportOptions, SpreadsheetError, TabularFormat, TabularSchema};
 use bytes::Bytes;
+use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectWriter};
 use std::future::Future;
 
 pub(super) async fn execute_streaming_export<T, Fetch, FetchFut, Map>(

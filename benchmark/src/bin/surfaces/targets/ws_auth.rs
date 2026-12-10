@@ -105,8 +105,8 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let mut stored = None;
     match mode.as_str() {
         "kxed" => {
-            let auth = AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).map_err(text)?, Active);
+            let auth =
+                AuthPlugin::new().with_store(MemoryAuthStore::new(64).map_err(text)?, Active);
             app = app.plugin(auth);
         }
         "sqlite" | "paced" => {

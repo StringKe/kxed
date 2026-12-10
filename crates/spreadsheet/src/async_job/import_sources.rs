@@ -1,11 +1,11 @@
 use super::channel_reader::ChannelBufReader;
 use super::storage_error;
-use kxed_plugins::object_store::ObjectReader;
 use crate::csv::{CsvOptions, CsvReader};
 #[cfg(feature = "xlsx")]
 use crate::xlsx::{stream_first_sheet_from_tempfile, XlsxOptions};
 use crate::{CellValue, ImportOptions, RawRow, SpreadsheetError, TabularFormat};
 use bytes::Bytes;
+use kxed_plugins::object_store::ObjectReader;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 

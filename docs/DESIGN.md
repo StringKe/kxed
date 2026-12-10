@@ -59,7 +59,7 @@ flowchart LR
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OtpError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`、`RangeBound`、`ReliablePushTablesError`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`
+- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`、`RangeBound`、`ReliablePushTablesError`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`SettingsTablesError`、`StateMachineError`、`StoreError`、`ConsensusError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），`AccountLifecycleEvent`，host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
@@ -75,7 +75,7 @@ flowchart LR
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
 - Fabric 模块（`kxed-runtime`）内部的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
 - 电子表格逐行导入回执数据载体 `ImportRowError`（业务回调需字面量构造）与 JSON-RPC 2.0 固定 `{code, message, data}` 协议错误体 `JsonRpcError`
-- 持久事件投递内部任务错误 `DurableDeliveryError`、Outbox HTTP 投递错误结构 `HttpDeliveryError`、Passkey 依赖方配置错误 `PasskeyConfigError` 与集群传输协议握手版本不匹配错误 `VersionMismatchError`
+- 持久事件投递内部任务错误 `DurableDeliveryError`、Outbox HTTP 投递错误结构 `HttpDeliveryError` 与集群传输协议握手版本不匹配错误 `VersionMismatchError`
 
 字段全部公开的 `pub struct *Config` 同样强制带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造，保证新增配置键不破坏下游编译。
 

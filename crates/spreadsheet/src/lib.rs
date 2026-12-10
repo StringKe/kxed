@@ -45,10 +45,7 @@ pub use ctx::AppCtxSpreadsheet;
 pub use error::{spreadsheet_error_of, SpreadsheetError};
 pub use export::{CursorPage, ExportAuditEvent, ExportOptions, ExportSheet, StreamingExport};
 #[cfg(all(feature = "xlsx", feature = "fly"))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(feature = "xlsx", feature = "fly")))
-)]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "xlsx", feature = "fly"))))]
 pub use fly::XlsxImportFormat;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]

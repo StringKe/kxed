@@ -1,7 +1,7 @@
-use crate::support::doc::{doc_lines, split_doc};
-use crate::support::ty::{last_unqualified_segment, single_type_arg};
 use super::range::{self, Range};
 use super::rules::kebab;
+use crate::support::doc::{doc_lines, split_doc};
+use crate::support::ty::{last_unqualified_segment, single_type_arg};
 use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
 use syn::ext::IdentExt;

@@ -306,7 +306,9 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
         .set("field:expires_in_days", "30");
     page.submit(ACTION_ISSUE).await.unwrap();
     assert_eq!(tokens.issue_calls(), 0);
-    assert!(page.html().contains("Abilities must be from the allowed catalog"));
+    assert!(page
+        .html()
+        .contains("Abilities must be from the allowed catalog"));
 
     page.set("field:name", "MCP Client")
         .set("field:abilities", json!(["reports:read"]))

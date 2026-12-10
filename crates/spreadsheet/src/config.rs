@@ -162,10 +162,7 @@ impl SpreadsheetPlugin {
 
     /// 显式覆盖注入到 Fly 后台的可插拔导入导出格式集合。
     #[cfg(all(feature = "xlsx", feature = "fly"))]
-    #[cfg_attr(
-        docsrs,
-        doc(cfg(all(feature = "xlsx", feature = "fly")))
-    )]
+    #[cfg_attr(docsrs, doc(cfg(all(feature = "xlsx", feature = "fly"))))]
     pub fn with_fly_formats(
         mut self,
         formats: kxed_livecell::fly::resource::transfer::TransferFormats,

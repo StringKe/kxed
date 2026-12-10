@@ -2,12 +2,12 @@ use super::import_sources::{
     open_csv_row_stream, open_xlsx_row_stream, ProbedSource, RowStream, RowStreamEvent,
 };
 use super::{storage_error, AsyncImportRequest, SpreadsheetJobProgress};
-use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient};
 use crate::import::issues_to_error;
 use crate::{
     BatchApplyOutcome, ImportMode, ImportOptions, ImportReport, ImportRowError, ImportedRow,
     MappedRow, RowMapper, SpreadsheetError, TabularFormat, TabularSchema,
 };
+use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient};
 use std::future::Future;
 
 const PROBE_BYTES: usize = 4096 + 3;

@@ -14,8 +14,6 @@ mod notification;
 pub use notification::{notify_job_completed, SpreadsheetJobNotification};
 
 #[cfg(feature = "object-store")]
-use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStoreError};
-#[cfg(feature = "object-store")]
 use crate::{
     BatchApplyOutcome, CellValue, CursorPage, ExportOptions, ImportOptions, ImportedRow, RowMapper,
     SpreadsheetError, TabularSchema,
@@ -23,6 +21,8 @@ use crate::{
 use crate::{ImportMode, SpreadsheetConfig, TabularFormat};
 #[cfg(feature = "object-store")]
 use bytes::Bytes;
+#[cfg(feature = "object-store")]
+use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStoreError};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "object-store")]
 use std::future::Future;

@@ -180,9 +180,9 @@ mod tests {
                     "kxed-fly-tenant",
                     crate::db::account_tables(),
                 )
-                    .await
-                    .unwrap()
-                    .with_password_params(params);
+                .await
+                .unwrap()
+                .with_password_params(params);
                 let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
                 demo_accounts(admin, PASSWORD).await.unwrap();
                 let alice = accounts.find_user_id("alice").await.unwrap();

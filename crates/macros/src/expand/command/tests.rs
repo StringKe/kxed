@@ -1,7 +1,7 @@
 use super::attrs::default_text;
-use crate::support::doc::{doc_lines, split_doc};
 use super::generate;
 use super::rules::{is_path_segment, kebab};
+use crate::support::doc::{doc_lines, split_doc};
 use quote::quote;
 use syn::{parse_quote, DeriveInput};
 

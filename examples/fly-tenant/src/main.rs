@@ -50,57 +50,54 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
-    let accounts = FlyAccountPlugin::seaorm(
-        "/account",
-        "/t/{tenant}/orders",
-        db::account_tables(),
-    )?
-        .with_tenancy(Tenancy::Multi)
-        .with_registration()
-        .with_account_brand(brand::account_brand("kxed"))
-        .with_panels(move |ready| {
-            let accounts = ready.accounts();
-            staff.install(accounts.clone());
-            let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
-            // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
-            let lines = orders::lines::pages(&orders, &ready.connection())?;
-            let overview = orders.clone();
-            let members = accounts.members_resource()?;
-            let users = accounts.users_resource()?;
-            let tenants = accounts.tenants_resource()?;
-            // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
-            let notifications = ready
-                .notifications()
-                .ok_or("the notification center needs the kxed `notify` feature")?;
-            // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
-            Panel::new("admin", "/t/{tenant}", accounts)
-                .brand(
-                    Brand::make(i18n::MESSAGES.label("order-brand"))
-                        .logo_image(brand::LOGO_MARK, ""),
-                )
-                .tenant_parameter("tenant")
-                .with_global_search()
-                .database_notifications(notifications)
-                .dashboard("/", move || home::Home::new(overview.clone()))
-                .group(
-                    Label::new(|page| i18n::MESSAGES.text(page, "nav-orders")),
-                    |panel| {
-                        panel.resource(orders).page(
-                            orders::board::PATH,
-                            Label::new(|page| i18n::MESSAGES.text(page, "order-board"))
-                                .icon(icons::svg("truck")),
-                            orders::board::Board::new,
-                        )
-                    },
-                )
-                .relation::<orders::Orders>(lines)
-                .group(
-                    Label::new(|page| i18n::MESSAGES.text(page, "nav-access")),
-                    |panel| panel.resource(members).resource(users).resource(tenants),
-                )
-                .register(&runtime)?;
-            Ok(())
-        });
+    let accounts =
+        FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())?
+            .with_tenancy(Tenancy::Multi)
+            .with_registration()
+            .with_account_brand(brand::account_brand("kxed"))
+            .with_panels(move |ready| {
+                let accounts = ready.accounts();
+                staff.install(accounts.clone());
+                let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
+                // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
+                let lines = orders::lines::pages(&orders, &ready.connection())?;
+                let overview = orders.clone();
+                let members = accounts.members_resource()?;
+                let users = accounts.users_resource()?;
+                let tenants = accounts.tenants_resource()?;
+                // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
+                let notifications = ready
+                    .notifications()
+                    .ok_or("the notification center needs the kxed `notify` feature")?;
+                // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
+                Panel::new("admin", "/t/{tenant}", accounts)
+                    .brand(
+                        Brand::make(i18n::MESSAGES.label("order-brand"))
+                            .logo_image(brand::LOGO_MARK, ""),
+                    )
+                    .tenant_parameter("tenant")
+                    .with_global_search()
+                    .database_notifications(notifications)
+                    .dashboard("/", move || home::Home::new(overview.clone()))
+                    .group(
+                        Label::new(|page| i18n::MESSAGES.text(page, "nav-orders")),
+                        |panel| {
+                            panel.resource(orders).page(
+                                orders::board::PATH,
+                                Label::new(|page| i18n::MESSAGES.text(page, "order-board"))
+                                    .icon(icons::svg("truck")),
+                                orders::board::Board::new,
+                            )
+                        },
+                    )
+                    .relation::<orders::Orders>(lines)
+                    .group(
+                        Label::new(|page| i18n::MESSAGES.text(page, "nav-access")),
+                        |panel| panel.resource(members).resource(users).resource(tenants),
+                    )
+                    .register(&runtime)?;
+                Ok(())
+            });
     let app = App::new()
         .config(loader)
         .routes(|router| {

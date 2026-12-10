@@ -69,12 +69,9 @@ mod tests {
             "sqlite://{}?mode=rwc",
             directory.path().join("fly.sqlite").display()
         );
-        let plugin = FlyAccountPlugin::seaorm(
-            "/account",
-            "/t/{tenant}/orders",
-            db::account_tables(),
-        )
-        .unwrap();
+        let plugin =
+            FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())
+                .unwrap();
         let harness = PluginHarness::new()
             .config_override("database.url", url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)

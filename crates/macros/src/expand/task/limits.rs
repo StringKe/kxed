@@ -25,9 +25,8 @@ pub(super) fn parse_rate(value: LitStr) -> syn::Result<Rate> {
     } else {
         format!("1{window}")
     };
-    let window_ms =
-        crate::support::duration::parse_whole_millis_in(&window, 1..=86_400_000, false)
-            .ok_or_else(invalid)?;
+    let window_ms = crate::support::duration::parse_whole_millis_in(&window, 1..=86_400_000, false)
+        .ok_or_else(invalid)?;
     Ok(Rate { limit, window_ms })
 }
 

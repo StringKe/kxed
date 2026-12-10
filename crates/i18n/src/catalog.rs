@@ -155,7 +155,12 @@ impl Catalog {
     pub(crate) fn active_overlay(&self) -> Option<Arc<OverlayLayer>> {
         self.has_overlay
             .load(Ordering::Acquire)
-            .then(|| self.overlay.read().unwrap_or_else(|e| e.into_inner()).clone())
+            .then(|| {
+                self.overlay
+                    .read()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            })
             .flatten()
     }
 
@@ -235,7 +240,11 @@ impl Catalog {
 
     fn format(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         if self.has_overlay.load(Ordering::Acquire) {
-            let layer = self.overlay.read().unwrap_or_else(|e| e.into_inner()).clone();
+            let layer = self
+                .overlay
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
             if let Some(text) = layer.and_then(|layer| layer.format_with(self, locale, key, args)) {
                 return Some(text);
             }
@@ -291,10 +300,7 @@ impl Catalog {
 
     /// 少传参数、用了没注册的函数或 NUMBER 收到非数字时 Fluent 照样给出带占位的文本；记在定义这条文案的 locale 上，每个 key 只在第一次写 warn。
     fn record_format_errors(&self, locale: &Locale, key: &str, error: &str) {
-        let mut failed = self
-            .format_errors
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut failed = self.format_errors.lock().unwrap_or_else(|e| e.into_inner());
         let first = failed.keys.insert((locale.clone(), key.to_string()));
         *failed.totals.entry(locale.clone()).or_default() += 1;
         if first {
@@ -304,13 +310,8 @@ impl Catalog {
 
     /// 按 locale 的格式化出错累计次数，与 [`Catalog::miss_total`] 同形，宿主据此输出 metrics。
     pub fn format_error_total(&self) -> Vec<(Locale, u64)> {
-        self.format_errors
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .totals
-            .iter()
-            .map(|(locale, count)| (locale.clone(), *count))
-            .collect()
+        let guard = self.format_errors.lock().unwrap_or_else(|e| e.into_inner());
+        guard.totals.iter().map(|(l, c)| (l.clone(), *c)).collect()
     }
 
     /// 每个 locale 只在第一次缺 key 时写 warn，之后只累计次数，缺 key 的请求再多也不会刷屏。

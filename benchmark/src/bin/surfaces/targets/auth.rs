@@ -33,13 +33,11 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 app = app.plugin(SecurityPlugin::new());
             }
             let store = Arc::new(MemoryAuthStore::new(4096).map_err(text)?);
-            app = app
-                .plugin(SessionPlugin::new())
-                .plugin(
-                    AuthPlugin::new()
-                        .with_store(store, Arc::new(authz::Accounts))
-                        .with_sessions(),
-                );
+            app = app.plugin(SessionPlugin::new()).plugin(
+                AuthPlugin::new()
+                    .with_store(store, Arc::new(authz::Accounts))
+                    .with_sessions(),
+            );
         }
         "jwt" => {
             app = app.plugin(AuthPlugin::new());

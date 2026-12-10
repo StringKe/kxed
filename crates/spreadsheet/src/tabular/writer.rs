@@ -1,9 +1,7 @@
 use crate::csv::{CsvOptions, CsvWriter};
 #[cfg(feature = "xlsx")]
 use crate::xlsx::{XlsxOptions, XlsxWriter};
-use crate::{
-    CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema,
-};
+use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema};
 use serde_json::Value;
 
 /// 统一写入选项。
