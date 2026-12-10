@@ -176,11 +176,7 @@ impl AuthzDecision {
         }
     }
 
-    pub fn deny(
-        matched_policies: Vec<String>,
-        deny_reason: DenyReason,
-        duration_us: u64,
-    ) -> Self {
+    pub fn deny(matched_policies: Vec<String>, deny_reason: DenyReason, duration_us: u64) -> Self {
         Self {
             allowed: false,
             matched_policies,

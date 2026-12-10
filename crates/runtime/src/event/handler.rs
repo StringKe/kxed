@@ -1,5 +1,5 @@
-use crate::event::metrics::RejectLog;
 use crate::event::metrics::EventMetrics;
+use crate::event::metrics::RejectLog;
 use crate::event::{Bytes, DeliveryTask, EventOn, EventOnOutcome, OnDelivery};
 use kxed_core::audit::{within_actor, Actor};
 use kxed_core::{

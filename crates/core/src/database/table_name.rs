@@ -98,7 +98,10 @@ pub fn derived_index_name(table: &str, suffix: &str) -> String {
     let reserved = 4 + 1 + suffix.len() + 1 + short_hash.len();
     if reserved < MAX_TABLE_NAME_LEN {
         let keep = MAX_TABLE_NAME_LEN - reserved;
-        format!("idx_{}_{suffix}_{short_hash}", &table[..keep.min(table.len())])
+        format!(
+            "idx_{}_{suffix}_{short_hash}",
+            &table[..keep.min(table.len())]
+        )
     } else {
         format!("idx_{short_hash}")
     }

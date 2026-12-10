@@ -17,7 +17,7 @@ pub use task::DURABLE_EVENT_NAME;
 pub mod testing_support {
     pub use super::key::{idempotency_key, keyed_event_id, next_event_id};
     pub use super::publication::{prepare, submit_each, submit_together, Prepared};
-    pub use super::startup_scan::{candidate, in_flight, scan, unresolvable, Unresolved};
+    pub use super::startup_scan::{in_flight, is_candidate, scan, unresolvable, Unresolved};
     pub use super::task::{
         clipped, deliver, input_limit, DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT,
         DURABLE_EVENT_NAME, FIELD_BYTES,

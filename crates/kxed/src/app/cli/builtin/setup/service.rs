@@ -3,7 +3,7 @@
 use super::service_ops;
 use super::service_spec::{ServiceOptions, ServiceSpec};
 use super::systemd::{self, io_failure, Scope};
-use super::unit::{plain_name, plain_path};
+use super::unit::{is_plain_name, is_plain_path};
 use crate::app::cli::builtin::{flag, optional, ready, Builtin};
 use crate::AppErr;
 use kxed_core::command::{usage_error, ArgKind, ArgSpec, CommandTier, ParsedArgs, Table};
@@ -248,7 +248,7 @@ pub(super) fn default_name() -> Result<String, AppErr> {
 }
 
 pub(super) fn validate_service_name(name: &str) -> Result<(), AppErr> {
-    if plain_name(name) {
+    if is_plain_name(name) {
         return Ok(());
     }
     Err(usage_error(format!(
@@ -257,7 +257,7 @@ pub(super) fn validate_service_name(name: &str) -> Result<(), AppErr> {
 }
 
 pub(super) fn validate_unquoted(what: &str, text: &str) -> Result<(), AppErr> {
-    if plain_path(text) {
+    if is_plain_path(text) {
         return Ok(());
     }
     Err(usage_error(format!(

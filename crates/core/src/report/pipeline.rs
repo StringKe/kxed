@@ -14,7 +14,8 @@ const QUEUE_CAPACITY: usize = 1024;
 
 /// 进程内同时只有一个 App 运行（`APP_SLOT`），下一个 App 启动时整体替换；前一个上报线程在队列清空后退出。
 static ACTIVE: parking_lot::RwLock<Option<Arc<Pipeline>>> = parking_lot::RwLock::new(None);
-static REPORTER_PANICS: LazyLock<KeyedLogWindow<()>> = LazyLock::new(KeyedLogWindow::default_window);
+static REPORTER_PANICS: LazyLock<KeyedLogWindow<()>> =
+    LazyLock::new(KeyedLogWindow::default_window);
 
 /// App 收集的上报设置，`App::report_errors`、`App::dont_report` 与 `App::report_sample` 写入这里。
 #[derive(Clone)]

@@ -24,7 +24,6 @@ pub(crate) use slot::HandlerSlot;
 
 use crate::server::{ReceiverRejectMetrics, Runtime};
 use crate::topic::fanout_local;
-use kxed_utils::log_gate::LogWindow;
 use crate::topic::TopicFanout;
 use crate::AppCtx;
 use bytes::Bytes;
@@ -39,6 +38,7 @@ use kxed_runtime::fabric::{
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
 use kxed_runtime::presence::{ClientFrame, PresenceRuntime};
+use kxed_utils::log_gate::LogWindow;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 

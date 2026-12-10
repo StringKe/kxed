@@ -1,6 +1,7 @@
 use super::acme_cache::{
     atomic_write, now_unix, resolve_directory_url, CachedCert, ACCOUNT_FILE, CERT_FILE, KEY_FILE,
 };
+use super::acme_challenge::{authz_needs_challenge, poll_order_ready, ChallengeGuard};
 use super::acme_dns::{Dns01Client, Dns01Config, DnsChallengeRecord};
 use super::record_not_after;
 use super::redirect::AcmeChallengeStore;
@@ -8,8 +9,8 @@ use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
 use crate::plugin::{PluginResult, PluginStopToken};
 use instant_acme::{
-    Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, NewAccount,
-    NewOrder, Order, OrderStatus, RetryPolicy,
+    Account, AccountCredentials, ChallengeType, Identifier, NewAccount, NewOrder, Order,
+    OrderStatus, RetryPolicy,
 };
 use rcgen::{CertificateParams, KeyPair};
 use rustls::crypto::CryptoProvider;
@@ -318,39 +319,4 @@ async fn drive_dns01_authorizations(
             .map_err(|error| format!("ACME DNS-01 challenge set_ready failed: {error}"))?;
     }
     poll_order_ready(order).await
-}
-
-async fn poll_order_ready(order: &mut Order) -> Result<OrderStatus, String> {
-    order
-        .poll_ready(&RetryPolicy::default())
-        .await
-        .map_err(|error| format!("ACME order poll_ready failed: {error}"))
-}
-
-fn authz_needs_challenge(status: AuthorizationStatus) -> Result<bool, String> {
-    match status {
-        AuthorizationStatus::Valid => Ok(false),
-        AuthorizationStatus::Pending => Ok(true),
-        other => Err(format!("ACME authorization in unexpected state: {other:?}")),
-    }
-}
-
-struct ChallengeGuard {
-    store: AcmeChallengeStore,
-    tokens: Vec<String>,
-}
-
-impl ChallengeGuard {
-    fn register(&mut self, token: String, key_auth: String) {
-        self.store.insert(token.clone(), key_auth);
-        self.tokens.push(token);
-    }
-}
-
-impl Drop for ChallengeGuard {
-    fn drop(&mut self) {
-        for token in &self.tokens {
-            self.store.remove(token);
-        }
-    }
 }

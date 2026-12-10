@@ -91,7 +91,7 @@ pub fn event_json_result<E: Serialize>(name: &str, event: &E) -> Result<Bytes, E
         },
     ) {
         Ok(()) => Ok(Bytes::from(output.into_vec())),
-        Err(_) if output.exceeded() => Err(EventJsonError::TooLarge),
+        Err(_) if output.is_exceeded() => Err(EventJsonError::TooLarge),
         Err(error) => {
             tracing::warn!(
                 category = "codec",

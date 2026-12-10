@@ -113,11 +113,7 @@ impl Authorizer for StubAuthorizer {
             if request.action == "Note::Create" {
                 Ok(AuthzDecision::allow(vec!["note-create".to_owned()], 5))
             } else {
-                Ok(AuthzDecision::deny(
-                    vec![],
-                    DenyReason::NoMatchingPermit,
-                    5,
-                ))
+                Ok(AuthzDecision::deny(vec![], DenyReason::NoMatchingPermit, 5))
             }
         })
     }

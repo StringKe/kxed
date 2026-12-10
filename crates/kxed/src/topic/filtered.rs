@@ -3,8 +3,8 @@
 
 use super::TopicFanout;
 use crate::connection::{validate_binary_frame, Filtered, TopicSink};
-use crate::topic::{bounded_websocket_text, event_websocket_text};
 use crate::protocol::MAX_WEBSOCKET_PAYLOAD;
+use crate::topic::{bounded_websocket_text, event_websocket_text};
 use kxed_core::WsFrame;
 use kxed_runtime::presence::{ClientFrame, FrameSendError, FrameSink};
 

@@ -1,6 +1,12 @@
 #[cfg(feature = "object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub use kxed_spreadsheet::AsyncSpreadsheetRunner;
+#[cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly"))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly")))
+)]
+pub use kxed_spreadsheet::XlsxImportFormat;
 pub use kxed_spreadsheet::{
     classify_transfer_size, normalize_header_token, run_import, spreadsheet_error_of,
     AppCtxSpreadsheet, AsyncExportOutcome, AsyncExportRequest, AsyncImportOutcome,
@@ -18,17 +24,9 @@ pub use kxed_spreadsheet::{
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_spreadsheet::{fly_transfer_formats, MultiSheetExport, XlsxExportFormat};
-#[cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly"))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly")))
-)]
-pub use kxed_spreadsheet::XlsxImportFormat;
 #[cfg(feature = "spreadsheet-xlsx")]
 #[cfg_attr(docsrs, doc(cfg(feature = "spreadsheet-xlsx")))]
-pub use kxed_spreadsheet::{
-    inspect_zip_bytes, XlsxOptions, XlsxReader, XlsxWriter, ZipInspection,
-};
+pub use kxed_spreadsheet::{inspect_zip_bytes, XlsxOptions, XlsxReader, XlsxWriter, ZipInspection};
 #[cfg(feature = "notify")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
 pub use kxed_spreadsheet::{notify_job_completed, SpreadsheetJobNotification};

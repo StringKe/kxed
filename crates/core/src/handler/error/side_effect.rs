@@ -1,7 +1,7 @@
 use super::{AppErr, Failure};
-use kxed_utils::log_gate::KeyedLogWindow;
 use crate::{CallFailure, FailureClass};
 use axum::http::StatusCode;
+use kxed_utils::log_gate::KeyedLogWindow;
 use std::sync::LazyLock;
 use std::time::Instant;
 

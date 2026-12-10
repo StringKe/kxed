@@ -11,9 +11,7 @@ pub use after_response::AfterWork;
 use crate::crypto::{AppKey, AppKeyRing};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
-use crate::{
-    ClientIp, ConfigError, ConfigRepository, ConfigSection, RequestContext, TenantId,
-};
+use crate::{ClientIp, ConfigError, ConfigRepository, ConfigSection, RequestContext, TenantId};
 use axum::{extract::FromRequestParts, http::request::Parts};
 use recheck::ConnectionChecks;
 use std::net::IpAddr;

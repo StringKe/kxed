@@ -49,7 +49,7 @@ fn reference_encode<T: Serialize + ?Sized>(
     let mut output = kxed_utils::codec::BoundedBuffer::reusing(bytes, limit);
     match ciborium::ser::into_writer(value, &mut output) {
         Ok(()) => Ok(output.into_vec()),
-        Err(_) if output.exceeded() => Err(EncodeFailure::TooLarge),
+        Err(_) if output.is_exceeded() => Err(EncodeFailure::TooLarge),
         Err(error) => Err(EncodeFailure::Invalid(error.to_string())),
     }
 }

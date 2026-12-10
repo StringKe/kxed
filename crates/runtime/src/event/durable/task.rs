@@ -274,7 +274,7 @@ impl DurableEventDelivery {
 #[cfg(not(kxed_loom))]
 fn throttled() -> bool {
     static LAST: OnceLock<SecThrottle> = OnceLock::new();
-    LAST.get_or_init(|| SecThrottle::new(10)).due_now()
+    LAST.get_or_init(|| SecThrottle::new(10)).is_due_now()
 }
 
 /// loom 构建不经过进程级限频：限频器装在 static 里，loom 的原子不能跨模型执行复用。

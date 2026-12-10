@@ -8,7 +8,9 @@ impl SqlTaskStore {
         Query::select()
             .expr(Expr::val(1_i64))
             .from(children.clone())
-            .and_where(Expr::col((children.clone(), "namespace")).equals((table.clone(), "namespace")))
+            .and_where(
+                Expr::col((children.clone(), "namespace")).equals((table.clone(), "namespace")),
+            )
             .and_where(Expr::col((children.clone(), "task_id")).equals((table.clone(), "id")))
             .and_where(Expr::col((children, "task_incarnation")).equals((table, "incarnation")))
             .to_owned()

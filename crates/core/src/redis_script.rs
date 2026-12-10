@@ -174,7 +174,12 @@ fn sha1_hex(input: &[u8]) -> String {
     }
 
     let mut digest = [0u8; 20];
-    for (dst, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip([h0, h1, h2, h3, h4]) {
+    for (dst, word) in digest
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip([h0, h1, h2, h3, h4])
+    {
         *dst = word.to_be_bytes();
     }
     const_hex::encode(digest)

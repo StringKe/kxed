@@ -1,5 +1,6 @@
 #[cfg(feature = "openapi")]
 mod api;
+mod auth_decl;
 mod deprecation;
 mod embedded;
 mod group;
@@ -15,6 +16,7 @@ mod site_layer;
 mod site_policy;
 #[cfg(test)]
 mod tests;
+mod top_level;
 
 use super::methods::{self, IntoMethodRoute};
 use crate::protocol::{Socket, Ws};
@@ -28,7 +30,7 @@ pub use group::{Grouped, RouteGroup, TopLevel};
 #[cfg(feature = "static-files")]
 pub(crate) use host_dispatch::extract_request_host;
 pub(crate) use host_dispatch::{normalize_host_binding, HostDispatch, HostDispatchSlot};
-use kxed_core::auth::{ActionSet, RouteAuthDecl};
+use kxed_core::auth::RouteAuthDecl;
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 pub(crate) use mount::AxumMount;
@@ -139,7 +141,11 @@ impl<Scope> Router<Scope> {
         let method_names: Vec<String> = if route.methods().is_empty() {
             vec!["*".to_owned()]
         } else {
-            route.methods().iter().map(|m| m.as_str().to_owned()).collect()
+            route
+                .methods()
+                .iter()
+                .map(|m| m.as_str().to_owned())
+                .collect()
         };
         let current = self.inner.clone();
         let path_for_decl = path.clone();
@@ -148,7 +154,8 @@ impl<Scope> Router<Scope> {
             current.route(&path, route.into_axum())
         });
         if self.table.len() > before_len {
-            self.auth_decls.push((path_for_decl, method_names, auth_decl));
+            self.auth_decls
+                .push((path_for_decl, method_names, auth_decl));
             self.last_auth_decl_count = 1;
         } else {
             self.last_auth_decl_count = 0;
@@ -236,80 +243,6 @@ impl<Scope> Router<Scope> {
         self
     }
 
-    /// 为刚注册的 HTTP 路由绑定强类型 [`ActionSet`] 授权声明。
-    pub fn action<A: ActionSet>(&mut self, action: A) -> &mut Self {
-        self.with_auth_decl(RouteAuthDecl::action(action))
-    }
-
-    /// 为刚注册的 HTTP 路由绑定动作 ID 授权声明。
-    pub fn action_id(&mut self, action_id: impl Into<String>) -> &mut Self {
-        self.with_auth_decl(RouteAuthDecl::Action(action_id.into()))
-    }
-
-    /// 显式将刚注册的 HTTP 路由标记为公开端点（必须提供非空理由）。
-    pub fn public(&mut self, reason: impl Into<String>) -> &mut Self {
-        self.with_auth_decl(RouteAuthDecl::Public {
-            reason: reason.into(),
-        })
-    }
-
-    /// 为刚注册的 HTTP 路由设置 [`RouteAuthDecl`]（支持单路由及 `embedded_assets` 等一次注册多条路由的辅助方法）。
-    pub fn with_auth_decl(&mut self, decl: RouteAuthDecl) -> &mut Self {
-        let count = self.last_auth_decl_count.min(self.auth_decls.len());
-        if count > 0 {
-            let start = self.auth_decls.len() - count;
-            for (_, _, slot) in &mut self.auth_decls[start..] {
-                *slot = Some(decl.clone());
-            }
-        } else {
-            self.startup_errors.push(
-                "Router::action/public/with_auth_decl called before registering any HTTP route"
-                    .to_owned(),
-            );
-        }
-        self
-    }
-
-    /// 启用启动期严格路由授权声明校验：任何未绑定 `Action(...)` 或 `Public { reason }` 的 HTTP 端点将阻止启动。
-    pub fn require_route_auth_decls(&mut self) -> &mut Self {
-        self.strict_auth_decls = true;
-        self
-    }
-
-    /// 返回全部 HTTP 路由的授权声明清单，供权限矩阵导出与启动期校验使用。
-    pub fn route_auth_decls(&self) -> &[(String, Vec<String>, Option<RouteAuthDecl>)] {
-        &self.auth_decls
-    }
-
-    /// 严格校验当前路由表中的每一条 HTTP 路由均具备合法的 [`RouteAuthDecl`]。
-    pub fn validate_route_auth_decls(&self) -> std::result::Result<(), Vec<String>> {
-        let mut errors = Vec::new();
-        for (path, methods, decl) in &self.auth_decls {
-            let label = format!("{} {path}", methods.join("|"));
-            match decl {
-                Some(RouteAuthDecl::Action(id)) if id.trim().is_empty() => {
-                    errors.push(format!("HTTP route `{label}` has an empty Action id"));
-                }
-                Some(RouteAuthDecl::Public { reason }) if reason.trim().is_empty() => {
-                    errors.push(format!(
-                        "HTTP route `{label}` is declared Public with an empty reason"
-                    ));
-                }
-                Some(_) => {}
-                None => {
-                    errors.push(format!(
-                        "HTTP route `{label}` is missing RouteAuthDecl (call .action(...) or .public(reason))"
-                    ));
-                }
-            }
-        }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
-    }
-
     /// 登记成功的应用路由，按登记顺序；`routes` 命令离线列出它们。
     pub(crate) fn route_table(&self) -> &[RouteInfo] {
         &self.table
@@ -346,94 +279,5 @@ impl<Scope> Router<Scope> {
             "duplicate route name {name:?}: {path} and {} both use it, and ctx.route_url needs one path per name",
             taken.path
         ))
-    }
-}
-
-/// 作用于整张路由表的入口只在顶层：axum graph 不认组的前缀，组内没有这些方法。
-impl Router {
-    pub fn new() -> Self {
-        Self::scoped(String::new())
-    }
-
-    pub fn from_axum(router: AxumRouter) -> Self {
-        let mut wrapped = Self::new();
-        wrapped.merge_axum(router);
-        wrapped
-    }
-
-    pub fn into_axum(mut self) -> std::result::Result<AxumRouter, String> {
-        if let Some(error) = self.top_level_layer_error() {
-            return Err(error);
-        }
-        self.finish();
-        if let Some(error) = self.startup_errors.first() {
-            Err(error.clone())
-        } else if !self.ws.is_empty() {
-            Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
-        } else {
-            self.into_static_axum()
-        }
-    }
-
-    /// 与组同一条规则：layer 到不了 WebSocket 路由，带 layer 的路由表不能再登记 WebSocket；没有 HTTP 路由时 layer 无处可套。
-    /// 写在哪一行都一样，所以在登记完成后判定，`start` 与预检用同一个结论。
-    pub(crate) fn top_level_layer_error(&self) -> Option<String> {
-        if self.layers.is_empty() {
-            None
-        } else if !self.ws.is_empty() {
-            Some("Router::layer is written on the top level and WebSocket routes are registered there with App::ws or Router::ws, and a layer never runs on a WebSocket route; move the HTTP routes and the layer into router.group(\"\", ..) and check access in the WebSocket handler".to_owned())
-        } else if !self.inner.has_routes() {
-            Some("Router::layer is written on the top level but no HTTP routes are registered; add routes or remove the layer".to_owned())
-        } else {
-            None
-        }
-    }
-
-    /// 把顶层 `layer` 套在此刻登记的全部 HTTP 路由上，可重复调用。
-    /// 运行时组装在挂静态目录与 WebSocket 路由之前调用一次，中间件因此不包静态目录与 WebSocket；没有 HTTP 路由时没有可包的，什么也不做。
-    pub(crate) fn finish(&mut self) {
-        if self.strict_auth_decls {
-            if let Err(errors) = self.validate_route_auth_decls() {
-                self.startup_errors.extend(errors);
-            }
-        }
-        let layers = std::mem::take(&mut self.layers);
-        if layers.is_empty() || !self.inner.has_routes() {
-            return;
-        }
-        // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
-        let routes = std::mem::take(&mut self.inner);
-        self.inner = layers
-            .into_iter()
-            .rev()
-            .fold(routes, |router, layer| layer(router));
-    }
-
-    /// 改写整张 axum graph 的出口，闭包拿到的是 `kxed::axum::Router`：`nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
-    /// 中间件用 [`Router::layer`]。
-    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
-    pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
-        let current = self.inner.clone();
-        self.graft("axum router", [RouteInfo::mount("*")], move || {
-            configure(current)
-        })
-    }
-
-    pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
-        self.map_axum(|current| current.merge(router))
-    }
-
-    pub fn fallback<H, T>(&mut self, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.map_axum(|router| router.fallback(handler))
-    }
-}
-
-impl Default for Router {
-    fn default() -> Self {
-        Self::new()
     }
 }

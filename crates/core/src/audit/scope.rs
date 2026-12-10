@@ -66,12 +66,12 @@ pub fn poll_within_request<R>(context: &RequestContext, poll: impl FnOnce() -> R
 
 /// 把当前作用域带进将要 spawn 的 future。
 pub fn within_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
-    let scope = ACTOR.try_with(Clone::clone).unwrap_or_else(|_| {
-        ActorScope::Fixed {
+    let scope = ACTOR
+        .try_with(Clone::clone)
+        .unwrap_or_else(|_| ActorScope::Fixed {
             actor: Actor::system(),
             request_id: None,
-        }
-    });
+        });
     ACTOR.scope(scope, future)
 }
 

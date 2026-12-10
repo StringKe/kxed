@@ -115,7 +115,7 @@ impl ServiceUnit<'_> {
 }
 
 /// unit 里的路径不加引号：`/bin/sh -c '..'` 与 systemd 的 `%` specifier、`$` 展开都碰不到这些字符。
-pub fn plain_path(text: &str) -> bool {
+pub fn is_plain_path(text: &str) -> bool {
     !text.is_empty()
         && text.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'_' | b'-' | b'+' | b'@')
@@ -123,7 +123,7 @@ pub fn plain_path(text: &str) -> bool {
 }
 
 /// service 名不能带路径分隔符或相对目录段。
-pub fn plain_name(text: &str) -> bool {
+pub fn is_plain_name(text: &str) -> bool {
     !text.is_empty()
         && text != "."
         && text != ".."

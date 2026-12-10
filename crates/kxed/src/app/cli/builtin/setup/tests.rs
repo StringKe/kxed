@@ -1,6 +1,6 @@
 use super::launchd::{parse_print_output, LaunchdPlist, LaunchdPrintState};
 use super::systemd::place_unit;
-use super::unit::{plain_name, plain_path, ServiceUnit};
+use super::unit::{is_plain_name, is_plain_path, ServiceUnit};
 use super::{SERVICE_SHOW, SETUP};
 use crate::app::cli::builtin::tests::call;
 use crate::App;
@@ -215,7 +215,7 @@ fn placing_a_unit_never_overwrites_without_force_and_replaces_with_force() {
 #[test]
 fn unit_paths_with_shell_or_specifier_characters_are_refused() {
     for accepted in ["/srv/app", "/opt/kxed/bin/app-1.2_x+y@z"] {
-        assert!(plain_path(accepted), "{accepted}");
+        assert!(is_plain_path(accepted), "{accepted}");
     }
     let refused = [
         "",
@@ -227,9 +227,9 @@ fn unit_paths_with_shell_or_specifier_characters_are_refused() {
         "/srv/中",
     ];
     for bad in refused {
-        assert!(!plain_path(bad), "{bad:?}");
+        assert!(!is_plain_path(bad), "{bad:?}");
     }
-    assert!(plain_name("my-app_1.0") && !plain_name("a/b") && !plain_name(".."));
+    assert!(is_plain_name("my-app_1.0") && !is_plain_name("a/b") && !is_plain_name(".."));
 }
 
 #[test]

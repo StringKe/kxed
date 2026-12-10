@@ -30,8 +30,8 @@ pub mod plugins;
 mod position;
 pub mod prelude;
 mod protocol;
-mod server;
 mod serialization;
+mod server;
 pub(crate) use kxed_core::sync;
 mod telemetry;
 #[cfg(feature = "testing")]
@@ -153,10 +153,10 @@ pub mod http {
             Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,
             PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
         };
-        pub use kxed_web_site::HostCaptures;
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};
+        pub use kxed_web_site::HostCaptures;
     }
 }
 
@@ -222,8 +222,8 @@ pub mod presence {
 
 /// Event 能力：发布只有 `ctx.emit(event).await` 一个入口，这里是它的 future 与错误。
 pub mod event {
-    pub use kxed_runtime::event::{AppCtxEvent, Emit, EmitError};
     pub use kxed_runtime::event::Event;
+    pub use kxed_runtime::event::{AppCtxEvent, Emit, EmitError};
 }
 
 /// Resident 能力：`ctx.resident::<R>(id)` 返回 `ResidentRef`，`call` 与 `notify` 失败返回 `ResidentCallError`，非法 id 也在这时报出。
@@ -263,39 +263,7 @@ pub mod procedure {
     pub use kxed_runtime::procedure::{Placement, RpcRouter};
 }
 
-/// Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；`TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
-pub mod task {
-    pub use crate::position::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};
-    pub use kxed_runtime::task::storage;
-    #[cfg(feature = "task-sql")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
-    pub use kxed_runtime::task::TaskTables;
-    pub use kxed_runtime::task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
-    pub use kxed_runtime::task::{
-        AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,
-        MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
-        ReduceCtx, TaskCtx, TaskFuture, TaskMiddleware, TaskMode, TaskNext, TaskOrigin, TaskSpec,
-    };
-    pub use kxed_runtime::task::{BatchProgress, TaskRate, Unique, UniqueConflict, UniquePolicy};
-    pub use kxed_runtime::task::{
-        CancelOutcome, DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
-        DeadLetterQuery, DeadLetterReplay, ParseDeadLetterCursorError, ParseTaskIdError,
-        PendingCancelReport, ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure,
-        TaskHandle, TaskId, TaskInfo, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError,
-        TaskResult, TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
-    };
-    pub use kxed_runtime::task::{
-        CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,
-        CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap, CronReadError,
-        CronReconcileError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
-        CronSchedulePage, CronScheduleRow, CronTriggerError, IntoCronSchedule,
-        ParseCronOccurrenceIdError, ParseCronScheduleIdError,
-    };
-    pub use kxed_runtime::task::{
-        Exclusive, ExclusivePolicy, IdempotencyKey, QueueControlError, QueueState,
-        RetentionWarnings, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
-    };
-}
+pub mod task;
 
 /// 启动 App 的进程入口：自建多线程 Tokio runtime 运行 `async fn main`，停机后 runtime 至多再等 2s，卡住的阻塞任务不会让进程挂住。
 /// ```no_run

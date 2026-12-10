@@ -149,10 +149,7 @@ const MAX_IN_FLIGHT: usize = 8;
 
 /// 各订阅者的记录分别提交，不在同一事务里：任何一条失败都不撤销已接纳的。
 /// 记录并发提交，首条失败后停止派发尚未启动的记录并等待在途提交收尾：`admitted` 按订阅顺序列出全部已接纳者，错误取订阅顺序里第一条失败。
-pub async fn submit_each<F, Fut>(
-    deliveries: Prepared,
-    mut submit: F,
-) -> Result<(), EmitError>
+pub async fn submit_each<F, Fut>(deliveries: Prepared, mut submit: F) -> Result<(), EmitError>
 where
     F: FnMut(DurableEventDelivery, String) -> Fut,
     Fut: Future<Output = Result<(), TaskSubmitError>>,

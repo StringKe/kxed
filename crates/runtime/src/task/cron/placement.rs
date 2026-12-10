@@ -219,4 +219,4 @@ fn hex(bytes: &[u8; 16]) -> String {
 
 #[cfg(test)]
 #[path = "placement_tests.rs"]
-mod tests;
+mod placement_tests;

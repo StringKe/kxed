@@ -1,11 +1,11 @@
 //! durable 订阅者调整标识后，存量记录经 `aliases` 或缺省函数名路由到当前订阅者；无匹配订阅者的记录按退避重试后转入死信。
 
-use kxed_runtime::event::durable::testing_support::{
-    deliver, DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME,
-};
 use super::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_runtime::event::durable::testing_support::{
+    deliver, DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME,
+};
 use kxed_runtime::event::Event;
 use kxed_runtime::task::{
     AppCtxTasks as _, DeadLetterQuery, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSpec,

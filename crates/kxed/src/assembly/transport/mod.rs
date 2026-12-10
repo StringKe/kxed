@@ -1,12 +1,13 @@
 mod bind;
 mod conflicts;
+mod context;
 mod exposure;
 mod registrations;
 mod spawn;
 pub(crate) mod startup_log;
 mod supervisor;
 
-use super::{MailboxPlugin, RuntimeViewState};
+use super::MailboxPlugin;
 use crate::app::Listeners;
 use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop};
 use crate::plugin::{PluginError, PluginId};
@@ -16,7 +17,9 @@ use crate::protocol::{Router, TcpService, UdpService};
 use crate::server::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
 use crate::App;
 use bind::PendingTransport;
-use kxed_core::{ConfigRepository, WsRoutes};
+pub(crate) use context::security_registered;
+use context::{implicit_environment, trusted_proxy_unset, RuntimeContext};
+use kxed_core::WsRoutes;
 use registrations::{check_registrations, check_routes_and_listeners};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -201,7 +204,11 @@ impl Plugin for TransportPlugin {
         crate::protocol::http::grpc_stream::register_metrics();
         let (addresses, pending, host_dispatch, asset_manifest) =
             self.prepare_servers(runtime.clone(), &repository).await?;
-        if !asset_manifest.is_empty() && ctx.app_state().get::<kxed_web_site::AssetManifest>().is_none()
+        if !asset_manifest.is_empty()
+            && ctx
+                .app_state()
+                .get::<kxed_web_site::AssetManifest>()
+                .is_none()
         {
             ctx.provide(asset_manifest)?;
         }
@@ -231,7 +238,10 @@ impl Plugin for TransportPlugin {
         let trusted_hosts = ctx
             .config_repository()
             .ok()
-            .and_then(|repo| repo.config::<crate::plugins::security::SecurityConfig>().ok())
+            .and_then(|repo| {
+                repo.config::<crate::plugins::security::SecurityConfig>()
+                    .ok()
+            })
             .map(|cfg| cfg.trusted_hosts.clone())
             .unwrap_or_default();
         #[cfg(not(feature = "security"))]
@@ -300,54 +310,6 @@ impl Plugin for TransportPlugin {
         }
     }
 }
-
-fn implicit_environment(repository: &ConfigRepository) -> Option<String> {
-    let sources = repository.sources();
-    sources
-        .has_implicit_environment_overlay()
-        .then(|| sources.environment.clone())
-}
-
-#[cfg(feature = "security")]
-fn trusted_proxy_unset(repository: &ConfigRepository) -> PluginResult<bool> {
-    use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
-    let config = repository
-        .config::<SecurityConfig>()
-        .map_err(PluginError::from)?;
-    Ok(config.trusted_proxy.policy == TrustedProxyPolicy::Unset)
-}
-
-#[cfg(not(feature = "security"))]
-fn trusted_proxy_unset(_repository: &ConfigRepository) -> PluginResult<bool> {
-    Ok(false)
-}
-
-#[cfg(feature = "security")]
-pub(crate) fn security_registered(registered: &[PluginId]) -> bool {
-    registered.contains(&PluginId::of::<crate::plugins::security::SecurityPlugin>())
-}
-
-#[cfg(not(feature = "security"))]
-pub(crate) fn security_registered(_registered: &[PluginId]) -> bool {
-    false
-}
-
-trait RuntimeContext {
-    fn runtime_state(&self) -> PluginResult<Arc<RuntimeViewState>>;
-}
-
-macro_rules! runtime_context {
-    ($context:ty) => {
-        impl RuntimeContext for $context {
-            fn runtime_state(&self) -> PluginResult<Arc<RuntimeViewState>> {
-                self.require_state::<RuntimeViewState>()
-            }
-        }
-    };
-}
-
-runtime_context!(PluginRun);
-runtime_context!(PluginStop);
 
 impl Drop for TransportPlugin {
     fn drop(&mut self) {

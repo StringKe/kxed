@@ -31,23 +31,29 @@ async fn custom_prefix_initializes_tables_and_derived_indexes_without_default_ta
     super::initialize(&database, driver.as_ref(), KIND, &tables)
         .await
         .unwrap();
-    assert!(catalog::is_complete(&database, driver.as_ref(), KIND, &tables)
-        .await
-        .unwrap());
+    assert!(
+        catalog::is_complete(&database, driver.as_ref(), KIND, &tables)
+            .await
+            .unwrap()
+    );
 
     let default_tables = TaskTables::default();
-    assert!(!catalog::is_complete(&database, driver.as_ref(), KIND, &default_tables)
-        .await
-        .unwrap());
+    assert!(
+        !catalog::is_complete(&database, driver.as_ref(), KIND, &default_tables)
+            .await
+            .unwrap()
+    );
 
     // 同一库内同时初始化不同前缀不会产生表名或索引名冲突。
     let other = TaskTables::with_prefix("beta").unwrap();
     super::initialize(&database, driver.as_ref(), KIND, &other)
         .await
         .unwrap();
-    assert!(catalog::is_complete(&database, driver.as_ref(), KIND, &other)
-        .await
-        .unwrap());
+    assert!(
+        catalog::is_complete(&database, driver.as_ref(), KIND, &other)
+            .await
+            .unwrap()
+    );
 
     // 已有表的审计列类型不符时直接返回 SchemaMismatch。
     let mismatch = super::initialize(&database, driver.as_ref(), ActorIdKind::Uuid, &tables).await;

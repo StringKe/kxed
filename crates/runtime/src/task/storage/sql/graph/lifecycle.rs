@@ -1,7 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::{
-    transaction, GraphMapCheckpoint, GraphPhase, SqlTaskStore, TaskLease, TaskStoreError,
-};
+use super::{transaction, GraphMapCheckpoint, GraphPhase, SqlTaskStore, TaskLease, TaskStoreError};
 use crate::task::TaskMode;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};

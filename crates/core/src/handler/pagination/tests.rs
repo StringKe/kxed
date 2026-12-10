@@ -240,5 +240,8 @@ fn sort_direction_and_dead_letter_page_preserve_wire_contract() {
     );
 
     let page: DeadLetterPage<u32> = DeadLetterPage::default();
-    assert_eq!(serde_json::to_value(&page).unwrap(), json!({"letters": [], "next": null}));
+    assert_eq!(
+        serde_json::to_value(&page).unwrap(),
+        json!({"letters": [], "next": null})
+    );
 }

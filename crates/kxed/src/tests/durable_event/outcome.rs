@@ -1,13 +1,13 @@
 //! durable 订阅者的 `Err` 按 `CallFailure` 分类决定重试还是直接进死信，没有记录分类的 `AppErr` 5xx 重试；
 //! 执行时不在每进程订阅的 Task 接纳闸门里。
 
-use kxed_runtime::event::durable::testing_support::{
-    clipped, deliver, DurableDeliveryError, DurableEventDelivery, FIELD_BYTES,
-};
 use super::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_runtime::event::durable::testing_support::{
+    clipped, deliver, DurableDeliveryError, DurableEventDelivery, FIELD_BYTES,
+};
 use kxed_runtime::event::Event;
 use kxed_runtime::task::{
     AppCtxTasks as _, DeadLetterQuery, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSpec,

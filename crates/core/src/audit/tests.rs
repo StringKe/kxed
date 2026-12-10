@@ -203,8 +203,13 @@ fn an_impersonated_identity_preserves_dual_principals_and_stamps_operator() {
         .with_impersonator(operator)
         .unwrap();
     let actor = Actor::from_identity(&target);
-    assert_eq!((actor.entity_type(), actor.entity_id()), ("user", Some("2")));
-    let imp = actor.impersonator().expect("impersonator should be preserved");
+    assert_eq!(
+        (actor.entity_type(), actor.entity_id()),
+        ("user", Some("2"))
+    );
+    let imp = actor
+        .impersonator()
+        .expect("impersonator should be preserved");
     assert_eq!((imp.entity_type(), imp.id()), ("user", "1"));
     let stamp = actor.effective_stamp(ActorIdKind::BigInt).unwrap();
     assert_eq!(stamp.actor_type.as_ref(), "user");
@@ -213,7 +218,9 @@ fn an_impersonated_identity_preserves_dual_principals_and_stamps_operator() {
 
 #[test]
 fn dual_principal_actor_and_authz_audit_events_capture_full_chain() {
-    use crate::auth::{AuthContext, AuthzDecision, AuthzRequest, DenyReason, EntityUid, PrincipalUid};
+    use crate::auth::{
+        AuthContext, AuthzDecision, AuthzRequest, DenyReason, EntityUid, PrincipalUid,
+    };
 
     let service = PrincipalUid::new("Service", "billing").unwrap();
     let initiator = PrincipalUid::new("AdminUser", "42").unwrap();

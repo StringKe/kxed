@@ -100,14 +100,14 @@ pub use settings::{
     MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES,
 };
 pub use status::TaskStatus;
+#[cfg(feature = "task-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
+pub use storage::TaskTables;
 pub use storage::{
     BatchProgress, TaskRate, Unique, UniqueConflict, UniquePolicy, MAX_GLOBAL_CONCURRENCY,
     MAX_UNIQUE_KEY_BYTES, MAX_UNIQUE_PERIOD,
 };
 pub use storage::{Exclusive, ExclusivePolicy, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
-#[cfg(feature = "task-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "task-sql")))]
-pub use storage::TaskTables;
 pub use submit::{IntoCronSchedule, Submit};
 #[doc(hidden)]
 pub use task_id::key_of;

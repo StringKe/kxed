@@ -1,6 +1,6 @@
 use super::{AppErr, Failure};
-use kxed_utils::log_gate::KeyedLogWindow;
 use crate::FailureClass;
+use kxed_utils::log_gate::KeyedLogWindow;
 use std::panic::Location;
 use std::sync::LazyLock;
 use std::time::Instant;

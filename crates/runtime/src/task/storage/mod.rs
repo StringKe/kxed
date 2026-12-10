@@ -5,10 +5,7 @@ use std::time::Duration;
 
 mod error;
 pub use crate::task::durable::envelope::ENVELOPE_FORMAT;
-#[cfg(all(
-    feature = "testing",
-    any(feature = "task-sql", feature = "task-redis")
-))]
+#[cfg(all(feature = "testing", any(feature = "task-sql", feature = "task-redis")))]
 #[doc(hidden)]
 pub use backend::reset_warn_throttle;
 pub use error::TaskStoreError;

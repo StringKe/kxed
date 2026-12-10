@@ -1,7 +1,6 @@
 use crate::connection::{validate_binary_frame, ConnectionWire};
 use crate::protocol;
 use crate::server::Runtime;
-use kxed_utils::log_gate::SecThrottle;
 use crate::topic::{send_filtered, FilteredSend, TopicFanout, TopicSnapshot};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
@@ -13,6 +12,7 @@ use kxed_runtime::fabric::{Reject, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EV
 use kxed_runtime::presence::{
     BroadcastError, ClientFrame, FrameJsonError, FrameSendError, FrameSink,
 };
+use kxed_utils::log_gate::SecThrottle;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
@@ -237,7 +237,7 @@ pub(super) fn fanout_frame(
 #[cfg(not(kxed_loom))]
 fn partial_warn_due() -> bool {
     static LAST: OnceLock<SecThrottle> = OnceLock::new();
-    LAST.get_or_init(|| SecThrottle::new(10)).due_now()
+    LAST.get_or_init(|| SecThrottle::new(10)).is_due_now()
 }
 
 /// loom 构建不经过进程级限频：限频器装在 static 里，loom 的原子不能跨模型执行复用。

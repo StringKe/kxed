@@ -66,7 +66,7 @@ impl BoundedBuffer {
     }
 
     /// 写入过程是否曾触发上限。
-    pub fn exceeded(&self) -> bool {
+    pub fn is_exceeded(&self) -> bool {
         self.exceeded
     }
 
@@ -132,9 +132,9 @@ mod tests {
     fn bounded_buffer_stops_at_limit_and_flags_exceeded() {
         let mut buf = BoundedBuffer::with_prefix(b"ab", 5).expect("prefix fits");
         assert!(buf.write_all(b"cde").is_ok());
-        assert!(!buf.exceeded());
+        assert!(!buf.is_exceeded());
         assert!(buf.write_all(b"f").is_err());
-        assert!(buf.exceeded());
+        assert!(buf.is_exceeded());
         assert_eq!(buf.into_vec(), b"abcde");
     }
 

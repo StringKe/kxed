@@ -13,12 +13,12 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 
 pub use cipher::{HandshakeRole, RecordKey, RecordKeys, TAG_LEN};
-#[cfg(feature = "fuzz")]
-pub use handshake::{negotiate, respond_to};
 pub use handshake::{
     handshake, HandshakeProfile, KeySlot, PskKey, PskKeyring, VersionMismatchError,
     MAX_HANDSHAKE_MESSAGE, NOISE_PARAMS, PREAMBLE_LEN,
 };
+#[cfg(feature = "fuzz")]
+pub use handshake::{negotiate, respond_to};
 pub use pool::PeerStreamPool;
 #[cfg(any(test, feature = "fuzz"))]
 pub use record::seal_records;

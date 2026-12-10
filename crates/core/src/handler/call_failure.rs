@@ -91,11 +91,8 @@ impl AppErr {
     }
 }
 
-/// 为错误枚举声明 [`CallFailure`] 与 `From<Error> for AppErr` 的轻量声明宏。
-///
-/// 每条映射形如 `Error::Variant { .. } => ("error_code", NotExecuted | Indeterminate | Settled, STATUS | internal)`：
-/// - 第三项为 `StatusCode` 常量名（如 `BAD_REQUEST`、`SERVICE_UNAVAILABLE`）时，调用 [`call_failure_error_of`]；
-/// - 第三项为 `internal` 时，构造 `AppErr::internal(&error)`（隐藏内部细节，响应体固定 `"internal error"`，原文只写日志），并保留 `code` 与 [`FailureClass`]。
+/// 为错误枚举声明 [`CallFailure`] 与 `From<Error> for AppErr`：`Error::Variant => ("code", Class, STATUS | internal)`。
+/// 第三项为 `StatusCode` 常量名时走 [`call_failure_error_of`]；为 `internal` 时走 `AppErr::internal(&error)` 并保留 `code` 与 [`FailureClass`]。
 #[macro_export]
 macro_rules! impl_call_failure {
     (

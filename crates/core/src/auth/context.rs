@@ -65,9 +65,9 @@ impl AuthContext {
             ),
             None => (false, BTreeSet::new()),
         };
-        let impersonator = identity.impersonator().and_then(|imp| {
-            PrincipalUid::new(imp.guard().as_str(), imp.subject()).ok()
-        });
+        let impersonator = identity
+            .impersonator()
+            .and_then(|imp| PrincipalUid::new(imp.guard().as_str(), imp.subject()).ok());
         Self {
             tenant: identity.tenant().map(str::to_owned),
             is_restricted_token,

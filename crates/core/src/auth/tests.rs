@@ -248,7 +248,11 @@ async fn app_ctx_auth_handle_enforces_fail_closed_and_filters() {
         visibility: "team".to_owned(),
     };
 
-    let allowed = ctx.auth().authorize(RecordAction::List, &record).await.unwrap();
+    let allowed = ctx
+        .auth()
+        .authorize(RecordAction::List, &record)
+        .await
+        .unwrap();
     assert!(allowed.is_allowed());
 
     let denied = ctx
@@ -258,7 +262,11 @@ async fn app_ctx_auth_handle_enforces_fail_closed_and_filters() {
         .unwrap_err();
     assert_eq!(denied, AppErr::forbidden());
 
-    let inspected = ctx.auth().inspect(RecordAction::Delete, &record).await.unwrap();
+    let inspected = ctx
+        .auth()
+        .inspect(RecordAction::Delete, &record)
+        .await
+        .unwrap();
     assert!(!inspected.is_allowed());
     assert_eq!(inspected.reason_code(), "auth.no_matching_permit");
 
@@ -322,7 +330,11 @@ async fn request_context_derives_auth_context_from_identity_when_not_explicitly_
         visibility: "public".to_owned(),
     };
 
-    assert!(ctx.auth().authorize(RecordAction::List, &record).await.is_ok());
+    assert!(ctx
+        .auth()
+        .authorize(RecordAction::List, &record)
+        .await
+        .is_ok());
     let err = ctx
         .auth()
         .authorize(RecordAction::Delete, &record)

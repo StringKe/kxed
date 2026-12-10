@@ -1,7 +1,7 @@
 //! 对 systemd 的全部操作：支持系统级（`/etc/systemd/system`，需 root）与用户级（`~/.config/systemd/user`，无需 root）。
 
-use kxed_core::AppErr;
 use axum::http::StatusCode;
+use kxed_core::AppErr;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -1,8 +1,8 @@
 //! macOS `launchd` 后端：纯函数渲染标准 XML plist 并经 `launchctl` 管理用户级 LaunchAgent。
 
 use crate::systemd::{home_dir, io_failure, place_unit, unavailable, unlink};
-use kxed_core::AppErr;
 use axum::http::StatusCode;
+use kxed_core::AppErr;
 use kxed_utils::text::escape_xml;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -132,9 +132,7 @@ pub fn registered(name: &str) -> Result<PathBuf, AppErr> {
     ))
 }
 
-pub fn collect_environment(
-    env_file: Option<&Path>,
-) -> Result<BTreeMap<String, String>, AppErr> {
+pub fn collect_environment(env_file: Option<&Path>) -> Result<BTreeMap<String, String>, AppErr> {
     let mut vars = BTreeMap::new();
     if let Ok(env) = std::env::var("KXED_ENV") {
         if !env.trim().is_empty() {

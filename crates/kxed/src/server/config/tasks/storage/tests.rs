@@ -110,9 +110,7 @@ fn task_storage_follows_the_business_database_unless_it_is_set() {
             .unwrap()
             .into_parts();
         match parts.task_storage {
-            crate::server::TaskStorageBackend::Sql(config) => {
-                config.url.expose_secret().to_owned()
-            }
+            crate::server::TaskStorageBackend::Sql(config) => config.url.expose_secret().to_owned(),
             crate::server::TaskStorageBackend::Business(config) => {
                 format!("business:{}", config.url.expose_secret())
             }

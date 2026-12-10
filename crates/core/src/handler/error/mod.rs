@@ -18,10 +18,10 @@ pub use response::error_body;
 pub use response::AppErrCode;
 pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
-use kxed_utils::log_gate::KeyedLogWindow;
 use super::{CallFailure, FailureClass, FieldViolation};
 use crate::Reject;
 use axum::http::StatusCode;
+use kxed_utils::log_gate::KeyedLogWindow;
 use std::borrow::Cow;
 use std::io::ErrorKind;
 use std::mem::{discriminant, Discriminant};
@@ -270,7 +270,8 @@ impl From<&str> for AppErr {
 
 const INTERNAL_MESSAGE: &str = "internal error";
 
-static IO_ERRORS: LazyLock<KeyedLogWindow<ErrorKind>> = LazyLock::new(KeyedLogWindow::default_window);
+static IO_ERRORS: LazyLock<KeyedLogWindow<ErrorKind>> =
+    LazyLock::new(KeyedLogWindow::default_window);
 static CONFIG_ERRORS: LazyLock<KeyedLogWindow<Discriminant<crate::ConfigError>>> =
     LazyLock::new(KeyedLogWindow::default_window);
 

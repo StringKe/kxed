@@ -58,7 +58,10 @@ fn kxed_signature_is_hmac_sha256_over_timestamp_dot_body_in_two_headers() {
     let mut signed = format!("{AT}.").into_bytes();
     signed.extend_from_slice(BODY);
     let expected = kxed_utils::crypto::hmac_sha256_hex(b"shared secret", &signed);
-    assert_eq!(header(&headers, "kxed-signature"), format!("sha256={expected}"));
+    assert_eq!(
+        header(&headers, "kxed-signature"),
+        format!("sha256={expected}")
+    );
     assert_eq!(header(&headers, "kxed-timestamp"), AT.to_string());
     assert_eq!(headers.len(), 2);
 }

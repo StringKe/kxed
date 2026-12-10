@@ -247,6 +247,9 @@ mod tests {
     #[test]
     fn absent_dir_returns_none() {
         let dir = tempfile::tempdir().expect("temporary directory");
-        assert_eq!(DirScanner::new().fingerprint(&dir.path().join("absent")), None);
+        assert_eq!(
+            DirScanner::new().fingerprint(&dir.path().join("absent")),
+            None
+        );
     }
 }

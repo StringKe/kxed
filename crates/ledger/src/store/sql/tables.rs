@@ -153,7 +153,10 @@ mod tests {
         assert_eq!(tables.events, "kxed_ledger_events");
         assert_eq!(tables.transfers, "kxed_ledger_transfers");
         assert_eq!(tables.tombstones, "kxed_ledger_tombstones");
-        assert_eq!(tables.events_group_seq_index(), "kxed_ledger_events_group_seq");
+        assert_eq!(
+            tables.events_group_seq_index(),
+            "kxed_ledger_events_group_seq"
+        );
         assert!(tables.validate().is_ok());
     }
 
@@ -167,7 +170,10 @@ mod tests {
         assert_eq!(a.events, "fin_ledger_events");
         assert_eq!(a.transfers, "fin_ledger_transfers");
         assert_eq!(a.tombstones, "fin_ledger_tombstones");
-        assert_eq!(a.events_group_seq_index(), "idx_fin_ledger_events_group_seq");
+        assert_eq!(
+            a.events_group_seq_index(),
+            "idx_fin_ledger_events_group_seq"
+        );
     }
 
     #[test]

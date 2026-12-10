@@ -93,7 +93,12 @@ impl Authorizer for OperatorsAuthorizer {
 /// 每收一帧检查一次角色并回写结果：放行回 `ok`，拒绝回状态码。
 async fn guarded(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {
-        let reply = match socket.ctx().auth().authorize_action(OpsAction::Operator).await {
+        let reply = match socket
+            .ctx()
+            .auth()
+            .authorize_action(OpsAction::Operator)
+            .await
+        {
             Ok(_) => "ok".to_owned(),
             Err(error) => error.status().as_u16().to_string(),
         };
@@ -185,7 +190,12 @@ async fn paced(mut socket: Ws) -> Result<(), AppErr> {
                 socket.revalidate_every(Duration::from_millis(millis));
                 "paced".to_owned()
             }
-            None => match socket.ctx().auth().authorize_action(OpsAction::Operator).await {
+            None => match socket
+                .ctx()
+                .auth()
+                .authorize_action(OpsAction::Operator)
+                .await
+            {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => error.status().as_u16().to_string(),
             },

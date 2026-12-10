@@ -7,9 +7,9 @@ mod tests;
 
 use super::config::{OtlpProtocol, TelemetrySettings};
 use crate::server::Runtime;
-use kxed_utils::log_gate::LogWindow;
 use arc_swap::ArcSwapOption;
 use kxed_core::ExposeSecret;
+use kxed_utils::log_gate::LogWindow;
 use prost::Message as _;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Weak};

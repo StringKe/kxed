@@ -1,9 +1,9 @@
+use crate::outbound::{frame_send_reject, ClientFrameSender};
+use crate::server::{wait_for_watch, Runtime};
 use crate::topic::{
     bounded_websocket_text, event_frame, event_json_reject, event_websocket_text,
     validated_websocket_text,
 };
-use crate::outbound::{frame_send_reject, ClientFrameSender};
-use crate::server::{wait_for_watch, Runtime};
 use crate::topic::{TopicFanout, TOPICS_PER_CONNECTION_CAPACITY};
 use crate::AppCtx;
 use axum::extract::ws::Utf8Bytes;

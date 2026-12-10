@@ -18,10 +18,7 @@ const STOP_LIMIT: Duration = Duration::from_secs(5);
 
 /// 冻结 `pid`，直到它不持有 `database` 及其 `-wal`、`-shm` 上的写锁，返回因持锁放行的次数。
 /// Linux 与 macOS 之外的系统直接冻结；一个库文件都查不到时无从判断写锁，返回错误而不冻结。
-pub fn stop_outside_write_lock(
-    pid: libc::pid_t,
-    database: Option<&Path>,
-) -> io::Result<u32> {
+pub fn stop_outside_write_lock(pid: libc::pid_t, database: Option<&Path>) -> io::Result<u32> {
     let watched = database
         .filter(|_| cfg!(any(target_os = "linux", target_os = "macos")))
         .map(watch)

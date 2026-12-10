@@ -173,8 +173,11 @@ fn procedure_auth_registry_strictly_validates_missing_and_conflicting_decls() {
     assert!(errors[0].contains("missing RouteAuthDecl"));
 
     let mut reg = ProcedureAuthRegistry::new();
-    reg.declare("access_either_permission", RouteAuthDecl::Action("note.write".to_owned()))
-        .unwrap();
+    reg.declare(
+        "access_either_permission",
+        RouteAuthDecl::Action("note.write".to_owned()),
+    )
+    .unwrap();
     assert!(reg.validate_descriptors([desc]).is_ok());
 
     let conflict = reg.declare_public("access_either_permission", "health");

@@ -14,14 +14,14 @@ use std::io;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
+#[cfg(feature = "fuzz")]
+pub(crate) use crate::cluster_transport::MAX_HANDSHAKE_MESSAGE;
 #[cfg(test)]
 pub(crate) use crate::cluster_transport::{record_keys, NOISE_PARAMS};
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use crate::cluster_transport::{
     seal_records, RecordKey, MAX_RECORD_PLAIN, PREAMBLE_LEN,
 };
-#[cfg(feature = "fuzz")]
-pub(crate) use crate::cluster_transport::MAX_HANDSHAKE_MESSAGE;
 pub(crate) use crate::cluster_transport::{RecordReader, RecordWriter, SecureStream};
 
 pub(crate) const PROLOGUE_CONTEXT: &[u8] = b"kxed-fabric-noise";
@@ -60,7 +60,10 @@ fn map_version_mismatch(error: io::Error) -> io::Error {
 
 impl<W: AsyncWrite + Unpin> RecordWriter<W> {
     /// 一批 Fabric `WireFrame` 按 record 上限切开逐条加密，最后一次 `write_all`。
-    pub(crate) async fn write_frames<F: FrameSet + ?Sized>(&mut self, frames: &F) -> io::Result<()> {
+    pub(crate) async fn write_frames<F: FrameSet + ?Sized>(
+        &mut self,
+        frames: &F,
+    ) -> io::Result<()> {
         self.write_segmented(|batch| {
             for index in 0..frames.frame_count() {
                 let frame: &WireFrame = frames.frame(index);
@@ -101,8 +104,7 @@ pub(crate) fn negotiate(
     role: HandshakeRole,
 ) -> io::Result<snow::HandshakeState> {
     let psk = PskKey::from_raw(key.noise_psk());
-    cluster_transport::negotiate(&FABRIC_PROFILE, remote, &psk, role)
-        .map_err(map_version_mismatch)
+    cluster_transport::negotiate(&FABRIC_PROFILE, remote, &psk, role).map_err(map_version_mismatch)
 }
 
 /// 回环 TCP 上完成真实握手的一对加密通道，供只需要已建立 session 的测试使用。
@@ -135,8 +137,6 @@ pub(crate) fn noise_pair(
 
 /// initiator 到 responder 一个方向的 record 密钥（发送方, 接收方），供 record 层与 session 读写测试使用。
 #[cfg(any(test, feature = "fuzz"))]
-pub(crate) fn record_key_pair(
-    key: &crate::fabric::auth::FabricKey,
-) -> (RecordKey, RecordKey) {
+pub(crate) fn record_key_pair(key: &crate::fabric::auth::FabricKey) -> (RecordKey, RecordKey) {
     cluster_transport::record_key_pair(&PskKey::from_raw(key.noise_psk()))
 }

@@ -102,10 +102,7 @@ where
     if groups.is_empty() {
         return Ok(());
     }
-    let principal = ctx
-        .auth()
-        .principal()
-        .ok_or_else(AppErr::unauthorized)?;
+    let principal = ctx.auth().principal().ok_or_else(AppErr::unauthorized)?;
     let auth_ctx = ctx.auth().auth_context();
     let extracted = match ctx.state::<BoundResourceAdapters>() {
         Some(adapters) => adapters.extract(resource)?,
@@ -130,7 +127,14 @@ where
             }
         }
         if !allowed {
-            return Err(conceal(ctx, &principal, &auth_ctx, extracted.as_ref(), resource_type).await);
+            return Err(conceal(
+                ctx,
+                &principal,
+                &auth_ctx,
+                extracted.as_ref(),
+                resource_type,
+            )
+            .await);
         }
     }
     Ok(())

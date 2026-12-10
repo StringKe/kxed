@@ -30,8 +30,7 @@ pub use kxed_web_site::{etag, pwa, sitemap, AssetManifest, Etagged};
 
 pub mod seo {
     pub use crate::protocol::http::static_files::{
-        inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER,
-        SPA_STATE_PLACEHOLDER,
+        inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
     };
     pub use kxed_web_site::seo::*;
 }

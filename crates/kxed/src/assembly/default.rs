@@ -201,10 +201,7 @@ impl DefaultAssembly {
         }
         #[cfg(feature = "task-sql")]
         if app.task_store.is_none()
-            && matches!(
-                task_storage,
-                crate::server::TaskStorageBackend::Business(_)
-            )
+            && matches!(task_storage, crate::server::TaskStorageBackend::Business(_))
             && !Self::opens_task_storage(&task_storage)
         {
             tracing::info!("tasks: database.url holds only the shared maintenance table kxed_task_control and is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");

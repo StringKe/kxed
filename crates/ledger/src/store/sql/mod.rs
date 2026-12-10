@@ -4,6 +4,7 @@ mod codec;
 mod ops;
 mod query;
 mod schema;
+mod snapshot;
 mod tables;
 
 pub use tables::{LedgerTables, LedgerTablesError};
@@ -74,7 +75,9 @@ impl LedgerStore for SqlLedgerStore {
         group_id: &'a str,
         fence: u64,
     ) -> StoreFuture<'a, Result<GroupState, StoreError>> {
-        Box::pin(async move { ops::claim_group(&self.database, &self.tables, group_id, fence).await })
+        Box::pin(
+            async move { ops::claim_group(&self.database, &self.tables, group_id, fence).await },
+        )
     }
 
     fn commit_batch<'a>(
@@ -126,7 +129,7 @@ impl LedgerStore for SqlLedgerStore {
         snapshot: &'a GroupSnapshot,
     ) -> StoreFuture<'a, Result<(), StoreError>> {
         Box::pin(async move {
-            ops::save_snapshot(&self.database, &self.tables, group_id, fence, snapshot).await
+            snapshot::save_snapshot(&self.database, &self.tables, group_id, fence, snapshot).await
         })
     }
 }

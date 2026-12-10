@@ -1,12 +1,14 @@
 //! `docs/NAMING.md` 例外表里由机械规则读取的条目只在这里登记一次；code-shape、manifest-check 与 docs-check
 //! 都从这里取例外，docs-check 的 `naming_exceptions` 要求每个名字都出现在 NAMING.md 例外表的第一列。
 
-/// 允许违反类型后缀规则的公开类型，逐个理由见 NAMING 例外表：核心名字 `AppErr`、只携带数据的两个 `Context`、
-/// 取 HTML src 语义与 type-erased 提供者的三个 `Source`、路由参数 `ChannelParams`，以及按行业叫法命名的错误类型。
+/// 允许违反类型后缀规则的公开类型，逐个理由见 NAMING 例外表：核心名字 `AppErr`、只携带数据的三个 `Context`、
+/// 路由授权声明 `RouteAuthDecl`、取 HTML src 语义与 type-erased 提供者的三个 `Source`、路由参数 `ChannelParams`，以及按行业叫法命名的错误类型。
 pub(crate) const TYPE_NAMES: &[&str] = &[
     "AppErr",
+    "AuthContext",
     "RequestContext",
     "TraceContext",
+    "RouteAuthDecl",
     "AssetSource",
     "AssetDescriptorSource",
     "SchemaSource",

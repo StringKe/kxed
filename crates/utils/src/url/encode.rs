@@ -174,8 +174,7 @@ fn push_percent_encoded(out: &mut String, input: &str, set: &'static AsciiSet) {
 }
 
 pub(crate) fn decode_percent(input: &str) -> Result<String, UrlError> {
-    decode_url_component_strict(input)
-        .map_err(|error| UrlError::InvalidEncoding(error.to_string()))
+    decode_url_component_strict(input).map_err(|error| UrlError::InvalidEncoding(error.to_string()))
 }
 
 pub(crate) fn normalize_path_str(path: &str) -> String {

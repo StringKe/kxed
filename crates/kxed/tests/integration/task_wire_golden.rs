@@ -11,10 +11,9 @@ use kxed_runtime::task::{
 use serde::Serialize;
 use std::time::{Duration, UNIX_EPOCH};
 
-/// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-/// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，14 与 15 只加了 Presence 的帧，这里的信封字节与 10 相同；
-/// 17 在请求末尾加了内存模式的检查点进度，应答加了推迟；18 只改了载荷里 `TaskIdentity` 的字段（字节钉在 `kxed-runtime::task` 的 remote golden），信封不变；
-/// 19 在请求末尾加了 `request_id` 字段以在远端执行期恢复请求作用域。
+/// 每个 Hello 版本记录当时的字节，最后一项必须是当前 `HELLO_VERSION`。
+/// 11–16 仅改载荷/保留字/Presence 帧（信封同 10）；17 新增检查点进度与推迟；
+/// 18 仅改 `TaskIdentity` 载荷字段；19 在请求末尾新增 `request_id` 恢复请求作用域。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, ENVELOPES),
     (11, ENVELOPES),

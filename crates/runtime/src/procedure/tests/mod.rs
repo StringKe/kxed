@@ -81,12 +81,8 @@ impl ProcedureBind for Found<NoteTable> {
     }
 }
 
-/// 统一 `kxed_core::auth::Authorizer` 测试实现：
-/// - `ann`：允许 `note.write`、`view`、`update`
-/// - `sam`：允许 `role:staff`、`note.read`、`view`
-/// - `kim`：允许 `role:staff`、`role:editor`、`note.write`、`note.read`、`view`
-/// - `bob`：默认无权限（模拟非 owner）
-/// - `purge`：全员拒绝
+/// 测试用 [`Authorizer`]：`ann` 允许 `note.write`/`view`/`update`，`sam` 允许 `role:staff`/`note.read`/`view`，
+/// `kim` 允许 `role:staff`/`role:editor`/`note.write`/`note.read`/`view`，`bob` 默认无权限，`purge` 全员拒绝。
 struct TestAuthorizer;
 
 impl Authorizer for TestAuthorizer {

@@ -4,7 +4,7 @@ use super::keyed::runtime;
 use crate::{event, on, App, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::event::durable::testing_support::{
-    candidate, in_flight, scan, unresolvable, DurableDeliveryError, DurableEventDelivery,
+    in_flight, is_candidate, scan, unresolvable, DurableDeliveryError, DurableEventDelivery,
     AFTER_COMMIT, DURABLE_EVENT_NAME,
 };
 use kxed_runtime::event::Event;
@@ -84,13 +84,13 @@ fn only_letters_that_may_be_stranded_are_read_back() {
             message: String::new(),
         }),
     };
-    assert!(candidate(&letter(Some(
+    assert!(is_candidate(&letter(Some(
         "event_durable_handler_not_registered"
     ))));
-    assert!(candidate(&letter(Some("event_durable_event_mismatch"))));
-    assert!(candidate(&letter(None)));
-    assert!(!candidate(&letter(Some("event_durable_failed"))));
-    assert!(!candidate(&letter(Some("task_lost"))));
+    assert!(is_candidate(&letter(Some("event_durable_event_mismatch"))));
+    assert!(is_candidate(&letter(None)));
+    assert!(!is_candidate(&letter(Some("event_durable_failed"))));
+    assert!(!is_candidate(&letter(Some("task_lost"))));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

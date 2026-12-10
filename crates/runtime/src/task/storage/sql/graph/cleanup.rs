@@ -10,8 +10,10 @@ impl SqlTaskStore {
         let children_table = self.graph_children_table();
         let graphs_table = self.graphs_table();
         let mut removed = 0;
-        for (table, is_children) in [(children_table.clone(), true), (graphs_table.clone(), false)]
-        {
+        for (table, is_children) in [
+            (children_table.clone(), true),
+            (graphs_table.clone(), false),
+        ] {
             if removed == limit as u64 {
                 break;
             }

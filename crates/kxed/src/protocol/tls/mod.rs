@@ -5,6 +5,8 @@ mod acme;
 #[cfg(feature = "tls-acme")]
 mod acme_cache;
 #[cfg(feature = "tls-acme")]
+mod acme_challenge;
+#[cfg(feature = "tls-acme")]
 mod acme_dns;
 #[cfg(all(test, feature = "tls-acme"))]
 mod acme_dns_tests;
@@ -30,9 +32,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 pub(crate) use handshake::{negotiated_h2, TlsHandshake};
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
-pub(crate) use redirect::{
-    router as redirect_router, AcmeChallengeStore, RedirectHostAllowlist,
-};
+pub(crate) use redirect::{router as redirect_router, AcmeChallengeStore, RedirectHostAllowlist};
 
 /// feature 关闭时配置层已拒绝 `server.tls.enabled = true`，这里不可能有值。
 #[cfg(not(any(feature = "tls", feature = "tls-ring")))]

@@ -9,7 +9,6 @@
 
 use super::support::{app_config, mesh_config, mesh_url, start_peer, wait_for_peers, PSK_PRIMARY};
 use kxed::config::ConfigLoader;
-use kxed::plugins::settings::SettingsPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::sdui::{TableQuery, Viewer};
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceError, ResourceOperation};
@@ -21,6 +20,7 @@ use kxed::plugins::mesh::iam::{
 use kxed::plugins::mesh::{AppCtxMesh, MeshCaller, MeshPlugin};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
+use kxed::plugins::settings::SettingsPlugin;
 use kxed::prelude::*;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;

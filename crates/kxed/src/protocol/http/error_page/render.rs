@@ -170,31 +170,17 @@ fn copy_for_en(status: StatusCode, code: Option<&str>) -> (&'static str, &'stati
 
 fn copy_for_zh_cn(status: StatusCode, code: Option<&str>) -> (&'static str, &'static str, bool) {
     if code == Some("maintenance") {
-        return (
-            "服务维护中",
-            "服务正在维护，请稍后刷新重试。",
-            true,
-        );
+        return ("服务维护中", "服务正在维护，请稍后刷新重试。", true);
     }
     match status {
         StatusCode::BAD_REQUEST => ("请求无效", "服务器无法理解当前请求。", false),
         StatusCode::UNAUTHORIZED => ("需要登录", "请先登录后再访问此页面。", false),
         StatusCode::FORBIDDEN => ("无权访问", "你没有打开此页面的权限。", false),
-        StatusCode::NOT_FOUND => (
-            "页面不存在",
-            "链接可能已经失效，或者地址输入有误。",
-            false,
-        ),
-        StatusCode::REQUEST_TIMEOUT => (
-            "请求超时",
-            "服务器等待请求超时，请刷新后重试。",
-            true,
-        ),
-        StatusCode::PAYLOAD_TOO_LARGE => (
-            "请求内容过大",
-            "提交的数据超过了允许的大小限制。",
-            false,
-        ),
+        StatusCode::NOT_FOUND => ("页面不存在", "链接可能已经失效，或者地址输入有误。", false),
+        StatusCode::REQUEST_TIMEOUT => ("请求超时", "服务器等待请求超时，请刷新后重试。", true),
+        StatusCode::PAYLOAD_TOO_LARGE => {
+            ("请求内容过大", "提交的数据超过了允许的大小限制。", false)
+        }
         StatusCode::TOO_MANY_REQUESTS => (
             "请求过于频繁",
             "短时间内发送了过多请求，请稍后再刷新。",
@@ -205,21 +191,9 @@ fn copy_for_zh_cn(status: StatusCode, code: Option<&str>) -> (&'static str, &'st
             "上游服务返回了无效响应，请刷新后重试。",
             true,
         ),
-        StatusCode::SERVICE_UNAVAILABLE => (
-            "服务暂不可用",
-            "服务繁忙，请稍后刷新页面。",
-            true,
-        ),
-        StatusCode::GATEWAY_TIMEOUT => (
-            "网关超时",
-            "请求处理时间过长，请刷新后重试。",
-            true,
-        ),
-        s if s.is_server_error() => (
-            "页面无法打开",
-            "打开页面时出错，请刷新后重试。",
-            true,
-        ),
+        StatusCode::SERVICE_UNAVAILABLE => ("服务暂不可用", "服务繁忙，请稍后刷新页面。", true),
+        StatusCode::GATEWAY_TIMEOUT => ("网关超时", "请求处理时间过长，请刷新后重试。", true),
+        s if s.is_server_error() => ("页面无法打开", "打开页面时出错，请刷新后重试。", true),
         _ => ("无法完成请求", "当前请求无法显示页面。", false),
     }
 }

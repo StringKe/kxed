@@ -1,10 +1,10 @@
 use super::MESH_TICK;
 use crate::fabric::membership::LivePeer;
 use crate::fabric::metrics::WARN_INTERVAL;
-use kxed_utils::log_gate::WindowState;
-use kxed_utils::retry::BackoffPolicy;
 use crate::fabric::session::hello_version_mismatch;
 use crate::fabric::types::{NodeId, ProcessCapabilities};
+use kxed_utils::log_gate::WindowState;
+use kxed_utils::retry::BackoffPolicy;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

@@ -14,10 +14,9 @@ const INVALID: &str = "task_invalid_idempotency_key";
 pub struct IdempotencyKeyHeader(String);
 
 impl IdempotencyKeyHeader {
-    /// 按请求的 primary guard 身份给客户端键加作用域，extractor 与 handler 自己拼键（传 `ctx.request_context()`）共用这一个入口。
-    /// 已认证且无租户是 `<guard>:<subject 字节数>:<subject>:<key>`，有租户是 `<guard>:t:<tenant 字节数>:<tenant>:<subject 字节数>:<subject>:<key>`，匿名是 `-:<key>`：
-    /// guard 名以小写字母开头，三类键不相交；tenant 与 subject 均带字节数前缀，含 `:` 的值拼不出别人的键。
-    /// 全部匿名请求共享 `-:`，匿名接口的客户端键要不可猜。认证存储不可用时返回 503，不落进匿名作用域。按 `(guard, tenant, subject)` 隔离，同一 subject 在不同租户下不串响应也不误冲突。
+    /// 按 primary guard 身份给客户端键加作用域，extractor 与 handler 共用此入口。
+    /// 已认证无租户为 `<guard>:<len>:<subject>:<key>`，有租户加 `:t:<len>:<tenant>`，匿名共享 `-:<key>`；
+    /// 认证存储不可用时返 503，按 `(guard, tenant, subject)` 隔离防串响应与误冲突。
     pub fn scope(context: Option<&RequestContext>, key: &str) -> Result<Self, AppErr> {
         if context.is_some_and(RequestContext::is_identity_unavailable) {
             return Err(AppErr::authentication_unavailable());

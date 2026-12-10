@@ -148,10 +148,7 @@ impl<'a> AuthHandle<'a> {
     }
 
     /// 直接按原始 [`AuthzRequest`] 调用引擎判定。
-    pub async fn authorize_request(
-        &self,
-        request: &AuthzRequest,
-    ) -> Result<AuthzDecision, AppErr> {
+    pub async fn authorize_request(&self, request: &AuthzRequest) -> Result<AuthzDecision, AppErr> {
         let authorizer = self.authorizer()?;
         Ok(authorizer.authorize(request).await?)
     }

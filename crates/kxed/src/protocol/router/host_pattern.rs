@@ -4,8 +4,8 @@ use super::group::FinalizedGroup;
 use super::host::PatternHostEntry;
 use super::host_dispatch::parse_host_label;
 use super::{RouteGroup, Router};
-use kxed_core::command::RouteKind;
 use kxed_core::catch_route_conflict;
+use kxed_core::command::RouteKind;
 use kxed_web_site::HostCaptures;
 use std::collections::{BTreeMap, HashSet};
 

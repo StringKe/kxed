@@ -1,9 +1,3 @@
-#[cfg(feature = "session-lease")]
-#[cfg_attr(docsrs, doc(cfg(feature = "session-lease")))]
-pub use kxed_plugins::session::{
-    lease, AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError,
-    DeviceLeasePlugin, Lease,
-};
 #[cfg(feature = "session-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
 pub use kxed_plugins::session::RedisSessionStore;
@@ -33,4 +27,10 @@ pub use kxed_plugins::session::{
     SessionExpiry, SessionKey, SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader,
     SessionRecords, SessionStore, SessionStoreLocality, SessionStoreScope, SessionTables,
     StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
+};
+#[cfg(feature = "session-lease")]
+#[cfg_attr(docsrs, doc(cfg(feature = "session-lease")))]
+pub use kxed_plugins::session::{
+    lease, AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError,
+    DeviceLeasePlugin, Lease,
 };

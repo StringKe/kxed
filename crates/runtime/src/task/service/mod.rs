@@ -52,8 +52,7 @@ pub struct TaskService {
     inner: Arc<ServiceInner>,
 }
 
-type CronDisplayMap =
-    std::collections::HashMap<(String, String), (Option<String>, Option<String>)>;
+type CronDisplayMap = std::collections::HashMap<(String, String), (Option<String>, Option<String>)>;
 
 pub(super) struct ServiceInner {
     settings: Arc<TaskSettings>,
@@ -298,7 +297,10 @@ impl TaskService {
         label: Option<&str>,
         description: Option<&str>,
     ) {
-        let label = label.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let label = label
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         let description = description
             .map(str::trim)
             .filter(|s| !s.is_empty())

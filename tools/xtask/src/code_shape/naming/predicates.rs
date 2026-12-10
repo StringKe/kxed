@@ -8,12 +8,12 @@ const PREDICATES: &[&str] = &["is", "has", "can", "should", "may"];
 /// 改变状态后返回「是否生效」的动作首词；谓词不用这些词开头。`verify`、`authorize` 读作纯判定，不在其中。
 #[rustfmt::skip]
 const ACTIONS: &[&str] = &[
-    "adopt", "apply", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
+    "adopt", "append", "apply", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "push", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
 ];
 /// 读作判定的第三人称动词首词。按词登记而不按 `s` 结尾放行，`options`、`fields_ready` 这类复数名词首词才会被拦住。
 #[rustfmt::skip]
 const THIRD_PERSON: &[&str] = &[
-    "accepts", "acknowledges", "allows", "applies", "awaits", "blocks", "claims", "contains", "covers", "defines", "ends", "exists", "fires", "holds", "matches", "needs", "opens", "reads", "requires", "shows", "skips", "starts", "supports", "uses",
+    "accepts", "acknowledges", "allows", "applies", "awaits", "blocks", "claims", "contains", "covers", "defines", "ends", "exists", "fires", "fits", "holds", "matches", "needs", "opens", "prefers", "reads", "requires", "shows", "skips", "starts", "supports", "uses",
 ];
 /// fuzz 入口返回「这份输入是否解码成功」，不是谓词；内联的 `mod fuzz_entry` 之后同样不看。
 const FUZZ: &str = "fuzz";

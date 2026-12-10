@@ -166,10 +166,13 @@ pub(in crate::task::storage::sql) fn window_keys(table: Alias, keys: &[WindowKey
     Cond::all()
         .add(Expr::col((table.clone(), "id")).is_in(keys.iter().map(|key| key.id.clone())))
         .add(
-            Expr::tuple([Expr::col((table.clone(), "id")), Expr::col((table, "incarnation"))])
-                .in_tuples(
-                    keys.iter()
-                        .map(|key| (key.id.clone(), key.incarnation.clone())),
-                ),
+            Expr::tuple([
+                Expr::col((table.clone(), "id")),
+                Expr::col((table, "incarnation")),
+            ])
+            .in_tuples(
+                keys.iter()
+                    .map(|key| (key.id.clone(), key.incarnation.clone())),
+            ),
         )
 }

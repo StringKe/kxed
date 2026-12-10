@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use crate::core::{
-    Account, CreateAccountResult, CreateTransferResult, LedgerEngine, Transfer,
-};
+use crate::core::{Account, CreateAccountResult, CreateTransferResult, LedgerEngine, Transfer};
 use crate::metrics::record_cold_load;
 use crate::store::{GroupSnapshot, LedgerStore};
 

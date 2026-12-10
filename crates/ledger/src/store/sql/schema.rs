@@ -135,9 +135,7 @@ async fn create_tables(
     PRIMARY KEY (group_id, target_transfer_id)
 )"
         ),
-        format!(
-            "CREATE INDEX IF NOT EXISTS {events_idx} ON {events} (group_id, commit_seq)"
-        ),
+        format!("CREATE INDEX IF NOT EXISTS {events_idx} ON {events} (group_id, commit_seq)"),
     ];
 
     for sql in statements {

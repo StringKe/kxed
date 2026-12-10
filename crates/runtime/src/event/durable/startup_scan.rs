@@ -76,7 +76,7 @@ async fn dead_letters(
         let candidates: Vec<TaskId> = page
             .letters
             .iter()
-            .filter(|letter| candidate(letter))
+            .filter(|letter| is_candidate(letter))
             .map(|letter| letter.id)
             .collect();
         let mut reads = stream::iter(candidates)
@@ -97,7 +97,7 @@ async fn dead_letters(
 }
 
 /// 列表里的 code 已经排除了业务失败的死信；读不出 code（结果已回收或读页超时）的仍逐条回读。
-pub fn candidate(letter: &DeadLetter) -> bool {
+pub fn is_candidate(letter: &DeadLetter) -> bool {
     let Some(failure) = &letter.failure else {
         return true;
     };

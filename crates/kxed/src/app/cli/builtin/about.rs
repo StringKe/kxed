@@ -163,6 +163,7 @@ features!(
     "auth",
     "auth-oauth",
     "auth-otp",
+    "auth-passkey",
     "auth-sync",
     "auth-redis",
     "auth-session",

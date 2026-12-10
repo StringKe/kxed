@@ -1,8 +1,6 @@
 //! 官方 plugin 的 `kxed_*` family 由固定 renderer 输出：注册前后都稳定存在，零值不省略。
 
-use kxed::plugins::{
-    auth::AuthPlugin, security::SecurityPlugin, session::SessionPlugin,
-};
+use kxed::plugins::{auth::AuthPlugin, security::SecurityPlugin, session::SessionPlugin};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn http_get(addr: std::net::SocketAddr, path: &str) -> (u16, String) {

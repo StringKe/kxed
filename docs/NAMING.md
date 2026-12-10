@@ -197,7 +197,8 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | `TaskFailure`、`SideEffectFailure` | 错误类型以 `Error` 结尾 | 实现 `CallFailure` 的带分类执行结局，与 `FailureClass` 同词族 |
 | `ValidationRejection` | 错误类型以 `Error` 结尾 | `Valid<..>` 提取器拒绝类型，对齐 axum `JsonRejection` 惯例 |
 | `Exit` | 错误类型以 `Error` 结尾 | 命令进程退出码载体，对齐标准库 `ExitCode` |
-| `RequestContext`、`TraceContext` | 上下文以 `Ctx` 结尾 | 沿调用链传递的纯数据载体，采用行业通行名 |
+| `AuthContext`、`RequestContext`、`TraceContext` | 上下文以 `Ctx` 结尾 | 沿调用链传递的纯数据载体，采用行业通行名 |
+| `RouteAuthDecl` | 不缩写 | Cedar 路由级授权声明原语，公开 prelude 与文档已稳定引用 |
 | `PluginBuild`、`PluginRun`、`PluginStop` | 上下文以 `Ctx` 结尾；仅用访问器取句柄 | 对应插件三类阶段，无 `AppCtx` 扩展访问器，固定调 `require_state` |
 | `Seed` | 上下文以 `Ctx` 结尾 | 表达「单次数据播种事务」，全仓示例与文档统一写 `seed: &Seed<'_>` |
 | `LivecellAppCtx` | `Ctx` 后缀仅用于执行上下文参数 | 页面与服务在启动前持有、启动后注入 `AppCtx` 的延迟槽位 |

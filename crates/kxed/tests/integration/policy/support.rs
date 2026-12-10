@@ -38,7 +38,10 @@ impl AccessResource for Post {
 
     fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
         let mut attrs = BTreeMap::new();
-        attrs.insert("author".to_owned(), AttrValue::String(self.author.to_owned()));
+        attrs.insert(
+            "author".to_owned(),
+            AttrValue::String(self.author.to_owned()),
+        );
         attrs.insert("hidden".to_owned(), AttrValue::Bool(self.hidden));
         attrs
     }
@@ -179,8 +182,8 @@ impl Authorizer for PostAuthorizer {
                 )),
                 "posts.view" => Ok(AuthzDecision::allow(vec!["posts-view".to_owned()], 0)),
                 "posts.update" => {
-                    let scope_ok = unrestricted
-                        || request.context.token_abilities.contains("posts.update");
+                    let scope_ok =
+                        unrestricted || request.context.token_abilities.contains("posts.update");
                     if subject == "7" && author == Some("7") && scope_ok {
                         Ok(AuthzDecision::allow(vec!["posts-update".to_owned()], 0))
                     } else {
@@ -231,7 +234,12 @@ async fn can(ctx: AppCtx, Path((id, action)): Path<(u32, String)>) -> Result<Str
 async fn editor(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {
         let post = find_post(1)?;
-        let reply = match socket.ctx().auth().authorize(PostAction::Update, &post).await {
+        let reply = match socket
+            .ctx()
+            .auth()
+            .authorize(PostAction::Update, &post)
+            .await
+        {
             Ok(_) => "ok".to_owned(),
             Err(error) => error.status().as_u16().to_string(),
         };
@@ -248,15 +256,12 @@ pub(super) fn app() -> App {
     let config = crate::ephemeral::config()
         .with_override("auth.default_policy", kxed::serde_json::json!("anonymous"))
         .unwrap();
-    App::new()
-        .config(config)
-        .plugin(auth)
-        .routes(|router| {
-            router
-                .get("/posts/{id}/{action}", act)
-                .get("/can/{id}/{action}", can)
-                .ws("/editor", editor);
-        })
+    App::new().config(config).plugin(auth).routes(|router| {
+        router
+            .get("/posts/{id}/{action}", act)
+            .get("/can/{id}/{action}", can)
+            .ws("/editor", editor);
+    })
 }
 
 pub(super) async fn token(sessions: &AuthSessions, subject: &str, abilities: &[&str]) -> String {

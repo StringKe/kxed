@@ -1,10 +1,10 @@
 //! 带 `.within` 的发布在提交后执行的那条记录：派发不了时确定没有执行，按退避重试，不会被当成某个 durable 订阅者。
 
+use crate::{event, CallFailure};
+use kxed_core::FailureClass;
 use kxed_runtime::event::durable::testing_support::{
     deliver, DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT,
 };
-use crate::{event, CallFailure};
-use kxed_core::FailureClass;
 
 #[event]
 struct Committed {

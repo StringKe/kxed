@@ -343,6 +343,7 @@ crates/kxed/src/
   protocol/                HTTP/1、HTTP/2、TLS、WebSocket（含 Socket 通道）、TCP、UDP 运行循环与维护模式
   serialization.rs         框架信封 postcard 与业务载荷 CBOR 编解码辅助函数
   server/                  宿主服务器运行引擎：Server 配置、连接配额、请求 ID、统一指标采集器与停机协调器
+  task.rs                  kxed::task 后台任务与 Cron 公开类型重导出
   telemetry/               telemetry 配置段与 otel 特性下的 OTLP 追踪、日志及可插拔 OTel 指标导出
   testing/                 PluginHarness 重导出、TestApp 全栈测试客户端、可控时钟与多进程 TestCluster
   tests/                   宿主层集成与回归测试

@@ -17,7 +17,7 @@ pub(super) mod keyed;
 mod outcome;
 mod rename;
 mod resend;
-mod startup_scan_tests;
+mod startup_scan;
 mod unawaited;
 mod within;
 
@@ -349,7 +349,9 @@ mod preflight_tests {
                 false,
                 &subscribers,
             )
-            .expect_err(&format!("must reject in-memory SQLite business storage `{url}`"));
+            .expect_err(&format!(
+                "must reject in-memory SQLite business storage `{url}`"
+            ));
 
             DefaultAssembly::check_durable_event_configured_for(&sql_backend, false, &[])
                 .expect("in-memory SQLite without durable subscribers must pass");

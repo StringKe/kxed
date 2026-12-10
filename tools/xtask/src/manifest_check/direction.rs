@@ -35,12 +35,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     (
         "kxed-ledger",
-        &[
-            "kxed-core",
-            "kxed-duration",
-            "kxed-utils",
-            "kxed-plugins",
-        ],
+        &["kxed-core", "kxed-duration", "kxed-utils", "kxed-plugins"],
     ),
     (
         "kxed-spreadsheet",

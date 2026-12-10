@@ -114,7 +114,10 @@ mod tests {
             .unwrap();
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 5], 12345))));
-        assert_eq!(sources.of(&req), Some("203.0.113.55".parse::<IpAddr>().unwrap()));
+        assert_eq!(
+            sources.of(&req),
+            Some("203.0.113.55".parse::<IpAddr>().unwrap())
+        );
 
         let mut untrusted = Request::builder()
             .uri("/hello")

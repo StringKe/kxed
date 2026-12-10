@@ -14,8 +14,7 @@ pub enum SqlDialect {
 pub const MYSQL_VERSION_QUERY: &str = "SELECT CAST(VERSION() AS CHAR) AS version";
 
 /// MySQL / TiDB 内部表统一的建表选项（InnoDB + utf8mb4_bin，避免大小写不敏感与 3 字节 utf8 截断）。
-pub const MYSQL_TABLE_OPTIONS: &str =
-    " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
+pub const MYSQL_TABLE_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
 impl SqlDialect {
     /// MySQL 与 TiDB 共用列类型和值编码。
