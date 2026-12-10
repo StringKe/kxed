@@ -133,8 +133,8 @@ impl<R: ResourceContract> CreatePage<R> {
 
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
-        let validator = R::validator();
-        let dehydrator = R::dehydrator();
+        let validator = self.resource.create_validator();
+        let dehydrator = self.resource.create_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             return;
         };

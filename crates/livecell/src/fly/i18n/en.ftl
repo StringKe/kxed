@@ -7,6 +7,7 @@ fly-edit = Edit
 fly-view = View
 fly-delete = Delete
 fly-more = More
+fly-refresh = Refresh
 fly-try-again = Try again
 fly-back-to = Back to { $resource }
 fly-back-up = Up one level

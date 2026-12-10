@@ -154,3 +154,54 @@ async fn dashboard_load_ctx_runs_once_per_round_and_renders_safe_html_cells() {
         "refresh must invoke load_context once more for the entire round"
     );
 }
+
+#[tokio::test]
+async fn dashboard_default_refresh_label_and_closure_widget_builders() {
+    use super::{open, opened, runtime_with};
+    use crate::fly::dashboard::{DashboardContract, DashboardWidgets, WidgetData, ACTION_REFRESH};
+    use crate::fly::ResourceError;
+    use crate::sdui::{Language, Locale, PageLanguage, Stat, StatWidget, Viewer};
+
+    struct QuickBoard;
+
+    impl DashboardContract for QuickBoard {
+        fn localized_label(_page: &impl PageLanguage) -> String {
+            "Quick Overview".to_owned()
+        }
+
+        fn widgets(&self) -> DashboardWidgets {
+            DashboardWidgets::new()
+                .stat_fn("今日订单", |_viewer: Viewer| async {
+                    Ok(WidgetData::new(42usize))
+                })
+                .widget_fn(
+                    |_viewer: Viewer| async { Ok(WidgetData::new("99.9%".to_owned())) },
+                    |rate: Option<&String>| {
+                        let card = StatWidget::make().heading("可用率");
+                        match rate {
+                            Some(rate) => card.stat(Stat::make("SLA", rate.clone())),
+                            None => card,
+                        }
+                    },
+                )
+                .stat_fn("失败卡片", |_viewer: Viewer| async {
+                    Err::<WidgetData<u64>, _>(ResourceError::failed("boom"))
+                })
+        }
+    }
+
+    let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
+    let en = Language::new(Locale::parse("en").unwrap(), None);
+    assert_eq!(QuickBoard::refresh_label(&zh).as_deref(), Some("刷新"));
+    assert_eq!(QuickBoard::refresh_label(&en).as_deref(), Some("Refresh"));
+
+    let runtime = runtime_with(|| QuickBoard, open());
+    let html = opened(&runtime).await;
+    assert!(html.contains(ACTION_REFRESH), "{html}");
+    assert!(html.contains("今日订单"), "{html}");
+    assert!(html.contains(">42<"), "{html}");
+    assert!(html.contains("可用率"), "{html}");
+    assert!(html.contains(">99.9%<"), "{html}");
+    assert!(html.contains("失败卡片"), "{html}");
+    assert!(html.contains("data-state=\"error\""), "{html}");
+}

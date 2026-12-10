@@ -22,9 +22,11 @@ pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 
 use crate::fly::ResourceError;
 use crate::sdui::panel::HelpAction;
-use crate::sdui::{ComponentFuture, Html, PageLanguage, Schema, Viewer, Widget};
+use crate::sdui::{ComponentFuture, Html, PageLanguage, Schema, Stat, StatWidget, Viewer, Widget};
 use std::any::Any;
+use std::fmt::Display;
 use std::future::Future;
+use std::marker::PhantomData;
 use std::time::{Duration, SystemTime};
 
 /// 仪表盘页的契约：页面名字、导航图标与卡片清单。与 `ResourceContract` 一样由 Panel 的工厂在每次进入页面时构造一份。
@@ -42,9 +44,9 @@ pub trait DashboardContract: Send + Sync + 'static {
         None
     }
 
-    /// 页头刷新按钮的文案。缺省 `None` 不放按钮，读数只在进入页面与卡片重试时取。
-    fn refresh_label(_page: &impl PageLanguage) -> Option<String> {
-        None
+    /// 页头刷新按钮的文案。缺省返回内置多语言「刷新」按钮；不需要刷新按钮时覆写返回 `None`。
+    fn refresh_label(page: &impl PageLanguage) -> Option<String> {
+        Some(crate::fly::i18n::text(page, "fly-refresh", &[]))
     }
 
     /// 每块卡片从开始取数算起的期限，到期的卡片显示加载超时并带重试；缺省 `WIDGET_LOAD_TIMEOUT`。
@@ -186,6 +188,70 @@ impl DashboardWidgets {
     pub fn widget(mut self, widget: impl DashboardWidget) -> Self {
         self.0.push(Box::new(widget));
         self
+    }
+
+    /// 闭包快捷构造器：免去手写独立 `struct + impl DashboardWidget` 样板。
+    pub fn widget_fn<T, W, L, Fut, B>(self, loader: L, builder: B) -> Self
+    where
+        T: Send + Sync + 'static,
+        W: Widget + 'static,
+        L: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<WidgetData<T>, ResourceError>> + Send + 'static,
+        B: Fn(Option<&T>) -> W + Send + Sync + 'static,
+    {
+        self.widget(FnWidget {
+            loader,
+            builder,
+            _marker: PhantomData,
+        })
+    }
+
+    /// KPI 指标卡快捷构造器：5 行内写出带加载态、错误重试与空态壳层的统计数字卡片。
+    pub fn stat_fn<V, L, Fut>(self, label: impl Into<String>, loader: L) -> Self
+    where
+        V: Display + Send + Sync + 'static,
+        L: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<WidgetData<V>, ResourceError>> + Send + 'static,
+    {
+        let label = label.into();
+        self.widget_fn(loader, move |value: Option<&V>| {
+            let card = StatWidget::make().heading(label.clone());
+            match value {
+                Some(value) => card.stat(Stat::make(label.clone(), value.to_string())),
+                None => card,
+            }
+        })
+    }
+}
+
+type FnWidgetMarker<T, W, Fut> = PhantomData<fn() -> (T, W, Fut)>;
+
+struct FnWidget<T, W, L, Fut, B> {
+    loader: L,
+    builder: B,
+    _marker: FnWidgetMarker<T, W, Fut>,
+}
+
+impl<T, W, L, Fut, B> DashboardWidget for FnWidget<T, W, L, Fut, B>
+where
+    T: Send + Sync + 'static,
+    W: Widget + 'static,
+    L: Fn(Viewer) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<WidgetData<T>, ResourceError>> + Send + 'static,
+    B: Fn(Option<&T>) -> W + Send + Sync + 'static,
+{
+    type Data = T;
+    type Widget = W;
+
+    fn load(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send {
+        (self.loader)(viewer.clone())
+    }
+
+    fn build(&self, data: Option<&Self::Data>) -> Self::Widget {
+        (self.builder)(data)
     }
 }
 

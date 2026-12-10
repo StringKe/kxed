@@ -173,6 +173,12 @@ impl Shell<'_> {
             .shared
             .layout
             .apply(layout, &self.shared.id, self.tracked);
+        if !self.shared.theme_switch {
+            layout = layout.without_theme_switch();
+        }
+        for footer in &self.shared.sidebar_footers {
+            layout = layout.sidebar_footer(footer.clone());
+        }
         let apps = if self.apps.is_empty() {
             &self.shared.apps
         } else {

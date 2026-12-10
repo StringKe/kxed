@@ -1,11 +1,11 @@
 use super::{ListPage, RecordTarget};
 use crate::fly::i18n::{msg, msg_with};
-use crate::fly::panel::{PaginationMode as PanelPaginationMode, PanelDefaults, PanelTableDensity};
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
-use crate::sdui::table::{LoadStatus, SortDirection, TableSort, TableState, DEFAULT_PER_PAGE};
+use crate::sdui::table::{LoadStatus, SortDirection, TableSort, TableState};
 use crate::sdui::{
     cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, RouteSkeleton, Schema,
     StatusView, Table, TableQuery, Text, ViewState,
@@ -18,28 +18,6 @@ pub(super) fn tree_defaults<R: ResourceContract>(defaults: TableQuery) -> TableQ
         Some(parent) => defaults.with_tree(parent),
         None => defaults,
     }
-}
-
-/// 将 `PanelDefaults::current()` 合并到列表默认查询上，不覆盖页面显式配置的每页条数、排序与密度。
-pub(super) fn merge_panel_defaults(mut query: TableQuery, defaults: &PanelDefaults) -> TableQuery {
-    let per_page = u32::from(defaults.current_per_page());
-    if query.per_page() == DEFAULT_PER_PAGE && per_page != DEFAULT_PER_PAGE {
-        query = query.with_per_page(per_page);
-    }
-    if defaults.current_pagination_mode() == PanelPaginationMode::Cursor && !query.uses_cursor() {
-        query = query.cursor_pagination();
-    }
-    if query.sort().is_none() {
-        if let Some(sort) = defaults.current_default_sort() {
-            query = query.with_sort(sort.clone());
-        }
-    }
-    if query.density().is_none()
-        && defaults.current_table_density() != PanelTableDensity::Comfortable
-    {
-        query = query.with_density(defaults.current_table_density().to_table_density());
-    }
-    query
 }
 
 /// 结果集是否被筛选收窄。`table_defaults` 里登记了 `TableFilter` 的默认筛选是用户可调的初始值，算作收窄，为空时留在表格里给清除筛选；没登记筛选器的默认筛选 URL 改不了，是 Resource 声明的列表范围，不算。
@@ -59,7 +37,7 @@ impl<R: ResourceContract> ListPage<R> {
     /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
     pub fn defaults(mut self, defaults: TableQuery) -> Self {
         self.base_defaults = tree_defaults::<R>(defaults);
-        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
+        let effective = PanelDefaults::current().apply_to_table_query(self.base_defaults.clone());
         self.table = self.table.with_defaults(effective);
         self
     }

@@ -24,8 +24,8 @@ impl<R: ResourceContract> EditPage<R> {
             self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
             return;
         }
-        let validator = R::validator();
-        let dehydrator = R::dehydrator();
+        let validator = self.resource.edit_validator();
+        let dehydrator = self.resource.edit_dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             return;
         };
@@ -64,7 +64,7 @@ impl<R: ResourceContract> EditPage<R> {
             self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
             return;
         };
-        let fresh = R::record_value(&record);
+        let fresh = self.resource.edit_record_value(&record);
         let expected = version.map(|field| fresh[field].clone());
         let Ok(prepared) = self
             .resource
@@ -102,7 +102,7 @@ impl<R: ResourceContract> EditPage<R> {
             self.refresh_pending = true;
             return false;
         };
-        let fresh = R::record_value(&record);
+        let fresh = self.resource.edit_record_value(&record);
         let expected = version.map(|field| fresh[field].clone());
         let prepared = self
             .resource

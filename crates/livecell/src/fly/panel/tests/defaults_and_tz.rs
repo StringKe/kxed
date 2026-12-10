@@ -29,13 +29,15 @@ impl LiveComponent for ContextProbe {
         let defaults = PanelDefaults::current();
         let tz = ViewerTimezone::current();
         Html::text(&format!(
-            "mount-density={} render-density={} sort={} trim={} mount-tz={} render-tz={}",
+            "mount-density={} render-density={} sort={} trim={} date={} datetime={} mount-tz={} render-tz={}",
             self.mounted_density,
             defaults.current_table_density().as_str(),
             defaults
                 .current_default_sort()
                 .map_or("none", |s| s.column()),
             defaults.should_trim_text_inputs(),
+            defaults.current_date_format(),
+            defaults.current_datetime_format(),
             self.mounted_tz,
             tz.as_str(),
         ))
@@ -69,13 +71,20 @@ fn panel_defaults_applies_to_table_query_and_trims_inputs() {
     assert_eq!(sort.column(), "created_at");
     assert_eq!(sort.direction(), SortDirection::Descending);
 
-    // 显式覆盖的排序与密度不被全局默认值覆盖。
+    // 显式覆盖的 per_page、排序与密度均不被全局默认值覆盖。
     let explicit = TableQuery::new()
+        .with_per_page(100)
         .with_sort(crate::sdui::table::TableSort::ascending("updated_at"))
         .with_density(TableDensity::Large);
     let merged = defaults.apply_to_table_query(explicit);
+    assert_eq!(merged.per_page(), 100);
     assert_eq!(merged.sort().unwrap().column(), "updated_at");
     assert_eq!(merged.density(), Some(TableDensity::Large));
+
+    // 空日期格式被安全忽略，保留原默认值。
+    let sanitized = PanelDefaults::new().date_format("").datetime_format("   ");
+    assert_eq!(sanitized.current_date_format(), "YYYY-MM-DD");
+    assert_eq!(sanitized.current_datetime_format(), "YYYY-MM-DD HH:mm");
 
     assert_eq!(defaults.normalize_text("  hello  "), "hello");
     let mut payload = json!({
@@ -122,6 +131,8 @@ async fn panel_propagates_defaults_and_persists_topbar_timezone_switch() {
                 .compact_tables()
                 .default_sort_desc("created_at")
                 .trim_text_inputs()
+                .date_format("YYYY/MM/DD")
+                .datetime_format("YYYY/MM/DD HH:mm:ss")
                 .timezone("UTC"),
         )
         .timezone_switcher(TimezoneSwitcher::new().store(store.clone()))
@@ -138,7 +149,7 @@ async fn panel_propagates_defaults_and_persists_topbar_timezone_switch() {
     let initial = test.html().to_owned();
     assert!(
         initial.contains(
-            "mount-density=compact render-density=compact sort=created_at trim=true mount-tz=UTC render-tz=UTC"
+            "mount-density=compact render-density=compact sort=created_at trim=true date=YYYY/MM/DD datetime=YYYY/MM/DD HH:mm:ss mount-tz=UTC render-tz=UTC"
         ),
         "{initial}"
     );

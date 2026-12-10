@@ -290,3 +290,86 @@ fn default_document_bundles_core_styles_and_orders_theme_script_before_links() {
         Some(crate::STYLE_CSS)
     );
 }
+
+#[test]
+fn core_styles_matches_style_css_and_includes_fly_stylesheets() {
+    let assets = crate::Assets::livecell();
+    let paths: Vec<&str> = assets
+        .styles_slice()
+        .iter()
+        .filter_map(|style| match style.source {
+            crate::AssetSource::File { logical_path, .. } => Some(logical_path),
+            crate::AssetSource::Remote(_) => None,
+        })
+        .collect();
+    assert!(paths.contains(&"assets/fly-table-ux.css"), "{paths:?}");
+    assert!(paths.contains(&"assets/fly-enhancements.css"), "{paths:?}");
+    assert!(paths.contains(&"assets/fly-polish.css"), "{paths:?}");
+
+    let concatenated: String = assets
+        .styles_slice()
+        .iter()
+        .map(|style| style.source.content())
+        .collect();
+    assert_eq!(concatenated, crate::STYLE_CSS);
+}
+
+#[test]
+fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script() {
+    use super::{DocumentLayout, PanelTheme, Radius, ThemePreference};
+
+    let theme = PanelTheme::new()
+        .primary("teal")
+        .radius(Radius::Md)
+        .default_mode(ThemePreference::Dark)
+        .token("--kxed-surface", "#101216")
+        .token("invalid-name", "red")
+        .token("--kxed-bad", "red; } body { display: none");
+
+    let layout = DocumentLayout::new().theme(theme);
+    let html = layout.document("themed", &mounted()).to_html().unwrap();
+    let head = &html[..html.find("</head>").expect("head end")];
+
+    assert!(
+        html.contains(r#"data-kxed-theme="dark""#)
+            && html.contains(r#"data-kxed-default-theme="dark""#),
+        "{html}"
+    );
+    assert!(head.contains(r#"data-kxed-theme-vars="true""#), "{head}");
+    assert!(head.contains("--kxed-primary:var(--kxed-teal-8);"), "{head}");
+    assert!(
+        head.contains("--kxed-primary-hover:var(--kxed-teal-9);"),
+        "{head}"
+    );
+    assert!(
+        head.contains("--kxed-primary-text:var(--kxed-teal-text);"),
+        "{head}"
+    );
+    assert!(head.contains("--kxed-ring:"), "{head}");
+    assert!(
+        head.contains("--kxed-radius:var(--kxed-radius-md);"),
+        "{head}"
+    );
+    assert!(head.contains("--kxed-surface:#101216;"), "{head}");
+    assert!(!head.contains("invalid-name"), "{head}");
+    assert!(!head.contains("--kxed-bad"), "{head}");
+
+    let theme_tag = layout.theme_script().expect("theme script present");
+    assert!(theme_tag.is_theme_script());
+    let src = theme_tag.attributes().get("src").expect("script src");
+    let asset_rel = src
+        .strip_prefix("/_livecell/assets/")
+        .expect("asset prefix");
+    let script_body = layout.file(asset_rel).expect("dark theme.js served");
+    assert!(script_body.contains("var mode = 'dark'"), "{script_body}");
+
+    let hex_css = PanelTheme::new()
+        .primary("#4f46e5")
+        .to_css()
+        .expect("hex css");
+    assert!(hex_css.contains("--kxed-primary:#4f46e5;"), "{hex_css}");
+    assert!(
+        hex_css.contains("--kxed-primary-hover:color-mix(in srgb, #4f46e5 88%, black);"),
+        "{hex_css}"
+    );
+}

@@ -7,6 +7,7 @@ fly-edit = 编辑
 fly-view = 查看
 fly-delete = 删除
 fly-more = 更多
+fly-refresh = 刷新
 fly-try-again = 重试
 fly-back-to = 返回{ $resource }
 fly-back-up = 返回上一级

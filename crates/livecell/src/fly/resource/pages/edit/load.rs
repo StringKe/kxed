@@ -21,7 +21,7 @@ impl<R: ResourceContract> EditPage<R> {
             };
         let found = self.resource.find(viewer, &id).await;
         let value = match found {
-            Ok(record) => R::record_value(&record),
+            Ok(record) => self.resource.edit_record_value(&record),
             Err(error) => {
                 self.error = Some(error);
                 return;

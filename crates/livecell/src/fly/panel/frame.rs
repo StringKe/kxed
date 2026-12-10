@@ -5,7 +5,7 @@ use super::page::{
     host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
 };
 use super::resource::tenant_admits;
-use super::{navigation, AppLink, Shared, TopbarCtx};
+use super::{navigation, AppLink, PanelTheme, Shared, TopbarCtx};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{
@@ -33,9 +33,14 @@ pub struct PanelShellHandle {
     pub tenant_parameter: Option<String>,
     pub brand: Brand,
     pub framer: PanelFramer,
+    theme: Option<PanelTheme>,
 }
 
 impl PanelShellHandle {
+    /// 宿主 Panel 声明的主题配置（若存在）。
+    pub fn theme(&self) -> Option<&PanelTheme> {
+        self.theme.as_ref()
+    }
     /// 按给定 `viewer` 的租户构造路由参数表（多租户 Panel 需要 `viewer.tenant()` 存在）。
     pub fn bound_params(&self, viewer: &Viewer) -> Option<BTreeMap<String, String>> {
         let mut params = BTreeMap::new();
@@ -106,6 +111,7 @@ pub(super) fn offer_shell(shared: &Arc<Shared>, runtime: &LivecellRuntime) {
                 tenant_parameter: shared.tenant_parameter.clone(),
                 brand: shared.brand.clone(),
                 framer: framer(shared.clone(), runtime.clone()),
+                theme: shared.theme.clone(),
             });
         }
     });
@@ -176,6 +182,10 @@ pub(super) fn framer(shared: Arc<Shared>, runtime: LivecellRuntime) -> PanelFram
                 .api_tokens
                 .as_ref()
                 .and_then(|config| config.bound_url(param));
+            let mut head = Vec::new();
+            if let Some(tag) = shared.theme.as_ref().and_then(PanelTheme::style_tag) {
+                head.push(tag);
+            }
             Ok(Some(PanelFrame {
                 shared,
                 viewer: visit.viewer,
@@ -184,7 +194,7 @@ pub(super) fn framer(shared: Arc<Shared>, runtime: LivecellRuntime) -> PanelFram
                 apps,
                 return_to: visit.return_to,
                 api_tokens_url,
-                head: Arc::from([]),
+                head: Arc::from(head),
             }))
         })
     })
@@ -284,6 +294,9 @@ impl PanelFrame {
         let mut layout = AppLayout::make()
             .brand(self.shared.brand.clone())
             .child(content);
+        if !self.shared.theme_switch {
+            layout = layout.without_theme_switch();
+        }
         if !base_path.contains('{') {
             layout = layout.base_path(base_path);
         }

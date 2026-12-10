@@ -21,13 +21,14 @@ mod tests;
 pub(crate) mod timezone;
 mod topbar;
 
+pub use crate::page::{DocumentLayout, PanelTheme, Radius};
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub use frame::{collect_shells, FrameVisit, PanelFrame, PanelFramer, PanelShellHandle};
 pub use label::{IntoLabel, Label};
-pub use layout::Layout;
+pub use layout::{Layout, PanelShellLayout};
 pub use locale::LocaleSwitcher;
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use timezone::{
@@ -39,8 +40,8 @@ pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 use access::{Deadlines, ErasedPanelAccess};
 
 use crate::sdui::{
-    Brand, ComponentBox, Html, LiveComponent, LiveResult, MountCtx, RenderCtx, RouteSkeleton,
-    Viewer,
+    Brand, Closure, ComponentBox, Html, IntoClosure, LiveComponent, LiveResult, MountCtx,
+    RenderCtx, RouteSkeleton, Viewer,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -82,6 +83,9 @@ struct Shared {
     access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
     topbar_items: Vec<TopbarItem>,
+    sidebar_footers: Vec<Closure<Html>>,
+    theme_switch: bool,
+    theme: Option<PanelTheme>,
     account_menu: bool,
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
@@ -148,6 +152,9 @@ impl Panel {
                 access,
                 tenant_parameter: None,
                 topbar_items: Vec::new(),
+                sidebar_footers: Vec::new(),
+                theme_switch: true,
+                theme: None,
                 account_menu: true,
                 entries: Vec::new(),
                 groups: Vec::new(),
@@ -232,6 +239,29 @@ impl Panel {
         self
     }
 
+    /// 在侧栏底部追加内容（如版本号、环境标识或辅助链接），可多次调用。
+    pub fn sidebar_footer(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.shared.sidebar_footers.push(content.into_closure());
+        self
+    }
+
+    /// 隐藏顶栏默认明暗配色切换按钮（适用于锁定单一主题的后台）。
+    pub fn without_theme_switch(mut self) -> Self {
+        self.shared.theme_switch = false;
+        self
+    }
+
+    /// 配置 Panel 级主题（品牌主色派生 CSS 变量、圆角、默认明暗模式与自定义 token）；
+    /// 自动通过 `<head>` 注入变量块，并可通过 `current_theme()` 同步到 `page::Layout::theme`。
+    pub fn theme(mut self, theme: PanelTheme) -> Self {
+        self.shared.theme = Some(theme);
+        self
+    }
+
+    pub fn current_theme(&self) -> Option<&PanelTheme> {
+        self.shared.theme.as_ref()
+    }
+
     /// 导航裁决每段的期限，缺省 [`NAVIGATION_DECISION_TIMEOUT`]。register 时取它与 runtime `command_timeout` 的 15% 中较小的一个，两段加上仪表盘一轮取数因此总在命令期限之内。
     pub fn navigation_timeout(mut self, timeout: Duration) -> Self {
         self.navigation_timeout = timeout;
@@ -250,7 +280,22 @@ impl Panel {
         C: LiveComponent,
         F: Fn() -> C + Send + Sync + 'static,
     {
-        self.navigable_page(path.as_ref(), label, factory, None)
+        self.navigable_page(path.as_ref(), label, factory, None, None)
+    }
+
+    /// 注册有导航入口的页面并显式绑定跨页导航占位骨架，不受后续链式调用顺序影响。
+    pub fn page_with_skeleton<C, F>(
+        self,
+        path: impl AsRef<str>,
+        label: impl IntoLabel,
+        skeleton: RouteSkeleton,
+        factory: F,
+    ) -> Self
+    where
+        C: LiveComponent,
+        F: Fn() -> C + Send + Sync + 'static,
+    {
+        self.navigable_page(path.as_ref(), label, factory, None, Some(skeleton))
     }
 
     /// 与 `page` 相同，另按 viewer 裁剪导航条目：`Ok(false)` 隐藏，`Err` 是裁决本身失败，整次导航裁决失败；到期按拒绝隐藏。
@@ -283,7 +328,7 @@ impl Panel {
                 decision
             })
         });
-        self.navigable_page(path.as_ref(), label, factory, Some(visible))
+        self.navigable_page(path.as_ref(), label, factory, Some(visible), None)
     }
 
     fn navigable_page<C, F>(
@@ -292,6 +337,7 @@ impl Panel {
         label: impl IntoLabel,
         factory: F,
         visible: Option<Visibility>,
+        skeleton: Option<RouteSkeleton>,
     ) -> Self
     where
         C: LiveComponent,
@@ -306,7 +352,7 @@ impl Panel {
             visible,
             crumb: None,
             group: self.group,
-            skeleton: None,
+            skeleton,
             cluster: None,
             cluster_root: None,
         });

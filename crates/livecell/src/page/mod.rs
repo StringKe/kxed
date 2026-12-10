@@ -7,8 +7,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 mod notices;
+mod theme;
 
 pub use notices::NoticeCopy;
+#[allow(unused_imports)]
+pub use theme::{PanelTheme, Radius, ThemePreference};
 
 pub const ALPINE_VERSION: &str = "3.17.5";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
@@ -124,12 +127,17 @@ impl<'a> StaticDocumentOptions<'a> {
     }
 }
 
+/// `page::Layout` 的无冲突别名，与 `fly::panel::PanelShellLayout` 区分文档壳与后台导航布局。
+#[allow(dead_code)]
+pub type DocumentLayout = Layout;
+
 #[derive(Clone)]
 pub struct Layout {
     endpoint: String,
     base_path: Option<String>,
     favicon: Option<String>,
     title_suffix: Option<String>,
+    theme: Option<PanelTheme>,
     assets: Assets,
     asset_base_url: Option<String>,
     html_transforms: Vec<HtmlTransform>,
@@ -145,6 +153,7 @@ impl Layout {
             base_path: None,
             favicon: None,
             title_suffix: None,
+            theme: None,
             assets: Assets::livecell(),
             asset_base_url: None,
             html_transforms: Vec::new(),
@@ -152,6 +161,25 @@ impl Layout {
             body_transforms: Vec::new(),
             document_transforms: Vec::new(),
         }
+    }
+
+    /// 配置文档级主题（品牌主色派生变量、圆角、自定义 token 与默认明暗模式）。
+    pub fn theme(mut self, theme: PanelTheme) -> Self {
+        if let Some(script) = theme.theme_script() {
+            self.assets.replace_theme_script(script);
+        } else {
+            self.assets.replace_theme_script(
+                crate::script!(file: "assets/theme.js")
+                    .before_alpine()
+                    .with_defer(false),
+            );
+        }
+        self.theme = Some(theme);
+        self
+    }
+
+    pub fn current_theme(&self) -> Option<&PanelTheme> {
+        self.theme.as_ref()
     }
 
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
@@ -261,6 +289,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut tags);
         }
+        self.ensure_theme_style(&mut tags);
         self.ensure_favicon(&mut tags);
         tags
     }
@@ -271,6 +300,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut tags);
         }
+        self.ensure_theme_style(&mut tags);
         self.ensure_favicon(&mut tags);
         tags
     }
@@ -293,6 +323,34 @@ impl Layout {
         }
         if let Some(tag) = self.default_favicon_tag() {
             tags.push(tag);
+        }
+    }
+
+    fn ensure_theme_style(&self, tags: &mut Vec<HeadTag>) {
+        let Some(tag) = self.theme.as_ref().and_then(PanelTheme::style_tag) else {
+            return;
+        };
+        if tags
+            .iter()
+            .any(|existing| existing.attributes().contains_key("data-kxed-theme-vars"))
+        {
+            return;
+        }
+        tags.push(tag);
+    }
+
+    fn apply_theme_html_attributes(&self, html: HtmlHtml) -> HtmlHtml {
+        let Some(theme) = &self.theme else {
+            return html;
+        };
+        match theme.current_default_mode() {
+            ThemePreference::Dark => html
+                .attr(crate::THEME_ATTRIBUTE, "dark")
+                .attr("data-kxed-default-theme", "dark"),
+            ThemePreference::Light => html
+                .attr(crate::THEME_ATTRIBUTE, "light")
+                .attr("data-kxed-default-theme", "light"),
+            ThemePreference::System => html,
         }
     }
 
@@ -329,6 +387,7 @@ impl Layout {
         html.attributes_mut().set_lang(mounted.locale.as_str());
         html.attributes_mut()
             .set_dir(mounted.locale.direction().as_str());
+        let html = self.apply_theme_html_attributes(html);
         let raw_title = title.into();
         let mut document = Document {
             html,
@@ -372,6 +431,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut document.head);
         }
+        self.ensure_theme_style(&mut document.head);
         self.ensure_favicon(&mut document.head);
         document.merge_head(mounted.chrome.head.iter().cloned());
         for transform in &self.body_transforms {
@@ -398,6 +458,7 @@ impl Layout {
         let mut html = HtmlHtml::new();
         html.attributes_mut().set_lang(lang);
         html.attributes_mut().set_dir(dir);
+        let html = self.apply_theme_html_attributes(html);
 
         let mut head = vec![
             HeadTag::charset("utf-8"),
@@ -477,6 +538,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut document.head);
         }
+        self.ensure_theme_style(&mut document.head);
         self.ensure_favicon(&mut document.head);
         for tag in options.extra_head {
             push_unique_head_tag(&mut document.head, tag.clone());

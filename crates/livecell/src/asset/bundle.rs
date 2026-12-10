@@ -21,6 +21,9 @@ pub(super) fn core_styles() -> Vec<Style> {
         crate::style!(file: "assets/layout.css"),
         crate::style!(file: "assets/slots.css"),
         crate::style!(file: "assets/table-tools.css"),
+        crate::style!(file: "assets/fly-table-ux.css"),
+        crate::style!(file: "assets/fly-enhancements.css"),
+        crate::style!(file: "assets/fly-polish.css"),
     ]
 }
 
@@ -45,7 +48,7 @@ impl Assets {
         self.styles.len() >= core.len() && self.styles[..core.len()] == core[..]
     }
 
-    /// 核心样式未被 `local_dir` 覆盖时把 18 份核心 CSS 折叠为单份合并 `style.css`，返回被合并样式的 `data-kxed-asset` 键列表供运行时去重。
+    /// 核心样式未被 `local_dir` 覆盖时把 21 份核心 CSS 折叠为单份合并 `style.css`，返回被合并样式的 `data-kxed-asset` 键列表供运行时去重。
     pub(crate) fn collapse_core_styles(&mut self) -> Option<String> {
         if !self.has_unmodified_core_styles() {
             return None;

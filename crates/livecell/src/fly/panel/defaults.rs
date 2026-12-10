@@ -1,6 +1,8 @@
 //! Panel 全局默认值配置：`Panel::defaults(PanelDefaults::new()...)` 集中声明表格密度、分页模式、默认排序、文本自动 trim 与日期/时区偏好，并通过上下文下发给子页面。
 
-use crate::sdui::table::{SortDirection, TableDensity, TableQuery, TableSort};
+use crate::sdui::table::{
+    SortDirection, TableDensity, TableQuery, TableSort, DEFAULT_PER_PAGE,
+};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::future::Future;
@@ -153,13 +155,23 @@ impl PanelDefaults {
         self
     }
 
+    /// 配置全站默认日期展示格式模板（默认 `"YYYY-MM-DD"`）；空串会被忽略以保留既有值。
+    /// 在 Panel mount / event / render 上下文中可通过 `PanelDefaults::current().current_date_format()` 安全读取。
     pub fn date_format(mut self, format: impl Into<String>) -> Self {
-        self.date_format = format.into();
+        let trimmed = format.into().trim().to_owned();
+        if !trimmed.is_empty() {
+            self.date_format = trimmed;
+        }
         self
     }
 
+    /// 配置全站默认日期时间展示格式模板（默认 `"YYYY-MM-DD HH:mm"`）；空串会被忽略以保留既有值。
+    /// 在 Panel mount / event / render 上下文中可通过 `PanelDefaults::current().current_datetime_format()` 安全读取。
     pub fn datetime_format(mut self, format: impl Into<String>) -> Self {
-        self.datetime_format = format.into();
+        let trimmed = format.into().trim().to_owned();
+        if !trimmed.is_empty() {
+            self.datetime_format = trimmed;
+        }
         self
     }
 
@@ -191,10 +203,12 @@ impl PanelDefaults {
         self.trim_text_inputs
     }
 
+    /// 读取当前生效的全站日期格式模板；脱离 Panel 上下文时安全回退默认值 `"YYYY-MM-DD"`。
     pub fn current_date_format(&self) -> &str {
         &self.date_format
     }
 
+    /// 读取当前生效的全站日期时间格式模板；脱离 Panel 上下文时安全回退默认值 `"YYYY-MM-DD HH:mm"`。
     pub fn current_datetime_format(&self) -> &str {
         &self.datetime_format
     }
@@ -203,9 +217,12 @@ impl PanelDefaults {
         &self.timezone
     }
 
-    /// 将全局默认值合并到未显式覆盖的 `TableQuery` 字段上。
+    /// 将全局默认值合并到未显式覆盖的 `TableQuery` 字段上：不覆盖已显式设置的 `per_page`、排序与密度。
     pub fn apply_to_table_query(&self, mut query: TableQuery) -> TableQuery {
-        query = query.with_per_page(self.per_page.into());
+        let per_page = u32::from(self.per_page);
+        if query.per_page() == DEFAULT_PER_PAGE && per_page != DEFAULT_PER_PAGE {
+            query = query.with_per_page(per_page);
+        }
         if self.pagination_mode == PaginationMode::Cursor && !query.uses_cursor() {
             query = query.cursor_pagination();
         }
@@ -214,7 +231,7 @@ impl PanelDefaults {
                 query = query.with_sort(sort.clone());
             }
         }
-        if query.density().is_none() {
+        if query.density().is_none() && self.table_density != PanelTableDensity::Comfortable {
             query = query.with_density(self.table_density.to_table_density());
         }
         query

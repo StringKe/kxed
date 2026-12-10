@@ -1,6 +1,9 @@
 use super::{IntoLabel, Panel};
 use crate::sdui::{ContentWidth, NavigationMode, PanelLayout, RouteSkeleton};
 
+/// `fly::panel::Layout` 的无冲突别名，与 `page::DocumentLayout` 区分后台导航布局与文档壳。
+pub type PanelShellLayout = Layout;
+
 /// Panel 外壳的布局，由应用在注册时定下，最终用户不能切换。
 /// 三种导航摆放：`side` 是侧栏导航（缺省），`top` 把导航横排在顶栏，`mix` 顶栏放一级、侧栏放当前一级下的条目，一级是 [`Panel::group`] 声明的分组与没有分组的条目。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,9 +95,16 @@ impl Panel {
 
     /// 给刚注册的那个页面（`page`、`authorized_page`、`hidden_page`）声明导航往返时的占位形状；
     /// Resource 与 `dashboard` 已自带声明，自定义页面按真实版式选 `Detail`、`Dashboard` 或 `TabbedForm`。
+    /// 推荐优先使用显式绑定的 [`Panel::page_with_skeleton`] 避免链式顺序敏感；若在尚未注册任何条目时调用会记录警告并忽略。
     pub fn skeleton(mut self, skeleton: RouteSkeleton) -> Self {
         if let Some(entry) = self.shared.entries.last_mut() {
             entry.skeleton = Some(skeleton);
+        } else {
+            tracing::warn!(
+                target: "kxed::livecell",
+                panel = %self.shared.id,
+                "Panel::skeleton called before registering any page; skeleton was ignored — use Panel::page_with_skeleton instead"
+            );
         }
         self
     }

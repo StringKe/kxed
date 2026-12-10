@@ -341,9 +341,19 @@ impl LiveComponent for PanelPage {
     }
 
     fn head(&self) -> Vec<crate::HeadTag> {
-        self.inner
+        let mut head = Vec::new();
+        if let Some(tag) = self
+            .shared
+            .theme
             .as_ref()
-            .map_or_else(Vec::new, |inner| inner.head())
+            .and_then(crate::page::PanelTheme::style_tag)
+        {
+            head.push(tag);
+        }
+        if let Some(inner) = &self.inner {
+            head.extend(inner.head());
+        }
+        head
     }
 
     async fn drop_component(&mut self) -> LiveResult {

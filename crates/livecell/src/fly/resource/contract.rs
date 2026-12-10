@@ -51,8 +51,16 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn icon() -> Option<Html> {
         None
     }
-    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page 语言的 `localized_label`。
-    fn record_label(_record: &Value, page: &impl PageLanguage) -> String {
+    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；
+    /// 默认依次回退记录里的 `name` / `title` / `label` / `key_field` 非空文本，均缺失时回退按 page 语言的 `localized_label`。
+    fn record_label(record: &Value, page: &impl PageLanguage) -> String {
+        for field in ["name", "title", "label", Self::key_field()] {
+            let text = cell_text(record.get(field));
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_owned();
+            }
+        }
         Self::localized_label(page)
     }
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。
@@ -123,9 +131,41 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn validator() -> Validator {
         Validator::from_schema(Self::form())
     }
+    /// 新建页保存前的实例级服务端校验，默认从 `self.create_form()` 派生。
+    fn create_validator(&self) -> Validator {
+        Validator::from_schema(self.create_form())
+    }
+    /// 编辑页保存前的实例级服务端校验，默认从 `self.edit_form()` 派生。
+    fn edit_validator(&self) -> Validator {
+        Validator::from_schema(self.edit_form())
+    }
     /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，`create` 与 `update` 只收到表单字段。增减字段的写法同 `validator`。
     fn dehydrator() -> Dehydrator {
         Dehydrator::from_schema(Self::form())
+    }
+    /// 新建页提交面转换，默认从 `self.create_form()` 派生。
+    fn create_dehydrator(&self) -> Dehydrator {
+        Dehydrator::from_schema(self.create_form())
+    }
+    /// 编辑页提交面转换，默认从 `self.edit_form()` 派生。
+    fn edit_dehydrator(&self) -> Dehydrator {
+        Dehydrator::from_schema(self.edit_form())
+    }
+    /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.edit_form()` 声明的字段，
+    /// 保证覆写 `edit_form(&self)` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
+    fn edit_record_value(&self, record: &Self::Record) -> Value {
+        let mut projected = Self::record_value(record);
+        let raw = serde_json::to_value(record).unwrap_or_else(|error| {
+            panic!("{} record cannot be serialized: {error}", Self::label())
+        });
+        if let (Value::Object(dst), Value::Object(extra)) =
+            (&mut projected, self.edit_form().project(&raw))
+        {
+            for (key, value) in extra {
+                dst.entry(key).or_insert(value);
+            }
+        }
+        projected
     }
     /// 详情与编辑表单读的记录投影，默认保留 `key_field`、`version_field`、`form()` 的顶层字段以及 `infolist()` 引用的字段，未声明的敏感列不进 store。序列化失败是实现错误。
     fn record_value(record: &Self::Record) -> Value {

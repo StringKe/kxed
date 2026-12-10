@@ -364,3 +364,166 @@ async fn options_async_failure_renders_error_state() {
 
     page.assert_see("dept load failed");
 }
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct MemberRecord {
+    id: u64,
+    name: String,
+    edit_note: String,
+}
+
+#[derive(Clone, Default)]
+struct SplitFormMembers {
+    created_payloads: Arc<Mutex<Vec<Value>>>,
+    updated_payloads: Arc<Mutex<Vec<Value>>>,
+    records: Arc<Mutex<Vec<MemberRecord>>>,
+}
+
+impl ResourceContract for SplitFormMembers {
+    type Record = MemberRecord;
+    type Id = u64;
+
+    fn label() -> String {
+        "Member".to_owned()
+    }
+
+    fn form() -> Schema {
+        Schema::new().component(TextInput::make("name").label("Name").required())
+    }
+
+    fn create_form(&self) -> Schema {
+        Self::form().component(TextInput::make("invite_code").label("Invite Code").required())
+    }
+
+    fn edit_form(&self) -> Schema {
+        Self::form().component(TextInput::make("edit_note").label("Edit Note").required())
+    }
+
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&Self::Id>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn find(&self, _viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
+        self.records
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|r| r.id == *id)
+            .cloned()
+            .ok_or_else(|| ResourceError::not_found("not found"))
+    }
+
+    async fn create(&self, _viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
+        self.created_payloads.lock().unwrap().push(data.clone());
+        Ok(1)
+    }
+
+    async fn update(
+        &self,
+        _viewer: &Viewer,
+        id: &Self::Id,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        self.updated_payloads.lock().unwrap().push(data.clone());
+        if let Some(rec) = self.records.lock().unwrap().iter_mut().find(|r| r.id == *id) {
+            if let Some(name) = data.get("name").and_then(Value::as_str) {
+                rec.name = name.to_owned();
+            }
+            if let Some(note) = data.get("edit_note").and_then(Value::as_str) {
+                rec.edit_note = note.to_owned();
+            }
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn create_and_edit_forms_validate_dehydrate_and_project_instance_fields() {
+    let resource = SplitFormMembers {
+        created_payloads: Arc::default(),
+        updated_payloads: Arc::default(),
+        records: Arc::new(Mutex::new(vec![MemberRecord {
+            id: 7,
+            name: "Alice".to_owned(),
+            edit_note: "initial-note".to_owned(),
+        }])),
+    };
+    let runtime = LivecellRuntime::default();
+    let r_create = resource.clone();
+    runtime
+        .page("/members/create", move || CreatePage::make(r_create.clone()))
+        .unwrap();
+    let r_edit = resource.clone();
+    runtime
+        .page("/members/{id}/edit", move || EditPage::make(r_edit.clone()))
+        .unwrap();
+
+    // 1. 新建页缺少 create_form 新增必填字段 invite_code 时，服务端校验拦截。
+    let mut create = runtime
+        .test("/members/create", Viewer::anonymous())
+        .await
+        .expect("mount create");
+    create.set("field:name", "Bob").submit(ACTION_SAVE).await.unwrap();
+    assert!(resource.created_payloads.lock().unwrap().is_empty());
+
+    // 2. 填写 invite_code 后提交成功，create() 收到该字段而非被静默剥离。
+    create
+        .set("field:invite_code", "INV-2026")
+        .submit(ACTION_SAVE)
+        .await
+        .unwrap();
+    let created = resource.created_payloads.lock().unwrap().clone();
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["name"], "Bob");
+    assert_eq!(created[0]["invite_code"], "INV-2026");
+
+    // 3. 编辑页回显 edit_form 新增字段 edit_note，并校验/提交该字段。
+    let mut edit = runtime
+        .test("/members/7/edit", Viewer::anonymous())
+        .await
+        .expect("mount edit");
+    edit.assert_see("initial-note");
+
+    edit.set("field:edit_note", "")
+        .submit(ACTION_SAVE)
+        .await
+        .unwrap();
+    assert!(resource.updated_payloads.lock().unwrap().is_empty());
+
+    edit.set("field:edit_note", "updated-note")
+        .submit(ACTION_SAVE)
+        .await
+        .unwrap();
+    let updated = resource.updated_payloads.lock().unwrap().clone();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0]["edit_note"], "updated-note");
+}
+
+#[test]
+fn default_record_label_falls_back_in_documented_order() {
+    let en = crate::sdui::Language::default();
+    assert_eq!(
+        SplitFormMembers::record_label(&json!({"name": "Alice", "title": "T", "id": 1}), &en),
+        "Alice"
+    );
+    assert_eq!(
+        SplitFormMembers::record_label(&json!({"name": "  ", "title": "Lead", "id": 1}), &en),
+        "Lead"
+    );
+    assert_eq!(
+        SplitFormMembers::record_label(&json!({"label": "Ops", "id": 1}), &en),
+        "Ops"
+    );
+    assert_eq!(
+        SplitFormMembers::record_label(&json!({"id": 42}), &en),
+        "42"
+    );
+    assert_eq!(
+        SplitFormMembers::record_label(&json!({}), &en),
+        "Member"
+    );
+}

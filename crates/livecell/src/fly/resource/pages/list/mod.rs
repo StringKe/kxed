@@ -8,7 +8,7 @@ mod tests;
 mod transfer;
 mod trash;
 
-use presentation::{merge_panel_defaults, tree_defaults};
+use presentation::tree_defaults;
 
 use super::runner_of;
 use crate::fly::panel::PanelDefaults;
@@ -79,7 +79,7 @@ impl<R: ResourceContract> ListPage<R> {
     /// URL 与 wire 能驱动的查询维度取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let base_defaults = tree_defaults::<R>(R::table_defaults());
-        let effective = merge_panel_defaults(base_defaults.clone(), &PanelDefaults::current());
+        let effective = PanelDefaults::current().apply_to_table_query(base_defaults.clone());
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
             .with_defaults(effective);
         let capabilities = resource.table_for(&table).capabilities();
@@ -228,7 +228,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
+        let effective = PanelDefaults::current().apply_to_table_query(self.base_defaults.clone());
         self.table = self.table.clone().with_defaults(effective);
         self.init_tabs(ctx.viewer());
         let path = ctx.path().to_string();
