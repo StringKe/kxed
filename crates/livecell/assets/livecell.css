@@ -195,6 +195,20 @@ body {
   font-size: var(--kxed-input-font-size);
 }
 
+/* 密码显隐按钮（SDUI revealable 按钮与原生账户表单切换键）按 aria-pressed 严格互斥显示睁眼/闭眼图标，避免双图标重影。 */
+:is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="false"] .kxed-icon-eye-off,
+:is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="true"] .kxed-icon-eye,
+[data-kxed-password-toggle]:not([aria-pressed="true"]) .kxed-icon-eye-off,
+[data-kxed-password-toggle][aria-pressed="true"] .kxed-icon-eye {
+  display: none;
+}
+
+:is(.kxed-icon-eye, .kxed-icon-eye-off) {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
+}
+
 .kxed-input,
 .kxed-select,
 .kxed-textarea {

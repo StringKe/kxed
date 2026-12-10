@@ -9,6 +9,8 @@
   position: relative;
   min-width: 0;
   max-width: 100%;
+  overflow-x: auto;
+  overflow-y: clip;
 }
 
 .kxed-table-scroll:focus-visible {

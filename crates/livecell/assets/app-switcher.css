@@ -69,8 +69,8 @@
   overflow: hidden;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius-md);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-lg);
+  background: var(--kxed-surface-elevated);
+  box-shadow: var(--kxed-elevated-highlight), var(--kxed-shadow-lg);
 }
 .kxed-fly .kxed-fly-app-switcher-panel:focus { outline: none; }
 .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel { width: 20.5rem; }
@@ -219,12 +219,14 @@
 .kxed-fly .kxed-fly-app-meta { display: grid; min-width: 0; flex: 1; }
 .kxed-fly .kxed-fly-app-name { font-weight: var(--kxed-font-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kxed-fly .kxed-fly-app-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 .kxed-fly .kxed-fly-app-current .kxed-fly-app-description { color: var(--kxed-primary-light-color); }
 

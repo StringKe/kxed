@@ -62,28 +62,29 @@ details.kxed-section-collapsible {
   display: none;
 }
 
-/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，只随状态转动。 */
+/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，垂直光学居中并与右缘保留呼吸间距。 */
 .kxed-section-toggle::after {
   content: "";
   position: absolute;
-  inset-block-start: calc(var(--kxed-space-1) + var(--kxed-space-half));
-  inset-inline-end: var(--kxed-space-half);
+  top: 50%;
+  inset-inline-end: var(--kxed-space-2);
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
   border-right: var(--kxed-icon-stroke) solid currentcolor;
   border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   color: var(--kxed-muted);
+  translate: 0 calc(-50% - var(--kxed-chevron-nudge));
   rotate: 45deg;
-  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out), translate var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-section-collapsible > .kxed-section-toggle {
   position: relative;
-  padding-inline-end: var(--kxed-space-5);
+  padding-inline-end: var(--kxed-space-6);
 }
 
 .kxed-section-collapsible[open] > .kxed-section-toggle::after {
-  inset-block-start: calc(var(--kxed-space-2) + var(--kxed-space-half));
+  translate: 0 calc(-50% + var(--kxed-chevron-nudge));
   rotate: 225deg;
 }
 

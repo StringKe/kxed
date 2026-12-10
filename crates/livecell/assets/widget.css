@@ -167,6 +167,13 @@
   gap: var(--kxed-space-4);
 }
 
+/* 6 张 KPI 卡片在桌面端均衡呈 3×2，避免 1440px 下出现 5+1 落单尾行。 */
+@media (min-width: 64rem) {
+  .kxed-stat-grid:has(> :nth-child(6):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .kxed-stat {
   position: relative;
   display: grid;
