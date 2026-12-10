@@ -1,3 +1,10 @@
+#[cfg(test)]
+mod loopback;
+
+#[cfg(test)]
+#[allow(unused_imports)]
+pub(crate) use loopback::test_mesh_loopback_pair;
+
 use crate::mesh::error::RemoteError;
 use crate::mesh::plugin::MeshPlugin;
 use crate::mesh::protocol::{decode_payload, encode_payload};
@@ -39,13 +46,18 @@ pub(crate) struct MeshHandlers {
 }
 
 impl MeshHandlers {
-    pub(crate) fn insert_call<Req, Resp, F, Fut>(&self, method: impl Into<String>, handler: F)
+    pub(crate) fn insert_call<Req, Resp, F, Fut>(
+        &self,
+        method: impl Into<String>,
+        handler: F,
+    ) -> bool
     where
         Req: DeserializeOwned + Send + 'static,
         Resp: Serialize + Send + 'static,
         F: Fn(MeshCaller, Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Resp, AppErr>> + Send + 'static,
     {
+        let method = method.into();
         let handler = Arc::new(handler);
         let erased: CallHandlerFn = Arc::new(move |caller, payload| {
             let handler = Arc::clone(&handler);
@@ -63,15 +75,26 @@ impl MeshHandlers {
                 })
             })
         });
-        self.inner.write().calls.insert(method.into(), erased);
+        let mut inner = self.inner.write();
+        if inner.calls.contains_key(&method) {
+            tracing::warn!(
+                target: "kxed::mesh",
+                method = %method,
+                "duplicate mesh call handler registration rejected; keeping existing handler"
+            );
+            return false;
+        }
+        inner.calls.insert(method, erased);
+        true
     }
 
-    pub(crate) fn insert_notify<Evt, F, Fut>(&self, topic: impl Into<String>, handler: F)
+    pub(crate) fn insert_notify<Evt, F, Fut>(&self, topic: impl Into<String>, handler: F) -> bool
     where
         Evt: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Evt) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
     {
+        let topic = topic.into();
         let handler = Arc::new(handler);
         let erased: NotifyHandlerFn = Arc::new(move |caller, payload| {
             let handler = Arc::clone(&handler);
@@ -83,15 +106,26 @@ impl MeshHandlers {
                     .map_err(|err| RemoteError::from_app_err(&err))
             })
         });
-        self.inner.write().notifies.insert(topic.into(), erased);
+        let mut inner = self.inner.write();
+        if inner.notifies.contains_key(&topic) {
+            tracing::warn!(
+                target: "kxed::mesh",
+                topic = %topic,
+                "duplicate mesh notify handler registration rejected; keeping existing handler"
+            );
+            return false;
+        }
+        inner.notifies.insert(topic, erased);
+        true
     }
 
-    pub(crate) fn insert_stream<Req, F, Fut>(&self, method: impl Into<String>, handler: F)
+    pub(crate) fn insert_stream<Req, F, Fut>(&self, method: impl Into<String>, handler: F) -> bool
     where
         Req: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Req, MeshStream) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
     {
+        let method = method.into();
         let handler = Arc::new(handler);
         let erased: StreamHandlerFn = Arc::new(move |caller, payload, stream| {
             let handler = Arc::clone(&handler);
@@ -103,7 +137,17 @@ impl MeshHandlers {
                     .map_err(|err| RemoteError::from_app_err(&err))
             })
         });
-        self.inner.write().streams.insert(method.into(), erased);
+        let mut inner = self.inner.write();
+        if inner.streams.contains_key(&method) {
+            tracing::warn!(
+                target: "kxed::mesh",
+                method = %method,
+                "duplicate mesh stream handler registration rejected; keeping existing handler"
+            );
+            return false;
+        }
+        inner.streams.insert(method, erased);
+        true
     }
 
     pub(crate) fn get_call(&self, method: &str) -> Option<CallHandlerFn> {
@@ -119,7 +163,7 @@ impl MeshHandlers {
     }
 }
 
-/// 供同 crate 协作插件（如 `DomainEventsPlugin`）动态注册内部 Mesh topic 与 RPC 的句柄。
+/// 供同 crate 协作插件（如 `DomainEventsPlugin`、`AuthPlugin`）动态注册内部 Mesh topic 与 RPC 的句柄。
 #[derive(Clone)]
 pub(crate) struct MeshHandlerRegistrar {
     handlers: MeshHandlers,
@@ -131,24 +175,28 @@ impl MeshHandlerRegistrar {
     }
 
     #[allow(dead_code)]
-    pub(crate) fn register_call<Req, Resp, F, Fut>(&self, method: impl Into<String>, handler: F)
+    pub(crate) fn register_call<Req, Resp, F, Fut>(
+        &self,
+        method: impl Into<String>,
+        handler: F,
+    ) -> bool
     where
         Req: DeserializeOwned + Send + 'static,
         Resp: Serialize + Send + 'static,
         F: Fn(MeshCaller, Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Resp, AppErr>> + Send + 'static,
     {
-        self.handlers.insert_call(method, handler);
+        self.handlers.insert_call(method, handler)
     }
 
     #[allow(dead_code)]
-    pub(crate) fn register_notify<Evt, F, Fut>(&self, topic: impl Into<String>, handler: F)
+    pub(crate) fn register_notify<Evt, F, Fut>(&self, topic: impl Into<String>, handler: F) -> bool
     where
         Evt: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Evt) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
     {
-        self.handlers.insert_notify(topic, handler);
+        self.handlers.insert_notify(topic, handler)
     }
 }
 
@@ -207,143 +255,4 @@ impl MeshPlugin {
         );
         self
     }
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub(crate) fn test_mesh_loopback_pair(
-    slug_a: &str,
-    slug_b: &str,
-) -> (
-    (crate::mesh::MeshClient, MeshHandlerRegistrar),
-    (crate::mesh::MeshClient, MeshHandlerRegistrar),
-) {
-    use crate::mesh::client::{MeshClient, MeshRuntime};
-    use crate::mesh::protocol::MeshFrame;
-    use crate::mesh::registry::MeshRegistry;
-    use crate::mesh::session::{PeerSession, SessionShared};
-    use crate::mesh::types::MeshDirection;
-    use parking_lot::Mutex;
-    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
-    use std::time::Duration;
-    use tokio::sync::{mpsc, Notify};
-    use tokio_util::sync::CancellationToken;
-
-    let reg_a = Arc::new(MeshRegistry::new());
-    let reg_b = Arc::new(MeshRegistry::new());
-    let handlers_a = MeshHandlers::default();
-    let handlers_b = MeshHandlers::default();
-    let ctx_a = AppCtx::new(kxed_core::plugin::AppState::default());
-    let ctx_b = AppCtx::new(kxed_core::plugin::AppState::default());
-
-    let wire = |reg: &Arc<MeshRegistry>,
-                local: &str,
-                remote: &str,
-                remote_handlers: MeshHandlers,
-                remote_ctx: AppCtx| {
-        let (frame_tx, mut frame_rx) = mpsc::channel::<MeshFrame>(64);
-        let shared = Arc::new(SessionShared {
-            session_id: 1,
-            peer_slug: remote.to_owned(),
-            instance_id: format!("{remote}-1"),
-            direction: MeshDirection::Outbound,
-            max_frame_bytes: 64 * 1024,
-            max_in_flight: 64,
-            stream_initial_credits: 16,
-            next_stream_id: AtomicU64::new(1),
-            peer_draining: AtomicBool::new(false),
-            in_flight: AtomicUsize::new(0),
-            ewma_rtt_us: AtomicU64::new(0),
-            pending_ping: Mutex::new(None),
-            frame_tx,
-            pending_calls: Mutex::new(HashMap::new()),
-            pending_acks: Mutex::new(HashMap::new()),
-            streams: Mutex::new(HashMap::new()),
-            inbound_tasks: Mutex::new(HashMap::new()),
-            closed: CancellationToken::new(),
-            global_in_flight: Arc::new(AtomicUsize::new(0)),
-            drain_notify: Arc::new(Notify::new()),
-        });
-        reg.register(PeerSession {
-            shared: Arc::clone(&shared),
-        });
-        let caller_slug = local.to_owned();
-        tokio::spawn(async move {
-            while let Some(frame) = frame_rx.recv().await {
-                match frame {
-                    MeshFrame::Notify {
-                        id,
-                        topic,
-                        payload,
-                        ack,
-                        meta,
-                    } => {
-                        let caller = MeshCaller::new(
-                            caller_slug.clone(),
-                            format!("{caller_slug}-1"),
-                            meta,
-                            remote_ctx.clone(),
-                        );
-                        let err = match remote_handlers.get_notify(&topic) {
-                            Some(h) => h(caller, payload).await.err(),
-                            None => Some(RemoteError::not_found(&topic)),
-                        };
-                        if ack {
-                            if let Some(tx) = shared.pending_acks.lock().remove(&id) {
-                                let _ = tx.send(err);
-                            }
-                        }
-                    }
-                    MeshFrame::Call {
-                        id,
-                        method,
-                        payload,
-                        meta,
-                        ..
-                    } => {
-                        let caller = MeshCaller::new(
-                            caller_slug.clone(),
-                            format!("{caller_slug}-1"),
-                            meta,
-                            remote_ctx.clone(),
-                        );
-                        let res = match remote_handlers.get_call(&method) {
-                            Some(h) => h(caller, payload).await,
-                            None => Err(RemoteError::not_found(&method)),
-                        };
-                        if let Some(tx) = shared.pending_calls.lock().remove(&id) {
-                            let _ = tx.send(res);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        });
-    };
-
-    wire(&reg_a, slug_a, slug_b, handlers_b.clone(), ctx_b.clone());
-    wire(&reg_b, slug_b, slug_a, handlers_a.clone(), ctx_a.clone());
-
-    let client_a = MeshClient::new(
-        Some(Arc::new(MeshRuntime {
-            local_slug: slug_a.to_owned(),
-            local_instance_id: format!("{slug_a}-1"),
-            default_call_timeout: Duration::from_secs(5),
-            registry: reg_a,
-        })),
-        &ctx_a,
-    );
-    let client_b = MeshClient::new(
-        Some(Arc::new(MeshRuntime {
-            local_slug: slug_b.to_owned(),
-            local_instance_id: format!("{slug_b}-1"),
-            default_call_timeout: Duration::from_secs(5),
-            registry: reg_b,
-        })),
-        &ctx_b,
-    );
-    (
-        (client_a, MeshHandlerRegistrar::new(handlers_a)),
-        (client_b, MeshHandlerRegistrar::new(handlers_b)),
-    )
 }

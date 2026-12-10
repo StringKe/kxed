@@ -45,7 +45,7 @@ pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use layer::{AnonymousPaths, AnonymousRule};
 #[cfg(feature = "livecell-fly")]
-pub(crate) use layer::{StatelessCookieFallback, StatelessCookieVerifier};
+pub(crate) use layer::{StatelessCookieFallback, StatelessCookieVerifier, VerifiedStatelessCookie};
 pub use login_page::{login_url, return_path};
 pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
 #[cfg(all(feature = "auth-oauth", any(feature = "auth-sql", feature = "seaorm")))]

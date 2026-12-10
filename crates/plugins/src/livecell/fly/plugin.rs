@@ -89,13 +89,20 @@ impl Plugin for FlyAccountPlugin {
             .config::<crate::auth::AuthConfig>()?
             .stateful_of(guard.as_str())
             .token_lifetime;
-        let (stateless_sso, spoke_shared_store, cookie_session_backend) = session::install_sso(
+        let installed_sso = session::install_sso(
             &context,
             &sso,
             guard,
+            self.accounts.configured_principal_type(),
             self.shared_session_store,
             &mut self.cookie_fallback,
         )?;
+        let (stateless_sso, principal_type, spoke_shared_store, cookie_session_backend) = (
+            installed_sso.stateless_sso,
+            installed_sso.principal_type,
+            installed_sso.spoke_shared_store,
+            installed_sso.cookie_session_backend,
+        );
         let state = context.app_state();
         let authorizer = state.get::<Arc<dyn Authorizer>>().map(|a| Arc::clone(&*a));
         let app_slug = context
@@ -124,6 +131,7 @@ impl Plugin for FlyAccountPlugin {
             impersonation: authorizer.is_some(),
             authorizer,
             app_slug,
+            principal_type,
             api_tokens_enabled: self.accounts.api_tokens_enabled(),
             app_launcher_url: self.accounts.app_launcher_url.clone(),
         })?;

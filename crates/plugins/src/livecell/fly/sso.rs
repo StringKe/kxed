@@ -2,16 +2,14 @@ use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
 pub(crate) use super::sso_validate::diagnose_topology;
 pub(super) use super::sso_validate::valid_allowed_host;
 use super::sso_validate::{
-    check_local_only_allowed_hosts, invalid, resolve_host_only_next, valid_cookie_name,
-    valid_domain, valid_login_url, valid_namespace,
+    check_local_only_allowed_hosts, resolve_host_only_next, validate_sso_config,
 };
 use crate::session::overrides::{
     build_sso_login_redirect, expand_next_with_request_host, resolve_sso_login_url,
     validate_redirect_next, SessionLoginRedirect, SessionOverrides,
 };
 use axum::http::HeaderMap;
-use kxed_core::crypto::AppKey;
-use kxed_core::{ConfigError, ExposeSecret, RequestScheme, SecretString};
+use kxed_core::{ConfigError, RequestScheme, SecretString};
 use serde::Deserialize;
 use std::fmt;
 use std::future::Future;
@@ -59,6 +57,9 @@ pub struct FlySsoConfig {
     /// 无状态 SSO Cookie 有效期（秒）；省略时沿用 `auth.stateful.session_lifetime`。
     #[serde(default)]
     pub stateless_ttl_secs: Option<u64>,
+    /// 无状态 SSO 主体的 Cedar 实体类型（如 `"Employee"`）；省略时回退 `auth.principal_type`、Cookie 载荷或 guard 名。
+    #[serde(default)]
+    pub principal_type: Option<String>,
     #[serde(skip)]
     pub(crate) revocation_check: Option<RevocationHook>,
     #[serde(skip)]
@@ -124,6 +125,12 @@ impl FlySsoConfig {
         self
     }
 
+    /// 指定无状态 SSO 主体的 Cedar 实体类型（如 `"Employee"`）。
+    pub fn with_principal_type(mut self, principal_type: impl Into<String>) -> Self {
+        self.principal_type = Some(principal_type.into());
+        self
+    }
+
     /// 注册无状态 SSO 票据撤销检查钩子（返回 `true` 表示已撤销，拒绝放行）。
     pub fn with_revocation_check<F, Fut>(mut self, check: F) -> Self
     where
@@ -166,57 +173,7 @@ impl FlySsoConfig {
     }
 
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
-        if !self.enabled {
-            return Ok(());
-        }
-        if self
-            .cookie_name
-            .as_deref()
-            .is_some_and(|n| !valid_cookie_name(n))
-        {
-            return Err(invalid("sso.cookie_name is not a valid cookie name"));
-        }
-        if self
-            .normalized_cookie_domain()
-            .as_deref()
-            .is_some_and(|d| !valid_domain(d))
-        {
-            return Err(invalid("sso.cookie_domain is not a valid cookie domain"));
-        }
-        if self
-            .session_namespace
-            .as_deref()
-            .is_some_and(|ns| !valid_namespace(ns))
-        {
-            return Err(invalid(
-                "sso.session_namespace must be 1..=64 ASCII letters, digits, '_', '-', or '.'",
-            ));
-        }
-        if self
-            .login_url
-            .as_deref()
-            .is_some_and(|u| !valid_login_url(u))
-        {
-            return Err(invalid(
-                "sso.login_url must be a local absolute path or http(s) URL (optionally with {scheme}/{host} placeholders) without userinfo or fragment",
-            ));
-        }
-        for host in &self.allowed_redirect_hosts {
-            if !valid_allowed_host(host) {
-                return Err(invalid(
-                    "sso.allowed_redirect_hosts entries must be valid hostnames or *.domain patterns",
-                ));
-            }
-        }
-        if let Some(key) = &self.shared_key {
-            AppKey::from_base64(key.expose_secret()).map_err(|_| invalid("sso.shared_key must be valid base64 encoding at least 64 bytes (high-entropy, same format as app.key)"))?;
-        } else if self.stateless {
-            return Err(invalid("sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 64 bytes base64"));
-        }
-        if self.stateless_ttl_secs == Some(0) {
-            return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));
-        }
-        Ok(())
+        validate_sso_config(self)
     }
 
     pub(crate) fn validate_for_environment(&self, environment: &str) -> Result<(), ConfigError> {

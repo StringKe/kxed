@@ -62,6 +62,8 @@ pub(in crate::livecell::fly) struct Installed {
     pub authorizer: Option<Arc<dyn Authorizer>>,
     /// 当前应用的 `app.slug`（用于在跨应用切换菜单中标记当前激活应用）。
     pub app_slug: Option<String>,
+    /// 解析后的 SSO / Cedar 主体实体类型（如 `"Employee"`）；`None` 表示沿用 guard 名。
+    pub principal_type: Option<String>,
     /// 插件是否启用了 `{base}/tokens` 个人 API Token 账户页（供跨克隆 `FlyAccounts` 的顶栏菜单感知）。
     pub api_tokens_enabled: bool,
     /// 完整应用启动器（App Launcher）跳转地址（跨克隆共享）。
@@ -78,6 +80,7 @@ pub struct FlyAccounts {
     home: Arc<str>,
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
+    principal_type: Option<Arc<str>>,
     tenancy_override: Option<Tenancy>,
     self_signup: bool,
     stateless_spoke: bool,
@@ -123,6 +126,7 @@ impl FlyAccounts {
             home: Arc::from(home),
             external_login: None,
             guard: None,
+            principal_type: None,
             tenancy_override: None,
             self_signup: false,
             stateless_spoke: false,
@@ -181,6 +185,17 @@ impl FlyAccounts {
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
         self.guard = Some(GuardName::new(guard.as_ref())?);
         Ok(self)
+    }
+
+    /// 显式指定 SSO 与 Cedar 授权裁决使用的主体实体类型（如 `"Employee"`）。
+    #[must_use]
+    pub fn with_principal_type(mut self, principal_type: impl Into<String>) -> Self {
+        self.principal_type = Some(Arc::from(principal_type.into()));
+        self
+    }
+
+    pub(in crate::livecell::fly) fn configured_principal_type(&self) -> Option<&str> {
+        self.principal_type.as_deref()
     }
 
     /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。

@@ -78,10 +78,12 @@ pub(super) async fn resolve(
             .insert(identity)
             .map_err(|_| Rejection::Conflict)?;
     }
+    let mut cookie_principal_type: Option<String> = None;
     if identities.is_empty() && !context.has_identity() {
-        if let Some(identity) = runtime.cookie_fallback.verify(headers).await {
+        if let Some(verified) = runtime.cookie_fallback.verify(headers).await {
+            cookie_principal_type = verified.principal_type;
             identities
-                .insert(Arc::new(identity))
+                .insert(Arc::new(verified.identity))
                 .map_err(|_| Rejection::Conflict)?;
         }
     }
@@ -93,9 +95,11 @@ pub(super) async fn resolve(
         };
     }
     if let Some(primary) = identities.primary() {
-        if let Ok(uid) =
-            kxed_core::auth::PrincipalUid::new(primary.guard().as_str(), primary.subject())
-        {
+        let principal_type = cookie_principal_type
+            .as_deref()
+            .or(runtime.principal_type.as_deref())
+            .unwrap_or(primary.guard().as_str());
+        if let Ok(uid) = kxed_core::auth::PrincipalUid::new(principal_type, primary.subject()) {
             let _ = context.set_principal(uid);
         }
         let auth_ctx = kxed_core::auth::AuthContext::from_identity(primary);

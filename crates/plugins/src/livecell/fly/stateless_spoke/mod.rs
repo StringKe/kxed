@@ -62,6 +62,12 @@ impl FlyStatelessSpokePlugin {
         self
     }
 
+    /// 显式指定无状态 SSO 与 Cedar 授权裁决使用的主体实体类型（如 `"Employee"`）。
+    pub fn with_principal_type(mut self, principal_type: impl Into<String>) -> Self {
+        self.routes = self.routes.with_principal_type(principal_type);
+        self
+    }
+
     /// 同 [`FlyAccountPlugin::with_accessible_apps`]：登记跨应用切换器候选应用清单。
     pub fn with_accessible_apps(
         mut self,

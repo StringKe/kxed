@@ -1,10 +1,12 @@
 use super::config::FlyAccountConfig;
+use super::sso::FlySsoConfig;
 use crate::session::overrides::{
     canonical_host, extract_request_host, rewrite_url_host, validate_redirect_next,
 };
 use crate::session::sso_url::{is_local_only_allowed_host, valid_template_url};
 use axum::http::{HeaderMap, Uri};
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::crypto::AppKey;
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use kxed_utils::net::strip_ipv6_brackets;
 use std::net::Ipv6Addr;
 
@@ -61,6 +63,77 @@ pub(super) fn valid_namespace(value: &str) -> bool {
 
 pub(super) fn valid_login_url(value: &str) -> bool {
     valid_template_url(value)
+}
+
+pub(super) fn valid_principal_type(value: &str) -> bool {
+    kxed_core::auth::PrincipalUid::new(value, "probe").is_ok()
+}
+
+pub(super) fn validate_sso_config(sso: &FlySsoConfig) -> Result<(), ConfigError> {
+    if !sso.enabled {
+        return Ok(());
+    }
+    if sso
+        .cookie_name
+        .as_deref()
+        .is_some_and(|n| !valid_cookie_name(n))
+    {
+        return Err(invalid("sso.cookie_name is not a valid cookie name"));
+    }
+    if sso
+        .normalized_cookie_domain()
+        .as_deref()
+        .is_some_and(|d| !valid_domain(d))
+    {
+        return Err(invalid("sso.cookie_domain is not a valid cookie domain"));
+    }
+    if sso
+        .session_namespace
+        .as_deref()
+        .is_some_and(|ns| !valid_namespace(ns))
+    {
+        return Err(invalid(
+            "sso.session_namespace must be 1..=64 ASCII letters, digits, '_', '-', or '.'",
+        ));
+    }
+    if sso
+        .login_url
+        .as_deref()
+        .is_some_and(|u| !valid_login_url(u))
+    {
+        return Err(invalid(
+            "sso.login_url must be a local absolute path or http(s) URL (optionally with {scheme}/{host} placeholders) without userinfo or fragment",
+        ));
+    }
+    for host in &sso.allowed_redirect_hosts {
+        if !valid_allowed_host(host) {
+            return Err(invalid(
+                "sso.allowed_redirect_hosts entries must be valid hostnames or *.domain patterns",
+            ));
+        }
+    }
+    if let Some(key) = &sso.shared_key {
+        AppKey::from_base64(key.expose_secret()).map_err(|_| {
+            invalid("sso.shared_key must be valid base64 encoding at least 64 bytes (high-entropy, same format as app.key)")
+        })?;
+    } else if sso.stateless {
+        return Err(invalid(
+            "sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 64 bytes base64",
+        ));
+    }
+    if sso.stateless_ttl_secs == Some(0) {
+        return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));
+    }
+    if sso
+        .principal_type
+        .as_deref()
+        .is_some_and(|pt| !valid_principal_type(pt))
+    {
+        return Err(invalid(
+            "sso.principal_type must be a valid Cedar entity type",
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn valid_allowed_host(value: &str) -> bool {

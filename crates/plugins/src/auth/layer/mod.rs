@@ -8,7 +8,7 @@ mod tests;
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub(crate) use cookie_fallback::StatelessCookieFallback;
 #[cfg(feature = "livecell-fly")]
-pub(crate) use cookie_fallback::StatelessCookieVerifier;
+pub(crate) use cookie_fallback::{StatelessCookieVerifier, VerifiedStatelessCookie};
 #[cfg(feature = "fuzz")]
 pub(crate) use resolve::{bearer_token, Rejection};
 
@@ -43,6 +43,7 @@ pub(crate) struct AuthRuntime {
     pub(super) guards: Arc<AuthGuards>,
     metrics: Arc<AuthMetrics>,
     pub(super) cookie_fallback: Arc<StatelessCookieFallback>,
+    pub(super) principal_type: Option<String>,
 }
 
 impl AuthRuntime {
@@ -59,6 +60,7 @@ impl AuthRuntime {
             guards,
             metrics,
             cookie_fallback,
+            principal_type: config.principal_type.clone(),
         }))
     }
 

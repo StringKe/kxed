@@ -1,6 +1,7 @@
 //! Item 2 (`allows_mesh_iam_spoke` / `mesh_accessible_apps`) 与 Item 3 (`StatelessSsoClaims` 角色 -> `EntityStore` 映射) 单元测试。
 
 mod access_cases;
+mod employee_principal_cases;
 mod sso_role_cases;
 
 use super::sso::b64_key;

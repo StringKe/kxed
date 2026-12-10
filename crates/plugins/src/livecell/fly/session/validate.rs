@@ -18,22 +18,27 @@ impl FlyAccounts {
         if !viewer.is_authenticated() {
             return viewer;
         }
-        if let Ok(installed) = self.installed() {
+        let configured_principal_type = if let Ok(installed) = self.installed() {
             if let Some(authorizer) = installed.authorizer.as_ref() {
                 viewer = viewer.with_authorizer(Arc::clone(authorizer));
             }
-        }
+            installed.principal_type.clone()
+        } else {
+            None
+        };
         if let Some(identity) = identity {
-            if let Ok(uid) =
-                kxed_core::auth::PrincipalUid::new(identity.guard().as_str(), identity.subject())
-            {
+            let entity_type = configured_principal_type
+                .as_deref()
+                .unwrap_or(identity.guard().as_str());
+            if let Ok(uid) = kxed_core::auth::PrincipalUid::new(entity_type, identity.subject()) {
                 viewer = viewer.with_principal(uid);
             }
             viewer =
                 viewer.with_auth_context(kxed_core::auth::AuthContext::from_identity(identity));
         } else if viewer.principal().is_none() {
             if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
-                if let Ok(uid) = kxed_core::auth::PrincipalUid::new(guard, subject) {
+                let entity_type = configured_principal_type.as_deref().unwrap_or(guard);
+                if let Ok(uid) = kxed_core::auth::PrincipalUid::new(entity_type, subject) {
                     viewer = viewer.with_principal(uid);
                 }
             }

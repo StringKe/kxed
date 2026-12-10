@@ -15,8 +15,12 @@ pub(crate) async fn ctx_enriched_viewer(
     guard: Option<&str>,
     headers: &HeaderMap,
 ) -> Result<Viewer, AppErr> {
-    let viewer = with_request_origin(super::ctx_viewer(ctx, guard)?, headers);
-    let identity = ctx.request_context().and_then(|req| match guard {
+    let mut viewer = with_request_origin(super::ctx_viewer(ctx, guard)?, headers);
+    let req_ctx = ctx.request_context();
+    if let Some(principal) = req_ctx.and_then(|req| req.principal()) {
+        viewer = viewer.with_principal(principal);
+    }
+    let identity = req_ctx.and_then(|req| match guard {
         Some(g) => req.identity_of(g),
         None => req.identity(),
     });
@@ -94,8 +98,10 @@ pub(crate) async fn enrich_viewer(
     }
 
     if let Some(identity) = identity {
-        if let Ok(uid) = PrincipalUid::new(identity.guard().as_str(), identity.subject()) {
-            viewer = viewer.with_principal(uid);
+        if viewer.principal().is_none() {
+            if let Ok(uid) = PrincipalUid::new(identity.guard().as_str(), identity.subject()) {
+                viewer = viewer.with_principal(uid);
+            }
         }
         viewer = viewer.with_auth_context(AuthContext::from_identity(identity));
     } else if viewer.principal().is_none() {

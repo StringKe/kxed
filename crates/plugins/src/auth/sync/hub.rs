@@ -153,9 +153,25 @@ impl AuthSyncHub {
         let hub_reg = Arc::clone(hub);
         registrar.register_call(
             MESH_METHOD_REGISTER_MANIFEST,
-            move |_caller, manifest: AppAuthzManifest| {
+            move |caller, manifest: AppAuthzManifest| {
                 let hub = Arc::clone(&hub_reg);
                 async move {
+                    if caller.peer_slug != manifest.app_slug {
+                        tracing::warn!(
+                            target: "kxed::auth::sync",
+                            peer_slug = %caller.peer_slug,
+                            manifest_app_slug = %manifest.app_slug,
+                            "rejected forged auth manifest registration from mismatched mesh peer"
+                        );
+                        return Err(kxed_core::AppErr::new(
+                            axum::http::StatusCode::FORBIDDEN,
+                            format!(
+                                "mesh peer `{}` is not allowed to register manifest for app `{}`",
+                                caller.peer_slug, manifest.app_slug
+                            ),
+                        )
+                        .with_code("mesh_manifest_peer_mismatch"));
+                    }
                     hub.register_manifest_persisted(
                         manifest,
                         &kxed_core::audit::Actor::system(),

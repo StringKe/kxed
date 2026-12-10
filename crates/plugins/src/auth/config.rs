@@ -60,6 +60,9 @@ pub struct AuthConfig {
     /// 可选多实例 / Mesh 同步子配置（`[auth.sync]`）。
     #[serde(default)]
     pub sync: AuthSyncConfig,
+    /// 默认 Cedar 主体实体类型（如 `"Employee"`）；省略时沿用请求所属 guard 名（默认 `"user"`）。
+    #[serde(default)]
+    pub principal_type: Option<String>,
 }
 
 fn default_audit_decisions() -> bool {
@@ -95,6 +98,11 @@ impl AuthConfig {
     /// 返回 JWT 身份默认归属的守卫（`jwt.guard` 或 `default_guard`）。
     pub fn jwt_guard(&self) -> &GuardName {
         self.jwt.guard.as_ref().unwrap_or(&self.default_guard)
+    }
+
+    /// 返回指定 `guard` 生效的 Cedar 主体实体类型（配置了 `principal_type` 时优先使用，否则回退 `guard`）。
+    pub fn effective_principal_type<'a>(&'a self, guard: &'a str) -> &'a str {
+        self.principal_type.as_deref().unwrap_or(guard)
     }
 
     /// 返回单把 `key` 签发的 JWT 身份所属守卫：依次取 `key.guard`、`jwt.guard` 与 `default_guard`。
@@ -196,6 +204,7 @@ impl ConfigSection for AuthConfig {
             "guards": {},
             "policies_dir": null,
             "audit_decisions": true,
+            "principal_type": null,
             "sync": {
                 "mode": "standalone",
                 "hub_peer": null,
@@ -248,6 +257,13 @@ impl ConfigSection for AuthConfig {
         }
         if let Some(prefix) = &self.redis_key_prefix {
             validate_redis_key_prefix(prefix)?;
+        }
+        if let Some(principal_type) = &self.principal_type {
+            if kxed_core::auth::PrincipalUid::new(principal_type.as_str(), "probe").is_err() {
+                return Err(section_error(
+                    "auth.principal_type must be a valid Cedar entity type",
+                ));
+            }
         }
         self.password.validate()?;
         self.stateful.validate()?;

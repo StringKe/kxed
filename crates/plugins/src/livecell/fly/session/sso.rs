@@ -32,15 +32,41 @@ pub(in crate::livecell::fly) fn publish_sso_surface(
     }
 }
 
+pub(in crate::livecell::fly) struct InstalledSso {
+    pub(in crate::livecell::fly) stateless_sso: Option<Arc<StatelessSsoRuntime>>,
+    pub(in crate::livecell::fly) principal_type: Option<String>,
+    pub(in crate::livecell::fly) spoke_shared_store: bool,
+    pub(in crate::livecell::fly) cookie_session_backend: bool,
+}
+
 pub(in crate::livecell::fly) fn install_sso(
     context: &PluginRun,
     sso: &FlySsoConfig,
     guard: &GuardName,
+    explicit_principal_type: Option<&str>,
     explicit_shared_store: bool,
     fallback_slot: &mut Option<Arc<StatelessCookieFallback>>,
-) -> PluginResult<(Option<Arc<StatelessSsoRuntime>>, bool, bool)> {
+) -> PluginResult<InstalledSso> {
     let auth_cfg = context.config::<AuthConfig>()?;
     let session_cfg = context.config::<SessionConfig>()?;
+    let cedar = context.app_state().get::<Arc<CedarAuthorizer>>();
+    let resolved_principal_type = explicit_principal_type
+        .map(str::to_owned)
+        .or_else(|| sso.principal_type.clone())
+        .or_else(|| auth_cfg.principal_type.clone())
+        .or_else(|| {
+            cedar
+                .as_deref()
+                .and_then(|c| c.inferred_principal_type(guard.as_str()))
+                .map(str::to_owned)
+        });
+    if let Some(pt) = resolved_principal_type.as_deref() {
+        if kxed_core::auth::PrincipalUid::new(pt, "probe").is_err() {
+            return Err(PluginError::config(
+                "Fly SSO principal_type must be a valid Cedar entity type",
+            ));
+        }
+    }
     let uses_shared_redis = explicit_shared_store || auth_cfg.backend == AuthBackendKind::Redis;
     if let Some(warning) = sso::diagnose_topology(sso, uses_shared_redis, session_cfg.backend) {
         tracing::warn!(target: "kxed::livecell", "{warning}");
@@ -55,8 +81,9 @@ pub(in crate::livecell::fly) fn install_sso(
             .effective_secure(explicit_secure, &app_cfg);
         let mut runtime =
             StatelessSsoRuntime::from_config(sso, guard.clone(), cookie_secure, default_ttl)
-                .map_err(PluginError::config)?;
-        if let Some(cedar) = context.app_state().get::<Arc<CedarAuthorizer>>() {
+                .map_err(PluginError::config)?
+                .with_principal_type(resolved_principal_type.clone());
+        if let Some(cedar) = cedar {
             runtime = runtime.with_entity_store(cedar.store().clone());
         }
         let runtime = Arc::new(runtime);
@@ -71,7 +98,12 @@ pub(in crate::livecell::fly) fn install_sso(
     let spoke_shared_store =
         sso.enabled && !sso.stateless && sso.login_url.is_some() && uses_shared_redis;
     let cookie_session_backend = session_cfg.backend == crate::session::SessionBackendKind::Cookie;
-    Ok((stateless_sso, spoke_shared_store, cookie_session_backend))
+    Ok(InstalledSso {
+        stateless_sso,
+        principal_type: resolved_principal_type,
+        spoke_shared_store,
+        cookie_session_backend,
+    })
 }
 
 impl FlyAccounts {
@@ -107,10 +139,13 @@ impl FlyAccounts {
         let Some(rt) = installed.stateless_sso.as_ref() else {
             return Ok(None);
         };
-        Ok(rt
-            .verify_headers(headers)
-            .await
-            .map(|claims| self.enrich_viewer(claims.to_viewer(rt.guard().as_str()), None)))
+        Ok(rt.verify_headers(headers).await.map(|claims| {
+            let viewer = claims.to_viewer_with_principal_type(
+                rt.guard().as_str(),
+                installed.principal_type.as_deref(),
+            );
+            self.enrich_viewer(viewer, None)
+        }))
     }
 
     pub(in crate::livecell) fn stateless_claims(
@@ -134,6 +169,14 @@ impl FlyAccounts {
         let now = now_unix()?;
         let exp = now.saturating_add(rt.ttl().as_secs() as i64);
         let mut claims = StatelessSsoClaims::new(user_id, now, exp);
+        if let Some(pt) = installed.principal_type.clone().or_else(|| {
+            viewer
+                .principal()
+                .filter(|p| p.entity_type.as_ref() != rt.guard().as_str())
+                .map(|p| p.entity_type.to_string())
+        }) {
+            claims = claims.with_principal_type(pt);
+        }
         if let Some(tenant) = viewer.tenant() {
             claims = claims.with_tenant(tenant);
         }

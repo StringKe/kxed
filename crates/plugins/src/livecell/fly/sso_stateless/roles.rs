@@ -11,7 +11,8 @@ impl StatelessSsoRuntime {
         let Some(store) = self.entity_store.as_ref() else {
             return;
         };
-        let Ok(child) = EntityUid::new(self.guard.as_str(), claims.user_id.as_str()) else {
+        let entity_type = self.effective_principal_type(claims);
+        let Ok(child) = EntityUid::new(entity_type, claims.user_id.as_str()) else {
             return;
         };
         let next_roles: BTreeSet<EntityUid> = claims
@@ -24,16 +25,21 @@ impl StatelessSsoRuntime {
             .read()
             .ok()
             .and_then(|guard| guard.get(&claims.user_id).cloned());
-        if let Some((prev_exp, prev_roles)) = &prev {
-            if *prev_exp == claims.exp && *prev_roles == next_roles {
+        if let Some((prev_child, prev_exp, prev_roles)) = &prev {
+            if *prev_child == child && *prev_exp == claims.exp && *prev_roles == next_roles {
                 return;
             }
         }
         let actor = Actor::system();
         let reason = "fly.sso.stateless.sync";
-        if let Some((_, prev_roles)) = &prev {
-            for removed in prev_roles.difference(&next_roles) {
-                if let Err(error) = store.revoke_edge(&child, removed, &actor, reason).await {
+        if let Some((prev_child, _, prev_roles)) = &prev {
+            let stale: Vec<&EntityUid> = if *prev_child == child {
+                prev_roles.difference(&next_roles).collect()
+            } else {
+                prev_roles.iter().collect()
+            };
+            for removed in stale {
+                if let Err(error) = store.revoke_edge(prev_child, removed, &actor, reason).await {
                     tracing::warn!(
                         target: "kxed::livecell",
                         user_id = %claims.user_id,
@@ -61,7 +67,7 @@ impl StatelessSsoRuntime {
         if let Ok(mut guard) = self.synced_roles.write() {
             if guard.len() >= MAX_CACHED_CLAIMS {
                 let now = now_unix().unwrap_or(claims.issued_at);
-                guard.retain(|_, (exp, _)| *exp > now);
+                guard.retain(|_, (_, exp, _)| *exp > now);
                 if guard.len() >= MAX_CACHED_CLAIMS {
                     guard.clear();
                 }
@@ -69,7 +75,7 @@ impl StatelessSsoRuntime {
             if next_roles.is_empty() {
                 guard.remove(&claims.user_id);
             } else {
-                guard.insert(claims.user_id.clone(), (claims.exp, next_roles));
+                guard.insert(claims.user_id.clone(), (child, claims.exp, next_roles));
             }
         }
     }
@@ -83,10 +89,7 @@ impl StatelessSsoRuntime {
             .write()
             .ok()
             .and_then(|mut guard| guard.remove(user_id));
-        let Some((_, roles)) = removed else {
-            return;
-        };
-        let Ok(child) = EntityUid::new(self.guard.as_str(), user_id) else {
+        let Some((child, _, roles)) = removed else {
             return;
         };
         let actor = Actor::system();

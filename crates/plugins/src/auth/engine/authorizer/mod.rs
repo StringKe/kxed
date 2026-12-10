@@ -31,6 +31,7 @@ pub struct CedarAuthorizer {
     pub(super) store: Arc<dyn EntityStore>,
     audit: Arc<dyn AuthzAuditSink>,
     audit_decisions: bool,
+    schema_principals: Vec<String>,
 }
 
 impl CedarAuthorizer {
@@ -42,7 +43,13 @@ impl CedarAuthorizer {
         store: Arc<dyn EntityStore>,
     ) -> Result<Self, AuthzError> {
         let schema = build_cedar_schema(registry)?;
-        Self::from_schema(schema, policy_src, store, true)
+        let mut authorizer = Self::from_schema(schema, policy_src, store, true)?;
+        authorizer.schema_principals = registry
+            .entities()
+            .filter(|e| e.table.is_none() && e.columns.is_empty())
+            .map(|e| e.name.clone())
+            .collect();
+        Ok(authorizer)
     }
 
     /// 从已编译的 `cedar_policy::Schema` 与策略源码构建（支持测试与自定义 Schema）。
@@ -60,6 +67,7 @@ impl CedarAuthorizer {
             store,
             audit: Arc::new(TracingAuthzAuditSink),
             audit_decisions: true,
+            schema_principals: Vec::new(),
         })
     }
 
@@ -116,6 +124,17 @@ impl CedarAuthorizer {
 
     pub fn schema(&self) -> &Schema {
         &self.schema
+    }
+
+    /// 当 Schema 未声明当前 `guard` 实体类型但声明了标准员工/人类主体类型时，自动推断主体实体类型。
+    #[cfg(feature = "livecell-fly")]
+    pub(crate) fn inferred_principal_type(&self, guard: &str) -> Option<&str> {
+        if self.schema_principals.iter().any(|name| name == guard) {
+            return None;
+        }
+        ["Employee", "AdminUser", "User"]
+            .into_iter()
+            .find(|&preferred| self.schema_principals.iter().any(|name| name == preferred))
     }
 
     pub fn store(&self) -> &Arc<dyn EntityStore> {

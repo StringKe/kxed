@@ -25,6 +25,8 @@ pub struct StatelessSsoClaims {
     pub roles: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal_type: Option<String>,
     pub issued_at: i64,
     pub exp: i64,
 }
@@ -39,6 +41,7 @@ impl StatelessSsoClaims {
             tenant: None,
             roles: Vec::new(),
             version: None,
+            principal_type: None,
             issued_at,
             exp,
         }
@@ -69,6 +72,11 @@ impl StatelessSsoClaims {
         self
     }
 
+    pub fn with_principal_type(mut self, principal_type: impl Into<String>) -> Self {
+        self.principal_type = Some(principal_type.into());
+        self
+    }
+
     pub fn display_name(&self) -> String {
         self.name
             .as_deref()
@@ -80,8 +88,19 @@ impl StatelessSsoClaims {
     }
 
     pub fn to_viewer(&self, guard: &str) -> Viewer {
+        self.to_viewer_with_principal_type(guard, None)
+    }
+
+    pub fn to_viewer_with_principal_type(
+        &self,
+        guard: &str,
+        principal_type: Option<&str>,
+    ) -> Viewer {
         let mut v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
-        if let Ok(uid) = PrincipalUid::new(guard, self.user_id.as_str()) {
+        let entity_type = principal_type
+            .or(self.principal_type.as_deref())
+            .unwrap_or(guard);
+        if let Ok(uid) = PrincipalUid::new(entity_type, self.user_id.as_str()) {
             v = v.with_principal(uid);
         }
         let mut auth_ctx = AuthContext::new().with_auth_scheme("sso");

@@ -5,13 +5,13 @@ pub(crate) use claims::RevocationHook;
 pub use claims::{SsoRevocationCheck, StatelessSsoClaims};
 
 use super::sso::FlySsoConfig;
-use crate::auth::{EntityStore, StatelessCookieVerifier};
+use crate::auth::{EntityStore, StatelessCookieVerifier, VerifiedStatelessCookie};
 use axum::http::header::COOKIE;
 use axum::http::{HeaderMap, HeaderValue};
 use claims::CLAIMS_VERSION;
 use kxed_core::auth::EntityUid;
 use kxed_core::crypto::{AppKey, Crypto};
-use kxed_core::{ExposeSecret, GuardName, Identity};
+use kxed_core::{ExposeSecret, GuardName};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::pin::Pin;
@@ -24,6 +24,8 @@ const PURPOSE_PREFIX: &str = "kxed fly stateless sso v1:";
 const MAX_COOKIE_VALUE_BYTES: usize = 3_800;
 const MAX_CACHED_CLAIMS: usize = 4_096;
 
+type SyncedRoleEntry = (EntityUid, i64, BTreeSet<EntityUid>);
+
 pub(crate) struct StatelessSsoRuntime {
     cookie_name: String,
     cookie_domain: Option<String>,
@@ -31,10 +33,11 @@ pub(crate) struct StatelessSsoRuntime {
     ttl: Duration,
     crypto: Crypto,
     guard: GuardName,
+    principal_type: Option<String>,
     revocation_check: Option<RevocationHook>,
     entity_store: Option<Arc<dyn EntityStore>>,
     verified: RwLock<HashMap<String, StatelessSsoClaims>>,
-    synced_roles: RwLock<HashMap<String, (i64, BTreeSet<EntityUid>)>>,
+    synced_roles: RwLock<HashMap<String, SyncedRoleEntry>>,
 }
 
 impl StatelessSsoRuntime {
@@ -63,6 +66,7 @@ impl StatelessSsoRuntime {
             ttl,
             crypto: Crypto::new(app_key),
             guard,
+            principal_type: sso.principal_type.clone(),
             revocation_check: sso.revocation_check.clone(),
             entity_store: None,
             verified: RwLock::new(HashMap::new()),
@@ -73,6 +77,21 @@ impl StatelessSsoRuntime {
     pub(crate) fn with_entity_store(mut self, store: Arc<dyn EntityStore>) -> Self {
         self.entity_store = Some(store);
         self
+    }
+
+    pub(crate) fn with_principal_type(mut self, principal_type: Option<String>) -> Self {
+        self.principal_type = principal_type;
+        self
+    }
+
+    pub(crate) fn effective_principal_type<'a>(
+        &'a self,
+        claims: &'a StatelessSsoClaims,
+    ) -> &'a str {
+        self.principal_type
+            .as_deref()
+            .or(claims.principal_type.as_deref())
+            .unwrap_or(self.guard.as_str())
     }
 
     pub(crate) fn guard(&self) -> &GuardName {
@@ -203,11 +222,18 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
     fn verify<'a>(
         &'a self,
         headers: &'a HeaderMap,
-    ) -> Pin<Box<dyn Future<Output = Option<Identity>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = Option<VerifiedStatelessCookie>> + Send + 'a>> {
         Box::pin(async move {
-            self.verify_headers(headers)
-                .await?
-                .to_identity(self.guard.clone())
+            let claims = self.verify_headers(headers).await?;
+            let principal_type = self
+                .principal_type
+                .clone()
+                .or_else(|| claims.principal_type.clone());
+            let identity = claims.to_identity(self.guard.clone())?;
+            Some(VerifiedStatelessCookie {
+                identity,
+                principal_type,
+            })
         })
     }
 }

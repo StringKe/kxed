@@ -122,6 +122,12 @@ impl FlyAccountPlugin {
         self
     }
 
+    /// 显式指定 SSO 与 Cedar 授权裁决使用的主体实体类型（如 `"Employee"`）。
+    pub fn with_principal_type(self, principal_type: impl Into<String>) -> Self {
+        let principal_type = principal_type.into();
+        self.map_accounts(|a| a.with_principal_type(principal_type))
+    }
+
     pub(super) fn publish_sso_surface(&self, declaration: &mut PluginDeclaration) {
         session::publish_sso_surface(&self.accounts, self.sso.as_ref(), declaration);
     }

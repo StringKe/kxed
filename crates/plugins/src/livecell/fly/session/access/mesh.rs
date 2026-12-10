@@ -18,8 +18,7 @@ impl FlyAccounts {
         let Some(authorizer) = installed.authorizer.as_ref() else {
             return Ok(false);
         };
-        let Some(principal) = resolve_viewer_principal(viewer, installed.auth.guard().as_str())
-        else {
+        let Some(principal) = resolve_viewer_principal(viewer, &installed) else {
             return Ok(false);
         };
         let Ok(resource) = EntityUid::new("Resource", format!("{panel}:{path}")) else {
@@ -58,8 +57,7 @@ impl FlyAccounts {
         if !matches!(self.session_matches(viewer).await, Ok(true)) {
             return Vec::new();
         }
-        let Some(principal) = resolve_viewer_principal(viewer, installed.auth.guard().as_str())
-        else {
+        let Some(principal) = resolve_viewer_principal(viewer, &installed) else {
             return Vec::new();
         };
         let auth_ctx = resolve_viewer_auth_context(viewer);
@@ -119,13 +117,32 @@ impl FlyAccounts {
     }
 }
 
-fn resolve_viewer_principal(viewer: &Viewer, default_guard: &str) -> Option<PrincipalUid> {
+fn resolve_viewer_principal(
+    viewer: &Viewer,
+    installed: &super::super::Installed,
+) -> Option<PrincipalUid> {
+    let default_guard = installed.auth.guard().as_str();
+    let guard = viewer.guard().unwrap_or(default_guard);
+    let cached_type = installed
+        .stateless_sso
+        .as_ref()
+        .and_then(|rt| rt.cached_claims(viewer.subject()?, viewer.tenant()))
+        .and_then(|claims| claims.principal_type);
+    let configured_type = installed
+        .principal_type
+        .as_deref()
+        .or(cached_type.as_deref());
     if let Some(principal) = viewer.principal() {
+        if principal.entity_type.as_ref() == guard {
+            if let Some(entity_type) = configured_type {
+                return PrincipalUid::new(entity_type, principal.id.as_ref()).ok();
+            }
+        }
         return Some(principal.clone());
     }
     let subject = viewer.subject()?;
-    let guard = viewer.guard().unwrap_or(default_guard);
-    PrincipalUid::new(guard, subject).ok()
+    let entity_type = configured_type.unwrap_or(guard);
+    PrincipalUid::new(entity_type, subject).ok()
 }
 
 fn resolve_viewer_auth_context(viewer: &Viewer) -> AuthContext {
