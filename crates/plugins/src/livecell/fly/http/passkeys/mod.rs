@@ -181,8 +181,10 @@ pub(super) async fn page(
     headers: HeaderMap,
     Query(query): Query<PasskeysQuery>,
 ) -> Result<Response, Failure> {
-    if let Some(hub_base) = accounts.hub_account_base() {
-        return Ok(Redirect::to(&format!("{hub_base}/passkeys")).into_response());
+    if let Some(target) =
+        accounts.hub_account_redirect(&headers, "passkeys", query.return_to.as_deref())
+    {
+        return Ok(Redirect::to(&target).into_response());
     }
     let Some(runtime) = accounts.passkey_runtime() else {
         return Err(Failure(AccountError::NotFound));

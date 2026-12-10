@@ -101,8 +101,10 @@ async fn profile_page(
             .required();
         mark(input, form, name)
     };
-    if let Some(hub_base) = accounts.hub_account_base() {
-        return Ok(Redirect::to(&format!("{hub_base}/profile")).into_response());
+    if let Some(target) =
+        accounts.hub_account_redirect(headers, "profile", query.return_to.as_deref())
+    {
+        return Ok(Redirect::to(&target).into_response());
     }
     let Some(viewer) = accounts.current_with_headers(session, headers).await? else {
         return Ok(sign_in_again(accounts, query.return_to.as_deref(), headers));

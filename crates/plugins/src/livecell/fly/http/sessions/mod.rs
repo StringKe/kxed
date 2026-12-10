@@ -64,8 +64,10 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
     Query(query): Query<SessionsQuery>,
 ) -> Result<Response, Failure> {
-    if let Some(hub_base) = accounts.hub_account_base() {
-        return Ok(Redirect::to(&format!("{hub_base}/sessions")).into_response());
+    if let Some(target) =
+        accounts.hub_account_redirect(&headers, "sessions", query.return_to.as_deref())
+    {
+        return Ok(Redirect::to(&target).into_response());
     }
     let viewer = match authenticated_with_headers(&accounts, &session, &headers).await {
         Ok(viewer) => viewer,

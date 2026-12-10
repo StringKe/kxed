@@ -96,9 +96,19 @@ impl FlyAccounts {
         routes
     }
 
-    /// 查询参数 `return_to` 的取值，与认证层存原地址同一判定 [`kxed_plugins::auth::return_path`]，不合格时为 `None`，调用方回落到 home。
+    /// 查询参数 `return_to` 的取值：优先走站内路径判定 [`kxed_plugins::auth::return_path`]；
+    /// SSO 启用时同时允许经 `allowed_redirect_hosts`（或动态 `strict_origin_check`）校验通过的跨站子应用地址，
+    /// 使 Hub 账户中心的「返回后台」可直接回到原业务子站。
     pub(crate) fn return_path(&self, raw: &str) -> Option<String> {
-        crate::auth::return_path(raw, &self.account_routes()).map(str::to_owned)
+        let excluded = self.account_routes();
+        if let Some(local) = crate::auth::return_path(raw, &excluded) {
+            return Some(local.to_owned());
+        }
+        let installed = self.installed().ok()?;
+        if !installed.sso.enabled {
+            return None;
+        }
+        installed.sso.validate_next(raw, &excluded)
     }
 }
 
