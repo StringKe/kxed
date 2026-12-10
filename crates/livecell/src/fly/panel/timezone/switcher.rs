@@ -3,7 +3,7 @@
 #[path = "clock.rs"]
 mod clock;
 
-pub use clock::format_clock_hm_for_tz;
+use clock::format_clock_full_for_tz;
 
 use super::{ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE};
 use crate::asset::{AssetSource, Script, ScriptOrder};
@@ -242,7 +242,8 @@ impl TimezoneSwitcher {
             .cookie_name(&self.cookie_name)
             .aria_label(aria);
         if self.show_clock {
-            switch = switch.clock_text(format_clock_hm_for_tz(SystemTime::now(), current.as_str()));
+            switch =
+                switch.clock_text(format_clock_full_for_tz(SystemTime::now(), current.as_str()));
         }
         let cookie_marker = HtmlSpan::new()
             .attr("hidden", "")

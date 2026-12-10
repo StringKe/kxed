@@ -3,6 +3,13 @@ import type { KxedPlugin } from './hooks'
 const LOCAL_TIME = 'data-livecell-local-time'
 const LOCAL_TZ = 'data-livecell-tz'
 const SELECTOR = `time[${LOCAL_TIME}]`
+const TZ_CLOCK = 'data-kxed-tz-clock'
+const TZ_CLOCK_SELECTOR = `time[${TZ_CLOCK}]`
+const TZ_ATTR = 'data-kxed-timezone'
+const TZ_LOCAL_ROW = '[data-kxed-tz-local]'
+const TZ_LOCAL_NAME = '[data-kxed-tz-local-name]'
+const TZ_LOCAL_CLOCK = '[data-kxed-tz-local-clock]'
+const TZ_DUAL_ATTR = 'data-kxed-tz-dual'
 // 只换算带 Z 或时差的时刻：不带时区的时间未知所属时区，new Date 会按本地时区解释，换算结果是错的。
 const ZONED = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i
 
@@ -36,13 +43,22 @@ const LEGACY_IANA_ALIASES: Record<string, string> = {
   utc: 'UTC',
 }
 
-// 服务端按 UTC 写出文本，浏览器知道查看者的时区：首屏与每次 morph 之后把标了 data-livecell-local-time 的 <time> 改写成本地时间、相对时间或元素声明的 data-livecell-tz 业务时区。
+// 服务端按 UTC 写出文本，浏览器知道查看者的时区：首屏与每次 morph 之后把标了 data-livecell-local-time 的 <time> 改写成本地时间、相对时间或元素声明的 data-livecell-tz 业务时区，并驱动顶栏时区切换器的每秒实时时钟与跨时区双行对照。
 export const localTimePlugin: KxedPlugin = {
   name: 'kxed:local-time',
   setup(kxed) {
-    const dispose = kxed.hook('morph.updated', (detail) => localizeTimes((detail as { element?: Element } | undefined)?.element || document))
+    const dispose = kxed.hook('morph.updated', (detail) => {
+      const scope = (detail as { element?: Element } | undefined)?.element || document
+      localizeTimes(scope)
+      updateTimezoneClocks(document)
+    })
     localizeTimes(document)
-    return dispose
+    updateTimezoneClocks(document)
+    const timer = typeof setInterval === 'function' ? setInterval(() => updateTimezoneClocks(document), 1000) : null
+    return () => {
+      dispose()
+      if (timer !== null) clearInterval(timer)
+    }
   },
 }
 
@@ -127,4 +143,73 @@ export function localTimeText(datetime: string, style: string, locale: string, t
   }
   const seconds = match[3] ? `:${part('second')}` : ''
   return `${date} ${part('hour')}:${part('minute')}${seconds}`
+}
+
+export function formatFullDateTime(instant: Date, locale: string, timeZone?: string): string {
+  const parts = formatParts(instant, locale, timeZone)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}:${part('second')}`
+}
+
+function detectBrowserTimeZone(override?: string): string | undefined {
+  if (override !== undefined) return normalizeTimeZone(override)
+  try {
+    return normalizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  } catch {
+    return undefined
+  }
+}
+
+function resolveLocalZoneLabel(root: Element | null, localTz: string): string {
+  if (root) {
+    for (const opt of root.querySelectorAll<HTMLElement>('[data-kxed-timezone-option]')) {
+      const iana = normalizeTimeZone(opt.getAttribute('data-kxed-timezone-option') || '')
+      if (iana && iana === localTz) {
+        const label = (opt.querySelector('.kxed-menu-label')?.textContent ?? opt.textContent ?? '').trim()
+        if (label) return label
+      }
+    }
+  }
+  return localTz
+}
+
+export function updateTimezoneClocks(scope: ParentNode = document, nowMs = Date.now(), browserTimeZone?: string) {
+  if (!scope || typeof scope.querySelectorAll !== 'function') return
+  const clocks = [...scope.querySelectorAll<HTMLTimeElement>(TZ_CLOCK_SELECTOR)]
+  if (typeof HTMLTimeElement !== 'undefined' && scope instanceof HTMLTimeElement && scope.matches(TZ_CLOCK_SELECTOR)) {
+    clocks.push(scope)
+  }
+  if (clocks.length === 0) return
+
+  const instant = new Date(nowMs)
+  if (Number.isNaN(instant.getTime())) return
+  const locale = typeof document !== 'undefined' ? document.documentElement?.lang || '' : ''
+  const localTz = detectBrowserTimeZone(browserTimeZone)
+
+  for (const clock of clocks) {
+    const selectedTz = normalizeTimeZone(clock.getAttribute(TZ_ATTR) || undefined)
+    const primaryText = formatFullDateTime(instant, locale, selectedTz)
+    if (clock.textContent !== primaryText) clock.textContent = primaryText
+
+    const trigger = typeof clock.closest === 'function' ? clock.closest('.kxed-timezone-switch-trigger') : null
+    const localRow = trigger?.querySelector<HTMLElement>(TZ_LOCAL_ROW) ?? null
+    if (!trigger || !localRow) continue
+
+    const isDifferent = Boolean(selectedTz && localTz && selectedTz !== localTz)
+    if (!isDifferent) {
+      localRow.hidden = true
+      trigger.removeAttribute(TZ_DUAL_ATTR)
+      continue
+    }
+
+    localRow.hidden = false
+    trigger.setAttribute(TZ_DUAL_ATTR, 'true')
+    const root = typeof trigger.closest === 'function' ? trigger.closest('.kxed-timezone-switch') : null
+    const localLabel = resolveLocalZoneLabel(root, localTz!)
+    const localNameEl = localRow.querySelector<HTMLElement>(TZ_LOCAL_NAME)
+    if (localNameEl && localNameEl.textContent !== localLabel) localNameEl.textContent = localLabel
+    const localClockEl = localRow.querySelector<HTMLElement>(TZ_LOCAL_CLOCK)
+    const localText = formatFullDateTime(instant, locale, localTz)
+    if (localClockEl && localClockEl.textContent !== localText) localClockEl.textContent = localText
+  }
 }

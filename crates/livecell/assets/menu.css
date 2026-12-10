@@ -329,10 +329,36 @@
 .kxed-locale-switch-icon,
 .kxed-timezone-switch-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 :is(.kxed-locale-switch-icon, .kxed-timezone-switch-icon) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
+.kxed-timezone-switch-trigger[data-kxed-tz-dual='true'] { padding: 2px var(--kxed-space-2); }
+.kxed-timezone-switch-lines {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.kxed-timezone-switch-primary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--kxed-space-1);
+  line-height: 1.15;
+}
 .kxed-timezone-switch-clock { color: var(--kxed-muted); font-variant-numeric: tabular-nums; }
+.kxed-timezone-switch-local {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--kxed-space-1);
+  font-size: 0.6875rem;
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: 1.1;
+  color: var(--kxed-muted);
+}
+.kxed-timezone-switch-local[hidden] { display: none; }
+.kxed-timezone-switch-local-clock { font-variant-numeric: tabular-nums; }
 .kxed-menu-panel :is(.kxed-locale-option, .kxed-timezone-option)[aria-current='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
 
 @media (max-width: 48rem) {
-  .kxed-timezone-switch-name,
-  .kxed-timezone-switch-clock { display: none; }
+  .kxed-timezone-switch-lines { display: none; }
 }

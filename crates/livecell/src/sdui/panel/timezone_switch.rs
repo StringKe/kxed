@@ -105,7 +105,46 @@ impl TimezoneSwitch {
             .clone()
             .unwrap_or_else(|| localized_timezone_label(ctx, current_label));
 
-        let mut trigger = dropdown::trigger(
+        let mut primary = HtmlSpan::new().class("kxed-timezone-switch-primary").child(
+            HtmlSpan::new()
+                .class("kxed-timezone-switch-name")
+                .child(Html::text(current_label)),
+        );
+
+        if let Some(clock) = &self.clock_text {
+            primary = primary.child(
+                HtmlElement::new("time")
+                    .class("kxed-timezone-switch-clock")
+                    .data("kxed-tz-clock", "true")
+                    .data("kxed-timezone", &self.current)
+                    .child(Html::text(clock)),
+            );
+        }
+
+        let mut lines = HtmlSpan::new()
+            .class("kxed-timezone-switch-lines")
+            .child(primary);
+
+        if self.clock_text.is_some() {
+            lines = lines.child(
+                HtmlSpan::new()
+                    .class("kxed-timezone-switch-local")
+                    .data("kxed-tz-local", "true")
+                    .attr("hidden", "")
+                    .child(
+                        HtmlSpan::new()
+                            .class("kxed-timezone-switch-local-name")
+                            .data("kxed-tz-local-name", "true"),
+                    )
+                    .child(
+                        HtmlElement::new("time")
+                            .class("kxed-timezone-switch-local-clock")
+                            .data("kxed-tz-local-clock", "true"),
+                    ),
+            );
+        }
+
+        let trigger = dropdown::trigger(
             HtmlButton::new()
                 .class("kxed-timezone-switch-trigger")
                 .aria("label", &aria)
@@ -118,21 +157,7 @@ impl TimezoneSwitch {
                 .aria("hidden", "true")
                 .child(crate::sdui::icons::clock()),
         )
-        .child(
-            HtmlSpan::new()
-                .class("kxed-timezone-switch-name")
-                .child(Html::text(current_label)),
-        );
-
-        if let Some(clock) = &self.clock_text {
-            trigger = trigger.child(
-                HtmlElement::new("time")
-                    .class("kxed-timezone-switch-clock")
-                    .data("kxed-tz-clock", "true")
-                    .data("kxed-timezone", &self.current)
-                    .child(Html::text(clock)),
-            );
-        }
+        .child(lines);
 
         let pinned: Vec<&TimezoneChoice> = self.options.iter().filter(|o| o.pinned).collect();
         let others: Vec<&TimezoneChoice> = self.options.iter().filter(|o| !o.pinned).collect();
@@ -210,4 +235,31 @@ impl SchemaComponent for TimezoneSwitch {
 
 fn localized_timezone_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
     ctx.sdui_with("sdui-timezone-current", &[("timezone", current.into())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TimezoneChoice, TimezoneSwitch};
+
+    #[test]
+    fn renders_primary_and_hidden_local_comparison_line_when_clock_enabled() {
+        let html = TimezoneSwitch::make(
+            "Asia/Kolkata",
+            [
+                TimezoneChoice::new("Asia/Kolkata", "印度 IST").pinned(),
+                TimezoneChoice::new("Asia/Dubai", "迪拜 GST"),
+            ],
+        )
+        .clock_text("2026-12-10 19:25:30")
+        .render()
+        .into_string();
+
+        assert!(html.contains("kxed-timezone-switch-lines"));
+        assert!(html.contains("kxed-timezone-switch-primary"));
+        assert!(html.contains("data-kxed-tz-clock=\"true\""));
+        assert!(html.contains("2026-12-10 19:25:30"));
+        assert!(html.contains("data-kxed-tz-local=\"true\""));
+        assert!(html.contains("data-kxed-tz-local-name=\"true\""));
+        assert!(html.contains("data-kxed-tz-local-clock=\"true\""));
+    }
 }
