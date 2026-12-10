@@ -1,4 +1,6 @@
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
+import type { KxedBrowser } from '../extensions/hooks'
+import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from '../extensions/select-sync'
 import { finishLeaveIfStalled, nextFrame, type AlpineMagics, type Component } from './alpine'
 
 export interface PickerOptions {
@@ -43,15 +45,62 @@ function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) 
   else nextFrame(() => whenPopupShown(popup, done, frames - 1))
 }
 
-export function picker(options: PickerOptions = {}): Component<PickerState> {
+function valueSignature(value: unknown): string {
+  if (value === undefined) return 'u:'
+  if (value === null) return 'n:'
+  if (Array.isArray(value)) return `a:${JSON.stringify(value)}`
+  return `v:${String(value)}`
+}
+
+export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Component<PickerState> {
   let self: PickerState & AlpineMagics
   let floating: FloatingHandle | null = null
+  let stopEffect: (() => void) | null = null
+  let stopInputSync: (() => void) | null = null
   return {
     open: false,
     search: options.search ?? '',
     init() {
       self = this
       const root = this.$el
+      if (root.classList.contains('kxed-select-panel')) {
+        const placeholder = readSelectPlaceholder(root)
+        const onHiddenChange = (event: Event) => {
+          const target = event.target
+          if (!(target instanceof HTMLInputElement) || target.type !== 'hidden') return
+          if (selectHiddenInput(root) !== target) return
+          syncSelectPanelUi(root, target.value, placeholder)
+        }
+        if (typeof root.addEventListener === 'function') {
+          root.addEventListener('input', onHiddenChange)
+          root.addEventListener('change', onHiddenChange)
+          stopInputSync = () => {
+            root.removeEventListener('input', onHiddenChange)
+            root.removeEventListener('change', onHiddenChange)
+          }
+        }
+        const alpine = typeof window !== 'undefined' ? window.Alpine : undefined
+        if (kxed && typeof alpine?.effect === 'function') {
+          let lastSeen: string | null = null
+          const handle = alpine.effect(() => {
+            const input = selectHiddenInput(root)
+            const path = selectFieldPath(input)
+            if (!path) return
+            const nextValue = kxed.fields.get(path)
+            const sig = valueSignature(nextValue)
+            if (lastSeen === null) {
+              lastSeen = sig
+              return
+            }
+            if (sig === lastSeen) return
+            lastSeen = sig
+            syncSelectPanelUi(root, nextValue, placeholder)
+          })
+          stopEffect = () => {
+            if (handle !== undefined && typeof alpine.release === 'function') alpine.release(handle)
+          }
+        }
+      }
       self.$watch('open', (value) => {
         const popup = root.querySelector<HTMLElement>(POPUPS)
         if (value) {
@@ -100,6 +149,10 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
     destroy() {
       floating?.stop(true)
       floating = null
+      stopEffect?.()
+      stopEffect = null
+      stopInputSync?.()
+      stopInputSync = null
     },
     escape(event) {
       if (!self.open) return

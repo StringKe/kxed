@@ -1,6 +1,7 @@
 import { markFormDirty } from '../client/form-draft'
 import type { KxedHooks } from '../extensions'
 import type { KxedFieldState } from '../extensions'
+import { syncSelectPanelUi } from '../extensions/select-sync'
 import type { AlpineRuntime } from '../globals'
 import type { WireUpdate } from '../protocol'
 import { clearStagedFields, stageField } from './deferred-fields'
@@ -55,6 +56,11 @@ export class KxedFieldStore implements KxedFieldState {
     if (!fieldPathSegments(path)) return false
     const controls = this.controls(path)
     writeFieldValue(controls, value)
+    for (const control of controls) {
+      if (typeof control.closest !== 'function') continue
+      const panel = control.closest('.kxed-select-panel')
+      if (panel) syncSelectPanelUi(panel, value)
+    }
     markFormDirty(controls[0] || this.root())
     this.staged.set(path, value)
     stageField(FIELD_PREFIX + path)

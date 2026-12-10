@@ -13,6 +13,8 @@ export interface AlpineRuntime {
   magic(name: string, factory: () => unknown): void
   data(name: string, factory: (...args: never[]) => object): void
   reactive?<T extends object>(target: T): T
+  effect?(callback: () => void): unknown
+  release?(effect: unknown): void
   mutateDom?(callback: () => void): void
 }
 

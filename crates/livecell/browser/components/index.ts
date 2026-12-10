@@ -15,7 +15,7 @@ import { countdown, hover, notification, type HoverOptions, type NotificationOpt
 // Alpine CSP 构建不能求值多语句、箭头函数与全局对象，SDUI 需要的交互逻辑在这里注册成 Alpine.data 组件，模板只写 `x-data="kxedXxx({...})"` 与方法调用。参数只在组件初始化时读一次。
 export function registerComponents(alpine: AlpineRuntime, kxed: KxedBrowser) {
   alpine.data('kxedDisclosure', (options?: DisclosureOptions) => disclosure(options))
-  alpine.data('kxedPicker', (options?: PickerOptions) => picker(options))
+  alpine.data('kxedPicker', (options?: PickerOptions) => picker(options, kxed))
   alpine.data('kxedMenu', (options?: MenuOptions) => menu(options))
   alpine.data('kxedAppSwitcher', () => appSwitcher())
   alpine.data('kxedSubmenu', () => submenu())

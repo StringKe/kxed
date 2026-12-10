@@ -268,3 +268,114 @@ test('narrow sidebar drawer integrates with modalStack so Escape closes nested m
     { viewport: { width: 390, height: 844 } },
   )
 })
+
+test('external Alpine $set() updates custom Select trigger label and option aria-selected for single and multiple selects', async () => {
+  const body = `
+    <div id="lc-page" data-livecell-page="page-1" data-livecell-detached>
+      <button id="set-admin" type="button" x-data x-on:click="$set('role', 'admin')">Set Admin</button>
+      <button id="clear-role" type="button" x-data x-on:click="$set('role', '')">Clear Role</button>
+      <button id="set-tags" type="button" x-data x-on:click="$set('tags', ['b', 'c'])">Set Tags</button>
+      <button id="clear-tags" type="button" x-data x-on:click="$set('tags', [])">Clear Tags</button>
+
+      <div id="single-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()">
+        <input id="role-hidden" type="hidden" data-livecell-bind="field:role" value="member" />
+        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+          <span id="role-label" data-livecell-selected-label="role">Member</span>
+        </div>
+        <div class="kxed-select-dropdown" x-show="open" x-cloak>
+          <button id="role-empty" type="button" class="kxed-select-option kxed-select-option-empty" role="option" data-kxed-value="" data-livecell-label="Choose role" aria-selected="false">Choose role</button>
+          <button id="role-member" type="button" class="kxed-select-option" role="option" data-kxed-value="member" data-livecell-label="Member" aria-selected="true">Member</button>
+          <button id="role-admin" type="button" class="kxed-select-option" role="option" data-kxed-value="admin" data-livecell-label="Administrator" aria-selected="false">Administrator</button>
+        </div>
+      </div>
+
+      <div id="multi-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()">
+        <input id="tags-hidden" type="hidden" data-livecell-bind="field:tags" data-livecell-value="array" value="a" />
+        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+          <span id="tags-label" class="kxed-select-trigger-text">Alpha</span>
+        </div>
+        <div class="kxed-select-dropdown" x-show="open" x-cloak>
+          <button id="tag-a" type="button" class="kxed-select-option" role="option" data-kxed-value="a" data-livecell-label="Alpha" aria-selected="true">Alpha</button>
+          <button id="tag-b" type="button" class="kxed-select-option" role="option" data-kxed-value="b" data-livecell-label="Beta" aria-selected="false">Beta</button>
+          <button id="tag-c" type="button" class="kxed-select-option" role="option" data-kxed-value="c" data-livecell-label="Charlie" aria-selected="false">Charlie</button>
+        </div>
+      </div>
+    </div>`
+  await within(body, async (page) => {
+    await page.click('#set-admin')
+    assert.equal(await page.textContent('#role-label'), 'Administrator')
+    assert.equal(await page.getAttribute('#role-admin', 'aria-selected'), 'true')
+    assert.equal(await page.getAttribute('#role-member', 'aria-selected'), 'false')
+    assert.equal(await page.evaluate(() => document.getElementById('role-hidden').value), 'admin')
+
+    await page.click('#clear-role')
+    assert.equal(await page.textContent('#role-label'), 'Choose role')
+    assert.equal(await page.getAttribute('#role-admin', 'aria-selected'), 'false')
+    assert.equal(await page.getAttribute('#role-empty', 'aria-selected'), 'true')
+
+    await page.click('#set-tags')
+    assert.equal(await page.textContent('#tags-label'), 'Beta, Charlie')
+    assert.equal(await page.getAttribute('#tag-a', 'aria-selected'), 'false')
+    assert.equal(await page.getAttribute('#tag-b', 'aria-selected'), 'true')
+    assert.equal(await page.getAttribute('#tag-c', 'aria-selected'), 'true')
+
+    await page.click('#clear-tags')
+    assert.equal(await page.textContent('#tags-label'), '')
+    assert.equal(await page.getAttribute('#tag-b', 'aria-selected'), 'false')
+    assert.equal(await page.getAttribute('#tag-c', 'aria-selected'), 'false')
+  })
+})
+
+test('Select::multiple tag capsule remove button supports click, Backspace and stays in sync with $set()', async () => {
+  const body = `
+    <div id="lc-page" data-livecell-page="page-2" data-livecell-detached>
+      <button id="set-labels" type="button" x-data x-on:click="$set('labels', ['gamma', 'alpha'])">Set Labels</button>
+      <div id="tag-sel" class="kxed-select-panel kxed-picker-root" data-kxed-placeholder="Pick labels" x-data="kxedPicker()">
+        <input id="labels-hidden" type="hidden" data-livecell-bind="field:labels" data-livecell-value="array" value="alpha,beta" />
+        <div id="tag-trigger" class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+          <span class="kxed-select-tags">
+            <span class="kxed-tag" data-kxed-select-tag="alpha">Alpha<button id="rm-alpha" type="button" class="kxed-tag-close" data-kxed-select-remove-tag="alpha" aria-label="Remove Alpha">×</button></span>
+            <span class="kxed-tag" data-kxed-select-tag="beta">Beta<button id="rm-beta" type="button" class="kxed-tag-close" data-kxed-select-remove-tag="beta" aria-label="Remove Beta">×</button></span>
+          </span>
+        </div>
+        <div id="tag-pop" class="kxed-select-dropdown" x-show="open" x-cloak>
+          <button id="lbl-alpha" type="button" class="kxed-select-option" role="option" data-kxed-value="alpha" data-livecell-label="Alpha" aria-selected="true">Alpha</button>
+          <button id="lbl-beta" type="button" class="kxed-select-option" role="option" data-kxed-value="beta" data-livecell-label="Beta" aria-selected="true">Beta</button>
+          <button id="lbl-gamma" type="button" class="kxed-select-option" role="option" data-kxed-value="gamma" data-livecell-label="Gamma" aria-selected="false">Gamma</button>
+        </div>
+      </div>
+    </div>`
+  await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__events = []
+      const input = document.getElementById('labels-hidden')
+      input.addEventListener('input', () => window.__events.push(['input', input.value]))
+      input.addEventListener('change', () => window.__events.push(['change', input.value]))
+    })
+
+    // Clicking tag close removes single value, dispatches input/change, and does not open dropdown
+    await page.click('#rm-alpha')
+    assert.equal(await page.evaluate(() => document.getElementById('labels-hidden').value), 'beta')
+    assert.deepEqual(await page.evaluate(() => window.__events), [
+      ['input', 'beta'],
+      ['change', 'beta'],
+    ])
+    assert.equal(await page.getAttribute('#lbl-alpha', 'aria-selected'), 'false')
+    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'true')
+    assert.equal(await page.evaluate(() => document.getElementById('tag-pop').getClientRects().length), 0)
+
+    // Pressing Backspace on trigger removes last remaining tag and restores placeholder
+    await page.focus('#tag-trigger')
+    await page.keyboard.press('Backspace')
+    assert.equal(await page.evaluate(() => document.getElementById('labels-hidden').value), '')
+    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')
+    assert.equal(await page.evaluate(() => document.querySelector('#tag-sel .kxed-tree-select-placeholder')?.textContent), 'Pick labels')
+
+    // External $set() re-populates tag capsules and option aria-selected cleanly
+    await page.click('#set-labels')
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => el.dataset.kxedSelectRemoveTag)), ['gamma', 'alpha'])
+    assert.equal(await page.getAttribute('#lbl-gamma', 'aria-selected'), 'true')
+    assert.equal(await page.getAttribute('#lbl-alpha', 'aria-selected'), 'true')
+    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')
+  })
+})
