@@ -684,6 +684,8 @@ flowchart TD
 
 `McpPlugin` 治理模式下，`execute_tools` 遇到非法调用返回 `rpc_invalid`，对未标注 `dry_run` 的接口请求演练时在对应结果项返回 `rpc_dry_run_unsupported`；受限模式下单请求超时返回 `rpc_timeout`，响应体超限返回 `rpc_too_large`。
 
+`AuthSyncHub` 处理 Mesh 清单注册调用时，若 `manifest.app_slug` 与已认证对端 `caller.peer_slug` 不一致，返回 403 与 `mesh_manifest_peer_mismatch`。
+
 #### 请求流水线、安全拦截与多节点分裂预检
 
 HTTP 请求在进入业务路由前穿过固定顺序的封存流水线，探针端点走独立旁路：
