@@ -3,9 +3,10 @@ use crate::livecell::fly::http::status;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::elements::{
-    HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, ToHtml,
+    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, HtmlSummary,
+    ToHtml,
 };
-use kxed_livecell::fly::account::{AccountPage, AccountProfile};
+use kxed_livecell::fly::account::{format_timestamp_in_tz, AccountPage, AccountProfile};
 use kxed_livecell::{Html, MessageArg};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
@@ -166,21 +167,17 @@ fn credential_list(
     }
     let mut rows = HtmlDiv::new().class("kxed-sessions-list");
     for cred in credentials {
-        let created_text = words.t_with(
-            "fly-passkeys-created-at",
-            &[("time", MessageArg::from(format_utc_timestamp(cred.created_at)))],
-        );
-        let used_text = match cred.last_used_at {
-            Some(ts) => words.t_with(
-                "fly-passkeys-last-used-at",
-                &[("time", MessageArg::from(format_utc_timestamp(ts)))],
-            ),
-            None => words.t("fly-passkeys-never-used"),
+        let created = render_labeled_time(words, "fly-passkeys-created-at", cred.created_at);
+        let used = match cred.last_used_at {
+            Some(ts) => render_labeled_time(words, "fly-passkeys-last-used-at", ts),
+            None => HtmlSpan::new()
+                .child(Html::text(&words.t("fly-passkeys-never-used")))
+                .to_html(),
         };
         let mut meta = HtmlDiv::new()
             .class("kxed-session-meta")
-            .child(HtmlSpan::new().child(Html::text(&created_text)))
-            .child(HtmlSpan::new().child(Html::text(&used_text)));
+            .child(created)
+            .child(used);
         if !cred.transports.is_empty() {
             meta = meta.child(
                 HtmlSpan::new()
@@ -199,53 +196,200 @@ fn credential_list(
 
         let mut item = HtmlDiv::new().class("kxed-session-item").child(info);
         if !impersonating {
-            let mut form = HtmlForm::new()
-                .attr("method", "post")
-                .attr("action", accounts.path("passkeys/delete"))
-                .child(
-                    HtmlInput::new()
-                        .attr("type", "hidden")
-                        .attr("name", "csrf")
-                        .attr("value", csrf),
-                )
-                .child(
-                    HtmlInput::new()
-                        .attr("type", "hidden")
-                        .attr("name", "id")
-                        .attr("value", cred.id.to_string()),
-                );
-            if let Some(back) = return_to.and_then(|p| accounts.return_path(p)) {
-                form = form.child(
-                    HtmlInput::new()
-                        .attr("type", "hidden")
-                        .attr("name", "return_to")
-                        .attr("value", back),
-                );
-            }
-            form = form.child(
-                HtmlButton::new()
-                    .attr("type", "submit")
-                    .class("kxed-button kxed-color-danger")
-                    .attr("data-kxed-size", "sm")
-                    .child(Html::text(&words.t("fly-passkeys-delete-button"))),
+            let delete_control = delete_passkey_control(accounts, words, cred.id, csrf, return_to);
+            item = item.child(
+                HtmlDiv::new()
+                    .class("kxed-session-actions")
+                    .child(delete_control),
             );
-            item = item.child(HtmlDiv::new().class("kxed-session-actions").child(form));
         }
         rows = rows.child(item);
     }
     rows.to_html()
 }
 
-fn format_utc_timestamp(unix_secs: i64) -> String {
-    match time::OffsetDateTime::from_unix_timestamp(unix_secs) {
-        Ok(dt) => format!(
-            "{:04}-{:02}-{:02} {:02}:{:02} UTC",
-            dt.year(),
-            u8::from(dt.month()),
-            dt.day(),
-            dt.hour(),
-            dt.minute()
-        ),
-        Err(_) => unix_secs.to_string(),
+fn delete_passkey_control(
+    accounts: &FlyAccounts,
+    words: &Words,
+    cred_id: i64,
+    csrf: &str,
+    return_to: Option<&str>,
+) -> Html {
+    let resource = words.t("fly-passkeys-default-name");
+    let confirm_heading = words.t_with(
+        "fly-delete-confirm",
+        &[
+            ("resource", MessageArg::from(resource.clone())),
+            ("resource_inline", MessageArg::from(resource.to_lowercase())),
+        ],
+    );
+    let confirm_text = format!("{confirm_heading} {}", words.t("fly-delete-irreversible"));
+    let mut form = HtmlForm::new()
+        .attr("method", "post")
+        .attr("action", accounts.path("passkeys/delete"))
+        .attr("data-kxed-submit-guard", "true")
+        .child(
+            HtmlInput::new()
+                .attr("type", "hidden")
+                .attr("name", "csrf")
+                .attr("value", csrf),
+        )
+        .child(
+            HtmlInput::new()
+                .attr("type", "hidden")
+                .attr("name", "id")
+                .attr("value", cred_id.to_string()),
+        );
+    if let Some(back) = return_to.and_then(|p| accounts.return_path(p)) {
+        form = form.child(
+            HtmlInput::new()
+                .attr("type", "hidden")
+                .attr("name", "return_to")
+                .attr("value", back),
+        );
+    }
+    form = form.child(
+        HtmlButton::new()
+            .attr("type", "submit")
+            .class("kxed-button kxed-color-danger")
+            .attr("data-kxed-size", "sm")
+            .child(Html::text(&words.t("fly-operation-confirm-action"))),
+    );
+    HtmlDetails::new()
+        .class("kxed-fly-sessions-details")
+        .child(
+            HtmlSummary::new()
+                .class("kxed-button kxed-button-outlined kxed-color-danger")
+                .attr("data-kxed-size", "sm")
+                .child(Html::text(&words.t("fly-passkeys-delete-button"))),
+        )
+        .child(
+            HtmlP::new()
+                .class("kxed-fly-sessions-confirm")
+                .child(Html::text(&confirm_text)),
+        )
+        .child(form)
+        .to_html()
+}
+
+fn render_labeled_time(words: &Words, key: &str, unix_secs: i64) -> Html {
+    const TIME_SLOT: &str = "\u{E000}";
+    let template = words.t_with(key, &[("time", MessageArg::from(TIME_SLOT))]);
+    let time_html = format_timestamp_in_tz(unix_secs, words.timezone());
+    let mut span = HtmlSpan::new();
+    if let Some((before, after)) = template.split_once(TIME_SLOT) {
+        if !before.is_empty() {
+            span = span.child(Html::text(before));
+        }
+        span = span.child(time_html);
+        if !after.is_empty() {
+            span = span.child(Html::text(after));
+        }
+    } else {
+        span = span.child(Html::text(&template)).child(time_html);
+    }
+    span.to_html()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::credential_list;
+    use crate::auth::PasskeyCredential;
+    use crate::livecell::fly::http::words::Words;
+    use crate::livecell::fly::FlyAccounts;
+    use kxed_livecell::fly::account::{
+        AccountError, AccountProfile, AccountService, AccountTenant,
+    };
+    use kxed_livecell::Viewer;
+    use std::sync::Arc;
+
+    struct DummyService;
+
+    impl AccountService for DummyService {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(AccountError::SignedOut)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Ok(Vec::new())
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    fn sample_cred(id: i64, last_used_at: Option<i64>) -> PasskeyCredential {
+        PasskeyCredential {
+            id,
+            subject: "u-1".to_owned(),
+            credential_id: b"cred-1".to_vec(),
+            passkey_json: "{}".to_owned(),
+            name: "MacBook Pro".to_owned(),
+            transports: vec!["internal".to_owned()],
+            sign_count: 1,
+            created_at: 1_700_000_000,
+            last_used_at,
+        }
+    }
+
+    #[test]
+    fn passkey_list_uses_local_time_and_delete_confirmation() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        let words = Words::english();
+        let creds = [sample_cred(42, Some(1_700_000_500))];
+        let rendered = credential_list(&accounts, &words, &creds, "csrf-tok", Some("/admin"), false);
+        let html = rendered.__rendered();
+
+        // 创建时间与最后使用时间都通过 <time data-livecell-local-time="datetime"> 输出，带 ISO datetime 与 title 悬停提示
+        assert_eq!(
+            html.matches(r#"data-livecell-local-time="datetime""#).count(),
+            2,
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"datetime="2023-11-14T22:13:20Z""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"title="2023-11-14T22:13:20Z""#), "{html}");
+        assert!(
+            html.contains(r#"datetime="2023-11-14T22:21:40Z""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"title="2023-11-14T22:21:40Z""#), "{html}");
+        assert!(!html.contains(" UTC"), "must not render raw UTC text: {html}");
+
+        // 删除按钮包在二次确认 <details> 中，先展开确认提示再提交删除表单
+        assert!(html.contains("<details class=\"kxed-fly-sessions-details\">"), "{html}");
+        assert!(html.contains("<summary"), "{html}");
+        assert!(html.contains("kxed-fly-sessions-confirm"), "{html}");
+        assert!(html.contains("Delete this passkey?"), "{html}");
+        assert!(html.contains(r#"action="/account/passkeys/delete""#), "{html}");
+        assert!(html.contains(r#"data-kxed-submit-guard="true""#), "{html}");
+    }
+
+    #[test]
+    fn passkey_never_used_renders_single_local_time() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+        let words = Words::english();
+        let creds = [sample_cred(99, None)];
+        let rendered = credential_list(&accounts, &words, &creds, "csrf-tok", None, false);
+        let html = rendered.__rendered();
+
+        assert_eq!(
+            html.matches(r#"data-livecell-local-time="datetime""#).count(),
+            1,
+            "{html}"
+        );
+        assert!(html.contains("Never used"), "{html}");
     }
 }
