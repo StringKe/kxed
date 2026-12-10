@@ -52,6 +52,9 @@ pub struct TaskService {
     inner: Arc<ServiceInner>,
 }
 
+type CronDisplayMap =
+    std::collections::HashMap<(String, String), (Option<String>, Option<String>)>;
+
 pub(super) struct ServiceInner {
     settings: Arc<TaskSettings>,
     registry: Arc<Registry>,
@@ -70,6 +73,8 @@ pub(super) struct ServiceInner {
     unregistered_identities: std::sync::atomic::AtomicU64,
     /// 内存模式的控制行与刷新循环发布的维护快照。
     queue_control: control::rows::ControlState,
+    /// 应用声明式 Cron 注册的可选展示名与说明，键为 `(task_name, schedule_name)`。
+    cron_display: std::sync::RwLock<CronDisplayMap>,
 }
 
 #[derive(Default)]
@@ -215,6 +220,7 @@ impl TaskService {
                 store_scope: OnceLock::new(),
                 unregistered_identities: Default::default(),
                 queue_control,
+                cron_display: std::sync::RwLock::new(std::collections::HashMap::new()),
             }),
         };
         crate::task::validate_registry()?.install(&service)?;
@@ -282,6 +288,48 @@ impl TaskService {
     pub(crate) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
         self.inner.runtime.metrics.record_reject(&error);
         error
+    }
+
+    /// 登记声明式 Cron 的展示名与说明，供运维查询视图按 `(task, name)` 回填。
+    pub fn register_cron_display(
+        &self,
+        task: &str,
+        name: &str,
+        label: Option<&str>,
+        description: Option<&str>,
+    ) {
+        let label = label.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let description = description
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let mut guard = self
+            .inner
+            .cron_display
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        if label.is_none() && description.is_none() {
+            guard.remove(&(task.to_owned(), name.to_owned()));
+        } else {
+            guard.insert((task.to_owned(), name.to_owned()), (label, description));
+        }
+    }
+
+    pub(crate) fn cron_display(
+        &self,
+        task: &str,
+        name: Option<&str>,
+    ) -> (Option<String>, Option<String>) {
+        let key_name = name.unwrap_or(task);
+        let guard = self
+            .inner
+            .cron_display
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        guard
+            .get(&(task.to_owned(), key_name.to_owned()))
+            .cloned()
+            .unwrap_or((None, None))
     }
 }
 

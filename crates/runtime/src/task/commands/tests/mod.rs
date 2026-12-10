@@ -205,6 +205,8 @@ fn schedule(byte: u8, name: Option<&str>) -> CronScheduleInfo {
     CronScheduleInfo {
         id: CronScheduleId::from_bytes([byte; 16]),
         name: name.map(str::to_owned),
+        label: None,
+        description: None,
         expression: "0 0 * * * *".to_owned(),
         next_due: None,
     }

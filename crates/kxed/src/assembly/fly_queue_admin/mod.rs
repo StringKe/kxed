@@ -131,6 +131,8 @@ impl CronAdmin for TaskQueueAdmin {
                 .map(|row| CronScheduleView {
                     id: row.info.id.to_string(),
                     name: row.info.name.unwrap_or_else(|| row.task.clone()),
+                    label: row.info.label,
+                    description: row.info.description,
                     task: row.task,
                     expression: row.info.expression,
                     misfire: "default".to_owned(),

@@ -89,7 +89,7 @@ impl<R: ResourceContract> ViewPage<R> {
             .refresh(&self.resource, viewer, runner, [id.to_string()], false)
             .await?;
         self.access = access;
-        self.record = R::record_value(&record);
+        self.record = self.resource.view_record_value(viewer, &record).await;
         self.id = Some(id);
         self.take_revealed_secret(viewer);
         Ok(())
@@ -115,7 +115,10 @@ impl<R: ResourceContract> ViewPage<R> {
     }
 
     async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
-        if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
+        if !self.deletable
+            || !self.resource.supports_delete()
+            || !self.access.allows(ResourceOperation::Delete)
+        {
             let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
             return;
@@ -175,7 +178,10 @@ impl<R: ResourceContract> ViewPage<R> {
                 .skeleton(RouteSkeleton::Form),
             );
         }
-        if self.deletable && self.access.allows(ResourceOperation::Delete) {
+        if self.deletable
+            && self.resource.supports_delete()
+            && self.access.allows(ResourceOperation::Delete)
+        {
             let recoverable = self.access.allows(ResourceOperation::Restore);
             header.delete = Some(header_delete(R::localized_label(language), recoverable));
         }

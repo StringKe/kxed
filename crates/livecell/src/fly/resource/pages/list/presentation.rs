@@ -163,7 +163,8 @@ impl<R: ResourceContract> ListPage<R> {
 
     /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户」「订单」），英文是复数（Users），放进句子读不通；页头已经写明是哪一页。
     fn empty_state(&self) -> EmptyState {
-        let can_create = self.access.allows(ResourceOperation::Create);
+        let can_create =
+            self.resource.supports_create() && self.access.allows(ResourceOperation::Create);
         let builtin = if can_create {
             "fly-list-empty-description"
         } else {
@@ -243,10 +244,11 @@ impl<R: ResourceContract> ListPage<R> {
             table = table.forbidden_actions([back.button()]);
         }
         // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
-        let deletable = self
-            .row_access
-            .values()
-            .any(|access| access.allows(ResourceOperation::Delete));
+        let deletable = self.resource.supports_delete()
+            && self
+                .row_access
+                .values()
+                .any(|access| access.allows(ResourceOperation::Delete));
         let delete = (self.row_delete && deletable).then(|| {
             let access = self.row_access.clone();
             let recoverable = self.access.allows(ResourceOperation::Restore);
@@ -314,7 +316,9 @@ impl<R: ResourceContract> ListPage<R> {
             ..PageHeader::default()
         };
         // 首次使用时新建键只留在空态里，同一屏不出现两个相同的主操作；回收站里不新建。
-        let creates = self.create_link && self.access.allows(ResourceOperation::Create);
+        let creates = self.create_link
+            && self.resource.supports_create()
+            && self.access.allows(ResourceOperation::Create);
         if creates && !self.trash && !self.first_use() {
             header.primary = Some(
                 Link::make(self.create_label(), self.create_url())

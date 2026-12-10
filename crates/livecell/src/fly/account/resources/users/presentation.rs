@@ -88,7 +88,7 @@ pub(super) fn table(state: &TableState) -> Table {
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
     Table::make(state)
-        .column(id_column())
+        .column(id_column().toggleable_hidden())
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status_column())
@@ -108,14 +108,18 @@ pub(super) fn form() -> Schema {
         .helper_text(msg("fly-users-display-name-hint"))
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
-    Schema::new()
-        .component(name_field(
-            "username",
-            "fly-users-username",
-            "fly-users-username-hint",
-        ))
-        .component(display_name)
-        .component(password_field("fly-users-password"))
+    let grid = crate::sdui::Grid::make(2)
+        .schema(
+            Schema::new()
+                .component(name_field(
+                    "username",
+                    "fly-users-username",
+                    "fly-users-username-hint",
+                ))
+                .component(display_name)
+                .component(password_field("fly-users-password")),
+        );
+    Schema::new().component(crate::sdui::Section::make(msg("fly-users-label")).schema(Schema::new().component(grid)))
 }
 
 pub(super) fn infolist(record: &Value) -> Infolist {
@@ -130,6 +134,47 @@ pub(super) fn infolist(record: &Value) -> Infolist {
                 .format_state_using(two_factor_text)
                 .badge(),
         )
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+    use crate::sdui::table::{MemoryRecords, TableState};
+
+    #[tokio::test]
+    async fn users_table_hides_id_column_by_default_as_toggleable() {
+        let mut state = TableState::new(
+            "users",
+            MemoryRecords::new([serde_json::json!({
+                "id": "usr_hidden_default_999",
+                "username": "alice",
+                "display_name": "Alice",
+                "disabled": false,
+                "totp_enabled": true
+            })]),
+        );
+        state.load().await;
+        let tbl = table(&state);
+        assert!(tbl.capabilities().declared_columns().contains(&"id".to_owned()));
+        let html = tbl.render().into_string();
+        assert!(html.contains("alice"), "{html}");
+        assert!(html.contains(r#"type="checkbox" value="id""#), "{html}");
+        assert!(!html.contains(">usr_hidden_default_999<"), "{html}");
+        assert!(!html.contains(">ID</th>"), "{html}");
+    }
+
+    #[test]
+    fn users_form_renders_two_column_section_and_grid_with_expected_fields() {
+        let schema = form();
+        assert_eq!(
+            schema.field_names(),
+            vec!["username", "display_name"]
+        );
+        let html = schema.render(&ClosureCtx::empty()).into_string();
+        assert!(html.contains("kxed-section"), "{html}");
+        assert!(html.contains("kxed-grid"), "{html}");
+        assert!(html.contains("--kxed-cols:2"), "{html}");
+    }
 }
 
 /// 弹窗标题、说明与提交按钮同一组文案 key 前缀；提交按钮文字与行内按钮相同，用户确认的就是看到的那个操作。

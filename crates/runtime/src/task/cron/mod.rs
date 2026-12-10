@@ -43,6 +43,8 @@ pub(crate) fn name_fits(name: &str) -> bool {
 pub struct CronScheduleInfo {
     pub id: CronScheduleId,
     pub name: Option<String>,
+    pub label: Option<String>,
+    pub description: Option<String>,
     pub expression: String,
     pub next_due: Option<std::time::SystemTime>,
 }

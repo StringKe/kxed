@@ -471,6 +471,7 @@ fly-cron-empty = कोई क्रॉन शेड्यूल नहीं
 fly-cron-empty-description = एप्लिकेशन द्वारा घोषित या सहेजे गए क्रॉन शेड्यूल अपने अगले निष्पादन समय के साथ यहाँ दिखते हैं और उन्हें तुरंत चलाया जा सकता है।
 fly-cron-id = शेड्यूल ID
 fly-cron-name = नाम
+fly-cron-description = विवरण
 fly-cron-task = कार्य
 fly-cron-expression = एक्सप्रेशन
 fly-cron-misfire = मिसफायर नीति

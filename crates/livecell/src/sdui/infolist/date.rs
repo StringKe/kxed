@@ -5,8 +5,8 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::temporal::{
-    build_time_element, default_display_text, normalize_temporal_value, split_date, TimeRenderSpec,
-    TimestampUnit,
+    build_time_element, default_display_text, default_display_text_with_millis,
+    normalize_temporal_value, split_date, TimeRenderSpec, TimestampUnit,
 };
 use crate::sdui::Html;
 
@@ -21,6 +21,7 @@ pub struct DateEntry {
     calendar_date: bool,
     viewer_time_zone: bool,
     relative: bool,
+    with_millis: bool,
     utc_tooltip: Option<bool>,
     timestamp_unit: TimestampUnit,
 }
@@ -37,6 +38,7 @@ impl DateEntry {
             calendar_date: false,
             viewer_time_zone: false,
             relative: false,
+            with_millis: false,
             utc_tooltip: None,
             timestamp_unit: TimestampUnit::Auto,
         }
@@ -45,6 +47,12 @@ impl DateEntry {
     /// 按查看者/业务时区显示：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
     pub fn viewer_time_zone(mut self) -> Self {
         self.viewer_time_zone = true;
+        self
+    }
+
+    /// 保留毫秒显示（`YYYY-MM-DD HH:mm:ss.SSS`），供审计日志等高频事件精确区分同一秒内的先后顺序。
+    pub fn with_millis(mut self) -> Self {
+        self.with_millis = true;
         self
     }
 
@@ -136,6 +144,9 @@ impl InfolistEntry for DateEntry {
         let display_text = match &self.text {
             Some(text) => text.get(prepared.ctx()),
             None if self.calendar_date => normalized.clone(),
+            None if self.with_millis && !self.date_only => {
+                default_display_text_with_millis(&normalized)
+            }
             None => default_display_text(&normalized, self.date_only),
         };
         if display_text.is_empty() {
@@ -153,7 +164,7 @@ impl InfolistEntry for DateEntry {
             calendar_date: self.calendar_date,
             viewer_time_zone: self.viewer_time_zone,
             relative: self.relative,
-            with_millis: false,
+            with_millis: self.with_millis,
             utc_tooltip: self.utc_tooltip,
         });
         let affix = |slot: &Option<Closure<String>>| {

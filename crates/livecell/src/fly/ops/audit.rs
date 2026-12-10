@@ -52,13 +52,26 @@ impl ResourceContract for AuditLogResource {
         Some(text(page, "fly-audit-log-empty-description", &[]))
     }
 
-    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
-        format!(
-            "{} · {} #{}",
-            cell_text(record.get("entity")),
-            cell_text(record.get("action")),
-            cell_text(record.get("id"))
-        )
+    fn record_label(record: &Value, page: &impl PageLanguage) -> String {
+        let entity = {
+            let custom = cell_text(record.get("entity_label"));
+            if !custom.is_empty() {
+                custom
+            } else {
+                let raw = cell_text(record.get("entity"));
+                entity_label_key(&raw).map_or(raw, |key| text(page, key, &[]))
+            }
+        };
+        let action = {
+            let custom = cell_text(record.get("action_label"));
+            if !custom.is_empty() {
+                custom
+            } else {
+                let raw = cell_text(record.get("action"));
+                action_label_key(&raw).map_or(raw, |key| text(page, key, &[]))
+            }
+        };
+        format!("{entity} · {action} #{}", cell_text(record.get("id")))
     }
 
     fn table(state: &TableState) -> Table {
@@ -270,33 +283,104 @@ fn summary_infolist(record: &Value) -> Infolist {
                 .label(msg("fly-audit-log-id"))
                 .copyable(),
         )
-        .entry(TextEntry::make("created_at").label(msg("fly-audit-log-created-at")))
+        .entry(
+            crate::sdui::DateEntry::make("created_at")
+                .label(msg("fly-audit-log-created-at"))
+                .viewer_time_zone()
+                .with_millis(),
+        )
         .entry(
             TextEntry::make("kind")
                 .label(msg("fly-audit-log-kind"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let raw = cell_text(ctx.get("kind"));
+                    kind_label_key(&raw).map_or(raw, |key| builtin().text(ctx, key))
+                })
                 .badge(),
         )
-        .entry(TextEntry::make("entity").label(msg("fly-audit-log-entity")))
+        .entry(
+            TextEntry::make("entity")
+                .label(msg("fly-audit-log-entity"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let custom = cell_text(ctx.get("entity_label"));
+                    if !custom.is_empty() {
+                        return custom;
+                    }
+                    let raw = cell_text(ctx.get("entity"));
+                    localized_entity(ctx, &raw)
+                }),
+        )
         .entry(
             TextEntry::make("subject_id")
                 .label(msg("fly-audit-log-subject-id"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let label = cell_text(ctx.get("subject_label"));
+                    if !label.is_empty() {
+                        label
+                    } else {
+                        cell_text(ctx.get("subject_id"))
+                    }
+                })
                 .placeholder("—"),
         )
         .entry(
             TextEntry::make("action")
                 .label(msg("fly-audit-log-action"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let custom = cell_text(ctx.get("action_label"));
+                    if !custom.is_empty() {
+                        return custom;
+                    }
+                    let raw = cell_text(ctx.get("action"));
+                    localized_action(ctx, &raw)
+                })
                 .badge(),
         )
-        .entry(TextEntry::make("actor").label(msg("fly-audit-log-actor")))
+        .entry(
+            TextEntry::make("actor")
+                .label(msg("fly-audit-log-actor"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let label = cell_text(ctx.get("actor_label"));
+                    let raw = cell_text(ctx.get("actor"));
+                    if label == "system" || raw == "system" {
+                        builtin().text(ctx, "fly-audit-log-actor-system")
+                    } else if !label.is_empty() {
+                        label
+                    } else {
+                        raw
+                    }
+                }),
+        )
         .entry(
             TextEntry::make("tenant_id")
                 .label(msg("fly-audit-log-tenant"))
+                .format_state_using(|ctx: &ClosureCtx<'_>| {
+                    let raw = cell_text(ctx.get("tenant_id"));
+                    if raw.is_empty() {
+                        "—".to_owned()
+                    } else if raw == "default" {
+                        builtin().text(ctx, "fly-audit-log-tenant-default")
+                    } else {
+                        raw
+                    }
+                })
                 .placeholder("—"),
         )
 }
 
-fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
-    let key = match raw {
+fn kind_label_key(raw: &str) -> Option<&'static str> {
+    match raw {
+        "entity" => Some("fly-audit-log-kind-entity"),
+        "record" => Some("fly-audit-log-kind-record"),
+        "auth" => Some("fly-audit-log-kind-auth"),
+        "authz_change" => Some("fly-audit-log-kind-authz-change"),
+        "authz_decision" => Some("fly-audit-log-kind-authz-decision"),
+        _ => None,
+    }
+}
+
+fn entity_label_key(raw: &str) -> Option<&'static str> {
+    match raw {
         "user" | "users" | "kxed_users" | "User" => Some("fly-audit-log-entity-user"),
         "Employee" | "employee" => Some("fly-audit-log-entity-employee"),
         "Policy" | "policy" => Some("fly-audit-log-entity-policy"),
@@ -312,15 +396,18 @@ fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
         "setting" | "settings" | "kxed_settings" => Some("fly-audit-log-entity-settings"),
         "feature" | "features" | "kxed_features" => Some("fly-audit-log-entity-features"),
         _ => None,
-    };
-    match key {
+    }
+}
+
+fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
+    match entity_label_key(raw) {
         Some(key) => builtin().text(ctx, key),
         None => raw.to_owned(),
     }
 }
 
-fn localized_action(ctx: &ClosureCtx<'_>, raw: &str) -> String {
-    let key = match raw {
+fn action_label_key(raw: &str) -> Option<&'static str> {
+    match raw {
         "create" => Some("fly-audit-log-action-create"),
         "update" => Some("fly-audit-log-action-update"),
         "delete" => Some("fly-audit-log-action-delete"),
@@ -345,8 +432,11 @@ fn localized_action(ctx: &ClosureCtx<'_>, raw: &str) -> String {
         "role_deprecated" => Some("fly-audit-log-action-role-deprecated"),
         "role_migrated" => Some("fly-audit-log-action-role-migrated"),
         _ => None,
-    };
-    match key {
+    }
+}
+
+fn localized_action(ctx: &ClosureCtx<'_>, raw: &str) -> String {
+    match action_label_key(raw) {
         Some(key) => builtin().text(ctx, key),
         None => raw.to_owned(),
     }
@@ -356,4 +446,68 @@ fn changes_entry() -> CodeEntry {
     CodeEntry::make("changes_pretty")
         .label(msg("fly-audit-log-changes"))
         .syntax("json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sdui::schema::SchemaComponent;
+    use crate::sdui::{Language, RenderOperation, Viewer};
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn record_label_localizes_entity_and_action_and_prefers_custom_labels() {
+        let zh = Language::parse("zh-CN").unwrap();
+        let builtin_record = json!({
+            "id": 42,
+            "entity": "user",
+            "action": "create"
+        });
+        assert_eq!(
+            AuditLogResource::record_label(&builtin_record, &zh),
+            "用户 · 新建 #42"
+        );
+
+        let custom_record = json!({
+            "id": 99,
+            "entity": "order",
+            "entity_label": "自定义订单",
+            "action": "approve",
+            "action_label": "审批通过"
+        });
+        assert_eq!(
+            AuditLogResource::record_label(&custom_record, &zh),
+            "自定义订单 · 审批通过 #99"
+        );
+    }
+
+    #[test]
+    fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
+        let zh = Language::parse("zh-CN").unwrap();
+        let record = json!({
+            "id": 7,
+            "created_at": "2026-04-01T08:30:15.456Z",
+            "kind": "auth",
+            "entity": "user",
+            "subject_id": "u-7",
+            "action": "login",
+            "actor_id": "a-1",
+            "actor_label": "管理员甲",
+            "tenant_id": "default",
+            "request_id": "req-1"
+        });
+        let errors = BTreeMap::new();
+        let viewer = Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false)
+            .with_language(zh.locale(), zh.catalog());
+        let html = summary_infolist(&record).render_schema(&ctx).into_string();
+        assert!(html.contains("2026-04-01 08:30:15.456"), "{html}");
+        assert!(html.contains("datetime-ms"), "{html}");
+        assert!(html.contains("认证事件"), "{html}");
+        assert!(html.contains("用户"), "{html}");
+        assert!(html.contains("登录"), "{html}");
+        assert!(html.contains("管理员甲"), "{html}");
+        assert!(html.contains(">默认</dd>"), "{html}");
+    }
 }

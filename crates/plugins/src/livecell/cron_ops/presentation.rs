@@ -2,8 +2,8 @@
 
 use kxed_livecell::fly::i18n::builtin;
 use kxed_livecell::fly::sdui::{
-    BadgeColumn, Closure, ClosureCtx, Color, DateColumn, Infolist, PageLanguage, Table, TableState,
-    Text, TextColumn, TextEntry,
+    cell_text, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, Infolist, PageLanguage, Table,
+    TableState, Text, TextColumn, TextEntry,
 };
 use kxed_livecell::fly::{ActionScope, ResourceAction};
 use serde_json::Value;
@@ -54,6 +54,23 @@ fn overlap_text(ctx: &ClosureCtx<'_>) -> String {
     builtin().text(ctx, key)
 }
 
+fn display_name(ctx: &ClosureCtx<'_>) -> String {
+    ctx.get("label")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| cell_text(ctx.get("name")))
+}
+
+fn display_description(ctx: &ClosureCtx<'_>) -> String {
+    ctx.get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_owned()
+}
+
 pub(super) fn table(state: &TableState) -> Table {
     let declared = BadgeColumn::make("declared")
         .label(msg("fly-cron-declared"))
@@ -65,6 +82,8 @@ pub(super) fn table(state: &TableState) -> Table {
         .column(
             TextColumn::make("name")
                 .label(msg("fly-cron-name"))
+                .format_state_using(display_name)
+                .description_below(display_description)
                 .nowrap(),
         )
         .column(
@@ -104,7 +123,13 @@ pub(super) fn infolist(record: &Value) -> Infolist {
         .entry(
             TextEntry::make("name")
                 .label(msg("fly-cron-name"))
+                .format_state_using(display_name)
                 .copyable(),
+        )
+        .entry(
+            TextEntry::make("description")
+                .label(msg("fly-cron-description"))
+                .placeholder("—"),
         )
         .entry(
             TextEntry::make("task")

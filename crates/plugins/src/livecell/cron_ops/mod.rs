@@ -26,6 +26,8 @@ pub const DEFAULT_CRON_OPS_ACTION: &str = "Ops::Action::\"ManageCron\"";
 pub struct CronScheduleView {
     pub id: String,
     pub name: String,
+    pub label: Option<String>,
+    pub description: Option<String>,
     pub task: String,
     pub expression: String,
     pub misfire: String,
@@ -98,6 +100,8 @@ fn row_to_value(row: &CronScheduleView) -> Value {
     json!({
         "id": row.id,
         "name": row.name,
+        "label": row.label,
+        "description": row.description,
         "task": row.task,
         "expression": row.expression,
         "misfire": row.misfire,
@@ -140,7 +144,13 @@ impl ResourceContract for CronSchedulesResource {
     }
 
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
-        cell_text(record.get("name"))
+        record
+            .get("label")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| cell_text(record.get("name")))
     }
 
     fn table(state: &TableState) -> Table {
@@ -228,6 +238,14 @@ impl ResourceContract for CronSchedulesResource {
             .filter(|row| {
                 search.is_empty()
                     || row.name.to_ascii_lowercase().contains(&search)
+                    || row
+                        .label
+                        .as_deref()
+                        .is_some_and(|label| label.to_ascii_lowercase().contains(&search))
+                    || row
+                        .description
+                        .as_deref()
+                        .is_some_and(|desc| desc.to_ascii_lowercase().contains(&search))
                     || row.task.to_ascii_lowercase().contains(&search)
                     || row.expression.to_ascii_lowercase().contains(&search)
             })

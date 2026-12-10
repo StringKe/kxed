@@ -199,7 +199,7 @@ impl<R: ResourceContract> ListPage<R> {
                     row_access.keys().cloned(),
                 )
                 .await?;
-            if !self.access.allows(ResourceOperation::Create) {
+            if !self.resource.supports_create() || !self.access.allows(ResourceOperation::Create) {
                 self.actions.withhold(ActionKind::Import);
             }
         }

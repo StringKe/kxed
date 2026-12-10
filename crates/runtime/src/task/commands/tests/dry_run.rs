@@ -235,6 +235,8 @@ async fn cron_run_dry_run_previews_schedule_without_enqueuing_tasks() {
         info: CronScheduleInfo {
             id: schedule.id(),
             name: Some("hourly".to_owned()),
+            label: None,
+            description: None,
             expression: "0 * * * *".to_owned(),
             next_due: Some(SystemTime::UNIX_EPOCH),
         },

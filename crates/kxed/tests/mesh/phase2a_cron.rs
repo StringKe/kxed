@@ -27,6 +27,8 @@ impl CronAdmin for FakeCronAdmin {
                 rows: vec![CronScheduleView {
                     id: "cron-1".to_owned(),
                     name: "nightly_cleanup".to_owned(),
+                    label: None,
+                    description: None,
                     task: "cleanup".to_owned(),
                     expression: "0 0 3 * * *".to_owned(),
                     misfire: "default".to_owned(),

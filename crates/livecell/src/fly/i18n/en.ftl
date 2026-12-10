@@ -471,6 +471,7 @@ fly-cron-empty = No cron schedules
 fly-cron-empty-description = Cron schedules declared or persisted by the application appear here with their next fire time and can be triggered immediately.
 fly-cron-id = Schedule ID
 fly-cron-name = Name
+fly-cron-description = Description
 fly-cron-task = Task
 fly-cron-expression = Expression
 fly-cron-misfire = Misfire

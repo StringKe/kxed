@@ -119,11 +119,15 @@ impl SelectFilter {
 
     fn resolved_options(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String)> {
         let ctx = filter.ctx();
-        let pairs: Vec<(String, String)> = self
-            .options
-            .iter()
-            .map(|option| (option.value.clone(), option.label.get(ctx)))
-            .collect();
+        let mut pairs: Vec<(String, String)> = Vec::with_capacity(self.options.len());
+        for option in &self.options {
+            let label = option.label.get(ctx);
+            if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == &option.value) {
+                existing.1 = label;
+            } else {
+                pairs.push((option.value.clone(), label));
+            }
+        }
         #[cfg(feature = "fly")]
         let pairs = self.append_async_options(pairs, ctx);
         pairs
@@ -143,7 +147,11 @@ impl SelectFilter {
                             item.get("value").and_then(serde_json::Value::as_str),
                             item.get("label").and_then(serde_json::Value::as_str),
                         ) {
-                            pairs.push((value.to_string(), label.to_string()));
+                            if let Some(existing) = pairs.iter_mut().find(|(v, _)| v == value) {
+                                existing.1 = label.to_string();
+                            } else {
+                                pairs.push((value.to_string(), label.to_string()));
+                            }
                         }
                     }
                 }
@@ -275,5 +283,62 @@ impl SelectFilter {
             .to_html()
             .style(crate::sdui::style!(file: "assets/pickers.css"))
             .style(crate::sdui::style!(file: "assets/select-dropdown.css"))
+    }
+}
+
+#[cfg(test)]
+mod dedup_tests {
+    use super::*;
+    use crate::sdui::table::{MemoryRecords, TableState};
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn select_filter_deduplicates_static_and_async_options_by_value() {
+        let filter = SelectFilter::make("status").options([
+            FilterOption::new("open", "Open Old"),
+            FilterOption::new("closed", "Closed"),
+            FilterOption::new("open", "Open Static"),
+        ]);
+        #[cfg(feature = "fly")]
+        let filter = filter.options_async(|_| async { Ok(Vec::new()) });
+
+        let state = json!({
+            "$async_filter_options": {
+                "status": [
+                    { "value": "open", "label": "Open Async" },
+                    { "value": "pending", "label": "Pending Async" }
+                ]
+            }
+        });
+        let errors = BTreeMap::new();
+        let viewer = crate::sdui::Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(
+            &errors,
+            &state,
+            &viewer,
+            crate::sdui::RenderOperation::Direct,
+            false,
+        );
+        let table_state = TableState::new("items", MemoryRecords::new([]));
+        let prepared = PreparedFilter::new(&table_state, ctx, vec!["status".to_owned()]);
+        let resolved = filter.resolved_options(&prepared);
+        #[cfg(feature = "fly")]
+        assert_eq!(
+            resolved,
+            vec![
+                ("open".to_owned(), "Open Async".to_owned()),
+                ("closed".to_owned(), "Closed".to_owned()),
+                ("pending".to_owned(), "Pending Async".to_owned()),
+            ]
+        );
+        #[cfg(not(feature = "fly"))]
+        assert_eq!(
+            resolved,
+            vec![
+                ("open".to_owned(), "Open Static".to_owned()),
+                ("closed".to_owned(), "Closed".to_owned()),
+            ]
+        );
     }
 }

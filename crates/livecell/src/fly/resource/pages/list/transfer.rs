@@ -33,7 +33,12 @@ impl<R: ResourceContract> ListPage<R> {
         let action = self.actions.declared_transfer(target).ok_or_else(denied)?;
         let kind = action.kind();
         let needed = match kind {
-            ActionKind::Import => ResourceOperation::Create,
+            ActionKind::Import => {
+                if !self.resource.supports_create() {
+                    return Err(denied());
+                }
+                ResourceOperation::Create
+            }
             _ => ResourceOperation::List,
         };
         self.access.require(needed)?;

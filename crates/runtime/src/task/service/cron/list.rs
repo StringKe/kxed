@@ -107,10 +107,11 @@ impl TaskService {
             .cron_target(stored.kind, &stored.name, stored.version)
             .map(|target| target.name);
         let task = primary.map_or_else(|| stored.name.clone(), str::to_owned);
+        let info = self.info_of(&task, record)?;
         Ok(CronScheduleRow {
             task,
             declared: primary.is_some(),
-            info: info_of(record)?,
+            info,
         })
     }
 
@@ -142,22 +143,28 @@ impl TaskService {
         Ok(CronSchedulePage { rows, next })
     }
 
-    fn held(
-        &self,
-        task_type: &StoredTaskType,
+    fn held<'a>(
+        &'a self,
+        task_type: &'a StoredTaskType,
         after: Option<CronScheduleId>,
-    ) -> impl Iterator<Item = CronScheduleInfo> {
+    ) -> impl Iterator<Item = CronScheduleInfo> + 'a {
         self.inner
             .runtime
             .cron
             .active_of(&task_type.name, task_type.version)
             .into_iter()
             .filter(move |record| after.is_none_or(|after| record.id > after))
-            .map(|record| CronScheduleInfo {
-                id: record.id,
-                name: record.label.as_ref().map(|label| label.name.clone()),
-                expression: record.expression.to_string(),
-                next_due: None,
+            .map(move |record| {
+                let name = record.label.as_ref().map(|label| label.name.clone());
+                let (label, description) = self.cron_display(&task_type.name, name.as_deref());
+                CronScheduleInfo {
+                    id: record.id,
+                    name,
+                    label,
+                    description,
+                    expression: record.expression.to_string(),
+                    next_due: None,
+                }
             })
     }
 
@@ -195,20 +202,39 @@ impl TaskService {
         }
         records.sort_by_key(|record| record.admission.id);
         records.truncate(limit);
-        records.into_iter().map(info_of).collect()
+        records
+            .into_iter()
+            .map(|record| {
+                let stored = &record.admission.task_type;
+                let task = self
+                    .inner
+                    .registry
+                    .cron_target(stored.kind, &stored.name, stored.version)
+                    .map_or_else(|| stored.name.clone(), |target| target.name.to_owned());
+                self.info_of(&task, record)
+            })
+            .collect()
     }
-}
 
-fn info_of(record: StoredCronSchedule) -> Result<CronScheduleInfo, CronReadError> {
-    let template = Template::decode(&record.admission.input).map_err(CronReadError::Storage)?;
-    Ok(CronScheduleInfo {
-        id: record.admission.id,
-        name: template.name().map(str::to_owned),
-        expression: template.schedule.normalized().to_owned(),
-        next_due: record.next_due_unix_ms.and_then(|due| {
-            u64::try_from(due)
-                .ok()
-                .map(|millis| UNIX_EPOCH + Duration::from_millis(millis))
-        }),
-    })
+    fn info_of(
+        &self,
+        task: &str,
+        record: StoredCronSchedule,
+    ) -> Result<CronScheduleInfo, CronReadError> {
+        let template = Template::decode(&record.admission.input).map_err(CronReadError::Storage)?;
+        let name = template.name().map(str::to_owned);
+        let (label, description) = self.cron_display(task, name.as_deref());
+        Ok(CronScheduleInfo {
+            id: record.admission.id,
+            name,
+            label,
+            description,
+            expression: template.schedule.normalized().to_owned(),
+            next_due: record.next_due_unix_ms.and_then(|due| {
+                u64::try_from(due)
+                    .ok()
+                    .map(|millis| UNIX_EPOCH + Duration::from_millis(millis))
+            }),
+        })
+    }
 }

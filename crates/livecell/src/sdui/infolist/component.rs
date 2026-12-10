@@ -46,6 +46,14 @@ impl Infolist {
         self
     }
 
+    /// 返回当前列表所有条目引用的字段路径（按声明顺序）。
+    pub fn entry_names(&self) -> Vec<&str> {
+        self.entries
+            .iter()
+            .map(|entry| entry.entry().name.as_str())
+            .collect()
+    }
+
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let record = self.record.get(ctx);
         let record_ctx = ctx.for_record(&record);

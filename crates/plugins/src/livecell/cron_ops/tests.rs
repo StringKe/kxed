@@ -52,6 +52,8 @@ fn sample_rows() -> Vec<CronScheduleView> {
         CronScheduleView {
             id: "cron-1".to_owned(),
             name: "daily-report".to_owned(),
+            label: Some("每日经营报表".to_owned()),
+            description: Some("每日早九点汇总经营指标并推送".to_owned()),
             task: "reports.daily".to_owned(),
             expression: "0 9 * * *".to_owned(),
             misfire: "latest".to_owned(),
@@ -62,6 +64,8 @@ fn sample_rows() -> Vec<CronScheduleView> {
         CronScheduleView {
             id: "cron-2".to_owned(),
             name: "legacy-cleanup".to_owned(),
+            label: None,
+            description: None,
             task: "cleanup.legacy".to_owned(),
             expression: "0 2 * * *".to_owned(),
             misfire: "default".to_owned(),
@@ -334,10 +338,64 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         .await
         .unwrap();
     let view_en_html = view_en.html.__rendered();
-    for expected in ["Schedule ID", "Name", "Status", "Declared", "Not scheduled"] {
+    for expected in ["Schedule ID", "Name", "Description", "Status", "Declared", "Not scheduled"] {
         assert!(
             view_en_html.contains(expected),
             "detail en missing `{expected}`"
         );
     }
+}
+
+#[tokio::test]
+async fn list_and_detail_prefer_chinese_label_and_description_with_name_fallback() {
+    let (runtime, viewer, _) = setup_runtime(sample_rows());
+    let zh = Locale::parse("zh-CN").unwrap();
+
+    let list_zh = runtime
+        .mount_localized(
+            "/admin/cron-schedules",
+            None,
+            viewer.clone(),
+            None,
+            zh.clone(),
+        )
+        .await
+        .unwrap();
+    let list_html = list_zh.html.__rendered();
+    assert!(list_html.contains("每日经营报表"), "{list_html}");
+    assert!(
+        list_html.contains("每日早九点汇总经营指标并推送"),
+        "{list_html}"
+    );
+    assert!(list_html.contains("legacy-cleanup"), "{list_html}");
+
+    let view_labeled = runtime
+        .mount_localized(
+            "/admin/cron-schedules/cron-1",
+            None,
+            viewer.clone(),
+            None,
+            zh.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        view_labeled.chrome.title.as_deref(),
+        Some("每日经营报表 · admin")
+    );
+    let view_labeled_html = view_labeled.html.__rendered();
+    assert!(view_labeled_html.contains("每日经营报表"), "{view_labeled_html}");
+    assert!(
+        view_labeled_html.contains("每日早九点汇总经营指标并推送"),
+        "{view_labeled_html}"
+    );
+
+    let view_fallback = runtime
+        .mount_localized("/admin/cron-schedules/cron-2", None, viewer, None, zh)
+        .await
+        .unwrap();
+    assert_eq!(
+        view_fallback.chrome.title.as_deref(),
+        Some("legacy-cleanup · admin")
+    );
 }

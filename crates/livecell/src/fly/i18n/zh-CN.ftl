@@ -459,6 +459,7 @@ fly-cron-empty = 暂无定时任务
 fly-cron-empty-description = 应用声明或持久化的定时任务会显示在这里，可查看下次触发时间并手动立即执行。
 fly-cron-id = 计划 ID
 fly-cron-name = 任务名称
+fly-cron-description = 任务说明
 fly-cron-task = 执行任务
 fly-cron-expression = Cron 表达式
 fly-cron-misfire = 错失策略

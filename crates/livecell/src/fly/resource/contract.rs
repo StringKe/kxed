@@ -127,12 +127,17 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn dehydrator() -> Dehydrator {
         Dehydrator::from_schema(Self::form())
     }
-    /// 详情与编辑表单读的记录投影，默认只取 `key_field`、`version_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。详情要展示表单外的字段时自己实现。序列化失败是实现错误。
+    /// 详情与编辑表单读的记录投影，默认保留 `key_field`、`version_field`、`form()` 的顶层字段以及 `infolist()` 引用的字段，未声明的敏感列不进 store。序列化失败是实现错误。
     fn record_value(record: &Self::Record) -> Value {
         let value = serde_json::to_value(record).unwrap_or_else(|error| {
             panic!("{} record cannot be serialized: {error}", Self::label())
         });
         let mut projected = Self::form().project(&value);
+        for name in Self::infolist(&value).entry_names() {
+            if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
+                crate::sdui::schema::dehydrate::set_path(&mut projected, name, carried.clone());
+            }
+        }
         if let Value::Object(fields) = &mut projected {
             for name in std::iter::once(Self::key_field()).chain(Self::version_field()) {
                 if let Some(carried) = value.get(name) {
@@ -141,6 +146,15 @@ pub trait ResourceContract: Send + Sync + 'static {
             }
         }
         projected
+    }
+    /// 详情页加载记录时的异步投影钩子，默认委托 `record_value`；需要异步查表翻译外键雪花 ID 等只读展示字段时覆盖此方法。
+    fn view_record_value(
+        &self,
+        _viewer: &Viewer,
+        record: &Self::Record,
+    ) -> impl Future<Output = Value> + Send {
+        let projected = Self::record_value(record);
+        async move { projected }
     }
     /// 一条记录的身份；默认取 `record_value` 里 `key_field` 的文本再按 `FromStr` 解析，`key_field` 必须与 `Self::Id` 的文本形式一致。
     fn record_id(record: &Self::Record) -> Self::Id {
@@ -165,6 +179,16 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 数据方法与动作改由 procedure 提供时返回槽位；同一个 Resource 要么返回槽位，要么手写，不混用。
     fn procedures() -> Option<ResourceProcedures> {
         None
+    }
+
+    /// 资源是否支持新建记录。使用 procedure 槽位时默认按 `procedures.create.is_some()` 判定，否则默认 `true`。
+    fn supports_create(&self) -> bool {
+        Self::procedures().is_none_or(|procedures| procedures.create.is_some())
+    }
+
+    /// 资源是否支持删除记录。使用 procedure 槽位时默认按 `procedures.delete.is_some()` 判定，否则默认 `true`。
+    fn supports_delete(&self) -> bool {
+        Self::procedures().is_none_or(|procedures| procedures.delete.is_some())
     }
 
     /// 每次加载和事件重新读取权限；不能把角色或租户归属从浏览器字段中取回。缺省从槽位的 `admit` 派生，没有槽位时拒绝并写 warn。

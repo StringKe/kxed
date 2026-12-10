@@ -146,7 +146,10 @@ impl<R: ResourceContract> EditPage<R> {
 
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
-        if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
+        if !self.deletable
+            || !self.resource.supports_delete()
+            || !self.access.allows(ResourceOperation::Delete)
+        {
             self.form_error = Some(i18n::text(&ctx, "fly-operation-denied", &[]));
             return;
         }

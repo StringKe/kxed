@@ -50,6 +50,18 @@ impl CronDeclarations {
         schedule: impl IntoCronSchedule,
         task: T,
     ) -> Result<(), String> {
+        self.declare_with_display(name, schedule, task, None, None)
+    }
+
+    /// 声明一条带可选展示名与说明的命名 Cron 计划。
+    pub fn declare_with_display<T: TaskSpec>(
+        &mut self,
+        name: &'static str,
+        schedule: impl IntoCronSchedule,
+        task: T,
+        label: Option<&'static str>,
+        description: Option<&'static str>,
+    ) -> Result<(), String> {
         if self.names.contains(&(T::NAME, name)) {
             return Err(format!(
                 "Cron schedule name {name} for {} is declared twice",
@@ -72,6 +84,7 @@ impl CronDeclarations {
         self.entries
             .push(Box::new(move |service: Arc<TaskService>, generation| {
                 Box::pin(async move {
+                    service.register_cron_display(T::NAME, name, label, description);
                     service
                         .declare_app_cron(name, schedule, task, generation)
                         .await
@@ -148,6 +161,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: parsed,
             task: Some(task),
         }
@@ -158,6 +173,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: CronSchedule::every_seconds(n).map_err(|error| error.to_string()),
             task: Some(task),
         }
@@ -168,6 +185,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: CronSchedule::every_minutes(n).map_err(|error| error.to_string()),
             task: Some(task),
         }
@@ -178,6 +197,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: CronSchedule::hourly_at(minute).map_err(|error| error.to_string()),
             task: Some(task),
         }
@@ -193,6 +214,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: CronSchedule::daily_at(hour, minute).map_err(|error| error.to_string()),
             task: Some(task),
         }
@@ -209,6 +232,8 @@ impl CronRegistrar {
         CronEntryBuilder {
             registrar: self,
             name: T::NAME,
+            label: None,
+            description: None,
             schedule: CronSchedule::weekly_on(weekday, hour, minute)
                 .map_err(|error| error.to_string()),
             task: Some(task),
@@ -220,6 +245,8 @@ impl CronRegistrar {
 pub struct CronEntryBuilder<'a, T: TaskSpec> {
     registrar: &'a mut CronRegistrar,
     name: &'static str,
+    label: Option<&'static str>,
+    description: Option<&'static str>,
     schedule: Result<CronSchedule, String>,
     task: Option<T>,
 }
@@ -228,6 +255,18 @@ impl<T: TaskSpec> CronEntryBuilder<'_, T> {
     /// 指定计划名（同一 Task 类型排多个计划时必填）。
     pub fn named(mut self, name: &'static str) -> Self {
         self.name = name;
+        self
+    }
+
+    /// 指定展示名（如中文业务名称），供后台定时任务列表与详情优先展示。
+    pub fn label(mut self, label: &'static str) -> Self {
+        self.label = Some(label);
+        self
+    }
+
+    /// 指定任务说明，供后台定时任务列表与详情展示。
+    pub fn description(mut self, description: &'static str) -> Self {
+        self.description = Some(description);
         self
     }
 
@@ -260,11 +299,15 @@ impl<T: TaskSpec> Drop for CronEntryBuilder<'_, T> {
             return;
         };
         let name = self.name;
+        let label = self.label;
+        let description = self.description;
         let schedule = std::mem::replace(&mut self.schedule, Err(String::new()));
         self.registrar
             .entries
             .push(Box::new(move |declarations| match schedule {
-                Ok(schedule) => declarations.declare(name, schedule, task),
+                Ok(schedule) => {
+                    declarations.declare_with_display(name, schedule, task, label, description)
+                }
                 Err(error) => Err(format!(
                     "Cron schedule for {} named {name} is invalid: {error}",
                     T::NAME
@@ -275,12 +318,85 @@ impl<T: TaskSpec> Drop for CronEntryBuilder<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use super::effective_generation;
+    use super::{effective_generation, CronDeclarations, CronRegistrar};
+    use crate::task::{NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec};
+    use serde::{Deserialize, Serialize};
+    use std::sync::Arc;
+
+    #[derive(Clone, Debug, Serialize, Deserialize)]
+    struct LabelledCronTask;
+
+    impl TaskSpec for LabelledCronTask {
+        type Output = ();
+        type Error = String;
+        const KEY: u64 = 98_761;
+        const NAME: &'static str = "dsl_test.labelled_cron";
+        const VERSION: u32 = 1;
+        const MODE: TaskMode = TaskMode::Normal;
+        const MAX_ENCODED_INPUT_BYTES: usize = 64;
+        const MAX_ENCODED_RESULT_BYTES: usize = 128;
+    }
+
+    impl NormalTask for LabelledCronTask {
+        async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
+            Ok(())
+        }
+    }
 
     #[test]
     fn the_build_time_is_the_generation_unless_configured() {
         assert_eq!(effective_generation(0, 1_790_000_000), 1_790_000_000);
         assert_eq!(effective_generation(7, 1_790_000_000), 7);
         assert_eq!(effective_generation(0, 0), 0);
+    }
+
+    #[tokio::test]
+    async fn registrar_propagates_label_and_description_to_cron_schedule_page() {
+        let service = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
+        service.register_normal::<LabelledCronTask>().unwrap();
+
+        let mut registrar = CronRegistrar::default();
+        registrar
+            .daily_at(9, 0, LabelledCronTask)
+            .named("morning_sync")
+            .label("每日同步")
+            .description("每天早上 9 点同步业务数据");
+        registrar
+            .hourly_at(30, LabelledCronTask)
+            .named("plain_sync");
+
+        let mut declarations = CronDeclarations::default();
+        let errors = declarations.apply_registrar(registrar);
+        assert!(errors.is_empty(), "{errors:?}");
+
+        declarations
+            .apply_to(Some(service.clone()), 1)
+            .await
+            .unwrap();
+
+        let page = service
+            .cron_schedule_page(Some(LabelledCronTask::NAME), None, 10)
+            .await
+            .unwrap();
+        let morning = page
+            .rows
+            .iter()
+            .find(|row| row.info.name.as_deref() == Some("morning_sync"))
+            .expect("morning_sync row exists");
+        assert_eq!(morning.info.label.as_deref(), Some("每日同步"));
+        assert_eq!(
+            morning.info.description.as_deref(),
+            Some("每天早上 9 点同步业务数据")
+        );
+
+        let plain = page
+            .rows
+            .iter()
+            .find(|row| row.info.name.as_deref() == Some("plain_sync"))
+            .expect("plain_sync row exists");
+        assert_eq!(plain.info.label, None);
+        assert_eq!(plain.info.description, None);
+
+        service.shutdown().await.unwrap();
     }
 }

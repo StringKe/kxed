@@ -52,7 +52,7 @@ impl<R: ResourceContract> ListPage<R> {
         let Some(id) = raw.and_then(|raw| raw.parse::<R::Id>().ok()) else {
             return false;
         };
-        if !self.row_delete {
+        if !self.row_delete || !self.resource.supports_delete() {
             let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
             return true;

@@ -209,5 +209,20 @@ pub(super) async fn authorize<R: ResourceContract>(
     id: Option<&R::Id>,
     operation: ResourceOperation,
 ) -> Result<ResourceAccess, ResourceError> {
+    match operation {
+        ResourceOperation::Create if !resource.supports_create() => {
+            return Err(ResourceError::builtin(
+                ResourceErrorKind::Denied,
+                "fly-operation-denied",
+            ));
+        }
+        ResourceOperation::Delete if !resource.supports_delete() => {
+            return Err(ResourceError::builtin(
+                ResourceErrorKind::Denied,
+                "fly-operation-denied",
+            ));
+        }
+        _ => {}
+    }
     resource.access(viewer, id).await?.require(operation)
 }
