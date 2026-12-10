@@ -274,3 +274,84 @@ test('dynamic option growth triggers ResizeObserver and flips dropdown upward au
     { viewport: { width: 960, height: 600 } },
   )
 })
+
+test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to visible trigger, and match trigger width 1:1', async () => {
+  const body = `
+    <div style="display:grid;grid-template-columns:240px 1fr;min-height:100vh">
+      <aside style="border-right:1px solid #ddd;padding:16px">Sidebar</aside>
+      <main style="padding:48px 40px">
+        <div style="width:420px">
+          <div id="form-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+            <input type="hidden" class="kxed-input kxed-select" id="platform" name="platform" value="meta">
+            <div id="form-sel-trigger" class="kxed-input kxed-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">
+              <span data-livecell-selected-label="platform">Meta CAPI v25.0</span>
+            </div>
+            <div id="form-sel-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+              <div class="kxed-picker-list" role="listbox">
+                <button type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="true">Meta CAPI v25.0</button>
+                <button type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="false">TikTok Events API v2 — Extremely Long Option Label That Should Never Stretch The Dropdown Wider Than Its Select Trigger</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="height:24px"></div>
+        <div style="width:360px">
+          <div id="form-tree" class="kxed-picker-root kxed-tree-select" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+            <input type="hidden" class="kxed-input kxed-tree-select" name="dept" value="1">
+            <div id="form-tree-trigger" class="kxed-input kxed-tree-select-trigger" role="combobox" aria-haspopup="tree" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">
+              <span>Engineering</span>
+            </div>
+            <div id="form-tree-popup" class="kxed-tree-select-panel" x-show="open" x-cloak>
+              <div class="kxed-tree"><div role="treeitem" tabindex="0">Engineering Department With A Very Long Name That Must Stay Within Trigger Width</div></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>`
+
+  await within(
+    body,
+    async (page) => {
+      await page.click('#form-sel-trigger')
+      await reaches(page, '#form-sel-popup', true)
+      await page.waitForFunction(() => document.getElementById('form-sel-popup').getAttribute('data-kxed-placement') === 'bottom')
+      await nextFrame(page)
+
+      const selMetrics = await page.evaluate(() => ({
+        trigger: document.getElementById('form-sel-trigger').getBoundingClientRect(),
+        panel: document.getElementById('form-sel-popup').getBoundingClientRect(),
+        widthLocked: document.getElementById('form-sel-popup').getAttribute('data-kxed-width-locked'),
+      }))
+
+      assert.equal(selMetrics.widthLocked, 'true')
+      assert.ok(selMetrics.trigger.left > 240, `trigger must sit in main area, got left=${selMetrics.trigger.left}`)
+      assert.ok(Math.abs(selMetrics.panel.left - selMetrics.trigger.left) <= 2, `dropdown flew away: panel.left=${selMetrics.panel.left}, trigger.left=${selMetrics.trigger.left}`)
+      assert.ok(Math.abs(selMetrics.panel.top - (selMetrics.trigger.bottom + 4)) <= 2, `dropdown vertical mismatch: panel.top=${selMetrics.panel.top}, trigger.bottom=${selMetrics.trigger.bottom}`)
+      assert.ok(Math.abs(selMetrics.panel.width - selMetrics.trigger.width) <= 2, `dropdown width ${selMetrics.panel.width} must match trigger width ${selMetrics.trigger.width}`)
+
+      await page.keyboard.press('Escape')
+      await reaches(page, '#form-sel-popup', false)
+      await page.waitForFunction(() => !document.getElementById('form-sel-popup').hasAttribute('data-kxed-floating'))
+      const cleared = await page.evaluate(() => ({
+        width: document.getElementById('form-sel-popup').style.width,
+        locked: document.getElementById('form-sel-popup').getAttribute('data-kxed-width-locked'),
+      }))
+      assert.deepEqual(cleared, { width: '', locked: null })
+
+      await page.click('#form-tree-trigger')
+      await reaches(page, '#form-tree-popup', true)
+      await page.waitForFunction(() => document.getElementById('form-tree-popup').getAttribute('data-kxed-placement') === 'bottom')
+      await nextFrame(page)
+
+      const treeMetrics = await page.evaluate(() => ({
+        trigger: document.getElementById('form-tree-trigger').getBoundingClientRect(),
+        panel: document.getElementById('form-tree-popup').getBoundingClientRect(),
+      }))
+
+      assert.ok(Math.abs(treeMetrics.panel.left - treeMetrics.trigger.left) <= 2, `tree dropdown flew away: panel.left=${treeMetrics.panel.left}, trigger.left=${treeMetrics.trigger.left}`)
+      assert.ok(Math.abs(treeMetrics.panel.top - (treeMetrics.trigger.bottom + 4)) <= 2, `tree dropdown vertical mismatch: panel.top=${treeMetrics.panel.top}, trigger.bottom=${treeMetrics.trigger.bottom}`)
+      assert.ok(Math.abs(treeMetrics.panel.width - treeMetrics.trigger.width) <= 2, `tree dropdown width ${treeMetrics.panel.width} must match trigger width ${treeMetrics.trigger.width}`)
+    },
+    { viewport: { width: 1280, height: 720 } },
+  )
+})

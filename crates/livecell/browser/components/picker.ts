@@ -15,12 +15,26 @@ interface PickerState {
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
 const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,.kxed-color-swatch-trigger,[role="combobox"]'
-const ANCHORS = '.kxed-input-wrap,.kxed-select-trigger,.kxed-tree-select-trigger,[role="combobox"],.kxed-input'
+const ANCHOR_SELECTORS = ['.kxed-input-wrap', '.kxed-select-trigger', '.kxed-tree-select-trigger', '.kxed-date-trigger', '.kxed-color-swatch-trigger', '[role="combobox"]', '.kxed-input:not([type="hidden"])']
+
+function isHiddenAnchor(el: HTMLElement): boolean {
+  if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') return true
+  if (el.hasAttribute('hidden')) return true
+  if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return true
+  return false
+}
 
 function findAnchor(root: HTMLElement): HTMLElement {
-  const children = Array.from(root.children) as HTMLElement[]
-  const direct = children.find((child) => typeof child.matches === 'function' && child.matches(ANCHORS))
-  return direct || root.querySelector<HTMLElement>(ANCHORS) || root
+  const children = (Array.from(root.children) as HTMLElement[]).filter((child) => !isHiddenAnchor(child))
+  for (const selector of ANCHOR_SELECTORS) {
+    const direct = children.find((child) => typeof child.matches === 'function' && child.matches(selector))
+    if (direct) return direct
+  }
+  for (const selector of ANCHOR_SELECTORS) {
+    const nested = Array.from(root.querySelectorAll<HTMLElement>(selector)).find((el) => !isHiddenAnchor(el))
+    if (nested) return nested
+  }
+  return root
 }
 
 function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) => void, frames = 4) {

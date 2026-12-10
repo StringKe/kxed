@@ -66,6 +66,13 @@ function shouldMatchTriggerWidth(panel: HTMLElement, options: FloatingOptions): 
   return panel.classList.contains('kxed-picker-popup') && !panel.classList.contains('kxed-color-popover') && !panel.classList.contains('kxed-time-panel')
 }
 
+function shouldLockTriggerWidth(panel: HTMLElement, options: FloatingOptions): boolean {
+  if (!shouldMatchTriggerWidth(panel, options)) return false
+  if (typeof panel.closest === 'function' && panel.closest('.kxed-select-compact')) return false
+  if (typeof panel.querySelector === 'function' && panel.querySelector('.kxed-cascader-columns')) return false
+  return !panel.style.width || panel.getAttribute('data-kxed-width-locked') === 'true'
+}
+
 function isRtl(panel: HTMLElement): boolean {
   if (typeof getComputedStyle === 'function') return getComputedStyle(panel).direction === 'rtl'
   return typeof panel.closest === 'function' && panel.closest('[dir="rtl"]') !== null
@@ -94,6 +101,10 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
   panel.style.left = ''
   panel.style.margin = ''
   panel.style.minWidth = ''
+  if (panel.hasAttribute('data-kxed-width-locked')) {
+    panel.removeAttribute('data-kxed-width-locked')
+    panel.style.width = ''
+  }
   panel.style.maxHeight = ''
   panel.style.overflowY = ''
   panel.style.transformOrigin = ''
@@ -101,6 +112,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
 
 export function positionFloating(trigger: HTMLElement | null | undefined, panel: HTMLElement | null | undefined, options: FloatingOptions = {}): FloatingLayoutResult | null {
   if (!trigger || !panel || !panel.style || typeof window === 'undefined') return null
+  if (typeof trigger.getClientRects === 'function' && trigger.getClientRects().length === 0) return null
   if (typeof panel.getClientRects === 'function' && panel.getClientRects().length === 0) return null
   cancelPendingCleanup(panel)
 
@@ -115,8 +127,15 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
   panel.style.margin = '0'
   panel.style.maxHeight = ''
   panel.style.overflowY = ''
+  const margin = options.margin ?? 8
   if (shouldMatchTriggerWidth(panel, options) && triggerRect.width > 0) {
-    panel.style.minWidth = `${Math.round(triggerRect.width)}px`
+    const maxWidth = Math.max(0, viewportWidth - margin * 2)
+    const targetWidth = Math.round(maxWidth > 0 ? Math.min(triggerRect.width, maxWidth) : triggerRect.width)
+    panel.style.minWidth = `${targetWidth}px`
+    if (shouldLockTriggerWidth(panel, options)) {
+      panel.setAttribute('data-kxed-width-locked', 'true')
+      panel.style.width = `${targetWidth}px`
+    }
   }
 
   const panelRect = panel.getBoundingClientRect()
