@@ -280,6 +280,19 @@ body {
   gap: var(--kxed-space-2);
 }
 
+/* 多列 Grid 中布尔开关/复选框没有顶部 label：与同行 TextInput/Select 并排时补齐 label 高度偏移并按控件高度垂直居中，避免贴顶错位。 */
+.kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline {
+  min-height: var(--kxed-input-height);
+  padding-block-start: calc(var(--kxed-line-box-sm) + var(--kxed-space-1));
+  align-self: start;
+}
+
+@media (max-width: 40rem) {
+  .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline {
+    padding-block-start: 0;
+  }
+}
+
 .kxed-options-search {
   box-sizing: border-box;
   width: 100%;

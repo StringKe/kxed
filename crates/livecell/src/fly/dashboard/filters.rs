@@ -191,4 +191,5 @@ pub(super) fn render_bar(schema: &Schema, filters: &DashboardFilters, ctx: &Rend
                 .child(reset),
         )
         .to_html()
+        .style(crate::sdui::style!(file: "assets/widget.css"))
 }

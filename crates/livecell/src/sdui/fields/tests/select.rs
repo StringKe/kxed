@@ -56,7 +56,10 @@ fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
         .searchable()
         .render()
         .into_string();
-    assert!(!multiple.contains("role=\"combobox\""));
+    assert!(multiple.contains("role=\"combobox\""));
+    assert!(multiple.contains("kxed-select-dropdown"));
+    assert!(multiple.contains("x-show=\"open\""));
+    assert!(multiple.contains("aria-multiselectable=\"true\""));
 }
 
 #[test]

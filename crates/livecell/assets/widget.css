@@ -1,3 +1,30 @@
+/* 仪表盘全局筛选栏：与指标卡片保持一致的圆角、描边与间距，筛选表单与「应用 / 重置」操作区分层排布。 */
+.kxed-dashboard-filters {
+  display: grid;
+  gap: var(--kxed-space-3);
+  margin-bottom: var(--kxed-space-4);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-dashboard-filters-fields {
+  min-width: 0;
+}
+
+.kxed-dashboard-filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-1);
+  padding-top: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-divider);
+}
+
 /* 卡片按可用宽度自适应铺开；同一行卡片等高拉伸对齐，内部正文靠顶排列，消除参差底边。 */
 .kxed-widgets {
   --kxed-widgets-track: 26rem;

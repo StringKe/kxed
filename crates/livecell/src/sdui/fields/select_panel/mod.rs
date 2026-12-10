@@ -46,7 +46,6 @@ pub(super) fn render_combobox(
     if state.multiple && field.field.visible.get(ctx) {
         register_toggled(ctx, &state);
     }
-    let dropdown = !state.multiple || !state.searchable;
     let mut list = HtmlDiv::new()
         .with_attributes(state.list_name.clone())
         .id(list_id(state.name))
@@ -91,14 +90,6 @@ pub(super) fn render_combobox(
     let panel = HtmlDiv::new()
         .class(ElementKind::SELECT_PANEL.default_classes())
         .child(hidden);
-    if !dropdown {
-        return panel
-            .attr("x-data", format!("{{search:{search_value}}}"))
-            .children(body)
-            .to_html()
-            .style(picker_style())
-            .style(crate::sdui::style!(file: "assets/select-dropdown.css"));
-    }
     let picker_data = if state.searchable {
         format!("kxedPicker({{search:{search_value}}})")
     } else {
@@ -194,4 +185,41 @@ fn load_more_button(
                 .expect("select load more params serialize"),
         )
         .child(Html::text(&field.load_more_label.get(ctx)))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sdui::fields::select::{Select, SelectOption};
+    use crate::sdui::schema::SchemaComponent;
+
+    #[test]
+    fn multiple_searchable_select_renders_as_dropdown_not_inline_list() {
+        let html = Select::make("tags")
+            .label("标签")
+            .multiple()
+            .searchable()
+            .options([
+                SelectOption::new("a", "选项 A"),
+                SelectOption::new("b", "选项 B"),
+            ])
+            .render()
+            .into_string();
+
+        assert!(
+            html.contains("kxed-select-trigger"),
+            "multiple+searchable Select must render combobox trigger: {html}"
+        );
+        assert!(
+            html.contains("kxed-select-dropdown"),
+            "multiple+searchable Select must render floating dropdown: {html}"
+        );
+        assert!(
+            html.contains("kxedPicker({search:"),
+            "multiple+searchable Select must use kxedPicker scope: {html}"
+        );
+        assert!(
+            html.contains("kxed-options-search") && html.contains("aria-multiselectable=\"true\""),
+            "dropdown must keep search input and multiselectable listbox: {html}"
+        );
+    }
 }
