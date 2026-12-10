@@ -41,21 +41,19 @@ pub(super) fn unitless_tokens(source: &str) -> BTreeSet<String> {
     let mut unitless = BTreeSet::new();
     let mut dimensioned = BTreeSet::new();
     for line in source.lines() {
-        let Some((name, value)) = line
-            .trim()
-            .strip_suffix(';')
-            .and_then(|line| line.split_once(':'))
-        else {
-            continue;
-        };
-        let name = name.trim();
-        if !name.starts_with("--") {
-            continue;
-        }
-        if is_plain_number(value.trim()) {
-            unitless.insert(name.to_owned());
-        } else {
-            dimensioned.insert(name.to_owned());
+        for decl in line.split(';') {
+            let Some((name, value)) = decl.split_once(':') else {
+                continue;
+            };
+            let name = name.trim();
+            if !name.starts_with("--") {
+                continue;
+            }
+            if is_plain_number(value.trim()) {
+                unitless.insert(name.to_owned());
+            } else {
+                dimensioned.insert(name.to_owned());
+            }
         }
     }
     unitless.retain(|name| !dimensioned.contains(name));

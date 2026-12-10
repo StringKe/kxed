@@ -209,7 +209,7 @@ async fn resolve_subject_names(
         .await
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "livecell-fly-seaorm"))]
 pub(crate) fn view(record: &AuditLogRecord) -> AuditLogView {
     view_with_names(record, &HashMap::new(), None, &HashMap::new())
 }

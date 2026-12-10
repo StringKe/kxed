@@ -5,7 +5,15 @@ use kxed_core::audit::{timestamp_type, SqlDialect, MAX_ACTOR_TYPE_BYTES};
 use sea_orm::sea_query::{ColumnDef, Index, Table};
 use sea_orm::{ConnectionTrait, DbErr};
 
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
 const MAX_SUBJECT_BYTES: u32 = 64;
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
 const MAX_KEY_BYTES: u32 = 255;
 
 /// 使用默认表名创建审计日志表及主体查询索引；已存在时跳过。
@@ -15,6 +23,10 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
 }
 
 /// 使用指定 [`AuditTables`] 创建审计日志表及派生的主体查询索引；已存在时跳过。
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
 pub async fn create_with(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,
@@ -107,6 +119,7 @@ pub(crate) async fn drop_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
     drop_table_with(db, &AuditTables::default()).await
 }
 
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 pub async fn drop_table_with(db: &impl ConnectionTrait, tables: &AuditTables) -> Result<(), DbErr> {
     tables.validate()?;
     db.execute(Table::drop().table(tables.audit_log_iden()).if_exists())

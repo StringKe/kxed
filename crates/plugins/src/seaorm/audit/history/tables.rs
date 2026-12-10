@@ -126,6 +126,7 @@ impl AuditTables {
         bounded_derived_name(&self.audit_log, "reject")
     }
 
+    #[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
     pub(crate) fn append_only_message(&self) -> String {
         format!("{} is append-only", self.audit_log)
     }
