@@ -266,6 +266,9 @@
   --kxed-stripe-size: 1.25rem;
   /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
   --kxed-topbar-height: 3.5rem;
+  --kxed-touch-target: 2.75rem;
+  --kxed-app-switcher-height: 2.125rem;
+  --kxed-expired-banner-block-size: 8.5rem;
   --kxed-card-header-height-sm: 2.5rem;
   --kxed-card-header-height-md: 3rem;
   --kxed-card-header-height-lg: 3.5rem;
@@ -336,19 +339,9 @@
 /* 减少动态效果只靠 token 归零；旋转指示保留 1.6s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --kxed-duration-fast: 0s;
-    --kxed-duration-mid: 0s;
-    --kxed-duration-slow: 0s;
-    --kxed-duration-progress: 0s;
-    --kxed-motion-scale-from: 1;
-    --kxed-motion-scale-y-from: 1;
-    --kxed-motion-slide-scale-from: 1;
-    --kxed-motion-slide-shift: 0px;
-    --kxed-motion-shift: 0;
-    --kxed-motion-shift-lg: 0;
-    --kxed-loop-pulse: 0s;
-    --kxed-loop-shimmer: 0s;
-    --kxed-loop-spin: 1.6s;
-    --kxed-loop-stripes: 0s;
+    --kxed-duration-fast: 0s; --kxed-duration-mid: 0s; --kxed-duration-slow: 0s; --kxed-duration-progress: 0s;
+    --kxed-motion-scale-from: 1; --kxed-motion-scale-y-from: 1; --kxed-motion-slide-scale-from: 1;
+    --kxed-motion-slide-shift: 0px; --kxed-motion-shift: 0; --kxed-motion-shift-lg: 0;
+    --kxed-loop-pulse: 0s; --kxed-loop-shimmer: 0s; --kxed-loop-spin: 1.6s; --kxed-loop-stripes: 0s;
   }
 }

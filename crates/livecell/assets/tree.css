@@ -73,8 +73,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: var(--kxed-control-height-xs);
+  min-height: var(--kxed-control-height-xs);
   color: var(--kxed-muted);
 }
 
@@ -125,13 +125,13 @@
   .kxed-tree-toggle::after {
     content: "";
     position: absolute;
-    inset: -0.625rem;
+    inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half)));
   }
 
   .kxed-tree-checkbox::before {
     content: "";
     position: absolute;
-    inset: -0.75rem;
+    inset: calc(-1 * var(--kxed-space-3));
   }
 }
 

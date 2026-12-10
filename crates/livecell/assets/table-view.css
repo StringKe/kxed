@@ -3,33 +3,14 @@
 /* 三档密度只在这里定义，Descriptions 与 List 写同一个 data-density，共用同一对变量；compact 作为紧凑别名与 small 统一维护。 */
 .kxed-table,
 .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]),
-.kxed-list {
-  --kxed-table-cell-x: var(--kxed-space-4);
-  --kxed-table-cell-y: var(--kxed-space-3);
-}
-
-[data-density="middle"] {
-  --kxed-table-cell-x: var(--kxed-space-3);
-  --kxed-table-cell-y: var(--kxed-space-2);
-}
-
+.kxed-list { --kxed-table-cell-x: var(--kxed-space-4); --kxed-table-cell-y: var(--kxed-space-3); }
+[data-density="middle"] { --kxed-table-cell-x: var(--kxed-space-3); --kxed-table-cell-y: var(--kxed-space-2); }
 [data-density="small"],
-[data-density="compact"] {
-  --kxed-table-cell-x: var(--kxed-space-2);
-  --kxed-table-cell-y: var(--kxed-space-1);
-}
-
-.kxed-table {
-  --kxed-table-lead: 3rem;
-}
-
+[data-density="compact"] { --kxed-table-cell-x: var(--kxed-space-2); --kxed-table-cell-y: var(--kxed-space-1); }
+.kxed-table { --kxed-table-lead: 3rem; }
 .kxed-table .kxed-table-cell,
 .kxed-table .kxed-table-header-cell,
-.kxed-table .kxed-table-summary-cell {
-  padding-block: var(--kxed-table-cell-y);
-  padding-inline: var(--kxed-table-cell-x);
-}
-
+.kxed-table .kxed-table-summary-cell { padding-block: var(--kxed-table-cell-y); padding-inline: var(--kxed-table-cell-x); }
 .kxed-table-tree-toggle {
   display: inline-flex;
   align-items: center;
@@ -45,10 +26,7 @@
   vertical-align: middle;
   cursor: pointer;
 }
-
-span.kxed-table-tree-toggle {
-  cursor: default;
-}
+span.kxed-table-tree-toggle { cursor: default; }
 
 /* 展开方向用 CSS 三角表示：收起指向行尾，展开指向下方。 */
 button.kxed-table-tree-toggle::before {
@@ -57,78 +35,33 @@ button.kxed-table-tree-toggle::before {
   border-inline-start: var(--kxed-caret-height) solid currentcolor;
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
-
-button.kxed-table-tree-toggle[aria-expanded="true"]::before {
-  transform: rotate(90deg);
-}
-
-button.kxed-table-tree-toggle:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-table-tree-toggle:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-.kxed-table-expanded-cell {
-  padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4);
-  border-top: 1px solid var(--kxed-divider);
-  background: var(--kxed-default-hover);
-}
-
-.kxed-table-row + .kxed-table-expanded-row .kxed-table-expanded-cell {
-  border-top-style: dashed;
-}
-
-.kxed-table-lead {
-  width: var(--kxed-table-lead);
-  min-width: var(--kxed-table-lead);
-}
+button.kxed-table-tree-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); color: var(--kxed-text); }
+.kxed-table-tree-toggle:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+.kxed-table-expanded-cell { padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4); border-top: 1px solid var(--kxed-divider); background: var(--kxed-default-hover); }
+.kxed-table-row + .kxed-table-expanded-row .kxed-table-expanded-cell { border-top-style: dashed; }
+.kxed-table-lead { width: var(--kxed-table-lead); min-width: var(--kxed-table-lead); }
 
 /* 白、黑这类接近页面底色的颜色靠描边才看得见，描边取分隔线色，明暗主题各自换色。 */
-.kxed-table-swatch {
-  border: 1px solid var(--kxed-border);
-}
-
-.kxed-table-column-setting {
-  display: flex;
-  align-items: center;
-  gap: var(--kxed-space-1);
-}
-
-.kxed-table-column-setting > :first-child {
-  flex: 1 1 auto;
-}
+.kxed-table-swatch { border: 1px solid var(--kxed-border); }
+.kxed-table-column-setting { display: flex; align-items: center; gap: var(--kxed-space-1); }
+.kxed-table-column-setting > :first-child { flex: 1 1 auto; }
 
 /* 固定表头与横向滚动：默认仅允许横向滚动并用 overflow-y: clip 杜绝内部垂直滚动条；仅在显式声明 max_height 时开启纵向滚动。 */
-.kxed-table-scroll[data-overflow="auto"] {
-  overflow-x: auto;
-  overflow-y: clip;
-}
-
-.kxed-table-scroll[data-overflow="auto"]:is([style*="max-height"], :has(> .kxed-table[data-sticky-head])) {
-  overflow: auto;
-}
+.kxed-table-scroll[data-overflow="auto"] { overflow-x: auto; overflow-y: clip; }
+.kxed-table-scroll[data-overflow="auto"]:is([style*="max-height"], :has(> .kxed-table[data-sticky-head])) { overflow: auto; }
 
 /* 滚动区（含窄屏横向滚动）里的菜单、确认弹窗与 Tooltip 按 menu.css 与 overlay.css 锚定触发器 fixed 定位，越过滚动区完整显示；触发器滚出可视区时一起隐藏。不支持 anchor positioning 的浏览器保留绝对定位，在滚动区内滚动可达。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu, [data-kxed-floating="true"]), .kxed-overlay-panel:not([data-kxed-floating="true"]), .kxed-tooltip-panel)[data-placement] {
-    position-visibility: anchor-visible;
-  }
+  .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu, [data-kxed-floating="true"]), .kxed-overlay-panel:not([data-kxed-floating="true"]), .kxed-tooltip-panel)[data-placement] { position-visibility: anchor-visible; }
 }
-
 .kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
   position: sticky;
   top: 0;
   z-index: calc(var(--kxed-z-sticky) + 2);
   background: var(--kxed-table-head-bg);
 }
-
-.kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell {
-  top: var(--kxed-head-row-1-height, 0px);
-}
+.kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell { top: var(--kxed-head-row-1-height, 0px); }
 
 /* Panel 里没有自己滚动区的表格，表头随页面滚动吸在顶栏下沿；窄屏表格自带横向滚动区，吸顶对页面滚动不起作用，不在此列。 */
 @media (min-width: 48rem) {
@@ -141,46 +74,24 @@ button.kxed-table-tree-toggle:hover {
 }
 
 /* 固定列统一由 data-pin 与 fixed-* 驱动：仅在对应方向存在横向溢出（data-shadow-start/end）时显示单层边缘阴影。 */
-:is(.kxed-table-fixed-start, .kxed-table-fixed-end, .kxed-table [data-pin="start"], .kxed-table [data-pin="end"]) {
-  position: sticky;
-  z-index: var(--kxed-z-sticky);
-  background: var(--kxed-surface);
-}
-
+:is(.kxed-table-fixed-start, .kxed-table-fixed-end, .kxed-table [data-pin="start"], .kxed-table [data-pin="end"]) { position: sticky; z-index: var(--kxed-z-sticky); background: var(--kxed-surface); }
 .kxed-table [data-pin="start"] { inset-inline-start: var(--kxed-pin-offset, 0px); }
 .kxed-table [data-pin="end"] { inset-inline-end: var(--kxed-pin-offset, 0px); }
-
 .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
   --kxed-table-sticky-shadow: rgb(0 0 0 / 0.14);
   --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
   box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
 }
-
-[dir="rtl"] .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
-  box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow);
-}
-
-.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) {
-  z-index: calc(var(--kxed-z-sticky) + 3);
-  background: var(--kxed-table-head-bg);
-}
+[dir="rtl"] .kxed-table-scroll[data-kxed-scroll-end="true"] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) { box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow); }
+.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) { z-index: calc(var(--kxed-z-sticky) + 3); background: var(--kxed-table-head-bg); }
 
 /* 展开浮层或菜单时始终抬高当前固定格，防止被 DOM 靠后行的 position: sticky 固定格层叠上下文压住，层级仍低于顶栏。 */
 .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(
   [aria-haspopup][aria-expanded="true"],
   [data-kxed-floating="true"]
-) {
-  z-index: calc(var(--kxed-z-topbar) - 1);
-}
-
-.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
-  z-index: var(--kxed-z-overlay);
-}
-
-.kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
-  background: var(--kxed-subtle);
-}
-
+) { z-index: calc(var(--kxed-z-topbar) - 1); }
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:not([x-cloak], [style*="display: none"])) { z-index: var(--kxed-z-overlay); }
+.kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { background: var(--kxed-subtle); }
 :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge="start"], [data-pin-edge="end"])::after {
   --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 14%, transparent), color-mix(in srgb, var(--kxed-black) 42%, transparent));
   content: "";
@@ -191,25 +102,12 @@ button.kxed-table-tree-toggle:hover {
   pointer-events: none;
   transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
 }
-
 :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { inset-inline-end: calc(-1 * var(--kxed-space-3)); }
 :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { inset-inline-start: calc(-1 * var(--kxed-space-3)); }
-
-.kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
-  box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-}
-
-.kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
-  box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-}
-
-[dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
-  box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-}
-
-[dir="rtl"] .kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
-  box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-}
+.kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+.kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+[dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+[dir="rtl"] .kxed-table-scroll:is([data-shadow-end], [data-kxed-scroll-end="true"]) :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
 
 /* 刷新遮罩：保留上一页数据，只盖一层半透明面。服务端在取数中渲染时写 aria-busy，浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。遮罩常驻且透明，往返超过 delay-busy 才淡入，结束时立即消失，短请求不闪。 */
 .kxed-table-scroll::after {
@@ -221,7 +119,6 @@ button.kxed-table-tree-toggle:hover {
   opacity: 0;
   pointer-events: none;
 }
-
 .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
 .kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::after,
 [data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::after {
@@ -248,7 +145,6 @@ button.kxed-table-tree-toggle:hover {
   opacity: 0;
   pointer-events: none;
 }
-
 .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::before,
 .kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::before,
 [data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::before {
@@ -257,7 +153,6 @@ button.kxed-table-tree-toggle:hover {
   transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out) var(--kxed-delay-busy);
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
-
 .kxed-table-skeleton .kxed-table-cell > [aria-hidden="true"] {
   display: block;
   height: var(--kxed-space-3);
@@ -267,38 +162,17 @@ button.kxed-table-tree-toggle:hover {
 }
 
 /* 各行可用的操作数不同，操作从固定列左缘排起，排在首位的「详情」等常驻操作每行同一位置，不随右对齐上下跳。外移一个按钮内边距，让第一个按钮的文字与表头「操作」左缘对齐。 */
-.kxed-table-body .kxed-table-row-actions {
-  justify-content: flex-start;
-  margin-inline-start: calc(-1 * var(--kxed-space-2));
-}
+.kxed-table-body .kxed-table-row-actions { justify-content: flex-start; margin-inline-start: calc(-1 * var(--kxed-space-2)); }
 
 /* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
 @media (max-width: 40rem) {
   .kxed-table-fixed-start-edge::after,
-  .kxed-table-fixed-end-edge::after {
-    width: var(--kxed-space-1);
-  }
-
-  .kxed-table-fixed-start-edge::after {
-    inset-inline-end: calc(-1 * var(--kxed-space-1));
-  }
-
-  .kxed-table-fixed-end-edge::after {
-    inset-inline-start: calc(-1 * var(--kxed-space-1));
-  }
+  .kxed-table-fixed-end-edge::after { width: var(--kxed-space-1); }
+  .kxed-table-fixed-start-edge::after { inset-inline-end: calc(-1 * var(--kxed-space-1)); }
+  .kxed-table-fixed-end-edge::after { inset-inline-start: calc(-1 * var(--kxed-space-1)); }
 }
-
-.kxed-table-forbidden {
-  padding: var(--kxed-space-6) var(--kxed-space-4);
-  color: var(--kxed-muted);
-  text-align: center;
-}
-
-.kxed-table-forbidden > .kxed-label {
-  margin: 0 0 var(--kxed-space-1);
-  color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
-}
+.kxed-table-forbidden { padding: var(--kxed-space-6) var(--kxed-space-4); color: var(--kxed-muted); text-align: center; }
+.kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-semibold); }
 
 /* 表头全选画成与行复选框同一外观，mixed 显示横杠对应部分选中；勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，因此用 inline-grid 居中。 */
 .kxed-table-select-all {
@@ -316,7 +190,6 @@ button.kxed-table-tree-toggle:hover {
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
-
 .kxed-table-select-all::before {
   content: "";
   width: calc(var(--kxed-check-size) / 4);
@@ -326,16 +199,8 @@ button.kxed-table-tree-toggle:hover {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg) scale(0);
 }
-
-.kxed-table-select-all:is([aria-checked="true"], [aria-checked="mixed"]) {
-  border-color: var(--kxed-primary);
-  background: var(--kxed-primary);
-}
-
-.kxed-table-select-all[aria-checked="true"]::before {
-  transform: rotate(45deg) scale(1);
-}
-
+.kxed-table-select-all:is([aria-checked="true"], [aria-checked="mixed"]) { border-color: var(--kxed-primary); background: var(--kxed-primary); }
+.kxed-table-select-all[aria-checked="true"]::before { transform: rotate(45deg) scale(1); }
 .kxed-table-select-all[aria-checked="mixed"]::before {
   width: calc(var(--kxed-check-size) / 2);
   height: 0;
@@ -343,15 +208,9 @@ button.kxed-table-tree-toggle:hover {
   border-width: 0 0 2px;
   transform: none;
 }
-
-.kxed-table-select-all:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
+.kxed-table-select-all:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 
 /* 窄屏收起次要列：表头、单元格与汇总格同时隐藏，手机上只留主列与操作，不必横向滚动才够得到操作。 */
 @media (max-width: 40rem) {
-  .kxed-table .kxed-col-narrow-hidden {
-    display: none;
-  }
+  .kxed-table .kxed-col-narrow-hidden { display: none; }
 }

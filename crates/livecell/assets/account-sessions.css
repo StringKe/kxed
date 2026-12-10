@@ -32,7 +32,7 @@
 
 .kxed-fly-sessions-table th,
 .kxed-fly-sessions-table td {
-  padding: 0.5rem 0.625rem;
+  padding: var(--kxed-space-2) calc(var(--kxed-space-2) + var(--kxed-space-half));
   border-bottom: 1px solid var(--kxed-divider);
   vertical-align: middle;
   text-align: start;

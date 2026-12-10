@@ -1,12 +1,11 @@
-import { node } from '../dom/node'
-import { noticeText } from '../dom/notice-text'
-import { dismissNotification, notificationStack } from '../extensions/leaving'
+import { readCustomSelectLabel, syncCustomSelectUi } from './form-draft-select'
+import { showDraftRestoredToast, TOAST_DURATION_MS } from './form-draft-toast'
+
+export { TOAST_DURATION_MS }
 
 const DIRTY_ATTR = 'data-kxed-form-dirty'
 const DRAFT_PREFIX = 'kxed:form-draft:'
 const DRAFT_TTL_MS = 10 * 60 * 1000
-const TOAST_ID = 'lc-livecell-draft-restored'
-export const TOAST_DURATION_MS = 8000
 const SKIP_INPUT_TYPES = new Set(['password', 'file', 'button', 'submit', 'reset', 'image'])
 const SKIP_NAMES = new Set(['_token', 'csrf_token', '_method', '_csrf'])
 const SEARCH_CONTROL = '.kxed-options-search, .kxed-table-search, [data-kxed-column-search]'
@@ -18,6 +17,18 @@ export type DraftEntry = { kind: 'value'; value: string } | { kind: 'hidden'; va
 interface DraftPayload {
   savedAt: number
   entries: Record<string, DraftEntry>
+}
+
+function isInput(el: unknown): el is HTMLInputElement {
+  return typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement
+}
+
+function isTextArea(el: unknown): el is HTMLTextAreaElement {
+  return typeof HTMLTextAreaElement !== 'undefined' && el instanceof HTMLTextAreaElement
+}
+
+function isSelect(el: unknown): el is HTMLSelectElement {
+  return typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement
 }
 
 export function isSearchControl(element: Element): boolean {
@@ -44,9 +55,7 @@ export function clearFormDirty(root: Document = document) {
 
 function draftStorageKey(): string | null {
   if (typeof window === 'undefined' || !window.location) return null
-  const pathname = window.location.pathname ?? ''
-  const search = window.location.search ?? ''
-  return `${DRAFT_PREFIX}${pathname}${search}`
+  return `${DRAFT_PREFIX}${window.location.pathname ?? ''}${window.location.search ?? ''}`
 }
 
 function getStorage(): Storage | null {
@@ -62,17 +71,7 @@ function controlKey(control: HTMLElement): string {
   if (named) return `name:${named}`
   const model = control.dataset?.livecellModel || control.dataset?.livecellBind
   if (model) return `wire:${model}`
-  if (control.id) return `id:${control.id}`
-  return ''
-}
-
-function readCustomSelectLabel(hidden: HTMLInputElement): string | undefined {
-  if (typeof hidden.closest !== 'function') return undefined
-  const panel = hidden.closest('.kxed-select-panel')
-  if (!panel) return undefined
-  const labelEl = panel.querySelector<HTMLElement>('[data-livecell-selected-label], [data-kxed-select-label]')
-  const text = labelEl?.textContent?.trim()
-  return text || undefined
+  return control.id ? `id:${control.id}` : ''
 }
 
 export function saveFormDraft(root: Document = document): boolean {
@@ -84,7 +83,7 @@ export function saveFormDraft(root: Document = document): boolean {
   const controls = Array.from(body.querySelectorAll<HTMLElement>('input, textarea, select'))
   const checkboxCounts = new Map<string, number>()
   for (const el of controls) {
-    if (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement && el.type === 'checkbox') {
+    if (isInput(el) && el.type === 'checkbox') {
       const k = controlKey(el)
       if (k) checkboxCounts.set(k, (checkboxCounts.get(k) || 0) + 1)
     }
@@ -95,7 +94,7 @@ export function saveFormDraft(root: Document = document): boolean {
 
   for (const control of controls) {
     if (isSearchControl(control)) continue
-    if (typeof HTMLInputElement !== 'undefined' && control instanceof HTMLInputElement) {
+    if (isInput(control)) {
       if (control.disabled || control.readOnly || SKIP_INPUT_TYPES.has(control.type)) continue
       if (control.name && SKIP_NAMES.has(control.name)) continue
       const k = controlKey(control)
@@ -112,11 +111,10 @@ export function saveFormDraft(root: Document = document): boolean {
           const values = existing && existing.kind === 'checkbox-group' ? existing.values : []
           if (control.checked) values.push(control.value)
           entries[k] = { kind: 'checkbox-group', values }
-          count += 1
         } else {
           entries[k] = { kind: 'checkbox', checked: control.checked }
-          count += 1
         }
+        count += 1
       } else if (control.type === 'radio') {
         if (control.checked) {
           entries[k] = { kind: 'radio', value: control.value }
@@ -126,13 +124,13 @@ export function saveFormDraft(root: Document = document): boolean {
         entries[k] = { kind: 'value', value: control.value }
         count += 1
       }
-    } else if (typeof HTMLTextAreaElement !== 'undefined' && control instanceof HTMLTextAreaElement) {
+    } else if (isTextArea(control)) {
       if (control.disabled || control.readOnly) continue
       const k = controlKey(control)
       if (!k) continue
       entries[k] = { kind: 'value', value: control.value }
       count += 1
-    } else if (typeof HTMLSelectElement !== 'undefined' && control instanceof HTMLSelectElement) {
+    } else if (isSelect(control)) {
       if (control.disabled) continue
       const k = controlKey(control)
       if (!k) continue
@@ -165,125 +163,20 @@ function dispatchControlEvents(control: HTMLElement) {
   control.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-function syncCustomSelectUi(hidden: HTMLInputElement, value: string, savedLabel?: string) {
-  if (typeof hidden.closest !== 'function') return
-  const panel = hidden.closest('.kxed-select-panel')
-  if (!panel) return
-  const selectedValues = hidden.dataset?.livecellValue === 'array' ? value.split(',').filter(Boolean) : [value]
-  let resolvedLabel = savedLabel
-  const options = Array.from(panel.querySelectorAll<HTMLElement>('[role="option"]'))
-  for (const option of options) {
-    const optVal = option.dataset?.kxedValue ?? option.getAttribute('data-value')
-    if (optVal !== null && optVal !== undefined) {
-      const matched = selectedValues.includes(optVal)
-      option.setAttribute('aria-selected', String(matched))
-      if (matched && !resolvedLabel) resolvedLabel = option.dataset?.kxedLabel || option.textContent?.trim() || undefined
-    }
-  }
-  if (resolvedLabel) {
-    const labelEl = panel.querySelector<HTMLElement>('[data-livecell-selected-label], [data-kxed-select-label]')
-    if (labelEl) labelEl.textContent = resolvedLabel
-  }
+function isEditableValueControl(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
+  return (isInput(el) && !el.disabled && !el.readOnly) || (isTextArea(el) && !el.disabled && !el.readOnly) || (isSelect(el) && !el.disabled)
 }
 
-function isZhDocument(root: Document): boolean {
-  return (root.documentElement?.lang || '').toLowerCase().startsWith('zh')
-}
-
-function restoredMessage(root: Document): string {
-  const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
-  const override = page?.dataset?.livecellDraftRestoredMessage
-  if (override) return override
-  return isZhDocument(root) ? '已恢复刷新前填写的草稿' : 'Restored your unsaved draft'
-}
-
-function discardLabel(root: Document): string {
-  const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
-  const override = page?.dataset?.livecellDraftDiscardLabel
-  if (override) return override
-  return isZhDocument(root) ? '撤销草稿' : 'Discard draft'
-}
-
-function dismissLabel(root: Document): string {
-  const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
-  const fromNotice = noticeText('copy').dismiss
-  const hasExplicit = Boolean(page?.dataset?.livecellCopyDismiss || page?.dataset?.livecellCommandFailedDismiss)
-  if (!hasExplicit && isZhDocument(root) && fromNotice === 'Dismiss') return '关闭'
-  return fromNotice
-}
-
-function showDraftRestoredToast(root: Document, onDiscard: () => void) {
-  if (typeof root.getElementById === 'function' && root.getElementById(TOAST_ID)) return
-  const stack = notificationStack(root)
-  if (!stack) return
-  const text = restoredMessage(root)
-  const discard = node('button', { type: 'button', className: 'kxed-button', textContent: discardLabel(root) }, { 'data-kxed-size': 'sm', 'data-kxed-draft-discard': '' })
-  const close = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': dismissLabel(root) }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
-  const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text }), node('div', { className: 'kxed-command-notice-actions' }, {}, discard))
-  const toast = node('div', { id: TOAST_ID, className: 'kxed-notification kxed-draft-restored-toast' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let dismissed = false
-  let hovered = false
-  let focused = false
-  let remaining = TOAST_DURATION_MS
-  let startedAt = 0
-
-  const dismiss = () => {
-    if (dismissed) return
-    dismissed = true
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
-    dismissNotification(toast)
+function readDraftPayload(storage: Storage, key: string): DraftPayload | null {
+  try {
+    const raw = storage.getItem(key)
+    if (raw !== null) storage.removeItem(key)
+    if (!raw) return null
+    const payload = JSON.parse(raw) as DraftPayload
+    return payload && typeof payload.savedAt === 'number' && Date.now() - payload.savedAt <= DRAFT_TTL_MS && payload.entries ? payload : null
+  } catch {
+    return null
   }
-
-  const schedule = () => {
-    if (dismissed || hovered || focused || typeof setTimeout !== 'function') return
-    if (timer !== null) clearTimeout(timer)
-    startedAt = Date.now()
-    timer = setTimeout(
-      () => {
-        timer = null
-        if (!dismissed && toast.isConnected !== false) dismiss()
-      },
-      Math.max(0, remaining),
-    )
-  }
-
-  const pause = () => {
-    if (timer === null) return
-    clearTimeout(timer)
-    timer = null
-    remaining = Math.max(0, remaining - Math.max(0, Date.now() - startedAt))
-  }
-
-  toast.addEventListener('mouseenter', () => {
-    hovered = true
-    pause()
-  })
-  toast.addEventListener('mouseleave', () => {
-    hovered = false
-    schedule()
-  })
-  toast.addEventListener('focusin', () => {
-    focused = true
-    pause()
-  })
-  toast.addEventListener('focusout', (event) => {
-    const next = (event as FocusEvent | undefined)?.relatedTarget
-    if (next && typeof Node !== 'undefined' && next instanceof Node && typeof toast.contains === 'function' && toast.contains(next)) return
-    focused = false
-    schedule()
-  })
-
-  discard.addEventListener('click', () => {
-    onDiscard()
-    dismiss()
-  })
-  close.addEventListener('click', dismiss)
-  stack.append(toast)
-  schedule()
 }
 
 export function restoreFormDraft(root: Document = document): number {
@@ -291,27 +184,11 @@ export function restoreFormDraft(root: Document = document): number {
   const storage = getStorage()
   const body = root.body
   if (!key || !storage || !body || typeof body.querySelectorAll !== 'function') return 0
+  const payload = readDraftPayload(storage, key)
+  if (!payload) return 0
 
-  let raw: string | null = null
-  try {
-    raw = storage.getItem(key)
-    if (raw !== null) storage.removeItem(key)
-  } catch {
-    return 0
-  }
-  if (!raw) return 0
-
-  let payload: DraftPayload
-  try {
-    payload = JSON.parse(raw) as DraftPayload
-  } catch {
-    return 0
-  }
-  if (!payload || typeof payload.savedAt !== 'number' || Date.now() - payload.savedAt > DRAFT_TTL_MS || !payload.entries) return 0
-
-  const controls = Array.from(body.querySelectorAll<HTMLElement>('input, textarea, select'))
   const byKey = new Map<string, HTMLElement[]>()
-  for (const control of controls) {
+  for (const control of Array.from(body.querySelectorAll<HTMLElement>('input, textarea, select'))) {
     if (isSearchControl(control)) continue
     const k = controlKey(control)
     if (!k) continue
@@ -324,6 +201,17 @@ export function restoreFormDraft(root: Document = document): number {
   let dirtySample: Element | null = null
   const undoSteps: Array<() => void> = []
 
+  const setChecked = (el: HTMLInputElement, next: boolean) => {
+    const prev = el.checked
+    el.checked = next
+    dispatchControlEvents(el)
+    undoSteps.push(() => {
+      el.checked = prev
+      dispatchControlEvents(el)
+    })
+    dirtySample ||= el
+  }
+
   for (const [entryKey, entry] of Object.entries(payload.entries)) {
     const matched = byKey.get(entryKey)
     if (!matched || matched.length === 0) continue
@@ -332,39 +220,25 @@ export function restoreFormDraft(root: Document = document): number {
       const wanted = new Set(entry.values)
       let changed = false
       for (const el of matched) {
-        if (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement && el.type === 'checkbox' && !el.disabled && !el.readOnly) {
+        if (isInput(el) && el.type === 'checkbox' && !el.disabled && !el.readOnly) {
           const next = wanted.has(el.value)
           if (el.checked !== next) {
-            const prevChecked = el.checked
-            el.checked = next
-            dispatchControlEvents(el)
-            undoSteps.push(() => {
-              el.checked = prevChecked
-              dispatchControlEvents(el)
-            })
+            setChecked(el, next)
             changed = true
-            dirtySample ||= el
           }
         }
       }
       if (changed) restored += 1
     } else if (entry.kind === 'checkbox') {
       const el = matched[0]
-      if (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement && el.type === 'checkbox' && !el.disabled && !el.readOnly && el.checked !== entry.checked) {
-        const prevChecked = el.checked
-        el.checked = entry.checked
-        dispatchControlEvents(el)
-        undoSteps.push(() => {
-          el.checked = prevChecked
-          dispatchControlEvents(el)
-        })
+      if (isInput(el) && el.type === 'checkbox' && !el.disabled && !el.readOnly && el.checked !== entry.checked) {
+        setChecked(el, entry.checked)
         restored += 1
-        dirtySample ||= el
       }
     } else if (entry.kind === 'radio') {
-      const prevRadio = matched.find((item) => typeof HTMLInputElement !== 'undefined' && item instanceof HTMLInputElement && item.type === 'radio' && item.checked) as HTMLInputElement | undefined
+      const prevRadio = matched.find((item) => isInput(item) && item.type === 'radio' && item.checked) as HTMLInputElement | undefined
       for (const el of matched) {
-        if (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement && el.type === 'radio' && !el.disabled && !el.readOnly && el.value === entry.value && !el.checked) {
+        if (isInput(el) && el.type === 'radio' && !el.disabled && !el.readOnly && el.value === entry.value && !el.checked) {
           el.checked = true
           dispatchControlEvents(el)
           undoSteps.push(() => {
@@ -382,7 +256,7 @@ export function restoreFormDraft(root: Document = document): number {
       }
     } else if (entry.kind === 'select-multiple') {
       const el = matched[0]
-      if (typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement && !el.disabled) {
+      if (isSelect(el) && !el.disabled) {
         const wanted = new Set(entry.values)
         const prevSelected = Array.from(el.options, (option) => option.selected)
         let changed = false
@@ -404,7 +278,7 @@ export function restoreFormDraft(root: Document = document): number {
         }
       }
     } else if (entry.kind === 'hidden') {
-      const el = matched.find((item) => typeof HTMLInputElement !== 'undefined' && item instanceof HTMLInputElement && item.type === 'hidden') as HTMLInputElement | undefined
+      const el = matched.find((item) => isInput(item) && item.type === 'hidden') as HTMLInputElement | undefined
       if (el && !el.disabled && !el.readOnly && el.value !== entry.value) {
         const prevValue = el.value
         const prevLabel = readCustomSelectLabel(el)
@@ -421,38 +295,33 @@ export function restoreFormDraft(root: Document = document): number {
       }
     } else if (entry.kind === 'value') {
       const el = matched[0]
-      if (
-        (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement && !el.disabled && !el.readOnly) ||
-        (typeof HTMLTextAreaElement !== 'undefined' && el instanceof HTMLTextAreaElement && !el.disabled && !el.readOnly) ||
-        (typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement && !el.disabled)
-      ) {
-        if (el.value !== entry.value) {
-          const prevValue = el.value
-          el.value = entry.value
+      if (isEditableValueControl(el) && el.value !== entry.value) {
+        const prevValue = el.value
+        el.value = entry.value
+        dispatchControlEvents(el)
+        undoSteps.push(() => {
+          el.value = prevValue
           dispatchControlEvents(el)
-          undoSteps.push(() => {
-            el.value = prevValue
-            dispatchControlEvents(el)
-          })
-          restored += 1
-          dirtySample ||= el
-        }
+        })
+        restored += 1
+        dirtySample ||= el
       }
     }
   }
 
+  const dispatchDraftEvent = (name: string) => {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(name, { detail: { count: restored } }))
+    }
+  }
   if (restored > 0) {
     markFormDirty(dirtySample, root)
     showDraftRestoredToast(root, () => {
       for (const undo of undoSteps) undo()
       clearFormDirty(root)
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('kxed:draft-discarded', { detail: { count: restored } }))
-      }
+      dispatchDraftEvent('kxed:draft-discarded')
     })
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('kxed:draft-restored', { detail: { count: restored } }))
-    }
+    dispatchDraftEvent('kxed:draft-restored')
   }
   return restored
 }

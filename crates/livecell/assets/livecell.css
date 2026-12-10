@@ -7,16 +7,8 @@
 }
 
 /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
-body {
-  margin: 0;
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
-}
-
-[x-cloak] {
-  display: none !important;
-}
-
+body { margin: 0; font-size: var(--kxed-font-size-sm); line-height: var(--kxed-line-height-sm); }
+[x-cloak] { display: none !important; }
 .kxed-sr-only {
   position: absolute;
   width: 1px;
@@ -45,7 +37,6 @@ body {
   --kxed-pill-px: var(--kxed-space-2);
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
-
 [data-kxed-size="xs"],
 [data-kxed-size="sm"] {
   --kxed-input-height: var(--kxed-control-height-sm);
@@ -57,11 +48,7 @@ body {
   --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
-
-[data-kxed-size="xs"] {
-  --kxed-input-height: var(--kxed-control-height-xs);
-}
-
+[data-kxed-size="xs"] { --kxed-input-height: var(--kxed-control-height-xs); }
 [data-kxed-size="lg"] {
   --kxed-input-height: var(--kxed-control-height-lg);
   --kxed-input-px: var(--kxed-input-px-lg);
@@ -74,44 +61,24 @@ body {
 }
 
 /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
-.kxed-field {
-  display: grid;
-  align-content: start;
-  gap: var(--kxed-space-1);
-}
-
+.kxed-field { display: grid; align-content: start; gap: var(--kxed-space-1); }
 .kxed-field-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
 }
-
 .kxed-field-header-actions {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-3);
   margin-inline-start: auto;
 }
-
-.kxed-label {
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
-}
-
-.kxed-required {
-  color: var(--kxed-danger-text);
-  font-weight: var(--kxed-font-weight-semibold);
-}
+.kxed-label { font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-medium); line-height: var(--kxed-line-height-sm); }
+.kxed-required { color: var(--kxed-danger-text); font-weight: var(--kxed-font-weight-semibold); }
 
 /* 字段说明文字由外层 SDUI Tooltip 在悬停或聚焦问号图标时给出。 */
-.kxed-field-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kxed-space-1);
-}
-
+.kxed-field-title { display: inline-flex; align-items: center; gap: var(--kxed-space-1); }
 .kxed-field-tooltip {
   position: relative;
   box-sizing: border-box;
@@ -130,19 +97,11 @@ body {
   line-height: 1;
   cursor: help;
 }
-
-.kxed-field-tooltip::after {
-  content: "";
-  position: absolute;
-  inset: -0.3125rem;
-}
+.kxed-field-tooltip::after { content: ""; position: absolute; inset: calc(-1 * (var(--kxed-space-1) + var(--kxed-space-half) / 2)); }
 
 @media (max-width: 40rem), (pointer: coarse) {
-  .kxed-field-tooltip::after {
-    inset: -0.9375rem;
-  }
+  .kxed-field-tooltip::after { inset: calc(-1 * (var(--kxed-space-4) - var(--kxed-space-half) / 2)); }
 }
-
 .kxed-hint,
 .kxed-helper,
 .kxed-error {
@@ -151,11 +110,7 @@ body {
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
 }
-
-.kxed-error {
-  color: var(--kxed-danger-text);
-}
-
+.kxed-error { color: var(--kxed-danger-text); }
 .kxed-input-wrap {
   box-sizing: border-box;
   display: flex;
@@ -177,20 +132,10 @@ body {
 .kxed-picker-root > .kxed-input:focus,
 .kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
-.kxed-pin-input > .kxed-pin-cell:focus {
-  border-color: var(--kxed-ring);
-  box-shadow: var(--kxed-focus-ring-shadow);
-}
-
+.kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); box-shadow: var(--kxed-focus-ring-shadow); }
 .kxed-field-invalid .kxed-input-wrap,
-.kxed-field-invalid .kxed-input-wrap:focus-within {
-  border-color: var(--kxed-danger);
-}
-
-.kxed-field-invalid .kxed-input-wrap:focus-within {
-  box-shadow: var(--kxed-danger-ring-shadow);
-}
-
+.kxed-field-invalid .kxed-input-wrap:focus-within { border-color: var(--kxed-danger); }
+.kxed-field-invalid .kxed-input-wrap:focus-within { box-shadow: var(--kxed-danger-ring-shadow); }
 .kxed-affix {
   display: inline-flex;
   align-items: center;
@@ -202,26 +147,14 @@ body {
 }
 
 /* 前后缀里没有自身档位的按钮（PasswordInput 的显示键）随字段档位取字号与内边距，比输入框矮一个 space-2，留在外框里。 */
-.kxed-affix > .kxed-button:not([data-kxed-size]) {
-  --kxed-button-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
-  --kxed-button-px: var(--kxed-input-px);
-  font-size: var(--kxed-input-font-size);
-}
+.kxed-affix > .kxed-button:not([data-kxed-size]) { --kxed-button-height: calc(var(--kxed-input-height) - var(--kxed-space-2)); --kxed-button-px: var(--kxed-input-px); font-size: var(--kxed-input-font-size); }
 
 /* 密码显隐按钮（SDUI revealable 按钮与原生账户表单切换键）按 aria-pressed 严格互斥显示睁眼/闭眼图标，避免双图标重影。 */
 :is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="false"] .kxed-icon-eye-off,
 :is(button, .kxed-password-toggle, .kxed-password-reveal)[aria-pressed="true"] .kxed-icon-eye,
 [data-kxed-password-toggle]:not([aria-pressed="true"]) .kxed-icon-eye-off,
-[data-kxed-password-toggle][aria-pressed="true"] .kxed-icon-eye {
-  display: none;
-}
-
-:is(.kxed-icon-eye, .kxed-icon-eye-off) {
-  width: var(--kxed-icon-size-md);
-  height: var(--kxed-icon-size-md);
-  flex-shrink: 0;
-}
-
+[data-kxed-password-toggle][aria-pressed="true"] .kxed-icon-eye { display: none; }
+:is(.kxed-icon-eye, .kxed-icon-eye-off) { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
 .kxed-input,
 .kxed-select,
 .kxed-textarea {
@@ -238,17 +171,10 @@ body {
   color: inherit;
   outline: none;
 }
-
-:is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible {
-  outline: none;
-}
+:is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible { outline: none; }
 
 /* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
-.kxed-textarea {
-  padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
-  resize: vertical;
-}
-
+.kxed-textarea { padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2); resize: vertical; }
 .kxed-select {
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
@@ -257,10 +183,7 @@ body {
   background-repeat: no-repeat;
   padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
 }
-
-.kxed-select:dir(rtl) {
-  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
-}
+.kxed-select:dir(rtl) { background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half)); }
 
 /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
 :is(.kxed-field, .kxed-pagination-size) > .kxed-select {
@@ -270,25 +193,14 @@ body {
   background-color: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
-
-.kxed-select-panel {
-  display: grid;
-  gap: var(--kxed-space-2);
-}
-
+.kxed-select-panel { display: grid; gap: var(--kxed-space-2); }
 .kxed-select-panel .kxed-select {
   min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background-color: var(--kxed-surface);
 }
-
-.kxed-select-status {
-  margin: 0;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-}
-
+.kxed-select-status { margin: 0; color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); }
 .kxed-select-more {
   justify-self: start;
   border: 0;
@@ -301,25 +213,14 @@ body {
 }
 
 /* 布尔字段与选项组的排布在 components.css。 */
-.kxed-field-inline {
-  display: flex;
-  align-items: center;
-  gap: var(--kxed-space-2);
-}
+.kxed-field-inline { display: flex; align-items: center; gap: var(--kxed-space-2); }
 
 /* 多列 Grid 中布尔开关/复选框没有顶部 label：与同行 TextInput/Select 并排时补齐 label 高度偏移并按控件高度垂直居中，避免贴顶错位。 */
-.kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline {
-  min-height: var(--kxed-input-height);
-  padding-block-start: calc(var(--kxed-line-box-sm) + var(--kxed-space-1));
-  align-self: start;
-}
+.kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline { min-height: var(--kxed-input-height); padding-block-start: calc(var(--kxed-line-box-sm) + var(--kxed-space-1)); align-self: start; }
 
 @media (max-width: 40rem) {
-  .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline {
-    padding-block-start: 0;
-  }
+  .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline { padding-block-start: 0; }
 }
-
 .kxed-options-search {
   box-sizing: border-box;
   width: 100%;
@@ -335,7 +236,6 @@ body {
   outline: none;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
-
 .kxed-expired {
   position: fixed;
   inset: 0;
@@ -346,7 +246,6 @@ body {
   background: var(--kxed-overlay);
   transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out-circ);
 }
-
 .kxed-expired-panel {
   box-sizing: border-box;
   display: grid;
@@ -364,33 +263,22 @@ body {
 
 /* 过期提示只进不出（出口是重新加载）：进场与 Modal 同档，遮罩淡入、面板从 0.96 放大。 */
 @starting-style {
-  .kxed-expired {
-    opacity: 0;
-  }
-
-  .kxed-expired-panel {
-    scale: var(--kxed-motion-scale-from);
-  }
+  .kxed-expired { opacity: 0; }
+  .kxed-expired-panel { scale: var(--kxed-motion-scale-from); }
 }
-
 .kxed-expired-title {
   margin: 0;
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
 }
-
 .kxed-expired-message {
   margin: 0;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
-
-.kxed-expired-reload {
-  justify-self: end;
-}
-
+.kxed-expired-reload { justify-self: end; }
 .kxed-expired-banner,
 .kxed-draft-restored-toast {
   box-sizing: border-box;
@@ -403,22 +291,16 @@ body {
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-lg, var(--kxed-shadow-xl));
 }
-
 .kxed-expired-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--kxed-space-2);
 }
-
 .kxed-draft-restored-toast {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
   font-size: var(--kxed-font-size-sm);
 }
-
-.kxed-select-more:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
+.kxed-select-more:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }

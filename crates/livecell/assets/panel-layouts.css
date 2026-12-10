@@ -54,9 +54,9 @@
 
 .kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-switcher-trigger {
   width: auto;
-  min-height: 2.125rem;
-  height: 2.125rem;
-  padding: 0 0.625rem;
+  min-height: var(--kxed-app-switcher-height);
+  height: var(--kxed-app-switcher-height);
+  padding: 0 var(--kxed-input-px-sm);
   gap: var(--kxed-space-2);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
@@ -71,8 +71,8 @@
 }
 
 .kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar .kxed-fly-app-badge {
-  width: 1.375rem;
-  height: 1.375rem;
+  width: var(--kxed-icon-button-sm);
+  height: var(--kxed-icon-button-sm);
   font-size: var(--kxed-font-size-2xs);
 }
 
@@ -129,7 +129,7 @@
   }
 }
 
-/* AppLayout：登录后无侧栏独立应用页（/account/* 等），顶栏左端 Brand + 轻量返回，正文居中 SubNavigation。 */
+/* AppLayout：登录后无侧栏独立应用页（/account/... 等），顶栏左端 Brand + 轻量返回，正文居中 SubNavigation。 */
 .kxed-app-layout .kxed-app-back {
   display: inline-flex;
   align-items: center;
@@ -143,12 +143,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--kxed-icon-size-sm, 14px);
+  font-size: var(--kxed-icon-size-sm);
 }
 
 .kxed-app-layout .kxed-app-back-icon > svg {
-  width: 1em;
-  height: 1em;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
   flex-shrink: 0;
 }
 

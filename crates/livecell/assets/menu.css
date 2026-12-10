@@ -1,10 +1,5 @@
 /* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板静止时不用 transform 与 overflow：菜单项里的确认弹窗是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切；开合缩放只在 slide 过渡期间存在。 */
-
-.kxed-menu {
-  position: relative;
-  display: inline-block;
-}
-
+.kxed-menu { position: relative; display: inline-block; }
 .kxed-menu-trigger:not(.kxed-button) {
   display: inline-flex;
   align-items: center;
@@ -16,11 +11,7 @@
   font: inherit;
   cursor: pointer;
 }
-
-.kxed-menu-trigger:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
+.kxed-menu-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 
 /* 开合由 x-transition 的 kxed-motion-slide 一对完成，缩放原点贴着触发边。 */
 .kxed-menu-panel {
@@ -42,50 +33,19 @@
 }
 
 /* 下拉进入 mid、离开 fast；无论 motion.css 用 transition 还是 animation 实现都按这里定档。 */
-.kxed-menu-panel.kxed-motion-slide-enter {
-  transition-duration: var(--kxed-duration-mid);
-  animation-duration: var(--kxed-duration-mid);
-}
-
-.kxed-menu-panel.kxed-motion-slide-leave {
-  transition-duration: var(--kxed-duration-fast);
-  animation-duration: var(--kxed-duration-fast);
-}
-
-.kxed-menu-panel:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
-  animation: none;
-  transform: none;
-}
-
-.kxed-menu-panel[data-placement^="bottom"] {
-  top: calc(100% + var(--kxed-space-1));
-}
-
+.kxed-menu-panel.kxed-motion-slide-enter { transition-duration: var(--kxed-duration-mid); animation-duration: var(--kxed-duration-mid); }
+.kxed-menu-panel.kxed-motion-slide-leave { transition-duration: var(--kxed-duration-fast); animation-duration: var(--kxed-duration-fast); }
+.kxed-menu-panel:has(.kxed-modal:not([x-cloak], [style*="display: none"])) { animation: none; transform: none; }
+.kxed-menu-panel[data-placement^="bottom"] { top: calc(100% + var(--kxed-space-1)); }
 .kxed-menu-panel[data-placement^="top"],
-.kxed-menu-panel[data-kxed-placement="top"] {
-  bottom: calc(100% + var(--kxed-space-1));
-  transform-origin: bottom;
-}
-
-.kxed-menu-panel[data-kxed-placement="bottom"] {
-  transform-origin: top;
-}
-
-.kxed-menu-panel[data-placement$="start"] {
-  inset-inline-start: 0;
-}
-
-.kxed-menu-panel[data-placement$="end"] {
-  inset-inline-end: 0;
-}
+.kxed-menu-panel[data-kxed-placement="top"] { bottom: calc(100% + var(--kxed-space-1)); transform-origin: bottom; }
+.kxed-menu-panel[data-kxed-placement="bottom"] { transform-origin: top; }
+.kxed-menu-panel[data-placement$="start"] { inset-inline-start: 0; }
+.kxed-menu-panel[data-placement$="end"] { inset-inline-end: 0; }
 
 /* 与锚点浮层一致：支持 anchor positioning 时顶层面板在任何视口下都 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。runtime floating 接管后交由视口坐标定位，不与 position-area 冲突。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  .kxed-menu {
-    anchor-name: --kxed-menu;
-    anchor-scope: --kxed-menu;
-  }
-
+  .kxed-menu { anchor-name: --kxed-menu; anchor-scope: --kxed-menu; }
   .kxed-menu-panel[data-placement]:not([data-kxed-floating="true"]) {
     position: fixed;
     position-anchor: --kxed-menu;
@@ -93,35 +53,19 @@
     margin-block: var(--kxed-space-1);
     position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   }
-
   .kxed-menu-panel[data-kxed-floating="true"] {
     position-anchor: auto;
     position-area: none;
     position-try-fallbacks: none;
     position-visibility: always;
   }
-
-  .kxed-menu-panel[data-placement="bottom-start"] {
-    position-area: block-end span-inline-end;
-  }
-
-  .kxed-menu-panel[data-placement="bottom-end"] {
-    position-area: block-end span-inline-start;
-  }
-
-  .kxed-menu-panel[data-placement="top-start"] {
-    position-area: block-start span-inline-end;
-  }
-
-  .kxed-menu-panel[data-placement="top-end"] {
-    position-area: block-start span-inline-start;
-  }
+  .kxed-menu-panel[data-placement="bottom-start"] { position-area: block-end span-inline-end; }
+  .kxed-menu-panel[data-placement="bottom-end"] { position-area: block-end span-inline-start; }
+  .kxed-menu-panel[data-placement="top-start"] { position-area: block-start span-inline-end; }
+  .kxed-menu-panel[data-placement="top-end"] { position-area: block-start span-inline-start; }
 
   @media (max-width: 40rem) {
-    .kxed-menu-panel .kxed-menu-sub {
-      position: static;
-    }
-
+    .kxed-menu-panel .kxed-menu-sub { position: static; }
     .kxed-menu-submenu:not([data-kxed-floating="true"]) {
       top: -1px;
       inset-inline: -1px;
@@ -130,30 +74,13 @@
     }
   }
 }
-
-.kxed-menu-sub {
-  position: relative;
-}
-
-.kxed-menu-submenu {
-  top: calc(var(--kxed-space-1) * -1 - 1px);
-  inset-inline-start: calc(100% + var(--kxed-space-1));
-}
-
+.kxed-menu-sub { position: relative; }
+.kxed-menu-submenu { top: calc(var(--kxed-space-1) * -1 - 1px); inset-inline-start: calc(100% + var(--kxed-space-1)); }
 .kxed-menu-row,
-.kxed-menu-group {
-  display: grid;
-  gap: 0;
-}
-
-.kxed-menu-row {
-  position: relative;
-}
-
+.kxed-menu-group { display: grid; gap: 0; }
+.kxed-menu-row { position: relative; }
 .kxed-menu-row > .kxed-action,
-.kxed-menu-row > .kxed-popconfirm {
-  display: block;
-}
+.kxed-menu-row > .kxed-popconfirm { display: block; }
 
 /* 菜单项档位写在根面板的 data-kxed-size 上，子菜单继承：md 是 32 行高放 14/22 字阶，xs 与 sm 取 --kxed-control-height-sm 放 12/20，lg 取 --kxed-row-height-default 放 16/24。 */
 .kxed-menu-panel:not(.kxed-menu-submenu) {
@@ -162,14 +89,12 @@
   --kxed-menu-line-height: var(--kxed-line-height-sm);
   --kxed-menu-line-box: var(--kxed-line-box-sm);
 }
-
 .kxed-menu-panel:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   --kxed-menu-row: var(--kxed-control-height-sm);
   --kxed-menu-font-size: var(--kxed-font-size-xs);
   --kxed-menu-line-height: var(--kxed-line-height-xs);
   --kxed-menu-line-box: var(--kxed-line-box-xs);
 }
-
 .kxed-menu-panel[data-kxed-size="lg"] {
   --kxed-menu-row: var(--kxed-row-height-default);
   --kxed-menu-font-size: var(--kxed-font-size-md);
@@ -201,43 +126,18 @@
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
-
 .kxed-menu-panel .kxed-menu-item:hover,
 .kxed-menu-panel .kxed-menu-item:focus,
-.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] {
-  background: var(--kxed-default-hover);
-  outline: none;
-}
-
-.kxed-menu-panel .kxed-menu-item:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset-inset);
-}
-
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger {
-  color: var(--kxed-danger-text);
-}
-
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus) {
-  background: var(--kxed-danger-light-hover);
-}
+.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-default-hover); outline: none; }
+.kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-danger-text); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus) { background: var(--kxed-danger-light-hover); }
 
 /* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。 */
 .kxed-menu-panel .kxed-menu-item:disabled,
-.kxed-menu-panel .kxed-menu-item[aria-disabled="true"] {
-  background: transparent;
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-menu-panel .kxed-action-badge {
-  margin-inline-start: auto;
-}
-
-.kxed-menu-row[data-shortcut] .kxed-menu-item {
-  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-5));
-}
-
+.kxed-menu-panel .kxed-menu-item[aria-disabled="true"] { background: transparent; color: var(--kxed-disabled-color); cursor: not-allowed; }
+.kxed-menu-panel .kxed-action-badge { margin-inline-start: auto; }
+.kxed-menu-row[data-shortcut] .kxed-menu-item { padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-5)); }
 .kxed-menu-shortcut {
   position: absolute;
   inset-block: 0;
@@ -249,7 +149,6 @@
   font-size: var(--kxed-font-size-xs);
   pointer-events: none;
 }
-
 .kxed-menu-heading {
   padding: calc((var(--kxed-menu-row) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
   color: var(--kxed-muted);
@@ -258,18 +157,8 @@
   font-weight: var(--kxed-font-weight-medium);
   cursor: default;
 }
-
-.kxed-menu-divider {
-  height: 1px;
-  margin: var(--kxed-space-1) 0;
-  background: var(--kxed-border);
-}
-
-.kxed-menu-label {
-  flex: 1;
-  min-width: 0;
-}
-
+.kxed-menu-divider { height: 1px; margin: var(--kxed-space-1) 0; background: var(--kxed-border); }
+.kxed-menu-label { flex: 1; min-width: 0; }
 .kxed-menu-chevron {
   flex: none;
   width: calc(var(--kxed-icon-size-sm) / 2);
@@ -278,10 +167,7 @@
   border-right: var(--kxed-icon-stroke) solid currentColor;
   rotate: 45deg;
 }
-
-[dir="rtl"] .kxed-menu-chevron {
-  rotate: -135deg;
-}
+[dir="rtl"] .kxed-menu-chevron { rotate: -135deg; }
 
 /* 与锚点浮层一致：不支持 anchor positioning 时窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
 @supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
@@ -299,7 +185,6 @@
 /* 顶栏语言与时区切换器沿用 menu 面板，触发器与主题切换同高、图标居中防挤压。 */
 .kxed-locale-switch,
 .kxed-timezone-switch { display: inline-flex; flex: none; }
-
 .kxed-locale-switch-trigger,
 .kxed-timezone-switch-trigger {
   display: inline-flex;
@@ -321,11 +206,9 @@
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
-
 :is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):is(:hover, [aria-expanded='true']) { background: var(--kxed-default-hover); }
 :is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 :is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
-
 .kxed-locale-switch-icon,
 .kxed-timezone-switch-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 :is(.kxed-locale-switch-icon, .kxed-timezone-switch-icon) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }

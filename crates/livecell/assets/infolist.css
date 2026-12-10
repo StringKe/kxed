@@ -199,7 +199,7 @@
 }
 
 .kxed-infolist-entry-value:has(> .kxed-infolist-copy) > .kxed-infolist-code {
-  padding-inline-end: 4.5rem;
+  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
 }
 
 .kxed-infolist-key-values {

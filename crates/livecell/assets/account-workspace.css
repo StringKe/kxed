@@ -46,8 +46,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   border-radius: var(--kxed-radius);
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
@@ -137,7 +137,7 @@
 
 .kxed-account-nav {
   position: sticky;
-  top: 4.5rem;
+  top: calc(var(--kxed-topbar-height) + var(--kxed-space-4));
   display: grid;
   gap: var(--kxed-space-1);
 }

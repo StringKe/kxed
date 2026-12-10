@@ -57,7 +57,7 @@
   }
 
   body:has(.kxed-expired-banner:not([hidden])) .kxed-notifications {
-    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size, 8.5rem)));
+    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size)));
   }
 }
 

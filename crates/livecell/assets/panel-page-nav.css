@@ -133,6 +133,6 @@ span.kxed-sub-nav-item {
 @media (max-width: 40rem), (pointer: coarse) {
   .kxed-sub-nav-item {
     height: auto;
-    min-height: 2.75rem;
+    min-height: var(--kxed-touch-target);
   }
 }

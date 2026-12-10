@@ -321,7 +321,7 @@
   .kxed-close-button::after {
     content: "";
     position: absolute;
-    inset: -0.25rem;
+    inset: calc(-1 * var(--kxed-space-1));
   }
 
   .kxed-tag-close {
@@ -331,6 +331,6 @@
   .kxed-tag-close::after {
     content: "";
     position: absolute;
-    inset: -0.5625rem;
+    inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2));
   }
 }

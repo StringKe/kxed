@@ -49,12 +49,12 @@
 .kxed-heatmap-slider::after {
   content: "";
   position: absolute;
-  inset: -0.5625rem 0;
+  inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2)) 0;
 }
 
 @media (max-width: 40rem), (pointer: coarse) {
   .kxed-heatmap-slider::after {
-    inset: -1.1875rem -0.5rem;
+    inset: calc(-1 * (var(--kxed-space-4) + var(--kxed-space-half) * 1.5)) calc(-1 * var(--kxed-space-2));
   }
 }
 

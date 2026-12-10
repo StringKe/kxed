@@ -188,7 +188,7 @@ body.kxed-account-body {
   scroll-margin-top: 4.5rem;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
-  padding: 1.25rem 1.5rem;
+  padding: calc(var(--kxed-space-4) + var(--kxed-space-1)) var(--kxed-space-5);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-xs);
 }
