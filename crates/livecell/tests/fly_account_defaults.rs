@@ -139,7 +139,7 @@ fn profile_with_identifier_and_multiple_identifiers() {
 
     let default_field = LoginFieldConfig::default();
     assert_eq!(default_field.input_type, "text");
-    assert_eq!(default_field.autocomplete, "username");
+    assert_eq!(default_field.autocomplete, "username webauthn");
     assert!(default_field.placeholder.is_none());
 }
 
