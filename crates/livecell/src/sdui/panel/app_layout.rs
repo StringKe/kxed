@@ -1,0 +1,251 @@
+//! 登录后无侧栏应用页壳：直接组合 `PageLayout`（位于 `PageLayout` 与 `PanelLayout` 之间），
+//! 专供 `/account/*` 个人账号中心与登录后无业务侧栏的独立单页使用。
+//! 顶栏左侧提供 `Brand` + 轻量返回入口，右侧承载时区切换、语言切换、用户菜单与暗色切换；
+//! 正文居中并支持可选 `SubNavigation`，绝不渲染左侧业务侧栏或汉堡折叠按钮。
+//! `PanelLayout` 直接组合本结构复用顶栏与主内容区底座，避免重复实现两套顶栏与内容区。
+
+use super::brand::Brand;
+use super::page_layout::{slots, PageLayout};
+use super::subnav::SubNavigation;
+use super::theme_switch::ThemeSwitch;
+use super::width::ContentWidth;
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema};
+use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlHeader, HtmlSpan, Script, Style, ToHtml};
+
+pub struct AppLayout {
+    pub(super) page: PageLayout,
+    pub(super) back_link: Option<(Closure<String>, Closure<String>)>,
+    pub(super) sub_navigation: Option<SubNavigation>,
+}
+
+impl AppLayout {
+    pub fn make() -> Self {
+        Self {
+            page: PageLayout::make().theme_switch(ThemeSwitch::make()),
+            back_link: None,
+            sub_navigation: None,
+        }
+    }
+
+    pub fn style(mut self, style: Style) -> Self {
+        self.page = self.page.style(style);
+        self
+    }
+
+    pub fn script(mut self, script: Script) -> Self {
+        self.page = self.page.script(script);
+        self
+    }
+
+    pub fn brand(mut self, brand: Brand) -> Self {
+        self.page = self.page.brand(brand);
+        self
+    }
+
+    /// 顶栏左侧 Brand 旁的轻量返回入口（例如「返回后台」）。
+    pub fn back_link(
+        mut self,
+        label: impl IntoClosure<String>,
+        href: impl IntoClosure<String>,
+    ) -> Self {
+        self.back_link = Some((label.into_closure(), href.into_closure()));
+        self
+    }
+
+    pub fn sub_navigation(mut self, sub_navigation: SubNavigation) -> Self {
+        self.sub_navigation = Some(sub_navigation);
+        self
+    }
+
+    pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
+        self.page = self.page.heading(heading);
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl IntoClosure<String>) -> Self {
+        self.page = self.page.subheading(subheading);
+        self
+    }
+
+    pub fn width(mut self, width: ContentWidth) -> Self {
+        self.page = self.page.width(width);
+        self
+    }
+
+    pub fn narrow(self) -> Self {
+        self.width(ContentWidth::Narrow)
+    }
+
+    pub fn wide(self) -> Self {
+        self.width(ContentWidth::Wide)
+    }
+
+    pub fn full_width(self) -> Self {
+        self.width(ContentWidth::Full)
+    }
+
+    pub fn base_path(mut self, base: impl Into<String>) -> Self {
+        self.page = self.page.base_path(base);
+        self
+    }
+
+    pub fn without_fixed_header(mut self) -> Self {
+        self.page = self.page.without_fixed_header();
+        self
+    }
+
+    pub fn theme_switch(mut self, switch: ThemeSwitch) -> Self {
+        self.page = self.page.theme_switch(switch);
+        self
+    }
+
+    pub fn without_theme_switch(mut self) -> Self {
+        self.page = self.page.without_theme_switch();
+        self
+    }
+
+    pub fn topbar_start(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.page = self.page.header_start(content);
+        self
+    }
+
+    pub fn topbar_end(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.page = self.page.header_end(content);
+        self
+    }
+
+    pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.page = self.page.header_action(content);
+        self
+    }
+
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.page = self.page.schema(schema);
+        self
+    }
+
+    pub fn child(mut self, child: impl Into<Html>) -> Self {
+        self.page = self.page.child(child);
+        self
+    }
+
+    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+        self.page = self.page.children(children);
+        self
+    }
+
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let mut root = HtmlDiv::new()
+            .class(ElementKind::PANEL.default_classes())
+            .class("kxed-app-layout")
+            .data("kxed-layout", "app")
+            .data(
+                "kxed-header",
+                if self.page.fixed_header {
+                    "fixed"
+                } else {
+                    "static"
+                },
+            )
+            .data("kxed-content", self.page.width.name())
+            .attr("style", self.page.width.style())
+            .child(PageLayout::skip_link(ctx));
+        if let Some(base) = &self.page.base_path {
+            root = root.data("livecell-base", base);
+        }
+        if let Some(doc_title) = self.page.document_title(ctx, None) {
+            root = root.data("kxed-title", doc_title);
+        }
+        root.child(self.render_topbar(ctx, Html::default(), None, true))
+            .child(
+                HtmlDiv::new()
+                    .class(ElementKind::PANEL_MAIN.default_classes())
+                    .child(self.render_content(ctx, Html::default()))
+                    .to_html(),
+            )
+            .to_html()
+            .with_assets(&self.page.assets)
+    }
+
+    /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：
+    /// 左侧 `start_leading`（如侧栏折叠键/面包屑）+ 可选 `Brand` + 轻量 `back_link` + `topbar_start`，
+    /// 中间可选 `center`（如 Top/Mix 导航），右侧复用 `PageLayout::render_topbar_end`（时区/用户菜单/暗色切换）。
+    pub(super) fn render_topbar(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        start_leading: Html,
+        center: Option<Html>,
+        include_brand: bool,
+    ) -> Html {
+        let mut start = HtmlDiv::new().class(ElementKind::PANEL_TOPBAR_START.default_classes());
+        if !start_leading.__rendered().is_empty() {
+            start = start.child(start_leading);
+        }
+        if include_brand {
+            if let Some(brand) = &self.page.brand {
+                start = start.child(brand.render_with_context(ctx));
+            }
+        }
+        if let Some(back) = self.back_link_html(ctx) {
+            start = start.child(back);
+        }
+        start = start.child(slots(&self.page.header_start, ctx));
+
+        let mut header = HtmlHeader::new()
+            .class(ElementKind::PANEL_TOPBAR.default_classes())
+            .child(start.to_html());
+        if let Some(center) = center {
+            header = header.child(center);
+        }
+        let end = self
+            .page
+            .render_topbar_end(ctx, ElementKind::PANEL_TOPBAR_END.default_classes());
+        header.child(end).to_html()
+    }
+
+    /// 供 `AppLayout` 与 `PanelLayout` 共用的主内容区渲染（前置面包屑 + `SubNavigation` + `PageLayout::render_main`）。
+    pub(super) fn render_content(&self, ctx: &ClosureCtx<'_>, before_subnav: Html) -> Html {
+        let sub_nav = self
+            .sub_navigation
+            .as_ref()
+            .map(|nav| nav.render_with_context(ctx))
+            .unwrap_or_default();
+        let leading = Html::fragment([before_subnav, sub_nav]);
+        self.page.render_main(
+            ctx,
+            ElementKind::PANEL_CONTENT.default_classes(),
+            ElementKind::PANEL_CONTENT_INNER.default_classes(),
+            leading,
+        )
+    }
+
+    fn back_link_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        let (label, href) = self.back_link.as_ref()?;
+        let label = label.get(ctx);
+        let href = href.get(ctx);
+        if href.is_empty() || !crate::sdui::url::is_safe_href(&href) {
+            return None;
+        }
+        Some(
+            HtmlA::new()
+                .class("kxed-button kxed-color-default kxed-app-back kxed-account-back")
+                .data("kxed-size", "sm")
+                .href(href)
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-app-back-icon")
+                        .aria("hidden", "true")
+                        .child(crate::sdui::icons::arrow_left())
+                        .to_html(),
+                )
+                .child(Html::text(&label))
+                .to_html(),
+        )
+    }
+}
+
+impl Default for AppLayout {
+    fn default() -> Self {
+        Self::make()
+    }
+}

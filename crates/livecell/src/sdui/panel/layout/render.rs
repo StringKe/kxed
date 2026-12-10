@@ -1,13 +1,13 @@
-//! 骨架的 DOM 组装。折叠态是 `data-kxed-sidebar` 上的取值而不是第二套 class，服务端先写默认值，runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
-//! Top 与 Mix 把顶栏提到根节点下横跨整行，网格按 `data-kxed-layout` 切换；窄屏抽屉的开合另写 `data-kxed-drawer`，与折叠偏好分开。
+//! 骨架的 DOM 组装：直接复用 `PageLayout::skip_link`、`AppLayout::render_topbar` 与 `AppLayout::render_content`，
+//! 在此之上叠加侧栏、折叠态与窄屏抽屉。折叠态是 `data-kxed-sidebar` 上的取值而不是第二套 class，服务端先写默认值，
+//! runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
 
 use super::PanelLayout;
 use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNavigation};
+use crate::sdui::panel::page_layout::{slots, PageLayout};
 use crate::sdui::panel::NavigationMode;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{
-    Html, HtmlA, HtmlAside, HtmlButton, HtmlDiv, HtmlH1, HtmlHeader, HtmlMain, HtmlP, ToHtml,
-};
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::{Html, HtmlAside, HtmlButton, HtmlDiv, ToHtml};
 use std::borrow::Cow;
 
 /// 侧栏的 DOM id。折叠按钮用 `aria-controls` 指向它，读屏因此知道按钮控制的是哪块区域。
@@ -36,24 +36,22 @@ impl PanelLayout {
             .data("kxed-layout", self.mode.token())
             .data(
                 "kxed-header",
-                if self.fixed_header { "fixed" } else { "static" },
+                if self.app.page.fixed_header {
+                    "fixed"
+                } else {
+                    "static"
+                },
             )
-            .data("kxed-content", self.width.name())
-            .attr("style", self.width.style())
-            .child(
-                HtmlA::new()
-                    .class("kxed-sr-only-focusable")
-                    .href("#kxed-main-content")
-                    .child(Html::text(&ctx.sdui("sdui-panel-skip-to-content")))
-                    .to_html(),
-            );
-        if let Some(base) = &self.base_path {
+            .data("kxed-content", self.app.page.width.name())
+            .attr("style", self.app.page.width.style())
+            .child(PageLayout::skip_link(ctx));
+        if let Some(base) = &self.app.page.base_path {
             root = root.data("livecell-base", base);
         }
         let page_title = self
             .tab_title
             .as_ref()
-            .or(self.heading.as_ref())
+            .or(self.app.page.heading.as_ref())
             .map(|t| t.get(ctx))
             .or_else(|| self.breadcrumb.items().last().map(|i| i.label_text(ctx)))
             .or_else(|| {
@@ -62,10 +60,7 @@ impl PanelLayout {
                     .last()
                     .map(|i| i.label_text(ctx))
             });
-        let brand_name = self.brand.as_ref().map(|brand| brand.name_text(ctx));
-        if let Some(doc_title) =
-            crate::page::format_document_title(page_title.as_deref(), brand_name.as_deref())
-        {
+        if let Some(doc_title) = self.app.page.document_title(ctx, page_title.as_deref()) {
             root = root.data("kxed-title", doc_title);
         }
         if side.is_some() {
@@ -103,7 +98,7 @@ impl PanelLayout {
         }
         root.child(self.main_column(ctx, drawer))
             .to_html()
-            .with_assets(&self.assets)
+            .with_assets(&self.app.page.assets)
     }
 
     /// 侧栏里放哪些树：Side 是整棵导航；Top 只有窄屏抽屉，放整棵导航；Mix 每个有条目的一级入口各放一段，当前入口没有条目就不出侧栏。
@@ -176,6 +171,8 @@ impl PanelLayout {
                 .attr("x-on:click", "closeOnLink($event)");
         }
         let brand = self
+            .app
+            .page
             .brand
             .as_ref()
             .filter(|_| self.mode != NavigationMode::Mix)
@@ -243,66 +240,14 @@ impl PanelLayout {
         if let Some(tabs) = self.tabs_html(ctx) {
             column = column.child(tabs);
         }
-        column.child(self.content(ctx)).to_html()
-    }
-
-    /// 面包屑在 Side 顶栏里；顶栏关掉，或 Top 与 Mix 把顶栏留给导航时，改挂在内容区顶部。
-    fn content(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut inner = HtmlDiv::new()
-            .class(ElementKind::PANEL_CONTENT_INNER.default_classes())
-            .data("kxed-content-width", self.width.name());
-        if !self.topbar || self.mode != NavigationMode::Side {
-            inner = inner.child(self.breadcrumb.render_with_context(ctx));
-        }
-        if let Some(sub_navigation) = &self.sub_navigation {
-            inner = inner.child(sub_navigation.render_with_context(ctx));
-        }
-        if let Some(header) = self.header(ctx) {
-            inner = inner.child(header);
-        }
-        inner = inner
-            .child(self.schema.get(ctx).render(ctx))
-            .children(self.children.clone());
-        HtmlMain::new()
-            .id("kxed-main-content")
-            .tabindex(-1)
-            .class(ElementKind::PANEL_CONTENT.default_classes())
-            .child(inner.to_html())
+        let before_subnav = if !self.topbar || self.mode != NavigationMode::Side {
+            self.breadcrumb.render_with_context(ctx)
+        } else {
+            Html::default()
+        };
+        column
+            .child(self.app.render_content(ctx, before_subnav))
             .to_html()
-    }
-
-    fn header(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let heading = self.heading.as_ref().map(|heading| {
-            HtmlH1::new()
-                .class(ElementKind::PANEL_HEADING.default_classes())
-                .child(Html::text(&heading.get(ctx)))
-                .to_html()
-        });
-        let subheading = self.subheading.as_ref().map(|subheading| {
-            HtmlP::new()
-                .class(ElementKind::PANEL_SUBHEADING.default_classes())
-                .child(Html::text(&subheading.get(ctx)))
-                .to_html()
-        });
-        let actions = slots(&self.header_actions, ctx);
-        if heading.is_none() && subheading.is_none() && actions.__rendered().is_empty() {
-            return None;
-        }
-        let titles = HtmlDiv::new()
-            .children(heading.into_iter().chain(subheading))
-            .to_html();
-        let mut header = HtmlHeader::new()
-            .class(ElementKind::PANEL_HEADER.default_classes())
-            .child(titles);
-        if !actions.__rendered().is_empty() {
-            header = header.child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_HEADER_ACTIONS.default_classes())
-                    .child(actions)
-                    .to_html(),
-            );
-        }
-        Some(header.to_html())
     }
 }
 
@@ -322,8 +267,4 @@ fn pane_html(pane: &Pane<'_>, ctx: &ClosureCtx<'_>) -> Html {
         wrapper = wrapper.attr("hidden", "");
     }
     wrapper.to_html()
-}
-
-pub(super) fn slots(slots: &[Closure<Html>], ctx: &ClosureCtx<'_>) -> Html {
-    Html::fragment(slots.iter().map(|slot| slot.get(ctx)))
 }

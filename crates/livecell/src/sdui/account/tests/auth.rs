@@ -8,12 +8,13 @@ use serde_json::json;
 
 #[test]
 fn login_declares_credential_autofill_and_keeps_the_password_out_of_the_store() {
-    let form = LoginForm::make();
+    let form = LoginForm::make().revealable();
     let html = form.render().into_string();
 
-    assert!(html.contains("autocomplete=\"username\""));
+    assert!(html.contains("autocomplete=\"username webauthn\""));
     assert!(html.contains("autocomplete=\"current-password\""));
     assert!(html.contains("type=\"password\""));
+    assert!(html.contains("type=\"button\"") && html.contains("tabindex=\"-1\""));
     assert!(html.contains("name=\"remember\""));
     assert!(html.contains("required"));
     assert!(form.password_field().as_field().sensitive);

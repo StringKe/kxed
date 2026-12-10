@@ -6,12 +6,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) {
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix'], [data-kxed-layout='app']) {
   grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
 }
 
-.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) > .kxed-panel-topbar {
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix'], [data-kxed-layout='app']) > .kxed-panel-topbar {
   grid-column: 1 / -1;
 }
 
@@ -81,4 +81,104 @@
     top: 0;
     max-height: 100dvh;
   }
+}
+
+/* AppLayout：登录后无侧栏独立应用页（/account/* 等），顶栏左端 Brand + 轻量返回，正文居中 SubNavigation。 */
+.kxed-app-layout .kxed-app-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  flex: none;
+  white-space: nowrap;
+}
+
+.kxed-app-layout .kxed-app-back-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--kxed-icon-size-sm, 14px);
+}
+
+.kxed-app-layout .kxed-app-back-icon > svg {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.kxed-app-layout .kxed-subnav {
+  justify-content: center;
+}
+
+/* PageLayout：面向官网、落地页与公开页的通用页壳（header / main / footer / content width）。 */
+.kxed-page-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--kxed-body);
+  color: var(--kxed-text);
+  font-family: var(--kxed-font);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-page-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-topbar);
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-body);
+}
+
+.kxed-page-layout[data-kxed-header='static'] .kxed-page-header {
+  position: relative;
+}
+
+.kxed-page-header-inner {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-4);
+  min-height: var(--kxed-topbar-height);
+  max-width: var(--kxed-content-max, 72rem);
+  margin-inline: auto;
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+.kxed-page-header-start,
+.kxed-page-header-center,
+.kxed-page-header-end {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-width: 0;
+}
+
+.kxed-page-header-end {
+  flex: none;
+}
+
+.kxed-page-main {
+  flex: 1 1 auto;
+  padding: var(--kxed-space-5);
+}
+
+.kxed-page-content-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-5);
+  max-width: var(--kxed-content-max, 72rem);
+  margin-inline: auto;
+}
+
+.kxed-page-footer {
+  border-top: 1px solid var(--kxed-divider);
+  background: var(--kxed-body);
+}
+
+.kxed-page-footer-inner {
+  max-width: var(--kxed-content-max, 72rem);
+  margin-inline: auto;
+  padding: var(--kxed-space-4);
 }

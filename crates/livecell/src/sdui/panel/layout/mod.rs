@@ -1,8 +1,11 @@
-//! admin 骨架：sidebar、topbar 与 content，主导航按 `NavigationMode` 放在侧栏、顶栏或两者分担。骨架自己不取数也不裁权，导航树是 mount 里 await 出来的 `ResolvedNavigation`，这里只把它摆进 DOM。
+//! Admin 后台骨架（四层 Layout 体系的最上层：`Layout` -> `PageLayout` -> `AppLayout` -> `PanelLayout`）：
+//! 直接组合 `AppLayout` 复用顶栏、主题切换、内容区与页头底座，在其上叠加左侧业务侧栏、侧栏折叠、应用切换器与多标签页。
+//! 骨架自己不取数也不裁权，导航树是 mount 里 await 出来的 `ResolvedNavigation`，这里只把它摆进 DOM。
 
 mod render;
 mod topbar;
 
+use super::app_layout::AppLayout;
 use super::brand::Brand;
 use super::breadcrumb::Breadcrumb;
 use super::mode::NavigationMode;
@@ -11,41 +14,25 @@ use super::page_header::{HelpAction, PageHeader};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
-use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema, Schema,
-    SchemaSource,
-};
-use crate::sdui::{Assets, Html};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema};
+use crate::sdui::{Html, Script, Style};
 
 pub struct PanelLayout {
-    pub(super) brand: Option<Brand>,
+    pub(super) app: AppLayout,
     pub(super) navigation: ResolvedNavigation,
     pub(super) navigation_label: Option<Closure<String>>,
     pub(super) breadcrumb: Breadcrumb,
-    pub(super) sub_navigation: Option<SubNavigation>,
-    pub(super) heading: Option<Closure<String>>,
-    pub(super) subheading: Option<Closure<String>>,
-    pub(super) width: ContentWidth,
     pub(super) sidebar: bool,
     pub(super) collapsible: bool,
     pub(super) collapsed: bool,
     pub(super) sidebar_scope: Option<String>,
-    pub(super) base_path: Option<String>,
     pub(super) topbar: bool,
     pub(super) mode: NavigationMode,
-    pub(super) fixed_header: bool,
     pub(super) tabs_bar: Option<String>,
     pub(super) tab_title: Option<Closure<String>>,
-    pub(super) theme_switch: Option<ThemeSwitch>,
     pub(super) toggle_label: Closure<String>,
-    pub(super) topbar_start: Vec<Closure<Html>>,
-    pub(super) topbar_end: Vec<Closure<Html>>,
     pub(super) sidebar_header: Vec<Closure<Html>>,
     pub(super) sidebar_footer: Vec<Closure<Html>>,
-    pub(super) header_actions: Vec<Closure<Html>>,
-    pub(super) schema: SchemaSource,
-    pub(super) children: Vec<Html>,
-    pub(super) assets: Assets,
 }
 
 impl PanelLayout {
@@ -57,44 +44,36 @@ impl PanelLayout {
 
     pub fn make() -> Self {
         Self {
-            brand: None,
+            app: AppLayout::make(),
             navigation: ResolvedNavigation::default(),
             navigation_label: None,
             breadcrumb: Breadcrumb::make(),
-            sub_navigation: None,
-            heading: None,
-            subheading: None,
-            width: ContentWidth::default(),
             sidebar: true,
             collapsible: true,
             collapsed: false,
             sidebar_scope: None,
-            base_path: None,
             topbar: true,
             mode: NavigationMode::Side,
-            fixed_header: true,
             tabs_bar: None,
             tab_title: None,
-            theme_switch: Some(ThemeSwitch::make()),
             toggle_label: crate::sdui::i18n::msg("sdui-panel-toggle-sidebar"),
-            topbar_start: Vec::new(),
-            topbar_end: Vec::new(),
             sidebar_header: Vec::new(),
             sidebar_footer: Vec::new(),
-            header_actions: Vec::new(),
-            schema: Schema::new().into_schema(),
-            children: Vec::new(),
-            assets: Assets::default().styles([
-                crate::sdui::style!(file: "assets/panel.css"),
-                crate::sdui::style!(file: "assets/panel-layouts.css"),
-            ]),
         }
     }
 
-    component_asset_builders!(assets);
+    pub fn style(mut self, style: Style) -> Self {
+        self.app = self.app.style(style);
+        self
+    }
+
+    pub fn script(mut self, script: Script) -> Self {
+        self.app = self.app.script(script);
+        self
+    }
 
     pub fn brand(mut self, brand: Brand) -> Self {
-        self.brand = Some(brand);
+        self.app = self.app.brand(brand);
         self
     }
 
@@ -121,22 +100,22 @@ impl PanelLayout {
     }
 
     pub fn sub_navigation(mut self, sub_navigation: SubNavigation) -> Self {
-        self.sub_navigation = Some(sub_navigation);
+        self.app = self.app.sub_navigation(sub_navigation);
         self
     }
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
-        self.heading = Some(heading.into_closure());
+        self.app = self.app.heading(heading);
         self
     }
 
     pub fn subheading(mut self, subheading: impl IntoClosure<String>) -> Self {
-        self.subheading = Some(subheading.into_closure());
+        self.app = self.app.subheading(subheading);
         self
     }
 
     pub fn width(mut self, width: ContentWidth) -> Self {
-        self.width = width;
+        self.app = self.app.width(width);
         self
     }
 
@@ -178,7 +157,7 @@ impl PanelLayout {
 
     /// 面板所属路径前缀（写入 `data-livecell-base`），供浏览器放行前缀外的原站链接。
     pub fn base_path(mut self, base: impl Into<String>) -> Self {
-        self.base_path = Some(base.into());
+        self.app = self.app.base_path(base);
         self
     }
 
@@ -197,7 +176,7 @@ impl PanelLayout {
 
     /// 顶栏缺省固定在视口顶部；关掉后顶栏随页面滚动，内容长、需要更多可视高度的页面用它。
     pub fn without_fixed_header(mut self) -> Self {
-        self.fixed_header = false;
+        self.app = self.app.without_fixed_header();
         self
     }
 
@@ -220,12 +199,12 @@ impl PanelLayout {
     }
 
     pub fn theme_switch(mut self, switch: ThemeSwitch) -> Self {
-        self.theme_switch = Some(switch);
+        self.app = self.app.theme_switch(switch);
         self
     }
 
     pub fn without_theme_switch(mut self) -> Self {
-        self.theme_switch = None;
+        self.app = self.app.without_theme_switch();
         self
     }
 
@@ -236,13 +215,13 @@ impl PanelLayout {
 
     /// topbar 左侧追加内容，排在折叠按钮与面包屑之后。
     pub fn topbar_start(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.topbar_start.push(content.into_closure());
+        self.app = self.app.topbar_start(content);
         self
     }
 
     /// topbar 右侧追加内容。用户菜单与租户切换器放这里，它们的数据来自 viewer，由页面自己组装后传进来。
     pub fn topbar_end(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.topbar_end.push(content.into_closure());
+        self.app = self.app.topbar_end(content);
         self
     }
 
@@ -258,7 +237,7 @@ impl PanelLayout {
 
     /// 页面标题右侧的动作区。传进来的是已渲染的 `Html`，`Action` 与 `ActionGroup` 各自 `render_with_context` 之后放进来。
     pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.header_actions.push(content.into_closure());
+        self.app = self.app.header_action(content);
         self
     }
 
@@ -269,23 +248,24 @@ impl PanelLayout {
 
     /// 用声明式 `PageHeader` 一次性设置页头。
     pub fn page_header(mut self, header: PageHeader) -> Self {
-        self.header_actions
-            .push(Closure::new(move |ctx| header.render_with_context(ctx)));
+        self.app = self
+            .app
+            .header_action(Closure::new(move |ctx| header.render_with_context(ctx)));
         self
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
+        self.app = self.app.schema(schema);
         self
     }
 
     pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+        self.app = self.app.child(child);
         self
     }
 
     pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
-        self.children.extend(children);
+        self.app = self.app.children(children);
         self
     }
 

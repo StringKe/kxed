@@ -88,7 +88,7 @@ impl LoginForm {
     pub fn username_field(&self) -> TextInput {
         let mut field = TextInput::make(FIELD_USERNAME)
             .label(self.username_label.clone())
-            .autocomplete("username")
+            .autocomplete("username webauthn")
             .autofocus()
             .rule(Rule::required());
         if let Some(placeholder) = &self.username_placeholder {

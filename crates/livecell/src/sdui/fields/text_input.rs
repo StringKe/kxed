@@ -131,14 +131,19 @@ impl TextInput {
         let (mut prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let list_id = format!("{}-list", prepared.name);
+        let input_type = self.input_type.get(&ctx);
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
-            .r#type(self.input_type.get(&ctx))
+            .r#type(input_type.clone())
             .name(&prepared.name)
             .value(&value);
         if let Some(autocomplete) = &self.autocomplete {
-            input = input.autocomplete(autocomplete.get(&ctx));
+            let value = autocomplete.get(&ctx);
+            if value == "off" && input_type != "password" {
+                input = input.attr("data-1p-ignore", "true");
+            }
+            input = input.autocomplete(value);
         }
         if let Some(inputmode) = &self.inputmode {
             input = input.inputmode(inputmode.get(&ctx));
@@ -193,6 +198,7 @@ pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
     let toggle_label = format!("reveal ? {hide_js} : {show_js}");
     HtmlButton::new()
         .r#type("button")
+        .attr("tabindex", "-1")
         .class(ElementKind::PASSWORD_REVEAL.default_classes())
         .attr("x-on:click", "reveal=!reveal")
         .attr("aria-pressed", "false")

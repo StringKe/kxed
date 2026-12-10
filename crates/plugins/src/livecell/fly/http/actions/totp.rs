@@ -257,6 +257,7 @@ fn confirmation_form(
 ) -> AccountForm {
     let input = AccountInput::text("code", words.t("fly-account-code"), "")
         .autocomplete("one-time-code")
+        .inputmode("numeric")
         .required();
     let input = match issue {
         Some(issue) => input.error(words.t(issue.message)),

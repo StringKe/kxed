@@ -82,6 +82,7 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         .attr("value", &page.name)
         .attr("maxlength", MAX_API_TOKEN_NAME_CHARS.to_string())
         .attr("autocomplete", "off")
+        .attr("data-1p-ignore", "true")
         .data("livecell-model", "field:name");
     if page.impersonating {
         name_input = name_input.attr("disabled", "");

@@ -105,6 +105,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
                                     .map_err(|err| err.to_string())
                             },
                         )
+                        .timezone_switcher(kxed_livecell::fly::panel::TimezoneSwitcher::new())
                         .register(&runtime)?;
                     Ok(())
                 }),
@@ -163,6 +164,13 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         "login must inherit host Panel brand: {}",
         login.html
     );
+    assert!(
+        login.html.contains("autocomplete=\"username webauthn\"")
+            && login.html.contains("autocomplete=\"current-password\"")
+            && login.html.contains("tabindex=\"-1\""),
+        "login must emit 1Password-friendly autocomplete and reveal button attributes: {}",
+        login.html
+    );
 
     // 3) 登录后访问 /account/（尾部斜杠）、/account/profile、/account/sessions、/account/tokens、/account/logout
     browser.login().await;
@@ -192,18 +200,31 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.html);
         assert_unified_head(&reply.html, expected_title, true);
         assert!(
+            reply.html.contains("data-kxed-layout=\"app\""),
+            "{path} must render with AppLayout: {}",
+            reply.html
+        );
+        assert!(
             reply.html.contains("Acme Admin"),
             "{path} must inherit host Panel brand: {}",
             reply.html
         );
+        let body = body_html(&reply.html);
         assert!(
-            reply.html.contains("Workbench") && reply.html.contains("Secure Ops"),
-            "{path} must render inside host PanelFrame with authorized sidebar navigation: {}",
+            !body.contains("kxed-panel-sidebar") && !body.contains("kxed-panel-toggle"),
+            "{path} must NOT render business sidebar or hamburger toggle in body: {}",
+            body
+        );
+        assert!(
+            reply.html.contains("kxed-app-back") && reply.html.contains("kxed-user-menu"),
+            "{path} must render compact back-to-panel link and user menu in topbar: {}",
             reply.html
         );
         assert!(
-            !reply.html.contains("kxed-account-back"),
-            "{path} inside host PanelFrame must not show redundant back button: {}",
+            reply.html.contains("kxed-theme-switch")
+                && reply.html.contains("kxed-timezone-switch")
+                && reply.html.contains("kxed-subnav"),
+            "{path} must retain theme switch, timezone switch and centered SubNavigation: {}",
             reply.html
         );
         assert_eq!(
@@ -220,6 +241,12 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
                 "profile page must not duplicate top sub-navigation with jump cards: {}",
                 reply.html
             );
+            assert!(
+                reply.html.contains("data-1p-ignore=\"true\"")
+                    && reply.html.contains("autocomplete=\"new-password\""),
+                "profile page must mark non-credential inputs data-1p-ignore and password change inputs new-password: {}",
+                reply.html
+            );
         }
         if path == "/account/tokens" {
             assert!(
@@ -227,6 +254,12 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
                     && reply.html.contains("id=\"kxed-fly-pat-expiry\"")
                     && reply.html.contains("class=\"kxed-select\""),
                 "tokens page expiry must render native styled select control: {}",
+                reply.html
+            );
+            assert!(
+                reply.html.contains("id=\"kxed-fly-pat-name\"")
+                    && reply.html.contains("data-1p-ignore=\"true\""),
+                "tokens page name input must include data-1p-ignore=\"true\": {}",
                 reply.html
             );
         }
@@ -345,6 +378,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
                             },
                         )
                         .resource(AuditLogResource::new())
+                        .timezone_switcher(kxed_livecell::fly::panel::TimezoneSwitcher::new())
                         .register(&runtime)?;
                     Ok(())
                 }),
@@ -381,21 +415,20 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
             "{path} with stateless SSO cookie only must return 200 (not redirect loop): {}",
             reply.html
         );
+        let body = body_html(&reply.html);
         assert!(
-            reply.html.contains("id=\"kxed-panel-sidebar\""),
-            "{path} must render host Panel sidebar (not standalone top fallback): {}",
-            reply.html
+            body.contains("data-kxed-layout=\"app\"")
+                && !body.contains("kxed-panel-sidebar")
+                && !body.contains("kxed-panel-toggle"),
+            "{path} must render with AppLayout without business sidebar or toggle: {}",
+            body
         );
         assert!(
-            reply.html.contains("Workbench")
-                && reply.html.contains("Secure Ops")
-                && reply.html.contains("Audit logs"),
-            "{path} must render host Panel navigation items including procedure-backed AuditLogResource: {}",
-            reply.html
-        );
-        assert!(
-            reply.html.contains("kxed-user-menu"),
-            "{path} must render host Panel user menu in topbar: {}",
+            reply.html.contains("Growth Hub")
+                && reply.html.contains("kxed-app-back")
+                && reply.html.contains("kxed-subnav")
+                && reply.html.contains("kxed-user-menu"),
+            "{path} must inherit host Panel brand, back link, subnav and user menu in topbar: {}",
             reply.html
         );
         if path == "/account/tokens" {
@@ -519,16 +552,22 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
             "restarted {path} with pure SSO cookie must return 200: {}",
             reply.html
         );
+        let body = body_html(&reply.html);
         assert!(
-            reply.html.contains("id=\"kxed-panel-sidebar\"")
-                && reply.html.contains("Audit logs")
-                && reply.html.contains("Secure Ops")
-                && reply.html.contains("kxed-user-menu"),
-            "restarted {path} with pure SSO cookie must pass ops.audit_log.access and render Audit logs in sidebar: {}",
-            reply.html
+            body.contains("data-kxed-layout=\"app\"")
+                && !body.contains("kxed-panel-sidebar")
+                && !body.contains("kxed-panel-toggle")
+                && body.contains("Growth Hub")
+                && body.contains("kxed-user-menu"),
+            "restarted {path} with pure SSO cookie must render AppLayout with host brand and user menu without sidebar: {}",
+            body
         );
     }
     restarted.shutdown().await.unwrap();
+}
+
+fn body_html(html: &str) -> &str {
+    html.split_once("<body").map_or(html, |(_, rest)| rest)
 }
 
 fn assert_unified_head(html: &str, expected_title: &str, expect_runtime: bool) {

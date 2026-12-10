@@ -334,3 +334,65 @@ fn full_width_css_unlocks_form_pages_and_supports_explicit_narrow_override() {
         "narrow override rule for api-tokens page missing"
     );
 }
+
+#[test]
+fn page_layout_renders_generic_public_shell_without_sidebar_or_admin_chrome() {
+    use crate::sdui::panel::PageLayout;
+    use crate::sdui::Html;
+
+    let html = PageLayout::make()
+        .brand(Brand::make("Acme"))
+        .header_end(Html::text("Docs"))
+        .heading("Welcome")
+        .wide()
+        .child(Html::text("Landing body"))
+        .footer(Html::text("© Acme"))
+        .render()
+        .into_string();
+
+    assert!(html.contains("class=\"kxed-page-layout\""), "{html}");
+    assert!(html.contains("data-kxed-layout=\"page\""), "{html}");
+    assert!(html.contains("data-kxed-content=\"wide\""), "{html}");
+    assert!(html.contains("class=\"kxed-page-header\""), "{html}");
+    assert!(html.contains("class=\"kxed-page-main\""), "{html}");
+    assert!(html.contains("class=\"kxed-page-footer\""), "{html}");
+    assert!(html.contains("Landing body"), "{html}");
+    assert!(html.contains("© Acme"), "{html}");
+    assert!(!html.contains("kxed-panel-sidebar"), "{html}");
+    assert!(!html.contains("kxed-panel-toggle"), "{html}");
+    assert!(!html.contains("kxed-theme-switch"), "{html}");
+}
+
+#[test]
+fn app_layout_renders_topbar_subnav_and_back_link_without_sidebar_or_toggle() {
+    use crate::sdui::panel::{AppLayout, SubNavigation};
+    use crate::sdui::Html;
+
+    let sub_nav = SubNavigation::make("/account/profile")
+        .item(NavigationItem::make("Profile", "/account/profile"))
+        .item(NavigationItem::make("Sessions", "/account/sessions"));
+
+    let html = AppLayout::make()
+        .brand(Brand::make("Acme Admin").url("/admin"))
+        .back_link("Back to panel", "/admin")
+        .topbar_end(Html::text("UserMenuSlot"))
+        .sub_navigation(sub_nav)
+        .heading("Account")
+        .child(Html::text("Profile body"))
+        .render()
+        .into_string();
+
+    assert!(html.contains("data-kxed-layout=\"app\""), "{html}");
+    assert!(html.contains("kxed-app-layout"), "{html}");
+    assert!(html.contains("Acme Admin"), "{html}");
+    assert!(html.contains("kxed-app-back"), "{html}");
+    assert!(html.contains("Back to panel"), "{html}");
+    assert!(html.contains("UserMenuSlot"), "{html}");
+    assert!(html.contains("kxed-theme-switch"), "{html}");
+    assert!(html.contains("kxed-subnav"), "{html}");
+    assert!(html.contains("Profile body"), "{html}");
+    assert!(!html.contains("kxed-panel-sidebar"), "{html}");
+    assert!(!html.contains("kxed-panel-toggle"), "{html}");
+    assert!(!html.contains("kxedSidebar"), "{html}");
+    assert!(!html.contains("data-kxed-sidebar"), "{html}");
+}

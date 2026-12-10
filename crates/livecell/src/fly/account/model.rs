@@ -61,7 +61,7 @@ impl Default for LoginFieldConfig {
             label: crate::sdui::Text::msg("fly-account-username"),
             placeholder: None,
             input_type: "text".to_owned(),
-            autocomplete: "username".to_owned(),
+            autocomplete: "username webauthn".to_owned(),
         }
     }
 }

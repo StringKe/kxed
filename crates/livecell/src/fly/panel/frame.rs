@@ -1,13 +1,16 @@
 //! 原生 HTTP 页面（导入页、导入结果页、登录后账户中心）复用 Panel 静态外壳：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
 //! 配合 `Layout::static_document` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠、租户切换与配色切换照常可用。
 
-use super::page::{viewer_apps, viewer_profile, Shell};
+use super::page::{
+    host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
+};
 use super::resource::tenant_admits;
-use super::{navigation, AppLink, Shared};
-use crate::sdui::panel::SubNavigation;
+use super::{navigation, AppLink, Shared, TopbarCtx};
+use crate::sdui::elements::{HtmlDiv, ToHtml};
+use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{
     Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
-    ResolvedNavigation, Viewer, ViewerProfile,
+    ResolvedNavigation, SchemaRender, Viewer, ViewerProfile,
 };
 use crate::LivecellRuntime;
 use serde_json::Value;
@@ -239,5 +242,66 @@ impl PanelFrame {
             live: None,
         }
         .render(&ctx, content)
+    }
+
+    /// 以 `AppLayout` 渲染无左侧业务侧栏的应用页（供 `/account/*` 个人账号中心等独立页使用）：
+    /// 继承宿主 Panel 的 Brand、时区切换、语言切换、用户菜单、暗色切换与模拟横幅，但不渲染左侧业务侧栏与汉堡折叠按钮。
+    pub fn render_app_page(
+        &self,
+        language: &Language,
+        heading: Option<&str>,
+        sub_navigation: Option<&SubNavigation>,
+        back: Option<(&str, &str)>,
+        requested_timezone: Option<&str>,
+        content: Html,
+    ) -> Html {
+        let state = Value::Null;
+        let base = RenderCtx::new("kxed-fly-app-frame", 0)
+            .with_locale(language.locale(), language.catalog());
+        let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
+        let ctx = ctx.with_viewer_profile(&self.profile);
+        let timezone = requested_timezone
+            .and_then(|tz| super::ViewerTimezone::new(tz).ok())
+            .or_else(|| super::ViewerTimezone::new(self.shared.defaults.current_timezone()).ok())
+            .unwrap_or_else(super::ViewerTimezone::utc);
+        let topbar = TopbarCtx {
+            viewer: &self.viewer,
+            profile: &self.profile,
+            return_to: &self.return_to,
+            links: self.shared.account_links.as_ref(),
+            api_tokens_url: self.api_tokens_url.as_deref(),
+            defaults: &self.shared.defaults,
+            timezone: &timezone,
+            access: &*self.shared.access,
+        };
+        let content = wrap_impersonation_banner(&ctx, Some(&topbar), content);
+        let base_path = match (&self.shared.tenant_parameter, self.viewer.tenant()) {
+            (Some(param), Some(tenant)) => {
+                self.shared.base.replace(&format!("{{{param}}}"), tenant)
+            }
+            _ => self.shared.base.clone(),
+        };
+        let mut layout = AppLayout::make()
+            .brand(self.shared.brand.clone())
+            .child(content);
+        if !base_path.contains('{') {
+            layout = layout.base_path(base_path);
+        }
+        if let Some((label, href)) = back {
+            layout = layout.back_link(label.to_owned(), href.to_owned());
+        }
+        if let Some(sub_navigation) = sub_navigation {
+            layout = layout.sub_navigation(sub_navigation.clone());
+        }
+        if let Some(heading) = heading {
+            layout = layout.heading(heading.to_owned());
+        }
+        for item in host_topbar_end_items(&self.shared, &ctx, &topbar, true) {
+            layout = layout.topbar_end(item);
+        }
+        HtmlDiv::new()
+            .class("kxed-fly")
+            .child(ctx.render(layout))
+            .to_html()
     }
 }

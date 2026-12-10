@@ -7,6 +7,8 @@ pub struct AccountInput {
     label: String,
     kind: String,
     autocomplete: String,
+    inputmode: Option<String>,
+    ignore_password_manager: Option<bool>,
     placeholder: Option<String>,
     value: String,
     required: bool,
@@ -28,6 +30,8 @@ impl AccountInput {
             label: label.into(),
             kind: "text".to_owned(),
             autocomplete: "off".to_owned(),
+            inputmode: None,
+            ignore_password_manager: None,
             placeholder: None,
             value: value.into(),
             required: false,
@@ -74,6 +78,18 @@ impl AccountInput {
 
     pub fn autocomplete(mut self, value: impl Into<String>) -> Self {
         self.autocomplete = value.into();
+        self
+    }
+
+    pub fn inputmode(mut self, value: impl Into<String>) -> Self {
+        self.inputmode = Some(value.into());
+        self
+    }
+
+    /// 显式声明是否对 1Password 等密码管理器隐藏此输入项（输出 `data-1p-ignore="true"`）。
+    /// 未显式调用时，非密码框且 `autocomplete="off"` 的普通输入默认自动忽略。
+    pub fn ignore_password_manager(mut self, ignore: bool) -> Self {
+        self.ignore_password_manager = Some(ignore);
         self
     }
 
@@ -132,6 +148,15 @@ impl AccountInput {
             .attr("id", &id)
             .attr("autocomplete", &self.autocomplete)
             .attr("maxlength", "4096");
+        if let Some(inputmode) = &self.inputmode {
+            input = input.attr("inputmode", inputmode);
+        }
+        let ignore_1p = self
+            .ignore_password_manager
+            .unwrap_or(!checkbox && self.kind != "password" && self.autocomplete == "off");
+        if ignore_1p {
+            input = input.attr("data-1p-ignore", "true");
+        }
         if let Some(placeholder) = &self.placeholder {
             input = input.attr("placeholder", placeholder);
         }
@@ -189,6 +214,7 @@ impl AccountInput {
                 wrap = wrap.child(
                     HtmlButton::new()
                         .r#type("button")
+                        .attr("tabindex", "-1")
                         .class("kxed-input-suffix kxed-password-toggle")
                         .attr("aria-controls", &id)
                         .attr("aria-pressed", "false")
@@ -262,6 +288,53 @@ mod tests {
         assert!(
             custom_doc.contains("data-kxed-hide-label=\"密文\""),
             "{custom_doc}"
+        );
+    }
+
+    #[test]
+    fn onepassword_attributes_and_reveal_button_focus_semantics() {
+        let doc = AccountPage::new("Sign in")
+            .form(
+                AccountForm::new("/login", "Sign in")
+                    .input(
+                        AccountInput::text("username", "Username", "")
+                            .autocomplete("username webauthn"),
+                    )
+                    .input(AccountInput::current_password("password", "Password"))
+                    .input(
+                        AccountInput::text("code", "Code", "")
+                            .autocomplete("one-time-code")
+                            .inputmode("numeric"),
+                    )
+                    .input(AccountInput::text("nickname", "Nickname", "")),
+            )
+            .document("csrf");
+
+        assert!(doc.contains("autocomplete=\"username webauthn\""), "{doc}");
+        assert!(doc.contains("autocomplete=\"current-password\""), "{doc}");
+        assert!(
+            doc.contains("autocomplete=\"one-time-code\"") && doc.contains("inputmode=\"numeric\""),
+            "{doc}"
+        );
+        // 非凭据普通文本输入自动附加 data-1p-ignore="true" + autocomplete="off"
+        let nick_idx = doc.find("name=\"nickname\"").expect("nickname input");
+        let nick_tag = &doc[doc[..nick_idx].rfind('<').unwrap()..nick_idx + doc[nick_idx..].find('>').unwrap()];
+        assert!(
+            nick_tag.contains("autocomplete=\"off\"") && nick_tag.contains("data-1p-ignore=\"true\""),
+            "{nick_tag}"
+        );
+        // 用户名与密码框不带 data-1p-ignore
+        let user_idx = doc.find("name=\"username\"").expect("username input");
+        let user_tag = &doc[doc[..user_idx].rfind('<').unwrap()..user_idx + doc[user_idx..].find('>').unwrap()];
+        assert!(!user_tag.contains("data-1p-ignore"), "{user_tag}");
+        // 密码显隐按钮确保 type="button" 且 tabindex="-1"
+        let toggle_idx = doc
+            .find("data-kxed-password-toggle=")
+            .expect("password toggle");
+        let toggle_tag = &doc[doc[..toggle_idx].rfind('<').unwrap()..toggle_idx + doc[toggle_idx..].find('>').unwrap()];
+        assert!(
+            toggle_tag.contains("type=\"button\"") && toggle_tag.contains("tabindex=\"-1\""),
+            "{toggle_tag}"
         );
     }
 }

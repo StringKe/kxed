@@ -161,9 +161,9 @@ pub use pagination::{
 };
 pub use panel::{
     navigation_access, navigation_badge_html, navigation_badge_name_html,
-    navigation_badge_name_target, navigation_badge_target, AllowAllNavigation, Brand, Breadcrumb,
-    BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
-    NavigationActive, NavigationBadge, NavigationGroup, NavigationItem, NavigationMode,
+    navigation_badge_name_target, navigation_badge_target, AllowAllNavigation, AppLayout, Brand,
+    Breadcrumb, BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
+    NavigationActive, NavigationBadge, NavigationGroup, NavigationItem, NavigationMode, PageLayout,
     PanelLayout, ResolvedGroup, ResolvedItem, ResolvedNavigation, RouteSkeleton, SubNavigation,
     ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
 };

@@ -144,6 +144,8 @@ fn search_form(
         .attr("type", "search")
         .attr("name", "search")
         .attr("id", id)
+        .attr("autocomplete", "off")
+        .attr("data-1p-ignore", "true")
         .attr("maxlength", "256")
         .attr("value", head.search.unwrap_or_default());
     let field = HtmlDiv::new()

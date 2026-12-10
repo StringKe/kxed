@@ -220,6 +220,7 @@ async fn profile_page(
                 .input(mark(
                     AccountInput::text("code", t("fly-account-code"), "")
                         .autocomplete("one-time-code")
+                        .inputmode("numeric")
                         .required(),
                     "totp-disable",
                     "code",

@@ -137,6 +137,7 @@ impl GlobalSearch {
             .attr("x-bind:aria-expanded", "open")
             .attr("x-bind:aria-activedescendant", "activeId()")
             .autocomplete("off")
+            .data("1p-ignore", "true")
             .autofocus(self.autofocus)
             .data("livecell-model", self.state.term_target())
             .data("livecell-events", "input")

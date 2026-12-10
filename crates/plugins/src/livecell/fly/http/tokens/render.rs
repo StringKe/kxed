@@ -112,6 +112,7 @@ fn issue_form(
         .attr("value", &view.draft.name)
         .attr("maxlength", MAX_API_TOKEN_NAME_CHARS.to_string())
         .attr("autocomplete", "off")
+        .attr("data-1p-ignore", "true")
         .attr("required", "");
     if impersonating {
         name_input = name_input.attr("disabled", "");

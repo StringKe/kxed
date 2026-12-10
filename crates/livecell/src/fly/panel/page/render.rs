@@ -152,17 +152,7 @@ impl Shell<'_> {
             timezone: self.timezone,
             access: &*self.shared.access,
         });
-        let content = match topbar
-            .as_ref()
-            .and_then(|topbar| topbar.impersonation_banner(ctx))
-        {
-            Some(banner) => HtmlDiv::new()
-                .class("kxed-fly-impersonating")
-                .child(banner)
-                .child(content)
-                .to_html(),
-            None => content,
-        };
+        let content = wrap_impersonation_banner(ctx, topbar.as_ref(), content);
         let base = match (
             &self.shared.tenant_parameter,
             ctx.viewer().and_then(|v| v.tenant()),
@@ -210,16 +200,8 @@ impl Shell<'_> {
             for item in self.live.into_iter().flatten() {
                 layout = layout.topbar_end(item);
             }
-            if let Some(switcher) = &self.shared.locale_switcher {
-                layout = layout.topbar_end(switcher.render(ctx));
-            }
-            for item in &self.shared.topbar_items {
-                layout = layout.topbar_end(item(ctx, &topbar));
-            }
-            if self.shared.account_menu {
-                for slot in topbar.account_menu(ctx) {
-                    layout = layout.topbar_end(slot);
-                }
+            for item in host_topbar_end_items(self.shared, ctx, &topbar, false) {
+                layout = layout.topbar_end(item);
             }
         }
         let mut shell = HtmlDiv::new().class("kxed-fly");
@@ -228,4 +210,45 @@ impl Shell<'_> {
         }
         shell.child(ctx.render(layout)).to_html()
     }
+}
+
+/// 供 `PanelLayout`（`Shell::render`）与 `AppLayout`（`PanelFrame::render_app_page`）共用的模拟横幅包装。
+pub(in crate::fly::panel) fn wrap_impersonation_banner(
+    ctx: &RenderCtx<'_>,
+    topbar: Option<&TopbarCtx<'_>>,
+    content: Html,
+) -> Html {
+    match topbar.and_then(|topbar| topbar.impersonation_banner(ctx)) {
+        Some(banner) => HtmlDiv::new()
+            .class("kxed-fly-impersonating")
+            .child(banner)
+            .child(content)
+            .to_html(),
+        None => content,
+    }
+}
+
+/// 供 `PanelLayout` 与 `AppLayout` 共用的宿主顶栏右侧工具项装配：可选时区切换、语言切换、自定义 `topbar_items` 与账户菜单。
+pub(in crate::fly::panel) fn host_topbar_end_items(
+    shared: &Shared,
+    ctx: &RenderCtx<'_>,
+    topbar: &TopbarCtx<'_>,
+    include_timezone: bool,
+) -> Vec<Html> {
+    let mut items = Vec::new();
+    if include_timezone {
+        if let Some(switcher) = &shared.timezone_switcher {
+            items.push(switcher.render(ctx, topbar.timezone()));
+        }
+    }
+    if let Some(switcher) = &shared.locale_switcher {
+        items.push(switcher.render(ctx));
+    }
+    for item in &shared.topbar_items {
+        items.push(item(ctx, topbar));
+    }
+    if shared.account_menu {
+        items.extend(topbar.account_menu(ctx));
+    }
+    items
 }

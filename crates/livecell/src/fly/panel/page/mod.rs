@@ -1,7 +1,9 @@
 mod context;
 mod render;
 
-pub(in crate::fly::panel) use render::{viewer_apps, viewer_profile, Shell};
+pub(in crate::fly::panel) use render::{
+    host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
+};
 
 use super::notifications::Inbox;
 use super::{navigation, search, AppLink, Crumb, Factory, Shared, ViewerTimezone};

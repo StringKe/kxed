@@ -249,6 +249,7 @@ pub(super) async fn challenge_response(
     } else {
         let input = AccountInput::text("code", t("fly-account-code-or-recovery"), "")
             .autocomplete("one-time-code")
+            .inputmode("numeric")
             .required();
         let input = match issue {
             Some(issue) => input.error(t(issue.message)),
@@ -364,8 +365,8 @@ pub(super) async fn render_error(
 }
 
 /// 登录后账户工作区统一外壳渲染（`/account/profile`、`/account/sessions`、`/account/tokens`、`/account/totp-*`）：
-/// 1. 命中宿主 `PanelShellHandle` 且通过 Panel 准入时，经 `PanelFrame::render_with_sub_navigation` + `Layout::static_document` 输出，与 `/admin/*` 共享完整顶栏、侧栏、品牌、面包屑、模拟横幅与 `STYLE_CSS`；
-/// 2. 无 Panel 纯账户场景或无权进 Panel 时，平滑降级使用同一个 `PanelLayout` + `SubNavigation` + `Layout::static_document`。
+/// 1. 命中宿主 `PanelShellHandle` 且通过 Panel 准入时，经 `PanelFrame::render_app_page`（`AppLayout`）+ `Layout::static_document` 输出，自动继承宿主 Brand / Favicon / 时区切换 / 用户菜单 / 暗色切换 / 模拟横幅，但不显示左侧业务侧栏与汉堡折叠按钮；
+/// 2. 无 Panel 纯账户场景或无权进 Panel 时，平滑降级使用同一个 `AppLayout` + `SubNavigation` + `Layout::static_document`。
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn render_workspace_with_csrf(
     accounts: &FlyAccounts,
@@ -388,6 +389,7 @@ pub(super) async fn render_workspace_with_csrf(
     let fallback_href = return_to
         .and_then(|path| accounts.return_path(path))
         .unwrap_or_else(|| accounts.home(viewer.tenant()));
+    let back_label = words.t("fly-account-back-to-panel");
 
     if let Some(shell) = accounts.resolve_panel_shell(return_to) {
         if let Some(params) = shell.bound_params(viewer) {
@@ -400,10 +402,12 @@ pub(super) async fn render_workspace_with_csrf(
             };
             match (shell.framer)(visit).await {
                 Ok(Some(frame)) => {
-                    let rendered = frame.render_with_sub_navigation(
+                    let rendered = frame.render_app_page(
                         words.language(),
                         Some(title),
                         Some(&sub_nav),
+                        Some((&back_label, &fallback_href)),
+                        words.timezone(),
                         body,
                     );
                     let html = words.render_panel_document(title, rendered, true, &styles);
@@ -428,7 +432,7 @@ pub(super) async fn render_workspace_with_csrf(
         }
     }
 
-    // 无 Panel 纯账户场景或尚未进入任何 Panel 时的平滑降级：仍使用同一个 `PanelLayout` + `SubNavigation`。
+    // 无 Panel 纯账户场景或尚未进入任何 Panel 时的平滑降级：仍使用同一个 `AppLayout` + `SubNavigation`。
     let body = match impersonated_user {
         Some(user) => {
             let banner = kxed_livecell::sdui::Alert::warning(words.t_with(
@@ -468,20 +472,13 @@ pub(super) async fn render_workspace_with_csrf(
     let base = kxed_livecell::RenderCtx::new("kxed-account-panel", 0)
         .with_locale(words.language().locale(), words.language().catalog());
     let ctx = base.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
-    let mut layout = kxed_livecell::sdui::PanelLayout::make()
-        .navigation_mode(kxed_livecell::sdui::NavigationMode::Top)
+    let mut layout = kxed_livecell::sdui::AppLayout::make()
         .brand(brand)
         .sub_navigation(sub_nav)
         .heading(title.to_owned())
         .child(body);
     if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
-        let back = HtmlA::new()
-            .class("kxed-button kxed-color-default kxed-account-back")
-            .attr("data-kxed-size", "sm")
-            .href(back_href)
-            .child(Content::text(&words.t("fly-account-back-to-panel")))
-            .to_html();
-        layout = layout.topbar_end(back);
+        layout = layout.back_link(back_label, back_href);
     }
     let rendered = HtmlDiv::new()
         .class("kxed-fly")
