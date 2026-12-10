@@ -285,11 +285,6 @@ fn bulk_toggle_button(
     select_all_label: &str,
     deselect_all_label: &str,
 ) -> HtmlButton {
-    let field_json = serde_json::to_string(field_name).expect("field name serializes");
-    let group_json = serde_json::to_string(group_values).expect("group values serialize");
-    let select_json = serde_json::to_string(select_all_label).expect("select label serializes");
-    let deselect_json =
-        serde_json::to_string(deselect_all_label).expect("deselect label serializes");
     let all_selected = !group_values.is_empty()
         && group_values
             .iter()
@@ -299,18 +294,19 @@ fn bulk_toggle_button(
     } else {
         select_all_label
     };
-    let on_click = format!(
-        "(() => {{ const k = {field_json}; const g = {group_json}; const cur = Array.isArray($get(k)) ? [...$get(k)] : []; const all = g.length > 0 && g.every(v => cur.includes(v)); const next = all ? cur.filter(v => !g.includes(v)) : [...new Set([...cur, ...g])]; $set(k, next); }})()"
-    );
-    let label_expr = format!(
-        "((() => {{ const g = {group_json}; const cur = Array.isArray($get({field_json})) ? $get({field_json}) : []; return g.length > 0 && g.every(v => cur.includes(v)); }})() ? {deselect_json} : {select_json})"
-    );
+    let options = serde_json::json!({
+        "field": field_name,
+        "values": group_values,
+        "selectAllLabel": select_all_label,
+        "deselectAllLabel": deselect_all_label,
+    });
     HtmlButton::new()
         .r#type("button")
         .class("kxed-checkbox-bulk-toggle")
         .data("kxed-bulk-toggle", field_name)
-        .attr("x-on:click", on_click)
-        .attr("x-text", label_expr)
+        .attr("x-data", format!("kxedCheckboxBulk({options})"))
+        .attr("x-on:click", "toggle()")
+        .attr("x-text", "label()")
         .child(Html::text(initial_label))
 }
 

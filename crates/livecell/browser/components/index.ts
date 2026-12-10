@@ -4,7 +4,7 @@ import { appSwitcher } from './app-switcher'
 import { codeEditor, type CodeEditorOptions } from './code-editor'
 import { disclosure, type DisclosureOptions } from './disclosure'
 import { drawer, type DrawerOptions } from './drawer'
-import { markdown, richtext, search, tagsInput, uploadStatus, type SearchOptions, type TagsInputOptions, type UploadStatusOptions } from './fields'
+import { checkboxBulk, markdown, richtext, search, tagsInput, uploadStatus, type CheckboxBulkOptions, type SearchOptions, type TagsInputOptions, type UploadStatusOptions } from './fields'
 import { navGroup, scrollShadow, sidebar, spoiler, type SpoilerOptions } from './layout'
 import { menu, submenu, type MenuOptions } from './menu'
 import { picker, type PickerOptions } from './picker'
@@ -34,5 +34,6 @@ export function registerComponents(alpine: AlpineRuntime, kxed: KxedBrowser) {
   alpine.data('kxedTagsInput', (options: TagsInputOptions) => tagsInput(options))
   alpine.data('kxedMarkdown', () => markdown())
   alpine.data('kxedRichtext', () => richtext())
+  alpine.data('kxedCheckboxBulk', (options: CheckboxBulkOptions) => checkboxBulk(options))
   alpine.data('kxedCodeEditor', (options: CodeEditorOptions) => codeEditor(options))
 }

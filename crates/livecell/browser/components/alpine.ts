@@ -6,6 +6,8 @@ export interface AlpineMagics {
   $refs: Record<string, HTMLElement | undefined>
   $nextTick(callback: () => void): void
   $watch(property: string, callback: (value: unknown) => void): void
+  $get?(path: string): unknown
+  $set?(path: string, value: unknown): void
 }
 
 export type Component<State> = State & ThisType<State & AlpineMagics>

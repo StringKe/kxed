@@ -104,3 +104,34 @@ test('Alpine.morph keeps component state under the CSP build and runtime starts 
     { head: '<script defer src="/runtime.js"></script>' },
   )
 })
+
+test('kxedCheckboxBulk toggles group values and updates label under Alpine CSP', async () => {
+  const optsA = JSON.stringify({
+    field: 'abilities',
+    values: ['orders:read', 'orders:write'],
+    selectAllLabel: '全选',
+    deselectAllLabel: '取消全选',
+  }).replace(/"/g, '&quot;')
+  const optsB = JSON.stringify({
+    field: 'abilities',
+    values: ['users:read'],
+    selectAllLabel: '全选',
+    deselectAllLabel: '取消全选',
+  }).replace(/"/g, '&quot;')
+  const body = `
+    <div x-data="{}" x-init="$set('abilities', ['users:read'])">
+      <button id="bulk-a" type="button" x-data="kxedCheckboxBulk(${optsA})" x-on:click="toggle()" x-text="label()">全选</button>
+      <button id="bulk-b" type="button" x-data="kxedCheckboxBulk(${optsB})" x-on:click="toggle()" x-text="label()">取消全选</button>
+      <span id="val" x-text="($get('abilities') || []).join(',')"></span>
+    </div>`
+  await within(body, async (page) => {
+    assert.equal(await text(page, '#bulk-a'), '全选')
+    assert.equal(await text(page, '#bulk-b'), '取消全选')
+    await page.click('#bulk-a')
+    assert.equal(await text(page, '#bulk-a'), '取消全选')
+    assert.equal(await text(page, '#val'), 'users:read,orders:read,orders:write')
+    await page.click('#bulk-a')
+    assert.equal(await text(page, '#bulk-a'), '全选')
+    assert.equal(await text(page, '#val'), 'users:read')
+  })
+})

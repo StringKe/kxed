@@ -174,5 +174,47 @@ mod tests {
             !html[grid_pos..].contains("kxed-checkbox-bulk-toggle"),
             "bulk toggle must not be inside .kxed-checkbox-list grid"
         );
+        assert!(
+            html.contains("x-data=\"kxedCheckboxBulk({")
+                && html.contains("x-on:click=\"toggle()\"")
+                && html.contains("x-text=\"label()\""),
+            "bulk toggle must bind Alpine CSP controller methods: {html}"
+        );
+        assert!(
+            !html.contains("(() =&gt;") && !html.contains("(() =>"),
+            "bulk toggle must not emit Alpine-CSP-incompatible IIFE: {html}"
+        );
+    }
+
+    #[test]
+    fn grouped_bulk_toggle_uses_alpine_csp_controller_without_iife() {
+        let html = CheckboxList::make("abilities")
+            .bulk_toggleable()
+            .groups([
+                CheckboxGroup::new(
+                    "Orders",
+                    [
+                        CheckboxOption::new("orders:read", "Read"),
+                        CheckboxOption::new("orders:write", "Write"),
+                    ],
+                ),
+                CheckboxGroup::new("Users", [CheckboxOption::new("users:read", "Read")]),
+            ])
+            .render()
+            .into_string();
+
+        assert_eq!(
+            html.matches("x-data=\"kxedCheckboxBulk({").count(),
+            2,
+            "each group must render its own kxedCheckboxBulk controller: {html}"
+        );
+        assert!(
+            html.contains("x-on:click=\"toggle()\"") && html.contains("x-text=\"label()\""),
+            "grouped bulk toggle must use controller methods: {html}"
+        );
+        assert!(
+            !html.contains("(() =&gt;") && !html.contains("(() =>"),
+            "grouped bulk toggle must not emit IIFE: {html}"
+        );
     }
 }
