@@ -1,0 +1,161 @@
+//! Redis `EntityStore` 后端（基于 `fred` 客户端，支持多实例共享实体与策略快照）。
+
+mod crud;
+mod delta;
+mod queries;
+
+use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
+use crate::auth::engine::store::{EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
+use fred::prelude::Client as RedisClient;
+use kxed_core::audit::Actor;
+use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
+use std::sync::Arc;
+
+/// 基于 Redis Hash/Key 的 `EntityStore` 后端。
+pub struct RedisEntityStore {
+    pub(super) client: RedisClient,
+    prefix: String,
+    pub(super) audit: Arc<dyn AuthzAuditSink>,
+}
+
+impl RedisEntityStore {
+    pub fn new(client: RedisClient, prefix: impl Into<String>) -> Self {
+        Self {
+            client,
+            prefix: prefix.into(),
+            audit: Arc::new(TracingAuthzAuditSink),
+        }
+    }
+
+    pub fn with_audit_sink(mut self, audit: Arc<dyn AuthzAuditSink>) -> Self {
+        self.audit = audit;
+        self
+    }
+
+    pub(super) fn entities_key(&self) -> String {
+        format!("{}:authz:entities", self.prefix)
+    }
+
+    pub(super) fn edges_key(&self, child: &EntityUid) -> String {
+        format!("{}:authz:edges:{child}", self.prefix)
+    }
+
+    pub(super) fn parent_edges_key(&self, parent: &EntityUid) -> String {
+        format!("{}:authz:parent_edges:{parent}", self.prefix)
+    }
+
+    pub(super) fn all_edges_key(&self) -> String {
+        format!("{}:authz:all_edges", self.prefix)
+    }
+
+    pub(super) fn edge_field(child: &EntityUid, parent: &EntityUid) -> String {
+        format!("{child}\0{parent}")
+    }
+
+    pub(super) fn policies_key(&self) -> String {
+        format!("{}:authz:policies", self.prefix)
+    }
+
+    pub(super) fn revision_key(&self) -> String {
+        format!("{}:authz:revision", self.prefix)
+    }
+}
+
+impl EntityStore for RedisEntityStore {
+    fn load_closure<'a>(
+        &'a self,
+        roots: &'a [EntityUid],
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<Vec<StoredEntity>, AuthzError>> {
+        Box::pin(self.load_closure_impl(roots, now_us))
+    }
+
+    fn upsert_entity<'a>(
+        &'a self,
+        entity: StoredEntity,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(self.upsert_entity_impl(entity, actor, reason))
+    }
+
+    fn delete_entity<'a>(
+        &'a self,
+        uid: &'a EntityUid,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(self.delete_entity_impl(uid, actor, reason))
+    }
+
+    fn grant_edge<'a>(
+        &'a self,
+        edge: StoredEdge,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(self.grant_edge_impl(edge, actor, reason))
+    }
+
+    fn revoke_edge<'a>(
+        &'a self,
+        child: &'a EntityUid,
+        parent: &'a EntityUid,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(self.revoke_edge_impl(child, parent, actor, reason))
+    }
+
+    fn list_policies<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredPolicy>, AuthzError>> {
+        Box::pin(self.list_policies_impl())
+    }
+
+    fn put_policy<'a>(
+        &'a self,
+        policy: StoredPolicy,
+        actor: &'a Actor,
+        reason: &'a str,
+    ) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(self.put_policy_impl(policy, actor, reason))
+    }
+
+    fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(self.current_revision_impl())
+    }
+
+    fn list_entities_by_type<'a>(
+        &'a self,
+        entity_type: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<StoredEntity>, AuthzError>> {
+        Box::pin(self.list_entities_by_type_impl(entity_type))
+    }
+
+    fn list_edges_by_child<'a>(
+        &'a self,
+        child: &'a EntityUid,
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
+        Box::pin(self.list_edges_by_child_impl(child, now_us))
+    }
+
+    fn list_edges_by_parent<'a>(
+        &'a self,
+        parent: &'a EntityUid,
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<Vec<StoredEdge>, AuthzError>> {
+        Box::pin(self.list_edges_by_parent_impl(parent, now_us))
+    }
+
+    fn export_delta<'a>(
+        &'a self,
+        since_revision: u64,
+        now_us: i64,
+    ) -> BoxFuture<'a, Result<StoreDelta, AuthzError>> {
+        Box::pin(self.export_delta_impl(since_revision, now_us))
+    }
+
+    fn apply_delta<'a>(&'a self, delta: &'a StoreDelta) -> BoxFuture<'a, Result<(), AuthzError>> {
+        Box::pin(self.apply_delta_impl(delta))
+    }
+}

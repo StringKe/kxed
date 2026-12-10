@@ -61,6 +61,7 @@ mod sessions;
 mod shell_unification;
 mod single_tenant;
 mod source;
+mod spoke_access_and_sso_roles;
 mod sso;
 mod sso_csp;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
@@ -70,7 +71,6 @@ mod sso_multihost_local;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod sso_stateless_tenant;
 mod sso_store;
-mod spoke_access_and_sso_roles;
 mod states;
 mod support;
 mod tenant_submit;

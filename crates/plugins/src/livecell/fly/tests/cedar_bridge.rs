@@ -192,7 +192,10 @@ async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
     admin.remove_member(alice).await.unwrap();
     let reply = browser.get("/api/view").await;
     assert!(
-        matches!(reply.status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
+        matches!(
+            reply.status,
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ),
         "removed member must be rejected, got {} ({})",
         reply.status,
         reply.html
@@ -229,8 +232,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
             .config_override("database.url", db_url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(
-                SeaOrmPlugin::new()
-                    .migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.1")),
+                SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.1")),
             )
             .plugin(fly)
             .boot_http(Router::new(), None)
@@ -259,9 +261,7 @@ async fn fly_database_account_plugin_syncs_existing_members_on_startup() {
     let mut running = PluginHarness::new()
         .config_override("database.url", db_url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(
-            SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.2")),
-        )
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.restart.2")))
         .plugin(fly)
         .boot_http(test_router(), None)
         .await
@@ -313,9 +313,7 @@ async fn fly_database_account_plugin_starts_after_mesh_plugin_when_auth_sync_ena
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("auth.sync.mode", "spoke")
         .config_override("auth.sync.hub_peer", "gw_hub")
-        .plugin(
-            SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mesh_order")),
-        )
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.cedar.mesh_order")))
         .plugin(fly)
         .plugin(MeshPlugin::new().with_config(mesh_cfg))
         .boot()

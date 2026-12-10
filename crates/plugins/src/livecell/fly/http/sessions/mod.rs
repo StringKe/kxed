@@ -2,6 +2,7 @@
 //! 所有写入严格校验 session CSRF 与当前 Cookie 会话；仅允许吊销当前登录用户自己的 `AuthKind::Session` 记录。
 
 mod form;
+mod format;
 mod list;
 mod render;
 mod ua;
@@ -9,14 +10,15 @@ mod ua;
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
 use super::{authenticated_with_headers, forms, protected, rejected, session, status, Failure};
-use crate::auth::{AuthError, AuthKind, AuthSessionInfo, RevokeScope};
+use crate::auth::{AuthKind, RevokeScope};
 use crate::livecell::fly::FlyAccounts;
-use crate::session::{CsrfError, Session};
+use crate::session::Session;
 use axum::body::Bytes;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_revoke_form, parse_revoke_others_form};
+use format::{list_active_sessions, map_auth_err, require_current_session, verify_csrf};
 use kxed_core::audit::{within_actor, Actor};
 use kxed_livecell::fly::account::{AccountError, ACCOUNT_SESSIONS_STYLE};
 use kxed_livecell::Viewer;
@@ -268,10 +270,12 @@ async fn render_sessions_response(
     let sessions = list_active_sessions(accounts, viewer).await?;
     let csrf = forms::csrf(session).await?;
     let page = render::build_page(accounts, words, &profile, &sessions, &csrf, &view);
-    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
-        "" => profile.identifier(),
-        name => name,
-    });
+    let impersonated_user = viewer
+        .impersonator()
+        .map(|_| match profile.display_name.trim() {
+            "" => profile.identifier(),
+            name => name,
+        });
     let mut response = render_workspace_with_csrf(
         accounts,
         words,
@@ -289,72 +293,4 @@ async fn render_sessions_response(
         *response.status_mut() = error.status();
     }
     Ok(response)
-}
-
-async fn list_active_sessions(
-    accounts: &FlyAccounts,
-    viewer: &Viewer,
-) -> Result<Vec<AuthSessionInfo>, Failure> {
-    let (subject, current_id) = require_current_session(accounts, viewer)?;
-    let installed = accounts.installed()?;
-    let mut sessions: Vec<AuthSessionInfo> = installed
-        .auth
-        .sessions(subject)
-        .await
-        .map_err(map_auth_err)?
-        .into_iter()
-        .filter(|info| info.kind == AuthKind::Session && info.subject == subject)
-        .collect();
-    // 当前设备排在最前，其余按最近活跃时间倒序。
-    sessions.sort_by(|a, b| {
-        let a_current = a.id == current_id;
-        let b_current = b.id == current_id;
-        b_current
-            .cmp(&a_current)
-            .then_with(|| b.last_seen_at.cmp(&a.last_seen_at))
-            .then_with(|| b.created_at.cmp(&a.created_at))
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    Ok(sessions)
-}
-
-fn require_current_session<'a>(
-    accounts: &FlyAccounts,
-    viewer: &'a Viewer,
-) -> Result<(&'a str, &'a str), Failure> {
-    let subject = viewer.subject().ok_or(Failure(AccountError::SignedOut))?;
-    let installed = accounts.installed()?;
-    if let Some(session_id) = viewer.auth_session() {
-        if viewer.guard() != Some(installed.auth.guard().as_str()) {
-            return Err(Failure(AccountError::Denied));
-        }
-        return Ok((subject, session_id));
-    }
-    if let Some(rt) = installed.stateless_sso.as_ref() {
-        if viewer.guard() == Some(rt.guard().as_str()) && accounts.stateless_claims(viewer).is_some()
-        {
-            return Ok((subject, ""));
-        }
-    }
-    Err(Failure(AccountError::Denied))
-}
-
-fn map_auth_err(error: AuthError) -> Failure {
-    Failure(match error {
-        AuthError::Unauthorized => AccountError::SignedOut,
-        AuthError::Invalid => AccountError::Denied,
-        AuthError::Capacity => AccountError::RateLimited,
-        AuthError::Unavailable => AccountError::Unavailable,
-    })
-}
-
-async fn verify_csrf(session: &Session, csrf: &str) -> Result<(), Failure> {
-    crate::session::verify_csrf(session, csrf)
-        .await
-        .map_err(|error| {
-            Failure(match error {
-                CsrfError::Rejected => AccountError::CsrfRejected,
-                CsrfError::Unavailable => AccountError::Unavailable,
-            })
-        })
 }

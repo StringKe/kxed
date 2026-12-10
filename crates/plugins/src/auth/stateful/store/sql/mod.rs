@@ -1,22 +1,21 @@
 use super::AuthStore;
-use crate::auth::{
-    AuthAudit, AuthError, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
-    UnavailableCause,
-};
-use kxed_core::audit::{ActorIdKind, SqlDialect, MYSQL_VERSION_QUERY};
+use crate::auth::{AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession};
+use kxed_core::audit::{ActorIdKind, SqlDialect};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction, DbBackend,
-    QueryResult, Statement, TransactionOptions, TransactionTrait,
-};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType};
 
 mod audit;
 mod health;
 mod locality;
+mod query;
 mod schema;
 mod tables;
+#[cfg(all(test, feature = "auth-sqlite"))]
+mod tests;
 mod write;
 
+use query::{active, decode, dialect, inactive_at, live, unavailable};
+pub(crate) use query::{begin_detached, db_error_cause};
 pub use tables::{AuthTables, AuthTablesError};
 
 /// 续期写入的预算上限；实际预算再扣到外层期限前 `RENEW_MARGIN`，读取偏慢时已确认的认证也不被拖成超时。
@@ -204,113 +203,6 @@ impl SqlAuthStore {
     }
 }
 
-/// SeaORM 对 TiDB 也报告 `DbBackend::MySql`，只能从服务端版本串区分。
-async fn dialect(database: &impl ConnectionTrait) -> Result<SqlDialect, AuthError> {
-    match database.get_database_backend() {
-        DbBackend::Postgres => Ok(SqlDialect::Postgres),
-        DbBackend::Sqlite => Ok(SqlDialect::Sqlite),
-        DbBackend::MySql => {
-            let statement = Statement::from_string(DbBackend::MySql, MYSQL_VERSION_QUERY);
-            let row = database
-                .query_one_raw(statement)
-                .await
-                .map_err(unavailable)?
-                .ok_or_else(|| {
-                    AuthError::unavailable_detailed(
-                        UnavailableCause::StoreQuery,
-                        "version returned no row",
-                    )
-                })?;
-            let version: String = row.try_get("", "version").map_err(unavailable)?;
-            Ok(SqlDialect::from_mysql_version(&version))
-        }
-        _ => Err(AuthError::Invalid),
-    }
-}
-
-/// 未软删除且未过期；软删除记录保留至保留期结束等待清理，不参与认证与列举。
-fn active(now: i64) -> Cond {
-    live(now).add(Expr::col("deleted_at").is_null())
-}
-
-fn live(now: i64) -> Cond {
-    Cond::all().add(Expr::col("expires_at").gt(now)).add(
-        Cond::any().add(Expr::col("idle_secs").eq(0_i64)).add(
-            Expr::col("last_seen_at")
-                .add(Expr::col("idle_secs"))
-                .gt(now),
-        ),
-    )
-}
-
-/// `expires_at` 列保存绝对到期与闲置到期中较早者，清理沿 `(namespace, expires_at)` 索引范围扫描；绝对到期以 body 为准。
-fn inactive_at(info: &AuthSessionInfo, last_seen_at: i64) -> i64 {
-    if info.idle_secs == 0 {
-        info.expires_at
-    } else {
-        Ord::min(
-            info.expires_at,
-            last_seen_at.saturating_add(info.idle_secs as i64),
-        )
-    }
-}
-
-fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
-    let body: String = row.try_get("", "body").map_err(unavailable)?;
-    let id: String = row.try_get("", "id").map_err(unavailable)?;
-    let mut record = StoredAuthSession::decode_body(&body, &id)?;
-    record.info.last_seen_at = row.try_get("", "last_seen_at").map_err(unavailable)?;
-    record.cookie_id = row.try_get("", "cookie_id").map_err(unavailable)?;
-    Ok(record)
-}
-
-fn unavailable(error: sea_orm::DbErr) -> AuthError {
-    AuthError::unavailable_detailed(UnavailableCause::StoreQuery, db_error_cause(&error))
-}
-
-/// PostgreSQL 与 MySQL 日志仅输出 `ErrorCause` 分类与错误码以防泄露冲突键值与连接串；SQLite 单个扩展码覆盖多种语句错误且消息仅含表列与约束名，予以附加以便定位。
-pub(crate) fn db_error_cause(error: &sea_orm::DbErr) -> String {
-    let cause = crate::seaorm::ErrorCause::of(error);
-    match (cause.code, sqlite_message(error)) {
-        (Some(code), Some(message)) => format!("{} code={code}: {message}", cause.kind),
-        (Some(code), None) => format!("{} code={code}", cause.kind),
-        (None, _) => cause.kind.to_owned(),
-    }
-}
-
-/// SQLite 的错误码是不足 5 位的十进制扩展码，SQLSTATE 固定 5 位，与 core 的判定相同。
-fn sqlite_message(error: &sea_orm::DbErr) -> Option<String> {
-    use sea_orm::{DbErr, RuntimeErr, SqlxError};
-    let (DbErr::Conn(RuntimeErr::SqlxError(error))
-    | DbErr::Exec(RuntimeErr::SqlxError(error))
-    | DbErr::Query(RuntimeErr::SqlxError(error))) = error
-    else {
-        return None;
-    };
-    let SqlxError::Database(error) = &**error else {
-        return None;
-    };
-    let code = error.code()?;
-    (code.len() < 5 && code.bytes().all(|byte| byte.is_ascii_digit()))
-        .then(|| error.message().to_owned())
-}
-
-/// 在独立任务中执行 `BEGIN`，防止调用方取消时连接携带未计数的服务端事务归还连接池。
-pub(crate) async fn begin_detached(
-    database: &DatabaseConnection,
-    options: TransactionOptions,
-) -> Result<DatabaseTransaction, AuthError> {
-    let database = database.clone();
-    match tokio::spawn(async move { database.begin_with_options(options).await }).await {
-        Ok(begun) => begun.map_err(unavailable),
-        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-        Err(_) => Err(AuthError::unavailable_detailed(
-            UnavailableCause::StoreQuery,
-            "transaction begin task was cancelled",
-        )),
-    }
-}
-
 impl AuthStore for SqlAuthStore {
     async fn health(&self) -> Result<(), AuthError> {
         self.check_health().await
@@ -360,118 +252,5 @@ impl AuthStore for SqlAuthStore {
     }
     fn is_process_local(&self) -> bool {
         self.process_local
-    }
-}
-
-#[cfg(all(test, feature = "auth-sqlite"))]
-mod custom_prefix_tests {
-    use super::{AuthTables, SqlAuthStore};
-    use crate::auth::{
-        AuthAudit, AuthKind, AuthPrincipal, AuthSessionInfo, AuthStore, LoginPolicy, RevokeScope,
-        StoredAuthSession,
-    };
-    use kxed_core::audit::{Actor, ActorIdKind};
-    use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
-
-    fn sample_session(id: &str, subject: &str, now: i64) -> StoredAuthSession {
-        StoredAuthSession {
-            info: AuthSessionInfo {
-                id: id.to_owned(),
-                guard: kxed_core::GuardName::new("web").unwrap(),
-                subject: subject.to_owned(),
-                tenant: None,
-                kind: AuthKind::Session,
-                device: "browser".to_owned(),
-                abilities: Vec::new(),
-                created_at: now,
-                last_seen_at: now,
-                expires_at: now + 3_600,
-                idle_secs: 600,
-                remember: false,
-                impersonator: None,
-                ip: None,
-                user_agent: None,
-            },
-            principal: AuthPrincipal::new(subject),
-            token_hash: None,
-            cookie_id: Some("cookie-a".to_owned()),
-        }
-    }
-
-    #[tokio::test]
-    async fn custom_prefix_tables_support_full_lifecycle_without_default_tables() {
-        let mut options = ConnectOptions::new("sqlite::memory:");
-        options.max_connections(1).sqlx_logging(false);
-        let db = Database::connect(options).await.unwrap();
-
-        let tables = AuthTables::with_prefix("tenant_a").unwrap();
-        let kind = ActorIdKind::Varchar(64);
-        SqlAuthStore::migrate_with_tables(&db, kind, &tables)
-            .await
-            .unwrap();
-        // 幂等二次迁移必须成功
-        SqlAuthStore::migrate_with_tables(&db, kind, &tables)
-            .await
-            .unwrap();
-
-        let store = SqlAuthStore::new_with_tables(db.clone(), "web", tables.clone())
-            .await
-            .unwrap();
-        store.health().await.unwrap();
-
-        let audit = AuthAudit {
-            now: 1_000,
-            by: Actor::system().stamp(kind).unwrap(),
-            retention_secs: 0,
-        };
-        store
-            .issue(
-                sample_session("sess-1", "alice", 1_000),
-                LoginPolicy::Concurrent,
-                4,
-                &audit,
-            )
-            .await
-            .unwrap();
-
-        let loaded = store.load("sess-1", 1_005, true).await.unwrap().unwrap();
-        assert_eq!(loaded.info.last_seen_at, 1_005);
-
-        assert!(store
-            .rebind("sess-1", "cookie-a", "cookie-b", 1_006)
-            .await
-            .unwrap());
-        let listed = store.list("alice", 1_007).await.unwrap();
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].cookie_id.as_deref(), Some("cookie-b"));
-
-        let replaced = store
-            .replace("sess-1", sample_session("sess-2", "alice", 1_010), &audit)
-            .await
-            .unwrap();
-        assert!(replaced);
-
-        let revoked = store
-            .revoke("alice", RevokeScope::All, &audit)
-            .await
-            .unwrap();
-        assert_eq!(revoked, 1);
-        assert!(store.load("sess-2", 1_011, false).await.unwrap().is_none());
-
-        // 确认仅创建了自定义前缀表，默认 kxed_auth_* 表不存在。
-        let rows = db
-            .query_all_raw(Statement::from_string(
-                DbBackend::Sqlite,
-                "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-            ))
-            .await
-            .unwrap();
-        let names: Vec<String> = rows
-            .into_iter()
-            .map(|r| r.try_get("", "name").unwrap())
-            .collect();
-        assert!(names.contains(&tables.subjects), "{names:?}");
-        assert!(names.contains(&tables.records), "{names:?}");
-        assert!(!names.iter().any(|n| n.starts_with("kxed_auth_")), "{names:?}");
     }
 }

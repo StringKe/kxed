@@ -86,7 +86,9 @@ async fn otp_state_machine_never_double_spends_and_enforces_attempt_limit() {
 
 #[test]
 fn proptest_otp_locked_and_expired_preserve_cooldown_state_machine() {
-    use crate::auth::otp::decision::{decide_issue, decide_verify, to_unix_ms, ResolvedIssueOptions};
+    use crate::auth::otp::decision::{
+        decide_issue, decide_verify, to_unix_ms, ResolvedIssueOptions,
+    };
     use crate::auth::otp::{OtpFormat, OtpRecord, OtpStoreMutation};
 
     run_cases(128, 0x6ce5_8768_0001, |rng, seed| {

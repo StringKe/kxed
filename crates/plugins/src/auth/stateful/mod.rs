@@ -20,9 +20,9 @@ pub(crate) use cookie::RETRY_LIMIT;
 pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use error::AuthError;
 pub use model::*;
+pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 pub use store::{AuthTables, SqlAuthStore};
-pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
 pub(crate) use token::token_guard;
 pub use unavailable::UnavailableCause;
 pub use validator::AuthSessionValidator;

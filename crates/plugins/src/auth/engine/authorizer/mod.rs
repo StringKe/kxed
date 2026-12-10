@@ -1,0 +1,204 @@
+//! Cedar 统一授权引擎实现（`kxed_core::auth::Authorizer`）。
+
+mod eval;
+
+use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
+use crate::auth::engine::builtin_policies::builtin_guardrail_policies;
+use crate::auth::engine::schema::build_cedar_schema;
+use crate::auth::engine::store::{EntityStore, MemoryEntityStore};
+use cedar_policy::{
+    Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema, ValidationMode, Validator,
+};
+use kxed_core::audit::AuthzDecisionEvent;
+use kxed_core::auth::{AuthzDecision, AuthzError, AuthzRequest, SchemaRegistry};
+use parking_lot::RwLock;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::Arc;
+
+pub(super) struct CompiledPolicies {
+    pub(super) policy_set: PolicySet,
+    pub(super) policy_names: HashMap<PolicyId, String>,
+    pub(super) revision: u64,
+}
+
+/// 基于 Cedar（`cedar-policy` 4.15）的唯一进程内授权引擎。
+pub struct CedarAuthorizer {
+    pub(super) schema: Schema,
+    pub(super) compiled: RwLock<CompiledPolicies>,
+    pub(super) cedar: CedarCoreAuthorizer,
+    pub(super) store: Arc<dyn EntityStore>,
+    audit: Arc<dyn AuthzAuditSink>,
+    audit_decisions: bool,
+}
+
+impl CedarAuthorizer {
+    /// 使用 [`SchemaRegistry`]、业务策略源码与 [`EntityStore`] 构建引擎。
+    /// 启动期注入内置 `forbid` 护栏，校验 `@id` 唯一并执行 `ValidationMode::Strict`。
+    pub fn build(
+        registry: &SchemaRegistry,
+        policy_src: &str,
+        store: Arc<dyn EntityStore>,
+    ) -> Result<Self, AuthzError> {
+        let schema = build_cedar_schema(registry)?;
+        Self::from_schema(schema, policy_src, store, true)
+    }
+
+    /// 从已编译的 `cedar_policy::Schema` 与策略源码构建（支持测试与自定义 Schema）。
+    pub fn from_schema(
+        schema: Schema,
+        policy_src: &str,
+        store: Arc<dyn EntityStore>,
+        include_builtin_guardrails: bool,
+    ) -> Result<Self, AuthzError> {
+        let compiled = compile_and_validate(&schema, policy_src, include_builtin_guardrails, 0)?;
+        Ok(Self {
+            schema,
+            compiled: RwLock::new(compiled),
+            cedar: CedarCoreAuthorizer::new(),
+            store,
+            audit: Arc::new(TracingAuthzAuditSink),
+            audit_decisions: true,
+        })
+    }
+
+    /// 从目录加载所有 `*.cedar` 文件（按文件名排序拼接）。
+    pub fn load_policies_dir(dir: &Path) -> Result<String, AuthzError> {
+        if !dir.exists() {
+            return Ok(String::new());
+        }
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .map_err(|err| {
+                AuthzError::Schema(format!(
+                    "failed to read policies directory `{}`: {err}",
+                    dir.display()
+                ))
+            })?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("cedar"))
+            .collect();
+        files.sort();
+
+        let mut combined = String::new();
+        for file in files {
+            let content = std::fs::read_to_string(&file).map_err(|err| {
+                AuthzError::Schema(format!(
+                    "failed to read policy file `{}`: {err}",
+                    file.display()
+                ))
+            })?;
+            combined.push_str(&content);
+            combined.push('\n');
+        }
+        Ok(combined)
+    }
+
+    /// 创建默认内存存储的轻量实例（适合单机快速起步或空策略默认拒绝启动）。
+    pub fn in_memory(registry: &SchemaRegistry, policy_src: &str) -> Result<Self, AuthzError> {
+        Self::build(registry, policy_src, Arc::new(MemoryEntityStore::new()))
+    }
+
+    /// 替换审计接收器（默认 [`TracingAuthzAuditSink`]）。
+    #[must_use]
+    pub fn with_audit_sink(mut self, sink: Arc<dyn AuthzAuditSink>) -> Self {
+        self.audit = sink;
+        self
+    }
+
+    /// 控制是否全量记录授权决策审计（默认 `true`）。
+    #[must_use]
+    pub fn with_audit_decisions(mut self, enabled: bool) -> Self {
+        self.audit_decisions = enabled;
+        self
+    }
+
+    pub fn schema(&self) -> &Schema {
+        &self.schema
+    }
+
+    pub fn store(&self) -> &Arc<dyn EntityStore> {
+        &self.store
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.compiled.read().revision
+    }
+
+    /// 原子热替换策略集（经 Strict 校验通过后才切换，失败保持旧策略不变）。
+    pub fn reload_policies(&self, policy_src: &str, revision: u64) -> Result<(), AuthzError> {
+        let next = compile_and_validate(&self.schema, policy_src, true, revision)?;
+        *self.compiled.write() = next;
+        Ok(())
+    }
+
+    /// 在仅同步实体/边（策略未变）时推进本地引擎版本号。
+    pub fn advance_revision(&self, revision: u64) {
+        let mut guard = self.compiled.write();
+        if revision > guard.revision {
+            guard.revision = revision;
+        }
+    }
+
+    pub(super) fn record_decision(&self, request: &AuthzRequest, decision: &AuthzDecision) {
+        if self.audit_decisions {
+            let event = AuthzDecisionEvent::from_request_and_decision(request, decision);
+            self.audit.record_decision(event);
+        }
+    }
+}
+
+fn compile_and_validate(
+    schema: &Schema,
+    policy_src: &str,
+    include_builtin_guardrails: bool,
+    revision: u64,
+) -> Result<CompiledPolicies, AuthzError> {
+    let full_src = if include_builtin_guardrails {
+        format!("{}\n{}", builtin_guardrail_policies(), policy_src)
+    } else {
+        policy_src.to_owned()
+    };
+
+    let policy_set = PolicySet::from_str(&full_src)
+        .map_err(|err| AuthzError::Schema(format!("Cedar policy parse error: {err}")))?;
+
+    // 校验 @id 注解唯一性并构建 PolicyId -> 可读名映射。
+    let mut policy_names = HashMap::new();
+    let mut seen_ids = HashSet::new();
+    for policy in policy_set.policies() {
+        let display = match policy.annotation("id") {
+            Some(id) => {
+                if !seen_ids.insert(id.to_owned()) {
+                    return Err(AuthzError::Schema(format!(
+                        "duplicate Cedar policy @id({id:?})"
+                    )));
+                }
+                id.to_owned()
+            }
+            None => policy.id().to_string(),
+        };
+        policy_names.insert(policy.id().clone(), display);
+    }
+
+    let validator = Validator::new(schema.clone());
+    let validation = validator.validate(&policy_set, ValidationMode::Strict);
+    if !validation.validation_passed() {
+        let errors: Vec<String> = validation
+            .validation_errors()
+            .map(|err| err.to_string())
+            .collect();
+        return Err(AuthzError::Schema(format!(
+            "Cedar policy strict validation failed ({} error(s)): {}",
+            errors.len(),
+            errors.join("; ")
+        )));
+    }
+
+    Ok(CompiledPolicies {
+        policy_set,
+        policy_names,
+        revision,
+    })
+}

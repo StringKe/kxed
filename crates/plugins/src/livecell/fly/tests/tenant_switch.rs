@@ -52,11 +52,14 @@ async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {
 
 fn back_href(reply: &Reply) -> &str {
     // 确认页的返回链接在正文末尾，账户页有合法 return_to 时在顶栏，否则由品牌位链接回到租户首页。
-    if let Some(href) = ["<a class=\"kxed-link\" href=\"", "kxed-account-back\" href=\""]
-        .iter()
-        .find_map(|marker| reply.html.rsplit_once(marker))
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .map(|(href, _)| href)
+    if let Some(href) = [
+        "<a class=\"kxed-link\" href=\"",
+        "kxed-account-back\" href=\"",
+    ]
+    .iter()
+    .find_map(|marker| reply.html.rsplit_once(marker))
+    .and_then(|(_, rest)| rest.split_once('"'))
+    .map(|(href, _)| href)
     {
         return href;
     }

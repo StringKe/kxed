@@ -338,7 +338,14 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         .await
         .unwrap();
     let view_en_html = view_en.html.__rendered();
-    for expected in ["Schedule ID", "Name", "Description", "Status", "Declared", "Not scheduled"] {
+    for expected in [
+        "Schedule ID",
+        "Name",
+        "Description",
+        "Status",
+        "Declared",
+        "Not scheduled",
+    ] {
         assert!(
             view_en_html.contains(expected),
             "detail en missing `{expected}`"
@@ -384,7 +391,10 @@ async fn list_and_detail_prefer_chinese_label_and_description_with_name_fallback
         Some("每日经营报表 · admin")
     );
     let view_labeled_html = view_labeled.html.__rendered();
-    assert!(view_labeled_html.contains("每日经营报表"), "{view_labeled_html}");
+    assert!(
+        view_labeled_html.contains("每日经营报表"),
+        "{view_labeled_html}"
+    );
     assert!(
         view_labeled_html.contains("每日早九点汇总经营指标并推送"),
         "{view_labeled_html}"

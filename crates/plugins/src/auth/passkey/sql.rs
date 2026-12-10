@@ -1,15 +1,14 @@
+use super::sql_schema::ensure_passkey_schema;
 use super::{
     credential_id_hash, validate_credential, PasskeyCredential, PasskeyStore, PasskeyStoreError,
     PasskeyTables,
 };
-use crate::seaorm::{dialect, ErrorCause, SqlDialect};
+use crate::seaorm::ErrorCause;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use kxed_core::auth::BoxFuture;
-use sea_orm::sea_query::{Alias, ColumnDef, Expr, ExprTrait, Index, Order, Query, Table};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbErr, QueryResult,
-};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbErr, QueryResult};
 
 /// 可选默认 SQL [`PasskeyStore`] 实现（支持 SQLite / PostgreSQL / MySQL / TiDB）。
 ///
@@ -48,95 +47,7 @@ impl SqlPasskeyStore {
 
     /// 跨 SQLite / PostgreSQL / MySQL / TiDB 幂等建表与建索引（无历史迁移包袱）。
     pub async fn ensure_schema(&self) -> Result<(), PasskeyStoreError> {
-        self.tables
-            .validate()
-            .map_err(|_| PasskeyStoreError::InvalidInput)?;
-        let sql_dialect = dialect(&self.database).await.map_err(unavailable)?;
-
-        let create_table = Table::create()
-            .table(self.table_alias())
-            .if_not_exists()
-            .col(
-                ColumnDef::new(Alias::new("id"))
-                    .big_integer()
-                    .not_null()
-                    .primary_key(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("subject"))
-                    .string_len(255)
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("credential_id_hash"))
-                    .char_len(64)
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("credential_id_b64"))
-                    .string_len(1400)
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("passkey_json"))
-                    .text()
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("name"))
-                    .string_len(128)
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("transports"))
-                    .text()
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("sign_count"))
-                    .big_integer()
-                    .not_null()
-                    .default(0),
-            )
-            .col(
-                ColumnDef::new(Alias::new("created_at"))
-                    .big_integer()
-                    .not_null(),
-            )
-            .col(
-                ColumnDef::new(Alias::new("last_used_at"))
-                    .big_integer()
-                    .null(),
-            )
-            .to_owned();
-
-        self.database
-            .execute(&create_table)
-            .await
-            .map_err(unavailable)?;
-
-        let subject_idx_name = self.tables.subject_index();
-        let cred_idx_name = self.tables.credential_hash_index();
-
-        let subject_idx = Index::create()
-            .if_not_exists()
-            .name(&subject_idx_name)
-            .table(self.table_alias())
-            .col(Alias::new("subject"))
-            .col(Alias::new("created_at"))
-            .to_owned();
-        exec_index_idempotent(&self.database, sql_dialect, &subject_idx).await?;
-
-        let cred_idx = Index::create()
-            .if_not_exists()
-            .unique()
-            .name(&cred_idx_name)
-            .table(self.table_alias())
-            .col(Alias::new("credential_id_hash"))
-            .to_owned();
-        exec_index_idempotent(&self.database, sql_dialect, &cred_idx).await?;
-
-        Ok(())
+        ensure_passkey_schema(&self.database, &self.tables).await
     }
 
     fn table_alias(&self) -> Alias {
@@ -300,26 +211,6 @@ impl PasskeyStore for SqlPasskeyStore {
     }
 }
 
-async fn exec_index_idempotent(
-    database: &DatabaseConnection,
-    sql_dialect: SqlDialect,
-    index: &sea_orm::sea_query::IndexCreateStatement,
-) -> Result<(), PasskeyStoreError> {
-    match database.execute(index).await {
-        Ok(_) => Ok(()),
-        Err(err) => {
-            // MySQL 8 不支持 CREATE INDEX IF NOT EXISTS 语法，若索引已存在（Error 1061）视为幂等成功。
-            if matches!(sql_dialect, SqlDialect::MySql | SqlDialect::TiDb) {
-                let text = err.to_string().to_lowercase();
-                if text.contains("duplicate key name") || text.contains("1061") {
-                    return Ok(());
-                }
-            }
-            Err(unavailable(err))
-        }
-    }
-}
-
 fn decode_row(row: QueryResult) -> Result<PasskeyCredential, PasskeyStoreError> {
     let id: i64 = row.try_get("", "id").map_err(corrupt)?;
     let subject: String = row.try_get("", "subject").map_err(corrupt)?;
@@ -371,7 +262,7 @@ mod tests {
     use sea_orm::Database;
 
     #[tokio::test]
-    async fn sql_passkey_store_sqlite_roundtrip() {
+    async fn sql_passkey_store_sqlite_round_trip() {
         let db = Database::connect("sqlite::memory:").await.unwrap();
         let tables = PasskeyTables::with_prefix("demo").unwrap();
         let store = SqlPasskeyStore::new_with_tables(db, tables).unwrap();

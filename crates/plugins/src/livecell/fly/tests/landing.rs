@@ -249,11 +249,13 @@ async fn custom_login_field_and_profile_identifiers_render_in_html() {
         }
         async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
             Ok(
-                AccountProfile::with_identifier("alice@corp.io", "Alice", false).with_identifiers([
-                    AccountIdentifier::new("email", "alice@corp.io"),
-                    AccountIdentifier::new("phone", "13800138000"),
-                    AccountIdentifier::new("employee_no", "E-007"),
-                ]),
+                AccountProfile::with_identifier("alice@corp.io", "Alice", false).with_identifiers(
+                    [
+                        AccountIdentifier::new("email", "alice@corp.io"),
+                        AccountIdentifier::new("phone", "13800138000"),
+                        AccountIdentifier::new("employee_no", "E-007"),
+                    ],
+                ),
             )
         }
         async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {

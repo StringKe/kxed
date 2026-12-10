@@ -1,7 +1,5 @@
-//! 有状态令牌作用域诊断：解析 PAT / 会话的 `abilities` 集合，供 `AuthContext` 与业务层查询。
-//!
-//! 受限令牌的权限收窄统一由 `plugins::auth::engine` 内置全局 `forbid` 护栏执行，
-//! 本模块不再持有任何授权裁决或 `GuardAccess` 包装逻辑。
+//! 有状态令牌作用域诊断：解析 PAT / 会话的 `abilities` 集合。
+//! 受限令牌权限收窄由 `plugins::auth::engine` 内置 `forbid` 护栏执行。
 
 use crate::auth::{AuthError, AuthGuards, AuthKind, AuthSessionInfo};
 use kxed_core::Identity;

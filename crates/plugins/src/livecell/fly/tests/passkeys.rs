@@ -89,7 +89,13 @@ async fn login_page_and_passkey_login_start_contract() {
     let csrf = login.csrf();
 
     // 缺少 CSRF 返回 403
-    let (status, err) = post_json(&mut fixture.browser, "/account/login/passkey/start", json!({}), None).await;
+    let (status, err) = post_json(
+        &mut fixture.browser,
+        "/account/login/passkey/start",
+        json!({}),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(err["error"], "csrf_rejected");
 
@@ -229,6 +235,10 @@ async fn passkey_management_page_register_start_and_delete_ownership() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(del_resp["ok"], true);
-    assert!(store.list_by_subject(&alice_subject).await.unwrap().is_empty());
+    assert!(store
+        .list_by_subject(&alice_subject)
+        .await
+        .unwrap()
+        .is_empty());
     fixture.running.shutdown().await.unwrap();
 }

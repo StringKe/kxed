@@ -74,11 +74,11 @@ pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static st
         .into_iter()
         .flatten();
     let passkey_account = accounts
-        .passkeys_enabled()
+        .is_passkeys_enabled()
         .then_some(PASSKEY_ACCOUNT_ROUTES)
         .into_iter()
         .flatten();
-    let passkey_login = (accounts.passkeys_enabled() && !accounts.uses_external_login())
+    let passkey_login = (accounts.is_passkeys_enabled() && !accounts.uses_external_login())
         .then_some(PASSKEY_LOGIN_ROUTES)
         .into_iter()
         .flatten();
@@ -112,9 +112,9 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
     let token_page = accounts.api_tokens_enabled().then_some("tokens");
     let token_revoke = accounts.api_tokens_enabled().then_some("tokens/revoke");
-    let passkey_page = accounts.passkeys_enabled().then_some("passkeys");
+    let passkey_page = accounts.is_passkeys_enabled().then_some("passkeys");
     let passkey_actions = accounts
-        .passkeys_enabled()
+        .is_passkeys_enabled()
         .then_some([
             "passkeys/register/start",
             "passkeys/register/finish",
@@ -122,7 +122,7 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         ])
         .into_iter()
         .flatten();
-    let passkey_login = (accounts.passkeys_enabled() && !accounts.uses_external_login())
+    let passkey_login = (accounts.is_passkeys_enabled() && !accounts.uses_external_login())
         .then_some(PASSKEY_LOGIN_ROUTES)
         .into_iter()
         .flatten();
@@ -208,7 +208,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 axum::routing::post(tokens::revoke),
             );
     }
-    if accounts.passkeys_enabled() {
+    if accounts.is_passkeys_enabled() {
         router = router
             .route(&accounts.path("passkeys"), get(passkeys::page))
             .route(

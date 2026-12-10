@@ -1,8 +1,5 @@
-//! 统一安全插件（单段 `[auth]` 配置），内分四个清晰子模块：
-//! - [`authn`]：纯认证层（凭据验签、有状态会话、无状态账户能力与 `IdentityRevalidation`）
-//! - [`engine`]：单机原生 Cedar 授权引擎、TPE 列表过滤器、统一 `EntityStore` 与全量审计
-//! - [`sync`]：可选多实例 / Mesh 同步适配器（`AppAuthzManifest`、增量快照与失效广播）
-//! - [`otp`]（feature `auth-otp`）：一次性验证码签发与校验
+//! 统一安全插件（单段 `[auth]` 配置），内分 [`authn`]（认证）、
+//! [`engine`]（单机 Cedar 授权与审计）、[`sync`]（多实例同步）与 [`otp`]。
 
 pub mod authn;
 mod commands;
@@ -51,20 +48,6 @@ pub use layer::{AnonymousPaths, AnonymousRule};
 pub(crate) use layer::{StatelessCookieFallback, StatelessCookieVerifier};
 pub use login_page::{login_url, return_path};
 pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
-#[cfg(all(
-    feature = "auth-oauth",
-    any(feature = "auth-sql", feature = "seaorm"),
-    feature = "seaorm-migration"
-))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(
-        feature = "auth-oauth",
-        any(feature = "auth-sql", feature = "seaorm"),
-        feature = "seaorm-migration"
-    )))
-)]
-pub use oauth::{oauth_migrations, oauth_migrations_with_tables};
 #[cfg(all(feature = "auth-oauth", any(feature = "auth-sql", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
@@ -82,14 +65,21 @@ pub use oauth::{
     DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
     DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
+#[cfg(all(
+    feature = "auth-oauth",
+    any(feature = "auth-sql", feature = "seaorm"),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        feature = "auth-oauth",
+        any(feature = "auth-sql", feature = "seaorm"),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use oauth::{oauth_migrations, oauth_migrations_with_tables};
 pub use observer::{AuthEvent, AuthObserver};
-#[cfg(feature = "auth-passkey")]
-#[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]
-pub use passkey::{
-    is_valid_passkey_name, user_uuid_for_subject, MemoryPasskeyStore, PasskeyConfig,
-    PasskeyConfigError, PasskeyCredential, PasskeyStore, PasskeyStoreError, PasskeyTables,
-    SharedPasskeyStore, DEFAULT_PASSKEYS_TABLE, MAX_PASSKEYS_PER_SUBJECT, MAX_PASSKEY_NAME_CHARS,
-};
 #[cfg(all(
     feature = "auth-passkey",
     any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))
@@ -102,6 +92,13 @@ pub use passkey::{
     )))
 )]
 pub use passkey::SqlPasskeyStore;
+#[cfg(feature = "auth-passkey")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-passkey")))]
+pub use passkey::{
+    is_valid_passkey_name, user_uuid_for_subject, MemoryPasskeyStore, PasskeyConfig,
+    PasskeyConfigError, PasskeyCredential, PasskeyStore, PasskeyStoreError, PasskeyTables,
+    SharedPasskeyStore, DEFAULT_PASSKEYS_TABLE, MAX_PASSKEYS_PER_SUBJECT, MAX_PASSKEY_NAME_CHARS,
+};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use pat::{AlwaysValidSession, PersonalAccessTokens};
 pub use plugin::{AuthCapability, AuthPlugin, DeactivatePrincipalReport, LoginPageRegistration};
@@ -118,17 +115,17 @@ pub use recent_auth::{
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
 pub use redis::RedisAuthStore;
 pub use scope::TokenScope;
+pub use stateful::{
+    AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+    AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
+};
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use stateful::{AuthTables, SqlAuthStore};
-pub use stateful::{
-    AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
-    AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
-    SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
-};
 pub use two_factor::setup::{
     TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
 };
@@ -141,10 +138,13 @@ pub use two_factor::{
     LOGIN_CHALLENGE_LIFETIME, TWO_FACTOR_QUOTA,
 };
 
-pub use engine::{
-    AuthzAuditSink, CedarAuthorizer, EntityStatus, EntityStore, MemoryAuthzAuditSink,
-    MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, TracingAuthzAuditSink,
-};
+pub use argon2;
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+pub use engine::authz_audit_migrations;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
@@ -154,24 +154,21 @@ pub use engine::{
     AuthzAuditRow, AuthzTables, SqlAuthzAuditSink, SqlEntityStore, AUTHZ_AUDIT_LOG_TABLE,
     AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
 };
-#[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
-    feature = "seaorm-migration"
-))]
-#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
-pub use engine::authz_audit_migrations;
-pub use sync::{
-    AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke,
-    AuthzDeltaSnapshot, AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck,
-    RoleTemplateManifest, MANIFEST_ENTITY_TYPE,
+pub use engine::{
+    AuthzAuditSink, CedarAuthorizer, EntityStatus, EntityStore, MemoryAuthzAuditSink,
+    MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, TracingAuthzAuditSink,
 };
-pub use argon2;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use sea_orm;
+pub use sync::{
+    AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke, AuthzDeltaSnapshot,
+    AuthzInvalidationEvent, PullDeltaRequest, RegisterManifestAck, RoleTemplateManifest,
+    MANIFEST_ENTITY_TYPE,
+};
 
 #[cfg(test)]
 mod tests;

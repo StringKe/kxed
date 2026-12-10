@@ -1,0 +1,139 @@
+use super::RedisEntityStore;
+use crate::auth::engine::store::{StoredEdge, StoredEntity, StoredPolicy};
+use fred::prelude::{HashesInterface, KeysInterface};
+use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
+use kxed_core::auth::{AuthzError, EntityUid};
+
+impl RedisEntityStore {
+    pub(super) async fn list_policies_impl(&self) -> Result<Vec<StoredPolicy>, AuthzError> {
+        let entries: Vec<(String, String)> = self
+            .client
+            .hgetall(self.policies_key())
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis hgetall policies failed: {err}"))
+            })?;
+        let mut out = Vec::new();
+        for (_, raw) in entries {
+            if let Ok(policy) = serde_json::from_str::<StoredPolicy>(&raw) {
+                if policy.enabled {
+                    out.push(policy);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub(super) async fn put_policy_impl(
+        &self,
+        mut policy: StoredPolicy,
+        actor: &Actor,
+        reason: &str,
+    ) -> Result<u64, AuthzError> {
+        if reason.trim().is_empty() {
+            return Err(AuthzError::Internal(
+                "authorization change requires a non-empty reason".to_owned(),
+            ));
+        }
+        let rev: i64 =
+            self.client.incr(self.revision_key()).await.map_err(|err| {
+                AuthzError::Unavailable(format!("redis incr revision failed: {err}"))
+            })?;
+        policy.revision = rev.max(0) as u64;
+        let encoded = serde_json::to_string(&policy)
+            .map_err(|err| AuthzError::Internal(format!("serialize policy: {err}")))?;
+        let _: i64 = self
+            .client
+            .hset(self.policies_key(), (policy.id.clone(), encoded))
+            .await
+            .map_err(|err| AuthzError::Unavailable(format!("redis hset policy failed: {err}")))?;
+
+        if let Ok(target) = EntityUid::new("Policy", policy.id.clone()) {
+            if let Ok(event) =
+                AuthzChangeEvent::new(AuthzChangeKind::PolicyPublished, actor, target, reason)
+            {
+                self.audit.record_change(event);
+            }
+        }
+        Ok(policy.revision)
+    }
+
+    pub(super) async fn current_revision_impl(&self) -> Result<u64, AuthzError> {
+        let rev: Option<i64> =
+            self.client.get(self.revision_key()).await.map_err(|err| {
+                AuthzError::Unavailable(format!("redis get revision failed: {err}"))
+            })?;
+        Ok(rev.unwrap_or(0).max(0) as u64)
+    }
+
+    pub(super) async fn list_entities_by_type_impl(
+        &self,
+        entity_type: &str,
+    ) -> Result<Vec<StoredEntity>, AuthzError> {
+        let entries: Vec<(String, String)> = self
+            .client
+            .hgetall(self.entities_key())
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis hgetall entities failed: {err}"))
+            })?;
+        let mut out = Vec::new();
+        for (_, raw) in entries {
+            if let Ok(entity) = serde_json::from_str::<StoredEntity>(&raw) {
+                if entity.uid.entity_type() == entity_type {
+                    out.push(entity);
+                }
+            }
+        }
+        out.sort_by(|a, b| a.uid.cmp(&b.uid));
+        Ok(out)
+    }
+
+    pub(super) async fn list_edges_by_child_impl(
+        &self,
+        child: &EntityUid,
+        now_us: i64,
+    ) -> Result<Vec<StoredEdge>, AuthzError> {
+        let entries: Vec<(String, String)> = self
+            .client
+            .hgetall(self.edges_key(child))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis hgetall child edges failed: {err}"))
+            })?;
+        let mut out = Vec::new();
+        for (_, raw) in entries {
+            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&raw) {
+                if !edge.is_expired(now_us) {
+                    out.push(edge);
+                }
+            }
+        }
+        out.sort_by(|a, b| a.parent.cmp(&b.parent));
+        Ok(out)
+    }
+
+    pub(super) async fn list_edges_by_parent_impl(
+        &self,
+        parent: &EntityUid,
+        now_us: i64,
+    ) -> Result<Vec<StoredEdge>, AuthzError> {
+        let entries: Vec<(String, String)> = self
+            .client
+            .hgetall(self.parent_edges_key(parent))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis hgetall parent edges failed: {err}"))
+            })?;
+        let mut out = Vec::new();
+        for (_, raw) in entries {
+            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&raw) {
+                if !edge.is_expired(now_us) {
+                    out.push(edge);
+                }
+            }
+        }
+        out.sort_by(|a, b| a.child.cmp(&b.child));
+        Ok(out)
+    }
+}

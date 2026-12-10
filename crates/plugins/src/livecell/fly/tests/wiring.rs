@@ -202,11 +202,7 @@ mod elsewhere {
         ) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn remove_member_in_tenant(
-            &self,
-            _: i64,
-            _: &str,
-        ) -> Result<(), AccountError> {
+        async fn remove_member_in_tenant(&self, _: i64, _: &str) -> Result<(), AccountError> {
             Err(UNUSED)
         }
         async fn find_role_in_tenant(

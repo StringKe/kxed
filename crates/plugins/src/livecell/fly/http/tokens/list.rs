@@ -100,9 +100,8 @@ pub(super) fn token_list(
                     .child(Content::text(&token.name)),
             );
             if show_abilities {
-                let badges = HtmlDiv::new()
-                    .class("kxed-fly-pat-badges")
-                    .children(token.abilities.iter().map(|code| {
+                let badges = HtmlDiv::new().class("kxed-fly-pat-badges").children(
+                    token.abilities.iter().map(|code| {
                         let (label, color) = if code == "*" {
                             (t("fly-api-tokens-full-access"), Color::Primary)
                         } else {
@@ -113,7 +112,8 @@ pub(super) fn token_list(
                             (label, Color::Default)
                         };
                         Badge::make(label).color(color).size(Size::Sm).render()
-                    }));
+                    }),
+                );
                 row = row.child(HtmlTd::new().child(badges.to_html()));
             }
             row.child(

@@ -5,7 +5,9 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
-use kxed_livecell::{Html, Language, Layout, Locale, MessageArg, StaticDocumentOptions, Style, Text};
+use kxed_livecell::{
+    Html, Language, Layout, Locale, MessageArg, StaticDocumentOptions, Style, Text,
+};
 use std::convert::Infallible;
 use std::sync::Arc;
 

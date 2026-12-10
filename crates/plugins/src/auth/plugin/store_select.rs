@@ -73,7 +73,10 @@ impl GuardStore {
                     {
                         resolve_database(ctx, guard, actor_id, auth_tables).await
                     }
-                    #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]
+                    #[cfg(not(any(
+                        feature = "auth-sql",
+                        all(feature = "auth", feature = "seaorm")
+                    )))]
                     {
                         resolve_database(ctx, guard, actor_id).await
                     }

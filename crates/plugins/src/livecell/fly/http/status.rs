@@ -125,7 +125,7 @@ pub(super) fn account_sub_navigation(
         .label(t("fly-account-center-title"))
         .item(make_item(t("fly-account-profile"), "profile"))
         .item(make_item(t("fly-sessions-title"), "sessions"));
-    if accounts.passkeys_enabled() {
+    if accounts.is_passkeys_enabled() {
         nav = nav.item(make_item(t("fly-passkeys-title"), "passkeys"));
     }
     if accounts.api_tokens_enabled() {

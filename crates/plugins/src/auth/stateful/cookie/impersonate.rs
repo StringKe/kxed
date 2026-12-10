@@ -37,10 +37,10 @@ impl AuthSessions {
         {
             return Err(denied());
         }
-        let actor_uid = PrincipalUid::new(actor.guard().as_str(), actor.subject())
-            .map_err(|_| denied())?;
-        let target_uid = EntityUid::new(self.guard.as_str(), target.subject.as_str())
-            .map_err(|_| denied())?;
+        let actor_uid =
+            PrincipalUid::new(actor.guard().as_str(), actor.subject()).map_err(|_| denied())?;
+        let target_uid =
+            EntityUid::new(self.guard.as_str(), target.subject.as_str()).map_err(|_| denied())?;
         let mut auth_ctx = AuthContext::from_identity(&actor);
         if auth_ctx.tenant.is_none() {
             auth_ctx.tenant = target.tenant.clone();

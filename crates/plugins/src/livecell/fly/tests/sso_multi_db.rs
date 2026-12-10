@@ -1,9 +1,7 @@
 use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::sso::{b64_key, cookie_pair, csrf_of, send};
 use crate::auth::{AuthGuards, MemoryAuthStore, RevokeScope};
-use crate::livecell::{
-    fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, LivecellPlugin,
-};
+use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, LivecellPlugin};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::{header, StatusCode};
 use axum::Router;

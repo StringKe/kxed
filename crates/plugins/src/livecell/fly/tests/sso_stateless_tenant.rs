@@ -264,7 +264,11 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         String::new(),
     )
     .await;
-    assert_eq!(s, StatusCode::FORBIDDEN, "editor must be denied by spoke Cedar policy");
+    assert_eq!(
+        s,
+        StatusCode::FORBIDDEN,
+        "editor must be denied by spoke Cedar policy"
+    );
 
     // 3. 多租户用户切换租户：重签带新 tenant 与新 roles 的 Cookie。
     let carol = admin
@@ -306,7 +310,8 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     assert_eq!(claims.roles, vec!["admin"]);
 
     // 4. 改密：清除旧无状态 Cookie，新密码重登后重新签出带 tenant 与 roles 的新 Cookie。
-    let (s, alice_sess, _, cookies, _) = post_login(&hub, "/account/login", "alice", PASSWORD).await;
+    let (s, alice_sess, _, cookies, _) =
+        post_login(&hub, "/account/login", "alice", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
     let alice_sso = cookie_pair(&cookies, "kxed_sso").expect("alice kxed_sso");
     assert_eq!(

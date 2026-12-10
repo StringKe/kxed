@@ -1,8 +1,5 @@
-//! `plugins::auth::authn`：纯认证子模块。
-//!
-//! 负责凭据解析与验签（Bearer / PAT / JWT / Cookie / OAuth / OIDC / Telegram）、
-//! 可组合的无状态账户能力（密码哈希、登录限流、TOTP / 恢复码）、有状态会话签发与撤销以及长连接 `IdentityRevalidation`；
-//! 产出强类型 `PrincipalUid` 与完整 `AuthContext`，不包含任何授权裁决或权限快照逻辑。
+//! `plugins::auth::authn`：纯认证子模块，负责凭据验签、会话与账户能力。
+//! 产出强类型 `PrincipalUid` 与 `AuthContext`，不包含授权裁决逻辑。
 
 pub use super::config::{
     AuthBackendKind, AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig,
@@ -51,8 +48,8 @@ pub use super::oauth::{
     OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError, OAuthIdentityLink,
     OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState, OAuthProviderConfig,
     OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload,
-    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL,
-    DEFAULT_JWKS_TTL, DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
+    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
+    DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
 };
 
 #[cfg(feature = "auth-redis")]

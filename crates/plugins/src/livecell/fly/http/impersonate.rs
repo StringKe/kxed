@@ -191,18 +191,16 @@ async fn admitted(
         _ => AuthPrincipal::new(id.to_string()),
     };
     let identity = ctx.require_identity_of(&guard).await?;
-    let actor_uid = kxed_core::auth::PrincipalUid::new(identity.guard().as_str(), identity.subject())
-        .map_err(|_| account_error_of(AccountError::Denied))?;
+    let actor_uid =
+        kxed_core::auth::PrincipalUid::new(identity.guard().as_str(), identity.subject())
+            .map_err(|_| account_error_of(AccountError::Denied))?;
     let target_uid = kxed_core::auth::EntityUid::new(guard.as_str(), target.subject.as_str())
         .map_err(|_| account_error_of(AccountError::Denied))?;
     let req = kxed_core::auth::AuthzRequest::new(actor_uid, "Auth::Action::\"Impersonate\"")
         .with_resource(target_uid, std::collections::BTreeMap::new())
         .with_context(kxed_core::auth::AuthContext::from_identity(&identity));
     let allowed = ctx.auth().inspect_request(&req).await?.is_allowed();
-    if !allowed
-        || viewer.impersonator().is_some()
-        || identity.subject() == target.subject
-    {
+    if !allowed || viewer.impersonator().is_some() || identity.subject() == target.subject {
         return Err(account_error_of(AccountError::Denied));
     }
     read?.ok_or_else(|| account_error_of(AccountError::NotFound))

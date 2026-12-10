@@ -1,5 +1,7 @@
 use crate::auth::otp::format::{generate_salt, hash_code, verify_code_hash};
-use crate::auth::otp::{IssuedOtp, OtpError, OtpFormat, OtpRecord, OtpStoreDecision, OtpStoreMutation};
+use crate::auth::otp::{
+    IssuedOtp, OtpError, OtpFormat, OtpRecord, OtpStoreDecision, OtpStoreMutation,
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(crate) struct ResolvedIssueOptions {

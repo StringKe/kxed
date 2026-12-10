@@ -18,9 +18,7 @@ pub(super) fn expiry_select(
         select = select.disabled();
     }
     let items = options.iter().map(|(value, label)| {
-        let mut option = HtmlOption::new()
-            .value(value)
-            .child(Content::text(label));
+        let mut option = HtmlOption::new().value(value).child(Content::text(label));
         if value == selected {
             option = option.selected();
         }

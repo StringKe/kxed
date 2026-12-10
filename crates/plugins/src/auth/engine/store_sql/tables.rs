@@ -1,0 +1,107 @@
+use std::collections::HashSet;
+
+pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
+pub const AUTH_EDGES_TABLE: &str = "kxed_auth_edges";
+pub const AUTH_POLICIES_TABLE: &str = "kxed_auth_policies";
+
+const MAX_SQL_IDENTIFIER_LEN: usize = 63;
+
+/// [`AuthzTables`] 校验错误。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum AuthzTablesError {
+    #[error("authz table prefix must not be empty")]
+    EmptyPrefix,
+    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
+    InvalidIdentifier { field: &'static str, value: String },
+    #[error(
+        "duplicate authz table name: {name:?} (entities, edges and policies must be distinct)"
+    )]
+    DuplicateTableName { name: String },
+}
+
+fn is_valid_sql_identifier(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > MAX_SQL_IDENTIFIER_LEN {
+        return false;
+    }
+    let first = bytes[0];
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return false;
+    }
+    bytes[1..]
+        .iter()
+        .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+}
+
+/// `SqlEntityStore` 使用的 3 张表名配置；默认使用 `kxed_auth_entities` / `kxed_auth_edges` / `kxed_auth_policies`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthzTables {
+    pub entities: String,
+    pub edges: String,
+    pub policies: String,
+}
+
+impl Default for AuthzTables {
+    fn default() -> Self {
+        Self {
+            entities: AUTH_ENTITIES_TABLE.to_owned(),
+            edges: AUTH_EDGES_TABLE.to_owned(),
+            policies: AUTH_POLICIES_TABLE.to_owned(),
+        }
+    }
+}
+
+impl AuthzTables {
+    /// 显式指定 3 张表名；严格校验每张表名符合 `^[a-zA-Z_][a-zA-Z0-9_]{0,62}$` 且互不重复。
+    pub fn new(
+        entities: impl Into<String>,
+        edges: impl Into<String>,
+        policies: impl Into<String>,
+    ) -> Result<Self, AuthzTablesError> {
+        let tables = Self {
+            entities: entities.into(),
+            edges: edges.into(),
+            policies: policies.into(),
+        };
+        tables.validate()?;
+        Ok(tables)
+    }
+
+    /// 按统一前缀生成 3 张表名（如 `"app"` 或 `"app_"` -> `app_auth_entities` / `app_auth_edges` / `app_auth_policies`）。
+    pub fn with_prefix(prefix: &str) -> Result<Self, AuthzTablesError> {
+        if prefix.is_empty() {
+            return Err(AuthzTablesError::EmptyPrefix);
+        }
+        let sep = if prefix.ends_with('_') { "" } else { "_" };
+        Self::new(
+            format!("{prefix}{sep}auth_entities"),
+            format!("{prefix}{sep}auth_edges"),
+            format!("{prefix}{sep}auth_policies"),
+        )
+    }
+
+    /// 校验当前配置中的 3 张表名均合法且互不重复。
+    pub fn validate(&self) -> Result<(), AuthzTablesError> {
+        let entries = [
+            ("entities", &self.entities),
+            ("edges", &self.edges),
+            ("policies", &self.policies),
+        ];
+        let mut seen = HashSet::with_capacity(entries.len());
+        for (field, value) in entries {
+            if !is_valid_sql_identifier(value) {
+                return Err(AuthzTablesError::InvalidIdentifier {
+                    field,
+                    value: value.clone(),
+                });
+            }
+            if !seen.insert(value.as_str()) {
+                return Err(AuthzTablesError::DuplicateTableName {
+                    name: value.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+}

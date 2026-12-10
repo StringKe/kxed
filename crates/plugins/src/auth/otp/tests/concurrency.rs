@@ -1,10 +1,10 @@
 use super::support::{boot_with_cache, otp_service};
-use crate::cache::Cache;
 use crate::auth::otp::format::storage_key;
 use crate::auth::otp::{
     CacheOtpStore, OtpConfig, OtpError, OtpIssueOptions, OtpService, OtpStore, OtpStoreDecision,
     OtpStoreMutation,
 };
+use crate::cache::Cache;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Barrier;

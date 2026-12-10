@@ -1,5 +1,5 @@
-use crate::cache::{Cache, CacheCapability};
 use crate::auth::otp::{CacheOtpStore, OtpConfig, OtpService, OtpStore};
+use crate::cache::{Cache, CacheCapability};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };

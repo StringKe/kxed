@@ -13,8 +13,7 @@ const WAIT_FACTOR: u32 = 10;
 /// 不经 plugin 构造时的名额，与 `max_in_flight_uploads` 的缺省值相同。
 const DEFAULT_PERMITS: usize = 128;
 
-pub(crate) type PendingWrite =
-    Pin<Box<dyn Future<Output = Result<(), ObjectStoreError>> + Send>>;
+pub(crate) type PendingWrite = Pin<Box<dyn Future<Output = Result<(), ObjectStoreError>> + Send>>;
 
 /// 接管的写入仍持有文件字节，名额限住它们的数量；plugin 装配时登记进 task group，停机时随 drain 收尾。
 #[derive(Clone)]

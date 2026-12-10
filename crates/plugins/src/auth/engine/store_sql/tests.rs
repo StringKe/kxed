@@ -1,0 +1,157 @@
+use super::{
+    AuthzTables, AuthzTablesError, EntityStore, SqlEntityStore, StoredEdge, StoredEntity,
+    StoredPolicy, AUTH_POLICIES_TABLE,
+};
+use kxed_core::audit::Actor;
+use kxed_core::auth::{AuthzError, EntityUid};
+use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
+
+#[test]
+fn authz_tables_validation_and_prefix() {
+    let def = AuthzTables::default();
+    assert_eq!(def.entities, "kxed_auth_entities");
+    assert_eq!(def.edges, "kxed_auth_edges");
+    assert_eq!(def.policies, "kxed_auth_policies");
+    assert!(def.validate().is_ok());
+
+    let a = AuthzTables::with_prefix("app").unwrap();
+    let b = AuthzTables::with_prefix("app_").unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a.entities, "app_auth_entities");
+    assert_eq!(a.edges, "app_auth_edges");
+    assert_eq!(a.policies, "app_auth_policies");
+
+    assert_eq!(
+        AuthzTables::with_prefix(""),
+        Err(AuthzTablesError::EmptyPrefix)
+    );
+    assert!(matches!(
+        AuthzTables::with_prefix("9bad"),
+        Err(AuthzTablesError::InvalidIdentifier { .. })
+    ));
+    assert!(matches!(
+        AuthzTables::new("same", "same", "other"),
+        Err(AuthzTablesError::DuplicateTableName { name }) if name == "same"
+    ));
+}
+
+#[tokio::test]
+async fn custom_prefix_authz_tables_full_lifecycle() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let tables = AuthzTables::with_prefix("crm").unwrap();
+    let store = SqlEntityStore::new_with_tables(db.clone(), tables.clone()).unwrap();
+    store.ensure_schema().await.unwrap();
+
+    let actor = Actor::system();
+    let user = EntityUid::new("User", "u1").unwrap();
+    let role = EntityUid::new("Role", "admin").unwrap();
+    store
+        .upsert_entity(StoredEntity::new(user.clone()), &actor, "seed user")
+        .await
+        .unwrap();
+    store
+        .upsert_entity(StoredEntity::new(role.clone()), &actor, "seed role")
+        .await
+        .unwrap();
+    store
+        .grant_edge(
+            StoredEdge {
+                child: user.clone(),
+                parent: role.clone(),
+                expires_at_us: None,
+                granted_by_type: "system".to_owned(),
+                granted_by_id: "0".to_owned(),
+                reason: "grant admin".to_owned(),
+            },
+            &actor,
+            "grant admin",
+        )
+        .await
+        .unwrap();
+    store
+        .put_policy(
+            StoredPolicy {
+                id: "p1".to_owned(),
+                source: "permit(principal, action, resource);".to_owned(),
+                revision: 0,
+                enabled: true,
+            },
+            &actor,
+            "publish policy",
+        )
+        .await
+        .unwrap();
+
+    let closure = store
+        .load_closure(std::slice::from_ref(&user), 0)
+        .await
+        .unwrap();
+    assert_eq!(closure.len(), 2);
+    assert_eq!(store.list_policies().await.unwrap().len(), 1);
+    let delta = store.export_delta(0, 0).await.unwrap();
+    assert!(delta.is_full);
+    assert_eq!(delta.entities.len(), 2);
+    assert_eq!(delta.edges.len(), 1);
+    assert_eq!(delta.policies.len(), 1);
+
+    let mirror_db = Database::connect("sqlite::memory:").await.unwrap();
+    let mirror_tables = AuthzTables::with_prefix("crm_mirror").unwrap();
+    let mirror = SqlEntityStore::new_with_tables(mirror_db, mirror_tables).unwrap();
+    mirror.ensure_schema().await.unwrap();
+    mirror.apply_delta(&delta).await.unwrap();
+    assert_eq!(mirror.list_policies().await.unwrap().len(), 1);
+
+    store
+        .revoke_edge(&user, &role, &actor, "revoke")
+        .await
+        .unwrap();
+    store.delete_entity(&user, &actor, "delete").await.unwrap();
+
+    let rows = db
+        .query_all_raw(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        ))
+        .await
+        .unwrap();
+    let names: Vec<String> = rows
+        .into_iter()
+        .map(|r| r.try_get("", "name").unwrap())
+        .collect();
+    assert!(names.contains(&tables.entities), "{names:?}");
+    assert!(names.contains(&tables.edges), "{names:?}");
+    assert!(names.contains(&tables.policies), "{names:?}");
+    assert!(
+        !names.iter().any(|n| n.starts_with("kxed_auth_")),
+        "{names:?}"
+    );
+}
+
+#[tokio::test]
+async fn list_policies_propagates_column_decode_error() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    db.execute_raw(Statement::from_string(
+        DatabaseBackend::Sqlite,
+        format!(
+            "CREATE TABLE {AUTH_POLICIES_TABLE} (\
+             policy_id TEXT, source TEXT, revision INTEGER, enabled BOOLEAN, deleted_at INTEGER)"
+        ),
+    ))
+    .await
+    .unwrap();
+    db.execute_raw(Statement::from_string(
+        DatabaseBackend::Sqlite,
+        format!(
+            "INSERT INTO {AUTH_POLICIES_TABLE} (policy_id, source, revision, enabled, deleted_at) \
+             VALUES ('p1', NULL, 1, 1, NULL)"
+        ),
+    ))
+    .await
+    .unwrap();
+
+    let store = SqlEntityStore::new(db);
+    let err = store.list_policies().await.expect_err(
+        "NULL source column must propagate decode error instead of returning empty policy",
+    );
+    assert!(matches!(err, AuthzError::Unavailable(_)), "{err:?}");
+}

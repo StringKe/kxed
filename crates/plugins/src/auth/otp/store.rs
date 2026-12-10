@@ -1,5 +1,5 @@
-use crate::cache::{Cache, CacheError};
 use crate::auth::otp::OtpError;
+use crate::cache::{Cache, CacheError};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::future::Future;

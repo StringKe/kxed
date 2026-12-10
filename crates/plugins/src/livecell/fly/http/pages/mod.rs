@@ -1,0 +1,201 @@
+mod challenge;
+mod login;
+mod workspace;
+
+pub(super) use super::profile::{profile, profile_response, Feedback};
+use super::words::Words;
+use super::{forms, protected, status, Failure};
+use crate::livecell::fly::FlyAccounts;
+use crate::session::Session;
+use axum::{
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
+};
+pub(super) use challenge::{challenge, challenge_response};
+use kxed_livecell::fly::account::{AccountError, AccountForm, AccountPage};
+use kxed_livecell::{
+    elements::{HtmlA, HtmlDiv, ToHtml},
+    Html as Content,
+};
+pub(super) use login::{login, login_response};
+use serde::Deserialize;
+use std::sync::Arc;
+pub(super) use workspace::render_workspace_with_csrf;
+
+pub(super) fn link(href: String, label: &str) -> Content {
+    HtmlDiv::new()
+        .class("kxed-simple-page-footer")
+        .child(
+            HtmlA::new()
+                .class("kxed-link")
+                .href(href)
+                .child(Content::text(label)),
+        )
+        .to_html()
+}
+
+#[derive(Deserialize)]
+pub(super) struct Back {
+    pub(super) return_to: Option<String>,
+    pub(super) next: Option<String>,
+}
+
+/// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
+pub(super) async fn logout(
+    State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
+    session: Session,
+    headers: HeaderMap,
+    Query(back): Query<Back>,
+) -> Result<Response, Failure> {
+    let Some(viewer) = accounts.current_with_headers(&session, &headers).await? else {
+        return Ok(sign_in_again(
+            &accounts,
+            back.return_to.as_deref(),
+            &headers,
+        ));
+    };
+    let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
+    let page = status::page(&words, "fly-account-sign-out", None)
+        .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
+        .child(back);
+    render(page, &words, &session).await
+}
+
+/// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
+pub(super) fn sign_in_again(
+    accounts: &FlyAccounts,
+    return_to: Option<&str>,
+    headers: &HeaderMap,
+) -> Response {
+    let sso = accounts.effective_sso();
+    if sso.enabled && sso.login_url.is_some() {
+        let next = return_to.and_then(|path| sso.validate_next(path, &accounts.account_routes()));
+        return match sso.login_redirect_url(next.as_deref(), headers, None) {
+            Some(target) => protected(Redirect::to(&target).into_response()),
+            None => {
+                let words = Words::negotiate(accounts, headers);
+                invalid_redirect_response(accounts, &words)
+            }
+        };
+    }
+    let target = match return_to.and_then(|path| accounts.return_path(path)) {
+        Some(path) => accounts.sign_in_url(&path),
+        None => accounts.login_path(),
+    };
+    protected(Redirect::to(&target).into_response())
+}
+
+fn invalid_redirect_response(accounts: &FlyAccounts, words: &Words) -> Response {
+    let page = build_invalid_redirect_page(accounts, words);
+    let mut response = protected(Html(words.render_account_page(page, "")).into_response());
+    *response.status_mut() = StatusCode::BAD_REQUEST;
+    response
+}
+
+fn build_invalid_redirect_page(accounts: &FlyAccounts, words: &Words) -> AccountPage {
+    let recovery = if accounts.uses_external_login() {
+        (accounts.home(None), "fly-account-back-to-panel")
+    } else {
+        (accounts.login_path(), "fly-account-sign-in")
+    };
+    let block = status::failure(
+        words,
+        words.t("fly-invalid-request"),
+        kxed_livecell::sdui::ResultStatus::Error,
+        Some(recovery),
+    );
+    status::with(status::blank(words, "fly-invalid-request-title"), block)
+}
+
+/// 确认页的「返回」：顶栏菜单带来的站内地址通过校验时回到那一页，否则回到当前租户的后台首页。
+pub(super) fn back_link(
+    accounts: &FlyAccounts,
+    words: &Words,
+    viewer: &kxed_livecell::Viewer,
+    return_to: Option<&str>,
+) -> Content {
+    let href = return_to
+        .and_then(|path| accounts.return_path(path))
+        .unwrap_or_else(|| accounts.home(viewer.tenant()));
+    link(href, &words.t("fly-account-back-to-panel"))
+}
+
+pub(super) async fn render(
+    page: AccountPage,
+    words: &Words,
+    session: &Session,
+) -> Result<Response, Failure> {
+    let csrf = forms::csrf(session).await?;
+    Ok(protected(
+        Html(words.render_account_page(page, &csrf)).into_response(),
+    ))
+}
+
+pub(super) async fn render_error(
+    page: AccountPage,
+    words: &Words,
+    session: &Session,
+    error: AccountError,
+) -> Result<Response, Failure> {
+    let mut response = render(page, words, session).await?;
+    Failure(error).apply(&mut response);
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::livecell::fly::http::words::Words;
+    use crate::livecell::fly::FlyAccounts;
+    use kxed_livecell::fly::account::{
+        AccountError, AccountProfile, AccountService, AccountTenant,
+    };
+    use kxed_livecell::Viewer;
+    use std::sync::Arc;
+
+    struct DummyService;
+
+    impl AccountService for DummyService {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Ok(false)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(AccountError::SignedOut)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Ok(Vec::new())
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn invalid_redirect_renders_localized_account_error_page_with_400() {
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
+
+        let zh = Words::chinese();
+        let zh_resp = super::invalid_redirect_response(&accounts, &zh);
+        assert_eq!(zh_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        let zh_html =
+            zh.render_account_page(super::build_invalid_redirect_page(&accounts, &zh), "");
+        assert!(zh_html.contains("请求无效"), "{zh_html}");
+        assert!(zh_html.contains(r#"href="/account/login""#), "{zh_html}");
+
+        let en = Words::english();
+        let en_resp = super::invalid_redirect_response(&accounts, &en);
+        assert_eq!(en_resp.status(), axum::http::StatusCode::BAD_REQUEST);
+        let en_html =
+            en.render_account_page(super::build_invalid_redirect_page(&accounts, &en), "");
+        assert!(en_html.contains("Invalid request"), "{en_html}");
+        assert!(en_html.contains(r#"href="/account/login""#), "{en_html}");
+    }
+}

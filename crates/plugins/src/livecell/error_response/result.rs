@@ -78,9 +78,7 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 
 #[cfg(not(feature = "livecell-sdui"))]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
-    use kxed_livecell::elements::{
-        HtmlA, HtmlDiv, HtmlH1, HtmlMain, HtmlP, HtmlSpan, ToHtml,
-    };
+    use kxed_livecell::elements::{HtmlA, HtmlDiv, HtmlH1, HtmlMain, HtmlP, HtmlSpan, ToHtml};
     use kxed_livecell::{Html, Layout, StaticDocumentOptions};
 
     let links = input.exits.iter().enumerate().map(|(index, exit)| {

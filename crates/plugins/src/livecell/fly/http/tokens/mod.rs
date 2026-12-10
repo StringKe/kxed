@@ -1,6 +1,7 @@
 //! 账户中心原生 HTTP 个人 API Token 管理路由：`GET {base}/tokens`、`POST {base}/tokens`（签发）与 `POST {base}/tokens/revoke`（吊销）。
 //! 所有写入严格校验 session CSRF 与 Cookie 会话；一次性明文仅在签发当次 200 响应体渲染，绝不落盘、不写 session、不写入列表。
 
+mod abilities;
 mod form;
 mod list;
 mod render;
@@ -212,10 +213,12 @@ async fn render_tokens_response(
         .map_err(token_to_account_error)?;
     let csrf = forms::csrf(session).await?;
     let page = render::build_page(accounts, words, viewer, &profile, &tokens, &csrf, &view);
-    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
-        "" => profile.identifier(),
-        name => name,
-    });
+    let impersonated_user = viewer
+        .impersonator()
+        .map(|_| match profile.display_name.trim() {
+            "" => profile.identifier(),
+            name => name,
+        });
     let mut response = render_workspace_with_csrf(
         accounts,
         words,

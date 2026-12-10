@@ -1,6 +1,6 @@
 use super::support::{boot_with_cache, boot_with_config, otp_service, AuditMemoryStore};
-use crate::cache::CachePlugin;
 use crate::auth::otp::{OtpError, OtpFormat, OtpIssueOptions, OtpPlugin, MAX_METADATA_BYTES};
+use crate::cache::CachePlugin;
 use kxed_core::testing::{PluginHarness, STORAGE_SETTLE};
 use kxed_core::{AppErr, CallFailure, StatusCode};
 use serde_json::json;

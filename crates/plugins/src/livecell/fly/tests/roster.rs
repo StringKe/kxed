@@ -222,19 +222,10 @@ impl AccountAdmin for Roster {
     async fn add_member_in_tenant(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn update_member_in_tenant(
-        &self,
-        _: i64,
-        _: &str,
-        _: &str,
-    ) -> Result<(), AccountError> {
+    async fn update_member_in_tenant(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn remove_member_in_tenant(
-        &self,
-        _: i64,
-        _: &str,
-    ) -> Result<(), AccountError> {
+    async fn remove_member_in_tenant(&self, _: i64, _: &str) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
     async fn find_role_in_tenant(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {

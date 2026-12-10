@@ -2,9 +2,7 @@
 
 use super::FlyAccounts;
 use crate::auth::RevokeScope;
-use kxed_livecell::fly::account::{
-    AccountError, MembersResource, TenantsResource, UsersResource,
-};
+use kxed_livecell::fly::account::{AccountError, MembersResource, TenantsResource, UsersResource};
 use std::fmt;
 
 /// [`FlyAccounts::members_resource`] / [`FlyAccounts::users_resource`] / [`FlyAccounts::tenants_resource`] 构造失败原因。
@@ -61,7 +59,8 @@ impl FlyAccounts {
                 }
             }
         };
-        let users = UsersResource::new(service, guard, revoke).with_lifecycle(self.lifecycle_sink());
+        let users =
+            UsersResource::new(service, guard, revoke).with_lifecycle(self.lifecycle_sink());
         let users = match self.installed() {
             Ok(installed) if !installed.config.protected_usernames.is_empty() => {
                 users.with_protected_usernames(installed.config.protected_usernames.iter().cloned())

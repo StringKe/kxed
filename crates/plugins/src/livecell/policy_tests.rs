@@ -21,7 +21,10 @@ impl AccessResource for Post {
 
     fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
         let mut attrs = BTreeMap::new();
-        attrs.insert("author".to_owned(), AttrValue::String(self.author.to_owned()));
+        attrs.insert(
+            "author".to_owned(),
+            AttrValue::String(self.author.to_owned()),
+        );
         attrs
     }
 }

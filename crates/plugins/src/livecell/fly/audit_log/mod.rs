@@ -1,0 +1,137 @@
+//! Fly 操作审计日志页的 SeaORM / AuditLogStore 数据面：通过 [`AuditLogStore`] 读取审计日志，支持自定义 Store 与自定义 [`AuditTables`]。
+
+use crate::seaorm::audit::history::{
+    AuditLogEntry, AuditLogQuery, AuditLogStore, AuditTables, AuditTablesError, SqlAuditLogStore,
+};
+use crate::seaorm::sea_orm::DatabaseConnection;
+use kxed_livecell::fly::ops::{AuditLogFilter, AuditLogRecord, AuditLogSource};
+use kxed_livecell::fly::sdui::ComponentFuture;
+use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
+use std::sync::Arc;
+
+/// 基于 [`AuditLogStore`] 的只读审计日志数据源（默认封装 [`SqlAuditLogStore`]）。
+#[derive(Clone)]
+pub struct SeaOrmAuditLog {
+    store: Arc<dyn AuditLogStore>,
+}
+
+impl SeaOrmAuditLog {
+    pub fn new(db: DatabaseConnection) -> Self {
+        Self::with_tables(db, AuditTables::default())
+    }
+
+    /// 使用自定义 [`AuditTables`] 构造 SQL 审计日志数据源。
+    pub fn with_tables(db: DatabaseConnection, tables: AuditTables) -> Self {
+        Self::with_store(Arc::new(SqlAuditLogStore::new(db, tables)))
+    }
+
+    /// 按统一表前缀构造 SQL 审计日志数据源（如 `"app"` -> `app_audit_log`）。
+    pub fn with_table_prefix(
+        db: DatabaseConnection,
+        prefix: &str,
+    ) -> Result<Self, AuditTablesError> {
+        Ok(Self::with_tables(db, AuditTables::with_prefix(prefix)?))
+    }
+
+    /// 注入自定义 [`AuditLogStore`] 实现。
+    pub fn with_store(store: Arc<dyn AuditLogStore>) -> Self {
+        Self { store }
+    }
+
+    pub(super) fn install_default(
+        context: &kxed_core::plugin::PluginRun,
+    ) -> kxed_core::plugin::PluginResult {
+        if context
+            .app_state()
+            .get::<Arc<dyn AuditLogSource>>()
+            .is_none()
+        {
+            if let Some(store) = context.app_state().get::<Arc<dyn AuditLogStore>>() {
+                let src: Arc<dyn AuditLogSource> = Arc::new(Self::with_store((*store).clone()));
+                context.provide(src)?;
+                return Ok(());
+            }
+            if let Ok(conn) = context.require_state::<DatabaseConnection>() {
+                let tables = context
+                    .app_state()
+                    .get::<AuditTables>()
+                    .map(|tables| (*tables).clone())
+                    .unwrap_or_default();
+                let store: Arc<dyn AuditLogStore> =
+                    Arc::new(SqlAuditLogStore::new((*conn).clone(), tables));
+                if context
+                    .app_state()
+                    .get::<Arc<dyn AuditLogStore>>()
+                    .is_none()
+                {
+                    context.provide(store.clone())?;
+                }
+                let src: Arc<dyn AuditLogSource> = Arc::new(Self::with_store(store));
+                context.provide(src)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl AuditLogSource for SeaOrmAuditLog {
+    fn entries(
+        &self,
+        filter: &AuditLogFilter,
+        before: Option<i64>,
+        limit: usize,
+    ) -> ComponentFuture<'_, Result<Vec<AuditLogRecord>, ResourceError>> {
+        let query = AuditLogQuery {
+            kind: filter.kind.clone(),
+            exclude_kinds: filter.exclude_kinds.clone(),
+            subject: filter.entity.clone(),
+            subject_id: None,
+            tenant_id: None,
+            actor_id: filter.actor_id.clone(),
+            before_id: before,
+            limit: Some(limit as u64),
+            order_by_created_at_desc: false,
+        };
+        Box::pin(async move {
+            let rows = self
+                .store
+                .query(query)
+                .await
+                .map_err(|_| ResourceError::operation(ResourceErrorKind::Failed))?;
+            Ok(rows.into_iter().map(convert).collect())
+        })
+    }
+
+    fn entry(&self, id: i64) -> ComponentFuture<'_, Result<Option<AuditLogRecord>, ResourceError>> {
+        Box::pin(async move {
+            let found = self
+                .store
+                .find_by_id(id)
+                .await
+                .map_err(|_| ResourceError::operation(ResourceErrorKind::Failed))?;
+            Ok(found.map(convert))
+        })
+    }
+}
+
+fn convert(entry: AuditLogEntry) -> AuditLogRecord {
+    let created_at = entry
+        .created_at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_else(|_| entry.created_at.to_string());
+    AuditLogRecord {
+        id: entry.id,
+        kind: entry.kind,
+        entity: entry.subject,
+        subject_id: entry.subject_id,
+        tenant_id: entry.tenant_id,
+        action: entry.action,
+        changes: entry.changes,
+        actor_type: entry.actor_type,
+        actor_id: entry.actor_id,
+        created_at,
+    }
+}
+
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod tests;

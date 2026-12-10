@@ -8,6 +8,17 @@ use std::sync::Arc;
 
 pub use memory::MemoryOAuthIdentityStore;
 #[cfg(all(
+    test,
+    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))
+))]
+pub(crate) use sql::sql_create_statements;
+#[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
+)]
+pub use sql::SqlOAuthIdentityStore;
+#[cfg(all(
     any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
     feature = "seaorm-migration"
 ))]
@@ -19,17 +30,6 @@ pub use memory::MemoryOAuthIdentityStore;
     )))
 )]
 pub use sql::{oauth_migrations, oauth_migrations_with_tables};
-#[cfg(all(
-    test,
-    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))
-))]
-pub(crate) use sql::sql_create_statements;
-#[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
-)]
-pub use sql::SqlOAuthIdentityStore;
 
 /// 外部身份绑定表名常量，跨 SQLite、PostgreSQL 与 MySQL 保持一致。
 pub const OAUTH_IDENTITIES_TABLE: &str = "kxed_oauth_identities";

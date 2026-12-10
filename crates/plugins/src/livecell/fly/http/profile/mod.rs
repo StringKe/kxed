@@ -158,10 +158,12 @@ async fn profile_page(
     };
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = super::status::blank(words, "fly-account-profile");
-    let impersonated_user = viewer.impersonator().map(|_| match profile.display_name.trim() {
-        "" => profile.identifier(),
-        name => name,
-    });
+    let impersonated_user = viewer
+        .impersonator()
+        .map(|_| match profile.display_name.trim() {
+            "" => profile.identifier(),
+            name => name,
+        });
     let page = match (error, notice) {
         (None, Some(notice)) => super::status::with_notice(page, words, &notice),
         _ => super::status::with_error(page, words, error),
@@ -256,11 +258,7 @@ async fn profile_page(
     Ok(reply)
 }
 
-fn render_identifiers(
-    words: &Words,
-    heading: &str,
-    identifiers: &[AccountIdentifier],
-) -> Content {
+fn render_identifiers(words: &Words, heading: &str, identifiers: &[AccountIdentifier]) -> Content {
     let mut list = HtmlDl::new().class("kxed-infolist kxed-account-identifiers");
     for item in identifiers {
         let label = identifier_label(words, &item.kind);

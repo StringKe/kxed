@@ -1,0 +1,188 @@
+use super::SqlEntityStore;
+use crate::auth::engine::store::{EntityStatus, StoredEdge, StoredEntity};
+use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
+use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement};
+use std::collections::{BTreeMap, BTreeSet};
+
+impl SqlEntityStore {
+    /// 幂等建表（含 9 列审计字段、独立 `metadata_json` 列与单调递增 `revision` 列）。
+    pub async fn ensure_schema(&self) -> Result<(), AuthzError> {
+        let backend = self.db.get_database_backend();
+        let entities = &self.tables.entities;
+        let edges = &self.tables.edges;
+        let policies = &self.tables.policies;
+        let stmts = [
+            format!(
+                r#"CREATE TABLE IF NOT EXISTS {entities} (
+                    entity_type VARCHAR(128) NOT NULL,
+                    entity_id VARCHAR(256) NOT NULL,
+                    attrs_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'active',
+                    replaced_by_type VARCHAR(128) NULL,
+                    replaced_by_id VARCHAR(256) NULL,
+                    revision BIGINT NOT NULL DEFAULT 0,
+                    created_at BIGINT NOT NULL,
+                    created_by_id VARCHAR(256) NULL,
+                    created_by_type VARCHAR(64) NULL,
+                    updated_at BIGINT NOT NULL,
+                    updated_by_id VARCHAR(256) NULL,
+                    updated_by_type VARCHAR(64) NULL,
+                    deleted_at BIGINT NULL,
+                    deleted_by_id VARCHAR(256) NULL,
+                    deleted_by_type VARCHAR(64) NULL,
+                    PRIMARY KEY (entity_type, entity_id)
+                )"#
+            ),
+            format!(
+                r#"CREATE TABLE IF NOT EXISTS {edges} (
+                    child_type VARCHAR(128) NOT NULL,
+                    child_id VARCHAR(256) NOT NULL,
+                    parent_type VARCHAR(128) NOT NULL,
+                    parent_id VARCHAR(256) NOT NULL,
+                    expires_at_us BIGINT NULL,
+                    granted_by_type VARCHAR(64) NOT NULL,
+                    granted_by_id VARCHAR(256) NOT NULL,
+                    reason TEXT NOT NULL,
+                    revision BIGINT NOT NULL DEFAULT 0,
+                    created_at BIGINT NOT NULL,
+                    created_by_id VARCHAR(256) NULL,
+                    created_by_type VARCHAR(64) NULL,
+                    updated_at BIGINT NOT NULL,
+                    updated_by_id VARCHAR(256) NULL,
+                    updated_by_type VARCHAR(64) NULL,
+                    deleted_at BIGINT NULL,
+                    deleted_by_id VARCHAR(256) NULL,
+                    deleted_by_type VARCHAR(64) NULL,
+                    PRIMARY KEY (child_type, child_id, parent_type, parent_id)
+                )"#
+            ),
+            format!(
+                r#"CREATE TABLE IF NOT EXISTS {policies} (
+                    policy_id VARCHAR(191) NOT NULL PRIMARY KEY,
+                    source TEXT NOT NULL,
+                    revision BIGINT NOT NULL,
+                    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at BIGINT NOT NULL,
+                    created_by_id VARCHAR(256) NULL,
+                    created_by_type VARCHAR(64) NULL,
+                    updated_at BIGINT NOT NULL,
+                    updated_by_id VARCHAR(256) NULL,
+                    updated_by_type VARCHAR(64) NULL,
+                    deleted_at BIGINT NULL,
+                    deleted_by_id VARCHAR(256) NULL,
+                    deleted_by_type VARCHAR(64) NULL
+                )"#
+            ),
+        ];
+
+        for sql in stmts {
+            self.db
+                .execute_raw(Statement::from_string(backend, sql))
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("failed to create authz tables: {err}"))
+                })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn placeholder(backend: DbBackend, idx: usize) -> String {
+        match backend {
+            DbBackend::Postgres => format!("${idx}"),
+            _ => "?".to_owned(),
+        }
+    }
+
+    pub(super) async fn current_revision_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        backend: DbBackend,
+    ) -> Result<u64, AuthzError> {
+        let mut max_rev: i64 = 0;
+        for table in [
+            self.tables.entities.as_str(),
+            self.tables.edges.as_str(),
+            self.tables.policies.as_str(),
+        ] {
+            let sql = format!("SELECT COALESCE(MAX(revision), 0) AS rev FROM {table}");
+            let row = conn
+                .query_one_raw(Statement::from_string(backend, sql))
+                .await
+                .map_err(|err| AuthzError::Unavailable(format!("query revision failed: {err}")))?;
+            let rev: i64 = row.and_then(|r| r.try_get("", "rev").ok()).unwrap_or(0);
+            if rev > max_rev {
+                max_rev = rev;
+            }
+        }
+        Ok(max_rev.max(0) as u64)
+    }
+
+    pub(super) fn parse_entity_row(row: &QueryResult) -> Result<StoredEntity, AuthzError> {
+        let entity_type: String = row
+            .try_get("", "entity_type")
+            .map_err(|e| AuthzError::Internal(format!("invalid entity_type column: {e}")))?;
+        let entity_id: String = row
+            .try_get("", "entity_id")
+            .map_err(|e| AuthzError::Internal(format!("invalid entity_id column: {e}")))?;
+        let uid = EntityUid::new(entity_type, entity_id)?;
+        let attrs_json: String = row.try_get("", "attrs_json").unwrap_or_default();
+        let attrs: BTreeMap<String, AttrValue> = if attrs_json.is_empty() {
+            BTreeMap::new()
+        } else {
+            serde_json::from_str(&attrs_json).unwrap_or_default()
+        };
+        let metadata_str: String = row.try_get("", "metadata_json").unwrap_or_default();
+        let metadata_json = if metadata_str.is_empty() {
+            "{}".to_owned()
+        } else {
+            metadata_str
+        };
+        let status_str: String = row.try_get("", "status").unwrap_or_default();
+        let status = if status_str == "deprecated" {
+            let r_ty: Option<String> = row.try_get("", "replaced_by_type").ok().flatten();
+            let r_id: Option<String> = row.try_get("", "replaced_by_id").ok().flatten();
+            let replaced_by = match (r_ty, r_id) {
+                (Some(t), Some(i)) => EntityUid::new(t, i).ok(),
+                _ => None,
+            };
+            EntityStatus::Deprecated { replaced_by }
+        } else {
+            EntityStatus::Active
+        };
+        Ok(StoredEntity {
+            uid,
+            attrs,
+            metadata_json,
+            parents: BTreeSet::new(),
+            status,
+        })
+    }
+
+    pub(super) fn parse_edge_row(row: &QueryResult) -> Result<StoredEdge, AuthzError> {
+        let c_ty: String = row
+            .try_get("", "child_type")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge child_type column: {e}")))?;
+        let c_id: String = row
+            .try_get("", "child_id")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge child_id column: {e}")))?;
+        let p_ty: String = row
+            .try_get("", "parent_type")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_type column: {e}")))?;
+        let p_id: String = row
+            .try_get("", "parent_id")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_id column: {e}")))?;
+        let expires_at_us: Option<i64> = row.try_get("", "expires_at_us").ok().flatten();
+        let granted_by_type: String = row.try_get("", "granted_by_type").unwrap_or_default();
+        let granted_by_id: String = row.try_get("", "granted_by_id").unwrap_or_default();
+        let reason: String = row.try_get("", "reason").unwrap_or_default();
+        Ok(StoredEdge {
+            child: EntityUid::new(c_ty, c_id)?,
+            parent: EntityUid::new(p_ty, p_id)?,
+            expires_at_us,
+            granted_by_type,
+            granted_by_id,
+            reason,
+        })
+    }
+}

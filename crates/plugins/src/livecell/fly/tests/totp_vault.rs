@@ -128,15 +128,11 @@ async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     let db = Database::connect(url.as_str()).await.unwrap();
     Migrator::up(&db, None).await.unwrap();
 
-    let old_service = SeaOrmAccountService::new(
-        db.clone(),
-        TotpVault::new(app_key(2)),
-        "kxed",
-        tables(),
-    )
-    .await
-    .unwrap()
-    .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
+    let old_service =
+        SeaOrmAccountService::new(db.clone(), TotpVault::new(app_key(2)), "kxed", tables())
+            .await
+            .unwrap()
+            .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
     let account = NewAccount {
         username: "erin",
         display_name: "Erin",

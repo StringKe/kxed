@@ -108,8 +108,8 @@ async fn only_a_path_naming_another_tenant_suggests_switching_tenant() {
 #[tokio::test]
 async fn app_launcher_url_propagates_through_panel_access_and_across_clones() {
     let dir = std::sync::Arc::new(super::service::Directory::default());
-    let base_accounts = crate::livecell::FlyAccounts::new("/account", "/admin", dir.clone())
-        .expect("accounts");
+    let base_accounts =
+        crate::livecell::FlyAccounts::new("/account", "/admin", dir.clone()).expect("accounts");
     assert_eq!(PanelAccess::app_launcher_url(&base_accounts), None);
 
     let configured = base_accounts

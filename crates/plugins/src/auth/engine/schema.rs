@@ -1,11 +1,10 @@
 //! `kxed_core::auth::SchemaRegistry` 到 `cedar_policy::Schema` 的合成器。
-//!
-//! 负责将应用声明的实体、资源与动作片段合并为完整 Cedar JSON Schema，
-//! 并自动注入内置实体（`Group`、`Role`、`System`）、内置账户敏感动作（`Auth::Action::*`）
-//! 与标准 [`kxed_core::auth::AuthContext`] 字段声明，确保启动期 `ValidationMode::Strict` 一次通过。
+//! 合并实体、资源、动作并自动注入内置类型与标准 `AuthContext` 字段。
 
 use cedar_policy::Schema;
-use kxed_core::auth::{ActionSchema, AttrSchema, AttrType, AuthzError, EntityTypeSchema, SchemaRegistry};
+use kxed_core::auth::{
+    ActionSchema, AttrSchema, AttrType, AuthzError, EntityTypeSchema, SchemaRegistry,
+};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -164,7 +163,10 @@ fn entity_to_cedar_json(entity: &EntityTypeSchema) -> Value {
         obj.insert("memberOfTypes".to_owned(), json!(entity.member_of));
     }
     if !entity.attrs.is_empty() {
-        obj.insert("shape".to_owned(), record_attrs_to_cedar_json(&entity.attrs));
+        obj.insert(
+            "shape".to_owned(),
+            record_attrs_to_cedar_json(&entity.attrs),
+        );
     }
     Value::Object(obj)
 }
@@ -185,23 +187,7 @@ fn action_to_cedar_json(
 }
 
 /// 生成标准 `AuthContext` 的 Cedar Record Schema。
-///
-/// 必填字段（由引擎每次求值前保证填充）：
-/// - `action_id`: String
-/// - `is_restricted_token`: Boolean
-/// - `token_abilities`: Set<String>
-/// - `is_cookie_session`: Boolean
-///
-/// 可选字段（按需注入，策略用 `context has <field>` 判断）：
-/// - `tenant`: String
-/// - `recent_auth`: Record { verified: Boolean, age_secs: Long, factor: String }
-/// - `impersonator`: String（格式 `EntityType::"id"`，便于任意主体类型模拟）
-/// - `on_behalf_of`: Entity（实体引用，如 `Employee` / `User` / `AdminUser`，并自动进入 `load_closure`）
-/// - `auth_scheme`: String
-/// - `client_ip`: String
-/// - `credential_id`: String
-/// - `request_id`: String
-/// - `system_call_reason`: String
+/// 包含引擎必填上下文与按需注入的可选字段（如 `tenant`、`recent_auth`、`on_behalf_of`）。
 fn standard_auth_context_json(on_behalf_of_type: &str) -> Value {
     json!({
         "type": "Record",
@@ -235,10 +221,7 @@ fn standard_auth_context_json(on_behalf_of_type: &str) -> Value {
     })
 }
 
-fn resolve_on_behalf_of_type(
-    registry: &SchemaRegistry,
-    effective_principals: &[String],
-) -> String {
+fn resolve_on_behalf_of_type(registry: &SchemaRegistry, effective_principals: &[String]) -> String {
     if let Some(explicit) = registry.on_behalf_of_type() {
         return explicit.to_owned();
     }

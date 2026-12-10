@@ -29,8 +29,7 @@ impl Authorizer for OnlyRoot {
         request: &'a AuthzRequest,
     ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
         Box::pin(async move {
-            if request.action == "Auth::Action::\"Impersonate\""
-                && request.principal.id() == "root"
+            if request.action == "Auth::Action::\"Impersonate\"" && request.principal.id() == "root"
             {
                 Ok(AuthzDecision::allow(vec!["only-root".to_owned()], 0))
             } else {

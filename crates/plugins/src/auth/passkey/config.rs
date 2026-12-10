@@ -9,7 +9,8 @@ const KXED_PASSKEY_USER_NAMESPACE: Uuid = Uuid::from_bytes([
 ]);
 
 /// Passkey（WebAuthn / FIDO2）Relying Party 配置。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PasskeyConfig {
     /// Relying Party ID（有效域名，如 `"example.com"` 或 `"localhost"`）。
     pub rp_id: String,
@@ -22,6 +23,7 @@ pub struct PasskeyConfig {
 }
 
 /// [`PasskeyConfig`] 校验与 `Webauthn` 构造错误。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PasskeyConfigError {
     #[error("passkey rp_id must not be empty")]

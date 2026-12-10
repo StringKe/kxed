@@ -1,8 +1,8 @@
-use crate::cache::CachePlugin;
 use crate::auth::otp::{
     OtpError, OtpPlugin, OtpRecord, OtpService, OtpStore, OtpStoreDecision, OtpStoreFuture,
     OtpStoreMutation,
 };
+use crate::cache::CachePlugin;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

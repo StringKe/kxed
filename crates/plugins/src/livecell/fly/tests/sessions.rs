@@ -133,11 +133,7 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
         "{}",
         page.html
     );
-    assert!(
-        !page.html.contains("kxed-fly-sessions-ua"),
-        "{}",
-        page.html
-    );
+    assert!(!page.html.contains("kxed-fly-sessions-ua"), "{}", page.html);
     assert!(
         page.html.contains(&format!("title=\"{chrome_mac}\"")),
         "{}",
