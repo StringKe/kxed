@@ -184,9 +184,13 @@ impl Shell<'_> {
         } else {
             self.apps
         };
-        if let Some(switcher) =
-            crate::fly::panel::apps::render(ctx, apps, self.shared.app_switcher_mode)
-        {
+        let launcher_url = self.shared.effective_app_launcher_url();
+        if let Some(switcher) = crate::fly::panel::apps::render(
+            ctx,
+            apps,
+            self.shared.app_switcher_mode,
+            launcher_url.as_deref(),
+        ) {
             layout = layout.sidebar_header(switcher);
         }
         if let Some(sub_navigation) = self.sub_navigation {

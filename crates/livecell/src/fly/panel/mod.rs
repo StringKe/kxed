@@ -102,6 +102,20 @@ struct Shared {
     api_tokens: Option<api_tokens::ApiTokensConfig>,
     apps: Vec<AppLink>,
     app_switcher_mode: AppSwitcherMode,
+    app_launcher_url: Option<String>,
+}
+
+impl Shared {
+    /// 生效的应用启动器地址：优先使用 `Panel::with_app_launcher` 显式配置，否则回退 `PanelAccess::app_launcher_url()`。
+    pub(in crate::fly::panel) fn effective_app_launcher_url(&self) -> Option<String> {
+        self.app_launcher_url
+            .clone()
+            .or_else(|| self.access.app_launcher_url())
+            .and_then(|url| {
+                let trimmed = url.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            })
+    }
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
@@ -173,6 +187,7 @@ impl Panel {
                 api_tokens: None,
                 apps: Vec::new(),
                 app_switcher_mode: AppSwitcherMode::Auto,
+                app_launcher_url: None,
             },
             default_api_tokens,
             transfers: Vec::new(),
@@ -206,6 +221,15 @@ impl Panel {
     /// 指定多应用切换器的展示形态（默认 [`AppSwitcherMode::Auto`] 按数量与分类/二级目录自适应）。
     pub fn app_switcher_mode(mut self, mode: AppSwitcherMode) -> Self {
         self.shared.app_switcher_mode = mode;
+        self
+    }
+
+    /// 配置完整应用启动器（App Launcher）跳转地址；为空或仅空白时忽略。
+    /// 优先级高于 [`PanelAccess::app_launcher_url`]。
+    pub fn with_app_launcher(mut self, url: impl Into<String>) -> Self {
+        let url = url.into();
+        let trimmed = url.trim();
+        self.shared.app_launcher_url = (!trimmed.is_empty()).then(|| trimmed.to_owned());
         self
     }
 

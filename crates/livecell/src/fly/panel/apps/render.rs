@@ -9,7 +9,12 @@ use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::{Assets, Html, RenderCtx};
 
-pub(super) fn render(ctx: &RenderCtx<'_>, apps: &[AppLink], mode: AppSwitcherMode) -> Option<Html> {
+pub(super) fn render(
+    ctx: &RenderCtx<'_>,
+    apps: &[AppLink],
+    mode: AppSwitcherMode,
+    launcher_url: Option<&str>,
+) -> Option<Html> {
     if apps.len() <= 1 {
         return None;
     }
@@ -108,6 +113,10 @@ pub(super) fn render(ctx: &RenderCtx<'_>, apps: &[AppLink], mode: AppSwitcherMod
                 .attr("x-cloak", "")
                 .child(Html::text(&i18n::text(ctx, "fly-apps-no-match", &[]))),
         );
+    }
+
+    if let Some(footer) = render_launcher_footer(ctx, launcher_url) {
+        panel = panel.child(footer);
     }
 
     let assets = Assets::default().styles([
@@ -347,4 +356,46 @@ fn render_item(app: &AppLink, is_flat_menu: bool) -> Html {
         link = link.aria("current", "true");
     }
     link.to_html()
+}
+
+fn render_launcher_footer(ctx: &RenderCtx<'_>, launcher_url: Option<&str>) -> Option<Html> {
+    let url = launcher_url?.trim();
+    if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
+        return None;
+    }
+    let label = i18n::text(ctx, "fly-app-launcher-open", &[]);
+    Some(
+        HtmlDiv::new()
+            .class("kxed-fly-app-switcher-footer")
+            .child(
+                HtmlA::new()
+                    .href(url)
+                    .class("kxed-fly-app-switcher-launcher")
+                    .data("livecell-external", "true")
+                    .child(
+                        HtmlSpan::new()
+                            .class("kxed-fly-app-switcher-launcher-icon")
+                            .aria("hidden", "true")
+                            .child(launcher_icon()),
+                    )
+                    .child(
+                        HtmlSpan::new()
+                            .class("kxed-fly-app-switcher-launcher-label")
+                            .child(Html::text(&label)),
+                    )
+                    .child(
+                        HtmlSpan::new()
+                            .class("kxed-fly-app-switcher-launcher-arrow")
+                            .aria("hidden", "true")
+                            .child(Html::text("→")),
+                    ),
+            )
+            .to_html(),
+    )
+}
+
+fn launcher_icon() -> Html {
+    Html::dangerously_from_raw(
+        "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"5\" cy=\"5\" r=\"1.8\"/><circle cx=\"12\" cy=\"5\" r=\"1.8\"/><circle cx=\"19\" cy=\"5\" r=\"1.8\"/><circle cx=\"5\" cy=\"12\" r=\"1.8\"/><circle cx=\"12\" cy=\"12\" r=\"1.8\"/><circle cx=\"19\" cy=\"12\" r=\"1.8\"/><circle cx=\"5\" cy=\"19\" r=\"1.8\"/><circle cx=\"12\" cy=\"19\" r=\"1.8\"/><circle cx=\"19\" cy=\"19\" r=\"1.8\"/></svg>",
+    )
 }

@@ -239,6 +239,12 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
+    /// 同 [`FlyAccountPlugin::with_app_launcher`]：配置完整应用启动器（App Launcher）跳转地址。
+    pub fn with_app_launcher(self, url: impl Into<String>) -> Self {
+        let url = url.into();
+        self.with_accounts(|accounts| accounts.with_app_launcher(url))
+    }
+
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
     fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);

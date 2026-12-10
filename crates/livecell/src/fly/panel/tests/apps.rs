@@ -334,3 +334,121 @@ async fn core_and_miniapps_toggle_folder_expansion_by_active_location() {
     );
     assert!(s_mini.contains("aria-current=\"true\""), "{s_mini}");
 }
+
+struct LauncherAccess {
+    launcher_url: Option<String>,
+}
+
+impl crate::fly::panel::PanelAccess for LauncherAccess {
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    fn app_launcher_url(&self) -> Option<String> {
+        self.launcher_url.clone()
+    }
+}
+
+async fn render_panel_with_launcher(
+    apps: Vec<AppLink>,
+    access_url: Option<&str>,
+    panel_url: Option<&str>,
+) -> String {
+    let runtime = LivecellRuntime::default();
+    let access = Arc::new(LauncherAccess {
+        launcher_url: access_url.map(str::to_owned),
+    });
+    let mut panel = Panel::new("admin", "/admin", access).page("work", "Workbench", counter);
+    if !apps.is_empty() {
+        panel = panel.with_apps(apps);
+    }
+    if let Some(url) = panel_url {
+        panel = panel.with_app_launcher(url);
+    }
+    panel.register(&runtime).unwrap();
+    let page = runtime
+        .mount("/admin/work", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    page.html.__rendered().to_string()
+}
+
+#[tokio::test]
+async fn app_switcher_omits_launcher_footer_when_unconfigured_or_unsafe() {
+    let apps = vec![
+        AppLink::new("Orders", "https://orders.example.com/admin").active(),
+        AppLink::new("Billing", "https://billing.example.com/admin"),
+    ];
+    for (access_url, panel_url) in [
+        (None, None),
+        (Some("   "), None),
+        (None, Some("")),
+        (None, Some("javascript:alert(1)")),
+        (Some("data:text/html,boom"), None),
+    ] {
+        let html = render_panel_with_launcher(apps.clone(), access_url, panel_url).await;
+        let sidebar = aside(&html);
+        assert!(sidebar.contains("kxed-fly-app-switcher-panel"), "{sidebar}");
+        assert!(
+            !sidebar.contains("kxed-fly-app-switcher-footer"),
+            "footer must not render for ({access_url:?}, {panel_url:?}): {sidebar}"
+        );
+        assert!(
+            !sidebar.contains("kxed-fly-app-switcher-launcher"),
+            "{sidebar}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn app_switcher_renders_launcher_footer_and_prefers_panel_override() {
+    let apps = vec![
+        AppLink::new("Orders", "https://orders.example.com/admin").active(),
+        AppLink::new("Billing", "https://billing.example.com/admin"),
+    ];
+
+    // Falls back to PanelAccess::app_launcher_url when Panel::with_app_launcher is unset.
+    let from_access =
+        render_panel_with_launcher(apps.clone(), Some("https://hub.example.com/apps"), None).await;
+    let s_access = aside(&from_access);
+    assert!(
+        s_access.contains("kxed-fly-app-switcher-footer"),
+        "{s_access}"
+    );
+    assert!(
+        s_access.contains("kxed-fly-app-switcher-launcher"),
+        "{s_access}"
+    );
+    assert!(
+        s_access.contains("href=\"https://hub.example.com/apps\""),
+        "{s_access}"
+    );
+    assert!(
+        s_access.contains("data-livecell-external=\"true\""),
+        "{s_access}"
+    );
+    assert!(s_access.contains("→"), "{s_access}");
+    let footer_pos = s_access.find("kxed-fly-app-switcher-footer").unwrap();
+    let footer_slice = &s_access[footer_pos..];
+    assert!(
+        footer_slice.contains("<svg ") && footer_slice.matches("<circle ").count() == 9,
+        "footer must include 9-dot svg icon: {footer_slice}"
+    );
+
+    // Panel::with_app_launcher takes precedence over PanelAccess::app_launcher_url.
+    let overridden = render_panel_with_launcher(
+        apps,
+        Some("https://hub.example.com/apps"),
+        Some("https://override.example.com/launcher"),
+    )
+    .await;
+    let s_override = aside(&overridden);
+    assert!(
+        s_override.contains("href=\"https://override.example.com/launcher\""),
+        "{s_override}"
+    );
+    assert!(
+        !s_override.contains("https://hub.example.com/apps"),
+        "{s_override}"
+    );
+}

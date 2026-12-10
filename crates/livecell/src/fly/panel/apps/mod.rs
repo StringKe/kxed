@@ -191,6 +191,7 @@ pub(in crate::fly::panel) fn render(
     ctx: &RenderCtx<'_>,
     apps: &[AppLink],
     mode: AppSwitcherMode,
+    launcher_url: Option<&str>,
 ) -> Option<Html> {
-    render::render(ctx, apps, mode)
+    render::render(ctx, apps, mode, launcher_url)
 }

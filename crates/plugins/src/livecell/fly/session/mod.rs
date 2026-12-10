@@ -63,6 +63,8 @@ pub(in crate::livecell::fly) struct Installed {
     pub app_slug: Option<String>,
     /// 插件是否启用了 `{base}/tokens` 个人 API Token 账户页（供跨克隆 `FlyAccounts` 的顶栏菜单感知）。
     pub api_tokens_enabled: bool,
+    /// 完整应用启动器（App Launcher）跳转地址（跨克隆共享）。
+    pub app_launcher_url: Option<Arc<str>>,
     /// 应用已注册统一 `Authorizer`：用户管理页据此提供「以此用户身份」模拟入口。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,
@@ -87,6 +89,8 @@ pub struct FlyAccounts {
     login_subheading: Option<Text>,
     /// 账户页顶栏与登录页面板上的品牌标识，应用不给时账户页不带品牌。
     account_brand: Option<Html>,
+    /// 完整应用启动器（App Launcher）跳转地址，启动后写入 `Installed` 实现跨克隆共享。
+    pub(in crate::livecell::fly) app_launcher_url: Option<Arc<str>>,
     /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。
     service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
@@ -127,6 +131,7 @@ impl FlyAccounts {
             login_field: LoginFieldConfig::default(),
             login_subheading: None,
             account_brand: None,
+            app_launcher_url: None,
             service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
             lifecycle: Arc::new(RwLock::new(Vec::new())),
@@ -321,6 +326,25 @@ impl FlyAccounts {
     pub fn with_accessible_apps(self, apps: impl IntoIterator<Item = AppLink>) -> Self {
         self.set_registered_apps(apps);
         self
+    }
+
+    /// 配置完整应用启动器（App Launcher）跳转地址；为空或仅空白时清除。
+    #[must_use]
+    pub fn with_app_launcher(mut self, url: impl Into<String>) -> Self {
+        let url = url.into();
+        let trimmed = url.trim();
+        self.app_launcher_url = (!trimmed.is_empty()).then(|| Arc::from(trimmed));
+        self
+    }
+
+    /// 当前生效的应用启动器地址：启动后读取 `Installed.app_launcher_url`（跨克隆共享），启动前读当前句柄配置。
+    pub fn app_launcher_url(&self) -> Option<String> {
+        if let Ok(state) = self.installed() {
+            if let Some(url) = state.app_launcher_url.as_ref() {
+                return Some(url.to_string());
+            }
+        }
+        self.app_launcher_url.as_deref().map(str::to_owned)
     }
 
     /// 替换当前已登记的跨应用切换器候选清单（供 Hub / Spoke 清单同步后热更新）。

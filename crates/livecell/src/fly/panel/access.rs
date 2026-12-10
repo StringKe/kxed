@@ -123,6 +123,11 @@ pub trait PanelAccess: Send + Sync + 'static {
     fn timezone_switcher(&self) -> Option<crate::fly::panel::TimezoneSwitcher> {
         None
     }
+
+    /// 返回完整应用启动器（App Launcher）跳转地址；缺省为 `None`，可由 `Panel::with_app_launcher` 显式覆盖。
+    fn app_launcher_url(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
@@ -151,6 +156,8 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
     fn account_tokens_url(&self) -> Option<String>;
 
     fn accessible_apps<'a>(&'a self, viewer: &'a Viewer) -> ComponentFuture<'a, Vec<AppLink>>;
+
+    fn app_launcher_url(&self) -> Option<String>;
 }
 
 impl<A: PanelAccess> ErasedPanelAccess for A {
@@ -189,5 +196,9 @@ impl<A: PanelAccess> ErasedPanelAccess for A {
 
     fn accessible_apps<'a>(&'a self, viewer: &'a Viewer) -> ComponentFuture<'a, Vec<AppLink>> {
         Box::pin(PanelAccess::accessible_apps(self, viewer))
+    }
+
+    fn app_launcher_url(&self) -> Option<String> {
+        PanelAccess::app_launcher_url(self)
     }
 }

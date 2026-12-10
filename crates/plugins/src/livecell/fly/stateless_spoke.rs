@@ -70,6 +70,13 @@ impl FlyStatelessSpokePlugin {
         self
     }
 
+    /// 同 [`FlyAccountPlugin::with_app_launcher`]：配置完整应用启动器（App Launcher）跳转地址。
+    pub fn with_app_launcher(mut self, url: impl Into<String>) -> Self {
+        self.routes = self.routes.with_app_launcher(url);
+        self.assemble();
+        self
+    }
+
     /// 账户就绪后在 `Plugin::start()` 阶段注册 Panel 与业务 Resource，直接传入已就绪的 [`AppCtx`]。
     pub fn with_panels_ctx(
         mut self,

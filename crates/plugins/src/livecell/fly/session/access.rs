@@ -201,6 +201,10 @@ impl PanelAccess for FlyAccounts {
     fn timezone_switcher(&self) -> Option<kxed_livecell::fly::TimezoneSwitcher> {
         self.configured_timezone_switcher()
     }
+
+    fn app_launcher_url(&self) -> Option<String> {
+        FlyAccounts::app_launcher_url(self)
+    }
 }
 
 impl FlyAccounts {

@@ -221,6 +221,12 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_accessible_apps(apps))
     }
 
+    /// 配置完整应用启动器（App Launcher）跳转地址，经 `PanelAccess::app_launcher_url()` 下发到挂载的 Panel。
+    pub fn with_app_launcher(self, url: impl Into<String>) -> Self {
+        let url = url.into();
+        self.map_accounts(|a| a.with_app_launcher(url))
+    }
+
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
     pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
         http::route_table(&self.accounts)
@@ -346,6 +352,7 @@ impl Plugin for FlyAccountPlugin {
             authorizer,
             app_slug,
             api_tokens_enabled: self.accounts.api_tokens_enabled(),
+            app_launcher_url: self.accounts.app_launcher_url.clone(),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts.uninstall().map_err(|e| e.to_string())?;

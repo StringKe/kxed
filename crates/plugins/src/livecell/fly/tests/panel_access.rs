@@ -104,3 +104,67 @@ async fn only_a_path_naming_another_tenant_suggests_switching_tenant() {
     assert!(!other("/reports/beta"));
     fixture.running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn app_launcher_url_propagates_through_panel_access_and_across_clones() {
+    let dir = std::sync::Arc::new(super::service::Directory::default());
+    let base_accounts = crate::livecell::FlyAccounts::new("/account", "/admin", dir.clone())
+        .expect("accounts");
+    assert_eq!(PanelAccess::app_launcher_url(&base_accounts), None);
+
+    let configured = base_accounts
+        .clone()
+        .with_app_launcher("  https://hub.example.com/apps  ");
+    assert_eq!(
+        PanelAccess::app_launcher_url(&configured).as_deref(),
+        Some("https://hub.example.com/apps")
+    );
+
+    let cleared = configured.with_app_launcher("   ");
+    assert_eq!(PanelAccess::app_launcher_url(&cleared), None);
+
+    // Configured via FlyAccountPlugin::with_app_launcher -> Installed shares across pre-existing clones.
+    let shared_accounts = std::sync::Arc::new(
+        crate::livecell::FlyAccounts::new("/account", "/admin", dir).expect("accounts"),
+    );
+    let cloned_handle = shared_accounts.clone();
+    assert_eq!(PanelAccess::app_launcher_url(&*cloned_handle), None);
+
+    let store = std::sync::Arc::new(crate::auth::MemoryAuthStore::new(64).unwrap());
+    let auth = crate::auth::AuthPlugin::new()
+        .with_store(store, shared_accounts.clone())
+        .with_sessions();
+    let fly = crate::livecell::FlyAccountPlugin::new(shared_accounts)
+        .with_app_launcher("https://hub.example.com/launcher");
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "anonymous")
+        .plugin(crate::session::SessionPlugin::new())
+        .plugin(auth)
+        .plugin(crate::livecell::LivecellPlugin::new())
+        .plugin(fly)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot fly plugin with app launcher");
+
+    assert_eq!(
+        PanelAccess::app_launcher_url(&*cloned_handle).as_deref(),
+        Some("https://hub.example.com/launcher")
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "livecell-fly-seaorm")]
+#[test]
+fn database_account_plugin_exposes_with_app_launcher() {
+    let dir = std::sync::Arc::new(super::service::Directory::default());
+    let accounts = std::sync::Arc::new(
+        crate::livecell::FlyAccounts::new("/account", "/admin", dir).expect("accounts"),
+    );
+    let plugin = crate::livecell::FlyAccountPlugin::database(accounts)
+        .with_app_launcher("https://hub.example.com/apps");
+    assert_eq!(
+        PanelAccess::app_launcher_url(&*plugin.routes.accounts).as_deref(),
+        Some("https://hub.example.com/apps")
+    );
+}
