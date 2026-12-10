@@ -107,6 +107,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | 插件（模块） | facade feature | 用途 |
 | --- | --- | --- |
 | [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-fly-seaorm`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
+| [Native Shell 集成（`nsh`）](NSH.md) | `nsh`、`nsh-sql` | Native Shell `.nshpkg` OTA 与原生 App 签名更新清单、吊销列表、Web 静态托管与 `nsh dev` 代理及 NSH TSX RPC 客户端生成 |
 | [服务端模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | MiniJinja PHP/Blade 风格多语言模板 SSR、官方插件只读桥接、局部块刷新、单二进制嵌入、表单错误回显与错误页定制 |
 | [多语言（`i18n`）](I18N.md) | `i18n`、`i18n-db` | HTTP 多语言协商、RTL 文字方向、路径前缀路由、数据库动态翻译热覆盖与校验错误翻译；底层 Fluent 目录库 [kxed-i18n](../../i18n/README.md) 与 Livecell 共用 |
 

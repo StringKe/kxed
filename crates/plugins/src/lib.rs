@@ -60,6 +60,9 @@ pub mod mesh;
 #[cfg(feature = "notify")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
 pub mod notify;
+#[cfg(feature = "nsh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "nsh")))]
+pub mod nsh;
 #[cfg(feature = "object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store;

@@ -1,0 +1,382 @@
+use super::{
+    generate_nsh_rpc_client, http, sha256_hex, verify_ed25519_signature, web, MemoryNshStore,
+    NewNshAppRelease, NewNshPackage, NshError, NshHandle, NshPlatformAsset, NshRevocationList,
+    NshRpcClientOptions, NshSigningKey, NshStore, NshTables, NshWebConfig,
+};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+#[test]
+fn ed25519_signing_key_roundtrips_and_rejects_tampering() {
+    let key = NshSigningKey::generate().unwrap();
+    let pub_b64 = key.public_key_base64();
+    let payload = br#"{"version":"1.2.0","build":12}"#;
+    let sig = key.sign_base64(payload);
+
+    verify_ed25519_signature(&pub_b64, payload, &sig).unwrap();
+    assert!(verify_ed25519_signature(&pub_b64, b"tampered", &sig).is_err());
+
+    // 32-byte seed loading
+    let seed_key = NshSigningKey::from_seed(&[7u8; 32]).unwrap();
+    let sig2 = seed_key.sign_base64(payload);
+    verify_ed25519_signature(&seed_key.public_key_base64(), payload, &sig2).unwrap();
+}
+
+#[tokio::test]
+async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
+    let store: Arc<dyn NshStore> = Arc::new(MemoryNshStore::new());
+    let key = NshSigningKey::generate().unwrap();
+    let pub_b64 = key.public_key_base64();
+    let handle = Arc::new(NshHandle::new(store, Some(key), "/_nsh"));
+
+    let mut localized = BTreeMap::new();
+    localized.insert("zh-CN".to_owned(), "# 更新说明\n- 修复问题".to_owned());
+
+    let pkg1 = handle
+        .publish_package(NewNshPackage {
+            app_id: "com.example.notes".to_owned(),
+            channel: "stable".to_owned(),
+            version: "1.0.0".to_owned(),
+            build: 10,
+            min_runtime: "0.2.0".to_owned(),
+            file_name: "com.example.notes-10.nshpkg".to_owned(),
+            release_key_id: Some("key-1".to_owned()),
+            notes: Some("Initial OTA".to_owned()),
+            localized_notes: localized.clone(),
+            bytes: b"fake-nshpkg-build-10".to_vec(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(pkg1.sha256, sha256_hex(b"fake-nshpkg-build-10"));
+
+    // 防回滚：build <= 10 必须被拒绝
+    let err = handle
+        .publish_package(NewNshPackage {
+            app_id: "com.example.notes".to_owned(),
+            channel: "stable".to_owned(),
+            version: "1.0.0".to_owned(),
+            build: 10,
+            min_runtime: "0.2.0".to_owned(),
+            file_name: "com.example.notes-10b.nshpkg".to_owned(),
+            release_key_id: None,
+            notes: None,
+            localized_notes: BTreeMap::new(),
+            bytes: b"dup".to_vec(),
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NshError::RollbackRejected { .. }));
+
+    // 发布 build 11
+    let pkg2 = handle
+        .publish_package(NewNshPackage {
+            app_id: "com.example.notes".to_owned(),
+            channel: "stable".to_owned(),
+            version: "1.0.1".to_owned(),
+            build: 11,
+            min_runtime: "0.2.0".to_owned(),
+            file_name: "com.example.notes-11.nshpkg".to_owned(),
+            release_key_id: Some("key-2".to_owned()),
+            notes: Some("Hotfix".to_owned()),
+            localized_notes: localized,
+            bytes: b"fake-nshpkg-build-11".to_vec(),
+        })
+        .await
+        .unwrap();
+
+    // 同时发布原生 App 更新资产
+    let mut platforms = BTreeMap::new();
+    platforms.insert(
+        "macos-aarch64".to_owned(),
+        NshPlatformAsset {
+            url: "assets/Notes-1.0.1-macos-aarch64.tar.gz".to_owned(),
+            sha256: Some(sha256_hex(b"macos-archive")),
+            size_bytes: Some(13),
+            patches: BTreeMap::new(),
+        },
+    );
+    handle
+        .upload_asset(
+            "com.example.notes",
+            "stable",
+            "Notes-1.0.1-macos-aarch64.tar.gz",
+            b"macos-archive".to_vec(),
+        )
+        .await
+        .unwrap();
+    handle
+        .publish_app_release(NewNshAppRelease {
+            app_id: "com.example.notes".to_owned(),
+            channel: "stable".to_owned(),
+            version: "1.0.1".to_owned(),
+            build: 11,
+            notes: Some("App release 1.0.1".to_owned()),
+            localized_notes: BTreeMap::new(),
+            platforms,
+        })
+        .await
+        .unwrap();
+
+    let app = http::router(handle.clone());
+
+    // 1. 拉取 latest.json 与 latest.json.sig 并验签
+    let manifest_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/updates/com.example.notes/stable/latest.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(manifest_resp.status(), StatusCode::OK);
+    let manifest_bytes = axum::body::to_bytes(manifest_resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+
+    let sig_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/updates/com.example.notes/stable/latest.json.sig")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sig_resp.status(), StatusCode::OK);
+    let sig_bytes = axum::body::to_bytes(sig_resp.into_body(), 4096)
+        .await
+        .unwrap();
+    let sig_str = std::str::from_utf8(&sig_bytes).unwrap();
+    verify_ed25519_signature(&pub_b64, &manifest_bytes, sig_str).unwrap();
+
+    let manifest_json: serde_json::Value = serde_json::from_slice(&manifest_bytes).unwrap();
+    assert_eq!(manifest_json["build"], 11);
+    assert_eq!(manifest_json["package"]["sha256"], pkg2.sha256);
+    assert_eq!(
+        manifest_json["localizedNotes"]["zh-CN"]["url"],
+        "notes.zh-CN.md"
+    );
+
+    // 2. 拉取多语言发行说明
+    let notes_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/updates/com.example.notes/stable/notes.zh-CN.md")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(notes_resp.status(), StatusCode::OK);
+
+    // 3. 下载同源 .nshpkg 资产
+    let asset_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/updates/com.example.notes/stable/assets/com.example.notes-11.nshpkg")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(asset_resp.status(), StatusCode::OK);
+    assert_eq!(
+        asset_resp
+            .headers()
+            .get("x-content-sha256")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        pkg2.sha256
+    );
+
+    // 4. 吊销 build 11 后，latest.json 自动过滤已吊销包并回退到未吊销的 build 10
+    handle
+        .publish_revocation_list(NshRevocationList {
+            app_id: "com.example.notes".to_owned(),
+            sequence: 1,
+            revoked_keys: Vec::new(),
+            revoked_packages: vec![pkg2.sha256.clone()],
+            signature: Some("root-sig".to_owned()),
+            updated_at_ms: 1_770_000_000_000,
+        })
+        .await
+        .unwrap();
+
+    // 旧 sequence 必须被拒绝
+    let seq_err = handle
+        .publish_revocation_list(NshRevocationList {
+            app_id: "com.example.notes".to_owned(),
+            sequence: 1,
+            revoked_keys: Vec::new(),
+            revoked_packages: Vec::new(),
+            signature: None,
+            updated_at_ms: 1_770_000_000_001,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        seq_err,
+        NshError::RevocationSequenceRejected { .. }
+    ));
+
+    let rev_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/_nsh/revocations/com.example.notes/revocations.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rev_resp.status(), StatusCode::OK);
+
+    let after_rev = handle
+        .latest_active_package("com.example.notes", "stable")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_rev.build, pkg1.build);
+}
+
+#[tokio::test]
+async fn nsh_web_static_hosting_serves_wasm_spa_fallback_and_blocks_traversal() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), "<html>NSH Web</html>").unwrap();
+    std::fs::write(dir.path().join("runtime.wasm"), b"\0asm\x01\0\0\0").unwrap();
+
+    let cfg = NshWebConfig::static_dir("/app", dir.path());
+    let router = web::router(&cfg);
+
+    let root = router
+        .clone()
+        .oneshot(Request::get("/app").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(root.status(), StatusCode::OK);
+    assert_eq!(
+        root.headers().get("cache-control").unwrap(),
+        "no-cache"
+    );
+
+    let wasm = router
+        .clone()
+        .oneshot(
+            Request::get("/app/runtime.wasm")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wasm.status(), StatusCode::OK);
+    assert_eq!(
+        wasm.headers().get("content-type").unwrap(),
+        "application/wasm"
+    );
+
+    // SPA 路由回退到 index.html
+    let spa = router
+        .clone()
+        .oneshot(
+            Request::get("/app/settings/profile")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(spa.status(), StatusCode::OK);
+
+    // 缺失的静态资产返回 404，不回退 HTML
+    let missing_js = router
+        .clone()
+        .oneshot(
+            Request::get("/app/missing.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing_js.status(), StatusCode::NOT_FOUND);
+
+    // 路径穿越被拒绝
+    let traversal = router
+        .clone()
+        .oneshot(
+            Request::get("/app/..%2Fsecret.txt")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(traversal.status(), StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn nsh_rpc_codegen_emits_signal_hooks_and_snowflake_string_type() {
+    let describe = r#"{
+        "procedures": [
+            { "name": "orders.list", "kind": "query" },
+            { "name": "orders.create", "kind": "mutation" }
+        ]
+    }"#;
+    let ts = generate_nsh_rpc_client(describe, &NshRpcClientOptions::new()).unwrap();
+    assert!(ts.contains("import { signal } from \"nsh\";"), "{ts}");
+    assert!(ts.contains("export type SnowflakeId = string;"), "{ts}");
+    assert!(ts.contains("ordersList:"), "{ts}");
+    assert!(ts.contains("ordersCreate:"), "{ts}");
+    assert!(ts.contains("createNshRpcQuery"), "{ts}");
+}
+
+#[cfg(all(feature = "nsh-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn sql_nsh_store_with_custom_table_prefix_roundtrips_and_enforces_guards() {
+    use super::SqlNshStore;
+    use crate::seaorm::sea_orm::Database;
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let tables = NshTables::with_prefix("hub").unwrap();
+    assert_eq!(tables.packages, "hub_nsh_packages");
+    assert_eq!(tables.app_releases, "hub_nsh_app_releases");
+    assert_eq!(tables.revocations, "hub_nsh_revocations");
+    assert_eq!(tables.blobs, "hub_nsh_blobs");
+
+    let sql_store = Arc::new(SqlNshStore::with_tables(db, tables));
+    sql_store.ensure_schema().await.unwrap();
+
+    let handle = NshHandle::new(sql_store, Some(NshSigningKey::generate().unwrap()), "/_nsh");
+    let pkg = handle
+        .publish_package(NewNshPackage {
+            app_id: "com.hub.desktop".to_owned(),
+            channel: "stable".to_owned(),
+            version: "2.0.0".to_owned(),
+            build: 42,
+            min_runtime: "0.3.0".to_owned(),
+            file_name: "com.hub.desktop-42.nshpkg".to_owned(),
+            release_key_id: Some("rk-42".to_owned()),
+            notes: Some("SQL backed".to_owned()),
+            localized_notes: BTreeMap::new(),
+            bytes: b"sql-nshpkg-bytes".to_vec(),
+        })
+        .await
+        .unwrap();
+    assert!(pkg.id > 0);
+
+    let signed = handle
+        .build_signed_manifest("com.hub.desktop", "stable")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(signed.manifest.build, 42);
+    assert!(signed.signature_base64.is_some());
+
+    let blob = handle
+        .get_asset("com.hub.desktop", "stable", "com.hub.desktop-42.nshpkg")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(blob, b"sql-nshpkg-bytes");
+}

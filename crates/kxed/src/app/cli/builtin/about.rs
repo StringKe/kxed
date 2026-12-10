@@ -203,6 +203,8 @@ features!(
     "notify",
     "notify-fcm",
     "notify-webpush",
+    "nsh",
+    "nsh-sql",
     "object-store",
     "object-store-tus",
     "openapi",

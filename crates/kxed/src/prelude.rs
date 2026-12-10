@@ -39,6 +39,8 @@ pub use crate::plugins::livecell::AppCtxLivecell as _;
 pub use crate::plugins::mail::AppCtxMail as _;
 #[cfg(feature = "notify")]
 pub use crate::plugins::notify::AppCtxNotify as _;
+#[cfg(feature = "nsh")]
+pub use crate::plugins::nsh::AppCtxNsh as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
 #[cfg(feature = "object-store")]

@@ -408,6 +408,20 @@ object-store = [
     "dep:tracing",
     "dep:walkdir",
 ]
+nsh = [
+    "dep:axum",
+    "dep:base64",
+    "dep:const-hex",
+    "dep:reqwest",
+    "dep:ring",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:tokio",
+    "dep:tracing",
+]
+nsh-sql = ["nsh", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
+
 object-store-multipart = ["object-store", "kxed-core/multipart"]
 object-store-s3 = ["dep:object_store", "object_store/aws"]
 object-store-tus = [

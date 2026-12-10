@@ -1,0 +1,107 @@
+use kxed_core::database::TableNameError;
+use kxed_core::AppErr;
+use std::fmt;
+
+/// Native Shell 插件错误类型。
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum NshError {
+    /// 非法的 `app_id`、`channel`、文件名或路径参数。
+    InvalidInput(String),
+    /// 发布版本号或 `build` 序号回退（低于已有最新版本），被防回滚护栏拒绝。
+    RollbackRejected {
+        app_id: String,
+        channel: String,
+        attempted: u64,
+        latest: u64,
+    },
+    /// 吊销列表 `sequence` 必须严格递增，拒绝旧序号重放。
+    RevocationSequenceRejected {
+        app_id: String,
+        attempted: u64,
+        latest: u64,
+    },
+    /// Ed25519 密钥解析、签名或验签失败。
+    Crypto(String),
+    /// 目标资源不存在。
+    NotFound(String),
+    /// 底层存储不可用或执行失败。
+    Store(String),
+    /// RPC 描述文档解析或代码生成失败。
+    RpcCodegen(String),
+}
+
+impl fmt::Display for NshError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidInput(msg) => write!(f, "invalid NSH input: {msg}"),
+            Self::RollbackRejected {
+                app_id,
+                channel,
+                attempted,
+                latest,
+            } => write!(
+                f,
+                "rollback rejected for {app_id}/{channel}: build {attempted} must be greater than latest build {latest}"
+            ),
+            Self::RevocationSequenceRejected {
+                app_id,
+                attempted,
+                latest,
+            } => write!(
+                f,
+                "revocation sequence rejected for {app_id}: sequence {attempted} must be greater than latest {latest}"
+            ),
+            Self::Crypto(msg) => write!(f, "NSH cryptographic error: {msg}"),
+            Self::NotFound(msg) => write!(f, "NSH resource not found: {msg}"),
+            Self::Store(msg) => write!(f, "NSH store error: {msg}"),
+            Self::RpcCodegen(msg) => write!(f, "NSH RPC codegen error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for NshError {}
+
+impl From<NshError> for AppErr {
+    fn from(error: NshError) -> Self {
+        match error {
+            NshError::InvalidInput(msg) | NshError::RpcCodegen(msg) => {
+                AppErr::bad_request(msg)
+            }
+            NshError::RollbackRejected { .. } | NshError::RevocationSequenceRejected { .. } => {
+                AppErr::conflict(error.to_string())
+            }
+            NshError::NotFound(_) => AppErr::not_found(),
+            NshError::Crypto(msg) | NshError::Store(msg) => AppErr::internal(msg),
+        }
+    }
+}
+
+/// [`crate::nsh::NshTables`] 表名配置校验错误。
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NshTablesError {
+    /// 表名或前缀不合法。
+    InvalidTableName(TableNameError),
+    /// 多张表配置了相同的物理表名。
+    DuplicateTableName(String),
+}
+
+impl fmt::Display for NshTablesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTableName(err) => err.fmt(f),
+            Self::DuplicateTableName(name) => {
+                write!(f, "duplicate NSH table name configured: {name:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for NshTablesError {}
+
+impl From<TableNameError> for NshTablesError {
+    fn from(err: TableNameError) -> Self {
+        Self::InvalidTableName(err)
+    }
+}
