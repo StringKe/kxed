@@ -1,3 +1,4 @@
+mod backend_kind;
 mod binaries;
 mod comments;
 mod css_calc;
@@ -5,7 +6,10 @@ mod css_tokens;
 mod icons;
 mod layout;
 mod limits;
+mod loom_cfg;
 pub(crate) mod naming;
+mod request_context;
+mod scaffolds;
 mod waits;
 mod wire_names;
 
@@ -201,6 +205,10 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(icons::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
+    failures.extend(request_context::failures(&shown, &lines));
+    failures.extend(backend_kind::failures(&shown, &lines));
+    failures.extend(loom_cfg::failures(&shown, &lines));
+    failures.extend(scaffolds::failures(&shown));
     Ok((lines.len(), failures))
 }
 
@@ -221,6 +229,8 @@ fn is_test_file(path: &Path) -> bool {
 }
 
 #[cfg(test)]
+mod backend_kind_tests;
+#[cfg(test)]
 mod css_calc_tests;
 #[cfg(test)]
 mod css_tokens_tests;
@@ -228,6 +238,12 @@ mod css_tokens_tests;
 mod icons_tests;
 #[cfg(test)]
 mod layout_tests;
+#[cfg(test)]
+mod loom_cfg_tests;
+#[cfg(test)]
+mod request_context_tests;
+#[cfg(test)]
+mod scaffolds_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
