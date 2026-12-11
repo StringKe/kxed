@@ -78,6 +78,20 @@ impl RuntimeShared {
         let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
         self.metrics
             .record_terminal(entry.name, entry.mode, status, elapsed);
+        if status == TaskStatus::Succeeded {
+            if let crate::task::TaskOrigin::Cron(occurrence) = entry.origin {
+                if let Some(slug) = self.cron_heartbeat(occurrence.schedule_id()) {
+                    tracing::info!(
+                        target: "kxed::cron::heartbeat",
+                        heartbeat = %slug,
+                        task = entry.name,
+                        task_id = %entry.id,
+                        status = "info",
+                        "heartbeat"
+                    );
+                }
+            }
+        }
         crate::task::durable::report_settled(entry.name, status, entry.has_panicked());
     }
 }

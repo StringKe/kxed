@@ -43,8 +43,9 @@ pub(super) fn environment(
 }
 
 /// 返回解析后的目录与是否显式选择；显式选择的目录不存在时由读取层 fail-closed。
+/// 未显式设置 `root` 与配置目录时，依次查找工作目录 `./config` 与可执行文件旁 `<exe_dir>/config`。
 pub(super) fn config_dir(
-    root: &Path,
+    root: Option<&Path>,
     configured: Option<PathBuf>,
     process_environment: bool,
     dotenv: Option<&DotenvFile>,
@@ -59,17 +60,42 @@ pub(super) fn config_dir(
             })
             .map(PathBuf::from),
     };
-    let is_selected = selected.is_some();
-    let directory = selected.unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_DIR));
-    if directory.as_os_str().is_empty() {
-        return Err(ConfigError::InvalidPath(CONFIG_DIR_SELECTOR.into()));
+    if let Some(directory) = selected {
+        if directory.as_os_str().is_empty() {
+            return Err(ConfigError::InvalidPath(CONFIG_DIR_SELECTOR.into()));
+        }
+        let directory = if directory.is_absolute() {
+            directory
+        } else {
+            root.unwrap_or(Path::new(".")).join(directory)
+        };
+        return Ok((directory, true));
     }
-    let directory = if directory.is_absolute() {
-        directory
-    } else {
-        root.join(directory)
+    let directory = match root {
+        Some(explicit) => explicit.join(DEFAULT_CONFIG_DIR),
+        None => default_config_dir(),
     };
-    Ok((directory, is_selected))
+    Ok((directory, false))
+}
+
+fn default_config_dir() -> PathBuf {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    resolve_default_config_dir(Path::new(DEFAULT_CONFIG_DIR), exe_dir.as_deref())
+}
+
+fn resolve_default_config_dir(cwd_config: &Path, exe_dir: Option<&Path>) -> PathBuf {
+    if cwd_config.is_dir() {
+        return cwd_config.to_path_buf();
+    }
+    if let Some(dir) = exe_dir {
+        let sibling = dir.join(DEFAULT_CONFIG_DIR);
+        if sibling.is_dir() {
+            return sibling;
+        }
+    }
+    cwd_config.to_path_buf()
 }
 
 pub(super) fn validate_environment(environment: &str) -> Result<(), ConfigError> {
@@ -95,4 +121,37 @@ fn process_value(name: &str, enabled: bool) -> Result<Option<String>, ConfigErro
     std::env::var_os(name)
         .map(|value| os_string(name, value))
         .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_default_config_dir;
+
+    #[test]
+    fn default_config_dir_prefers_cwd_then_falls_back_to_exe_sibling() {
+        let cwd = tempfile::tempdir().unwrap();
+        let exe = tempfile::tempdir().unwrap();
+        let cwd_config = cwd.path().join("config");
+        let exe_config = exe.path().join("config");
+
+        // 都不存在时回退到 cwd/config。
+        assert_eq!(
+            resolve_default_config_dir(&cwd_config, Some(exe.path())),
+            cwd_config
+        );
+
+        // 仅可执行文件旁存在 config/ 时选中可执行文件旁目录。
+        std::fs::create_dir(&exe_config).unwrap();
+        assert_eq!(
+            resolve_default_config_dir(&cwd_config, Some(exe.path())),
+            exe_config
+        );
+
+        // 工作目录存在 config/ 时优先使用工作目录。
+        std::fs::create_dir(&cwd_config).unwrap();
+        assert_eq!(
+            resolve_default_config_dir(&cwd_config, Some(exe.path())),
+            cwd_config
+        );
+    }
 }

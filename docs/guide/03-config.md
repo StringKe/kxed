@@ -122,7 +122,7 @@ flowchart TD
 - **`.env` 文件只认框架变量**：`.env` 和 `.env.<KXED_ENV>` 只读取 `KXED__*`、`KXED_ENV` 与 `KXED_CONFIG_DIR`；像 `RUST_LOG`、`KXED_LOG_FORMAT` 或自定义业务变量写在 `.env` 里不会生效（启动日志会在 `dotenv_ignored` 提示），请在终端或进程管理器里直接设置。
 - **加密保存线上密钥**：需要把第三方 API 密钥随代码库提交时，先用 `openssl rand 64 | base64 | tr -d '\n'` 生成主密钥放入环境变量 `KXED_CREDENTIALS_KEY`，再运行 `cargo run -- credentials update` 加密生成 `config/credentials/<KXED_ENV>.toml.enc`（查看明文用 `credentials show`，详见 [加密配置文件](../CONFIGURATION.md#加密配置文件)）。
 
-如果在测试或特殊目录结构下需要自定义配置文件目录，可调用 `App::new().config(ConfigLoader::new()..)` 传入自定义加载器。
+生产应用直接沿用 `App::new()` 默认的 `ConfigLoader::new()`（未设 `KXED_CONFIG_DIR` 时依次查找工作目录 `./config` 与可执行文件旁 `<exe_dir>/config`），**不要**写 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))` 把开发机编译期路径写进二进制；多应用工作区本地从仓库根启动时，可传 `KXED_CONFIG_DIR=apps/<app>/config` 或切到应用目录运行。仅在测试或特殊目录结构下调用 `App::new().config(ConfigLoader::new()..)` 传入自定义加载器。
 
 ## 改端口
 
@@ -169,7 +169,7 @@ App::new()
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | 当前实例是否消费并执行 [后台任务](10-tasks.md) |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | 当前实例是否运行 [定时任务](11-cron.md) 调度器 |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | 当前实例是否托管 [有状态房间](14-residents.md) 实例 |
-| `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | 调用有状态房间方法的默认超时时间 |
+| `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `7500ms` | 调用有状态房间方法的默认超时时间 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 多实例组网时的固定种子地址列表（逗号分隔），见 [多实例集群](16-cluster.md) |
 | `page.size` | `KXED__PAGE__SIZE` | `20` | 本篇自定义的 `PageConfig` 字段 |
 | `database.url` | `KXED__DATABASE__URL` | 空 | `SeaOrmPlugin` 主数据库连接串，见 [SeaORM plugin](../../crates/plugins/docs/SEAORM.md) |

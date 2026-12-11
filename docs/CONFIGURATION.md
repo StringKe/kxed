@@ -305,7 +305,7 @@ flowchart TD
 合并与环境选择规则：
 
 - 字典深合并、数组整替：嵌套表按字段逐层合并，标量值与数组（包括空数组 `[]`）一律整体替换低层数组，不按下标拼接。
-- 目录与环境名选择：默认工作目录为 `.`、配置目录为 `config`、环境名为 `local`。`KXED_CONFIG_DIR` 与 `KXED_ENV` 的查找顺序为：`ConfigLoader` 显式方法 -> 进程环境变量 -> `.env` 文件 -> 默认值。禁止在 `.env.<环境名>` 里再写这两个选择器，否则报 `ConfigError::EnvironmentSelector`。
+- 目录与环境名选择：默认环境名为 `local`；`KXED_CONFIG_DIR` 与 `KXED_ENV` 的查找顺序为：`ConfigLoader` 显式方法 -> 进程环境变量 -> `.env` 文件 -> 默认值。未显式设置 `root` 与 `config_dir`（即默认 `ConfigLoader::new()`）时，配置目录优先取工作目录 `./config`，若不存在再取可执行文件同级目录 `<可执行文件目录>/config`。生产应用直接沿用默认 `ConfigLoader::new()`（不要写 `.root(env!("CARGO_MANIFEST_DIR"))` 把编译机路径编进二进制）；禁止在 `.env.<环境名>` 里再写这两个选择器，否则报 `ConfigError::EnvironmentSelector`。
 - 文件路径如何映射为配置段：相对配置目录的路径即配置段前缀，例如 `config/server.toml` 对应 `server` 段，`config/plugins/mail.toml` 对应 `plugins.mail` 段（深层子文件后合并，会覆盖 `config/plugins.toml` 里的 `[mail]` 表）。`.` 开头的隐藏文件与 Kubernetes 挂载产生的 `..data` 目录自动跳过。
 - 测试隔离与替换底层默认值：`ConfigLoader::testing()` 固定环境为 `test` 且不读任何外部文件与环境变量；`ConfigLoader::with_section_default(path, value)` 用于在不触发「已显式配置」判定的前提下替换结构体字段缺省值。
 
@@ -568,7 +568,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 `1..=4096`；单个 Resident 实例的排队消息数上限 |
 | `residents.capacity.mailbox_bytes` | `KXED__RESIDENTS__CAPACITY__MAILBOX_BYTES` | `67108864`（64MiB），范围 `65536..=1073741824`（1GiB）；全进程 Resident 消息队列总字节预算 |
 | `residents.capacity.id_bytes` | `KXED__RESIDENTS__CAPACITY__ID_BYTES` | `8388608`（8MiB），范围 `256..=268435456`（256MiB）；全进程活跃 Resident ID 字符串总字节预算 |
-| `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s`，范围 `> 0` 且 `<= 60s`；单次 Resident 调用超时上限，集群内必须一致 |
+| `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `7500ms`，范围 `> 0` 且 `<= 60s`；单次 Resident 调用超时上限，集群内必须一致 |
 | `residents.activate_timeout` | `KXED__RESIDENTS__ACTIVATE_TIMEOUT` | `5s`，范围 `> 0` 且 `<= 60s`；Resident 初始化激活钩子的超时上限 |
 | `residents.deactivate_timeout` | `KXED__RESIDENTS__DEACTIVATE_TIMEOUT` | 未设置时取 min(`2s`, `call_timeout`, 停机窗口的 80% 减 `call_timeout`)，显式上限 `30s` 且 `call_timeout + deactivate_timeout <= 9s 600ms` |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m`，最大 `24h`（`0s` 表示永不因空闲卸载）；作为未写 `idle` 属性的 `#[resident]` 默认值 |

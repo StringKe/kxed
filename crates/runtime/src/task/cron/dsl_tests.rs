@@ -79,3 +79,83 @@ async fn registrar_propagates_label_and_description_to_cron_schedule_page() {
 
     service.shutdown().await.unwrap();
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct HeartbeatCronTask {
+    fail: bool,
+}
+
+impl TaskSpec for HeartbeatCronTask {
+    type Output = ();
+    type Error = String;
+    const KEY: u64 = 98_762;
+    const NAME: &'static str = "dsl_test.heartbeat_cron";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for HeartbeatCronTask {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
+        if self.fail {
+            Err("boom".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[tokio::test]
+async fn registrar_registers_heartbeat_and_emits_only_on_success() {
+    let service = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
+    service.register_normal::<HeartbeatCronTask>().unwrap();
+
+    let mut registrar = CronRegistrar::default();
+    registrar
+        .every_seconds(1, HeartbeatCronTask { fail: false })
+        .named("ok_hb")
+        .heartbeat("billing-sync");
+    registrar
+        .every_seconds(1, HeartbeatCronTask { fail: true })
+        .named("fail_hb")
+        .heartbeat("failing-sync");
+
+    let mut declarations = CronDeclarations::default();
+    let errors = declarations.apply_registrar(registrar);
+    assert!(errors.is_empty(), "{errors:?}");
+    declarations
+        .apply_to(Some(service.clone()), 1)
+        .await
+        .unwrap();
+
+    let page = service
+        .cron_schedule_page(Some(HeartbeatCronTask::NAME), None, 10)
+        .await
+        .unwrap();
+    let ok_id = page
+        .rows
+        .iter()
+        .find(|row| row.info.name.as_deref() == Some("ok_hb"))
+        .expect("ok_hb exists")
+        .info
+        .id;
+    let fail_id = page
+        .rows
+        .iter()
+        .find(|row| row.info.name.as_deref() == Some("fail_hb"))
+        .expect("fail_hb exists")
+        .info
+        .id;
+
+    assert_eq!(
+        service.cron_heartbeat(ok_id).as_deref(),
+        Some("billing-sync")
+    );
+    assert_eq!(
+        service.cron_heartbeat(fail_id).as_deref(),
+        Some("failing-sync")
+    );
+
+    service.shutdown().await.unwrap();
+}

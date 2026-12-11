@@ -62,6 +62,18 @@ impl CronDeclarations {
         label: Option<&'static str>,
         description: Option<&'static str>,
     ) -> Result<(), String> {
+        self.declare_full(name, schedule, task, label, description, None)
+    }
+
+    fn declare_full<T: TaskSpec>(
+        &mut self,
+        name: &'static str,
+        schedule: impl IntoCronSchedule,
+        task: T,
+        label: Option<&'static str>,
+        description: Option<&'static str>,
+        heartbeat: Option<&'static str>,
+    ) -> Result<(), String> {
         if self.names.contains(&(T::NAME, name)) {
             return Err(format!(
                 "Cron schedule name {name} for {} is declared twice",
@@ -88,13 +100,16 @@ impl CronDeclarations {
             .push(Box::new(move |service: Arc<TaskService>, generation| {
                 Box::pin(async move {
                     service.register_cron_display(T::NAME, name, label, description);
-                    service
+                    let handle = service
                         .declare_app_cron(name, schedule, task, generation)
                         .await
-                        .map(drop)
                         .map_err(|error| {
                             format!("Cron schedule for {} named {name} failed: {error}", T::NAME)
-                        })
+                        })?;
+                    if let Some(slug) = heartbeat {
+                        service.register_cron_heartbeat(handle.id(), slug);
+                    }
+                    Ok(())
                 })
             }));
         Ok(())
@@ -152,59 +167,44 @@ pub struct CronRegistrar {
 }
 
 impl CronRegistrar {
-    /// 以原始表达式或 `CronSchedule` 声明一个定时任务，返回条目配置器以链式设置名称、时区、补跑与重叠策略。
+    /// 以原始表达式或 `CronSchedule` 声明一个定时任务，返回条目配置器以链式设置名称、时区、补跑、重叠与心跳。
     pub fn schedule<T: TaskSpec>(
         &mut self,
         schedule: impl IntoCronSchedule,
         task: T,
     ) -> CronEntryBuilder<'_, T> {
-        let parsed = schedule
-            .into_cron_schedule()
-            .map_err(|error| error.to_string());
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: parsed,
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            schedule.into_cron_schedule().map_err(|e| e.to_string()),
+            task,
+        )
     }
 
     /// 每 `n` 秒（`1..=59`）触发一次。
     pub fn every_seconds<T: TaskSpec>(&mut self, n: u8, task: T) -> CronEntryBuilder<'_, T> {
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: CronSchedule::every_seconds(n).map_err(|error| error.to_string()),
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            CronSchedule::every_seconds(n).map_err(|e| e.to_string()),
+            task,
+        )
     }
 
     /// 每 `n` 分钟（`1..=59`）触发一次。
     pub fn every_minutes<T: TaskSpec>(&mut self, n: u8, task: T) -> CronEntryBuilder<'_, T> {
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: CronSchedule::every_minutes(n).map_err(|error| error.to_string()),
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            CronSchedule::every_minutes(n).map_err(|e| e.to_string()),
+            task,
+        )
     }
 
     /// 每小时第 `minute` 分（`0..=59`）触发一次。
     pub fn hourly_at<T: TaskSpec>(&mut self, minute: u8, task: T) -> CronEntryBuilder<'_, T> {
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: CronSchedule::hourly_at(minute).map_err(|error| error.to_string()),
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            CronSchedule::hourly_at(minute).map_err(|e| e.to_string()),
+            task,
+        )
     }
 
     /// 每日 `hour:minute` 触发一次。
@@ -214,14 +214,11 @@ impl CronRegistrar {
         minute: u8,
         task: T,
     ) -> CronEntryBuilder<'_, T> {
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: CronSchedule::daily_at(hour, minute).map_err(|error| error.to_string()),
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            CronSchedule::daily_at(hour, minute).map_err(|e| e.to_string()),
+            task,
+        )
     }
 
     /// 每周指定星期（`SUN`..`SAT`）的 `hour:minute` 触发一次。
@@ -232,15 +229,11 @@ impl CronRegistrar {
         minute: u8,
         task: T,
     ) -> CronEntryBuilder<'_, T> {
-        CronEntryBuilder {
-            registrar: self,
-            name: T::NAME,
-            label: None,
-            description: None,
-            schedule: CronSchedule::weekly_on(weekday, hour, minute)
-                .map_err(|error| error.to_string()),
-            task: Some(task),
-        }
+        CronEntryBuilder::new(
+            self,
+            CronSchedule::weekly_on(weekday, hour, minute).map_err(|e| e.to_string()),
+            task,
+        )
     }
 }
 
@@ -250,11 +243,27 @@ pub struct CronEntryBuilder<'a, T: TaskSpec> {
     name: &'static str,
     label: Option<&'static str>,
     description: Option<&'static str>,
+    heartbeat: Option<&'static str>,
     schedule: Result<CronSchedule, String>,
     task: Option<T>,
 }
 
-impl<T: TaskSpec> CronEntryBuilder<'_, T> {
+impl<'a, T: TaskSpec> CronEntryBuilder<'a, T> {
+    fn new(
+        registrar: &'a mut CronRegistrar,
+        schedule: Result<CronSchedule, String>,
+        task: T,
+    ) -> Self {
+        Self {
+            registrar,
+            name: T::NAME,
+            label: None,
+            description: None,
+            heartbeat: None,
+            schedule,
+            task: Some(task),
+        }
+    }
     /// 指定计划名（同一 Task 类型排多个计划时必填）。
     pub fn named(mut self, name: &'static str) -> Self {
         self.name = name;
@@ -270,6 +279,12 @@ impl<T: TaskSpec> CronEntryBuilder<'_, T> {
     /// 指定任务说明，供后台定时任务列表与详情展示。
     pub fn description(mut self, description: &'static str) -> Self {
         self.description = Some(description);
+        self
+    }
+
+    /// 绑定心跳 slug：该计划每次执行成功时输出结构化 `heartbeat` 日志（失败不输出，便于外部断档告警）。
+    pub fn heartbeat(mut self, slug: &'static str) -> Self {
+        self.heartbeat = Some(slug);
         self
     }
 
@@ -304,12 +319,13 @@ impl<T: TaskSpec> Drop for CronEntryBuilder<'_, T> {
         let name = self.name;
         let label = self.label;
         let description = self.description;
+        let heartbeat = self.heartbeat;
         let schedule = std::mem::replace(&mut self.schedule, Err(String::new()));
         self.registrar
             .entries
             .push(Box::new(move |declarations| match schedule {
                 Ok(schedule) => {
-                    declarations.declare_with_display(name, schedule, task, label, description)
+                    declarations.declare_full(name, schedule, task, label, description, heartbeat)
                 }
                 Err(error) => Err(format!(
                     "Cron schedule for {} named {name} is invalid: {error}",

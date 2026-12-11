@@ -110,7 +110,7 @@ impl Default for ResidentSettings {
             capacity_mailbox: 64,
             capacity_mailbox_bytes: 64 * 1_024 * 1_024,
             capacity_id_bytes: 8 * 1_024 * 1_024,
-            call_timeout: Duration::from_secs(5),
+            call_timeout: Duration::from_millis(7_500),
             activate_timeout: Duration::from_secs(5),
             deactivate_timeout: Duration::from_secs(2),
             idle_timeout: Duration::from_secs(5 * 60),

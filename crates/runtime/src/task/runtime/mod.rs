@@ -1,4 +1,5 @@
 use crate::task::capacity::{BytePool, CapacityPool};
+use crate::task::cron::CronScheduleId;
 use crate::task::entry::Entry;
 use crate::task::graph::GraphRoot;
 use crate::task::idempotency::IdempotencyLedger;
@@ -117,6 +118,8 @@ pub(crate) struct RuntimeShared {
     pub forwarded: Arc<ForwardedAttempts>,
     /// `drain_for` 记录的排空截止时刻，用于区分窗口内可运行的定时项与需就地取消的定时项。
     drain_deadline: Mutex<Option<Instant>>,
+    /// 声明式 Cron 绑定的心跳 slug：对应计划触发的任务成功终态时写结构化 `heartbeat` 日志。
+    cron_heartbeats: RwLock<HashMap<CronScheduleId, String>>,
 }
 
 impl RuntimeShared {
@@ -190,6 +193,7 @@ impl RuntimeShared {
             remote_tasks: RemoteTasks::default(),
             forwarded: Arc::default(),
             drain_deadline: Mutex::new(None),
+            cron_heartbeats: RwLock::new(HashMap::new()),
         })
     }
 
@@ -211,6 +215,27 @@ impl RuntimeShared {
     pub(crate) fn begin_task_drain(&self) {
         self.drain_token.cancel();
         self.notify.notify_one();
+    }
+
+    pub(crate) fn register_cron_heartbeat(&self, id: CronScheduleId, slug: &str) {
+        let slug = slug.trim();
+        let mut guard = self
+            .cron_heartbeats
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        if slug.is_empty() {
+            guard.remove(&id);
+        } else {
+            guard.insert(id, slug.to_owned());
+        }
+    }
+
+    pub(crate) fn cron_heartbeat(&self, id: CronScheduleId) -> Option<String> {
+        self.cron_heartbeats
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&id)
+            .cloned()
     }
 
     pub(crate) fn is_task_draining(&self) -> bool {

@@ -317,6 +317,16 @@ impl TaskService {
         }
     }
 
+    /// 登记声明式 Cron 的心跳 slug：对应计划触发的任务每次成功完成时写出结构化 `heartbeat` 日志。
+    pub fn register_cron_heartbeat(&self, id: crate::task::CronScheduleId, slug: &str) {
+        self.inner.runtime.register_cron_heartbeat(id, slug);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cron_heartbeat(&self, id: crate::task::CronScheduleId) -> Option<String> {
+        self.inner.runtime.cron_heartbeat(id)
+    }
+
     pub(crate) fn cron_display(
         &self,
         task: &str,

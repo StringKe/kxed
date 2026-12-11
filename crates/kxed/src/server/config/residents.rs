@@ -207,7 +207,7 @@ impl ConfigSection for ResidentsConfig {
                 "mailbox_bytes": defaults.capacity_mailbox_bytes,
                 "id_bytes": defaults.capacity_id_bytes
             },
-            "call_timeout": "5s",
+            "call_timeout": "7500ms",
             "activate_timeout": "5s",
             "deactivate_timeout": null,
             "idle_timeout": "5m",

@@ -106,7 +106,7 @@ fn placement_keys_are_cluster_consistent_and_defaults_fingerprint_alike() {
             "residents.placement.lease_duration",
             serde_json::json!("3s"),
         ),
-        ("residents.call_timeout", serde_json::json!("5s")),
+        ("residents.call_timeout", serde_json::json!("7500ms")),
         ("residents.capacity.instances", serde_json::json!(16384)),
     ]);
     assert_eq!(omitted, explicit);
@@ -115,6 +115,41 @@ fn placement_keys_are_cluster_consistent_and_defaults_fingerprint_alike() {
         serde_json::json!("4s"),
     )]);
     assert_ne!(omitted, changed);
+}
+
+#[test]
+fn default_resident_call_timeout_covers_leave_hold_window_without_hint() {
+    let default_report = App::new().config(ConfigLoader::testing()).check_config();
+    assert!(
+        default_report.errors.is_empty(),
+        "{:?}",
+        default_report.errors
+    );
+    assert!(
+        !default_report
+            .hints
+            .iter()
+            .any(|hint| hint.contains("leave-hold window")),
+        "default config must not warn on leave-hold window: {:?}",
+        default_report.hints
+    );
+
+    let short_report = App::new()
+        .config(
+            ConfigLoader::testing()
+                .with_override("residents.call_timeout", "5s")
+                .unwrap(),
+        )
+        .check_config();
+    assert!(short_report.errors.is_empty(), "{:?}", short_report.errors);
+    assert!(
+        short_report
+            .hints
+            .iter()
+            .any(|hint| hint.contains("leave-hold window")),
+        "explicit 5s call_timeout should still emit leave-hold hint: {:?}",
+        short_report.hints
+    );
 }
 
 #[derive(Serialize, Deserialize)]

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 #[derive(Clone)]
 pub struct ConfigLoader {
-    root: PathBuf,
+    root: Option<PathBuf>,
     config_dir: Option<PathBuf>,
     environment: Option<String>,
     default_environment: Option<String>,
@@ -30,7 +30,7 @@ pub struct ConfigLoader {
 impl ConfigLoader {
     pub fn new() -> Self {
         Self {
-            root: PathBuf::from("."),
+            root: None,
             config_dir: None,
             environment: None,
             default_environment: None,
@@ -56,7 +56,7 @@ impl ConfigLoader {
     }
 
     pub fn root(mut self, root: impl Into<PathBuf>) -> Self {
-        self.root = root.into();
+        self.root = Some(root.into());
         self
     }
 
@@ -112,7 +112,7 @@ impl ConfigLoader {
             root_dotenv.as_ref(),
         )?;
         let (config_dir, _) = selector::config_dir(
-            &self.root,
+            self.root.as_deref(),
             self.config_dir.clone(),
             self.process_environment,
             root_dotenv.as_ref(),
@@ -124,8 +124,9 @@ impl ConfigLoader {
     /// 以 `base` 为当前目录，按 `load` 的同一规则解析 root、config dir 与 environment，不读配置文件也不要求目录已存在，供 `setup` 建目录。
     #[doc(hidden)]
     pub fn layout(&self, base: &std::path::Path) -> Result<ConfigLayout, ConfigError> {
+        let joined: PathBuf = base.join(self.root_path()).components().collect();
         let loader = Self {
-            root: base.join(&self.root).components().collect(),
+            root: Some(joined.clone()),
             ..self.clone()
         };
         let root_dotenv = loader.dotenv_file(".env".into())?;
@@ -136,13 +137,13 @@ impl ConfigLoader {
             root_dotenv.as_ref(),
         )?;
         let (config_dir, _) = selector::config_dir(
-            &loader.root,
+            loader.root.as_deref(),
             loader.config_dir.clone(),
             loader.process_environment,
             root_dotenv.as_ref(),
         )?;
         Ok(ConfigLayout {
-            root: loader.root,
+            root: joined,
             config_dir,
             environment,
             environment_source,
@@ -185,7 +186,7 @@ impl ConfigLoader {
             root_dotenv.as_ref(),
         )?;
         let (config_dir, dir_selected) = selector::config_dir(
-            &self.root,
+            self.root.as_deref(),
             self.config_dir.take(),
             self.process_environment,
             root_dotenv.as_ref(),
@@ -271,9 +272,13 @@ impl ConfigLoader {
         ))
     }
 
+    fn root_path(&self) -> &std::path::Path {
+        self.root.as_deref().unwrap_or(std::path::Path::new("."))
+    }
+
     fn dotenv_file(&self, name: String) -> Result<Option<DotenvFile>, ConfigError> {
         if self.dotenv {
-            DotenvFile::read(self.root.join(name))
+            DotenvFile::read(self.root_path().join(name))
         } else {
             Ok(None)
         }
