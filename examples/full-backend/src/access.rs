@@ -80,6 +80,18 @@ pub(super) fn install(app: App) -> App {
         .config_rule(|config| Ok(local_keys_on_loopback(config)?))
 }
 
+pub(super) async fn require_operator(
+    ctx: AppCtx,
+    request: kxed::axum::extract::Request,
+    next: kxed::axum::middleware::Next,
+) -> Result<kxed::axum::response::Response, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    if identity.metadata(ROLE_CLAIM) != Some(OPERATOR_ROLE) {
+        return Err(AppErr::forbidden());
+    }
+    Ok(next.run(request).await)
+}
+
 #[derive(Deserialize)]
 struct Claims {
     sub: String,

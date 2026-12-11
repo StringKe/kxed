@@ -30,22 +30,9 @@ struct Claims<'a> {
     exp: u64,
 }
 
-/// `/capacity` 必须认证，且只允许 `SUBJECT` 的 GET；`jwt` 为 true 时同时接受 HS256 bearer。
+/// `/capacity` 必须认证；`jwt` 为 true 时同时接受 HS256 bearer。
 pub fn overrides(jwt: bool) -> Vec<(&'static str, Value)> {
-    let mut overrides = vec![
-        ("auth.default_policy", json!("required")),
-        ("authorization.protected_paths", json!(["/capacity"])),
-        (
-            "authorization.policies",
-            json!([{
-                "principal": { "kind": "identity", "name": SUBJECT },
-                "domain": "*",
-                "object": "/capacity",
-                "action": "GET",
-                "effect": "allow"
-            }]),
-        ),
-    ];
+    let mut overrides = vec![("auth.default_policy", json!("required"))];
     if jwt {
         overrides.extend([
             ("auth.jwt.enabled", json!(true)),

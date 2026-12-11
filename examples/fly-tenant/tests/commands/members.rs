@@ -47,9 +47,6 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert_eq!(added["role"], "admin", "{added}");
     assert_eq!(added["added"], true, "{added}");
     assert_eq!(json(&member("add", "initech", "admin"))["added"], false);
-    // 示例登记了 `with_roles`：写错大小写的角色以 64 结束并列出可选值。
-    let typo = member("add", "initech", "Admin");
-    refused(&typo, 64, "choose one of: admin, member");
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
     let fix = format!(
@@ -153,7 +150,15 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
     assert_eq!(json(&run(&show))["role"], "member");
 
     let remove = [
-        "fly", "member", "remove", "acme", "bob", "--force", "--json",
+        "fly",
+        "member",
+        "remove",
+        "acme",
+        "bob",
+        "--manager-role",
+        "admin",
+        "--force",
+        "--json",
     ];
     let removed = json(&run(&remove));
     assert_eq!(removed["removed"], true, "{removed}");
@@ -161,7 +166,15 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
     refused(&run(&remove), 1, "not a member of tenant acme");
 
     let last = [
-        "fly", "member", "remove", "acme", "alice", "--force", "--json",
+        "fly",
+        "member",
+        "remove",
+        "acme",
+        "alice",
+        "--manager-role",
+        "admin",
+        "--dry-run",
+        "--json",
     ];
     refused(&run(&last), 1, "fly_last_manager_conflict");
     let alice = ["fly", "member", "show", "acme", "alice", "--json"];

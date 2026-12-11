@@ -82,6 +82,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .routes(|router| {
             router.api(routes!(index)).group("", |operator| {
                 operator
+                    .layer(kxed::axum::middleware::from_fn(access::require_operator))
                     .api(routes!(emit_audit))
                     .api(routes!(ledger::audit_deliveries))
                     .api(routes!(compute::compute_report))

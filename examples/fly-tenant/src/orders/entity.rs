@@ -50,3 +50,25 @@ impl Related<user::Entity> for Entity {
 }
 
 impl ActiveModelBehavior for ActiveModel {}
+
+impl kxed::auth::AccessResource for Model {
+    const ENTITY_TYPE: &'static str = "Order";
+    const TABLE_NAME: Option<&'static str> = Some("fly_orders");
+
+    fn resource_id(&self) -> String {
+        self.id.to_string()
+    }
+
+    fn resource_attrs(&self) -> std::collections::BTreeMap<String, kxed::auth::AttrValue> {
+        let mut attrs = std::collections::BTreeMap::new();
+        attrs.insert(
+            "tenant_id".to_owned(),
+            kxed::auth::AttrValue::String(self.tenant_id.clone()),
+        );
+        attrs.insert(
+            "created_by".to_owned(),
+            kxed::auth::AttrValue::Int(self.created_by),
+        );
+        attrs
+    }
+}

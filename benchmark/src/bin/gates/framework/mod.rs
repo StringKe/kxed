@@ -113,31 +113,6 @@ fn config(storage_url: &str) -> Result<ConfigLoader, String> {
                 ],
             )
         })
-        .and_then(|loader| {
-            loader.with_override("authorization.public_paths", ["/session", "/private"])
-        })
-        .and_then(|loader| {
-            loader.with_override(
-                "authorization.policies",
-                [
-                    kxed::serde_json::json!({
-                        "guard": "admin",
-                        "principal": { "kind": "permission", "name": plugins::ADMIN_PERMISSION },
-                        "domain": "*",
-                        "object": plugins::ADMIN_PATH,
-                        "action": "GET",
-                        "effect": "allow"
-                    }),
-                    kxed::serde_json::json!({
-                        "principal": { "kind": "permission", "name": plugins::USER_PERMISSION },
-                        "domain": "*",
-                        "object": plugins::USER_PATH,
-                        "action": "GET",
-                        "effect": "allow"
-                    }),
-                ],
-            )
-        })
         .map_err(|error| error.to_string())
 }
 

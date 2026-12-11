@@ -21,7 +21,6 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         "kxed" | "secured" => {
             overrides.extend([
                 ("auth.anonymous_paths", json!(["/login"])),
-                ("authorization.public_paths", json!(["/login"])),
                 ("auth.stateful.max_sessions_per_subject", json!(1024)),
             ]);
             if mode == "secured" {

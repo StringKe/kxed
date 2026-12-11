@@ -1,6 +1,10 @@
 //! `task` 与 `resident` 位置的 procedure 跑在多个进程上：Task 存储与集群在进程间共享，执行进程崩溃后由别的进程接管。
 //! 认证走标准 `AuthPlugin`（HS256 JWT + `GuardAccess`），procedure 直接挂出 REST 路由与 `/_rpc`，不写裸路由外壳。
 
+use kxed::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed::config::SecretString;
 use kxed::plugins::auth::install_crypto_provider;
 use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
@@ -9,6 +13,7 @@ use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::task::{task_status, TaskRefInput, TaskView};
 use std::io::Write;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const ISSUER: &str = "procedure-cluster";
@@ -30,7 +35,34 @@ fn app(mut loader: ConfigLoader) -> kxed::Result<App> {
     for (path, value) in overrides {
         loader = loader.with_override(path, value)?;
     }
-    Ok(App::new().config(loader).plugin(AuthPlugin::new()))
+    Ok(App::new()
+        .config(loader)
+        .plugin(AuthPlugin::new().with_authorizer(Arc::new(Everyone))))
+}
+
+struct Everyone;
+
+impl Authorizer for Everyone {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let allowed = request.action == "jobs.run";
+        Box::pin(async move {
+            Ok(if allowed {
+                AuthzDecision::allow(vec!["everyone".into()], 0)
+            } else {
+                AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
+            })
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
+    }
 }
 
 /// 用 `auth.jwt.secret` 签发本机演示用的 10 分钟 Bearer JWT。

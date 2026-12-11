@@ -17,8 +17,23 @@ pub struct InviteMember {
 /// 用户名不存在 404，角色不在 `Roles` 里 422 `fly_invalid_role`。REST 路由直接从路径拼入 `{tenant}` 并返回 204。
 #[mutation(name = "members.invite", post = "/api/t/{tenant}/invite", status = 204)]
 pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppErr> {
+    let viewer = ctx.viewer()?;
     let accounts = ctx.fly_accounts()?;
-    let admin = accounts.admin_of(&ctx.viewer()?).await?;
+    let admin = accounts.admin_of(&viewer).await?;
+    let is_tenant_admin = viewer.tenant() == Some(input.tenant.as_str())
+        && accounts.member_role_of(&viewer).await?.as_deref() == Some(crate::roles::ADMIN);
+    if !is_tenant_admin {
+        return Err(AppErr::new(
+            StatusCode::FORBIDDEN,
+            "only a tenant admin may invite members",
+        )
+        .with_code("fly_account_denied"));
+    }
+    if !crate::roles::BUSINESS_ROLES.contains(&input.role.as_str()) {
+        return Err(
+            AppErr::unprocessable("role must be admin or member").with_code("fly_invalid_role")
+        );
+    }
     let user = admin.require_user_id(&input.username).await?;
     admin
         .add_member_in_tenant(user, &input.tenant, &input.role)

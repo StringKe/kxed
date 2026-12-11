@@ -8,11 +8,8 @@ use kxed::serde_json::Value;
 
 const ORDER_LINES: &str = "m20261022_000001_order_lines";
 const ORDERS: &str = "m20261005_000001_orders";
-const LOOKUPS: &str = "m20261019_000002_fly_lookup_indexes";
-const INDEXES: &str = "m20261019_000001_fly_account_indexes";
-const USERNAMES: &str = "m20261015_000001_fly_usernames";
-const ACCOUNT_TABLES: &str = "m20261011_000001_fly_account_tables";
-const OWN: usize = 6;
+const ACCOUNT_TABLES: &str = "m20261209_000001_account_tables_tenant_account_users";
+const OWN: usize = 3;
 
 fn migrations(listed: &Value) -> Vec<String> {
     let rows = listed.as_array().expect("one row per migration");
@@ -64,7 +61,7 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     let rest = json(&run(&down));
     let mut expected = settings;
     expected.extend(notify);
-    expected.extend([LOOKUPS, INDEXES, USERNAMES, ACCOUNT_TABLES].map(str::to_owned));
+    expected.push(ACCOUNT_TABLES.to_owned());
     assert_eq!(migrations(&rest), expected);
     let after_all = statuses(directory.path());
     assert_eq!(after_all, vec!["pending"; total]);

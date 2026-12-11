@@ -157,10 +157,10 @@ async fn json_handlers_answer_in_the_language_the_client_accepts() {
     assert_eq!(chosen.1["locale"], "en", "the cookie beats Accept-Language");
     assert_eq!(welcome.1["text"], "欢迎来到 lobby");
     assert_eq!(missing.0, 404);
-    assert_eq!(
-        missing.1,
-        json!({ "error": "room_not_found", "message": "房间 attic 不存在", "status": 404 })
-    );
+    assert_eq!(missing.1["error"], "room_not_found");
+    assert_eq!(missing.1["message"], "房间 attic 不存在");
+    assert_eq!(missing.1["status"], 404);
+    assert!(missing.1["request_id"].is_string());
 }
 
 #[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]

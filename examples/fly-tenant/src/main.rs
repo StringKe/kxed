@@ -49,15 +49,19 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let runtime = livecell.runtime();
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();
+    let authorizer = roles::TenantAuthorizer::default();
+    let authz_install = authorizer.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())?
             .with_tenancy(Tenancy::Multi)
             .with_registration()
             .with_account_brand(brand::account_brand("kxed"))
+            .with_authorizer(std::sync::Arc::new(authorizer))
             .with_panels(move |ready| {
                 let accounts = ready.accounts();
                 staff.install(accounts.clone());
+                authz_install.install(accounts.clone());
                 let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
                 // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
                 let lines = orders::lines::pages(&orders, &ready.connection())?;
@@ -98,8 +102,11 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                     .register(&runtime)?;
                 Ok(())
             });
+    let mut adapters = kxed::__private::procedure::BoundResourceAdapters::new();
+    adapters.register::<orders::entity::Model>();
     let app = App::new()
         .config(loader)
+        .provide(adapters)
         .routes(|router| {
             brand::routes(router);
             router

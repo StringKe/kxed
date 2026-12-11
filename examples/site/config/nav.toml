@@ -236,7 +236,7 @@ pages = [
 title = "业务规则与数据处理"
 pages = [
   { path = "crates/plugins/docs/STATE-MACHINE.md", slug = "state-machine", summary = "用校验规则控制状态转移，支持幂等重放和持久化。", features = ["state-machine", "state-machine-redis", "state-machine-sql", "cluster-backends"] },
-  { path = "crates/plugins/docs/LEDGER.md", slug = "ledger", summary = "记录复式分录与资金预留，支持内存、日志和 SQL 存储。", features = ["ledger", "ledger-sql"] },
+  { path = "crates/ledger/docs/LEDGER.md", slug = "ledger", summary = "记录复式分录与资金预留，支持内存、日志和 SQL 存储。", features = ["ledger", "ledger-sql"] },
   { path = "crates/plugins/docs/CONSENSUS.md", slug = "consensus", summary = "用 Raft 将确定性状态机复制到多个节点。", features = ["consensus"] },
   { path = "crates/plugins/docs/ROLLUPS.md", slug = "rollups", summary = "预聚合按时间分组的业务数据，回填和重算历史区间。", features = ["rollups"] },
   { path = "crates/plugins/docs/BATCH-INGEST.md", slug = "batch-ingest", summary = "把连续写入积攒为批次，控制背压和失败恢复。", features = ["batch-ingest", "batch-ingest-redis", "cluster-backends"] },

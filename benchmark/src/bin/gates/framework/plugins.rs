@@ -1,5 +1,9 @@
 use super::http;
 use kxed::app::{AppCtxAccess as _, Running};
+use kxed::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
 use kxed::http::{RequestContext, Router};
 use kxed::plugin::LifecyclePhase;
@@ -13,6 +17,7 @@ use kxed::plugins::auth::{
 use kxed::plugins::security::SecurityConfig;
 use kxed::plugins::session::{Session, SessionConfig};
 use kxed::prelude::Serialize;
+use kxed::prelude::*;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -32,12 +37,39 @@ pub(super) struct PluginMeasurement {
     ready_plugins: usize,
 }
 
+struct SubjectAuthorizer;
+
+impl Authorizer for SubjectAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let allowed = request.principal.id() == PERMITTED_SUBJECT
+            && matches!(request.action.as_str(), ADMIN_PERMISSION | USER_PERMISSION);
+        Box::pin(async move {
+            Ok(if allowed {
+                AuthzDecision::allow(vec!["bench-permit".into()], 0)
+            } else {
+                AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
+            })
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
+    }
+}
+
 /// 默认 guard 用内存 `AuthStore` 签发有状态 token，admin guard 只接受 JWT。
 pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
     let store = MemoryAuthStore::new(16).map_err(|error| error.to_string())?;
     let admin = AuthGuard::new("admin").map_err(|error| error.to_string())?;
     Ok(AuthPlugin::new()
         .with_store(store, kxed_bench::authz::Accounts)
+        .with_authorizer(Arc::new(SubjectAuthorizer))
         .guard(admin))
 }
 
@@ -53,8 +85,8 @@ pub(super) fn configure_routes(router: &mut Router) {
     router
         .get("/session", session_counter)
         .get("/private", identity)
-        .get(ADMIN_PATH, identity)
-        .get(USER_PATH, identity);
+        .get(ADMIN_PATH, admin_report)
+        .get(USER_PATH, user_report);
 }
 
 pub(super) fn verify_config(repository: &ConfigRepository) -> Result<(), String> {
@@ -275,6 +307,22 @@ async fn identity(context: RequestContext) -> String {
         .identity()
         .map(|identity| identity.subject().to_owned())
         .unwrap_or_else(|| "anonymous".into())
+}
+
+async fn authorize_subject(ctx: AppCtx, permission: &'static str) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let principal = ctx.auth().principal().ok_or_else(AppErr::unauthorized)?;
+    let req = AuthzRequest::new(principal, permission).with_context(ctx.auth().auth_context());
+    ctx.auth().authorize_request(&req).await?;
+    Ok(identity.subject().to_owned())
+}
+
+async fn admin_report(ctx: AppCtx) -> Result<String, AppErr> {
+    authorize_subject(ctx, ADMIN_PERMISSION).await
+}
+
+async fn user_report(ctx: AppCtx) -> Result<String, AppErr> {
+    authorize_subject(ctx, USER_PERMISSION).await
 }
 
 pub(super) fn print(measurement: &PluginMeasurement) {
