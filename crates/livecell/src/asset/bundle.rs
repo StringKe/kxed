@@ -1,5 +1,78 @@
-use super::{AssetSource, Assets, Style};
+use super::{static_content_hash, AssetSource, Assets, Style};
 use std::collections::HashSet;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum AssetSourceKey {
+    File(&'static str, u64),
+    Remote(&'static str),
+}
+
+impl AssetSourceKey {
+    #[inline]
+    fn from_source(source: AssetSource) -> Self {
+        match source {
+            AssetSource::File {
+                logical_path,
+                content,
+            } => Self::File(logical_path, static_content_hash(content)),
+            AssetSource::Remote(url) => Self::Remote(url),
+        }
+    }
+}
+
+#[inline]
+fn same_asset_source(left: AssetSource, right: AssetSource) -> bool {
+    match (left, right) {
+        (
+            AssetSource::File {
+                logical_path: lp,
+                content: lc,
+            },
+            AssetSource::File {
+                logical_path: rp,
+                content: rc,
+            },
+        ) => {
+            lp == rp
+                && ((std::ptr::eq(lc.as_ptr(), rc.as_ptr()) && lc.len() == rc.len())
+                    || static_content_hash(lc) == static_content_hash(rc))
+        }
+        (AssetSource::Remote(lu), AssetSource::Remote(ru)) => lu == ru,
+        _ => false,
+    }
+}
+
+pub(super) fn extend_unique<T: Copy>(
+    target: &mut Vec<T>,
+    other: &[T],
+    source_of: fn(T) -> AssetSource,
+) {
+    if other.is_empty() {
+        return;
+    }
+    if other.len() <= 8 && target.len() <= 32 {
+        for &item in other {
+            let src = source_of(item);
+            if !target
+                .iter()
+                .any(|&existing| same_asset_source(source_of(existing), src))
+            {
+                target.push(item);
+            }
+        }
+        return;
+    }
+    let mut keys: HashSet<AssetSourceKey> = target
+        .iter()
+        .map(|&item| AssetSourceKey::from_source(source_of(item)))
+        .collect();
+    target.extend(
+        other
+            .iter()
+            .copied()
+            .filter(|&item| keys.insert(AssetSourceKey::from_source(source_of(item)))),
+    );
+}
 
 pub(super) fn core_styles() -> Vec<Style> {
     vec![

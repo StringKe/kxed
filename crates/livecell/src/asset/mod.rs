@@ -183,27 +183,8 @@ impl Assets {
     }
 
     pub fn extend(&mut self, other: &Self) {
-        let mut style_keys: HashSet<_> =
-            self.styles.iter().map(|asset| asset.source.key()).collect();
-        self.styles.extend(
-            other
-                .styles
-                .iter()
-                .copied()
-                .filter(|asset| style_keys.insert(asset.source.key())),
-        );
-        let mut script_keys: HashSet<_> = self
-            .scripts
-            .iter()
-            .map(|asset| asset.source.key())
-            .collect();
-        self.scripts.extend(
-            other
-                .scripts
-                .iter()
-                .copied()
-                .filter(|asset| script_keys.insert(asset.source.key())),
-        );
+        bundle::extend_unique(&mut self.styles, &other.styles, |asset| asset.source);
+        bundle::extend_unique(&mut self.scripts, &other.scripts, |asset| asset.source);
     }
 
     pub fn file(&self, request_path: &str) -> Option<&'static str> {

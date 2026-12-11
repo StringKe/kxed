@@ -233,7 +233,7 @@ pub(crate) fn render_container(tag: &str, attributes: &HtmlAttributes, children:
     output.push_str("</");
     output.push_str(tag);
     output.push('>');
-    Html::dangerously_from_raw(output).with_assets(&assets)
+    Html::from_parts(output, assets)
 }
 
 pub(crate) fn render_void(tag: &str, attributes: &HtmlAttributes) -> Html {

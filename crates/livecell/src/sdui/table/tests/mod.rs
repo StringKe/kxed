@@ -1,5 +1,6 @@
 mod action_bar;
 mod aggregate;
+mod bench;
 mod capabilities;
 mod column;
 mod cursor;

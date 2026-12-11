@@ -1,6 +1,79 @@
+use super::memory::MemoryState;
 use super::{MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
+
+impl MemoryState {
+    pub(super) fn upsert_edge_entry(&mut self, edge: StoredEdge, rev: u64) {
+        let key = (edge.child.clone(), edge.parent.clone());
+        self.deleted_edges.remove(&key);
+        self.edges_by_child
+            .entry(edge.child.clone())
+            .or_default()
+            .insert(edge.parent.clone(), edge.expires_at_us);
+        self.edges_by_parent
+            .entry(edge.parent.clone())
+            .or_default()
+            .insert(edge.child.clone());
+        self.edges.insert(key, (edge, rev));
+    }
+
+    pub(super) fn remove_edge_entry(&mut self, key: &(EntityUid, EntityUid)) -> Option<StoredEdge> {
+        let prev = self.edges.remove(key).map(|(e, _)| e);
+        if prev.is_some() {
+            if let Some(parents) = self.edges_by_child.get_mut(&key.0) {
+                parents.remove(&key.1);
+                if parents.is_empty() {
+                    self.edges_by_child.remove(&key.0);
+                }
+            }
+            if let Some(children) = self.edges_by_parent.get_mut(&key.1) {
+                children.remove(&key.0);
+                if children.is_empty() {
+                    self.edges_by_parent.remove(&key.1);
+                }
+            }
+        }
+        prev
+    }
+
+    pub(super) fn remove_edges_for_entity(
+        &mut self,
+        uid: &EntityUid,
+        record_deleted_rev: Option<u64>,
+    ) {
+        if let Some(parents) = self.edges_by_child.remove(uid) {
+            for parent in parents.into_keys() {
+                if let Some(children) = self.edges_by_parent.get_mut(&parent) {
+                    children.remove(uid);
+                    if children.is_empty() {
+                        self.edges_by_parent.remove(&parent);
+                    }
+                }
+                let key = (uid.clone(), parent);
+                self.edges.remove(&key);
+                if let Some(rev) = record_deleted_rev {
+                    self.deleted_edges.insert(key, rev);
+                }
+            }
+        }
+        if let Some(children) = self.edges_by_parent.remove(uid) {
+            for child in children {
+                if let Some(parents) = self.edges_by_child.get_mut(&child) {
+                    parents.remove(uid);
+                    if parents.is_empty() {
+                        self.edges_by_child.remove(&child);
+                    }
+                }
+                let key = (child, uid.clone());
+                self.edges.remove(&key);
+                if let Some(rev) = record_deleted_rev {
+                    self.deleted_edges.insert(key, rev);
+                }
+            }
+        }
+    }
+}
 
 impl MemoryEntityStore {
     pub(super) fn list_policies_sync(&self) -> Vec<StoredPolicy> {
@@ -68,11 +141,18 @@ impl MemoryEntityStore {
         now_us: i64,
     ) -> Vec<StoredEdge> {
         let guard = self.state.read();
-        let mut out: Vec<StoredEdge> = guard
-            .edges
-            .values()
-            .filter(|(edge, _)| &edge.child == child && !edge.is_expired(now_us))
-            .map(|(edge, _)| edge.clone())
+        let Some(parents) = guard.edges_by_child.get(child) else {
+            return Vec::new();
+        };
+        let mut out: Vec<StoredEdge> = parents
+            .iter()
+            .filter(|(_, exp)| exp.is_none_or(|e| e > now_us))
+            .filter_map(|(parent, _)| {
+                guard
+                    .edges
+                    .get(&(child.clone(), parent.clone()))
+                    .map(|(edge, _)| edge.clone())
+            })
             .collect();
         out.sort_by(|a, b| a.parent.cmp(&b.parent));
         out
@@ -84,11 +164,18 @@ impl MemoryEntityStore {
         now_us: i64,
     ) -> Vec<StoredEdge> {
         let guard = self.state.read();
-        let mut out: Vec<StoredEdge> = guard
-            .edges
-            .values()
-            .filter(|(edge, _)| &edge.parent == parent && !edge.is_expired(now_us))
-            .map(|(edge, _)| edge.clone())
+        let Some(children) = guard.edges_by_parent.get(parent) else {
+            return Vec::new();
+        };
+        let mut out: Vec<StoredEdge> = children
+            .iter()
+            .filter_map(|child| {
+                guard
+                    .edges
+                    .get(&(child.clone(), parent.clone()))
+                    .filter(|(edge, _)| !edge.is_expired(now_us))
+                    .map(|(edge, _)| edge.clone())
+            })
             .collect();
         out.sort_by(|a, b| a.child.cmp(&b.child));
         out
@@ -194,6 +281,8 @@ impl MemoryEntityStore {
         if delta.is_full {
             guard.entities.clear();
             guard.edges.clear();
+            guard.edges_by_child.clear();
+            guard.edges_by_parent.clear();
             guard.deleted_entities.clear();
             guard.deleted_edges.clear();
             if !delta.policies.is_empty() {
@@ -202,11 +291,11 @@ impl MemoryEntityStore {
         } else {
             for uid in &delta.deleted_entities {
                 guard.entities.remove(uid);
-                guard.edges.retain(|(c, p), _| c != uid && p != uid);
+                guard.remove_edges_for_entity(uid, None);
                 guard.deleted_entities.insert(uid.clone(), rev);
             }
             for pair in &delta.deleted_edges {
-                guard.edges.remove(pair);
+                guard.remove_edge_entry(pair);
                 guard.deleted_edges.insert(pair.clone(), rev);
             }
         }
@@ -217,9 +306,7 @@ impl MemoryEntityStore {
                 .insert(entity.uid.clone(), (entity.clone(), rev));
         }
         for edge in &delta.edges {
-            let key = (edge.child.clone(), edge.parent.clone());
-            guard.deleted_edges.remove(&key);
-            guard.edges.insert(key, (edge.clone(), rev));
+            guard.upsert_edge_entry(edge.clone(), rev);
         }
         if !delta.policies.is_empty() {
             guard.policies.clear();

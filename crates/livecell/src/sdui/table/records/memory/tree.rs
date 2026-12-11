@@ -6,6 +6,7 @@ use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{Record, RecordPage};
 use crate::sdui::value::cell_text;
 use serde_json::Value;
+use std::collections::HashSet;
 
 impl MemoryRecords {
     /// 父字段为空或缺席的行是根行；非树形查询下每一行都算根行。
@@ -16,24 +17,27 @@ impl MemoryRecords {
         }
     }
 
-    /// 树形查询下，有子行的记录标成懒加载，首列据此渲染展开按钮。
-    pub(super) fn mark_tree(&self, record: Record, query: &TableQuery) -> Record {
-        let Some(parent) = query.tree_parent() else {
-            return record;
-        };
-        if self.has_children(record.key(), parent) {
-            record.with_lazy_children()
-        } else {
-            record
+    /// 树形查询下，单趟扫描构建所有非空父 key 集合，供本页记录 O(1) 判定是否有子行。
+    pub(super) fn tree_parent_keys(&self, query: &TableQuery) -> Option<HashSet<String>> {
+        let parent = query.tree_parent()?;
+        let mut keys = HashSet::new();
+        for row in &self.rows {
+            let p = cell_text(value_at(row, parent));
+            if !p.is_empty() {
+                keys.insert(p);
+            }
         }
+        Some(keys)
     }
 
-    fn has_children(&self, key: &str, parent: &str) -> bool {
-        !key.is_empty()
-            && self
-                .rows
-                .iter()
-                .any(|row| cell_text(value_at(row, parent)) == key)
+    /// 树形查询下，结合预构建父 key 集合标记懒加载子行。
+    pub(super) fn mark_tree_with(record: Record, parent_keys: Option<&HashSet<String>>) -> Record {
+        match parent_keys {
+            Some(keys) if !record.key().is_empty() && keys.contains(record.key()) => {
+                record.with_lazy_children()
+            }
+            _ => record,
+        }
     }
 
     pub(super) fn select_children(&self, query: &TableQuery, key: &str) -> RecordPage {
@@ -49,12 +53,15 @@ impl MemoryRecords {
         if !sorts.is_empty() {
             sort_rows_multi(&mut rows, &sorts);
         }
+        let parent_keys = (!rows.is_empty())
+            .then(|| self.tree_parent_keys(query))
+            .flatten();
         let records: Vec<Record> = rows
             .into_iter()
             .enumerate()
             .map(|(index, row)| {
                 let record = Record::keyed(row.clone(), &self.key_field, index);
-                self.mark_tree(record, query)
+                Self::mark_tree_with(record, parent_keys.as_ref())
             })
             .collect();
         let total = records.len() as u64;

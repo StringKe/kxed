@@ -4,7 +4,9 @@ use crate::auth::engine::store::{now_utc_us, EntityStatus, StoredEntity};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, Statement, TransactionTrait, Value as SeaValue};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
+
+const CLOSURE_QUERY_CHUNK_SIZE: usize = 200;
 
 impl SqlEntityStore {
     pub(super) async fn load_closure_impl(
@@ -15,72 +17,106 @@ impl SqlEntityStore {
         let backend = self.db.get_database_backend();
         let entities = &self.tables.entities;
         let edges = &self.tables.edges;
-        let p1 = Self::placeholder(backend, 1);
-        let p2 = Self::placeholder(backend, 2);
-        let p3 = Self::placeholder(backend, 3);
 
-        let mut visited: HashSet<EntityUid> = HashSet::new();
-        let mut queue: VecDeque<EntityUid> = roots.iter().cloned().collect();
-        let mut result = Vec::new();
-
-        while let Some(uid) = queue.pop_front() {
-            if !visited.insert(uid.clone()) {
-                continue;
+        let mut visited: HashSet<EntityUid> = HashSet::with_capacity(roots.len().saturating_mul(4));
+        let mut frontier: Vec<EntityUid> = Vec::with_capacity(roots.len());
+        for root in roots {
+            if visited.insert(root.clone()) {
+                frontier.push(root.clone());
             }
-            let entity_sql = format!(
-                "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id \
-                 FROM {entities} WHERE entity_type = {p1} AND entity_id = {p2} AND deleted_at IS NULL"
-            );
-            let row = self
-                .db
-                .query_one_raw(Statement::from_sql_and_values(
-                    backend,
-                    entity_sql,
-                    vec![
-                        SeaValue::from(uid.entity_type().to_owned()),
-                        SeaValue::from(uid.id().to_owned()),
-                    ],
-                ))
-                .await
-                .map_err(|err| AuthzError::Unavailable(format!("load entity failed: {err}")))?;
+        }
+        let mut result = Vec::with_capacity(frontier.len().saturating_mul(2));
 
-            let mut entity = match row {
-                Some(row) => Self::parse_entity_row(&row)?,
-                None => StoredEntity::new(uid.clone()),
-            };
+        while !frontier.is_empty() {
+            let mut loaded_entities: HashMap<EntityUid, StoredEntity> =
+                HashMap::with_capacity(frontier.len());
+            let mut loaded_edges: HashMap<EntityUid, Vec<EntityUid>> =
+                HashMap::with_capacity(frontier.len());
 
-            let edge_sql = format!(
-                "SELECT parent_type, parent_id FROM {edges} WHERE child_type = {p1} AND child_id = {p2} AND deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p3})"
-            );
-            let edge_rows = self
-                .db
-                .query_all_raw(Statement::from_sql_and_values(
-                    backend,
-                    edge_sql,
-                    vec![
-                        SeaValue::from(uid.entity_type().to_owned()),
-                        SeaValue::from(uid.id().to_owned()),
-                        SeaValue::from(now_us),
-                    ],
-                ))
-                .await
-                .map_err(|err| AuthzError::Unavailable(format!("load edges failed: {err}")))?;
-
-            for erow in edge_rows {
-                let p_ty: String = erow.try_get("", "parent_type").map_err(|e| {
-                    AuthzError::Internal(format!("invalid edge parent_type column: {e}"))
-                })?;
-                let p_id: String = erow.try_get("", "parent_id").map_err(|e| {
-                    AuthzError::Internal(format!("invalid edge parent_id column: {e}"))
-                })?;
-                let parent_uid = EntityUid::new(p_ty, p_id)?;
-                if !visited.contains(&parent_uid) {
-                    queue.push_back(parent_uid.clone());
+            for chunk in frontier.chunks(CLOSURE_QUERY_CHUNK_SIZE) {
+                let mut ent_conds = Vec::with_capacity(chunk.len());
+                let mut ent_vals = Vec::with_capacity(chunk.len() * 2);
+                for (idx, uid) in chunk.iter().enumerate() {
+                    let p_ty = Self::placeholder(backend, idx * 2 + 1);
+                    let p_id = Self::placeholder(backend, idx * 2 + 2);
+                    ent_conds.push(format!("(entity_type = {p_ty} AND entity_id = {p_id})"));
+                    ent_vals.push(SeaValue::from(uid.entity_type().to_owned()));
+                    ent_vals.push(SeaValue::from(uid.id().to_owned()));
                 }
-                entity.parents.insert(parent_uid);
+                let entity_sql = format!(
+                    "SELECT entity_type, entity_id, attrs_json, metadata_json, status, replaced_by_type, replaced_by_id \
+                     FROM {entities} WHERE deleted_at IS NULL AND ({})",
+                    ent_conds.join(" OR ")
+                );
+                let ent_rows = self
+                    .db
+                    .query_all_raw(Statement::from_sql_and_values(
+                        backend, entity_sql, ent_vals,
+                    ))
+                    .await
+                    .map_err(|err| AuthzError::Unavailable(format!("load entity failed: {err}")))?;
+                for row in &ent_rows {
+                    let parsed = Self::parse_entity_row(row)?;
+                    loaded_entities.insert(parsed.uid.clone(), parsed);
+                }
+
+                let mut edge_conds = Vec::with_capacity(chunk.len());
+                let mut edge_vals = Vec::with_capacity(chunk.len() * 2 + 1);
+                let p_now = Self::placeholder(backend, 1);
+                edge_vals.push(SeaValue::from(now_us));
+                for (idx, uid) in chunk.iter().enumerate() {
+                    let p_ty = Self::placeholder(backend, idx * 2 + 2);
+                    let p_id = Self::placeholder(backend, idx * 2 + 3);
+                    edge_conds.push(format!("(child_type = {p_ty} AND child_id = {p_id})"));
+                    edge_vals.push(SeaValue::from(uid.entity_type().to_owned()));
+                    edge_vals.push(SeaValue::from(uid.id().to_owned()));
+                }
+                let edge_sql = format!(
+                    "SELECT child_type, child_id, parent_type, parent_id FROM {edges} \
+                     WHERE deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > {p_now}) \
+                     AND ({})",
+                    edge_conds.join(" OR ")
+                );
+                let edge_rows = self
+                    .db
+                    .query_all_raw(Statement::from_sql_and_values(backend, edge_sql, edge_vals))
+                    .await
+                    .map_err(|err| AuthzError::Unavailable(format!("load edges failed: {err}")))?;
+                for erow in edge_rows {
+                    let c_ty: String = erow.try_get("", "child_type").map_err(|e| {
+                        AuthzError::Internal(format!("invalid edge child_type column: {e}"))
+                    })?;
+                    let c_id: String = erow.try_get("", "child_id").map_err(|e| {
+                        AuthzError::Internal(format!("invalid edge child_id column: {e}"))
+                    })?;
+                    let p_ty: String = erow.try_get("", "parent_type").map_err(|e| {
+                        AuthzError::Internal(format!("invalid edge parent_type column: {e}"))
+                    })?;
+                    let p_id: String = erow.try_get("", "parent_id").map_err(|e| {
+                        AuthzError::Internal(format!("invalid edge parent_id column: {e}"))
+                    })?;
+                    let child_uid = EntityUid::new(c_ty, c_id)?;
+                    let parent_uid = EntityUid::new(p_ty, p_id)?;
+                    loaded_edges.entry(child_uid).or_default().push(parent_uid);
+                }
             }
 
-            result.push(entity);
+            let mut next_frontier = Vec::new();
+            for uid in frontier {
+                let mut entity = loaded_entities
+                    .remove(&uid)
+                    .unwrap_or_else(|| StoredEntity::new(uid.clone()));
+                if let Some(parents) = loaded_edges.remove(&uid) {
+                    for parent_uid in parents {
+                        if visited.insert(parent_uid.clone()) {
+                            next_frontier.push(parent_uid.clone());
+                        }
+                        entity.parents.insert(parent_uid);
+                    }
+                }
+                result.push(entity);
+            }
+            frontier = next_frontier;
         }
         Ok(result)
     }

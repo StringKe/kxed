@@ -34,10 +34,11 @@ impl MemoryRecords {
             .cursor()
             .map(|token| decode(token, &context, columns.len()))
             .transpose()?;
+        let prepared = self.prepare_filter(query);
         let mut rows: Vec<_> = self
             .rows
             .iter()
-            .filter(|row| self.matches(row, query))
+            .filter(|row| self.matches_prepared(row, &prepared))
             .collect();
         let mut keys = BTreeSet::new();
         for row in &rows {
@@ -89,12 +90,15 @@ impl MemoryRecords {
         } else {
             None
         };
+        let parent_keys = (!slice.is_empty())
+            .then(|| self.tree_parent_keys(query))
+            .flatten();
         Ok(RecordPage::new(
             slice
                 .iter()
                 .enumerate()
                 .map(|(index, row)| Record::keyed((*row).clone(), &self.key_field, start + index))
-                .map(|record| self.mark_tree(record, query)),
+                .map(|record| Self::mark_tree_with(record, parent_keys.as_ref())),
         )
         .with_cursors(previous, next)
         .with_groups(self.groups(query, &rows, start, slice.len()))

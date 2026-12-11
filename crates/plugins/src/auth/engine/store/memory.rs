@@ -12,6 +12,8 @@ use std::sync::Arc;
 pub(super) struct MemoryState {
     pub(super) entities: HashMap<EntityUid, (StoredEntity, u64)>,
     pub(super) edges: HashMap<(EntityUid, EntityUid), (StoredEdge, u64)>,
+    pub(super) edges_by_child: HashMap<EntityUid, HashMap<EntityUid, Option<i64>>>,
+    pub(super) edges_by_parent: HashMap<EntityUid, HashSet<EntityUid>>,
     pub(super) policies: BTreeMap<String, StoredPolicy>,
     pub(super) deleted_entities: HashMap<EntityUid, u64>,
     pub(super) deleted_edges: HashMap<(EntityUid, EntityUid), u64>,
@@ -58,9 +60,7 @@ impl MemoryEntityStore {
         let mut guard = self.state.write();
         guard.revision += 1;
         let rev = guard.revision;
-        let key = (edge.child.clone(), edge.parent.clone());
-        guard.deleted_edges.remove(&key);
-        guard.edges.insert(key, (edge, rev));
+        guard.upsert_edge_entry(edge, rev);
     }
 }
 
@@ -86,10 +86,12 @@ impl EntityStore for MemoryEntityStore {
                     .map(|(e, _)| e.clone())
                     .unwrap_or_else(|| StoredEntity::new(uid.clone()));
 
-                // 合并未过期的授权边作为父实体。
-                for ((child, parent), (edge, _)) in &guard.edges {
-                    if child == &uid && !edge.is_expired(now_us) {
-                        entity.parents.insert(parent.clone());
+                // 合并未过期的授权边作为父实体（O(deg(uid)) 邻接索引查表）。
+                if let Some(parents) = guard.edges_by_child.get(&uid) {
+                    for (parent, expires_at_us) in parents {
+                        if expires_at_us.is_none_or(|exp| exp > now_us) {
+                            entity.parents.insert(parent.clone());
+                        }
                     }
                 }
                 for parent in &entity.parents {
@@ -165,16 +167,7 @@ impl EntityStore for MemoryEntityStore {
                 let mut guard = self.state.write();
                 guard.revision += 1;
                 let rev = guard.revision;
-                let removed_edge_keys: Vec<(EntityUid, EntityUid)> = guard
-                    .edges
-                    .keys()
-                    .filter(|(child, parent)| child == uid || parent == uid)
-                    .cloned()
-                    .collect();
-                for key in removed_edge_keys {
-                    guard.edges.remove(&key);
-                    guard.deleted_edges.insert(key, rev);
-                }
+                guard.remove_edges_for_entity(uid, Some(rev));
                 let prev = guard.entities.remove(uid).map(|(e, _)| e);
                 if prev.is_some() {
                     guard.deleted_entities.insert(uid.clone(), rev);
@@ -208,9 +201,7 @@ impl EntityStore for MemoryEntityStore {
                 let mut guard = self.state.write();
                 guard.revision += 1;
                 let rev = guard.revision;
-                let key = (edge.child.clone(), edge.parent.clone());
-                guard.deleted_edges.remove(&key);
-                guard.edges.insert(key, (edge.clone(), rev));
+                guard.upsert_edge_entry(edge.clone(), rev);
             }
             if let Ok(mut event) = AuthzChangeEvent::new(
                 AuthzChangeKind::EdgeGranted,
@@ -241,7 +232,7 @@ impl EntityStore for MemoryEntityStore {
                 guard.revision += 1;
                 let rev = guard.revision;
                 let key = (child.clone(), parent.clone());
-                let prev = guard.edges.remove(&key).map(|(e, _)| e);
+                let prev = guard.remove_edge_entry(&key);
                 if prev.is_some() {
                     guard.deleted_edges.insert(key, rev);
                 }

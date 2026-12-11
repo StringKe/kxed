@@ -17,12 +17,18 @@ impl Html {
         }
     }
 
+    pub(crate) fn from_parts(content: String, assets: Assets) -> Self {
+        Self { content, assets }
+    }
+
     pub fn text(value: &str) -> Self {
         Self::dangerously_from_raw(escape_text(value))
     }
 
     pub fn fragment(children: impl IntoIterator<Item = Html>) -> Self {
-        let mut output = String::new();
+        let children: Vec<Html> = children.into_iter().collect();
+        let total_len: usize = children.iter().map(|child| child.rendered().len()).sum();
+        let mut output = String::with_capacity(total_len);
         let mut assets = Assets::default();
         for child in children {
             output.push_str(child.rendered());

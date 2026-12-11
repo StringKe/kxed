@@ -1,6 +1,7 @@
 use super::*;
 use std::borrow::Cow;
 
+mod bench;
 mod delivery;
 
 #[test]

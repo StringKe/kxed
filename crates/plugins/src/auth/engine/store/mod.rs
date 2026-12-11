@@ -1,6 +1,8 @@
 //! 统一 Cedar `EntityStore` 抽象与内存后端实现（单机原生开箱即用，不绑定 Mesh）。
 //! 承载实体、归属边与持久化策略，所有写操作校验非空理由、禁止自改角色并产出审计事件。
 
+#[cfg(test)]
+mod bench;
 mod cedar_codec;
 mod memory;
 mod memory_sync;

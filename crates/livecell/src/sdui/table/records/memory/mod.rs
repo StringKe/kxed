@@ -62,13 +62,17 @@ impl MemoryRecords {
         let total = rows.len() as u64;
         let offset = query.offset().min(total) as usize;
         let take = query.per_page() as usize;
+        let page_len = rows.len().saturating_sub(offset).min(take);
+        let parent_keys = (page_len > 0)
+            .then(|| self.tree_parent_keys(query))
+            .flatten();
         let records: Vec<Record> = rows
             .iter()
             .skip(offset)
             .take(take)
             .enumerate()
             .map(|(index, row)| Record::keyed((*row).clone(), &self.key_field, offset + index))
-            .map(|record| self.mark_tree(record, query))
+            .map(|record| Self::mark_tree_with(record, parent_keys.as_ref()))
             .collect();
         let has_more = (offset + records.len()) < total as usize;
         let groups = self.groups(query, &rows, offset, records.len());
@@ -85,10 +89,11 @@ impl MemoryRecords {
 
     /// 先按排序列排，再按分组列稳定重排。排序是稳定的，两趟之后组之间归分组维度，组内顺序仍归排序维度。
     fn ordered(&self, query: &TableQuery) -> Vec<&Value> {
+        let prepared = self.prepare_filter(query);
         let mut rows: Vec<&Value> = self
             .rows
             .iter()
-            .filter(|row| self.matches(row, query))
+            .filter(|row| self.matches_prepared(row, &prepared))
             .collect();
         let sorts = declared_sorts(query);
         if !sorts.is_empty() {
@@ -135,48 +140,76 @@ impl MemoryRecords {
         }
     }
 
-    /// 未声明的筛选与单列搜索直接跳过，隐藏字段因此不能被逐字符筛选出取值。
-    fn matches(&self, row: &Value, query: &TableQuery) -> bool {
+    /// 预编译一次查询过滤条件，避免在遍历每行时重复小写化搜索词与重复检查能力白名单。
+    pub(super) fn prepare_filter<'a>(&self, query: &'a TableQuery) -> PreparedFilter<'a> {
         let declared = query.capabilities();
-        self.is_tree_root(row, query)
-            && query
-                .filters()
-                .iter()
-                .filter(|(name, _)| declared.is_none_or(|allowed| allowed.allows_filter(name)))
-                .all(|(name, expected)| filter_matches(value_at(row, name), expected))
-            && query
-                .column_searches()
-                .iter()
-                .filter(|(column, _)| {
-                    declared.is_none_or(|allowed| allowed.allows_column_search(column))
-                })
-                .all(|(column, needle)| column_matches(row, column, needle))
-            && self.search_matches(row, query.search(), declared)
+        let filters = query
+            .filters()
+            .iter()
+            .filter(|(name, _)| declared.is_none_or(|allowed| allowed.allows_filter(name)))
+            .map(|(name, expected)| (name.as_str(), expected))
+            .collect();
+        let column_searches = query
+            .column_searches()
+            .iter()
+            .filter(|(column, _)| {
+                declared.is_none_or(|allowed| allowed.allows_column_search(column))
+            })
+            .map(|(column, needle)| (column.as_str(), needle.to_lowercase()))
+            .collect();
+        let search_lower = (!query.search().is_empty()).then(|| query.search().to_lowercase());
+        PreparedFilter {
+            query,
+            declared,
+            filters,
+            column_searches,
+            search_lower,
+        }
     }
 
-    fn search_matches(
+    pub(super) fn matches_prepared(&self, row: &Value, prepared: &PreparedFilter<'_>) -> bool {
+        self.is_tree_root(row, prepared.query)
+            && prepared
+                .filters
+                .iter()
+                .all(|(name, expected)| filter_matches(value_at(row, name), expected))
+            && prepared
+                .column_searches
+                .iter()
+                .all(|(column, needle)| column_matches_lower(row, column, needle))
+            && self.search_matches_lower(row, prepared.search_lower.as_deref(), prepared.declared)
+    }
+
+    fn search_matches_lower(
         &self,
         row: &Value,
-        search: &str,
+        needle: Option<&str>,
         declared: Option<&TableCapabilities>,
     ) -> bool {
-        if search.is_empty() {
+        let Some(needle) = needle else {
             return true;
-        }
-        let needle = search.to_lowercase();
+        };
         if !self.searchable.is_empty() {
             return self
                 .searchable
                 .iter()
-                .any(|field| column_matches(row, field, &needle));
+                .any(|field| column_matches_lower(row, field, needle));
         }
         match declared {
             Some(allowed) => allowed
                 .searchable_columns()
-                .any(|field| column_matches(row, field, &needle)),
-            None => scalars(row).any(|text| text.to_lowercase().contains(&needle)),
+                .any(|field| column_matches_lower(row, field, needle)),
+            None => scalars(row).any(|text| text.to_lowercase().contains(needle)),
         }
     }
+}
+
+pub(super) struct PreparedFilter<'a> {
+    query: &'a TableQuery,
+    declared: Option<&'a TableCapabilities>,
+    filters: Vec<(&'a str, &'a Value)>,
+    column_searches: Vec<(&'a str, String)>,
+    search_lower: Option<String>,
 }
 
 /// 排序与分组同样只认声明过的列：按隐藏列排序会从行序泄露它的取值。
@@ -234,9 +267,9 @@ fn sort_rows_multi(rows: &mut [&Value], sorts: &[&TableSort]) {
     });
 }
 
-fn column_matches(row: &Value, column: &str, needle: &str) -> bool {
-    let needle = needle.to_lowercase();
-    value_at(row, column).is_some_and(|value| scalar_text(value).to_lowercase().contains(&needle))
+fn column_matches_lower(row: &Value, column: &str, needle_lower: &str) -> bool {
+    value_at(row, column)
+        .is_some_and(|value| scalar_text(value).to_lowercase().contains(needle_lower))
 }
 
 /// 已按分组列排好序的记录里，连续同值的一段就是一组。

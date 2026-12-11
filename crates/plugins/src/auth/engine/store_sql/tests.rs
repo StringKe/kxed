@@ -157,3 +157,109 @@ async fn list_policies_propagates_column_decode_error() {
     );
     assert!(matches!(err, AuthzError::Unavailable(_)), "{err:?}");
 }
+
+#[tokio::test]
+#[ignore = "manual release microbenchmark for SqlEntityStore::load_closure"]
+async fn bench_sql_store_load_closure() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let store = SqlEntityStore::new(db);
+    store.ensure_schema().await.unwrap();
+    let actor = Actor::system();
+
+    // Build a 4-level DAG: 1 user -> 6 teams -> 18 groups -> 36 roles (61 nodes total)
+    let user = EntityUid::new("User", "u0").unwrap();
+    store
+        .upsert_entity(StoredEntity::new(user.clone()), &actor, "seed")
+        .await
+        .unwrap();
+    for t in 0..6 {
+        let team = EntityUid::new("Team", format!("t{t}")).unwrap();
+        store
+            .upsert_entity(StoredEntity::new(team.clone()), &actor, "seed")
+            .await
+            .unwrap();
+        store
+            .grant_edge(
+                StoredEdge {
+                    child: user.clone(),
+                    parent: team.clone(),
+                    expires_at_us: None,
+                    granted_by_type: "system".to_owned(),
+                    granted_by_id: "0".to_owned(),
+                    reason: "seed".to_owned(),
+                },
+                &actor,
+                "seed",
+            )
+            .await
+            .unwrap();
+        for g in 0..3 {
+            let gid = t * 3 + g;
+            let group = EntityUid::new("Group", format!("g{gid}")).unwrap();
+            store
+                .upsert_entity(StoredEntity::new(group.clone()), &actor, "seed")
+                .await
+                .unwrap();
+            store
+                .grant_edge(
+                    StoredEdge {
+                        child: team.clone(),
+                        parent: group.clone(),
+                        expires_at_us: None,
+                        granted_by_type: "system".to_owned(),
+                        granted_by_id: "0".to_owned(),
+                        reason: "seed".to_owned(),
+                    },
+                    &actor,
+                    "seed",
+                )
+                .await
+                .unwrap();
+            for r in 0..2 {
+                let rid = gid * 2 + r;
+                let role = EntityUid::new("Role", format!("r{rid}")).unwrap();
+                store
+                    .upsert_entity(StoredEntity::new(role.clone()), &actor, "seed")
+                    .await
+                    .unwrap();
+                store
+                    .grant_edge(
+                        StoredEdge {
+                            child: group.clone(),
+                            parent: role,
+                            expires_at_us: None,
+                            granted_by_type: "system".to_owned(),
+                            granted_by_id: "0".to_owned(),
+                            reason: "seed".to_owned(),
+                        },
+                        &actor,
+                        "seed",
+                    )
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    let roots = vec![user];
+    let now_us = 1_700_000_000_000_000_i64;
+    let first = store.load_closure(&roots, now_us).await.unwrap();
+    assert_eq!(first.len(), 61);
+
+    let iters = 100usize;
+    let started = Instant::now();
+    for _ in 0..iters {
+        let out = store.load_closure(black_box(&roots), now_us).await.unwrap();
+        black_box(out);
+    }
+    let ms = started.elapsed().as_secs_f64() * 1_000.0;
+    println!(
+        "SQL_LOAD_CLOSURE nodes={} iters={iters} total_ms={ms:.3} per_op_us={:.2} ops_sec={:.0}",
+        first.len(),
+        ms * 1_000.0 / iters as f64,
+        iters as f64 / (ms / 1_000.0)
+    );
+}
