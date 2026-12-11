@@ -251,6 +251,7 @@ impl PreparedField<'_> {
         let mark = Tooltip::html(tooltip, mark)
             .key(self.tooltip_key())
             .placement(OverlayPlacement::End)
+            .inline_panel()
             .render_schema(ctx);
         Some(
             HtmlSpan::new()

@@ -2,15 +2,20 @@ import { cssMilliseconds } from '../components/timers'
 import { attachFloating, type FloatingHandle } from './floating'
 import type { KxedPlugin } from './hooks'
 
-const TOOLTIP_SELECTOR = '[data-kxed-tooltip]'
+const TOOLTIP_SELECTOR = '[data-kxed-tooltip-text], [data-kxed-tooltip]'
 const PANEL_SELECTOR = ':scope > .kxed-tooltip-panel'
 const OPEN_ATTR = 'data-open'
+const SINGLETON_ID = 'kxed-tooltip-singleton'
 
 interface TooltipEntry {
   open: boolean
   timer?: ReturnType<typeof setTimeout>
   floating: FloatingHandle | null
   delays?: { open: number; close: number }
+}
+
+function isInlineTooltip(el: HTMLElement): boolean {
+  return el.hasAttribute('data-kxed-tooltip-text')
 }
 
 function parseDelayAttr(anchor: HTMLElement, attr: string): number | undefined {
@@ -21,6 +26,7 @@ function parseDelayAttr(anchor: HTMLElement, attr: string): number | undefined {
 }
 
 function resolveTrigger(anchor: HTMLElement, panel: HTMLElement): HTMLElement {
+  if (isInlineTooltip(anchor)) return anchor
   for (const child of Array.from(anchor.children)) {
     if (!(child instanceof HTMLElement) || child === panel || child.hasAttribute('hidden')) continue
     if (child.tagName === 'INPUT' && (child as HTMLInputElement).type === 'hidden') continue
@@ -30,7 +36,7 @@ function resolveTrigger(anchor: HTMLElement, panel: HTMLElement): HTMLElement {
   return anchor
 }
 
-function resolvePanel(anchor: HTMLElement): HTMLElement | null {
+function resolveInlinePanel(anchor: HTMLElement): HTMLElement | null {
   return anchor.querySelector<HTMLElement>(PANEL_SELECTOR)
 }
 
@@ -38,13 +44,54 @@ function isPanelShown(panel: HTMLElement): boolean {
   return !panel.hidden && panel.getClientRects().length > 0
 }
 
-// 委托式 Tooltip 驱动：整页仅挂 5 条文档级事件监听，表格百行数百个单元格说明零 Alpine initTree 开销。
+function attachDescribedBy(el: HTMLElement, saved: WeakMap<HTMLElement, string | null>) {
+  if (!saved.has(el)) saved.set(el, el.getAttribute('aria-describedby'))
+  const existing = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean)
+  if (!existing.includes(SINGLETON_ID)) {
+    existing.push(SINGLETON_ID)
+    el.setAttribute('aria-describedby', existing.join(' '))
+  }
+}
+
+function restoreDescribedBy(el: HTMLElement, saved: WeakMap<HTMLElement, string | null>) {
+  if (!saved.has(el)) return
+  const previous = saved.get(el)
+  saved.delete(el)
+  if (previous) el.setAttribute('aria-describedby', previous)
+  else el.removeAttribute('aria-describedby')
+}
+
+// 委托式 Tooltip 驱动：整页仅挂 5 条文档级事件监听；
+// 纯文本 Tooltip（data-kxed-tooltip-text）零冗余 DOM 节点，按需懒复用全局唯一浮层节点；
+// 含服务端局部 morph 目标、自定义 class 或内部控件预写 aria-describedby 的 Tooltip 保留内联面板路径。
 export const tooltipPlugin: KxedPlugin = {
   name: 'kxed:tooltip',
   setup(kxed) {
     if (typeof document === 'undefined') return () => {}
     const entries = new WeakMap<HTMLElement, TooltipEntry>()
+    const savedDescribedBy = new WeakMap<HTMLElement, string | null>()
     const active = new Set<HTMLElement>()
+    let singletonPanel: HTMLElement | null = null
+    let singletonOwner: HTMLElement | null = null
+
+    const ensureSingleton = (): HTMLElement | null => {
+      if (!document.body) return null
+      if (!singletonPanel || !singletonPanel.isConnected) {
+        const existing = document.getElementById(SINGLETON_ID)
+        if (existing instanceof HTMLElement) {
+          singletonPanel = existing
+        } else {
+          const panel = document.createElement('span')
+          panel.id = SINGLETON_ID
+          panel.className = 'kxed-tooltip-panel'
+          panel.setAttribute('role', 'tooltip')
+          panel.hidden = true
+          document.body.appendChild(panel)
+          singletonPanel = panel
+        }
+      }
+      return singletonPanel
+    }
 
     const getEntry = (anchor: HTMLElement): TooltipEntry => {
       let entry = entries.get(anchor)
@@ -67,12 +114,60 @@ export const tooltipPlugin: KxedPlugin = {
       return entry.delays
     }
 
+    const cleanupAnchor = (anchor: HTMLElement) => {
+      const entry = entries.get(anchor)
+      if (entry?.timer !== undefined) {
+        clearTimeout(entry.timer)
+        entry.timer = undefined
+      }
+      if (entry?.floating) {
+        entry.floating.stop(true)
+        entry.floating = null
+      }
+      if (entry) entry.open = false
+      active.delete(anchor)
+      anchor.removeAttribute(OPEN_ATTR)
+      if (isInlineTooltip(anchor)) {
+        restoreDescribedBy(anchor, savedDescribedBy)
+        if (singletonOwner === anchor) {
+          singletonOwner = null
+          if (singletonPanel) singletonPanel.hidden = true
+        }
+      } else {
+        const panel = resolveInlinePanel(anchor)
+        if (panel) panel.hidden = true
+      }
+    }
+
     const setOpen = (anchor: HTMLElement, next: boolean) => {
       const entry = getEntry(anchor)
       if (entry.open === next) return
-      const panel = resolvePanel(anchor)
-      entry.open = next
-      if (next && panel && anchor.isConnected) {
+      const inline = isInlineTooltip(anchor)
+      if (next && anchor.isConnected) {
+        if (inline) {
+          const text = anchor.getAttribute('data-kxed-tooltip-text') || ''
+          if (!text) return
+          if (singletonOwner && singletonOwner !== anchor) cleanupAnchor(singletonOwner)
+          const panel = ensureSingleton()
+          if (!panel) return
+          entry.open = true
+          active.add(anchor)
+          singletonOwner = anchor
+          anchor.setAttribute(OPEN_ATTR, 'true')
+          attachDescribedBy(anchor, savedDescribedBy)
+          panel.textContent = text
+          panel.dataset.placement = anchor.getAttribute('data-kxed-tooltip-placement') || 'top'
+          panel.hidden = false
+          entry.floating?.stop(true)
+          entry.floating = attachFloating(anchor, panel)
+          queueMicrotask(() => {
+            if (entry.open && singletonOwner === anchor && anchor.isConnected) entry.floating?.update()
+          })
+          return
+        }
+        const panel = resolveInlinePanel(anchor)
+        if (!panel) return
+        entry.open = true
         active.add(anchor)
         anchor.setAttribute(OPEN_ATTR, 'true')
         panel.hidden = false
@@ -83,11 +178,21 @@ export const tooltipPlugin: KxedPlugin = {
         })
         return
       }
+      entry.open = false
       active.delete(anchor)
       anchor.removeAttribute(OPEN_ATTR)
       entry.floating?.stop(true)
       entry.floating = null
-      if (panel) panel.hidden = true
+      if (inline) {
+        restoreDescribedBy(anchor, savedDescribedBy)
+        if (singletonOwner === anchor) {
+          singletonOwner = null
+          if (singletonPanel) singletonPanel.hidden = true
+        }
+      } else {
+        const panel = resolveInlinePanel(anchor)
+        if (panel) panel.hidden = true
+      }
     }
 
     const schedule = (anchor: HTMLElement, next: boolean, delay: number) => {
@@ -105,23 +210,6 @@ export const tooltipPlugin: KxedPlugin = {
         entry.timer = undefined
         setOpen(anchor, next)
       }, delay)
-    }
-
-    const cleanupAnchor = (anchor: HTMLElement) => {
-      const entry = entries.get(anchor)
-      if (entry?.timer !== undefined) {
-        clearTimeout(entry.timer)
-        entry.timer = undefined
-      }
-      if (entry?.floating) {
-        entry.floating.stop(true)
-        entry.floating = null
-      }
-      if (entry) entry.open = false
-      active.delete(anchor)
-      anchor.removeAttribute(OPEN_ATTR)
-      const panel = resolvePanel(anchor)
-      if (panel) panel.hidden = true
     }
 
     const onPointerOver = (event: MouseEvent) => {
@@ -165,7 +253,7 @@ export const tooltipPlugin: KxedPlugin = {
       for (const anchor of Array.from(active)) {
         const entry = entries.get(anchor)
         if (!entry?.open) continue
-        const panel = resolvePanel(anchor)
+        const panel = isInlineTooltip(anchor) ? (singletonOwner === anchor ? singletonPanel : null) : resolveInlinePanel(anchor)
         if (!stopped && panel && isPanelShown(panel)) {
           event.stopPropagation()
           stopped = true
@@ -199,6 +287,9 @@ export const tooltipPlugin: KxedPlugin = {
       disposeMorph()
       disposePage()
       for (const anchor of Array.from(active)) cleanupAnchor(anchor)
+      singletonPanel?.remove()
+      singletonPanel = null
+      singletonOwner = null
     }
   },
 }

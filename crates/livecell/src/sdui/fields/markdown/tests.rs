@@ -77,8 +77,10 @@ fn toolbar_buttons_call_the_runtime_markdown_component() {
     crate::sdui::csp_subset::assert_csp_subset(&html);
     let toolbar = toolbar_of(&html);
     assert!(!toolbar.contains(" title="), "{toolbar}");
-    assert!(toolbar.contains("role=\"tooltip\""), "{toolbar}");
-    assert!(toolbar.contains(">Bold</span>"), "{toolbar}");
+    assert!(
+        toolbar.contains("data-kxed-tooltip-text=\"Bold\""),
+        "{toolbar}"
+    );
     assert!(toolbar.contains("aria-label=\"Quote\""));
     assert!(toolbar.contains(">Numbered</button>"), "{toolbar}");
     assert!(toolbar.contains("type=\"button\""));
@@ -117,10 +119,13 @@ fn appended_toolbar_button_keeps_the_default_set() {
         .render()
         .into_string();
     let toolbar = toolbar_of(&html);
-    assert!(toolbar.contains(">Bold</span>"), "{toolbar}");
+    assert!(
+        toolbar.contains("data-kxed-tooltip-text=\"Bold\""),
+        "{toolbar}"
+    );
     assert!(toolbar.contains("aria-label=\"Note\""), "{toolbar}");
     assert!(
-        !toolbar.contains(">Note</span>"),
+        !toolbar.contains("data-kxed-tooltip-text=\"Note\""),
         "a full-name label needs no tooltip"
     );
     assert!(toolbar.contains("&#39;block&#39;"));

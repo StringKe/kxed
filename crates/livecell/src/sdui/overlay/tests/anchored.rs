@@ -91,29 +91,24 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     )
     .render()
     .into_string();
-    let id = attribute(&html, "aria-describedby")
-        .expect("described target")
-        .to_string();
-    assert!(id.starts_with("kxed-tooltip-"));
     assert!(
-        html.contains(&format!(
-            "<span id=\"{id}\" class=\"kxed-tooltip-panel\" hidden role=\"tooltip\""
-        )),
-        "{html}"
-    );
-    let button = html.find("<button").unwrap();
-    assert!(
-        html[button..].starts_with("<button aria-describedby="),
+        html.starts_with("<button data-kxed-tooltip-text=\"Delete permanently\""),
         "{html}"
     );
     assert!(html.contains("data-livecell-click=\"delete\""));
-    assert!(html.contains("data-kxed-tooltip=\"\""), "{html}");
+    assert!(!html.contains("kxed-tooltip-panel"), "{html}");
+    assert!(!html.contains("kxed-overlay-anchor"), "{html}");
     assert!(!html.contains("x-data=\"kxedHover"), "{html}");
     let slow = Tooltip::make("Slow", Button::make("Slow"))
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(50))
+        .placement(OverlayPlacement::Bottom)
         .render()
         .into_string();
+    assert!(
+        slow.contains("data-kxed-tooltip-placement=\"bottom\""),
+        "{slow}"
+    );
     assert!(slow.contains("data-kxed-open-delay=\"400\""), "{slow}");
     assert!(slow.contains("data-kxed-close-delay=\"50\""), "{slow}");
     let lingering = Tooltip::make("Lingering", Button::make("Lingering"))
@@ -125,18 +120,31 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "{lingering}"
     );
     assert!(!lingering.contains("data-kxed-open-delay"), "{lingering}");
+    assert!(
+        !lingering.contains("data-kxed-tooltip-placement"),
+        "{lingering}"
+    );
     crate::sdui::csp_subset::assert_csp_subset(&lingering);
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    assert!(html.contains(">Delete permanently</span>"));
 
-    let same = Tooltip::make("Delete permanently", Button::make("Other"))
+    // 显式要求内联面板（如表单字段外部 aria-describedby 或自定义 class）时保留原面板路径。
+    let inline = Tooltip::make("Field help", Button::make("?"))
+        .key("field-help")
+        .inline_panel()
         .render()
         .into_string();
-    assert_eq!(attribute(&same, "aria-describedby"), Some(id.as_str()));
-    let other = Tooltip::make("Archive", Button::make("Other"))
-        .render()
-        .into_string();
-    assert_ne!(attribute(&other, "aria-describedby"), Some(id.as_str()));
+    assert_eq!(
+        attribute(&inline, "aria-describedby"),
+        Some("kxed-tooltip-field-help")
+    );
+    assert!(
+        inline.contains(
+            "<span id=\"kxed-tooltip-field-help\" class=\"kxed-tooltip-panel\" hidden role=\"tooltip\""
+        ),
+        "{inline}"
+    );
+    assert!(inline.contains("data-kxed-tooltip=\"\""), "{inline}");
+    assert!(inline.contains(">Field help</span>"), "{inline}");
 }
 
 #[test]
@@ -151,16 +159,31 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
     .into_string();
     assert!(
         icon.contains(
-            "<span aria-describedby=\"kxed-tooltip-help\" tabindex=\"0\" class=\"icon\">?</span>"
+            "<span data-kxed-tooltip-text=\"&lt;b&gt;Help&lt;/b&gt;\" tabindex=\"0\" class=\"icon\">?</span>"
         ),
         "{icon}"
     );
-    assert!(icon.contains("&lt;b&gt;Help&lt;/b&gt;"));
     let text = Tooltip::html("Hint", Html::text("plain"))
         .key("hint")
         .render()
         .into_string();
-    assert!(text.contains("<span class=\"kxed-tooltip-target\" aria-describedby=\"kxed-tooltip-hint\">plain</span>"), "{text}");
+    assert!(
+        text.contains(
+            "<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\">plain</span>"
+        ),
+        "{text}"
+    );
+    let sibling_fragment = Tooltip::html(
+        "Multi",
+        Html::dangerously_from_raw("<span>a</span><span>b</span>"),
+    )
+    .render()
+    .into_string();
+    assert!(
+        sibling_fragment
+            .starts_with("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Multi\">"),
+        "{sibling_fragment}"
+    );
     let button = Tooltip::make("Save", Button::make("Save"))
         .focusable()
         .render()

@@ -66,16 +66,18 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
   display: inline-flex;
 }
 
-.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip + .kxed-tooltip {
+.kxed-rich-text-toolbar .trix-button-group > :is(.kxed-tooltip, .kxed-rich-text-button) + :is(.kxed-tooltip, .kxed-rich-text-button) {
   border-inline-start: 1px solid var(--kxed-border);
 }
 
-.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:first-child > .kxed-rich-text-button {
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:first-child > .kxed-rich-text-button,
+.kxed-rich-text-toolbar .trix-button-group > .kxed-rich-text-button:first-child {
   border-start-start-radius: var(--kxed-radius);
   border-end-start-radius: var(--kxed-radius);
 }
 
-.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:last-child > .kxed-rich-text-button {
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:last-child > .kxed-rich-text-button,
+.kxed-rich-text-toolbar .trix-button-group > .kxed-rich-text-button:last-child {
   border-start-end-radius: var(--kxed-radius);
   border-end-end-radius: var(--kxed-radius);
 }

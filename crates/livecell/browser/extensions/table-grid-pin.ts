@@ -123,14 +123,21 @@ export function preparePinnedColumns(table: HTMLTableElement): (() => void) | nu
         }
         const isStart = pin === 'start'
         const offset = (isStart ? startOffsets.get(span.colStart) : endOffsets.get(span.colEnd - 1)) ?? 0
-        const nextOffset = `${offset}px`
-        if (cell.style.getPropertyValue('--kxed-pin-offset') !== nextOffset) {
-          cell.style.setProperty('--kxed-pin-offset', nextOffset)
+        const currentOffset = cell.style.getPropertyValue('--kxed-pin-offset')
+        // CSS 默认值已是 0px（var(--kxed-pin-offset, 0px)）：偏移为 0 且未写过该属性时不再写 inline style，
+        // 避免触发表头/固定格的 :has([style*=...]) 祖先样式失效与整表二次 UpdateLayoutTree。
+        if (offset > 0 || currentOffset !== '') {
+          const nextOffset = `${offset}px`
+          if (currentOffset !== nextOffset) {
+            cell.style.setProperty('--kxed-pin-offset', nextOffset)
+          }
         }
         wrotePinOffset = true
         const isEdge = isStart ? span.colEnd - 1 === startEdgeCol : span.colStart === endEdgeCol
+        const ssrEdgeClass = isStart ? 'kxed-table-fixed-start-edge' : 'kxed-table-fixed-end-edge'
         if (isEdge) {
-          if (cell.getAttribute('data-pin-edge') !== pin) cell.setAttribute('data-pin-edge', pin)
+          const hasSsrEdge = Boolean(cell.classList?.contains(ssrEdgeClass))
+          if (!hasSsrEdge && cell.getAttribute('data-pin-edge') !== pin) cell.setAttribute('data-pin-edge', pin)
         } else if (cell.hasAttribute('data-pin-edge')) {
           cell.removeAttribute('data-pin-edge')
         }

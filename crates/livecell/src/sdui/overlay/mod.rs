@@ -8,6 +8,7 @@ mod popover;
 #[cfg(test)]
 mod tests;
 mod tooltip;
+mod tooltip_inline;
 
 pub use affix::{Affix, AffixPosition};
 pub use drawer::{drawer_field, Drawer, DrawerPlacement, DrawerToggle, DRAWER_FIELD_ROOT};

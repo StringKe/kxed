@@ -170,10 +170,10 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
     assert.equal(metrics.rows, 25)
     assert.deepEqual(metrics.perf.slowReads, [], 'navigation morph should not trigger slow synchronous offsetWidth reflows')
     assert.ok(metrics.perf.updatedHookMs < 25, `morph.updated hooks took ${metrics.perf.updatedHookMs.toFixed(2)}ms`)
-    assert.equal(metrics.hs1Offset, '0px')
+    assert.equal(metrics.hs1Offset, '')
     assert.ok(Number.parseInt(metrics.hs2Offset, 10) >= 40, `expected second pinned col offset >= 40px, got ${metrics.hs2Offset}`)
     assert.equal(metrics.hs2Edge, 'start')
-    assert.equal(metrics.he1Offset, '0px')
+    assert.equal(metrics.he1Offset, '')
     assert.equal(metrics.he1Edge, 'end')
     assert.equal(metrics.scrollEnd, 'true')
     assert.equal(metrics.localizedTime, '2026-12-12 00:10:00')
@@ -183,20 +183,20 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
   }
 })
 
-test('audit-logs 100-row switch with 500 delegated tooltips and kxedScrollShadow avoids forced getBoundingClientRect reflows', async () => {
-  const tip = (key, raw, inner) => `<div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip=""><span aria-describedby="kxed-tooltip-${key}">${inner}</span><span id="kxed-tooltip-${key}" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="">${raw}</span></div>`
+test('audit-logs 100-row switch with 500 zero-wrapper tooltips and kxedScrollShadow avoids forced reflows and skips unused actions-width custom property writes', async () => {
+  const tip = (raw, inner) => `<span class="kxed-tooltip-target" data-kxed-tooltip-text="${raw}">${inner}</span>`
   const rows = Array.from({ length: 100 }, (_, i) => {
     const id = 9000 - i
     const sec = String(i % 60).padStart(2, '0')
     const ts = `2026-12-11T20:10:${sec}.123Z`
     return `<tr data-livecell-key="row:${id}" class="kxed-table-row">
       <td class="kxed-table-cell"><time data-livecell-local-time="datetime-ms" data-livecell-tz="Asia/Dubai" datetime="${ts}">2026-12-11 20:10:${sec}.123</time></td>
-      <td class="kxed-table-cell">${tip(`k-${id}`, 'entity', '<span class="kxed-badge">实体变更</span>')}</td>
-      <td class="kxed-table-cell">${tip(`e-${id}`, 'Employee', '员工')}</td>
-      <td class="kxed-table-cell">${tip(`a-${id}`, 'update', '<span class="kxed-badge">更新</span>')}</td>
-      <td class="kxed-table-cell">${tip(`s-${id}`, `Employee::${id}`, `员工 #${id}`)}</td>
-      <td class="kxed-table-cell">${tip(`ac-${id}`, `emp:${i % 10}`, `管理员 ${i % 10}`)}</td>
-      <td data-pin="end" class="kxed-table-cell" style="width:96px;min-width:96px"><div class="kxed-table-row-actions"><a href="/admin/audit-logs/${id}" data-livecell-navigate>查看</a></div></td>
+      <td class="kxed-table-cell"><span class="kxed-badge" data-kxed-tooltip-text="entity">实体变更</span></td>
+      <td class="kxed-table-cell">${tip('Employee', '员工')}</td>
+      <td class="kxed-table-cell"><span class="kxed-badge" data-kxed-tooltip-text="update">更新</span></td>
+      <td class="kxed-table-cell">${tip(`Employee::${id}`, `员工 #${id}`)}</td>
+      <td class="kxed-table-cell">${tip(`emp:${i % 10}`, `管理员 ${i % 10}`)}</td>
+      <td data-pin="end" class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" style="width:96px;min-width:96px"><div class="kxed-table-row-actions"><a href="/admin/audit-logs/${id}" data-livecell-navigate>查看</a></div></td>
     </tr>`
   }).join('')
   const audit100 = `<div id="lc-main" data-livecell-page="audit-100" data-livecell-connection="c3" data-livecell-csrf="t3" data-livecell-revision="2" data-livecell-endpoint="/_livecell">
@@ -258,7 +258,7 @@ test('audit-logs 100-row switch with 500 delegated tooltips and kxedScrollShadow
     }))
     assert.equal(info.rows, 100)
     assert.deepEqual(info.slowGcr, [], '100-row switch should not trigger slow synchronous getBoundingClientRect reflows')
-    assert.ok(Number.parseFloat(info.actionsWidth) >= 90, `expected actions width >= 90px, got ${info.actionsWidth}`)
+    assert.equal(info.actionsWidth, '', 'tables without another fixed-end column skip writing inherited --kxed-table-actions-width on .kxed-table-scroll')
     assert.equal(info.shadowEnd, 'true')
     assert.deepEqual(await failures(), [])
   } finally {

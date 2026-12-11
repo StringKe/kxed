@@ -54,3 +54,51 @@ test('delegated tooltipPlugin opens on hover delay, closes on leave delay, suppo
     await close()
   }
 })
+
+test('inline data-kxed-tooltip-text reuses a single global tooltip panel with aria-describedby, hover switching, focus and Escape', async () => {
+  const body = `
+    <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 40ms">
+      <button id="cell-a" type="button" data-kxed-tooltip-text="authz_change" aria-describedby="existing-note">权限变更</button>
+      <button id="cell-b" type="button" data-kxed-tooltip-text="entity_updated" data-kxed-tooltip-placement="bottom">更新实体</button>
+      <span id="existing-note" hidden>existing</span>
+      <p id="away">away</p>
+    </div>`
+  const { page, failures, close } = await openPage(browser, body, { viewport: { width: 800, height: 600 } })
+  try {
+    // Before any interaction, zero tooltip panel nodes exist in DOM
+    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 0)
+
+    // Hovering cell A lazily creates the singleton panel and appends aria-describedby
+    await page.hover('#cell-a')
+    await page.waitForSelector('#kxed-tooltip-singleton', { state: 'visible', timeout: 1_000 })
+    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 1)
+    assert.equal(await page.textContent('#kxed-tooltip-singleton'), 'authz_change')
+    assert.equal(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement'), 'top')
+    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note kxed-tooltip-singleton')
+
+    // Moving directly to cell B reuses the exact same singleton panel, restores cell A aria-describedby, and updates placement
+    await page.hover('#cell-b')
+    await page.waitForFunction(() => document.getElementById('kxed-tooltip-singleton')?.textContent === 'entity_updated')
+    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 1)
+    assert.equal(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement'), 'bottom')
+    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note')
+    assert.equal(await page.getAttribute('#cell-b', 'aria-describedby'), 'kxed-tooltip-singleton')
+
+    // Leaving hides the singleton and removes aria-describedby when none existed before
+    await page.hover('#away')
+    await page.waitForSelector('#kxed-tooltip-singleton', { state: 'hidden', timeout: 1_000 })
+    assert.equal(await page.getAttribute('#cell-b', 'aria-describedby'), null)
+
+    // Keyboard focus opens immediately and Escape closes
+    await page.focus('#cell-a')
+    assert.equal(await page.isVisible('#kxed-tooltip-singleton'), true)
+    assert.equal(await page.textContent('#kxed-tooltip-singleton'), 'authz_change')
+    await page.keyboard.press('Escape')
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#kxed-tooltip-singleton'), false)
+    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note')
+    assert.deepEqual(await failures(), [])
+  } finally {
+    await close()
+  }
+})

@@ -39,8 +39,10 @@ fn character_truncation_keeps_code_points_whole_and_publishes_the_full_text() {
     );
 
     assert!(html.contains(">中文字符...</span>"), "{html}");
-    assert!(html.contains("role=\"tooltip\""), "{html}");
-    assert!(html.contains(">中文字符串测试</span>"), "{html}");
+    assert!(
+        html.contains("data-kxed-tooltip-text=\"中文字符串测试\""),
+        "{html}"
+    );
     assert!(!html.contains(" title="), "{html}");
 }
 
@@ -52,12 +54,16 @@ fn word_truncation_runs_before_the_affixes_so_they_are_never_cut() {
     );
 
     assert!(html.contains(">[alpha beta...]</span>"), "{html}");
-    assert!(html.contains(">alpha beta gamma delta</span>"), "{html}");
+    assert!(
+        html.contains("data-kxed-tooltip-text=\"alpha beta gamma delta\""),
+        "{html}"
+    );
 }
 
 #[test]
 fn an_untruncated_value_gets_no_tooltip_and_an_explicit_tooltip_wins() {
     let short = cell(&TextColumn::make("note").limit(40), json!({"note": "ok"}));
+    assert!(!short.contains("data-kxed-tooltip-text="), "{short}");
     assert!(!short.contains("role=\"tooltip\""), "{short}");
     assert!(short.contains(">ok</td>"), "{short}");
 
@@ -65,8 +71,14 @@ fn an_untruncated_value_gets_no_tooltip_and_an_explicit_tooltip_wins() {
         &TextColumn::make("note").limit(2).tooltip("说明"),
         json!({"note": "overflowing"}),
     );
-    assert!(tooltip.contains(">说明</span>"), "{tooltip}");
-    assert!(!tooltip.contains(">overflowing</span>"), "{tooltip}");
+    assert!(
+        tooltip.contains("data-kxed-tooltip-text=\"说明\""),
+        "{tooltip}"
+    );
+    assert!(
+        !tooltip.contains("data-kxed-tooltip-text=\"overflowing\""),
+        "{tooltip}"
+    );
     assert!(!tooltip.contains(" title="), "{tooltip}");
 }
 

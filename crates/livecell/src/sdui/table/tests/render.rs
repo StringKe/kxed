@@ -262,11 +262,12 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
     ));
     assert!(html.contains("data-livecell-params=\"[[&quot;1&quot;]]\""));
     let select_all = html
-        .split("id=\"kxed-tooltip-select-all-")
-        .nth(1)
-        .expect("select-all tooltip");
+        .split("<button")
+        .find(|tag| tag.contains("kxed-table-select-all"))
+        .expect("select-all button");
     assert!(
-        select_all.contains("role=\"tooltip\" data-placement=\"end\""),
+        select_all.contains("data-kxed-tooltip-text=")
+            && select_all.contains("data-kxed-tooltip-placement=\"end\""),
         "{select_all}"
     );
     crate::sdui::csp_subset::assert_csp_subset(&html);

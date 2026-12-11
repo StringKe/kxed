@@ -27,7 +27,9 @@ export function scrollShadow(): Component<ScrollShadowState> {
     const value = `${width}px`
     if (self.actions['--kxed-table-actions-width'] !== value) self.actions = { '--kxed-table-actions-width': value }
   }
+  const needsActionsWidth = (element: Element) => Boolean(element.querySelector('[style*="--kxed-table-actions-width"]'))
   const measure = (element: Element) => {
+    if (!needsActionsWidth(element)) return
     const cell = element.querySelector<HTMLElement>('th[data-kxed-table-actions]')
     if (cell) setActionsWidth(cell.getBoundingClientRect().width)
   }
@@ -43,13 +45,15 @@ export function scrollShadow(): Component<ScrollShadowState> {
         self.sync(element)
       }
       // 图片、字体晚到会改变表格宽度：有 ResizeObserver 时直接读 entry 几何尺寸，避免在同帧内触发额外同步 RecalcStyle + Layout。
+      // 仅当表中存在引用 --kxed-table-actions-width 的末端固定列时才写入该继承变量，避免在 .kxed-table-scroll 上写未使用的自定义属性导致整表数千节点二次 UpdateLayoutTree。
       if (typeof ResizeObserver === 'function') {
-        const actionsCell = element.querySelector('th[data-kxed-table-actions]')
+        const trackActions = needsActionsWidth(element)
+        const actionsCell = trackActions ? element.querySelector('th[data-kxed-table-actions]') : null
         observer = new ResizeObserver((entries) => {
           for (const entry of entries) {
             const target = entry.target
             if (target === element) containerWidth = entry.contentRect.width
-            else if (target === actionsCell) setActionsWidth(entryInlineSize(entry))
+            else if (actionsCell && target === actionsCell) setActionsWidth(entryInlineSize(entry))
             else childWidths.set(target, entryInlineSize(entry))
           }
           if (hasScrolled) {

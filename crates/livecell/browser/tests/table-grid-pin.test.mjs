@@ -110,11 +110,11 @@ test('syncPinnedColumns strictly separates layout reads from DOM writes with zer
   const readsAfterWrite = log.slice(firstWrite).filter((entry) => entry.startsWith('read:'))
   assert.deepEqual(readsAfterWrite, [], 'write phase must not trigger any layout reads / forced reflows')
 
-  assert.equal(h0.style.getPropertyValue('--kxed-pin-offset'), '0px')
+  assert.equal(h0.style.getPropertyValue('--kxed-pin-offset'), '')
   assert.equal(h1.style.getPropertyValue('--kxed-pin-offset'), '60px')
   assert.equal(h1.getAttribute('data-pin-edge'), 'start')
   assert.equal(r1.style.getPropertyValue('--kxed-pin-offset'), '60px')
-  assert.equal(h3.style.getPropertyValue('--kxed-pin-offset'), '0px')
+  assert.equal(h3.style.getPropertyValue('--kxed-pin-offset'), '')
   assert.equal(h3.getAttribute('data-pin-edge'), 'end')
 
   // Removing all pins from a previously pinned table still cleans up old offsets and edges.

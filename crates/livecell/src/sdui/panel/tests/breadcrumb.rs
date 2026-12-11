@@ -41,8 +41,11 @@ fn deep_breadcrumbs_fold_the_middle_levels() {
     assert!(html.contains("href=\"/A\""));
     assert!(!html.contains("href=\"/B\"") && !html.contains("href=\"/C\""));
     assert!(!html.contains(" title="), "{html}");
-    assert!(html.contains("role=\"tooltip\""), "{html}");
-    assert!(html.contains("data-placement=\"bottom\""), "{html}");
+    assert!(html.contains("data-kxed-tooltip-text=\"B / C\""), "{html}");
+    assert!(
+        html.contains("data-kxed-tooltip-placement=\"bottom\""),
+        "{html}"
+    );
     assert!(html.contains("<span class=\"kxed-sr-only\">B / C</span>"));
     assert!(html.contains("href=\"/D\"") && html.contains(">F</span>"));
 

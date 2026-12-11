@@ -18,16 +18,11 @@ fn avatar_group_folds_overflow_into_a_badge_with_tooltip() {
     assert!(html.contains("kxed-avatar-more"), "{html}");
     assert!(html.contains(">+1</span>"), "{html}");
     assert!(!html.contains(" title="), "{html}");
-    assert!(html.contains("role=\"tooltip\""), "{html}");
-    assert!(html.contains(">+1 more: Carol</span>"), "{html}");
+    assert!(
+        html.contains("data-kxed-tooltip-text=\"+1 more: Carol\""),
+        "{html}"
+    );
     assert!(html.contains("tabindex=\"0\""), "{html}");
-}
-
-fn tooltip_ids(html: &str) -> Vec<String> {
-    html.split(" id=\"kxed-tooltip-")
-        .skip(1)
-        .map(|chunk| chunk.split('"').next().unwrap_or_default().to_string())
-        .collect()
 }
 
 fn folded(visible: &'static str) -> AvatarGroup {
@@ -40,33 +35,32 @@ fn folded(visible: &'static str) -> AvatarGroup {
 fn groups_folding_the_same_names_get_distinct_tooltip_ids_described_by_their_own_badge() {
     let mut page = folded("Alice").render().into_string();
     page.push_str(&folded("Bob").render().into_string());
-    assert_eq!(page.matches(">+1 more: Carol</span>").count(), 2, "{page}");
-    let ids = tooltip_ids(&page);
-    assert_eq!(ids.len(), 2, "{page}");
-    assert_ne!(ids[0], ids[1], "{page}");
-    for id in &ids {
-        let described = format!("aria-describedby=\"kxed-tooltip-{id}\"");
-        assert_eq!(page.matches(&described).count(), 1, "{page}");
-    }
+    assert_eq!(
+        page.matches("data-kxed-tooltip-text=\"+1 more: Carol\"")
+            .count(),
+        2,
+        "{page}"
+    );
+    assert!(!page.contains("id=\"kxed-tooltip-"), "{page}");
 }
 
 #[test]
 fn identical_groups_are_told_apart_by_an_explicit_key() {
-    let same = tooltip_ids(&folded("Alice").render().into_string());
+    let first = folded("Alice").render().into_string();
     assert_eq!(
-        same,
-        tooltip_ids(&folded("Alice").render().into_string()),
-        "the default id is stable across renders"
+        first,
+        folded("Alice").render().into_string(),
+        "rendering is deterministic across calls"
     );
     let mut page = folded("Alice").key("row-1").render().into_string();
     page.push_str(&folded("Alice").key("row-2").render().into_string());
-    let ids = tooltip_ids(&page);
-    assert_eq!(ids.len(), 2, "{page}");
-    assert_ne!(ids[0], ids[1], "{page}");
-    for id in &ids {
-        let described = format!("aria-describedby=\"kxed-tooltip-{id}\"");
-        assert_eq!(page.matches(&described).count(), 1, "{page}");
-    }
+    assert_eq!(
+        page.matches("data-kxed-tooltip-text=\"+1 more: Carol\"")
+            .count(),
+        2,
+        "{page}"
+    );
+    assert!(!page.contains("id=\"kxed-tooltip-"), "{page}");
 }
 
 #[test]

@@ -89,15 +89,14 @@ impl PreparedColumn<'_> {
         }
     }
 
-    /// 把列的 `cell_title` 写成包在单元格内容外的 SDUI Tooltip，内容先包一层 span，说明关联到整段内容。
-    /// 每行每列一个 tooltip，id 由本行本列的编辑路径导出：同一段说明在多行里不会输出重复 id。
+    /// 把列的 `cell_title` 写成单元格内容的 SDUI Tooltip：单根元素（如徽章/链接）直接挂 `data-kxed-tooltip-text` 零额外 DOM 节点，纯文本或多兄弟片段由 `Tooltip` 自动包一层 span。
     pub fn wrap_cell_tooltip(&self, body: Html) -> Html {
         let column = self.column();
         match column
             .cell_title(self.ctx())
             .filter(|text| !text.is_empty())
         {
-            Some(text) => Tooltip::html(text, HtmlSpan::new().child(body).to_html())
+            Some(text) => Tooltip::html(text, body)
                 .key(format!("cell-{}", hashed_key(&self.field_path())))
                 .render_schema(self.ctx()),
             None => body,

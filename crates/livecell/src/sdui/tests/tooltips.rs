@@ -5,15 +5,12 @@ use serde_json::json;
 
 fn assert_sdui_tooltip(html: &str, text: &str) {
     assert!(!html.contains(" title="), "native title: {html}");
-    assert!(html.contains("role=\"tooltip\""), "no SDUI Tooltip: {html}");
-    assert!(
-        html.contains(&format!(">{text}</span>")),
-        "missing text: {html}"
-    );
-    assert!(
-        html.contains("aria-describedby=\"kxed-tooltip-"),
-        "nothing described: {html}"
-    );
+    let escaped = kxed_utils::text::escape_html_attr(text);
+    let is_inline = html.contains(&format!("data-kxed-tooltip-text=\"{escaped}\""));
+    let is_panel = html.contains("role=\"tooltip\"")
+        && html.contains(&format!(">{text}</span>"))
+        && html.contains("aria-describedby=\"kxed-tooltip-");
+    assert!(is_inline || is_panel, "no SDUI Tooltip for {text}: {html}");
     crate::sdui::csp_subset::assert_csp_subset(html);
 }
 
@@ -159,8 +156,16 @@ fn a_page_with_two_avatar_groups_calendars_and_editor_toolbars_has_no_duplicate_
         page.push_str(&RichText::make(rich).render().into_string());
         page.push_str(&MarkdownEditor::make(markdown).render().into_string());
     }
-    assert_eq!(page.matches(">+1 more: Bob</span>").count(), 2, "{page}");
-    assert!(page.matches("role=\"tooltip\"").count() >= 8, "{page}");
+    assert_eq!(
+        page.matches("data-kxed-tooltip-text=\"+1 more: Bob\"")
+            .count(),
+        2,
+        "{page}"
+    );
+    assert!(
+        page.matches("data-kxed-tooltip-text=").count() >= 8,
+        "{page}"
+    );
     assert_eq!(duplicate_ids(&page), Vec::<String>::new(), "{page}");
     for chunk in page.split("aria-describedby=\"kxed-tooltip-").skip(1) {
         let id = chunk.split('"').next().unwrap_or_default();
@@ -202,7 +207,9 @@ async fn a_page_repeating_one_explanation_across_rows_tables_and_entries_has_no_
         .render()
         .into_string();
     page.push_str(&entries);
-    assert!(page.matches("role=\"tooltip\"").count() >= 20, "{page}");
+    let tooltip_count =
+        page.matches("role=\"tooltip\"").count() + page.matches("data-kxed-tooltip-text=").count();
+    assert!(tooltip_count >= 20, "{tooltip_count}: {page}");
     assert_eq!(duplicate_ids(&page), Vec::<String>::new(), "{page}");
     crate::sdui::csp_subset::assert_csp_subset(&page);
 }

@@ -1,12 +1,12 @@
-//! Tooltip：悬停或键盘聚焦时显示的一段说明，键盘可达且可被读屏关联。`aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
+//! Tooltip：悬停或键盘聚焦时显示的一段说明，键盘可达且可被读屏关联。
+//! 纯文本 Tooltip 默认直接挂 `data-kxed-tooltip-text` 零冗余 DOM 节点，由文档级 `tooltipPlugin` 按需懒复用全局唯一浮层；
+//! 含服务端局部 morph 目标、自定义锚点 class 或内部控件预写 `aria-describedby` 的 Tooltip 保留内联隐藏面板路径。
 
+use super::tooltip_inline::{attach_inline_tooltip, describe};
 use super::{overlay_style, state_key, OverlayPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use std::time::Duration;
-
-/// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，否则一个包着按钮的容器会在 Tab 序列里多出一站。
-const FOCUSABLE_TAGS: [&str; 5] = ["a", "button", "input", "select", "textarea"];
 
 pub struct Tooltip {
     text: Closure<String>,
@@ -19,6 +19,7 @@ pub struct Tooltip {
     close_delay: Option<Duration>,
     class: Option<&'static str>,
     text_target: Option<String>,
+    inline_panel: bool,
 }
 
 /// 显式 `key` 导出的说明 id。根元素不是被说明的控件时（下拉菜单的根是容器），调用方把它写到真正的控件上。
@@ -49,7 +50,14 @@ impl Tooltip {
             close_delay: None,
             class: None,
             text_target: None,
+            inline_panel: false,
         }
+    }
+
+    /// 强制渲染内联隐藏面板（例如表单字段输入框在外部通过 `aria-describedby="kxed-tooltip-field-*"` 直接引用面板 id）。
+    pub(crate) fn inline_panel(mut self) -> Self {
+        self.inline_panel = true;
+        self
     }
 
     /// 说明文字包进一个 morph target，推送端用 `Effect::Morph` 只换这段文字，面板与关联保留。
@@ -111,6 +119,21 @@ impl SchemaComponent for Tooltip {
         if text.is_empty() {
             return target;
         }
+        if !self.inline_panel
+            && self.text_target.is_none()
+            && self.describes_root
+            && self.class.is_none()
+        {
+            return attach_inline_tooltip(
+                target,
+                &text,
+                self.placement,
+                self.focusable,
+                self.open_delay,
+                self.close_delay,
+            )
+            .style(overlay_style());
+        }
         let key = self
             .key
             .as_ref()
@@ -161,48 +184,4 @@ pub(crate) fn hashed_key(text: &str) -> String {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
     format!("{hash:016x}")
-}
-
-/// 在目标根元素的开始标签里补 `aria-describedby`。目标是服务端渲染出的受信 HTML，第一个字符就是根元素的 `<`；不是元素（纯文本或空）时包一层 span 承载关联。
-fn describe(target: Html, id: &str, focusable: bool) -> Html {
-    let markup = target.__rendered();
-    let tag_end = markup
-        .strip_prefix('<')
-        .and_then(|rest| {
-            rest.find(|character: char| {
-                character.is_ascii_whitespace() || character == '>' || character == '/'
-            })
-        })
-        .map(|index| index + 1);
-    let tag = tag_end
-        .map(|end| &markup[1..end])
-        .filter(|tag| !tag.is_empty() && tag.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-    let (Some(end), Some(tag)) = (tag_end, tag) else {
-        let mut span = HtmlSpan::new()
-            .class("kxed-tooltip-target")
-            .aria("describedby", id);
-        if focusable {
-            span = span.tabindex(0);
-        }
-        return span.child(target).to_html();
-    };
-    let escaped_id = kxed_utils::text::escape_html_attr(id);
-    let needs_tabindex = focusable && !FOCUSABLE_TAGS.iter().any(|t| tag.eq_ignore_ascii_case(t));
-    let extra_len = " aria-describedby=\"\"".len()
-        + escaped_id.len()
-        + if needs_tabindex {
-            " tabindex=\"0\"".len()
-        } else {
-            0
-        };
-    let mut output = String::with_capacity(markup.len() + extra_len);
-    output.push_str(&markup[..end]);
-    output.push_str(" aria-describedby=\"");
-    output.push_str(&escaped_id);
-    output.push('"');
-    if needs_tabindex {
-        output.push_str(" tabindex=\"0\"");
-    }
-    output.push_str(&markup[end..]);
-    Html::dangerously_from_raw(output).with_assets(target.assets())
 }

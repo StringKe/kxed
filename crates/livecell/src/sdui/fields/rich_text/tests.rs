@@ -93,14 +93,11 @@ fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
 #[test]
 fn buttons_carry_the_trix_attribute_action_and_key_contract() {
     let html = RichText::make("body").render().into_string();
+    assert!(html.contains("data-kxed-tooltip-text=\"Bold\""));
     assert!(html.contains(
         "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><svg viewBox=\"0 0 24 24\""
     ));
     assert!(!html.contains("title=\"Bold\""), "{html}");
-    assert!(
-        html.contains(">Bold</span>"),
-        "the name shows in an SDUI Tooltip: {html}"
-    );
     assert!(html.contains("aria-label=\"Strike through\" data-trix-attribute=\"strike\""));
     assert!(html.contains("data-trix-action=\"link\" data-trix-attribute=\"href\""));
     assert!(html.contains("data-trix-action=\"increaseNestingLevel\""));

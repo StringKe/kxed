@@ -220,10 +220,8 @@ mod tests {
             .expect("deferred badge always renders a shell")
             .into_string();
         assert!(!rendered.contains(" title="), "{rendered}");
-        assert!(rendered.contains("role=\"tooltip\""), "{rendered}");
-        assert!(rendered.contains(">Orders awaiting review<"), "{rendered}");
         assert!(
-            rendered.contains("aria-describedby=\"kxed-tooltip-nav-badge-orders\""),
+            rendered.contains("data-kxed-tooltip-text=\"Orders awaiting review\""),
             "{rendered}"
         );
         assert!(
