@@ -236,12 +236,16 @@ async fn a_stalled_store_fails_the_upload_as_unavailable() {
         Body::from(form(&png(20_000))),
     )
     .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        (status, body.as_str()),
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            r#"{"error":"object_store_unavailable","failure":{"class":"not_executed","executed":false},"message":"object store is unavailable","retry_after":1,"status":503}"#
-        )
+        serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({
+            "error": "object_store_unavailable",
+            "failure": {"class": "not_executed", "executed": false},
+            "message": "object store is unavailable",
+            "retry_after": 1,
+            "status": 503
+        })
     );
 }
 

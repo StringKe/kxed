@@ -9,12 +9,12 @@ error[E0277]: `std::string::String` does not implement `CallFailure`, so its fai
    = help: the following other types implement trait `CallFailure`:
              AuditError
              AuthError
-             AuthorizationError
              BatchIngestError
              BroadcastError
              CacheError
              ConsensusError
              CronControlError
+             CronLookupError
            and $N others
 note: required by a bound in `RetryNeedsChildCallFailure`
   --> tests/ui/fail_all_features/task_retry_child_error.rs:18:1

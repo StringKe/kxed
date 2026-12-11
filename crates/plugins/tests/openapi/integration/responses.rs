@@ -119,13 +119,26 @@ fn conforms(value: &Value, schema: &Value) {
 }
 
 fn matches_type(value: &Value, declared: &Value) -> bool {
-    match declared["type"].as_str() {
-        Some("string") => value.is_string(),
-        Some("array") => value.is_array(),
-        Some("integer") => value.is_u64() || value.is_i64(),
-        Some("boolean") => value.is_boolean(),
-        Some("object") | None => value.is_object(),
-        Some(_) => false,
+    match &declared["type"] {
+        Value::String(ty) => matches_primitive(value, ty),
+        Value::Array(types) => types
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|ty| matches_primitive(value, ty)),
+        Value::Null => value.is_object(),
+        _ => false,
+    }
+}
+
+fn matches_primitive(value: &Value, ty: &str) -> bool {
+    match ty {
+        "string" => value.is_string(),
+        "array" => value.is_array(),
+        "integer" => value.is_u64() || value.is_i64(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "object" => value.is_object(),
+        _ => false,
     }
 }
 

@@ -12,6 +12,11 @@ help: the trait `TaskSpec` is not implemented for `Work`
  4 | struct Work {
    | ^^^^^^^^^^^
    = note: derive `Serialize` and `Deserialize` on `Work` and write `#[kxed::task]` on its `impl NormalTask for Work` block
+help: the trait `TaskSpec` is implemented for `kxed_runtime::event::durable::task::DurableEventDelivery`
+  --> $WORKSPACE/crates/runtime/src/event/durable/task.rs
+   |
+   | impl TaskSpec for DurableEventDelivery {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `submit`
   --> $WORKSPACE/crates/runtime/src/task/ctx.rs
    |

@@ -2,7 +2,7 @@ use super::AuthPlugin;
 use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEntityStore};
 use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncMode, AuthSyncSpoke};
 use crate::auth::AuthConfig;
-use kxed_core::auth::{Authorizer, SchemaFragment, SchemaRegistry};
+use kxed_core::auth::{Authorizer, EntityTypeSchema, SchemaFragment, SchemaRegistry};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use std::sync::Arc;
 
@@ -28,6 +28,20 @@ impl AuthPlugin {
             registry
                 .register_fragment(fragment.clone())
                 .map_err(|err| PluginError::config(err.to_string()))?;
+        }
+        if registry.entities().next().is_none() {
+            for guard_name in self
+                .guards
+                .iter()
+                .filter_map(|guard| guard.name.as_ref().map(|name| name.as_str()))
+                .chain(std::iter::once(config.default_guard.as_str()))
+            {
+                if !registry.entities().any(|entity| entity.name == guard_name) {
+                    let _ = registry.register_entity(
+                        EntityTypeSchema::new(guard_name).with_member_of(["Role", "Group"]),
+                    );
+                }
+            }
         }
         let mut policy_src = String::new();
         if let Some(dir) = &config.policies_dir {

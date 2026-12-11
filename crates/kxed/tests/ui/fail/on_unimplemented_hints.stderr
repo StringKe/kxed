@@ -94,9 +94,9 @@ help: the trait `ConfigSection` is not implemented for `Plain`
              AppConfig
              AuditConfig
              AuthConfig
-             AuthorizationConfig
              BatchIngestConfig
              CacheConfig
+             ClientMetaConfig
              ConsensusConfig
              DatabaseConfig
            and $N others

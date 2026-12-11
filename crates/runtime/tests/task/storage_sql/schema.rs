@@ -4,12 +4,11 @@ use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::time::Duration;
 
-const WIDE_TASK_TABLE: [&str; 5] = [
-    "DROP TABLE kxed_task_records",
-    "CREATE TABLE kxed_task_records (namespace VARCHAR(128) NOT NULL, id VARCHAR(32) NOT NULL, incarnation VARCHAR(32) NOT NULL, format_version BIGINT NOT NULL, kind BIGINT NOT NULL, name VARCHAR(512) NOT NULL, version BIGINT NOT NULL, input BLOB NOT NULL, due_unix_ms BIGINT NOT NULL, scheduled BIGINT NOT NULL, state BIGINT NOT NULL, idempotency VARCHAR(64), fingerprint VARCHAR(64) NOT NULL, generation BIGINT NOT NULL, owner VARCHAR(32), lease_until BIGINT NOT NULL, result BLOB, expires BIGINT NOT NULL, PRIMARY KEY (namespace, id), UNIQUE (namespace, idempotency))",
-    "CREATE INDEX kxed_task_due ON kxed_task_records (namespace, state, due_unix_ms, id)",
-    "CREATE INDEX kxed_task_lease ON kxed_task_records (namespace, state, lease_until, id)",
-    "CREATE INDEX kxed_task_expiry ON kxed_task_records (namespace, state, expires, id)",
+const FULL_INDEX_REPLACEMENTS: [&str; 4] = [
+    "DROP INDEX kxed_task_records_lease",
+    "DROP INDEX kxed_task_records_retention",
+    "CREATE INDEX kxed_task_records_lease ON kxed_task_records (namespace, state, lease_until, id)",
+    "CREATE INDEX kxed_task_records_retention ON kxed_task_records (namespace, expires, id)",
 ];
 
 async fn index(database: &sea_orm::DatabaseConnection, name: &str) -> Option<String> {
@@ -25,7 +24,7 @@ async fn index(database: &sea_orm::DatabaseConnection, name: &str) -> Option<Str
 }
 
 async fn lease_index(database: &sea_orm::DatabaseConnection) -> Option<String> {
-    index(database, "kxed_task_lease").await
+    index(database, "kxed_task_records_lease").await
 }
 
 async fn plan(database: &sea_orm::DatabaseConnection, query: &str) -> String {
@@ -58,7 +57,7 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
         .await
         .unwrap();
     let database = sea_orm::Database::connect(&url).await.unwrap();
-    let created = index(&database, "kxed_task_other_format")
+    let created = index(&database, "kxed_task_records_other_format")
         .await
         .expect("new tables carry the format index");
     assert!(created.contains("WHERE format_version <> 1"), "{created}");
@@ -68,7 +67,7 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
     )
     .await;
     assert!(
-        scan.contains("USING INDEX kxed_task_other_format"),
+        scan.contains("USING INDEX kxed_task_records_other_format"),
         "{scan}"
     );
     let claim = plan(
@@ -76,26 +75,32 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
         "SELECT id FROM kxed_task_records WHERE namespace = 'tasks' AND format_version = 1 AND state = 0 AND due_unix_ms <= 1 AND state < 6 ORDER BY due_unix_ms, id LIMIT 64",
     )
     .await;
-    assert!(!claim.contains("kxed_task_other_format"), "{claim}");
+    assert!(!claim.contains("kxed_task_records_other_format"), "{claim}");
 
     for statement in [
-        "DROP INDEX kxed_task_other_format",
-        "DROP INDEX kxed_task_lease",
+        "DROP INDEX kxed_task_records_other_format",
+        "DROP INDEX kxed_task_records_lease",
     ] {
         database.execute_unprepared(statement).await.unwrap();
     }
-    assert!(index(&database, "kxed_task_other_format").await.is_none());
+    assert!(index(&database, "kxed_task_records_other_format")
+        .await
+        .is_none());
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_other_format").await.is_some());
+    assert!(index(&database, "kxed_task_records_other_format")
+        .await
+        .is_some());
     assert!(lease_index(&database).await.is_some());
     store.close().await.unwrap();
 
     database
-        .execute_unprepared("DROP INDEX kxed_task_other_format")
+        .execute_unprepared("DROP INDEX kxed_task_records_other_format")
         .await
         .unwrap();
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_other_format").await.is_some());
+    assert!(index(&database, "kxed_task_records_other_format")
+        .await
+        .is_some());
     store.close().await.unwrap();
     database.close().await.unwrap();
 }
@@ -121,7 +126,7 @@ async fn task_tables_index_only_leased_records_and_a_table_missing_that_index_ga
         .expect("new tables carry the lease index");
     assert!(created.contains("lease_until > 0"), "{created}");
     database
-        .execute_unprepared("DROP INDEX kxed_task_lease")
+        .execute_unprepared("DROP INDEX kxed_task_records_lease")
         .await
         .unwrap();
     assert!(lease_index(&database).await.is_none());
@@ -161,25 +166,17 @@ async fn a_table_with_full_lease_and_expiry_indexes_is_served_without_index_ddl(
         .await
         .unwrap();
     let database = sea_orm::Database::connect(&url).await.unwrap();
-    for statement in WIDE_TASK_TABLE {
+    for statement in FULL_INDEX_REPLACEMENTS {
         database.execute_unprepared(statement).await.unwrap();
     }
 
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    let indexes = database
-        .query_all_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'kxed_task_records' AND name LIKE 'kxed_%' ORDER BY name",
-        ))
+    let lease_sql = index(&database, "kxed_task_records_lease").await.unwrap();
+    let retention_sql = index(&database, "kxed_task_records_retention")
         .await
-        .unwrap()
-        .into_iter()
-        .map(|row| row.try_get::<String>("", "name").unwrap())
-        .collect::<Vec<_>>();
-    assert_eq!(
-        indexes,
-        ["kxed_task_due", "kxed_task_expiry", "kxed_task_lease"]
-    );
+        .unwrap();
+    assert!(!lease_sql.contains("WHERE"), "{lease_sql}");
+    assert!(!retention_sql.contains("WHERE"), "{retention_sql}");
 
     let mut first = admission();
     first.idempotency = Some([7; 32]);

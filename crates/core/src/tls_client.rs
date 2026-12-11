@@ -116,6 +116,14 @@ pub fn load_root_cert_store(extra_ca_pem: Option<&str>) -> Result<RootCertStore,
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
 
     let native = rustls_native_certs::load_native_certs();
+    let explicit_env =
+        std::env::var_os("SSL_CERT_FILE").is_some() || std::env::var_os("SSL_CERT_DIR").is_some();
+    if explicit_env && !native.errors.is_empty() {
+        return Err(format!(
+            "failed to load TLS root certificates from SSL_CERT_FILE/SSL_CERT_DIR: {}",
+            native.errors[0]
+        ));
+    }
     if !native.errors.is_empty() {
         tracing::debug!(
             count = native.errors.len(),

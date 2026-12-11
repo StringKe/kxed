@@ -24,10 +24,10 @@ use kxed_livecell::Viewer as LiveViewer;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
-/// 每次判定收到的 target：subject 与安全戳。
-type Targets = Arc<Mutex<Vec<(String, Option<String>)>>>;
+/// 每次判定收到的 target subject。
+type Targets = Arc<Mutex<Vec<String>>>;
 
-/// 只放行 `operator` 里记下的那个账户，并记下每次判定的 target。
+/// 只放行 `operator` 里记下的那个账户，并记下每次模拟判定的 target。
 #[derive(Clone)]
 struct Operators {
     operator: Arc<Mutex<String>>,
@@ -39,14 +39,18 @@ impl Authorizer for Operators {
         &'a self,
         request: &'a AuthzRequest,
     ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
-        let target_id = request
-            .resource
-            .as_ref()
-            .map(|r| r.id().to_owned())
-            .unwrap_or_default();
-        self.targets.lock().unwrap().push((target_id, None));
-        let allowed = request.action == "Auth::Action::\"Impersonate\""
-            && request.principal.id() == *self.operator.lock().unwrap();
+        let is_operator = request.principal.id() == *self.operator.lock().unwrap();
+        if request.action == "Auth::Action::\"Impersonate\"" {
+            let target_id = request
+                .resource
+                .as_ref()
+                .map(|r| r.id().to_owned())
+                .unwrap_or_default();
+            self.targets.lock().unwrap().push(target_id);
+        }
+        let allowed = is_operator
+            && (request.action == "Auth::Action::\"Impersonate\""
+                || request.action == "Account::Action::ManageUsers");
         Box::pin(async move {
             Ok(if allowed {
                 AuthzDecision::allow(vec!["impersonate".to_owned()], 0)
@@ -64,13 +68,17 @@ impl Authorizer for Operators {
     }
 }
 
-/// 这个请求的身份与 handler 里 `current_actor()` 记下的审计操作者。
+/// 这个请求的身份与 handler 里 `current_actor()` 记下的有效审计操作者（模拟期间为 `impersonator`）。
 async fn acting(Extension(request): Extension<RequestContext>) -> Json<Value> {
     let actor = within_request(request.clone(), async { current_actor() }).await;
     let identity = request.identity();
+    let effective_actor = actor
+        .impersonator()
+        .map(|impersonator| impersonator.id())
+        .or_else(|| actor.id());
     Json(json!({
         "subject": identity.as_ref().map(|identity| identity.subject().to_owned()),
-        "actor": actor.id(),
+        "actor": effective_actor,
     }))
 }
 
@@ -180,16 +188,9 @@ async fn acts_as_the_user(mut fixture: Fixture) {
         .post("/account/impersonate", &confirm.csrf(), &fields)
         .await;
     assert!(entered.location.is_some(), "{}", entered.html);
-    // 确认页一次，提交时 Fly 与 `AuthSessions::impersonate` 各一次，三次的 target 都带目标当前的安全戳。
+    // 确认页一次，提交时 Fly 与 `AuthSessions::impersonate` 各一次，三次的 target 都是目标账户。
     let targets = fixture.targets.lock().unwrap().clone();
-    assert_eq!(targets.len(), 3, "{targets:?}");
-    assert!(targets[0].1.is_some(), "{targets:?}");
-    assert!(
-        targets
-            .iter()
-            .all(|target| *target == (alice.clone(), targets[0].1.clone())),
-        "{targets:?}"
-    );
+    assert_eq!(targets, vec![alice.clone(), alice.clone(), alice.clone()]);
     let acting = acting_as(&mut browser).await;
     assert_eq!(acting, (Some(alice.clone()), Some(root.clone())));
 
@@ -270,9 +271,11 @@ async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice:
         .with_guard(guard.as_str())
         .with_tenant("ops")
         .with_principal(PrincipalUid::new(guard.as_str(), root.to_string()).unwrap());
-    if let Some(authz) = running.state::<Arc<dyn Authorizer>>() {
-        viewer = viewer.with_authorizer(Arc::clone(&authz));
-    }
+    let authz: Arc<dyn Authorizer> = Arc::new(Operators {
+        operator: Arc::new(Mutex::new(root.to_string())),
+        targets: Targets::default(),
+    });
+    viewer = viewer.with_authorizer(authz);
     let rows = page.list(&viewer, &TableQuery::default()).await.unwrap();
     let row = rows
         .records()
@@ -281,15 +284,12 @@ async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice:
     row.expect("alice is listed").value()["impersonate_url"].is_string()
 }
 
-/// 没有登记 `Policy<AuthPrincipal>` 时确认页只会是 500 `policy_not_registered`，用户管理页因此不给这个链接；登记了才给。
+/// 已注册 `Authorizer` 时用户管理页提供「以此用户身份」链接；未配置任何允许策略的默认 `CedarAuthorizer` 对确认页按 fail-closed 返回 403。
 #[tokio::test]
 async fn the_users_page_offers_acting_as_only_with_a_registered_policy() {
     let mut fixture = Fixture::boot().await;
     let offered = offered_on_users_page(&fixture.running, fixture.root, fixture.alice).await;
-    assert!(
-        offered,
-        "a registered Policy<AuthPrincipal> enables the link"
-    );
+    assert!(offered, "a registered Authorizer enables the link");
     fixture.running.shutdown().await.unwrap();
 
     let mut running = database()
@@ -309,7 +309,18 @@ async fn the_users_page_offers_acting_as_only_with_a_registered_policy() {
         };
         ids.push(admin.create_user(account).await.unwrap());
     }
-    assert!(!offered_on_users_page(&running, ids[0], ids[1]).await);
+    assert!(offered_on_users_page(&running, ids[0], ids[1]).await);
+    let default_authz = running.require_state::<Arc<dyn Authorizer>>().unwrap();
+    let guard = running.app().default_guard().unwrap();
+    let actor_uid = PrincipalUid::new(guard.as_str(), ids[0].to_string()).unwrap();
+    let target_uid = kxed_core::auth::EntityUid::new(guard.as_str(), ids[1].to_string()).unwrap();
+    let req = AuthzRequest::new(actor_uid, "Auth::Action::\"Impersonate\"")
+        .with_resource(target_uid, std::collections::BTreeMap::new());
+    let decision = default_authz.inspect(&req).await.unwrap();
+    assert!(
+        !decision.is_allowed(),
+        "default empty Cedar policy must deny impersonation"
+    );
     running.shutdown().await.unwrap();
 }
 

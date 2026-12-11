@@ -6,6 +6,10 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::Router;
 use http_body_util::BodyExt;
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture as AuthzBoxFuture, DenyReason,
+    FilterPlan, FilterRequest,
+};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{utoipa, AppCtx, AppErr, GuardName, Identity, RequestContext};
@@ -59,9 +63,35 @@ fn frame_kinds(body: &serde_json::Value) -> Vec<&str> {
         .collect()
 }
 
+struct DenyAllAuthorizer;
+
+impl Authorizer for DenyAllAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        _request: &'a AuthzRequest,
+    ) -> AuthzBoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async {
+            Ok(AuthzDecision::deny(
+                Vec::new(),
+                DenyReason::NoMatchingPermit,
+                0,
+            ))
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> AuthzBoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
+    }
+}
+
 /// 前置代理在 10.0.0.0/8：`X-Forwarded-For` 里第一个不可信地址才是客户端。
 async fn boot() -> RunningPluginHarness {
+    let authorizer: Arc<dyn Authorizer> = Arc::new(DenyAllAuthorizer);
     PluginHarness::new()
+        .state(authorizer)
         .config_override("security.trusted_proxy.policy", "forwarded_headers")
         .config_override(
             "security.trusted_proxy.cidrs",

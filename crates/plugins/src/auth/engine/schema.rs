@@ -84,18 +84,48 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         );
     }
 
-    // 5. 确保内置高危账户动作在 `Auth` 命名空间中存在，使内置 forbid 护栏能通过 Strict 校验。
-    {
-        let auth_ns = namespaces.entry("Auth".to_owned()).or_default();
-        for builtin_action in ["ChangePassword", "ManageTwoFactor", "DeleteAccount"] {
-            auth_ns
+    // 5. 确保内置账户与运维动作在对应命名空间中存在，使内置 forbid 护栏与 Fly 后台页面能通过 Strict 校验。
+    let impersonate_resources: Vec<String> = effective_resources
+        .iter()
+        .chain(effective_principals.iter())
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    for (ns, actions) in [
+        (
+            "Auth",
+            &[
+                "ChangePassword",
+                "ManageTwoFactor",
+                "DeleteAccount",
+                "Impersonate",
+            ][..],
+        ),
+        (
+            "Account",
+            &["ManageUsers", "ManageMembers", "ManageTenants"][..],
+        ),
+        (
+            "Ops",
+            &["ManageOps", "ManageQueues", "ManageDeadLetters"][..],
+        ),
+    ] {
+        let entry = namespaces.entry(ns.to_owned()).or_default();
+        for builtin_action in actions {
+            let resource_types = if ns == "Auth" && *builtin_action == "Impersonate" {
+                &impersonate_resources
+            } else {
+                &effective_resources
+            };
+            entry
                 .1
-                .entry(builtin_action.to_owned())
+                .entry((*builtin_action).to_owned())
                 .or_insert_with(|| {
                     json!({
                         "appliesTo": {
                             "principalTypes": effective_principals,
-                            "resourceTypes": effective_resources,
+                            "resourceTypes": resource_types,
                             "context": standard_context,
                         }
                     })

@@ -68,7 +68,9 @@ pub(super) fn flatten(namespace: &str, value: &Value) -> Vec<Leaf> {
 fn walk(key: String, field: String, value: &Value, leaves: &mut Vec<Leaf>) {
     match value {
         Value::Object(map) if !map.is_empty() => {
-            for (name, child) in map {
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_by_key(|(name, _)| *name);
+            for (name, child) in entries {
                 let child_field = if field.is_empty() {
                     name.clone()
                 } else {

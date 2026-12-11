@@ -102,7 +102,7 @@ error[E0277]: `(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::A
    = note: required for `std::ptr::Unique<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>` to implement `std::marker::Sync`
 note: required because it appears within the type `Box<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>`
   --> $RUST/alloc/src/boxed.rs
-note: required because it appears within the type `Pin<Box<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>>`
+note: required because it appears within the type `std::pin::Pin<Box<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>>`
   --> $RUST/core/src/pin.rs
 note: required because it appears within the type `kxed::__private::procedure::output::State<u32>`
   --> $WORKSPACE/crates/runtime/src/procedure/output.rs

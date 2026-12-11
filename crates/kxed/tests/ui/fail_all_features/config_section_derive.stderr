@@ -116,7 +116,7 @@ help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented fo
              `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
            and $N others
    = note: required for `PlainConfig` to implement `DeserializeOwned`
-note: required by a bound in `NAMESPACE`
+note: required by a bound in `kxed_core::ConfigSection::NAMESPACE`
   --> $WORKSPACE/crates/core/src/config/repository.rs
    |
    | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {

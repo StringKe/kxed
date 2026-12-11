@@ -55,6 +55,8 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (17, VIOLATIONS_REPLIES),
     // 协议版本 18 在 `TaskIdentity` 中包含 `abilities` 字段，携带身份参数的调用需两端同为版本 18 及以上。
     (18, SINCE_18),
+    // 协议版本 19 抬升于全仓追踪与传输收敛，dispatch 帧本身的字节不变。
+    (19, SINCE_18),
 ];
 
 const SINCE_18: &[(&str, &str)] = &[

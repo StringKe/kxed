@@ -30,7 +30,12 @@ pub(crate) fn parse_action_uid(action: &str) -> Result<CedarEntityUid, AuthzErro
         });
     }
     if let Some((ns, name)) = action.rsplit_once("::") {
-        let ty = EntityTypeName::from_str(&format!("{ns}::Action")).map_err(|err| {
+        let ty_str = if ns == "Action" || ns.ends_with("::Action") {
+            ns.to_owned()
+        } else {
+            format!("{ns}::Action")
+        };
+        let ty = EntityTypeName::from_str(&ty_str).map_err(|err| {
             AuthzError::InvalidEntityUid(format!("invalid action namespace `{ns}`: {err}"))
         })?;
         let id = EntityId::from_str(name).map_err(|err| {

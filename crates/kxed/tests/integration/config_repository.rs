@@ -67,7 +67,7 @@ fn a_coerced_server_section_still_fails_closed_on_an_unknown_key() {
         .unwrap()
         .with_override("server.http.bind", "127.0.0.1:0")
         .unwrap()
-        .with_override("server.public.enabled", 1)
+        .with_override("server.public.enabled", "true")
         .unwrap()
         .with_override("server.http.bindd", "0.0.0.0:8080")
         .unwrap();

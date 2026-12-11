@@ -70,13 +70,18 @@ async fn a_stalled_store_answers_503_once_the_timeout_expires() {
         .await
         .unwrap();
     let http = running.http().unwrap();
+    let (status, body) = send(&http, "GET", "").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        send(&http, "GET", "").await,
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            r#"{"error":"object_store_unavailable","failure":{"class":"not_executed","executed":false},"message":"object store is unavailable","retry_after":1,"status":503}"#
-                .to_string()
-        )
+        serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({
+            "error": "object_store_unavailable",
+            "failure": {"class": "not_executed", "executed": false},
+            "message": "object store is unavailable",
+            "request_id": "plugin-harness-1",
+            "retry_after": 1,
+            "status": 503
+        })
     );
     let error = running
         .state::<ObjectStoreClient>()
@@ -95,12 +100,17 @@ async fn handlers_without_the_plugin_get_state_not_registered() {
         .await
         .unwrap();
     let http = running.http().unwrap();
+    let (status, body) = send(&http, "GET", "").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
-        send(&http, "GET", "").await,
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            r#"{"error":"state_not_registered","failure":{"class":"settled","executed":false},"message":"internal error","status":500}"#.to_string()
-        )
+        serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({
+            "error": "state_not_registered",
+            "failure": {"class": "settled", "executed": false},
+            "message": "internal error",
+            "request_id": "plugin-harness-1",
+            "status": 500
+        })
     );
     running.shutdown().await.unwrap();
 }

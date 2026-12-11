@@ -526,12 +526,12 @@ public final class KxedRpc {
         return call("orders.search", input, options, new TypeReference<OrdersSearchOutput>() {});
     }
 
-    /** 当前身份、租户、角色与权限。 */
+    /** 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。 */
     public SessionSnapshot sessionCurrent() {
         return sessionCurrent(CallOptions.EMPTY);
     }
 
-    /** 当前身份、租户、角色与权限。 */
+    /** 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。 */
     public SessionSnapshot sessionCurrent(CallOptions options) {
         return call("session.current", null, options, new TypeReference<SessionSnapshot>() {});
     }

@@ -322,10 +322,19 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         utf8_percent_encode(&csrf_of(&html), NON_ALPHANUMERIC),
         utf8_percent_encode(PASSWORD, NON_ALPHANUMERIC),
     );
-    let (s, cookies, loc, _) =
+    let (s, cookies, loc, html) =
         send(&router, "POST", "/account/login", Some(&sess), &[], body).await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
-    assert_eq!(loc.as_deref(), Some("https://spoke.example.com/admin/work"));
+    assert_eq!(
+        s,
+        StatusCode::OK,
+        "cross-origin post-login uses 200 meta-refresh"
+    );
+    assert!(loc.is_none());
+    assert!(
+        html.contains("http-equiv=\"refresh\"")
+            && html.contains("https://spoke.example.com/admin/work"),
+        "{html}"
+    );
 
     let sso_cookie = cookie_pair(&cookies, "kxed_sso").expect("stateless sso cookie");
     let rt = StatelessSsoRuntime::from_config(
