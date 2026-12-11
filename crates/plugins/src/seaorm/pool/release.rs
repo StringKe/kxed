@@ -21,7 +21,7 @@ pub(crate) fn classify_mysql_dialect(version: &str) -> u8 {
     }
 }
 
-/// 归还检查的结论；`Transaction` 与 `ReadOnly` 让 SQLx 关闭连接而不是放回池里。
+/// 归还检查的结论；`Transaction`、`ReadOnly` 与 `DirtySession` 让 SQLx 关闭连接而不是放回池里。
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -33,6 +33,7 @@ pub(crate) enum Released {
     Clean,
     Transaction,
     ReadOnly,
+    DirtySession,
 }
 
 /// 给连接池装上限时的归还检查与语句期限：被取消的 `BEGIN` 在服务端开启的事务不随连接回池，超过 `limit` 不应答的连接直接硬关闭。
@@ -81,12 +82,18 @@ pub(crate) fn install(
             let release_dialect = dialect.clone();
             let connect_dialect = dialect.clone();
             let session = session.clone();
-            pool.after_release(move |connection, _| {
+            pool.after_release(move |connection, meta| {
                 let is_tidb = release_dialect.load(std::sync::atomic::Ordering::Acquire)
                     == MYSQL_DIALECT_TIDB;
                 Box::pin(bounded_release(
                     limit,
-                    release_mysql(connection, writable, is_tidb),
+                    super::mysql_release::release_mysql(
+                        connection,
+                        meta.age,
+                        writable,
+                        is_tidb,
+                        super::mysql_release::global_mysql_release_state(),
+                    ),
                 ))
             })
             .after_connect(move |connection, _| {
@@ -132,6 +139,10 @@ pub(crate) async fn bounded_release(
         }
         Ok(Released::ReadOnly) => {
             closed("read_only");
+            Ok(false)
+        }
+        Ok(Released::DirtySession) => {
+            closed("dirty_session");
             Ok(false)
         }
         Err(error) => {
@@ -196,48 +207,6 @@ async fn init_mysql_session(
         dialect.store(classify_mysql_dialect(&version), Ordering::Release);
     }
     Ok(())
-}
-
-/// ROLLBACK 结束被取消的 `BEGIN` 留下的事务，事务外执行是空操作；MySQL 与 TiDB 都没有不带副作用的事务状态查询。
-/// TiDB 连接回池前额外重置会话级 `tidb_snapshot`，避免异常中断的历史快照读污染连接池；普通 MySQL 不支持该变量，严禁执行。
-/// SQLx 的 ping 与预处理被取消时不登记待读的回包，之后每条语句读到上一条的回复；回读本次的序号对得上才算回包没有错位。
-#[cfg(feature = "seaorm-mysql")]
-async fn release_mysql(
-    connection: &mut sea_orm::sqlx::MySqlConnection,
-    writable: bool,
-    is_tidb: bool,
-) -> Result<Released, sea_orm::SqlxError> {
-    use sea_orm::sqlx::Row;
-    use std::sync::atomic::{AtomicI64, Ordering};
-    static SEQUENCE: AtomicI64 = AtomicI64::new(1);
-    sea_orm::sqlx::raw_sql("ROLLBACK")
-        .execute(&mut *connection)
-        .await?;
-    if is_tidb {
-        sea_orm::sqlx::raw_sql(TIDB_RESET_SNAPSHOT_SQL)
-            .execute(&mut *connection)
-            .await?;
-    }
-    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let read_only = if writable {
-        super::health::MYSQL_READ_ONLY_FLAG
-    } else {
-        "0"
-    };
-    let check = format!("SELECT CAST({sequence} AS SIGNED), {read_only}");
-    let row = sea_orm::sqlx::raw_sql(sea_orm::sqlx::AssertSqlSafe(check))
-        .fetch_one(connection)
-        .await?;
-    if row.try_get::<i64, _>(0)? != sequence {
-        return Err(sea_orm::SqlxError::Protocol(
-            "connection replies are out of sync".to_owned(),
-        ));
-    }
-    Ok(if row.try_get::<i64, _>(1)? != 0 {
-        Released::ReadOnly
-    } else {
-        Released::Clean
-    })
 }
 
 /// sqlx-sqlite 的 worker 自己回滚未确认的 `BEGIN`，这里只需确认 worker 仍在应答。

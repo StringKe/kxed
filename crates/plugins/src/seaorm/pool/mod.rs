@@ -1,10 +1,15 @@
 pub(crate) mod health;
 pub(crate) mod identity;
 pub(crate) mod memory;
+pub(crate) mod mysql_release;
 pub(crate) mod query_metrics;
 pub(crate) mod relative;
 pub(crate) mod release;
 
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod fake_mysql_server;
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod mysql_release_tests;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod query_metrics_tests;
 #[cfg(all(test, feature = "seaorm-sqlite"))]

@@ -1,3 +1,6 @@
+use super::mysql_release::{
+    opened_before, plan_mysql_release, MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState,
+};
 use super::release::{
     bounded_release, classify_mysql_dialect, Released, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB,
     MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
@@ -72,12 +75,22 @@ async fn closed_releases_are_counted_by_reason() {
     bounded_release(limit, async { Err(sea_orm::SqlxError::PoolClosed) })
         .await
         .unwrap_err();
-    for verdict in [Released::Transaction, Released::ReadOnly] {
+    for verdict in [
+        Released::Transaction,
+        Released::ReadOnly,
+        Released::DirtySession,
+    ] {
         let kept = bounded_release(limit, async move { Ok(verdict) }).await;
         assert!(!kept.unwrap(), "{verdict:?} must not return to the pool");
     }
 
-    for reason in ["timeout", "error", "transaction", "read_only"] {
+    for reason in [
+        "timeout",
+        "error",
+        "transaction",
+        "read_only",
+        "dirty_session",
+    ] {
         let name = format!("kxed_database_release_close_total{{reason={reason}}}");
         assert_eq!(counters.value(&name), 1, "{reason}");
     }
@@ -156,4 +169,135 @@ fn mysql_release_dialect_classification_separates_tidb_from_mysql() {
         "SET SESSION time_zone = '+00:00'"
     );
     assert_eq!(TIDB_RESET_SNAPSHOT_SQL, "SET SESSION tidb_snapshot = ''");
+}
+
+#[test]
+fn mysql_release_plan_fast_path_and_dirty_triggers() {
+    let base = MysqlReleaseInput {
+        is_tidb: true,
+        writable: false,
+        in_transaction: false,
+        had_pending_write: false,
+        was_interrupted: false,
+        tidb_snapshot_active: false,
+        tidb_snapshot_leaked: false,
+        pending_sync_check: false,
+    };
+    let clean_tidb = plan_mysql_release(base);
+    assert!(clean_tidb.is_fast_clean());
+    assert!(plan_mysql_release(MysqlReleaseInput {
+        is_tidb: false,
+        ..base
+    })
+    .is_fast_clean());
+
+    assert_eq!(
+        plan_mysql_release(MysqlReleaseInput {
+            tidb_snapshot_active: true,
+            ..base
+        }),
+        MysqlReleasePlan {
+            rollback: false,
+            reset_tidb_snapshot: true,
+            close_after_reset: false,
+            check_sequence: false,
+            check_read_only: false,
+        }
+    );
+    assert_eq!(
+        plan_mysql_release(MysqlReleaseInput {
+            is_tidb: false,
+            tidb_snapshot_active: true,
+            tidb_snapshot_leaked: true,
+            ..base
+        }),
+        MysqlReleasePlan {
+            rollback: false,
+            reset_tidb_snapshot: false,
+            close_after_reset: false,
+            check_sequence: false,
+            check_read_only: false,
+        }
+    );
+    assert_eq!(
+        plan_mysql_release(MysqlReleaseInput {
+            tidb_snapshot_leaked: true,
+            ..base
+        }),
+        MysqlReleasePlan {
+            rollback: false,
+            reset_tidb_snapshot: true,
+            close_after_reset: true,
+            check_sequence: false,
+            check_read_only: false,
+        }
+    );
+    assert_eq!(
+        plan_mysql_release(MysqlReleaseInput {
+            was_interrupted: true,
+            ..base
+        }),
+        MysqlReleasePlan {
+            rollback: true,
+            reset_tidb_snapshot: false,
+            close_after_reset: false,
+            check_sequence: true,
+            check_read_only: false,
+        }
+    );
+    assert_eq!(
+        plan_mysql_release(MysqlReleaseInput {
+            writable: true,
+            ..base
+        }),
+        MysqlReleasePlan {
+            rollback: false,
+            reset_tidb_snapshot: false,
+            close_after_reset: false,
+            check_sequence: false,
+            check_read_only: true,
+        }
+    );
+}
+
+#[test]
+fn mysql_release_state_tracks_snapshot_guards_and_sync_checks() {
+    let state = MysqlReleaseState::new();
+    assert!(!state.has_active_tidb_snapshot());
+    assert!(!state.predates_tidb_snapshot_leak(Duration::from_secs(10)));
+    assert!(!state.take_reply_sync_check());
+
+    let mut clean_guard = state.enter_tidb_snapshot();
+    assert!(state.has_active_tidb_snapshot());
+    clean_guard.mark_clean();
+    drop(clean_guard);
+    assert!(!state.has_active_tidb_snapshot());
+    assert!(!state.predates_tidb_snapshot_leak(Duration::from_secs(10)));
+
+    let leaked_guard = state.enter_tidb_snapshot();
+    assert!(state.has_active_tidb_snapshot());
+    drop(leaked_guard);
+    assert!(!state.has_active_tidb_snapshot());
+    assert!(state.predates_tidb_snapshot_leak(Duration::from_secs(10)));
+
+    state.mark_reply_sync_check();
+    assert!(state.take_reply_sync_check());
+    assert!(!state.take_reply_sync_check());
+
+    assert!(!opened_before(None, 10_000, Duration::from_millis(10_000)));
+    assert!(opened_before(
+        Some(5_000),
+        10_000,
+        Duration::from_millis(6_000)
+    ));
+    assert!(opened_before(
+        Some(5_000),
+        10_000,
+        Duration::from_millis(5_000)
+    ));
+    assert!(!opened_before(
+        Some(5_000),
+        10_000,
+        Duration::from_millis(4_999)
+    ));
 }

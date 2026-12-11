@@ -1,5 +1,6 @@
 use crate::rollups::error::RollupError;
 use crate::seaorm::SqlDialect;
+use crate::seaorm::TidbSnapshotDirtyGuard;
 use async_trait::async_trait;
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
@@ -79,10 +80,12 @@ pub struct SnapshotSession {
     moment: DateTimeUtc,
     dialect: SqlDialect,
     tidb_snapshot_dirty: bool,
+    tidb_snapshot_guard: Option<TidbSnapshotDirtyGuard<'static>>,
     usage_collector: Arc<dyn SnapshotUsageCollector>,
 }
 
 impl SnapshotSession {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn new(
         txn: DatabaseTransaction,
         moment: DateTimeUtc,
@@ -90,11 +93,23 @@ impl SnapshotSession {
         tidb_snapshot_dirty: bool,
         usage_collector: Arc<dyn SnapshotUsageCollector>,
     ) -> Self {
+        let guard = tidb_snapshot_dirty.then(TidbSnapshotDirtyGuard::enter);
+        Self::with_dirty_guard(txn, moment, dialect, guard, usage_collector)
+    }
+
+    pub(super) fn with_dirty_guard(
+        txn: DatabaseTransaction,
+        moment: DateTimeUtc,
+        dialect: SqlDialect,
+        tidb_snapshot_guard: Option<TidbSnapshotDirtyGuard<'static>>,
+        usage_collector: Arc<dyn SnapshotUsageCollector>,
+    ) -> Self {
         Self {
             txn: Some(txn),
             moment,
             dialect,
-            tidb_snapshot_dirty,
+            tidb_snapshot_dirty: tidb_snapshot_guard.is_some(),
+            tidb_snapshot_guard,
             usage_collector,
         }
     }
@@ -127,10 +142,14 @@ impl SnapshotSession {
                     error = %error,
                     "failed to reset tidb_snapshot while finishing rollup snapshot"
                 );
+                drop(self.tidb_snapshot_guard.take());
                 let _ = txn.rollback().await;
                 return Err(RollupError::database("reset tidb_snapshot", &error));
             }
             self.tidb_snapshot_dirty = false;
+            if let Some(guard) = self.tidb_snapshot_guard.as_mut() {
+                guard.mark_clean();
+            }
         }
         txn.commit()
             .await
@@ -149,10 +168,14 @@ impl SnapshotSession {
                     error = %error,
                     "failed to reset tidb_snapshot while aborting rollup snapshot"
                 );
+                drop(self.tidb_snapshot_guard.take());
                 let _ = txn.rollback().await;
                 return Err(RollupError::database("reset tidb_snapshot", &error));
             }
             self.tidb_snapshot_dirty = false;
+            if let Some(guard) = self.tidb_snapshot_guard.as_mut() {
+                guard.mark_clean();
+            }
         }
         txn.rollback()
             .await
@@ -168,22 +191,32 @@ impl Drop for SnapshotSession {
         let Some(txn) = self.txn.take() else {
             return;
         };
+        let mut guard = self.tidb_snapshot_guard.take();
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 tracing::warn!(
                     "rollup snapshot session dropped with dirty tidb_snapshot; scheduling async reset"
                 );
                 runtime.spawn(async move {
-                    if let Err(error) = txn.execute_unprepared(TIDB_RESET_SNAPSHOT_SQL).await {
-                        tracing::warn!(
-                            error = %error,
-                            "async reset of dropped dirty tidb_snapshot failed; pool release will enforce cleanup"
-                        );
+                    match txn.execute_unprepared(TIDB_RESET_SNAPSHOT_SQL).await {
+                        Ok(_) => {
+                            if let Some(guard) = guard.as_mut() {
+                                guard.mark_clean();
+                            }
+                        }
+                        Err(error) => {
+                            drop(guard.take());
+                            tracing::warn!(
+                                error = %error,
+                                "async reset of dropped dirty tidb_snapshot failed; pool release will enforce cleanup"
+                            );
+                        }
                     }
                     let _ = txn.rollback().await;
                 });
             }
             Err(_) => {
+                drop(guard);
                 tracing::warn!(
                     "rollup snapshot session dropped with dirty tidb_snapshot without a tokio runtime; pool release will enforce cleanup"
                 );

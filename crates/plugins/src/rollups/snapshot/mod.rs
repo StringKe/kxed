@@ -130,22 +130,23 @@ impl SnapshotBackend {
             .begin_with_options(options)
             .await
             .map_err(|error| RollupError::database("begin rollup snapshot", &error))?;
-        let mut tidb_snapshot_dirty = false;
+        let mut tidb_snapshot_guard = None;
         if dialect == SqlDialect::TiDb && self.tidb_as_of_enabled {
             let as_of = tidb_as_of_sql(moment);
             if let Err(error) = txn.execute_unprepared(&as_of).await {
                 let fallback = tidb_session_snapshot_sql(moment);
+                let guard = crate::seaorm::TidbSnapshotDirtyGuard::enter();
                 txn.execute_unprepared(&fallback)
                     .await
                     .map_err(|_| RollupError::database("enable tidb snapshot read", &error))?;
-                tidb_snapshot_dirty = true;
+                tidb_snapshot_guard = Some(guard);
             }
         }
-        Ok(SnapshotSession::new(
+        Ok(SnapshotSession::with_dirty_guard(
             txn,
             moment,
             dialect,
-            tidb_snapshot_dirty,
+            tidb_snapshot_guard,
             self.usage_collector.clone(),
         ))
     }

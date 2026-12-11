@@ -69,6 +69,8 @@ pub use migration::{
 pub use paginate::fuzz_entry;
 pub use paginate::{PaginateJson, SortColumns};
 pub use plugin::{close_budget, SeaOrmPlugin};
+#[cfg(feature = "rollups")]
+pub(crate) use pool::mysql_release::TidbSnapshotDirtyGuard;
 pub use pool::release::bound_release;
 pub use procedure::{AppCtxList, ListSpec};
 pub use sea_orm;
