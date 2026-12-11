@@ -29,7 +29,7 @@ impl TenantAuthorizer {
             .get()
             .ok_or_else(|| AuthzError::Unavailable("fly accounts are not ready yet".to_owned()))?;
         let mut viewer = Viewer::authenticated(request.principal.id().to_owned())
-            .with_guard(request.principal.entity_type().to_owned());
+            .with_guard(request.principal.entity_type());
         if let Some(tenant) = request.context.tenant.as_deref() {
             viewer = viewer.with_tenant(tenant.to_owned());
         }
