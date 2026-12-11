@@ -91,13 +91,14 @@ pub use kind::key_of;
 /// trait 与 derive 同名：只依赖 kxed-core 的 plugin 也写 `#[derive(ConfigSection)]` 加 `#[config(owners = [P])]`。
 pub use kxed_macros::ConfigSection;
 pub use request::{
-    accepts, accepts_html, accepts_markdown, accepts_with_scheme, canonical_path,
-    decode_non_ascii_path, forwarded_client, forwarded_client_through, is_listed, is_path_rule,
-    is_safe, is_same_origin, is_same_origin_with_scheme, local_return_path, matches_path_prefix,
-    parse_authority, resolve_forwarded_client, source_prefix, tenant_route, AllowedOrigins,
-    ClientIp, CurrentTenant, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
-    IdentitySetError, PathPrefixTable, PeerAddr, RawRequestUri, RequestContext, RequestOrigin,
-    RequestScheme, TaskIdentity, TenantId, TenantRoute, TenantRouteService, TenantSource,
+    accepts, accepts_html, accepts_markdown, accepts_with_scheme, accepts_with_trusted_host,
+    canonical_path, decode_non_ascii_path, forwarded_client, forwarded_client_through, is_listed,
+    is_path_rule, is_safe, is_same_origin, is_same_origin_with_scheme,
+    is_same_origin_with_trusted_host, local_return_path, matches_path_prefix, parse_authority,
+    resolve_forwarded_client, source_prefix, tenant_route, AllowedOrigins, ClientIp, CurrentTenant,
+    GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
+    PathPrefixTable, PeerAddr, RawRequestUri, RequestContext, RequestOrigin, RequestScheme,
+    TaskIdentity, TenantId, TenantRoute, TenantRouteService, TenantSource, TrustedForwardedHost,
     MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES,
     MAX_REQUEST_GUARDS, MAX_RETURN_PATH_BYTES, RESERVED_ACTOR_TYPES, TENANT_MISMATCH,

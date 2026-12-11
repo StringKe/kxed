@@ -1,14 +1,13 @@
 mod cors;
 mod headers;
 mod rate;
+mod trusted_proxy;
 
 pub use cors::CorsConfig;
 pub use headers::{CspPreset, SecurityHeadersConfig};
 pub(crate) use rate::emission;
-pub use rate::{
-    RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig,
-    TrustedProxyPolicy,
-};
+pub use rate::{RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig};
+pub use trusted_proxy::{TrustedProxyConfig, TrustedProxyPolicy};
 
 use axum::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection};
@@ -65,7 +64,10 @@ kxed_core::config_section!(
         "rate_limit.burst",
         "rate_limit.routes"
     ],
-    secret_keys = ["trusted_proxy.origin_secret"]
+    secret_keys = [
+        "trusted_proxy.origin_secret",
+        "trusted_proxy.origin_secrets"
+    ]
 );
 
 impl ConfigSection for SecurityConfig {
@@ -104,8 +106,10 @@ impl ConfigSection for SecurityConfig {
                 "rate_key_buckets": 4096,
                 "cidrs": [],
                 "client_ip_header": null,
+                "trust_forwarded_host": false,
                 "origin_secret_header": null,
-                "origin_secret": null
+                "origin_secret": null,
+                "origin_secrets": []
             },
             "trusted_hosts": [],
             "https_redirect": {

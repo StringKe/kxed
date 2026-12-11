@@ -1,19 +1,23 @@
 //! `forwarded_headers` 策略下的客户端地址与请求协议解析，确保限流键与业务提取的 `ClientIp` 读取同一次判定结果。
 
+use super::origin_secret::OriginSecretVerified;
 use super::{forwarded, Guard};
 use crate::security::{SecurityMetrics, TrustedProxyConfig};
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderName};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use ipnet::IpNet;
-use kxed_core::{resolve_forwarded_client, ClientIp, RequestScheme};
+use kxed_core::{resolve_forwarded_client, ClientIp, RequestScheme, TrustedForwardedHost};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+
+const X_FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
 
 #[derive(Clone)]
 pub(crate) struct ForwardedClient {
     proxies: Arc<[IpNet]>,
     client_ip_header: Option<HeaderName>,
+    trust_forwarded_host: bool,
 }
 
 impl ForwardedClient {
@@ -24,6 +28,7 @@ impl ForwardedClient {
         Self {
             proxies: proxies.into(),
             client_ip_header: config.client_ip_header_name(),
+            trust_forwarded_host: config.trust_forwarded_host,
         }
     }
 
@@ -47,6 +52,10 @@ impl ForwardedClient {
         self.client_ip_header
             .as_ref()
             .is_some_and(|header| headers.contains_key(header))
+    }
+
+    pub(crate) fn carries_forwarded_host(&self, headers: &HeaderMap) -> bool {
+        self.trust_forwarded_host && headers.contains_key(&X_FORWARDED_HOST)
     }
 
     pub(crate) fn trusts_peer<T>(&self, request: &axum::http::Request<T>) -> bool {
@@ -84,6 +93,34 @@ impl ForwardedClient {
     }
 }
 
+pub(crate) struct AttachForwardedHost {
+    pub(crate) client: ForwardedClient,
+    pub(crate) require_origin_secret: bool,
+}
+
+impl Guard for AttachForwardedHost {
+    type Ctx = ();
+
+    fn enter(&self, request: &mut Request) -> Result<(), Box<Response>> {
+        if !self.client.trusts_peer(request) {
+            return Ok(());
+        }
+        if self.require_origin_secret
+            && request.extensions().get::<OriginSecretVerified>().is_none()
+        {
+            return Ok(());
+        }
+        match TrustedForwardedHost::from_headers(request.headers()) {
+            Ok(Some(host)) => {
+                request.extensions_mut().insert(host);
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(Box::new(error.into_response())),
+        }
+    }
+}
+
 pub(crate) struct AttachClient {
     pub(crate) client: ForwardedClient,
     pub(crate) metrics: SecurityMetrics,
@@ -96,7 +133,8 @@ impl Guard for AttachClient {
         let client = &self.client;
         if client.ignores_peer(request)
             && (forwarded::carries_forwarded(request.headers())
-                || client.carries_client_ip_header(request.headers()))
+                || client.carries_client_ip_header(request.headers())
+                || client.carries_forwarded_host(request.headers()))
         {
             forwarded::record_untrusted_peer(&self.metrics);
         }

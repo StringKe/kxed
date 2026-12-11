@@ -7,12 +7,15 @@ use crate::procedure::{
     CallMeta, CallRequest, Capabilities, Delivery, Origin, ProcedureDescriptor, ProcedureLayers,
     ProcedureRegistration, Session, WireOutput, CONFIRMATION_HEADER,
 };
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::{header::CONTENT_TYPE, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use kxed_core::{accepts, is_safe, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader};
+use kxed_core::{
+    accepts_with_trusted_host, is_safe, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader,
+    RequestScheme, TrustedForwardedHost,
+};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -71,10 +74,13 @@ async fn describe(State(state): State<Arc<RpcState>>, ctx: AppCtx) -> Response {
 }
 
 /// 客户端版本可用时，未知名字、`internal` 与未启用的内置 procedure 返回同一个 404。
+#[allow(clippy::too_many_arguments)]
 async fn call(
     State(state): State<Arc<RpcState>>,
     Path(name): Path<String>,
     method: Method,
+    scheme: RequestScheme,
+    trusted_host: Option<Extension<TrustedForwardedHost>>,
     headers: HeaderMap,
     uri: Uri,
     ctx: AppCtx,
@@ -92,7 +98,16 @@ async fn call(
             .into_response();
     };
     let cookie = is_cookie_caller(&ctx);
-    if let Err(error) = transport_checks(&state, &method, &headers, &uri, cookie) {
+    let trusted_host = trusted_host.as_ref().map(|Extension(host)| host);
+    if let Err(error) = transport_checks(
+        &state,
+        &method,
+        &headers,
+        &uri,
+        cookie,
+        Some(scheme),
+        trusted_host,
+    ) {
         return error.into_response();
     }
     let (input, input_omitted) = match decode_body(&headers, &body, cookie, true) {
@@ -183,8 +198,13 @@ pub(crate) fn transport_checks(
     headers: &HeaderMap,
     uri: &Uri,
     cookie: bool,
+    scheme: Option<RequestScheme>,
+    trusted_host: Option<&TrustedForwardedHost>,
 ) -> Result<(), AppErr> {
-    if cookie && !is_safe(method) && !accepts(headers, uri, state.origins.as_slice()) {
+    if cookie
+        && !is_safe(method)
+        && !accepts_with_trusted_host(headers, uri, state.origins.as_slice(), scheme, trusted_host)
+    {
         return Err(AppErr::new(
             StatusCode::FORBIDDEN,
             "cross-site requests to a procedure endpoint are refused; send from the app's own origin or use a Bearer token",

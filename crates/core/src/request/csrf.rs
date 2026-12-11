@@ -1,7 +1,7 @@
 //! 带 Cookie 的写请求要证明来源是自己：`Sec-Fetch-Site` 与 `Origin` 都不在允许集合时拒绝。
 //! security 的请求层与 `/_rpc` 用同一份判定，两处不能各写一套。
 
-use super::RequestScheme;
+use super::{RequestScheme, TrustedForwardedHost};
 use axum::http::header::{COOKIE, HOST, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue, Method, Uri};
 
@@ -27,6 +27,17 @@ pub fn accepts_with_scheme(
     allowed: &[String],
     scheme: Option<RequestScheme>,
 ) -> bool {
+    accepts_with_trusted_host(headers, uri, allowed, scheme, None)
+}
+
+/// 结合边缘协议与已授信的 `X-Forwarded-Host` 校验跨站写请求来源。
+pub fn accepts_with_trusted_host(
+    headers: &HeaderMap,
+    uri: &Uri,
+    allowed: &[String],
+    scheme: Option<RequestScheme>,
+    trusted_host: Option<&TrustedForwardedHost>,
+) -> bool {
     let Some(origin) = single_header(headers, ORIGIN.as_str()) else {
         return false;
     };
@@ -43,7 +54,7 @@ pub fn accepts_with_scheme(
     let Some(origin) = origin else {
         return !headers.contains_key(COOKIE);
     };
-    listed_origin || is_same_origin_with_scheme(origin, headers, uri, scheme)
+    listed_origin || is_same_origin_with_trusted_host(origin, headers, uri, scheme, trusted_host)
 }
 
 fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<Option<&'a HeaderValue>> {
@@ -71,6 +82,17 @@ pub fn is_same_origin_with_scheme(
     uri: &Uri,
     scheme: Option<RequestScheme>,
 ) -> bool {
+    is_same_origin_with_trusted_host(origin, headers, uri, scheme, None)
+}
+
+/// 结合边缘协议与已授信的 `X-Forwarded-Host` 执行同源判定；无授信转发主机时回退至单值 `Host` 或 URI authority。
+pub fn is_same_origin_with_trusted_host(
+    origin: &HeaderValue,
+    headers: &HeaderMap,
+    uri: &Uri,
+    scheme: Option<RequestScheme>,
+    trusted_host: Option<&TrustedForwardedHost>,
+) -> bool {
     let Some(origin) = origin
         .to_str()
         .ok()
@@ -89,12 +111,17 @@ pub fn is_same_origin_with_scheme(
     else {
         return false;
     };
-    let authority = single_header(headers, HOST.as_str())
-        .flatten()
-        .and_then(|value| value.to_str().ok())
-        .or_else(|| uri.authority().map(|authority| authority.as_str()));
-    let Some((host, port)) = authority.and_then(split_authority) else {
-        return false;
+    let (host, port) = if let Some(forwarded) = trusted_host {
+        (forwarded.host_without_port(), forwarded.port())
+    } else {
+        let authority = single_header(headers, HOST.as_str())
+            .flatten()
+            .and_then(|value| value.to_str().ok())
+            .or_else(|| uri.authority().map(|authority| authority.as_str()));
+        let Some(parsed) = authority.and_then(split_authority) else {
+            return false;
+        };
+        parsed
     };
     host.eq_ignore_ascii_case(origin_host)
         && match port {
@@ -235,6 +262,48 @@ mod tests {
             &Uri::from_static("/account/login"),
             &[],
             Some(super::RequestScheme::Http)
+        ));
+    }
+
+    #[test]
+    fn trusted_forwarded_host_overrides_internal_host_for_same_origin_checks() {
+        let mut req = headers(&[
+            (COOKIE, "sid=1"),
+            (HOST, "origin.internal:8080"),
+            (ORIGIN, "https://app.example.com"),
+        ]);
+        req.insert(
+            "x-forwarded-host",
+            HeaderValue::from_static("app.example.com"),
+        );
+        // 未传入授信转发主机时，仍以 Host 为准，拒绝不匹配的 Origin。
+        assert!(!super::accepts_with_trusted_host(
+            &req,
+            &Uri::from_static("/_livecell"),
+            &[],
+            Some(super::RequestScheme::Https),
+            None
+        ));
+
+        let trusted = super::TrustedForwardedHost::from_headers(&req)
+            .unwrap()
+            .unwrap();
+        assert!(super::accepts_with_trusted_host(
+            &req,
+            &Uri::from_static("/_livecell"),
+            &[],
+            Some(super::RequestScheme::Https),
+            Some(&trusted)
+        ));
+
+        // HTTPS 边缘协议下仍拒绝明文降级 Origin。
+        req.insert(ORIGIN, HeaderValue::from_static("http://app.example.com"));
+        assert!(!super::accepts_with_trusted_host(
+            &req,
+            &Uri::from_static("/_livecell"),
+            &[],
+            Some(super::RequestScheme::Https),
+            Some(&trusted)
         ));
     }
 }

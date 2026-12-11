@@ -8,21 +8,46 @@ use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
 use std::sync::Arc;
 
-/// 位于最外层安全响应头之后的回源秘钥校验守卫：使用常量时间字节比对核验自定义请求头，不匹配或缺失返回 403。
+/// 标记当前请求已通过 `OriginSecretGuard` 校验，供内层转发头守卫核验授信条件。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OriginSecretVerified;
+
+/// 位于最外层安全响应头之后的回源秘钥校验守卫：对全部候选秘钥执行无早停定长 HMAC-SHA256 常量时间比对，通过前剥离该敏感请求头，不匹配或缺失返回 403。
 pub(crate) struct OriginSecretGuard {
     header: HeaderName,
-    secret: Arc<[u8]>,
+    hmac_key: [u8; 32],
+    digests: Arc<[[u8; 32]]>,
     metrics: SecurityMetrics,
 }
 
 impl OriginSecretGuard {
     pub(crate) fn new(config: &TrustedProxyConfig, metrics: SecurityMetrics) -> Option<Self> {
-        let (header, secret) = config.origin_secret_pair()?;
+        let (header, secrets) = config.origin_secret_set()?;
+        let mut hmac_key = [0u8; 32];
+        kxed_utils::crypto::fill_random_bytes(&mut hmac_key)
+            .expect("OS CSPRNG must provide origin secret HMAC key");
+        let digests = secrets
+            .iter()
+            .map(|secret| kxed_utils::crypto::hmac_sha256(&hmac_key, secret))
+            .collect::<Arc<[_]>>();
         Some(Self {
             header,
-            secret,
+            hmac_key,
+            digests,
             metrics,
         })
+    }
+
+    fn verify(&self, candidate: &[u8]) -> bool {
+        let candidate_digest = kxed_utils::crypto::hmac_sha256(&self.hmac_key, candidate);
+        let mut matched = 0u8;
+        for expected in self.digests.iter() {
+            matched |= u8::from(kxed_utils::crypto::is_constant_time_eq(
+                &candidate_digest,
+                expected,
+            ));
+        }
+        matched != 0
     }
 }
 
@@ -39,12 +64,12 @@ impl Guard for OriginSecretGuard {
         }
         let mut values = request.headers().get_all(&self.header).iter();
         let matched = match (values.next(), values.next()) {
-            (Some(value), None) => {
-                kxed_utils::codec::is_constant_time_eq(value.as_bytes(), &self.secret)
-            }
+            (Some(value), None) => self.verify(value.as_bytes()),
             _ => false,
         };
         if matched {
+            request.headers_mut().remove(&self.header);
+            request.extensions_mut().insert(OriginSecretVerified);
             return Ok(());
         }
         self.metrics.record(SecurityRejectReason::OriginSecret);

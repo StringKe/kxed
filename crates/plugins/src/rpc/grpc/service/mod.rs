@@ -13,7 +13,8 @@ use futures_util::stream::{BoxStream, StreamExt};
 use http_body::Frame;
 use http_body_util::StreamBody;
 use kxed_core::{
-    accepts_with_scheme, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme,
+    accepts_with_trusted_host, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme,
+    TrustedForwardedHost,
 };
 use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session, WireItem,
@@ -26,11 +27,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn handle(
     State(state): State<Arc<GrpcState>>,
     Path(method): Path<String>,
     uri: Uri,
     scheme: RequestScheme,
+    trusted_host: Option<axum::Extension<TrustedForwardedHost>>,
     headers: HeaderMap,
     ctx: AppCtx,
     body: Bytes,
@@ -43,7 +46,8 @@ pub(crate) async fn handle(
         .with_code("unsupported_media_type")
         .into_response();
     }
-    if let Err(error) = check_cookie_origin(&ctx, &headers, &uri, scheme) {
+    let trusted_host = trusted_host.as_ref().map(|axum::Extension(host)| host);
+    if let Err(error) = check_cookie_origin(&ctx, &headers, &uri, scheme, trusted_host) {
         return error_response(error);
     }
     let api_version = CallMeta::api_version_from_headers(&headers);
@@ -302,6 +306,7 @@ fn check_cookie_origin(
     headers: &HeaderMap,
     uri: &Uri,
     scheme: RequestScheme,
+    trusted_host: Option<&TrustedForwardedHost>,
 ) -> Result<(), AppErr> {
     if !ctx
         .identity()
@@ -310,7 +315,7 @@ fn check_cookie_origin(
         return Ok(());
     }
     let allowed = ctx.state::<AllowedOrigins>().unwrap_or_default();
-    if accepts_with_scheme(headers, uri, allowed.as_slice(), Some(scheme)) {
+    if accepts_with_trusted_host(headers, uri, allowed.as_slice(), Some(scheme), trusted_host) {
         return Ok(());
     }
     Err(AppErr::new(

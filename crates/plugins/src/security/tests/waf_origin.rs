@@ -201,7 +201,7 @@ async fn untrusted_peer_spoofing_custom_client_ip_header_is_ignored() {
     app.manager.shutdown().await.unwrap();
 }
 
-/// 回源秘钥正确时放行并标记请求头敏感位；缺失、错误或多值均返回 403 且不泄露秘钥原文。
+/// 回源秘钥正确时放行并在进入 handler 前剥离敏感请求头；缺失、错误或多值均返回 403 且不泄露秘钥原文。
 #[tokio::test]
 async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_without_leaking() {
     let config = repository(&[
@@ -214,13 +214,10 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
     let routes = Router::new().route(
         "/",
         get(|headers: HeaderMap| async move {
-            let sensitive = headers
-                .get("x-origin-verify")
-                .is_some_and(|value| value.is_sensitive());
-            if sensitive {
-                "sensitive-ok"
+            if headers.contains_key("x-origin-verify") {
+                "leaked-header"
             } else {
-                "not-sensitive"
+                "stripped-ok"
             }
         }),
     );
@@ -232,7 +229,7 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
         .unwrap();
     assert_eq!(
         call(&app.http, valid).await,
-        (StatusCode::OK, "sensitive-ok".into())
+        (StatusCode::OK, "stripped-ok".into())
     );
 
     for (label, request) in [
@@ -282,5 +279,79 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
     assert!(m
         .render_metrics()
         .contains("kxed_security_reject_total{reason=\"origin_secret\"} 4\n"));
+    app.manager.shutdown().await.unwrap();
+}
+
+/// 多值 `origin_secrets` 零停机双密钥轮换（以及与 `origin_secret` 并存合并去重）：新旧均通、第三值拒绝，且放行前剥离敏感头。
+#[tokio::test]
+async fn origin_secrets_support_zero_downtime_rotation_and_strip_header() {
+    let old_secret = "old-origin-secret-2026-aaaaaa";
+    let new_secret = "new-origin-secret-2026-bbbbbb";
+    let third_secret = "third-origin-secret-2026-cccc";
+
+    let routes = || {
+        Router::new().route(
+            "/",
+            get(|headers: HeaderMap| async move {
+                if headers.contains_key("x-origin-verify") {
+                    "leaked"
+                } else {
+                    "ok"
+                }
+            }),
+        )
+    };
+
+    // 仅配置 origin_secrets 双值轮换。
+    let rotation_cfg = repository(&[
+        (
+            "security.trusted_proxy.origin_secret_header",
+            json!("X-Origin-Verify"),
+        ),
+        (
+            "security.trusted_proxy.origin_secrets",
+            json!([old_secret, new_secret]),
+        ),
+    ]);
+    let mut app = secured(rotation_cfg, routes(), None).await;
+    for secret in [old_secret, new_secret] {
+        let req = Request::get("/")
+            .header("x-origin-verify", secret)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(call(&app.http, req).await, (StatusCode::OK, "ok".into()));
+    }
+    let rejected = Request::get("/")
+        .header("x-origin-verify", third_secret)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(call(&app.http, rejected).await.0, StatusCode::FORBIDDEN);
+    app.manager.shutdown().await.unwrap();
+
+    // origin_secret 与 origin_secrets 并存时合并去重校验。
+    let mixed_cfg = repository(&[
+        (
+            "security.trusted_proxy.origin_secret_header",
+            json!("X-Origin-Verify"),
+        ),
+        ("security.trusted_proxy.origin_secret", json!(old_secret)),
+        (
+            "security.trusted_proxy.origin_secrets",
+            json!([old_secret, new_secret]),
+        ),
+    ]);
+    let mut app = secured(mixed_cfg, routes(), None).await;
+    for secret in [old_secret, new_secret] {
+        let req = Request::get("/")
+            .header("x-origin-verify", secret)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(call(&app.http, req).await, (StatusCode::OK, "ok".into()));
+    }
+    let rejected = Request::get("/")
+        .header("x-origin-verify", third_secret)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(call(&app.http, rejected).await.0, StatusCode::FORBIDDEN);
     app.manager.shutdown().await.unwrap();
 }

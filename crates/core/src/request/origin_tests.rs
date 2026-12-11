@@ -284,3 +284,85 @@ mod property {
         }
     }
 }
+
+#[test]
+fn trusted_forwarded_host_parses_single_valid_value_and_rejects_duplicate_or_malformed() {
+    use super::TrustedForwardedHost;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    let empty = HeaderMap::new();
+    assert_eq!(TrustedForwardedHost::from_headers(&empty).unwrap(), None);
+
+    let mut valid = HeaderMap::new();
+    valid.insert(
+        "x-forwarded-host",
+        HeaderValue::from_static("App.Example.COM.:8443"),
+    );
+    let parsed = TrustedForwardedHost::from_headers(&valid)
+        .unwrap()
+        .expect("single valid x-forwarded-host");
+    assert_eq!(parsed.host(), "app.example.com:8443");
+    assert_eq!(parsed.host_without_port(), "app.example.com");
+    assert_eq!(parsed.port(), Some(8443));
+
+    let mut dup = HeaderMap::new();
+    dup.append("x-forwarded-host", HeaderValue::from_static("a.example"));
+    dup.append("x-forwarded-host", HeaderValue::from_static("b.example"));
+    let err = TrustedForwardedHost::from_headers(&dup).unwrap_err();
+    assert_eq!(err.code(), Some("http_invalid_host"));
+
+    for bad in [
+        "",
+        " a.example",
+        "a.example ",
+        "a.example, b.example",
+        "evil@a.example",
+        "a.example/path",
+        "a.example:0",
+        "bad host.example",
+    ] {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-host", HeaderValue::from_str(bad).unwrap());
+        let err = TrustedForwardedHost::from_headers(&headers)
+            .expect_err(&format!("must reject malformed x-forwarded-host: {bad:?}"));
+        assert_eq!(err.code(), Some("http_invalid_host"), "{bad:?}");
+    }
+}
+
+#[test]
+fn request_origin_ignores_raw_forwarded_host_without_trusted_extension() {
+    use super::TrustedForwardedHost;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    let req = Request::builder()
+        .uri("/cb")
+        .header(HOST, "internal.local:8080")
+        .header("x-forwarded-host", "public.example.com")
+        .body(())
+        .unwrap();
+    let origin = RequestOrigin::from_parts(&req.into_parts().0).unwrap();
+    assert_eq!(origin.origin(), "http://internal.local:8080");
+
+    let mut trusted_req = Request::builder()
+        .uri("/cb")
+        .header(HOST, "internal.local:8080")
+        .header("x-forwarded-host", "public.example.com")
+        .body(())
+        .unwrap();
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "x-forwarded-host",
+        HeaderValue::from_static("public.example.com"),
+    );
+    let trusted = TrustedForwardedHost::from_headers(&headers)
+        .unwrap()
+        .unwrap();
+    trusted_req.extensions_mut().insert(RequestScheme::Https);
+    trusted_req.extensions_mut().insert(trusted);
+    let origin = RequestOrigin::from_parts(&trusted_req.into_parts().0).unwrap();
+    assert_eq!(origin.origin(), "https://public.example.com");
+    assert_eq!(
+        origin.resolve_path("/done"),
+        "https://public.example.com/done"
+    );
+}

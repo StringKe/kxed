@@ -160,8 +160,10 @@ fn single_key_tier(metrics: &SecurityMetrics, custom: Option<Arc<RateKeyFn>>) ->
         rate_key_buckets: 4096,
         cidrs: Vec::new(),
         client_ip_header: None,
+        trust_forwarded_host: false,
         origin_secret_header: None,
         origin_secret: None,
+        origin_secrets: Vec::new(),
     };
     let limits =
         RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, custom), metrics.clone(), 1)

@@ -117,6 +117,75 @@ async fn config_validation_enforces_pairing_policy_and_secret_strength() {
             "trusted_proxy.origin_secret",
             Some("secret-with-crlf"),
         ),
+        (
+            "origin_secret with whitespace only (>=16 bytes)",
+            vec![
+                (
+                    "security.trusted_proxy.origin_secret_header",
+                    json!("X-Origin-Verify"),
+                ),
+                (
+                    "security.trusted_proxy.origin_secret",
+                    json!("                "),
+                ),
+            ],
+            "non-whitespace",
+            None,
+        ),
+        (
+            "origin_secrets without origin_secret_header",
+            vec![(
+                "security.trusted_proxy.origin_secrets",
+                json!([TEST_SECRET]),
+            )],
+            "must be set together",
+            Some(TEST_SECRET),
+        ),
+        (
+            "origin_secrets containing empty entry",
+            vec![
+                (
+                    "security.trusted_proxy.origin_secret_header",
+                    json!("X-Origin-Verify"),
+                ),
+                (
+                    "security.trusted_proxy.origin_secrets",
+                    json!([TEST_SECRET, ""]),
+                ),
+            ],
+            "origin_secrets[1]",
+            Some(TEST_SECRET),
+        ),
+        (
+            "origin_secrets containing whitespace entry",
+            vec![
+                (
+                    "security.trusted_proxy.origin_secret_header",
+                    json!("X-Origin-Verify"),
+                ),
+                (
+                    "security.trusted_proxy.origin_secrets",
+                    json!([TEST_SECRET, "secret with space 123456"]),
+                ),
+            ],
+            "origin_secrets[1]",
+            Some("secret with space"),
+        ),
+        (
+            "trust_forwarded_host under unset policy",
+            vec![("security.trusted_proxy.trust_forwarded_host", json!(true))],
+            "forwarded_headers",
+            None,
+        ),
+        (
+            "trust_forwarded_host under peer policy",
+            vec![
+                ("security.trusted_proxy.policy", json!("peer")),
+                ("security.trusted_proxy.trust_forwarded_host", json!(true)),
+            ],
+            "forwarded_headers",
+            None,
+        ),
     ];
 
     for (label, overrides, expected, forbidden_leak) in cases {
@@ -157,4 +226,20 @@ async fn config_validation_enforces_pairing_policy_and_secret_strength() {
     let boot_err = manager.boot().await.expect_err("startup fails closed");
     assert!(boot_err.is_configuration(), "{boot_err}");
     assert!(!boot_err.to_string().contains("weak-secret"), "{boot_err}");
+
+    // TrustedProxyConfig 的 Debug 输出不得泄露单值或多值回源秘钥原文。
+    let sec_a = "debug-redaction-secret-alpha-001";
+    let sec_b = "debug-redaction-secret-beta-002";
+    let valid_repo = repository(&[
+        (
+            "security.trusted_proxy.origin_secret_header",
+            json!("X-Origin-Verify"),
+        ),
+        ("security.trusted_proxy.origin_secret", json!(sec_a)),
+        ("security.trusted_proxy.origin_secrets", json!([sec_b])),
+    ]);
+    let cfg = valid_repo.config::<SecurityConfig>().unwrap();
+    let debug = format!("{:?}", cfg.trusted_proxy);
+    assert!(!debug.contains(sec_a), "{debug}");
+    assert!(!debug.contains(sec_b), "{debug}");
 }

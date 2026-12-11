@@ -163,8 +163,10 @@ fn proptest_hsts_plain_http_and_trusted_proxy_invariant() {
                 cidrs: vec![cidr_str.clone()],
                 rate_key_buckets: 1024,
                 client_ip_header: None,
+                trust_forwarded_host: false,
                 origin_secret_header: None,
                 origin_secret: None,
+                origin_secrets: Vec::new(),
             };
             ForwardedClient::new(&cfg)
         });

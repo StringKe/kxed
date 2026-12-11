@@ -75,12 +75,14 @@ fn origin_is_allowed(
         Some(resolver) => resolver.scheme(request),
         None => kxed_core::RequestScheme::from_extensions(request.extensions()),
     };
+    let trusted_host = kxed_core::TrustedForwardedHost::from_extensions(request.extensions());
     listed
-        || kxed_core::is_same_origin_with_scheme(
+        || kxed_core::is_same_origin_with_trusted_host(
             origin,
             request.headers(),
             request.uri(),
             Some(scheme),
+            trusted_host,
         )
 }
 

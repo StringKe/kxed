@@ -1,5 +1,5 @@
 use crate::security::guards::body_limit::BodyLimits;
-use crate::security::guards::client_ip::{AttachClient, ForwardedClient};
+use crate::security::guards::client_ip::{AttachClient, AttachForwardedHost, ForwardedClient};
 use crate::security::guards::csrf::Csrf;
 use crate::security::guards::edge::Edge;
 use crate::security::guards::forwarded::ObserveForwarded;
@@ -80,6 +80,15 @@ pub(crate) fn build_transform(
         .then(|| HttpsRedirect::new(&config.trusted_proxy, prepared.trusted_hosts.clone()));
     let guard_metrics = || metrics.clone();
     let origin_secret = OriginSecretGuard::new(&config.trusted_proxy, guard_metrics());
+    let forwarded_host = config
+        .trusted_proxy
+        .trust_forwarded_host
+        .then(|| forwarded_client.clone())
+        .flatten()
+        .map(|client| AttachForwardedHost {
+            client,
+            require_origin_secret: config.trusted_proxy.has_origin_secrets(),
+        });
     let stack = ServiceBuilder::new()
         .layer(GuardLayer::new(Edge {
             overriding: prepared.response_headers,
@@ -89,6 +98,7 @@ pub(crate) fn build_transform(
             scheme_resolver: forwarded_client.clone(),
         }))
         .option_layer(origin_secret.map(GuardLayer::new))
+        .option_layer(forwarded_host.map(GuardLayer::new))
         .option_layer(prepared.trusted_hosts.map(|hosts| {
             GuardLayer::new(HostGuard {
                 hosts,

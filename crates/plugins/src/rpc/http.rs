@@ -1,7 +1,9 @@
 //! JSON-RPC 与 MCP HTTP 端点共用的 Content-Type、Origin 校验与 Bearer 凭据解析。
 
 use axum::http::{header, Extensions, HeaderMap, StatusCode, Uri};
-use kxed_core::{accepts_with_scheme, AllowedOrigins, AppCtx, AppErr, RequestScheme};
+use kxed_core::{
+    accepts_with_trusted_host, AllowedOrigins, AppCtx, AppErr, RequestScheme, TrustedForwardedHost,
+};
 use kxed_runtime::procedure::{BearerResolution, Credential};
 use std::sync::Arc;
 
@@ -34,7 +36,8 @@ pub(crate) fn check_origin(
     }
     let allowed = ctx.state::<AllowedOrigins>().unwrap_or_default();
     let scheme = RequestScheme::from_extensions(extensions);
-    if accepts_with_scheme(headers, uri, allowed.as_slice(), Some(scheme)) {
+    let trusted_host = TrustedForwardedHost::from_extensions(extensions);
+    if accepts_with_trusted_host(headers, uri, allowed.as_slice(), Some(scheme), trusted_host) {
         return Ok(());
     }
     Err(AppErr::new(

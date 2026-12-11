@@ -5,6 +5,7 @@ use crate::request::RequestScheme;
 use axum::extract::FromRequestParts;
 use axum::http::header::HOST;
 use axum::http::request::Parts;
+use axum::http::{Extensions, HeaderMap};
 use kxed_utils::url::{default_port_for_scheme, UrlBuilder};
 use std::fmt;
 use std::net::Ipv6Addr;
@@ -12,6 +13,64 @@ use std::net::Ipv6Addr;
 const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
 const INVALID_HOST_CODE: &str = "http_invalid_host";
+const X_FORWARDED_HOST: &str = "x-forwarded-host";
+
+/// 由 `SecurityPlugin` 按 `security.trusted_proxy.trust_forwarded_host` 授信并校验后写入请求扩展的规范化对外主机。
+/// 业务代码与同源校验器仅读取该扩展，绝不直接盲信原始 `X-Forwarded-Host` 头。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TrustedForwardedHost {
+    host: String,
+    host_without_port: String,
+    port: Option<u16>,
+}
+
+impl TrustedForwardedHost {
+    /// 严格解析单值 `X-Forwarded-Host` 头：缺失返回 `Ok(None)`，重复头、非 ASCII、含 CRLF/空白或非法主机名返回 400 `http_invalid_host`。
+    pub fn from_headers(headers: &HeaderMap) -> Result<Option<Self>, AppErr> {
+        let mut values = headers.get_all(X_FORWARDED_HOST).iter();
+        let raw = match (values.next(), values.next()) {
+            (None, _) => return Ok(None),
+            (Some(value), None) => value
+                .to_str()
+                .map_err(|_| invalid_host("x-forwarded-host header must be valid ASCII"))?,
+            (Some(_), Some(_)) => {
+                return Err(invalid_host(
+                    "duplicate x-forwarded-host headers are not allowed",
+                ));
+            }
+        };
+        let (host_without_port, port) = parse_authority(raw)?;
+        let host = match port {
+            Some(port) => format!("{host_without_port}:{port}"),
+            None => host_without_port.clone(),
+        };
+        Ok(Some(Self {
+            host,
+            host_without_port,
+            port,
+        }))
+    }
+
+    /// 从请求扩展读取已授信的转发主机。
+    pub fn from_extensions(extensions: &Extensions) -> Option<&Self> {
+        extensions.get::<Self>()
+    }
+
+    /// 规范化后的主机与显式端口（例如 `example.com`、`example.com:8443`、`[::1]:8080`）。
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// 不含端口的规范化主机名（域名转小写并剥尾点；IPv6 保留方括号如 `[::1]`）。
+    pub fn host_without_port(&self) -> &str {
+        &self.host_without_port
+    }
+
+    /// 转发头中显式携带的端口号（如有）。
+    pub fn port(&self) -> Option<u16> {
+        self.port
+    }
+}
 
 /// 请求的规范化对外来源（`http(s)://host[:port]`）。
 /// 协议严格采信权威 [`RequestScheme`]，主机名校验拒绝 CRLF、空白、非法主机名与双 `Host` 注入。
@@ -122,6 +181,9 @@ fn extract_authority(
     parts: &Parts,
     scheme: RequestScheme,
 ) -> Result<(String, Option<u16>), AppErr> {
+    if let Some(forwarded) = TrustedForwardedHost::from_extensions(&parts.extensions) {
+        return Ok((forwarded.host_without_port().to_owned(), forwarded.port()));
+    }
     let mut values = parts.headers.get_all(HOST).iter();
     let header_auth = match (values.next(), values.next()) {
         (Some(value), None) => Some(

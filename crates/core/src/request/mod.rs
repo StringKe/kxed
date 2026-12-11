@@ -20,7 +20,8 @@ mod tenant;
 pub use client_ip::ClientIp;
 pub use context::RequestContext;
 pub use csrf::{
-    accepts, accepts_with_scheme, is_listed, is_safe, is_same_origin, is_same_origin_with_scheme,
+    accepts, accepts_with_scheme, accepts_with_trusted_host, is_listed, is_safe, is_same_origin,
+    is_same_origin_with_scheme, is_same_origin_with_trusted_host,
 };
 pub(crate) use deferred::{AfterRefusal, MAX_AFTER_RESPONSE};
 pub use error_page::{
@@ -42,7 +43,7 @@ pub use kxed_utils::head::{
     PageHead, SoftwareJsonLd, TwitterCard,
 };
 pub use navigation::{accepts_html, accepts_markdown, local_return_path, MAX_RETURN_PATH_BYTES};
-pub use origin::{parse_authority, RequestOrigin};
+pub use origin::{parse_authority, RequestOrigin, TrustedForwardedHost};
 pub use origins::AllowedOrigins;
 pub use path::{
     canonical_path, decode_non_ascii_path, is_path_rule, matches_path_prefix, PathPrefixTable,

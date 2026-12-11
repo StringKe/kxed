@@ -14,7 +14,7 @@ use crate::livecell::{as_viewer, ctx_viewer, runtime_error_response, ObjectStore
 use axum::extract::Request;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_core::{AllowedOrigins, AppCtx};
+use kxed_core::{AllowedOrigins, AppCtx, RequestScheme, TrustedForwardedHost};
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, Viewer};
 use std::sync::Arc;
 
@@ -39,7 +39,15 @@ async fn prelude(
     let headers = request.headers();
     let allowed = ctx.app_state().get::<AllowedOrigins>();
     let allowed_slice = allowed.as_deref().map_or(&[][..], AllowedOrigins::as_slice);
-    if !kxed_core::accepts(headers, request.uri(), allowed_slice) {
+    let scheme = RequestScheme::from_extensions(request.extensions());
+    let trusted_host = TrustedForwardedHost::from_extensions(request.extensions());
+    if !kxed_core::accepts_with_trusted_host(
+        headers,
+        request.uri(),
+        allowed_slice,
+        Some(scheme),
+        trusted_host,
+    ) {
         return Err(Box::new(runtime_error_response(RuntimeError::Forbidden)));
     }
     let credentials = upload_credentials(headers)

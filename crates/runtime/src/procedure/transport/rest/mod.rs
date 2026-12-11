@@ -54,12 +54,30 @@ pub(crate) fn router(state: Arc<RpcState>) -> Router {
                 move |State(state): State<Arc<RpcState>>,
                       params: RawPathParams,
                       method: Method,
+                      scheme: kxed_core::RequestScheme,
+                      trusted_host: Option<
+                    axum::extract::Extension<kxed_core::TrustedForwardedHost>,
+                >,
                       headers: HeaderMap,
                       uri: Uri,
                       ctx: AppCtx,
                       body: axum::body::Bytes| {
                     let endpoint = endpoint.clone();
-                    async move { serve(state, endpoint, params, method, headers, uri, ctx, body).await }
+                    async move {
+                        serve(
+                            state,
+                            endpoint,
+                            params,
+                            method,
+                            scheme,
+                            trusted_host,
+                            headers,
+                            uri,
+                            ctx,
+                            body,
+                        )
+                        .await
+                    }
                 },
             );
             method_router = Some(match method_router {
@@ -90,13 +108,26 @@ async fn serve(
     endpoint: BoundEndpoint,
     params: RawPathParams,
     method: Method,
+    scheme: kxed_core::RequestScheme,
+    trusted_host: Option<axum::extract::Extension<kxed_core::TrustedForwardedHost>>,
     headers: HeaderMap,
     uri: Uri,
     ctx: AppCtx,
     body: axum::body::Bytes,
 ) -> Response {
     let cookie = is_cookie_caller(&ctx);
-    if let Err(error) = transport_checks(&state, &method, &headers, &uri, cookie) {
+    let trusted_host = trusted_host
+        .as_ref()
+        .map(|axum::extract::Extension(host)| host);
+    if let Err(error) = transport_checks(
+        &state,
+        &method,
+        &headers,
+        &uri,
+        cookie,
+        Some(scheme),
+        trusted_host,
+    ) {
         return error.into_response();
     }
     let input = match assemble_input(

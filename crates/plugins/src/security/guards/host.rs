@@ -6,7 +6,7 @@ use axum::extract::Request;
 use axum::http::header::HOST;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::{parse_authority, AppErr};
+use kxed_core::{parse_authority, AppErr, TrustedForwardedHost};
 use std::net::Ipv6Addr;
 use std::sync::Arc;
 
@@ -56,8 +56,11 @@ pub(crate) fn pattern(entry: &str) -> Option<HostPattern> {
     Some(HostPattern::Exact(host))
 }
 
-/// 解析并规范化请求主机名：优先读取唯一 `Host` 头，缺失时读取 URI authority；两者并存时要求主机与端口一致。
+/// 解析并规范化请求主机名：优先读取已授信转发主机，否则读取唯一 `Host` 头或 URI authority；两者并存时要求主机与端口一致。
 pub(crate) fn request_host<B>(request: &axum::http::Request<B>) -> Option<String> {
+    if let Some(forwarded) = TrustedForwardedHost::from_extensions(request.extensions()) {
+        return Some(forwarded.host_without_port().to_owned());
+    }
     let mut values = request.headers().get_all(HOST).iter();
     let header_auth = match (values.next(), values.next()) {
         (Some(value), None) => Some(value.to_str().ok()?),

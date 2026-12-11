@@ -99,15 +99,27 @@ async fn webhooks_server_acme_and_security_origin_secrets_are_redacted_in_config
     #[cfg(feature = "security")]
     {
         let origin_secret = "origin_sentinel_shared_secret";
+        let origin_secret_next = "origin_sentinel_rotated_secret";
         let sec_rows = super::show::shown(
-            &[("security.trusted_proxy.origin_secret", json!(origin_secret))],
+            &[
+                ("security.trusted_proxy.origin_secret", json!(origin_secret)),
+                (
+                    "security.trusted_proxy.origin_secrets",
+                    json!([origin_secret_next]),
+                ),
+            ],
             Some("security"),
         )
         .await;
         let sec_text = sec_rows.to_string();
         assert!(!sec_text.contains(origin_secret), "{sec_text}");
+        assert!(!sec_text.contains(origin_secret_next), "{sec_text}");
         assert_eq!(
             super::show::the_row(&sec_rows, "security.trusted_proxy.origin_secret")["value"],
+            "<redacted>"
+        );
+        assert_eq!(
+            super::show::the_row(&sec_rows, "security.trusted_proxy.origin_secrets[0]")["value"],
             "<redacted>"
         );
     }

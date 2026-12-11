@@ -5,7 +5,7 @@ use axum::extract::Request;
 use axum::http::header::ORIGIN;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::RequestScheme;
+use kxed_core::{RequestScheme, TrustedForwardedHost};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
 
@@ -43,12 +43,14 @@ impl Csrf {
             return false;
         }
         let scheme = self.request_scheme(request);
+        let trusted_host = TrustedForwardedHost::from_extensions(request.extensions());
         kxed_core::is_listed(origin, &self.allowed)
-            || kxed_core::is_same_origin_with_scheme(
+            || kxed_core::is_same_origin_with_trusted_host(
                 origin,
                 request.headers(),
                 request.uri(),
                 Some(scheme),
+                trusted_host,
             )
     }
 }
@@ -73,11 +75,13 @@ impl Guard for Csrf {
             }
             SiteCsrfPolicy::Default => {
                 let scheme = self.request_scheme(request);
-                if kxed_core::accepts_with_scheme(
+                let trusted_host = TrustedForwardedHost::from_extensions(request.extensions());
+                if kxed_core::accepts_with_trusted_host(
                     request.headers(),
                     request.uri(),
                     &self.allowed,
                     Some(scheme),
+                    trusted_host,
                 ) {
                     Ok(())
                 } else {
