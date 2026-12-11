@@ -2,8 +2,8 @@
 
 use super::AuditTables;
 use kxed_core::audit::{timestamp_type, SqlDialect, MAX_ACTOR_TYPE_BYTES};
-use sea_orm::sea_query::{ColumnDef, Index, Table};
-use sea_orm::{ConnectionTrait, DbErr};
+use sea_orm::sea_query::{ColumnDef, Index, IndexCreateStatement, Table};
+use sea_orm::{ConnectionTrait, DbErr, Statement};
 
 #[cfg_attr(
     not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
@@ -98,11 +98,13 @@ pub async fn create_with(
         .col("tenant_id")
         .col("subject_id")
         .col("created_at");
+    let mut created_at_id = created_at_id_index_statement(tables);
     // 四个文本列在 utf8mb4 下合计 2360 字节，低于 InnoDB 索引键的 3072 字节上限。
     // MySQL 与 TiDB 没有 CREATE INDEX IF NOT EXISTS，索引随建表语句一起写，表已存在时整条跳过。
     if dialect.is_mysql_family() {
         create
             .index(&mut index)
+            .index(&mut created_at_id)
             .engine("InnoDB")
             .character_set("utf8mb4")
             .collate("utf8mb4_bin");
@@ -111,7 +113,104 @@ pub async fn create_with(
     }
     db.execute(&create).await?;
     db.execute(index.if_not_exists()).await?;
+    db.execute(created_at_id.if_not_exists()).await?;
     Ok(())
+}
+
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
+fn created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
+    let mut index = Index::create();
+    index
+        .name(tables.created_at_id_index())
+        .table(tables.audit_log_iden())
+        .col("created_at")
+        .col("id");
+    index
+}
+
+/// 为存量或新建审计日志表幂等补建 `(created_at, id)` 联合索引，兼容 SQLite / PostgreSQL / MySQL / TiDB。
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+pub async fn create_created_at_id_index_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    let index_name = tables.created_at_id_index();
+    let mut index = created_at_id_index_statement(tables);
+    if dialect.is_mysql_family() {
+        if mysql_index_exists(db, &tables.audit_log, &index_name).await? {
+            return Ok(());
+        }
+        if let Err(error) = db.execute(&index).await {
+            if is_duplicate_index_error(&error) {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        return Ok(());
+    }
+    db.execute(index.if_not_exists()).await?;
+    Ok(())
+}
+
+/// 幂等移除 `(created_at, id)` 联合索引，保留审计日志表与数据。
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+pub async fn drop_created_at_id_index_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    tables.validate()?;
+    let index_name = tables.created_at_id_index();
+    if dialect.is_mysql_family() {
+        if !mysql_index_exists(db, &tables.audit_log, &index_name).await? {
+            return Ok(());
+        }
+        db.execute(
+            Index::drop()
+                .name(index_name)
+                .table(tables.audit_log_iden()),
+        )
+        .await?;
+        return Ok(());
+    }
+    db.execute(
+        Index::drop()
+            .if_exists()
+            .name(index_name)
+            .table(tables.audit_log_iden()),
+    )
+    .await?;
+    Ok(())
+}
+
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+async fn mysql_index_exists(
+    db: &impl ConnectionTrait,
+    table_name: &str,
+    index_name: &str,
+) -> Result<bool, DbErr> {
+    let sql = format!(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM information_schema.statistics \
+         WHERE table_schema = DATABASE() AND table_name = '{table_name}' AND index_name = '{index_name}'"
+    );
+    let stmt = Statement::from_string(db.get_database_backend(), sql);
+    let count = db
+        .query_one_raw(stmt)
+        .await?
+        .and_then(|row| row.try_get_by_index::<i64>(0).ok())
+        .unwrap_or(0);
+    Ok(count > 0)
+}
+
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+fn is_duplicate_index_error(error: &DbErr) -> bool {
+    let text = error.to_string().to_ascii_lowercase();
+    text.contains("duplicate key name") || text.contains("1061")
 }
 
 #[cfg(test)]

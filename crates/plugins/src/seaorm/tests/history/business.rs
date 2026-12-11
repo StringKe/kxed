@@ -194,7 +194,7 @@ mod sqlite {
             .execute_unprepared("DELETE FROM kxed_audit_log")
             .await
             .is_err());
-        migrations[1].down(&manager).await.unwrap();
+        migrations.last().unwrap().down(&manager).await.unwrap();
         assert!(manager.has_table("kxed_audit_log").await.unwrap());
         db.execute_unprepared("DELETE FROM kxed_audit_log")
             .await

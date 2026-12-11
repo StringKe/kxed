@@ -124,3 +124,10 @@ async fn single_tenant_hides_empty_tenant_column_and_enables_view_row_action() {
     );
     assert!(AuditLogResource::should_show_view_row_action());
 }
+
+#[test]
+fn table_defaults_use_cursor_pagination_with_25_per_page() {
+    let defaults = AuditLogResource::table_defaults();
+    assert_eq!(defaults.per_page(), 25);
+    assert!(defaults.uses_cursor());
+}

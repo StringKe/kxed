@@ -69,3 +69,12 @@ async fn presenter_resolves_entity_and_subject_labels_in_single_deduplicated_bat
     let v4 = view_with_names(&rows[3], &HashMap::new(), Some(&presenter), &subject_names);
     assert_eq!(v4.subject_label, "Group::\"unknown\"");
 }
+
+#[test]
+fn effective_per_page_defaults_to_25_and_clamps_to_bounds() {
+    assert_eq!(effective_per_page(None), 25);
+    assert_eq!(effective_per_page(Some(0)), 1);
+    assert_eq!(effective_per_page(Some(10)), 10);
+    assert_eq!(effective_per_page(Some(100)), 100);
+    assert_eq!(effective_per_page(Some(500)), 100);
+}

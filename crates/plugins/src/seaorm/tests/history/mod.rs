@@ -58,6 +58,8 @@ pub(super) mod plain {
 
 mod alias;
 mod business;
+#[cfg(all(feature = "seaorm-sqlite", feature = "seaorm-migration"))]
+mod index;
 mod tenant;
 mod write;
 

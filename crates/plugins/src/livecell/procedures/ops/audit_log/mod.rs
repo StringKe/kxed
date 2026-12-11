@@ -9,6 +9,15 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+const DEFAULT_AUDIT_LOG_PER_PAGE: u32 = 25;
+const MAX_AUDIT_LOG_PER_PAGE: u32 = 100;
+
+pub(super) fn effective_per_page(per_page: Option<u32>) -> usize {
+    per_page
+        .unwrap_or(DEFAULT_AUDIT_LOG_PER_PAGE)
+        .clamp(1, MAX_AUDIT_LOG_PER_PAGE) as usize
+}
+
 #[derive(Serialize, Deserialize, kxed_core::garde::Validate, kxed_core::utoipa::ToSchema)]
 pub(super) struct Target {
     #[garde(skip)]
@@ -75,7 +84,7 @@ pub(super) async fn list(
         entity: filter_text(&input, "entity"),
         actor_id: filter_text(&input, "actor_id"),
     };
-    let limit = input.per_page_within(100) as usize;
+    let limit = effective_per_page(input.per_page);
     let mut rows = source(ctx)?
         .entries(&filter, before, limit + 1)
         .await
@@ -85,9 +94,11 @@ pub(super) async fn list(
         rows.truncate(limit);
         rows.last().map(|row| row.id.to_string())
     });
-    let actor_names = resolve_actor_names(ctx, &rows).await;
     let presenter = ctx.state::<AuditLogPresenter>();
-    let subject_names = resolve_subject_names(presenter.as_deref(), &rows).await;
+    let (actor_names, subject_names) = tokio::join!(
+        resolve_actor_names(ctx, &rows),
+        resolve_subject_names(presenter.as_deref(), &rows),
+    );
     Ok(Collection {
         data: rows
             .iter()
@@ -115,10 +126,11 @@ pub(super) async fn find(ctx: &AppCtx, input: Target) -> Result<AuditLogView, Ap
         .await
         .map_err(app_err)?
         .ok_or_else(AppErr::not_found)?;
-    let actor_names = resolve_actor_names(ctx, std::slice::from_ref(&row)).await;
     let presenter = ctx.state::<AuditLogPresenter>();
-    let subject_names =
-        resolve_subject_names(presenter.as_deref(), std::slice::from_ref(&row)).await;
+    let (actor_names, subject_names) = tokio::join!(
+        resolve_actor_names(ctx, std::slice::from_ref(&row)),
+        resolve_subject_names(presenter.as_deref(), std::slice::from_ref(&row)),
+    );
     Ok(view_with_names(
         &row,
         &actor_names,
@@ -171,8 +183,13 @@ pub(crate) async fn resolve_actor_names(
                     .and_then(kxed_livecell::fly::account::account_id)
             })
             .collect();
-        for id in ids {
-            if let Ok(Some(record)) = admin.find_by_id(id).await {
+        let lookups = futures_util::future::join_all(ids.into_iter().map(|id| {
+            let admin = &admin;
+            async move { (id, admin.find_by_id(id).await) }
+        }))
+        .await;
+        for (id, result) in lookups {
+            if let Ok(Some(record)) = result {
                 let label = if !record.display_name.trim().is_empty() {
                     record.display_name
                 } else {

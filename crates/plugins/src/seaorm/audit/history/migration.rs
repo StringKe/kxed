@@ -8,14 +8,28 @@ pub fn history_migrations() -> Vec<Box<dyn MigrationTrait>> {
     history_migrations_with(AuditTables::default())
 }
 
-/// 指定 [`AuditTables`] 的审计日志表迁移。
+/// 指定 [`AuditTables`] 的审计日志表迁移（含存量库补建 `(created_at, id)` 联合索引的增量幂等迁移）。
 pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrait>> {
-    let name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+    let create_name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
         "m20261022_000001_kxed_audit_log".to_owned()
     } else {
         format!("m20261022_000001_{}", tables.audit_log)
     };
-    vec![Box::new(AuditLogTable { tables, name })]
+    let index_name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+        "m20261211_000001_kxed_audit_log_created_at_id".to_owned()
+    } else {
+        format!("m20261211_000001_{}_created_at_id", tables.audit_log)
+    };
+    vec![
+        Box::new(AuditLogTable {
+            tables: tables.clone(),
+            name: create_name,
+        }),
+        Box::new(AuditLogCreatedAtIdIndex {
+            tables,
+            name: index_name,
+        }),
+    ]
 }
 
 /// 为默认 `kxed_audit_log` 安装只追加触发器的迁移，置于 [`history_migrations`] 之后：拦截 UPDATE 与 DELETE（PostgreSQL 同时拦截 TRUNCATE）。
@@ -55,6 +69,32 @@ impl MigrationTrait for AuditLogTable {
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         table::drop_table_with(manager.get_connection(), &self.tables).await
+    }
+}
+
+struct AuditLogCreatedAtIdIndex {
+    tables: AuditTables,
+    name: String,
+}
+
+impl MigrationName for AuditLogCreatedAtIdIndex {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for AuditLogCreatedAtIdIndex {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        table::create_created_at_id_index_with(db, dialect, &self.tables).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        table::drop_created_at_id_index_with(db, dialect, &self.tables).await
     }
 }
 
