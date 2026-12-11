@@ -3,6 +3,7 @@
 mod access_cases;
 mod employee_principal_cases;
 mod sso_role_cases;
+mod ws_revalidation_cases;
 
 use super::sso::b64_key;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};

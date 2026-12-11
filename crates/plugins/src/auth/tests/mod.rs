@@ -18,6 +18,7 @@ mod recent_auth;
 mod recent_auth_factors;
 #[cfg(feature = "auth-session")]
 mod recent_auth_layer;
+mod revalidation;
 mod scope;
 mod secret;
 mod stateful;

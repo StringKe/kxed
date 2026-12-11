@@ -71,11 +71,11 @@ impl Credential {
 
     async fn revalidate(&mut self, initiator: Initiator) -> Result<(), AppErr> {
         self.unexpired()?;
-        if self.identity.auth_session().is_none() {
-            return Ok(());
-        }
         self.last = Some(Instant::now());
         let Some(revalidation) = &self.revalidation else {
+            if self.identity.auth_session().is_none() {
+                return Ok(());
+            }
             return Err(AppErr::authentication_unavailable());
         };
         match revalidation

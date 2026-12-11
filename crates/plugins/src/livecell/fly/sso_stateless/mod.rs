@@ -176,6 +176,27 @@ impl StatelessSsoRuntime {
         true
     }
 
+    pub(crate) async fn revalidate_identity(&self, identity: &kxed_core::Identity) -> Option<bool> {
+        if identity.is_expired_at(kxed_core::clock::now()) {
+            return Some(false);
+        }
+        if identity.scheme() != "sso" || identity.guard() != &self.guard {
+            return Some(true);
+        }
+        let Some(hook) = &self.revocation_check else {
+            return Some(true);
+        };
+        let claims = self
+            .cached_claims(identity.subject(), identity.tenant())
+            .unwrap_or_else(|| claims::claims_from_identity(identity));
+        if (hook.0)(&claims).await {
+            self.evict_user(&claims.user_id);
+            self.revoke_synced_roles(&claims.user_id).await;
+            return Some(false);
+        }
+        Some(true)
+    }
+
     pub(crate) fn evict_user(&self, user_id: &str) {
         if let Ok(mut guard) = self.verified.write() {
             guard.remove(user_id);
@@ -235,6 +256,13 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
                 principal_type,
             })
         })
+    }
+
+    fn revalidate<'a>(
+        &'a self,
+        identity: &'a kxed_core::Identity,
+    ) -> Pin<Box<dyn Future<Output = Option<bool>> + Send + 'a>> {
+        Box::pin(async move { self.revalidate_identity(identity).await })
     }
 }
 

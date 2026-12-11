@@ -149,6 +149,28 @@ impl StatelessSsoClaims {
     }
 }
 
+pub(super) fn claims_from_identity(identity: &Identity) -> StatelessSsoClaims {
+    let exp = identity
+        .expires_at()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+        .unwrap_or(i64::MAX);
+    let mut claims = StatelessSsoClaims::new(identity.subject(), 0, exp);
+    if let Some(tenant) = identity.tenant() {
+        claims = claims.with_tenant(tenant);
+    }
+    if let Some(version) = identity.credential_id() {
+        claims = claims.with_version(version);
+    }
+    if let Some(email) = identity.metadata("email") {
+        claims = claims.with_email(email);
+    }
+    if let Some(name) = identity.metadata("name") {
+        claims = claims.with_name(name);
+    }
+    claims
+}
+
 /// 无状态 SSO 票据撤销检查钩子：返回 `true` 表示已撤销（拒绝放行），`false` 表示有效。
 pub type SsoRevocationCheck =
     Arc<dyn Fn(&StatelessSsoClaims) -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;

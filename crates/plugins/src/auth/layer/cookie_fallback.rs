@@ -16,6 +16,15 @@ pub(crate) trait StatelessCookieVerifier: Send + Sync {
         &'a self,
         headers: &'a HeaderMap,
     ) -> Pin<Box<dyn Future<Output = Option<VerifiedStatelessCookie>> + Send + 'a>>;
+
+    /// 复查无状态身份是否仍然有效（过期、撤销钩子等）：`Some(true)` 有效，`Some(false)` 失效，`None` 表示校验依赖不可用。
+    fn revalidate<'a>(
+        &'a self,
+        identity: &'a Identity,
+    ) -> Pin<Box<dyn Future<Output = Option<bool>> + Send + 'a>> {
+        let valid = !identity.is_expired_at(kxed_core::clock::now());
+        Box::pin(async move { Some(valid) })
+    }
 }
 
 /// 挂载在 `AppState` 与 `AuthRuntime` 之间的共享槽位，供下游插件（如 Fly SSO）在启动时登记并在停机时卸载。
@@ -25,7 +34,7 @@ pub(crate) struct StatelessCookieFallback {
 }
 
 impl StatelessCookieFallback {
-    #[cfg(feature = "livecell-fly")]
+    #[cfg(any(feature = "livecell-fly", test))]
     pub(crate) fn install(&self, verifier: Arc<dyn StatelessCookieVerifier>) {
         if let Ok(mut slot) = self.verifier.write() {
             *slot = Some(verifier);
@@ -42,5 +51,13 @@ impl StatelessCookieFallback {
     pub(crate) async fn verify(&self, headers: &HeaderMap) -> Option<VerifiedStatelessCookie> {
         let verifier = self.verifier.read().ok().and_then(|slot| slot.clone())?;
         verifier.verify(headers).await
+    }
+
+    pub(crate) async fn revalidate(&self, identity: &Identity) -> Option<bool> {
+        let verifier = self.verifier.read().ok().and_then(|slot| slot.clone());
+        match verifier {
+            Some(verifier) => verifier.revalidate(identity).await,
+            None => Some(!identity.is_expired_at(kxed_core::clock::now())),
+        }
     }
 }

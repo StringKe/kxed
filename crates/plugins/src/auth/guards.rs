@@ -1,5 +1,6 @@
 use crate::auth::layer::anonymous::Registered;
 use crate::auth::layer::path_policy::{PathAuthMode, PathPolicy};
+use crate::auth::layer::StatelessCookieFallback;
 use crate::auth::pat::{AlwaysValidSession, PersonalAccessTokens};
 use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::plugin::LoginPage;
@@ -265,11 +266,22 @@ impl AuthGuards {
     }
 
     /// 构造供长连接周期复查的身份校验回调：客户端主动触发的复查推进活动时间，服务端推送触发的复查不延长闲置期限。
-    pub(crate) fn revalidation(guards: &Arc<Self>) -> IdentityRevalidation {
+    pub(crate) fn revalidation(
+        guards: &Arc<Self>,
+        cookie_fallback: &Arc<StatelessCookieFallback>,
+    ) -> IdentityRevalidation {
         let guards = guards.clone();
+        let cookie_fallback = cookie_fallback.clone();
         IdentityRevalidation::new(move |identity, initiator| {
             let guards = guards.clone();
+            let cookie_fallback = cookie_fallback.clone();
             async move {
+                if identity.auth_session().is_none() {
+                    if identity.is_expired_at(kxed_core::clock::now()) {
+                        return Some(false);
+                    }
+                    return cookie_fallback.revalidate(&identity).await;
+                }
                 let sessions = guards.get(identity.guard().as_str())?;
                 match initiator {
                     Initiator::Client => sessions.record_activity(&identity).await.ok(),

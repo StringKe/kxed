@@ -221,12 +221,12 @@ impl Plugin for AuthPlugin {
         let metrics = AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
             .with_store_timeouts(&guards);
         let metrics = ctx.provide(metrics)?;
-        ctx.provide(AuthGuards::revalidation(&guards))?;
+        let cookie_fallback = ctx.provide(crate::auth::layer::StatelessCookieFallback::default())?;
+        ctx.provide(AuthGuards::revalidation(&guards, &cookie_fallback))?;
         ctx.provide(AuthGuards::resolution(&guards))?;
         ctx.provide::<std::sync::Arc<dyn kxed_runtime::procedure::RecentAuthVerifier>>(
             std::sync::Arc::new(crate::auth::recent_auth::ProcedureRecentAuth),
         )?;
-        let cookie_fallback = ctx.provide(crate::auth::layer::StatelessCookieFallback::default())?;
         // JWT 密钥与签发方编译只依赖配置，失败按配置错误上报以对齐预检。
         let runtime =
             AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id, cookie_fallback)
