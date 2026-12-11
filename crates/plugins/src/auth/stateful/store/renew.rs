@@ -4,10 +4,10 @@
         feature = "auth-sql",
         all(feature = "auth", feature = "seaorm")
     ),
-    not(all(kxed_loom, test))
+    not(kxed_loom)
 ))]
 use crate::auth::metrics::announce::Announce;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use crate::sync::atomic::{AtomicU64, Ordering};
 #[cfg(all(
     any(
@@ -15,7 +15,7 @@ use crate::sync::atomic::{AtomicU64, Ordering};
         feature = "auth-sql",
         all(feature = "auth", feature = "seaorm")
     ),
-    not(all(kxed_loom, test))
+    not(kxed_loom)
 ))]
 use std::sync::OnceLock;
 #[cfg(all(
@@ -24,19 +24,19 @@ use std::sync::OnceLock;
         feature = "auth-sql",
         all(feature = "auth", feature = "seaorm")
     ),
-    not(all(kxed_loom, test))
+    not(kxed_loom)
 ))]
 use std::time::Instant;
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static FAILURES: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn failures() -> u64 {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         FAILURES.load(Ordering::Relaxed)
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     {
         0
     }
@@ -49,7 +49,7 @@ pub(crate) fn failures() -> u64 {
     all(feature = "auth", feature = "seaorm")
 ))]
 pub(crate) fn failed(detail: impl std::fmt::Display) {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         static ANCHOR: OnceLock<Instant> = OnceLock::new();
         static ANNOUNCE: Announce = Announce::new();
@@ -60,6 +60,6 @@ pub(crate) fn failed(detail: impl std::fmt::Display) {
             tracing::warn!(error = %detail, suppressed, "authentication activity renewal failed");
         }
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     let _ = &detail;
 }

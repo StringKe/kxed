@@ -4187,6 +4187,7 @@ dependencies = [
  "kxed-web-site",
  "lettre",
  "log",
+ "loom",
  "mail-parser",
  "maxminddb",
  "metrics",

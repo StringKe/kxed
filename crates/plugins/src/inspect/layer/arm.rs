@@ -10,7 +10,7 @@ pub(crate) struct ArmState<T> {
 }
 
 impl<T> ArmState<T> {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     pub(crate) const fn new() -> Self {
         Self {
             active: RwLock::new(Vec::new()),
@@ -18,7 +18,7 @@ impl<T> ArmState<T> {
         }
     }
 
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     pub(crate) fn new() -> Self {
         Self {
             active: RwLock::new(Vec::new()),

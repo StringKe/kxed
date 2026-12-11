@@ -20,7 +20,8 @@ const BASELINE: &[(&str, usize)] = &[
     ("kxed", 8),
     ("kxed-core", 6),
     ("kxed-livecell", 4),
-    ("kxed-runtime", 23),
+    ("kxed-plugins", 9),
+    ("kxed-runtime", 25),
     ("kxed-utils", 3),
 ];
 
@@ -78,8 +79,10 @@ fn run_package(root: &Path, package: &str) -> Result<String> {
     let file = std::fs::File::create(&log)?;
     let mut command = Command::new("cargo");
     let mut args = vec!["test", "--locked", "--release", "--lib", "-p", package];
-    if package == "kxed-runtime" {
-        args.extend(["--features", "fabric,presence,resident,task"]);
+    match package {
+        "kxed-plugins" => args.extend(["--features", "auth,inspect,livecell,security,templates"]),
+        "kxed-runtime" => args.extend(["--features", "fabric,presence,resident,task"]),
+        _ => {}
     }
     args.push(FILTER);
     command

@@ -1,4 +1,4 @@
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use super::announce::Announce;
 use crate::session::metrics::SessionBackendOperation;
 use axum::extract::Request;
@@ -7,10 +7,10 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
 use std::task::{Context, Poll};
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::time::Instant;
 use tower::Service;
 use tower_sessions::session::Id;
@@ -33,17 +33,17 @@ pub(crate) fn note_load_failure(id: &Id) {
     let _ = FAILED_LOADS.try_with(|failed| failed.borrow_mut().push(*id));
 }
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 const LOG_EVERY_SECS: u64 = 10;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static ANCHOR: OnceLock<Instant> = OnceLock::new();
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static ANNOUNCE: Announce = Announce::new();
 
 /// 记录后端故障并按单调时钟每 10 秒限频告警，日志仅输出操作与错误类别以防泄露连接串。
 pub(crate) fn note(operation: SessionBackendOperation, kind: &'static str) {
     let _ = FAILED.try_with(|failed| failed.set(true));
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
         if let Some(suppressed) = ANNOUNCE.enter(now, LOG_EVERY_SECS) {
@@ -55,7 +55,7 @@ pub(crate) fn note(operation: SessionBackendOperation, kind: &'static str) {
             );
         }
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     let _ = (operation, kind);
 }
 

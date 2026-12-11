@@ -4,9 +4,9 @@ mod arm;
 mod pending;
 
 use crate::inspect::store::InspectedRequests;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use crate::inspect::sync::atomic::{AtomicBool, Ordering};
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use arm::ArmState;
 use pending::Pending;
 use std::sync::Arc;
@@ -28,9 +28,9 @@ const STATEMENT_TARGET: &str = "kxed_plugins::seaorm::query_metrics";
 const SQLX_QUERY_TARGET: &str = "sqlx::query";
 
 /// 全局 subscriber 每进程只有一个，span 也不带 App 身份：进程里每个正在记录的 `InspectPlugin` 都收到每条请求。
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static ARM: ArmState<InspectedRequests> = ArmState::new();
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 
 /// 记录请求的 tracing Layer，带自己的过滤器。kxed facade 开了 `inspect` feature 时 `Logging::init` 自动装上它；自己安装 subscriber 的应用写 `tracing_subscriber::registry().with(kxed_plugins::inspect::layer())`。
@@ -43,26 +43,26 @@ where
 }
 
 pub(crate) fn arm(requests: Arc<InspectedRequests>) {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     ARM.arm(requests);
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     let _ = requests;
 }
 
 pub(crate) fn disarm(requests: &Arc<InspectedRequests>) {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     ARM.disarm(requests);
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     let _ = requests;
 }
 
 /// 进程里有没有装上过这个 Layer；`InspectPlugin` 开启记录却没装时写一条 warn。
 pub(crate) fn installed() -> bool {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         INSTALLED.load(Ordering::Acquire)
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     {
         false
     }
@@ -82,11 +82,11 @@ struct Recorded;
 
 impl<S> Filter<S> for Recorded {
     fn enabled(&self, metadata: &Metadata<'_>, _: &Context<'_, S>) -> bool {
-        #[cfg(not(all(kxed_loom, test)))]
+        #[cfg(not(kxed_loom))]
         {
             ARM.is_armed() && wanted(metadata)
         }
-        #[cfg(all(kxed_loom, test))]
+        #[cfg(kxed_loom)]
         {
             let _ = metadata;
             false
@@ -112,7 +112,7 @@ where
     S: Subscriber + for<'span> LookupSpan<'span>,
 {
     fn on_layer(&mut self, _: &mut S) {
-        #[cfg(not(all(kxed_loom, test)))]
+        #[cfg(not(kxed_loom))]
         INSTALLED.store(true, Ordering::Release);
     }
 
@@ -147,14 +147,14 @@ where
         let Some(request) = finished.and_then(Pending::finish) else {
             return;
         };
-        #[cfg(not(all(kxed_loom, test)))]
+        #[cfg(not(kxed_loom))]
         {
             let active = ARM.active();
             for requests in active.iter() {
                 requests.push(request.clone());
             }
         }
-        #[cfg(all(kxed_loom, test))]
+        #[cfg(kxed_loom)]
         let _ = request;
     }
 }

@@ -7,14 +7,14 @@ pub(crate) struct WarnRate {
 }
 
 impl WarnRate {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     pub(crate) const fn new() -> Self {
         Self {
             next: AtomicU64::new(0),
         }
     }
 
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     pub(crate) fn new() -> Self {
         Self {
             next: AtomicU64::new(0),

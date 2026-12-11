@@ -829,6 +829,9 @@ walkdir = { workspace = true, optional = true }
 webauthn-rs = { workspace = true, features = ["danger-allow-state-serialisation", "conditional-ui", "resident-key-support"], optional = true }
 zeroize = { workspace = true, default-features = true, optional = true }
 
+[target.'cfg(kxed_loom)'.dependencies]
+loom.workspace = true
+
 [dev-dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }
 bytes = { workspace = true, default-features = true }

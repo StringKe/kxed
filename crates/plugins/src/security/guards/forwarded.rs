@@ -1,4 +1,4 @@
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use super::warn_rate::WarnRate;
 use super::Guard;
 use crate::security::SecurityMetrics;
@@ -6,20 +6,20 @@ use axum::extract::Request;
 use axum::http::header::FORWARDED;
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Response;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::time::{Duration, Instant};
 
 const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
 const X_REAL_IP: HeaderName = HeaderName::from_static("x-real-ip");
 const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto");
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 const WARN_EVERY: Duration = Duration::from_secs(60);
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static ANCHOR: OnceLock<Instant> = OnceLock::new();
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 static NEXT_WARN: WarnRate = WarnRate::new();
 
 const PEER_POLICY: &str = "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded but security.trusted_proxy.policy keys rate limits on the connecting peer; behind a reverse proxy that overwrites these headers set security.trusted_proxy.policy = \"forwarded_headers\"; when clients connect directly the headers are client-supplied and kxed_security_forwarded_header_ignore_total counts them";
@@ -71,13 +71,13 @@ fn ignore_forwarded_headers(metrics: &SecurityMetrics, message: &'static str) {
 }
 
 fn warn_ignored(message: &'static str) {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
         if NEXT_WARN.admit(now, WARN_EVERY.as_secs()) {
             tracing::warn!("{message}");
         }
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     let _ = message;
 }

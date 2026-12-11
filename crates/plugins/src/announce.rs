@@ -10,7 +10,7 @@ pub(crate) struct Announce {
 }
 
 impl Announce {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     pub(crate) const fn new() -> Self {
         Self {
             next_log: AtomicU64::new(0),
@@ -19,7 +19,7 @@ impl Announce {
         }
     }
 
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     pub(crate) fn new() -> Self {
         Self {
             next_log: AtomicU64::new(0),

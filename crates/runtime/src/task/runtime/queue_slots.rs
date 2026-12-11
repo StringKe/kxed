@@ -1,5 +1,4 @@
-use crate::task::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use crate::task::sync::{Arc, RwLock};
+use crate::task::sync::{Arc, Mutex, MutexGuard, RwLock};
 use crate::task::QueueSettings;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,24 +9,35 @@ pub(crate) struct QueueSlots(RwLock<BTreeMap<String, Arc<Slot>>>);
 struct Slot {
     /// 配置或声明给出的并发；运行期覆盖撤销后回到它。
     configured: usize,
-    limit: AtomicUsize,
     consume: bool,
     /// 只为承接运行期控制而建，不是一条独立的领取 lane。
     implicit: bool,
-    paused: AtomicBool,
-    used: AtomicUsize,
+    /// 暂停标志、当前并发上限与已占名额合在同一把锁内，保证准入、限流调整与归还单点原子线性化。
+    state: Mutex<SlotState>,
+}
+
+struct SlotState {
+    limit: usize,
+    paused: bool,
+    used: usize,
 }
 
 impl Slot {
     fn new(concurrency: usize, consume: bool, implicit: bool) -> Arc<Self> {
         Arc::new(Self {
             configured: concurrency,
-            limit: AtomicUsize::new(concurrency),
             consume,
             implicit,
-            paused: AtomicBool::new(false),
-            used: AtomicUsize::new(0),
+            state: Mutex::new(SlotState {
+                limit: concurrency,
+                paused: false,
+                used: 0,
+            }),
         })
+    }
+
+    fn state(&self) -> MutexGuard<'_, SlotState> {
+        self.state.lock().unwrap_or_else(|error| error.into_inner())
     }
 }
 
@@ -66,8 +76,8 @@ impl QueueSlots {
             .or_insert_with(|| Slot::new(concurrency, true, false));
         if slot.implicit {
             let declared = Slot::new(concurrency, true, false);
-            let paused = slot.paused.load(Ordering::Acquire);
-            declared.paused.store(paused, Ordering::Release);
+            let paused = slot.state().paused;
+            declared.state().paused = paused;
             *slot = declared;
         }
     }
@@ -78,44 +88,35 @@ impl QueueSlots {
     }
 
     /// `None` 表示不属于任何队列（图 root），总能执行；暂停的队列取不到名额，在执行的不受影响。
+    /// 准入在单一锁临界区内以最新 `paused` 与 `limit` 原子判定，绝不按过期快照超发。
     pub fn try_acquire(&self, queue: Option<&str>) -> Option<QueueSlot> {
         let Some(slot) = queue.and_then(|queue| self.get(queue)) else {
             return Some(QueueSlot(None));
         };
-        if slot.paused.load(Ordering::Acquire) {
+        let mut state = slot.state();
+        if state.paused || state.used >= state.limit {
             return None;
         }
-        let limit = slot.limit.load(Ordering::Acquire);
-        let mut used = slot.used.load(Ordering::Acquire);
-        while used < limit {
-            match slot.used.compare_exchange_weak(
-                used,
-                used + 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => return Some(QueueSlot(Some(slot))),
-                Err(observed) => used = observed,
-            }
-        }
-        None
+        state.used += 1;
+        drop(state);
+        Some(QueueSlot(Some(slot)))
     }
 
     /// 队列剩余名额；未配置的队列不设上限，暂停的队列为 0。
     pub fn available(&self, queue: &str) -> usize {
         self.get(queue).map_or(usize::MAX, |slot| {
-            if slot.paused.load(Ordering::Acquire) {
+            let state = slot.state();
+            if state.paused {
                 return 0;
             }
-            let limit = slot.limit.load(Ordering::Acquire);
-            limit.saturating_sub(slot.used.load(Ordering::Acquire))
+            state.limit.saturating_sub(state.used)
         })
     }
 
     /// 队列当前的并发上限；未配置的队列不设上限。
     pub fn limit(&self, queue: &str) -> usize {
         self.get(queue)
-            .map_or(usize::MAX, |slot| slot.limit.load(Ordering::Acquire))
+            .map_or(usize::MAX, |slot| slot.state().limit)
     }
 
     /// 本进程从持久存储领取的队列与各自配置的并发，按名字排序。
@@ -140,9 +141,12 @@ impl QueueSlots {
         let mut opened = false;
         for (name, slot) in slots.iter() {
             let pause = paused.contains(name);
-            opened |= slot.paused.swap(pause, Ordering::AcqRel) && !pause;
             let limit = limits.get(name).copied().unwrap_or(slot.configured);
-            opened |= slot.limit.swap(limit, Ordering::AcqRel) < limit;
+            let mut state = slot.state();
+            let prev_paused = std::mem::replace(&mut state.paused, pause);
+            let prev_limit = std::mem::replace(&mut state.limit, limit);
+            opened |= prev_paused && !pause;
+            opened |= prev_limit < limit;
         }
         opened
     }
@@ -151,13 +155,16 @@ impl QueueSlots {
         let slots = self.0.read().unwrap_or_else(|error| error.into_inner());
         slots
             .iter()
-            .map(|(name, slot)| QueueSlotState {
-                name: name.clone(),
-                paused: slot.paused.load(Ordering::Acquire),
-                concurrency: slot.limit.load(Ordering::Acquire),
-                configured: slot.configured,
-                consume: slot.consume,
-                running: slot.used.load(Ordering::Acquire),
+            .map(|(name, slot)| {
+                let state = slot.state();
+                QueueSlotState {
+                    name: name.clone(),
+                    paused: state.paused,
+                    concurrency: state.limit,
+                    configured: slot.configured,
+                    consume: slot.consume,
+                    running: state.used,
+                }
             })
             .collect()
     }
@@ -166,7 +173,9 @@ impl QueueSlots {
 impl Drop for QueueSlot {
     fn drop(&mut self) {
         if let Some(slot) = self.0.take() {
-            slot.used.fetch_sub(1, Ordering::AcqRel);
+            let mut state = slot.state();
+            debug_assert!(state.used > 0);
+            state.used = state.used.saturating_sub(1);
         }
     }
 }
@@ -177,6 +186,7 @@ mod loom_model {
     use crate::task::QueueSettings;
     use loom::sync::Arc;
     use loom::thread;
+    use std::collections::{BTreeMap, BTreeSet};
 
     /// limit 为 1 时并发取用恰有一方成功，持有期间看不到余量，释放后名额回到 1。
     #[test]
@@ -203,81 +213,80 @@ mod loom_model {
             assert_eq!(slots.available("reports"), 1);
         });
     }
+
+    /// 两席已满时先降上限到 1 再释放一席，并发在途申请绝不能按旧快照 2 超发，释放全部后收敛到 1。
+    #[test]
+    fn lowering_limit_before_release_never_admits_against_stale_limit() {
+        loom::model(|| {
+            let slots = Arc::new(QueueSlots::new(&[QueueSettings::new("reports", 2)]));
+            let held_a = slots.try_acquire(Some("reports")).unwrap();
+            let held_b = slots.try_acquire(Some("reports")).unwrap();
+
+            let lower_and_release = {
+                let slots = slots.clone();
+                thread::spawn(move || {
+                    let limits = BTreeMap::from([("reports".to_owned(), 1)]);
+                    slots.apply(&BTreeSet::new(), &limits);
+                    drop(held_a);
+                })
+            };
+            let claimer = {
+                let slots = slots.clone();
+                thread::spawn(move || slots.try_acquire(Some("reports")))
+            };
+
+            lower_and_release.join().unwrap();
+            let admitted = claimer.join().unwrap();
+            assert!(admitted.is_none());
+            assert_eq!(slots.limit("reports"), 1);
+            assert_eq!(slots.available("reports"), 0);
+            assert_eq!(slots.states()[0].running, 1);
+
+            drop(held_b);
+            assert_eq!(slots.available("reports"), 1);
+            assert_eq!(slots.states()[0].running, 0);
+        });
+    }
+
+    /// 占用为 1 时并发降上限到 1 与新申请：若新申请线性化在降上限前可合法在途，但之后不再放行并最终收敛到 1。
+    #[test]
+    fn concurrent_limit_drop_and_acquire_preserve_in_flight_and_converge() {
+        loom::model(|| {
+            let slots = Arc::new(QueueSlots::new(&[QueueSettings::new("reports", 2)]));
+            let held_a = slots.try_acquire(Some("reports")).unwrap();
+
+            let lower = {
+                let slots = slots.clone();
+                thread::spawn(move || {
+                    let limits = BTreeMap::from([("reports".to_owned(), 1)]);
+                    slots.apply(&BTreeSet::new(), &limits);
+                })
+            };
+            let claimer = {
+                let slots = slots.clone();
+                thread::spawn(move || slots.try_acquire(Some("reports")))
+            };
+
+            lower.join().unwrap();
+            let held_b = claimer.join().unwrap();
+            assert_eq!(slots.limit("reports"), 1);
+            assert_eq!(slots.available("reports"), 0);
+            assert!(slots.try_acquire(Some("reports")).is_none());
+
+            drop(held_a);
+            if held_b.is_some() {
+                assert_eq!(slots.available("reports"), 0);
+                assert!(slots.try_acquire(Some("reports")).is_none());
+            } else {
+                assert_eq!(slots.available("reports"), 1);
+            }
+            drop(held_b);
+            assert_eq!(slots.available("reports"), 1);
+            assert_eq!(slots.states()[0].running, 0);
+        });
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configured_queues_are_bounded_and_others_are_not() {
-        let slots = QueueSlots::new(&[QueueSettings::new("reports", 2)]);
-        let first = slots.try_acquire(Some("reports")).unwrap();
-        let _second = slots.try_acquire(Some("reports")).unwrap();
-        assert!(slots.try_acquire(Some("reports")).is_none());
-        assert_eq!(slots.available("reports"), 0);
-        drop(first);
-        assert_eq!(slots.available("reports"), 1);
-        assert!(slots.try_acquire(Some("reports")).is_some());
-        assert!(slots.try_acquire(Some("default")).is_some());
-        assert!(slots.try_acquire(None).is_some());
-        assert_eq!(slots.available("default"), usize::MAX);
-    }
-
-    #[test]
-    fn a_declared_queue_gets_the_default_bound_and_keeps_a_configured_one() {
-        let slots = QueueSlots::new(&[QueueSettings::new("mail", 2).with_consume(false)]);
-        slots.declare("reports", 3);
-        slots.declare("mail", 9);
-        assert_eq!(slots.available("reports"), 3);
-        assert_eq!(slots.available("mail"), 2);
-        assert_eq!(slots.consumed(), vec![("reports".to_owned(), 3)]);
-    }
-
-    #[test]
-    fn a_paused_queue_admits_nothing_and_keeps_what_is_running() {
-        let slots = QueueSlots::new(&[QueueSettings::new("reports", 2)]);
-        let running = slots.try_acquire(Some("reports")).unwrap();
-        let paused = BTreeSet::from(["reports".to_owned(), "default".to_owned()]);
-        slots.apply(&paused, &BTreeMap::new());
-        assert!(slots.try_acquire(Some("reports")).is_none());
-        assert!(slots.try_acquire(Some("default")).is_none());
-        assert_eq!(slots.available("reports"), 0);
-        assert_eq!(slots.available("default"), 0);
-        let reports = &slots.states()[1];
-        assert_eq!((reports.paused, reports.running), (true, 1));
-        // 只为承接控制而建的 default 计数器不成为新的领取 lane。
-        assert_eq!(slots.consumed(), vec![("reports".to_owned(), 2)]);
-        slots.apply(&BTreeSet::new(), &BTreeMap::new());
-        assert_eq!(slots.available("reports"), 1);
-        assert_eq!(slots.available("default"), usize::MAX);
-        drop(running);
-    }
-
-    #[test]
-    fn a_queue_declared_after_it_was_paused_stays_paused_and_becomes_a_lane() {
-        let slots = QueueSlots::new(&[]);
-        slots.apply(&BTreeSet::from(["mail".to_owned()]), &BTreeMap::new());
-        assert!(slots.consumed().is_empty());
-        slots.declare("mail", 3);
-        assert_eq!(slots.available("mail"), 0);
-        assert_eq!(slots.consumed(), vec![("mail".to_owned(), 3)]);
-        slots.apply(&BTreeSet::new(), &BTreeMap::new());
-        assert_eq!(slots.available("mail"), 3);
-    }
-
-    #[test]
-    fn a_concurrency_override_applies_until_it_is_withdrawn() {
-        let slots = QueueSlots::new(&[QueueSettings::new("reports", 2)]);
-        let limits = BTreeMap::from([("reports".to_owned(), 1)]);
-        slots.apply(&BTreeSet::new(), &limits);
-        let _first = slots.try_acquire(Some("reports")).unwrap();
-        assert!(slots.try_acquire(Some("reports")).is_none());
-        assert_eq!(slots.limit("reports"), 1);
-        let raised = BTreeMap::from([("reports".to_owned(), 5)]);
-        slots.apply(&BTreeSet::new(), &raised);
-        assert_eq!(slots.available("reports"), 4);
-        slots.apply(&BTreeSet::new(), &BTreeMap::new());
-        assert_eq!((slots.limit("reports"), slots.available("reports")), (2, 1));
-    }
-}
+#[path = "queue_slots_tests.rs"]
+mod queue_slots_tests;

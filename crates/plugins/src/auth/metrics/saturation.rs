@@ -2,28 +2,28 @@
 
 use super::announce::Announce;
 use crate::sync::atomic::{AtomicU64, Ordering};
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::time::Instant;
 
 const WINDOW_SECS: u64 = 60;
 
 pub(crate) struct Saturation {
     hits: AtomicU64,
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     anchor: OnceLock<Instant>,
     announce: Announce,
 }
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 pub(crate) static ACCOUNT: Saturation = Saturation::new();
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 pub(crate) static TWO_FACTOR: Saturation = Saturation::new();
 
 impl Saturation {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     pub(crate) const fn new() -> Self {
         Self {
             hits: AtomicU64::new(0),
@@ -32,7 +32,7 @@ impl Saturation {
         }
     }
 
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     pub(crate) fn new() -> Self {
         Self {
             hits: AtomicU64::new(0),
@@ -41,7 +41,7 @@ impl Saturation {
     }
 
     /// 累加一次饱和计数；返回 `Some(suppressed)` 时由调用方输出本窗口唯一一条告警。
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     pub(crate) fn hit(&self) -> Option<u64> {
         let now = self.anchor.get_or_init(Instant::now).elapsed().as_secs();
         self.hit_at(now)
@@ -57,43 +57,43 @@ impl Saturation {
     }
 }
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 pub(crate) fn account_hit() -> Option<u64> {
     ACCOUNT.hit()
 }
 
-#[cfg(all(kxed_loom, test))]
+#[cfg(kxed_loom)]
 pub(crate) fn account_hit() -> Option<u64> {
     None
 }
 
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 pub(crate) fn two_factor_hit() -> Option<u64> {
     TWO_FACTOR.hit()
 }
 
-#[cfg(all(kxed_loom, test))]
+#[cfg(kxed_loom)]
 pub(crate) fn two_factor_hit() -> Option<u64> {
     None
 }
 
 pub(crate) fn account_count() -> u64 {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         ACCOUNT.count()
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     {
         0
     }
 }
 
 pub(crate) fn two_factor_count() -> u64 {
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         TWO_FACTOR.count()
     }
-    #[cfg(all(kxed_loom, test))]
+    #[cfg(kxed_loom)]
     {
         0
     }

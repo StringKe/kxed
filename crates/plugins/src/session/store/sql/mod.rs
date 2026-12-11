@@ -1,3 +1,4 @@
+#[cfg(not(kxed_loom))]
 use crate::session::layer::announce::Announce;
 use crate::session::{LoadedRecord, SessionBackend, SessionKey, SessionTables, StoredRecord};
 use kxed_core::database::TableNameError;
@@ -6,9 +7,9 @@ use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
 };
 use sha2::{Digest, Sha256};
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(not(kxed_loom))]
 use std::time::Instant;
 use time::OffsetDateTime;
 use tower_sessions::session_store::{self, Error};
@@ -197,7 +198,7 @@ fn unavailable(error: DbErr) -> Error {
 /// 过期清理失败只计指标并按进程每 10 秒限频告警，不阻塞新会话写入。
 fn sweep_failed() {
     crate::session::metrics::count_sweep_failure();
-    #[cfg(not(all(kxed_loom, test)))]
+    #[cfg(not(kxed_loom))]
     {
         static ANCHOR: OnceLock<Instant> = OnceLock::new();
         static ANNOUNCE: Announce = Announce::new();
