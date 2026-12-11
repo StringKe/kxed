@@ -1,6 +1,8 @@
 //! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合是纯客户端状态，服务端只收提交那一次调用。
 
 mod render;
+#[cfg(test)]
+mod render_tests;
 mod slide_over;
 
 use crate::sdui::actions::chrome::ActionChrome;

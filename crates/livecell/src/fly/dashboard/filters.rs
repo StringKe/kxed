@@ -157,7 +157,7 @@ pub(super) fn closure_ctx<'a>(ctx: &'a RenderCtx<'a>, state: &'a Value) -> Closu
         ),
         None => ClosureCtx::with_validation("", None, ctx.validation_errors()),
     };
-    base.with_page_language(*ctx)
+    base.with_page_language(*ctx).with_render_ctx(ctx)
 }
 
 /// 渲染仪表盘全局筛选栏（包含 Schema 表单与筛选/重置按钮）。

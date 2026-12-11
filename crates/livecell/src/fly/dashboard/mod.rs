@@ -3,6 +3,7 @@
 mod context;
 mod fetch;
 mod filters;
+mod hooks;
 mod page;
 mod page_schema;
 mod table_widget;

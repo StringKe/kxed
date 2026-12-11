@@ -9,6 +9,8 @@ mod payload;
 #[cfg(test)]
 mod payload_tests;
 mod render;
+#[cfg(test)]
+mod render_tests;
 mod style;
 #[cfg(test)]
 mod tests;

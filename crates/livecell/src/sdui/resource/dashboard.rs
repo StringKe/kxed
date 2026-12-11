@@ -1,6 +1,7 @@
 //! 仪表盘页面骨架：header、body、footer 三段 widget 栅格。widget 自己不取数，数据在装载时给定；需要异步取数的仪表盘把它放进自己的组件，在 mount 里取好后 `set_data`，取数的结论用 `set_state(ViewState)` 交代，加载、无数据、读取失败与无权不会被画成一排 0。
 
 use super::ResourcePage;
+use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::widgets::{render_widget, Widget};
 use crate::sdui::{Html, HtmlDiv, LiveComponent, RenderCtx, StatusView, Style, ToHtml, ViewState};
@@ -36,6 +37,7 @@ impl Columns {
 }
 
 pub struct Dashboard {
+    id: Option<String>,
     page: ResourcePage,
     header: Vec<Slot>,
     body: Vec<Slot>,
@@ -52,6 +54,7 @@ impl Dashboard {
     pub fn make(heading: impl Into<String>) -> Self {
         let heading = heading.into();
         Self {
+            id: None,
             page: ResourcePage::make(heading.clone()).title(heading),
             header: Vec::new(),
             body: Vec::new(),
@@ -61,6 +64,11 @@ impl Dashboard {
             state: ViewState::Ready,
             status_view: None,
         }
+    }
+
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格，页头保留。
@@ -176,12 +184,48 @@ impl Dashboard {
             }
             return view.render_schema(ctx);
         }
-        HtmlDiv::new()
-            .class(ElementKind::RESOURCE_DASHBOARD.default_classes())
-            .child(self.section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx))
-            .child(self.section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx))
-            .child(self.section(ElementKind::RESOURCE_DASHBOARD_FOOTER, &self.footer, ctx))
-            .to_html()
+        let render_ctx = ctx.render_ctx();
+        let payload = HookPayload::Dashboard {
+            id: self.id.as_deref().or_else(|| {
+                render_ctx
+                    .map(|rc| rc.component_id())
+                    .filter(|id| !id.is_empty())
+            }),
+        };
+        let mut container = HtmlDiv::new().class(ElementKind::RESOURCE_DASHBOARD.default_classes());
+        if let Some(before) = render_ctx
+            .and_then(|rc| rc.render_hook_html(DashboardHook::HeaderWidgetsBefore, payload))
+        {
+            container = container.child(before);
+        }
+        container = container.child(self.section(
+            ElementKind::RESOURCE_DASHBOARD_HEADER,
+            &self.header,
+            ctx,
+        ));
+        if let Some(after) = render_ctx
+            .and_then(|rc| rc.render_hook_html(DashboardHook::HeaderWidgetsAfter, payload))
+        {
+            container = container.child(after);
+        }
+        container =
+            container.child(self.section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx));
+        if let Some(before) = render_ctx
+            .and_then(|rc| rc.render_hook_html(DashboardHook::FooterWidgetsBefore, payload))
+        {
+            container = container.child(before);
+        }
+        container = container.child(self.section(
+            ElementKind::RESOURCE_DASHBOARD_FOOTER,
+            &self.footer,
+            ctx,
+        ));
+        if let Some(after) = render_ctx
+            .and_then(|rc| rc.render_hook_html(DashboardHook::FooterWidgetsAfter, payload))
+        {
+            container = container.child(after);
+        }
+        container.to_html()
     }
 
     fn section(&self, kind: ElementKind, slots: &[Slot], ctx: &ClosureCtx<'_>) -> Html {
@@ -230,7 +274,7 @@ impl LiveComponent for Dashboard {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let body = self.render_widgets(&super::closure_ctx(&ctx));
+        let body = self.render_widgets(&super::closure_ctx(&ctx).with_render_ctx(&ctx));
         self.page.render(&ctx, body)
     }
 

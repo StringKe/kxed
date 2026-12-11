@@ -1,6 +1,7 @@
 //! 卡片外壳：标题、描述、页脚、列跨度与可见性。widget 自身只产出 body，外壳统一在这里组装，卡片之间因此不会各写一套 DOM。
 
 use super::status::{self, WidgetStatus};
+use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{Html, HtmlDiv, HtmlH2, HtmlP, HtmlSection, ToHtml, ViewState};
 use std::time::SystemTime;
@@ -9,6 +10,8 @@ use std::time::SystemTime;
 const MAX_COLUMN_SPAN: u8 = 12;
 
 pub struct WidgetChrome {
+    id: Option<String>,
+    kind: Option<&'static str>,
     heading: Option<Closure<String>>,
     description: Option<Closure<String>>,
     extra: Option<Closure<Html>>,
@@ -23,6 +26,8 @@ pub struct WidgetChrome {
 impl WidgetChrome {
     pub fn new() -> Self {
         Self {
+            id: None,
+            kind: None,
             heading: None,
             description: None,
             extra: None,
@@ -33,6 +38,16 @@ impl WidgetChrome {
             updated_at: None,
             stale: Closure::value(false),
         }
+    }
+
+    pub fn widget_id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn widget_kind(mut self, kind: &'static str) -> Self {
+        self.kind = Some(kind);
+        self
     }
 
     /// 这一块卡片的数据状态。非 `Ready` 时标题与页脚照常显示，body 换成一句状态说明，卡片带 `data-state`，加载中另带 `aria-busy`；同一仪表盘里其他卡片不受影响。
@@ -162,17 +177,37 @@ impl WidgetChrome {
         if let Some(header) = self.header(ctx, note) {
             card = card.child(header);
         }
-        card = card.child(
-            HtmlDiv::new()
-                .class(ElementKind::WIDGET_BODY.default_classes())
-                .child(body),
-        );
+        let hook_ctx = ctx.render_ctx().map(|render_ctx| {
+            match (self.id.as_deref(), render_ctx.hook_runtime()) {
+                (Some(widget_id), Some(runtime)) => {
+                    render_ctx.with_hook_ambient(runtime.ambient().with_widget(widget_id))
+                }
+                _ => *render_ctx,
+            }
+        });
+        let payload = HookPayload::Widget {
+            kind: self.kind.unwrap_or("widget"),
+        };
+        let mut body_div = HtmlDiv::new().class(ElementKind::WIDGET_BODY.default_classes());
+        if let Some(before) = hook_ctx
+            .as_ref()
+            .and_then(|rc| rc.render_hook_html(DashboardHook::WidgetBodyBefore, payload))
+        {
+            body_div = body_div.child(before);
+        }
+        card = card.child(body_div.child(body));
         if let Some(content) = &self.footer {
             card = card.child(
                 HtmlDiv::new()
                     .class(ElementKind::WIDGET_FOOTER.default_classes())
                     .child(content.get(ctx)),
             );
+        }
+        if let Some(after) = hook_ctx
+            .as_ref()
+            .and_then(|rc| rc.render_hook_html(DashboardHook::WidgetFooterAfter, payload))
+        {
+            card = card.child(after);
         }
         card.to_html().style(super::chrome_style())
     }
@@ -225,6 +260,10 @@ impl Default for WidgetChrome {
 macro_rules! widget_chrome_builders {
     ($type:ty) => {
         impl $type {
+            pub fn widget_id(mut self, id: impl Into<String>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).widget_id(id);
+                self
+            }
             pub fn heading(mut self, heading: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).heading(heading);
                 self

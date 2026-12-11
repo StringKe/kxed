@@ -1,8 +1,8 @@
 use super::fetch::{self, failure_state, read_failed, retry_index, Arrivals, Hosted, Loaded};
 use super::filters::{self, DashboardFilters, ACTION_FILTER_RESET};
+use super::hooks;
 use super::{DashboardContract, DashboardLoadCtx, ErasedWidget, Reading, WidgetData};
 use crate::fly::{i18n, ResourceError};
-use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::{
     Action, ComponentEvent, Dashboard, EventCtx, Html, Language, LiveComponent, LiveError,
     LiveResult, MountCtx, MountReason, RenderCtx, ResourcePage, Schema, Style, TopicMessage,
@@ -331,17 +331,13 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
                 dashboard.widget(Hosted { inner, status })
             },
         );
-        if let Some(schema) = &self.filters_schema {
-            let filter_bar = filters::render_bar(schema, &self.filters, &ctx);
-            let empty = serde_json::Value::Null;
-            let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
-            let body = HtmlDiv::new()
-                .class("kxed-dashboard-with-filters")
-                .children([filter_bar, dashboard.render_widgets(&closure)])
-                .to_html();
-            return page.render(&ctx, body);
-        }
-        LiveComponent::render(&dashboard, ctx)
+        hooks::render_dashboard_page(
+            &page,
+            &dashboard,
+            self.filters_schema.as_ref(),
+            &self.filters,
+            ctx,
+        )
     }
 
     fn styles(&self) -> Vec<Style> {

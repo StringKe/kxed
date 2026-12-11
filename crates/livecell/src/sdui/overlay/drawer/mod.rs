@@ -1,6 +1,8 @@
 //! Drawer：从视口一侧滑出的面板。开合写在 field store 的 `$drawer.<key>` 下而不是 Alpine 局部状态里，服务端可以在 event 中直接打开或关闭它，重挂与跨节点重挂后开合原样恢复。
 
 mod render;
+#[cfg(test)]
+mod render_tests;
 
 use super::{state_key, OverlaySize};
 use crate::sdui::actions::chrome::ActionChrome;

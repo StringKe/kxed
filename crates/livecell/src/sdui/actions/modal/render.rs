@@ -1,6 +1,7 @@
 //! modal 的 HTML：对话框语义、焦点陷阱与作用域化的表单。表单节点在 `$modal:<key>` 作用域下渲染，字段名因此与页面字段互不覆盖。
 
 use super::{Modal, CLOSE_EXPRESSION};
+use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::schema::{ClosureCtx, Color, ElementKind};
 use crate::sdui::{Button, Html, HtmlButton, HtmlDiv, HtmlH2, HtmlP, HtmlSpan, ToHtml};
 use serde_json::Value;
@@ -67,6 +68,7 @@ pub(super) fn render(
         modal,
         ctx,
         trigger_color,
+        key,
         action,
         arguments,
         metadata,
@@ -109,16 +111,33 @@ fn body(modal: &Modal, ctx: &ClosureCtx<'_>, key: &str) -> (HtmlDiv, bool) {
     let form = ctx.for_page_scope(&scope);
     let rendered = modal.schema.get(&form).render(&form);
     let backdrop_close = modal.resolve_backdrop_close(ctx, rendered.rendered());
-    (
-        HtmlDiv::new().class("kxed-modal-body").child(rendered),
-        backdrop_close,
-    )
+    let payload = HookPayload::Overlay {
+        id: Some(key),
+        kind: "modal",
+    };
+    let mut div = HtmlDiv::new().class("kxed-modal-body");
+    if let Some(before) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::ModalBodyBefore, payload))
+    {
+        div = div.child(before);
+    }
+    div = div.child(rendered);
+    if let Some(after) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::ModalBodyAfter, payload))
+    {
+        div = div.child(after);
+    }
+    (div, backdrop_close)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn footer(
     modal: &Modal,
     ctx: &ClosureCtx<'_>,
     trigger_color: Color,
+    key: &str,
     action: &str,
     arguments: Vec<Value>,
     metadata: Value,
@@ -133,10 +152,27 @@ fn footer(
         .arguments(arguments)
         .metadata(metadata)
         .extra_attribute("data-livecell-validate", "true");
-    HtmlDiv::new()
-        .class(ElementKind::MODAL_FOOTER.default_classes())
+    let payload = HookPayload::Overlay {
+        id: Some(key),
+        kind: "modal",
+    };
+    let mut div = HtmlDiv::new().class(ElementKind::MODAL_FOOTER.default_classes());
+    if let Some(before) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::ModalFooterBefore, payload))
+    {
+        div = div.child(before);
+    }
+    div = div
         .child(cancel.render_with_context(ctx))
-        .child(submit.render_with_context(ctx))
+        .child(submit.render_with_context(ctx));
+    if let Some(after) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::ModalFooterAfter, payload))
+    {
+        div = div.child(after);
+    }
+    div
 }
 
 fn root(

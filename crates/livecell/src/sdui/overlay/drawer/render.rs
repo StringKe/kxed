@@ -1,6 +1,7 @@
 //! Drawer 的 HTML。开合由 runtime 的 `kxedDrawer` 组件从 field store 读取：隐藏 input 承载 store 值，组件与服务端 morph 都改它，所以浏览器与服务端对开合只有一个来源，批次发出后到响应回来之前也不会回弹。
 
 use super::{drawer_field, Drawer};
+use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::overlay::{drawer_style, state_key};
 use crate::sdui::schema::{ClosureCtx, Color};
 use crate::sdui::{
@@ -81,7 +82,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>) -> Html {
             backdrop
         });
     }
-    root = root.child(panel(drawer, ctx, &ids, body_html));
+    root = root.child(panel(drawer, ctx, &key, &ids, body_html));
     let html = scope
         .child(root)
         .to_html()
@@ -125,7 +126,7 @@ fn state_input(path: &str, open: bool, live: bool) -> Html {
     input.data("livecell-restore", marker).to_html()
 }
 
-fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, body_html: Html) -> Html {
+fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, key: &str, ids: &Ids, body_html: Html) -> Html {
     let description = drawer
         .description
         .as_ref()
@@ -157,7 +158,25 @@ fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, body_html: Html) -> H
                 .child(Html::text(&description)),
         );
     }
-    panel = panel.child(HtmlDiv::new().class("kxed-drawer-body").child(body_html));
+    let payload = HookPayload::Overlay {
+        id: Some(key),
+        kind: "drawer",
+    };
+    let mut body_div = HtmlDiv::new().class("kxed-drawer-body");
+    if let Some(before) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::DrawerBodyBefore, payload))
+    {
+        body_div = body_div.child(before);
+    }
+    body_div = body_div.child(body_html);
+    if let Some(after) = ctx
+        .render_ctx()
+        .and_then(|rc| rc.render_hook_html(OverlayHook::DrawerBodyAfter, payload))
+    {
+        body_div = body_div.child(after);
+    }
+    panel = panel.child(body_div);
     if let Some(footer) = &drawer.footer {
         panel = panel.child(
             HtmlFooter::new()

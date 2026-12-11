@@ -2,10 +2,12 @@
 
 use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
+use crate::hooks::{HookAmbient, HookPayload, OverlayHook, RenderHookRegistry, RenderHookRuntime};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
-use crate::{Language, NotificationRecord, NotificationRenderer, PageLanguage};
+use crate::{Language, NotificationRecord, NotificationRenderer, PageLanguage, RenderCtx};
 use serde_json::json;
+use std::sync::Arc;
 
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
@@ -19,6 +21,7 @@ pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 pub struct NotificationTheme {
     close_label: Option<String>,
     limit: usize,
+    render_hooks: Option<Arc<RenderHookRegistry>>,
 }
 
 impl NotificationTheme {
@@ -26,7 +29,13 @@ impl NotificationTheme {
         Self {
             close_label: None,
             limit: DEFAULT_NOTIFICATION_LIMIT,
+            render_hooks: None,
         }
+    }
+
+    pub fn with_render_hooks(mut self, registry: Arc<RenderHookRegistry>) -> Self {
+        self.render_hooks = Some(registry);
+        self
     }
 
     /// 应用自定的关闭键文案，设定后所有 locale 都用这一种。
@@ -52,28 +61,85 @@ impl NotificationTheme {
         notifications: &[NotificationRecord],
         page: &impl PageLanguage,
     ) -> Html {
+        if let Some(registry) = &self.render_hooks {
+            if has_notification_hooks(registry) {
+                let hook_ctx = RenderCtx::new("notifications", 0)
+                    .with_locale(page.locale(), page.catalog())
+                    .with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
+                return self.render_inner(notifications, page, Some(&hook_ctx));
+            }
+        }
+        self.render_inner(notifications, page, None)
+    }
+
+    pub fn render_with_ctx(
+        &self,
+        notifications: &[NotificationRecord],
+        ctx: &RenderCtx<'_>,
+    ) -> Html {
+        if ctx.hook_runtime().is_some() {
+            return self.render_inner(notifications, ctx, Some(ctx));
+        }
+        if let Some(registry) = &self.render_hooks {
+            if has_notification_hooks(registry) {
+                let attached =
+                    ctx.with_hook_runtime(RenderHookRuntime::new(registry, HookAmbient::new()));
+                return self.render_inner(notifications, ctx, Some(&attached));
+            }
+        }
+        self.render_inner(notifications, ctx, None)
+    }
+
+    fn render_inner(
+        &self,
+        notifications: &[NotificationRecord],
+        page: &impl PageLanguage,
+        hook_ctx: Option<&RenderCtx<'_>>,
+    ) -> Html {
         let close_label = match &self.close_label {
             Some(label) => label.clone(),
             None => crate::sdui::i18n::builtin().text(page, CLOSE_KEY),
         };
+        let list_before = hook_ctx.and_then(|rc| {
+            rc.render_hook_html(
+                OverlayHook::NotificationListBefore,
+                HookPayload::Notification {
+                    id: None,
+                    level: "",
+                },
+            )
+        });
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");
         for record in notifications.iter().take(self.limit) {
             let payload = decode(&record.message);
-            let item = item(record, &payload, &close_label);
+            let item_after = hook_ctx.and_then(|rc| {
+                rc.render_hook_html(
+                    OverlayHook::NotificationItemAfter,
+                    HookPayload::Notification {
+                        id: Some(&record.id),
+                        level: &record.level,
+                    },
+                )
+            });
+            let item = item(record, &payload, &close_label, item_after);
             if payload.assertive {
                 alert = alert.child(item);
             } else {
                 status = status.child(item);
             }
         }
-        HtmlDiv::new()
+        let list = HtmlDiv::new()
             .class(ElementKind::NOTIFICATION_LIST.default_classes())
             .data("livecell-key", "notifications")
             .child(alert.to_html())
             .child(status.to_html())
-            .to_html()
-            .style(NOTIFICATION_STYLE)
+            .to_html();
+        let html = match list_before {
+            Some(before) => Html::fragment([before, list]),
+            None => list,
+        };
+        html.style(NOTIFICATION_STYLE)
             // 动作按钮以封存的 HTML 字符串进载荷，带不上自己的资产；它们的 Tooltip 样式由通知列表带上。
             .style(crate::sdui::overlay::overlay_style())
     }
@@ -87,7 +153,12 @@ impl NotificationTheme {
 }
 
 /// 两个子元素的顺序就是 `.kxed-notification` 两列网格的顺序：正文占第一列，关闭键占第二列。
-fn item(record: &NotificationRecord, payload: &NotificationPayload, close_label: &str) -> Html {
+fn item(
+    record: &NotificationRecord,
+    payload: &NotificationPayload,
+    close_label: &str,
+    item_after: Option<Html>,
+) -> Html {
     let id = safe_id(&record.id);
     let mut item = HtmlDiv::new()
         .class(ElementKind::NOTIFICATION.default_classes())
@@ -103,10 +174,18 @@ fn item(record: &NotificationRecord, payload: &NotificationPayload, close_label:
     }
     item = timer(item, &id, payload);
     item = item.child(content(payload));
+    if let Some(after) = item_after {
+        item = item.child(after);
+    }
     if !id.is_empty() {
         item = item.child(close_button(&id, close_label));
     }
     item.to_html()
+}
+
+fn has_notification_hooks(registry: &RenderHookRegistry) -> bool {
+    registry.has_slot(&OverlayHook::NotificationListBefore.into())
+        || registry.has_slot(&OverlayHook::NotificationItemAfter.into())
 }
 
 fn close_button(id: &str, label: &str) -> Html {
