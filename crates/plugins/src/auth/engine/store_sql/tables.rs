@@ -137,7 +137,7 @@ impl AuthzTables {
         Self::derived_index(&self.edges, "_child_deleted")
     }
 
-    /// 返回 `edges` 表按 `(parent_type, parent_id, deleted_at, child_type, child_id)` 加速按父查边与级联删边的反向联合索引名。
+    /// 返回 `edges` 表按 `(parent_type, parent_id, deleted_at)` 加速按父查边与级联删边的反向联合索引名。
     pub fn edges_parent_index(&self) -> String {
         Self::derived_index(&self.edges, "_parent_deleted")
     }

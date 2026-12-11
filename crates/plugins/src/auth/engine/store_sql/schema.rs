@@ -18,7 +18,7 @@ impl SqlEntityStore {
             let max_rev = 63 - "_revision".len();
             let rev_idx = format!("{}_revision", &edges[..edges.len().min(max_rev)]);
             format!(
-                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at),\n                    INDEX {parent_idx} (parent_type, parent_id, deleted_at, child_type, child_id),\n                    INDEX {rev_idx} (revision)"
+                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at),\n                    INDEX {parent_idx} (parent_type, parent_id, deleted_at),\n                    INDEX {rev_idx} (revision)"
             )
         } else {
             String::new()
@@ -193,7 +193,7 @@ impl SqlEntityStore {
             (
                 edges.as_str(),
                 edges_parent_idx.as_str(),
-                "parent_type, parent_id, deleted_at, child_type, child_id",
+                "parent_type, parent_id, deleted_at",
             ),
             (edges.as_str(), edges_rev_idx.as_str(), "revision"),
             (policies.as_str(), policies_rev_idx.as_str(), "revision"),

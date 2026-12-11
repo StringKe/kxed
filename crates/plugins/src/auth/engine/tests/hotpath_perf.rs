@@ -224,13 +224,7 @@ async fn sql_entity_store_creates_parent_and_revision_indexes_and_batches_apply_
     let expected = [
         (
             store.tables().edges_parent_index(),
-            vec![
-                "parent_type",
-                "parent_id",
-                "deleted_at",
-                "child_type",
-                "child_id",
-            ],
+            vec!["parent_type", "parent_id", "deleted_at"],
         ),
         (store.tables().entities_revision_index(), vec!["revision"]),
         (store.tables().edges_revision_index(), vec!["revision"]),
@@ -258,7 +252,7 @@ async fn sql_entity_store_creates_parent_and_revision_indexes_and_batches_apply_
         &store.tables().edges_child_index(),
     );
     assert!(mysql_ddl.contains(&format!(
-        "INDEX {} (parent_type, parent_id, deleted_at, child_type, child_id)",
+        "INDEX {} (parent_type, parent_id, deleted_at)",
         store.tables().edges_parent_index()
     )));
     assert!(mysql_ddl.contains(&format!(
