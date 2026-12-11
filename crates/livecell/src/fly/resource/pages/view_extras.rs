@@ -158,4 +158,23 @@ impl<R: ResourceContract> ViewPage<R> {
     pub fn active_relation(&self) -> Option<&str> {
         self.relations.active_slug()
     }
+
+    pub(super) fn take_revealed_secret(&mut self, viewer: &crate::sdui::Viewer) {
+        if let Some(secret) = self
+            .resource
+            .secret_reveal()
+            .and_then(|store| store.take(viewer))
+        {
+            self.revealed_secret = Some(secret);
+        }
+    }
+
+    pub(super) fn fail(&mut self, error: crate::fly::resource::ResourceError) {
+        self.access = crate::fly::resource::ResourceAccess::none();
+        self.record = Value::Null;
+        self.actions.clear();
+        self.relations.clear();
+        self.revealed_secret = None;
+        self.error = Some(error);
+    }
 }

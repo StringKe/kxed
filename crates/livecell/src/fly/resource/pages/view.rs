@@ -34,9 +34,9 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) default_title: bool,
     pub(super) editable: bool,
     pub(super) deletable: bool,
-    access: ResourceAccess,
-    actions: ActionState,
-    error: Option<ResourceError>,
+    pub(super) access: ResourceAccess,
+    pub(super) actions: ActionState,
+    pub(super) error: Option<ResourceError>,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
     pub(super) copyable: CopyableHeading,
@@ -84,34 +84,23 @@ impl<R: ResourceContract> ViewPage<R> {
         id: R::Id,
     ) -> Result<(), ResourceError> {
         let access = authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await?;
-        let record = self.resource.find(viewer, &id).await?;
-        self.actions
-            .refresh(&self.resource, viewer, runner, [id.to_string()], false)
-            .await?;
+        let id_str = id.to_string();
+        let resource = &self.resource;
+        let load_record = async {
+            let record = resource.find(viewer, &id).await?;
+            Ok::<_, ResourceError>(resource.view_record_value(viewer, &record).await)
+        };
+        let refresh_actions = self
+            .actions
+            .refresh(resource, viewer, runner, [id_str], false);
+        let (record, refreshed) = tokio::join!(load_record, refresh_actions);
+        let record = record?;
+        refreshed?;
         self.access = access;
-        self.record = self.resource.view_record_value(viewer, &record).await;
+        self.record = record;
         self.id = Some(id);
         self.take_revealed_secret(viewer);
         Ok(())
-    }
-
-    fn take_revealed_secret(&mut self, viewer: &Viewer) {
-        if let Some(secret) = self
-            .resource
-            .secret_reveal()
-            .and_then(|store| store.take(viewer))
-        {
-            self.revealed_secret = Some(secret);
-        }
-    }
-
-    fn fail(&mut self, error: ResourceError) {
-        self.access = ResourceAccess::none();
-        self.record = Value::Null;
-        self.actions.clear();
-        self.relations.clear();
-        self.revealed_secret = None;
-        self.error = Some(error);
     }
 
     async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
@@ -249,7 +238,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         if self.error.is_some() {
             return Ok(());
         }
-        let authorized = match authorize(
+        match authorize(
             &self.resource,
             ctx.viewer(),
             self.id.as_ref(),
@@ -257,20 +246,6 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         )
         .await
         {
-            Ok(access) => self
-                .actions
-                .refresh(
-                    &self.resource,
-                    ctx.viewer(),
-                    runner_of(ctx.procedures()),
-                    self.id.iter().map(ToString::to_string),
-                    false,
-                )
-                .await
-                .map(|()| access),
-            Err(error) => Err(error),
-        };
-        match authorized {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
@@ -291,6 +266,24 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             return Ok(());
         };
+        if let Err(error) = self
+            .actions
+            .refresh(
+                &self.resource,
+                ctx.viewer(),
+                runner_of(ctx.procedures()),
+                self.id.iter().map(ToString::to_string),
+                false,
+            )
+            .await
+        {
+            if error.is_retryable() {
+                notify_error(ctx, &error);
+            } else {
+                self.fail(error);
+            }
+            return Ok(());
+        }
         if let Some(success) = self
             .actions
             .dispatch(&self.resource, &event, ctx, None)

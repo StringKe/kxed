@@ -197,7 +197,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         if self.error.is_some() {
             return Ok(());
         }
-        let authorized = match authorize(
+        match authorize(
             &self.resource,
             ctx.viewer(),
             self.id.as_ref(),
@@ -205,20 +205,6 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         )
         .await
         {
-            Ok(access) => self
-                .actions
-                .refresh(
-                    &self.resource,
-                    ctx.viewer(),
-                    runner_of(ctx.procedures()),
-                    self.id.iter().map(ToString::to_string),
-                    false,
-                )
-                .await
-                .map(|()| access),
-            Err(error) => Err(error),
-        };
-        match authorized {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
@@ -226,24 +212,34 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 return Ok(());
             }
             Err(error) => {
-                self.access = ResourceAccess::none();
-                self.record = Value::Null;
-                self.form = FormState::new();
-                self.actions.clear();
-                self.revealed_secret = None;
-                self.error = Some(error);
+                self.fail_auth(error);
                 return Ok(());
             }
         }
-        if self.actions.apply(&event) {
-            return Ok(());
-        }
-        if self.form.apply(&event) {
+        if self.actions.apply(&event) || self.form.apply(&event) {
             return Ok(());
         }
         let ComponentOperation::Call { .. } = &event.operation else {
             return Ok(());
         };
+        if let Err(error) = self
+            .actions
+            .refresh(
+                &self.resource,
+                ctx.viewer(),
+                runner_of(ctx.procedures()),
+                self.id.iter().map(ToString::to_string),
+                false,
+            )
+            .await
+        {
+            if error.is_retryable() {
+                self.form_error = Some(error.localized_message(&ctx));
+            } else {
+                self.fail_auth(error);
+            }
+            return Ok(());
+        }
         if let Some(success) = self
             .actions
             .dispatch(&self.resource, &event, ctx, None)

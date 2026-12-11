@@ -1,9 +1,20 @@
 use super::EditPage;
-use crate::fly::resource::{access::authorize, ResourceContract, ResourceOperation};
+use crate::fly::resource::{
+    access::authorize, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
+};
 use crate::sdui::{FormState, MountReason, ProcedureRunner, Viewer};
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
+    pub(super) fn fail_auth(&mut self, error: ResourceError) {
+        self.access = ResourceAccess::none();
+        self.record = Value::Null;
+        self.form = FormState::new();
+        self.actions.clear();
+        self.revealed_secret = None;
+        self.error = Some(error);
+    }
+
     pub(super) async fn load(
         &mut self,
         viewer: &Viewer,
@@ -19,64 +30,60 @@ impl<R: ResourceContract> EditPage<R> {
                     return;
                 }
             };
-        let found = self.resource.find(viewer, &id).await;
-        let value = match found {
-            Ok(record) => self.resource.edit_record_value(&record),
+        let resource = &self.resource;
+        let schema = resource.edit_form();
+        let id_str = id.to_string();
+        let load_form = async {
+            let record = resource.find(viewer, &id).await?;
+            let value = resource.edit_record_value(&record);
+            let expected = R::version_field().map(|field| value[field].clone());
+            let prepared = resource.mount_form(viewer, reason, value).await?;
+            Ok::<_, ResourceError>((prepared, expected))
+        };
+        let load_options = crate::sdui::fields::select::async_options::load_schema_options(
+            &schema,
+            viewer,
+            &self.language,
+        );
+        let refresh_actions = self
+            .actions
+            .refresh(resource, viewer, runner, [id_str], false);
+        let (form_res, options_res, actions_res) =
+            tokio::join!(load_form, load_options, refresh_actions);
+        let (prepared, expected) = match form_res {
+            Ok(pair) => pair,
             Err(error) => {
+                self.actions.clear();
                 self.error = Some(error);
                 return;
             }
         };
-        if let Some(field) = R::version_field() {
-            self.version.set_expected(value[field].clone());
-        }
-        let prepared = self.resource.mount_form(viewer, reason, value).await;
-        match prepared {
-            Ok(form) => {
-                self.record = form.clone();
-                self.form.fill(form);
-                self.id = Some(id);
-                let schema = self.resource.edit_form();
-                if let Err(error) = crate::fly::resource::pages::form::load_async_options(
-                    &schema,
-                    viewer,
-                    &self.language,
-                    &mut self.form,
-                )
-                .await
-                {
-                    self.record = Value::Null;
-                    self.form = FormState::new();
-                    self.id = None;
-                    self.error = Some(error);
-                }
-            }
-            Err(error) => self.error = Some(error),
-        }
-        if self.error.is_none() {
-            if let Err(error) = self
-                .actions
-                .refresh(
-                    &self.resource,
-                    viewer,
-                    runner,
-                    self.id.iter().map(ToString::to_string),
-                    false,
-                )
-                .await
-            {
-                self.record = Value::Null;
-                self.form = FormState::new();
+        let options = match options_res {
+            Ok(options) => options,
+            Err(error) => {
                 self.actions.clear();
-                self.revealed_secret = None;
                 self.error = Some(error);
-            } else if let Some(secret) = self
-                .resource
-                .secret_reveal()
-                .and_then(|store| store.take(viewer))
-            {
-                self.revealed_secret = Some(secret);
+                return;
             }
+        };
+        if let Err(error) = actions_res {
+            self.actions.clear();
+            self.error = Some(error);
+            return;
+        }
+        if let Some(expected) = expected {
+            self.version.set_expected(expected);
+        }
+        self.record = prepared.clone();
+        self.form.fill(prepared);
+        self.form.set_async_options(options);
+        self.id = Some(id);
+        if let Some(secret) = self
+            .resource
+            .secret_reveal()
+            .and_then(|store| store.take(viewer))
+        {
+            self.revealed_secret = Some(secret);
         }
     }
 }

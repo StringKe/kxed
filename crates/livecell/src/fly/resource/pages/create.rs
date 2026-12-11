@@ -124,6 +124,17 @@ impl<R: ResourceContract> CreatePage<R> {
             .append_return_to(self.routes.create(), &self.list)
     }
 
+    fn handle_auth_error(&mut self, error: ResourceError, ctx: &EventCtx<'_>) {
+        if error.is_retryable() {
+            self.form_error = Some(error.localized_message(ctx));
+        } else {
+            self.form = FormState::new();
+            self.actions.clear();
+            self.revealed_secret = None;
+            self.error = Some(error);
+        }
+    }
+
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
         let validator = self.resource.create_validator();
@@ -196,35 +207,27 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             return super::mount_outcome(ctx, self.error.as_ref());
         }
         let lang = ctx.language();
-        if let Err(error) =
-            form::mount_create_form(&self.resource, ctx.viewer(), reason, &lang, &mut self.form)
-                .await
-        {
+        let (form_res, actions_res) = tokio::join!(
+            form::mount_create_form(&self.resource, ctx.viewer(), reason, &lang, &mut self.form),
+            self.actions.refresh(
+                &self.resource,
+                ctx.viewer(),
+                runner_of(ctx.procedures()),
+                [],
+                false,
+            ),
+        );
+        if let Err(error) = form_res.and(actions_res) {
+            self.form = FormState::new();
+            self.actions.clear();
+            self.revealed_secret = None;
             self.error = Some(error);
-        }
-        if self.error.is_none() {
-            if let Err(error) = self
-                .actions
-                .refresh(
-                    &self.resource,
-                    ctx.viewer(),
-                    runner_of(ctx.procedures()),
-                    [],
-                    false,
-                )
-                .await
-            {
-                self.form = FormState::new();
-                self.actions.clear();
-                self.revealed_secret = None;
-                self.error = Some(error);
-            } else if let Some(secret) = self
-                .resource
-                .secret_reveal()
-                .and_then(|store| store.take(ctx.viewer()))
-            {
-                self.revealed_secret = Some(secret);
-            }
+        } else if let Some(secret) = self
+            .resource
+            .secret_reveal()
+            .and_then(|store| store.take(ctx.viewer()))
+        {
+            self.revealed_secret = Some(secret);
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -233,7 +236,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         if self.error.is_some() {
             return Ok(());
         }
-        let authorized = match authorize(
+        if let Err(error) = authorize(
             &self.resource,
             ctx.viewer(),
             None,
@@ -241,43 +244,29 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         )
         .await
         {
-            Ok(_) => {
-                self.actions
-                    .refresh(
-                        &self.resource,
-                        ctx.viewer(),
-                        runner_of(ctx.procedures()),
-                        [],
-                        false,
-                    )
-                    .await
-            }
-            Err(error) => Err(error),
-        };
-        match authorized {
-            Ok(()) => {}
-            // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
-            Err(error) if error.is_retryable() => {
-                self.form_error = Some(error.localized_message(&ctx));
-                return Ok(());
-            }
-            Err(error) => {
-                self.form = FormState::new();
-                self.actions.clear();
-                self.revealed_secret = None;
-                self.error = Some(error);
-                return Ok(());
-            }
-        }
-        if self.actions.apply(&event) {
+            self.handle_auth_error(error, ctx);
             return Ok(());
         }
-        if self.form.apply(&event) {
+        if self.actions.apply(&event) || self.form.apply(&event) {
             return Ok(());
         }
         let ComponentOperation::Call { .. } = &event.operation else {
             return Ok(());
         };
+        if let Err(error) = self
+            .actions
+            .refresh(
+                &self.resource,
+                ctx.viewer(),
+                runner_of(ctx.procedures()),
+                [],
+                false,
+            )
+            .await
+        {
+            self.handle_auth_error(error, ctx);
+            return Ok(());
+        }
         if let Some(success) = self
             .actions
             .dispatch(&self.resource, &event, ctx, None)

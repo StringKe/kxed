@@ -175,4 +175,25 @@ impl super::PanelPage {
                 .or_unavailable()
         }
     }
+
+    /// 纯字段更新只校验当前页准入（租户 + Cluster 门禁 + 当前路径），跳过重算整棵侧栏导航。
+    pub(super) fn allow_current_page<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> impl std::future::Future<Output = LiveResult<bool>> + Send + 'a {
+        let allowed = self.tenant_matches(viewer);
+        let (shared, path, cluster) = (&self.shared, &self.path, self.cluster);
+        async move {
+            if !allowed || !check_cluster_gate(shared, cluster, viewer).await? {
+                return Ok(false);
+            }
+            let limit = shared.deadlines.navigation;
+            let decision = shared.access.allows(&shared.id, viewer, path);
+            let Ok(granted) = tokio::time::timeout(limit, decision).await else {
+                crate::fly::panel::access::record_decision_timeout(&shared.id, path, limit);
+                return Err(LiveError::unavailable("Panel access decision timed out"));
+            };
+            granted.or_unavailable()
+        }
+    }
 }

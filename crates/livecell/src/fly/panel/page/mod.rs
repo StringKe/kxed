@@ -160,12 +160,24 @@ impl LiveComponent for PanelPage {
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
-        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
-            self.clear().await?;
-            ctx.render_page();
-            return Ok(());
-        };
-        self.navigation = resolved;
+        // 纯字段更新只校验当前页准入，避免同一批次内 N 个 Update 重复重算整棵侧栏导航。
+        if matches!(
+            event.operation,
+            crate::sdui::ComponentOperation::Update { .. }
+        ) {
+            if !self.allow_current_page(ctx.viewer()).await? {
+                self.clear().await?;
+                ctx.render_page();
+                return Ok(());
+            }
+        } else {
+            let Some(resolved) = self.resolve(ctx.viewer()).await? else {
+                self.clear().await?;
+                ctx.render_page();
+                return Ok(());
+            };
+            self.navigation = resolved;
+        }
         if let Some(search) = &mut self.search {
             if search.handle_event(&event, ctx.viewer()).await.is_applied() {
                 return Ok(());

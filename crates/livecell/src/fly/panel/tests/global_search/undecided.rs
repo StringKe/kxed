@@ -25,8 +25,8 @@ async fn global_search_says_results_may_be_missing_without_naming_the_undecided_
     let third = Shelf::<3>::of(&["Alpha three"]);
     let runtime = panel(&first, &second, &third);
     let mut page = runtime.test("/t/alpha/work", viewer()).await.unwrap();
-    // 事件先重做导航裁决（放行），随后搜索的那次列表权限查询遇到故障。
-    second.data().lists_before_outage = Some(1);
+    // 纯字段更新不再重算侧栏导航，搜索的那次列表权限查询直接遇到故障。
+    second.data().lists_before_outage = Some(0);
 
     let html = results(&mut page).await;
     assert!(

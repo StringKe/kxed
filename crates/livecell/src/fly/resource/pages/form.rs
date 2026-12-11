@@ -10,20 +10,6 @@ use crate::sdui::{
     RenderCtx, Schema, SchemaRender, Viewer,
 };
 
-/// 并发加载表单中全部 `Select::options_async` 字段并缓存到 `FormState`。
-pub(super) async fn load_async_options(
-    schema: &Schema,
-    viewer: &Viewer,
-    page: &impl PageLanguage,
-    form: &mut FormState,
-) -> Result<(), ResourceError> {
-    let options =
-        crate::sdui::fields::select::async_options::load_schema_options(schema, viewer, page)
-            .await?;
-    form.set_async_options(options);
-    Ok(())
-}
-
 /// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
     resource: &R,
@@ -33,10 +19,14 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     form: &mut FormState,
 ) -> Result<(), ResourceError> {
     let blank = resource.blank_form_for(viewer);
-    let prepared = resource.mount_form(viewer, reason, blank).await?;
-    form.fill(prepared);
     let schema = resource.create_form();
-    load_async_options(&schema, viewer, page, form).await
+    let (prepared, options) = tokio::join!(
+        resource.mount_form(viewer, reason, blank),
+        crate::sdui::fields::select::async_options::load_schema_options(&schema, viewer, page),
+    );
+    form.fill(prepared?);
+    form.set_async_options(options?);
+    Ok(())
 }
 
 /// 一次渲染所需的表单内容。`error` 是非字段的服务错误，`unsaved` 是服务端已收到、尚未保存的改动。

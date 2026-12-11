@@ -55,66 +55,84 @@ impl<R: ResourceContract> ListPage<R> {
         viewer: &Viewer,
         runner: Option<&dyn ProcedureRunner>,
     ) -> Result<(), ResourceError> {
-        // 取数失败由表格自己呈现：永久失败（如无效游标）已清空快照，页面保持可操作以便改查询；
-        // 拒权只由 authorize_list 判定。主键解析不了的行是数据缺陷，重试不会变好：只收回该行的权限与动作。
-        let loaded = self.table.loaded_records();
-        let mut missing_key_sample: Option<Vec<String>> = None;
-        let rows: Vec<(String, R::Id)> = loaded
-            .into_iter()
-            .filter_map(|row| {
-                let key = cell_text(row.value().get(R::key_field()));
-                if key.is_empty() {
-                    if missing_key_sample.is_none() {
-                        missing_key_sample = Some(
-                            row.value()
-                                .as_object()
-                                .map(|map| map.keys().cloned().collect())
-                                .unwrap_or_default(),
-                        );
-                    }
-                    return None;
-                }
-                key.parse::<R::Id>().ok().map(|id| (key, id))
-            })
-            .collect();
-        if let Some(available_fields) = missing_key_sample {
-            tracing::warn!(
-                target: "kxed::livecell",
-                resource = %R::label(),
-                key_field = R::key_field(),
-                ?available_fields,
-                "Fly list record is missing key_field; row links and row actions will be hidden for affected rows"
-            );
-        }
-        let resource = self.resource.as_ref();
-        let page = slots::prefetch::<R>(rows.iter().map(|(key, _)| key.clone()).collect()).await?;
-        let grants = slots::with_prefetch(page, async {
-            authorize_bounded(rows.iter().map(|(_, id)| {
-                FutureExt::map(resource.access(viewer, Some(id)), |decision| {
-                    settle_row(decision, ResourceAccess::none())
-                })
-            }))
-            .await
-        })
-        .await?;
-        let row_access: BTreeMap<String, ResourceAccess> =
-            rows.into_iter().map(|(key, _)| key).zip(grants).collect();
-        if self.trash {
-            self.actions.clear();
-        } else {
-            self.actions
-                .refresh_rows(
-                    self.resource.as_ref(),
-                    viewer,
-                    runner,
-                    row_access.keys().cloned(),
-                )
-                .await?;
-            if !self.resource.supports_create() || !self.access.allows(ResourceOperation::Create) {
-                self.actions.withhold(ActionKind::Import);
-            }
-        }
-        self.row_access = row_access;
-        Ok(())
+        authorize_loaded_rows(
+            self.resource.as_ref(),
+            &self.table,
+            &mut self.actions,
+            &mut self.row_access,
+            &self.access,
+            self.trash,
+            viewer,
+            runner,
+        )
+        .await
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn authorize_loaded_rows<R: ResourceContract>(
+    resource: &R,
+    table: &crate::sdui::table::TableState,
+    actions: &mut crate::fly::resource::actions::ActionState,
+    row_access_out: &mut BTreeMap<String, ResourceAccess>,
+    access: &ResourceAccess,
+    trash: bool,
+    viewer: &Viewer,
+    runner: Option<&dyn ProcedureRunner>,
+) -> Result<(), ResourceError> {
+    // 取数失败由表格自己呈现：永久失败（如无效游标）已清空快照，页面保持可操作以便改查询；
+    // 拒权只由 authorize_list 判定。主键解析不了的行是数据缺陷，重试不会变好：只收回该行的权限与动作。
+    let loaded = table.loaded_records();
+    let mut missing_key_sample: Option<Vec<String>> = None;
+    let rows: Vec<(String, R::Id)> = loaded
+        .into_iter()
+        .filter_map(|row| {
+            let key = cell_text(row.value().get(R::key_field()));
+            if key.is_empty() {
+                if missing_key_sample.is_none() {
+                    missing_key_sample = Some(
+                        row.value()
+                            .as_object()
+                            .map(|map| map.keys().cloned().collect())
+                            .unwrap_or_default(),
+                    );
+                }
+                return None;
+            }
+            key.parse::<R::Id>().ok().map(|id| (key, id))
+        })
+        .collect();
+    if let Some(available_fields) = missing_key_sample {
+        tracing::warn!(
+            target: "kxed::livecell",
+            resource = %R::label(),
+            key_field = R::key_field(),
+            ?available_fields,
+            "Fly list record is missing key_field; row links and row actions will be hidden for affected rows"
+        );
+    }
+    let page = slots::prefetch::<R>(rows.iter().map(|(key, _)| key.clone()).collect()).await?;
+    let grants = slots::with_prefetch(page, async {
+        authorize_bounded(rows.iter().map(|(_, id)| {
+            FutureExt::map(resource.access(viewer, Some(id)), |decision| {
+                settle_row(decision, ResourceAccess::none())
+            })
+        }))
+        .await
+    })
+    .await?;
+    let row_access: BTreeMap<String, ResourceAccess> =
+        rows.into_iter().map(|(key, _)| key).zip(grants).collect();
+    if trash {
+        actions.clear();
+    } else {
+        actions
+            .refresh_rows(resource, viewer, runner, row_access.keys().cloned())
+            .await?;
+        if !resource.supports_create() || !access.allows(ResourceOperation::Create) {
+            actions.withhold(ActionKind::Import);
+        }
+    }
+    *row_access_out = row_access;
+    Ok(())
 }

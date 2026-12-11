@@ -100,18 +100,20 @@ fn cell(
     let prepared =
         PreparedColumn::new(chrome, *ctx, record, &frame.field_root).with_record_link(link);
     let sticky = frame.sticky(position);
-    let mut style = sticky.style.clone();
-    if let Some(depth) = tree {
+    let attrs = if let Some(depth) = tree {
         let indent = css_length(&frame.table.view.tree_indent).unwrap_or("1.25rem");
+        let mut style = sticky.style.clone();
         style.push(format!(
             "padding-inline-start:calc(var(--kxed-table-cell-x) + {depth} * {indent})"
         ));
-    }
-    let mut cell =
-        HtmlTd::new().with_attributes(sticky.apply(chrome.cell_attributes_with(ctx, &style)));
+        sticky.apply(chrome.cell_attributes_with(ctx, &style))
+    } else {
+        sticky.apply(chrome.cell_attributes_with(ctx, &sticky.style))
+    };
+    let mut cell = HtmlTd::new().with_attributes(attrs);
     let content = prepared.wrap_cell_tooltip(column.cell(&prepared));
     if frame.table.view.stack_narrow {
-        cell = cell.data("label", chrome.header_label(&frame.ctx));
+        cell = cell.data("label", frame.header_label(position));
         if frame.stack_title() == Some(position) {
             cell = cell.data("stack-title", "");
         } else if content.__rendered().is_empty() {
@@ -146,9 +148,9 @@ fn append_description(cell: HtmlTd, text: &str) -> HtmlTd {
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
 fn toggle_button(frame: &Frame<'_>, target: String, key: &str, open: bool) -> Html {
     let label = if open {
-        frame.table.view.collapse_label.get(&frame.ctx)
+        &frame.row_labels.collapse
     } else {
-        frame.table.view.expand_label.get(&frame.ctx)
+        &frame.row_labels.expand
     };
     HtmlButton::new()
         .class(ElementKind::TABLE_TREE_TOGGLE.default_classes())
@@ -225,15 +227,15 @@ fn draggable(row: HtmlTr, index: usize, key: &str) -> HtmlTr {
 /// 拖拽之外还给一对上移下移按钮：只能拖的重排对键盘用户等于没有。
 fn reorder_cell(frame: &Frame<'_>, lead: u32, index: usize, key: &str) -> Html {
     let last = frame.state.records().len().saturating_sub(1);
-    let up = frame.table.rows.move_up_label.get(&frame.ctx);
-    let down = frame.table.rows.move_down_label.get(&frame.ctx);
+    let up = &frame.row_labels.move_up;
+    let down = &frame.row_labels.move_down;
     let moves = |to: usize| json!([index, to, key]);
     HtmlTd::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE))
-        .child(step(frame, &up, moves(index.saturating_sub(1)), index > 0))
+        .child(step(frame, up, moves(index.saturating_sub(1)), index > 0))
         .child(step(
             frame,
-            &down,
+            down,
             moves(index.saturating_add(1)),
             index < last,
         ))
@@ -258,7 +260,7 @@ fn select_cell(frame: &Frame<'_>, lead: u32, record: &Record, check: RowCheckSta
         .class(ElementKind::CHECKBOX.default_classes())
         .r#type("checkbox")
         .value(record.key())
-        .aria("label", frame.table.rows.select_row_label.get(&frame.ctx));
+        .aria("label", &frame.row_labels.select_row);
     if frame.tree {
         control = control
             .data("livecell-update", frame.state.selected_target())

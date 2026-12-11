@@ -16,27 +16,28 @@ async fn insert_codes<C: ConnectionTrait>(
     id: i64,
     codes: &[RecoveryCodeEntry],
 ) -> Result<(), AccountError> {
+    if codes.is_empty() {
+        return Ok(());
+    }
+    let mut insert = Query::insert();
+    insert.into_table(tables.recovery_codes_iden()).columns([
+        RecoveryCodeCol::Id,
+        RecoveryCodeCol::UserId,
+        RecoveryCodeCol::Salt,
+        RecoveryCodeCol::CodeHash,
+        RecoveryCodeCol::Pending,
+    ]);
     for entry in codes {
         let code_id = kxed_utils::id::next_id_i64();
-        let mut insert = Query::insert();
-        insert
-            .into_table(tables.recovery_codes_iden())
-            .columns([
-                RecoveryCodeCol::Id,
-                RecoveryCodeCol::UserId,
-                RecoveryCodeCol::Salt,
-                RecoveryCodeCol::CodeHash,
-                RecoveryCodeCol::Pending,
-            ])
-            .values_panic([
-                code_id.into(),
-                id.into(),
-                entry.salt_hex.clone().into(),
-                entry.digest_hex.clone().into(),
-                true.into(),
-            ]);
-        db.execute(&insert).await.map_err(unavailable)?;
+        insert.values_panic([
+            code_id.into(),
+            id.into(),
+            entry.salt_hex.clone().into(),
+            entry.digest_hex.clone().into(),
+            true.into(),
+        ]);
     }
+    db.execute(&insert).await.map_err(unavailable)?;
     Ok(())
 }
 

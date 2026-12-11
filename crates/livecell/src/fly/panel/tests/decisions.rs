@@ -75,3 +75,76 @@ async fn page_and_navigation_share_one_access_decision_per_mount_and_event() {
     assert_eq!(result.error, None);
     assert_eq!(*access.0.lock().unwrap(), [4, 4]);
 }
+
+#[derive(Default)]
+struct SplitAccess {
+    allowed: std::sync::atomic::AtomicBool,
+    single_paths: std::sync::Mutex<Vec<String>>,
+    batch_counts: std::sync::Mutex<Vec<usize>>,
+}
+
+impl SplitAccess {
+    fn allowing() -> Arc<Self> {
+        Arc::new(Self {
+            allowed: std::sync::atomic::AtomicBool::new(true),
+            ..Self::default()
+        })
+    }
+}
+
+impl PanelAccess for SplitAccess {
+    async fn allows(&self, _: &str, _: &Viewer, path: &str) -> Result<bool, String> {
+        self.single_paths.lock().unwrap().push(path.to_string());
+        Ok(self.allowed.load(Ordering::SeqCst))
+    }
+
+    async fn allows_paths(
+        &self,
+        _: &str,
+        _: &Viewer,
+        paths: &[String],
+    ) -> Result<Vec<bool>, String> {
+        self.batch_counts.lock().unwrap().push(paths.len());
+        Ok(vec![self.allowed.load(Ordering::SeqCst); paths.len()])
+    }
+}
+
+#[tokio::test]
+async fn field_update_checks_current_page_without_recomputing_sidebar_navigation() {
+    let access = SplitAccess::allowing();
+    let runtime = LivecellRuntime::default();
+    let page = || Counter {
+        calls: Arc::default(),
+        drops: Arc::default(),
+    };
+    Panel::new("admin", "/admin", access.clone())
+        .page("a", "A", page)
+        .page("b", "B", page)
+        .page("c", "C", page)
+        .register(&runtime)
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mut page = runtime.test("/admin/a", viewer).await.unwrap();
+    assert_eq!(*access.batch_counts.lock().unwrap(), [4]);
+    assert!(access.single_paths.lock().unwrap().is_empty());
+
+    page.set("field:title", serde_json::json!("draft"))
+        .sync()
+        .await
+        .unwrap();
+    assert_eq!(*access.batch_counts.lock().unwrap(), [4]);
+    assert_eq!(*access.single_paths.lock().unwrap(), ["/admin/a"]);
+
+    access.allowed.store(false, Ordering::SeqCst);
+    let denied = page
+        .set("field:title", serde_json::json!("after-revoke"))
+        .sync()
+        .await
+        .unwrap();
+    assert!(
+        !serde_json::to_string(&denied.effects)
+            .unwrap()
+            .contains("Protected workbench"),
+        "revoked viewer must clear inner page even on pure field update"
+    );
+}

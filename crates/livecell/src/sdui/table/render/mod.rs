@@ -41,6 +41,10 @@ pub(super) struct Frame<'a> {
     pub field_root: String,
     pub tree: bool,
     pub reorderable: bool,
+    pub(in crate::sdui::table::render) fixed: fixed::FixedLayout,
+    pub stack_title: Option<usize>,
+    pub header_labels: Vec<String>,
+    pub(in crate::sdui::table::render) row_labels: fixed::RowLabels,
 }
 
 impl Frame<'_> {
@@ -61,9 +65,11 @@ impl Frame<'_> {
 
     /// 堆叠成卡片时做标题的列：第一个窄屏仍显示的数据列。
     pub fn stack_title(&self) -> Option<usize> {
-        self.columns
-            .iter()
-            .position(|column| !column.column().narrow_hidden)
+        self.stack_title
+    }
+
+    pub fn header_label(&self, position: usize) -> &str {
+        self.header_labels.get(position).map_or("", String::as_str)
     }
 
     pub fn is_expandable(&self) -> bool {
@@ -88,11 +94,26 @@ impl Frame<'_> {
 pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     let selected = table.state.selected(ctx);
     let check_states = table.state.check_states(&selected);
+    let columns = visible_columns(table, ctx);
+    let tree = table.state.is_tree();
+    let reorderable = table.rows.reorderable.get(ctx);
+    let leading = u32::from(table.rows.selectable)
+        + u32::from(reorderable)
+        + u32::from(table.view.expand.is_some());
+    let fixed = fixed::FixedLayout::compute(table, &table.state, &columns, leading);
+    let stack_title = columns
+        .iter()
+        .position(|column| !column.column().narrow_hidden);
+    let header_labels = columns
+        .iter()
+        .map(|column| column.column().header_label(ctx))
+        .collect();
+    let row_labels = fixed::RowLabels::compute(table, ctx, tree, reorderable);
     let frame = Frame {
         table,
         state: &table.state,
         ctx: *ctx,
-        columns: visible_columns(table, ctx),
+        columns,
         selected,
         check_states,
         added: table
@@ -101,8 +122,12 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
             .as_ref()
             .map_or_else(HashSet::new, |keys| keys.get(ctx).into_iter().collect()),
         field_root: table.state.field_root(),
-        tree: table.state.is_tree(),
-        reorderable: table.rows.reorderable.get(ctx),
+        tree,
+        reorderable,
+        fixed,
+        stack_title,
+        header_labels,
+        row_labels,
     };
     let mut wrap = HtmlDiv::new()
         .class(ElementKind::TABLE_WRAP.default_classes())

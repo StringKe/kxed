@@ -108,7 +108,7 @@ fn group_cell(
 fn group_sticky(frame: &Frame<'_>, start: usize, end: usize, fixed: Option<ColumnFixed>) -> Sticky {
     match fixed {
         Some(ColumnFixed::Start) => {
-            let mut sticky = frame.sticky(start);
+            let mut sticky = frame.sticky(start).clone();
             let is_edge = frame.columns[end..]
                 .iter()
                 .all(|later| frame.effective_pin(later.column()) != Some(ColumnFixed::Start));
@@ -120,7 +120,7 @@ fn group_sticky(frame: &Frame<'_>, start: usize, end: usize, fixed: Option<Colum
             sticky
         }
         Some(ColumnFixed::End) => {
-            let mut sticky = frame.sticky(end - 1);
+            let mut sticky = frame.sticky(end - 1).clone();
             let is_edge = frame.columns[..start]
                 .iter()
                 .all(|earlier| frame.effective_pin(earlier.column()) != Some(ColumnFixed::End));

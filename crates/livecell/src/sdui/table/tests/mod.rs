@@ -14,6 +14,7 @@ mod hooks;
 mod last_page;
 mod layout;
 mod loading;
+mod precompute;
 mod query;
 mod records;
 mod render;

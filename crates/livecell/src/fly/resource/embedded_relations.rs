@@ -294,9 +294,10 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
     }
 
     async fn refresh_badges(&mut self, owner: &O, viewer: &Viewer) {
-        for (index, tab) in self.tabs.iter().enumerate() {
-            self.badges[index] = tab.resolve_badge(owner, viewer).await;
-        }
+        self.badges = futures_util::future::join_all(
+            self.tabs.iter().map(|tab| tab.resolve_badge(owner, viewer)),
+        )
+        .await;
     }
 
     async fn refresh_active_badge(&mut self, owner: &O, viewer: &Viewer) {

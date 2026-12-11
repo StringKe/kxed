@@ -170,25 +170,40 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             ctx.viewer().clone(),
             self.trash,
         ));
-        self.table.load().await;
-        if let Err(error) = self
-            .authorize_rows(ctx.viewer(), runner_of(ctx.procedures()))
+        let viewer = ctx.viewer();
+        let runner = runner_of(ctx.procedures());
+        let table_def = self.resource.table_for(&self.table);
+        let query = self.table.query().clone();
+        let resource = self.resource.as_ref();
+        let language = &self.language;
+        let trash = self.trash;
+        let access = &self.access;
+        let table = &mut self.table;
+        let actions = &mut self.actions;
+        let row_access = &mut self.row_access;
+        let header_widgets = &mut self.header_widgets;
+        let load_and_auth = async {
+            table.load().await;
+            auth::authorize_loaded_rows(
+                resource, table, actions, row_access, access, trash, viewer, runner,
+            )
             .await
-        {
-            self.reject(error);
-        } else {
-            let table = self.resource.table_for(&self.table);
-            match table
-                .load_async_filter_options(ctx.viewer(), &self.language)
-                .await
-            {
-                Ok(options) => self.filter_options = options,
-                Err(error) => self.reject(error),
+        };
+        let load_filters = table_def.load_async_filter_options(viewer, language);
+        let load_widgets = async {
+            if trash {
+                header_widgets.clear();
+            } else {
+                header_widgets.refresh(resource, viewer, &query).await;
             }
-            if self.error.is_none() {
-                self.refresh_header_widgets(ctx.viewer()).await;
-                self.take_revealed_secret(ctx.viewer());
+        };
+        let (rows_res, filters_res, ()) = tokio::join!(load_and_auth, load_filters, load_widgets);
+        match rows_res.and(filters_res) {
+            Ok(options) => {
+                self.filter_options = options;
+                self.take_revealed_secret(viewer);
             }
+            Err(error) => self.reject(error),
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -202,7 +217,9 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 return Ok(());
             }
         }
+        let mut need_row_auth = true;
         let result = if !self.trash && self.actions.apply(&event) {
+            need_row_auth = false;
             Ok(())
         } else {
             match self.table.handle(&event, ctx).await {
@@ -214,19 +231,25 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 }
                 TableEvent::Unchanged if !self.table.matches_location() => {
                     self.table.sync_url(ctx);
+                    need_row_auth = false;
                     Ok(())
                 }
-                TableEvent::Unchanged => Ok(()),
+                TableEvent::Unchanged => {
+                    need_row_auth = false;
+                    Ok(())
+                }
                 TableEvent::Ignored => self.action(&event, ctx).await,
             }
         };
-        match self
-            .authorize_rows(ctx.viewer(), runner_of(ctx.procedures()))
-            .await
-        {
-            Ok(()) => {}
-            Err(error) if error.is_retryable() => notify_error(ctx, &error),
-            Err(error) => self.reject(error),
+        if need_row_auth {
+            match self
+                .authorize_rows(ctx.viewer(), runner_of(ctx.procedures()))
+                .await
+            {
+                Ok(()) => {}
+                Err(error) if error.is_retryable() => notify_error(ctx, &error),
+                Err(error) => self.reject(error),
+            }
         }
         result
     }

@@ -67,7 +67,7 @@ pub(super) fn leading_headers(frame: &Frame<'_>, rowspan: Option<u32>) -> Vec<Ht
 pub(super) fn actions_header(frame: &Frame<'_>, rowspan: Option<u32>) -> Option<Html> {
     frame.table.rows.actions.as_ref()?;
     let label = frame.table.rows.actions_label.get(&frame.ctx);
-    let mut cell = plain_header(&frame.actions_sticky())
+    let mut cell = plain_header(frame.actions_sticky())
         .scope("col")
         .child(Html::text(&label));
     if let Some(span) = rowspan {
@@ -106,10 +106,10 @@ fn search_row(frame: &Frame<'_>) -> Option<Html> {
     let mut rendered_inputs = 0usize;
     for (position, column) in frame.columns.iter().enumerate() {
         let chrome = column.column();
-        let mut cell = plain_header(&frame.sticky(position));
+        let mut cell = plain_header(frame.sticky(position));
         if chrome.searchable {
             rendered_inputs += 1;
-            cell = cell.child(search_input(frame, chrome));
+            cell = cell.child(search_input(frame, position, chrome));
         }
         row = row.child(cell.to_html());
     }
@@ -117,14 +117,14 @@ fn search_row(frame: &Frame<'_>) -> Option<Html> {
         return None;
     }
     if frame.table.rows.actions.is_some() {
-        row = row.child(plain_header(&frame.actions_sticky()).to_html());
+        row = row.child(plain_header(frame.actions_sticky()).to_html());
     }
     Some(row.to_html())
 }
 
-fn search_input(frame: &Frame<'_>, column: &Column) -> Html {
+fn search_input(frame: &Frame<'_>, position: usize, column: &Column) -> Html {
     let key = column.search_key();
-    let label = column.header_label(&frame.ctx);
+    let label = frame.header_label(position);
     HtmlInput::new()
         .class(ElementKind::TABLE_SEARCH.default_classes())
         .r#type("search")
@@ -150,7 +150,7 @@ pub(super) fn header_cell(
     column: &Column,
     rowspan: Option<u32>,
 ) -> Html {
-    let label = column.header_label(&frame.ctx);
+    let label = frame.header_label(position);
     let sticky = frame.sticky(position);
     let mut cell = HtmlTh::new()
         .with_attributes(sticky.apply(column.header_attributes_with(&frame.ctx, &sticky.style)))
@@ -162,7 +162,7 @@ pub(super) fn header_cell(
         cell = cell.child(resize_handle(&column.name));
     }
     if !column.sortable {
-        return cell.child(Html::text(&label)).to_html();
+        return cell.child(Html::text(label)).to_html();
     }
     let key = column.sort_key();
     let direction = frame.state.query().sort_direction(key);
@@ -175,7 +175,7 @@ pub(super) fn header_cell(
         .href(frame.state.sort_url(key))
         .data("livecell-navigate", "")
         .data("kxed-multi-sort-url", frame.state.multi_sort_url(key))
-        .child(Html::text(&label));
+        .child(Html::text(label));
     if let Some(rank) = priority {
         link = link.child(
             HtmlSpan::new()
