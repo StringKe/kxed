@@ -75,6 +75,11 @@ pub(in crate::task::storage::sql) trait Driver: Send + Sync {
         None
     }
 
+    /// 一致性快照读事务的隔离级别；仅默认 READ COMMITTED 的 PostgreSQL 需要显式升至 REPEATABLE READ。
+    fn snapshot_read_isolation(&self) -> Option<IsolationLevel> {
+        None
+    }
+
     /// 快照读事务能否声明 `READ ONLY`。
     fn read_only_transactions(&self) -> bool {
         true

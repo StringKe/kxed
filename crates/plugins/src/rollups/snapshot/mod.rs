@@ -187,13 +187,15 @@ pub const fn mysql_physical_clock_sql() -> &'static str {
 }
 
 /// 返回各数据库方言对应的只读一致事务选项。
+/// MySQL 与 TiDB 默认已是 REPEATABLE READ 快照隔离，不再发送 `SET TRANSACTION ISOLATION LEVEL` 或 `READ ONLY`（TiDB Cloud Essential 拒绝前者，TiDB 拒绝后者）。
 pub fn transaction_options_for(dialect: SqlDialect) -> TransactionOptions {
     match dialect {
-        SqlDialect::Postgres | SqlDialect::MySql | SqlDialect::TiDb => TransactionOptions {
+        SqlDialect::Postgres => TransactionOptions {
             isolation_level: Some(IsolationLevel::RepeatableRead),
             access_mode: Some(AccessMode::ReadOnly),
             sqlite_transaction_mode: None,
         },
+        SqlDialect::MySql | SqlDialect::TiDb => TransactionOptions::default(),
         SqlDialect::Sqlite => TransactionOptions {
             isolation_level: None,
             access_mode: None,

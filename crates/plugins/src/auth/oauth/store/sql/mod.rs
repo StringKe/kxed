@@ -10,7 +10,7 @@ use kxed_core::auth::BoxFuture;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction, DbBackend,
-    DbErr, IsolationLevel, QueryResult, SqliteTransactionMode, TransactionOptions,
+    DbErr, QueryResult, SqliteTransactionMode, TransactionOptions,
 };
 
 #[cfg(test)]
@@ -77,18 +77,7 @@ impl SqlOAuthIdentityStore {
     }
 
     async fn begin_write(&self) -> Result<DatabaseTransaction, OAuthError> {
-        let options = match self.dialect {
-            SqlDialect::MySql | SqlDialect::TiDb => TransactionOptions {
-                isolation_level: Some(IsolationLevel::ReadCommitted),
-                ..TransactionOptions::default()
-            },
-            SqlDialect::Sqlite => TransactionOptions {
-                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-                ..TransactionOptions::default()
-            },
-            SqlDialect::Postgres => TransactionOptions::default(),
-        };
-        begin_detached(&self.database, options)
+        begin_detached(&self.database, oauth_write_options(self.dialect))
             .await
             .map_err(|error| OAuthError::storage_unavailable(error.to_string()))
     }
@@ -304,4 +293,32 @@ fn is_unique_violation(error: &DbErr) -> bool {
 
 pub(super) fn unavailable(error: DbErr) -> OAuthError {
     OAuthError::storage_unavailable(db_error_cause(&error))
+}
+
+/// MySQL/TiDB 不发送 `SET TRANSACTION ISOLATION LEVEL`（`link`/`unlink` 已用 `SELECT ... FOR UPDATE` 当前读）。
+fn oauth_write_options(dialect: SqlDialect) -> TransactionOptions {
+    match dialect {
+        SqlDialect::Sqlite => TransactionOptions {
+            sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        },
+        SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Postgres => {
+            TransactionOptions::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::oauth_write_options;
+    use kxed_core::audit::SqlDialect;
+
+    #[test]
+    fn mysql_and_tidb_oauth_writes_never_set_transaction_isolation() {
+        for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
+            let options = oauth_write_options(dialect);
+            assert_eq!(options.isolation_level, None, "{dialect:?}");
+            assert_eq!(options.access_mode, None, "{dialect:?}");
+        }
+    }
 }

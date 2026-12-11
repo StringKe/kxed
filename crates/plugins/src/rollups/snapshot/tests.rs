@@ -17,13 +17,13 @@ fn tidb_as_of_and_dialect_transaction_options_match_four_backends() {
         "SELECT (@@tidb_current_ts >> 18) AS ts_ms"
     );
     assert!(mysql_physical_clock_sql().contains("UNIX_TIMESTAMP(NOW(6))"));
-    for dialect in [SqlDialect::Postgres, SqlDialect::MySql, SqlDialect::TiDb] {
+    let pg = transaction_options_for(SqlDialect::Postgres);
+    assert_eq!(pg.isolation_level, Some(IsolationLevel::RepeatableRead));
+    assert_eq!(pg.access_mode, Some(AccessMode::ReadOnly));
+    for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
         let options = transaction_options_for(dialect);
-        assert_eq!(
-            options.isolation_level,
-            Some(IsolationLevel::RepeatableRead)
-        );
-        assert_eq!(options.access_mode, Some(AccessMode::ReadOnly));
+        assert_eq!(options.isolation_level, None, "{dialect:?}");
+        assert_eq!(options.access_mode, None, "{dialect:?}");
     }
     let sqlite = transaction_options_for(SqlDialect::Sqlite);
     assert_eq!(

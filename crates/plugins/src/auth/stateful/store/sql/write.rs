@@ -8,28 +8,12 @@ use kxed_core::command::MAX_RUN_ROWS;
 use sea_orm::sea_query::{
     Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
 };
-use sea_orm::{
-    ConnectionTrait, DatabaseTransaction, IsolationLevel, SqliteTransactionMode, TransactionOptions,
-};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, SqliteTransactionMode, TransactionOptions};
 use std::collections::BTreeSet;
 
 impl SqlAuthStore {
     async fn begin(&self) -> Result<DatabaseTransaction, AuthError> {
-        // MySQL 默认 REPEATABLE READ 在无匹配的删除上留间隙锁，不同账户并发登录会互相死锁；同账户写入已由账户行串行化。
-        // TiDB 悲观事务在 REPEATABLE READ 下普通 SELECT 读事务开始时的快照，锁住账户行后的计数必须用 READ COMMITTED 读到已提交写入。
-        // SQLite 先读后写的延迟事务在快照过期时直接 BUSY，写事务开始即取写锁。
-        let options = match self.dialect {
-            SqlDialect::MySql | SqlDialect::TiDb => TransactionOptions {
-                isolation_level: Some(IsolationLevel::ReadCommitted),
-                ..TransactionOptions::default()
-            },
-            SqlDialect::Sqlite => TransactionOptions {
-                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-                ..TransactionOptions::default()
-            },
-            SqlDialect::Postgres => TransactionOptions::default(),
-        };
-        begin_detached(&self.database, options).await
+        begin_detached(&self.database, write_transaction_options(self.dialect)).await
     }
 
     async fn lock_account(
@@ -93,12 +77,15 @@ impl SqlAuthStore {
             let condition = self.account(&subject).add(replaced);
             self.retire(&transaction, condition, audit).await?;
         }
-        let query = Query::select()
+        let mut query = Query::select()
             .from(self.tables.records_iden())
             .expr_as(Expr::col("id").count(), "count")
             .cond_where(self.account(&subject))
             .cond_where(active(now))
             .to_owned();
+        if matches!(self.dialect, SqlDialect::MySql | SqlDialect::TiDb) {
+            query.lock(LockType::Update);
+        }
         let count: i64 = transaction
             .query_one(&query)
             .await
@@ -277,5 +264,34 @@ impl SqlAuthStore {
             .rows_affected();
         transaction.commit().await.map_err(unavailable)?;
         Ok(deleted)
+    }
+}
+
+/// MySQL/TiDB 不发送 `SET TRANSACTION ISOLATION LEVEL`（TiDB Cloud Essential 报 1227 拒绝），
+/// 锁住账户行后的活跃计数改为 `SELECT ... FOR UPDATE` 当前读；SQLite 写事务开始即取写锁。
+fn write_transaction_options(dialect: SqlDialect) -> TransactionOptions {
+    match dialect {
+        SqlDialect::Sqlite => TransactionOptions {
+            sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        },
+        SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Postgres => {
+            TransactionOptions::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_transaction_options;
+    use kxed_core::audit::SqlDialect;
+
+    #[test]
+    fn mysql_and_tidb_auth_writes_never_set_transaction_isolation() {
+        for dialect in [SqlDialect::MySql, SqlDialect::TiDb] {
+            let options = write_transaction_options(dialect);
+            assert_eq!(options.isolation_level, None, "{dialect:?}");
+            assert_eq!(options.access_mode, None, "{dialect:?}");
+        }
     }
 }

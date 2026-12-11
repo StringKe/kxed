@@ -63,6 +63,10 @@ impl Driver for Postgres {
         &DIALECT
     }
 
+    fn snapshot_read_isolation(&self) -> Option<sea_orm::IsolationLevel> {
+        Some(sea_orm::IsolationLevel::RepeatableRead)
+    }
+
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     fn session_limits(&self) -> Option<&'static str> {
         Some("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")

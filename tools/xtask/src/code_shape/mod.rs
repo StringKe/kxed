@@ -10,6 +10,7 @@ mod loom_cfg;
 pub(crate) mod naming;
 mod request_context;
 mod scaffolds;
+mod sql_isolation;
 mod waits;
 mod wire_names;
 
@@ -209,6 +210,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(backend_kind::failures(&shown, &lines));
     failures.extend(loom_cfg::failures(&shown, &lines));
     failures.extend(scaffolds::failures(&shown));
+    failures.extend(sql_isolation::failures(&shown, &lines));
     Ok((lines.len(), failures))
 }
 

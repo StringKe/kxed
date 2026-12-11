@@ -7,8 +7,8 @@ use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, IsolationLevel,
-    QueryResult, Statement,
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, QueryResult,
+    Statement,
 };
 
 /// `wait_timeout` 只断开事务外的空闲连接，事务内空闲由 `tidb_idle_transaction_timeout` 终止。
@@ -65,10 +65,6 @@ fn nowait(base: &SelectStatement, condition: Cond) -> SelectStatement {
 impl Driver for TiDb {
     fn dialect(&self) -> &'static Dialect {
         &DIALECT
-    }
-
-    fn locked_read_isolation(&self) -> Option<IsolationLevel> {
-        MySql::PLAIN.locked_read_isolation()
     }
 
     /// TiDB 拒绝 `SET TRANSACTION READ ONLY`；REPEATABLE READ 已是只读一致快照。
@@ -153,5 +149,26 @@ impl Driver for TiDb {
             keys,
             limit,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::mysql::MySql;
+    use super::super::pgsql::Postgres;
+    use super::super::Driver;
+    use sea_orm::IsolationLevel;
+
+    #[test]
+    fn mysql_and_tidb_drivers_never_set_transaction_isolation_level() {
+        assert_eq!(MySql::PLAIN.locked_read_isolation(), None);
+        assert_eq!(MySql::PLAIN.snapshot_read_isolation(), None);
+        assert_eq!(super::TiDb.locked_read_isolation(), None);
+        assert_eq!(super::TiDb.snapshot_read_isolation(), None);
+        assert!(!super::TiDb.read_only_transactions());
+        assert_eq!(
+            Postgres.snapshot_read_isolation(),
+            Some(IsolationLevel::RepeatableRead)
+        );
     }
 }

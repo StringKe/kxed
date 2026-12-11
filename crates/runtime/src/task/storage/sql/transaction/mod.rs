@@ -175,7 +175,7 @@ impl SqlTaskStore {
                 .driver
                 .read_only_transactions()
                 .then_some(AccessMode::ReadOnly);
-            let isolation = Some(IsolationLevel::RepeatableRead);
+            let isolation = self.driver.snapshot_read_isolation();
             return self
                 .begin_config(isolation, access, None, permit, Cutoff::default())
                 .await;

@@ -8,9 +8,7 @@ use crate::task::storage::TaskStoreError;
 use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Query, SelectStatement};
-use sea_orm::{
-    ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, Statement,
-};
+use sea_orm::{ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, Statement};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -117,11 +115,6 @@ impl Driver for MySql {
 
     fn group(&self) -> Option<&Arc<GroupCommit>> {
         self.group.as_ref()
-    }
-
-    /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照（TiDB 是事务开始时的快照），加锁之后的读必须看到最新提交。
-    fn locked_read_isolation(&self) -> Option<IsolationLevel> {
-        Some(IsolationLevel::ReadCommitted)
     }
 
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
