@@ -1243,6 +1243,11 @@ path = "tests/bugfix_properties.rs"
 required-features = ["auth-sync", "domain-events", "livecell-fly", "rpc-mcp"]
 
 [[test]]
+name = "differential_stores"
+path = "tests/differential_stores.rs"
+required-features = ["auth-sync", "auth-sql", "seaorm-sqlite"]
+
+[[test]]
 name = "vite_integration"
 path = "tests/vite/integration/main.rs"
 required-features = ["vite"]
