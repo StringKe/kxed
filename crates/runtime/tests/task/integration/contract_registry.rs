@@ -320,7 +320,7 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
             limit: MAX_TASK_INPUT_BYTES,
         })
     );
-    assert_eq!(MAX_TASK_INPUT_BYTES, 62_968);
+    assert_eq!(MAX_TASK_INPUT_BYTES, 62_837);
     assert_eq!(MAX_TASK_RESULT_BYTES, 64_504);
     service.shutdown().await.unwrap();
 }
