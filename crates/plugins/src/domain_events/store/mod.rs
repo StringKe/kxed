@@ -18,10 +18,21 @@ pub use schema::{
 pub use sql::{insert_outbox_in_tx, insert_outbox_in_tx_with_table, SqlDomainEventStore};
 
 use crate::domain_events::error::DomainEventError;
+#[cfg(feature = "domain-events-sql")]
+use crate::domain_events::types::DomainEventEnvelope;
 use crate::domain_events::types::{
     InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey, WatermarkRecord,
 };
 use futures_util::future::BoxFuture;
+
+#[cfg(feature = "domain-events-sql")]
+pub(crate) type InboxTxBusinessWrite<'a> = Box<
+    dyn for<'tx> FnOnce(
+            &'tx sea_orm::DatabaseTransaction,
+        ) -> BoxFuture<'tx, Result<(), DomainEventError>>
+        + Send
+        + 'a,
+>;
 
 /// Inbox 写入与版本水位记录参数。
 #[derive(Clone, Debug)]
@@ -114,6 +125,18 @@ pub trait DomainEventStore: Send + Sync {
 
     /// 原子记录 Inbox 去重条目并按需推进实体版本水位；若唯一键已存在返回 `false`。
     fn commit_inbox(&self, commit: InboxCommit) -> BoxFuture<'_, Result<bool, DomainEventError>>;
+
+    /// 在单个数据库事务内原子完成 Inbox 抢占、版本水位校验与业务 SQL 写入；非 SQL 存储返回 `Unavailable`。
+    #[cfg(feature = "domain-events-sql")]
+    fn execute_inbox_tx<'a>(
+        &'a self,
+        _consumer_group: &'a str,
+        _envelope: &'a DomainEventEnvelope,
+        _versioned_key: Option<VersionedKey>,
+        _business_write: InboxTxBusinessWrite<'a>,
+    ) -> BoxFuture<'a, Result<InboxOutcome, DomainEventError>> {
+        Box::pin(async { Err(DomainEventError::Unavailable) })
+    }
 }
 
 /// 判定新事件版本是否严格旧于已有水位。

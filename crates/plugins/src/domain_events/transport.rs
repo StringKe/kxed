@@ -141,6 +141,12 @@ impl DomainEventTransport for MeshDomainEventTransport {
                 envelope.target_consumer_group.as_deref(),
             );
             if targets.is_empty() {
+                if let Some(target) = &envelope.target_consumer_group {
+                    return Err(DomainEventError::ConsumerGroupNotFound {
+                        event_name: envelope.event_name.clone(),
+                        consumer_group: target.clone(),
+                    });
+                }
                 return Ok(());
             }
             for route in targets {

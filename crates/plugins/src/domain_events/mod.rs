@@ -9,6 +9,7 @@ mod plugin;
 mod relay;
 mod service;
 pub mod store;
+mod subscription;
 mod tables;
 mod transport;
 mod types;

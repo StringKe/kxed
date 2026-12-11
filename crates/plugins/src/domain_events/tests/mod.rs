@@ -1,4 +1,6 @@
 mod inbox_replay;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod inbox_tx_concurrency;
 #[cfg(all(
     feature = "domain-events-mesh",
     feature = "domain-events-sql",

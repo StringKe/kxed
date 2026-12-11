@@ -2,13 +2,17 @@ use super::{
     claim_outbox_sql, insert_outbox_in_tx_with_table, surrender_leases_sql, SqlDomainEventStore,
 };
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::sql_inbox::{commit_inbox_sql, get_watermark_sql, has_inbox_sql};
+use crate::domain_events::store::sql_inbox::{
+    commit_inbox_sql, execute_inbox_tx_sql, get_watermark_sql, has_inbox_sql,
+};
 use crate::domain_events::store::sql_query::{
     decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
     retry_dead_letter_sql,
 };
-use crate::domain_events::store::{DomainEventStore, InboxCommit};
-use crate::domain_events::types::{NewOutboxRecord, OutboxRecord, WatermarkRecord};
+use crate::domain_events::store::{DomainEventStore, InboxCommit, InboxTxBusinessWrite};
+use crate::domain_events::types::{
+    DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey, WatermarkRecord,
+};
 use crate::outbox::sql::bounded_error;
 use crate::seaorm::sql::statement;
 use futures_util::future::BoxFuture;
@@ -193,6 +197,27 @@ impl DomainEventStore for SqlDomainEventStore {
     fn commit_inbox(&self, commit: InboxCommit) -> BoxFuture<'_, Result<bool, DomainEventError>> {
         Box::pin(async move {
             commit_inbox_sql(&self.db, &self.tables.inbox, &self.tables.watermark, commit).await
+        })
+    }
+
+    fn execute_inbox_tx<'a>(
+        &'a self,
+        consumer_group: &'a str,
+        envelope: &'a DomainEventEnvelope,
+        versioned_key: Option<VersionedKey>,
+        business_write: InboxTxBusinessWrite<'a>,
+    ) -> BoxFuture<'a, Result<InboxOutcome, DomainEventError>> {
+        Box::pin(async move {
+            execute_inbox_tx_sql(
+                &self.db,
+                &self.tables.inbox,
+                &self.tables.watermark,
+                consumer_group,
+                envelope,
+                versioned_key,
+                business_write,
+            )
+            .await
         })
     }
 }

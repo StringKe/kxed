@@ -2,13 +2,20 @@ mod trait_impl;
 
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::schema::{create_statements, probes, DOMAIN_OUTBOX_TABLE};
+use crate::domain_events::store::sql_inbox::execute_inbox_tx_sql;
 use crate::domain_events::store::sql_query::{decode_outbox_row, OUTBOX_SELECT_COLS};
 use crate::domain_events::tables::DomainEventTables;
-use crate::domain_events::types::{NewOutboxRecord, OutboxRecord};
+use crate::domain_events::types::{
+    DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
+};
 use crate::seaorm::sql::{execute_statements, placeholders, statement};
 use crate::seaorm::{dialect, schema_current};
+use futures_util::future::BoxFuture;
 use kxed_core::database::{validate_table_name, TableNameError};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Value};
+use kxed_core::AppErr;
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, Value,
+};
 
 /// 基于 SeaORM 的跨方言（SQLite / PG / MySQL / TiDB）领域事件存储。
 #[derive(Clone, Debug)]
@@ -91,6 +98,41 @@ impl SqlDomainEventStore {
         record: &NewOutboxRecord,
     ) -> Result<OutboxRecord, DomainEventError> {
         insert_outbox_in_tx_with_table(db, &self.tables.outbox, record).await
+    }
+
+    /// 在单个数据库事务内原子执行 Inbox 去重抢占、权威版本水位校验与业务 SQL 写入；失败则整事务回滚以便重试。
+    pub async fn execute_inbox_tx<F>(
+        &self,
+        consumer_group: &str,
+        envelope: &DomainEventEnvelope,
+        versioned_key: Option<VersionedKey>,
+        business_write: F,
+    ) -> Result<InboxOutcome, DomainEventError>
+    where
+        F: for<'tx> FnOnce(&'tx DatabaseTransaction) -> BoxFuture<'tx, Result<(), AppErr>>
+            + Send
+            + 'static,
+    {
+        let group = consumer_group.to_owned();
+        execute_inbox_tx_sql(
+            &self.db,
+            &self.tables.inbox,
+            &self.tables.watermark,
+            consumer_group,
+            envelope,
+            versioned_key,
+            Box::new(move |tx| {
+                Box::pin(async move {
+                    business_write(tx)
+                        .await
+                        .map_err(|err| DomainEventError::Handler {
+                            consumer_group: group,
+                            message: err.to_string(),
+                        })
+                })
+            }),
+        )
+        .await
     }
 }
 

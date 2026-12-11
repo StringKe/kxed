@@ -221,3 +221,90 @@ async fn sqlite_replay_by_event_name_and_time_window_to_new_consumer_group() {
     assert_eq!(report2.delivered, 2);
     assert_eq!(replayed.lock().len(), 2);
 }
+
+#[tokio::test]
+async fn dispatch_explicit_missing_consumer_group_returns_error_unless_already_in_inbox() {
+    use crate::domain_events::error::DomainEventError;
+    use crate::domain_events::store::InboxCommit;
+
+    let store = Arc::new(MemoryDomainEventStore::new());
+    let mut subs = SubscriptionRegistry::new();
+    subs.subscribe::<OrderCreated, _, _>("other-group", |_evt, _env| async { Ok(()) });
+
+    let svc = build_service(
+        "gw-analytics",
+        Arc::clone(&store) as Arc<dyn DomainEventStore>,
+        Arc::new(MockTransport::new(0)),
+        subs,
+        DomainEventsConfig::default(),
+    );
+
+    let mut env = DomainEventEnvelope {
+        event_id: "evt-missing-1".to_owned(),
+        source_service: "gw-orders".to_owned(),
+        event_name: "orders.created".to_owned(),
+        schema_version: 1,
+        idempotency_key: "evt-missing-1".to_owned(),
+        partition_key: "ord-1".to_owned(),
+        entity_key: Some("ord-1".to_owned()),
+        payload_json: serde_json::to_string(&OrderCreated {
+            order_id: "ord-1".to_owned(),
+            amount_cents: 100,
+            revoked: false,
+        })
+        .unwrap(),
+        occurred_at_ms: 1_000,
+        source_updated_at_ms: 1_000,
+        target_consumer_group: Some("missing-group".to_owned()),
+        replay: false,
+        force_override: false,
+        request_id: None,
+        traceparent: None,
+    };
+
+    let err = svc.dispatch_inbound(env.clone()).await.unwrap_err();
+    assert!(matches!(
+        err,
+        DomainEventError::ConsumerGroupNotFound {
+            ref event_name,
+            ref consumer_group,
+        } if event_name == "orders.created" && consumer_group == "missing-group"
+    ));
+
+    // 无任何订阅的事件在显式指定 target_consumer_group 时同样报错。
+    let mut unknown_evt = env.clone();
+    unknown_evt.event_name = "unknown.event".to_owned();
+    assert!(matches!(
+        svc.dispatch_inbound(unknown_evt).await.unwrap_err(),
+        DomainEventError::ConsumerGroupNotFound { .. }
+    ));
+
+    // 未显式指定 target_consumer_group 且无订阅时保持空结果。
+    let mut broadcast_unknown = env.clone();
+    broadcast_unknown.event_name = "unknown.event".to_owned();
+    broadcast_unknown.target_consumer_group = None;
+    assert!(svc
+        .dispatch_inbound(broadcast_unknown)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // 已有 Inbox 消费记录时，即使消费组已下线仍返回幂等跳过确认。
+    store
+        .commit_inbox(InboxCommit {
+            consumer_group: "missing-group".to_owned(),
+            source_service: "gw-orders".to_owned(),
+            event_id: "evt-missing-1".to_owned(),
+            event_name: "orders.created".to_owned(),
+            outcome: InboxOutcome::Processed,
+            versioned_key: None,
+            processed_at_ms: 1_000,
+        })
+        .await
+        .unwrap();
+    env.target_consumer_group = Some("missing-group".to_owned());
+    assert_eq!(
+        svc.dispatch_inbound(env).await.unwrap(),
+        vec![InboxOutcome::DuplicateSkipped]
+    );
+}

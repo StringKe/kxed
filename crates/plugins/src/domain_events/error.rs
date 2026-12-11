@@ -21,6 +21,11 @@ pub enum DomainEventError {
         consumer_group: String,
         message: String,
     },
+    #[error("domain event consumer group `{consumer_group}` not found for event `{event_name}`")]
+    ConsumerGroupNotFound {
+        event_name: String,
+        consumer_group: String,
+    },
     #[error("invalid domain event argument: {0}")]
     InvalidArgument(String),
     #[error("domain events plugin is not registered in AppState")]
@@ -61,6 +66,11 @@ kxed_core::impl_call_failure!(DomainEventError {
     DomainEventError::Store { .. } => ("domain_event_store_failed", Indeterminate, internal),
     DomainEventError::Transport(_) => ("domain_event_transport_failed", Indeterminate, internal),
     DomainEventError::Handler { .. } => ("domain_event_handler_failed", Indeterminate, internal),
+    DomainEventError::ConsumerGroupNotFound { .. } => (
+        "domain_event_consumer_group_not_found",
+        NotExecuted,
+        SERVICE_UNAVAILABLE
+    ),
 });
 
 impl From<DomainEventError> for PluginError {
@@ -127,6 +137,15 @@ mod tests {
                 "domain_event_handler_failed",
                 FailureClass::Indeterminate,
                 StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                DomainEventError::ConsumerGroupNotFound {
+                    event_name: "orders.created".to_owned(),
+                    consumer_group: "analytics".to_owned(),
+                },
+                "domain_event_consumer_group_not_found",
+                FailureClass::NotExecuted,
+                StatusCode::SERVICE_UNAVAILABLE,
             ),
         ];
 
