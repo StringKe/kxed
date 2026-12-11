@@ -228,7 +228,6 @@ pub async fn refund_order(ctx: &AppCtx, input: Id<i64>) -> Result<String, AppErr
 | gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new()` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）并导出 `.proto` 定义，见 [Procedure 的 gRPC 导出](../crates/plugins/docs/RPC-GRPC.md) |
 | JSON-RPC 2.0 双向桥接 | `rpc-jsonrpc` + `JsonRpcPlugin::new()` | 默认挂载 `POST /jsonrpc`（支持单条/批量、Notification、方法别名与前缀映射），复用固定 8 步流水线；另开 `http-client` 可用 `JsonRpcClient` 发起带 SSRF 防护的出站调用，见 [JSON-RPC 2.0 桥接](../crates/plugins/docs/RPC-JSONRPC.md) |
 | AI MCP 工具服务与治理模式 | `rpc-mcp` + `McpPlugin::new()` | 在 `POST /mcp` 暴露平铺工具列表，或切至 `.with_governance_mode()` / `McpGovernanceConfig` 收敛为 `search_tools` 与 `execute_tools` 双元工具，按调用者权限过滤、高危 `risk = "high"` 引导 `dry_run` 并支持批量调用，见 [Procedure 的 MCP 工具导出](../crates/plugins/docs/RPC-MCP.md) |
-| Tauri 2 桌面端 IPC | `kxed-tauri` + `procedure-client` | 桌面进程内嵌运行 kxed，前端同一套 TS 调用按 `rpc.local` 与 `rpc.remote` 透明分流本机能力与云端接口，见 [Tauri 桌面端集成](../desktop/README.md) |
 
 生成的 TypeScript 客户端直接按点分命名空间提供完整类型推导与异步迭代器订阅：
 

@@ -1,6 +1,4 @@
-use super::guide_pages::{
-    index_order, index_titles, names_and_numbers, nav_order, page_shape, run,
-};
+use super::guide_pages::{index_order, index_titles, names_and_numbers, page_shape, run};
 use super::Tracked;
 
 const PAGE: &str = "# 后台任务\n\n本篇做一个后台任务。\n\n## 写代码\n\n新建 `Cargo.toml`：\n\n```toml\n[package]\nname = \"guide-tasks\"\n```\n\n## 验证\n\n```bash exec\ncurl http://127.0.0.1:8080/\n```\n\n## 参考\n\n见规格。\n";
@@ -90,18 +88,7 @@ fn exactly_one_verify_section_with_an_exec_block_is_required() {
     let plain = page_shape(PAGE_PATH, &PAGE.replace("```bash exec", "```bash"));
     assert_eq!(plain, ["docs/guide/04-tasks.md:14: `## 验证` needs at least one ```bash exec block so guide-check runs it"]);
     let long = format!("{PAGE}{}", "x\n".repeat(400));
-    assert!(page_shape(PAGE_PATH, &long)[0].contains("lines besides the running demos; split it"));
-}
-
-#[test]
-fn a_running_demo_block_does_not_count_toward_the_page_limit() {
-    let body = "fn demo() {}\n".repeat(400);
-    let demo = format!(
-        "{PAGE}## 在线运行\n\n正文。\n\n<!-- 不编译：摘自 examples/site/src/demos/backend_task.rs -->\n```rust,ignore demo=task/doc-stats\n{body}```\n"
-    );
-    assert_eq!(page_shape(PAGE_PATH, &demo), Vec::<String>::new());
-    let plain = demo.replace("rust,ignore demo=task/doc-stats", "rust,ignore");
-    assert!(page_shape(PAGE_PATH, &plain)[0].contains("lines besides the running demos"));
+    assert!(page_shape(PAGE_PATH, &long)[0].contains("lines; split it"));
 }
 
 #[test]
@@ -132,14 +119,17 @@ fn badly_named_files_are_reported_and_the_index_and_troubleshooting_are_allowed(
 }
 
 #[test]
-fn the_index_must_list_every_page_in_order() {
+fn the_index_must_list_every_page_with_troubleshooting_last() {
     let expected = names(&["01-start.md", "02-http.md", "troubleshooting.md"]);
     let index = "# 教程\n\n1. [起点](01-start.md)\n2. [HTTP](./02-http.md#写代码)\n\n[排查](troubleshooting.md)、[索引](README.md)、[规格](../SPEC.md)\n";
     assert!(index_order("docs/guide/README.md", index, &expected).is_empty());
-    let swapped = "1. [HTTP](02-http.md)\n2. [起点](01-start.md)\n3. [排查](troubleshooting.md)\n";
+    let grouped = "1. [HTTP](02-http.md)\n2. [起点](01-start.md)\n\n[排查](troubleshooting.md)\n";
+    assert!(index_order("docs/guide/README.md", grouped, &expected).is_empty());
+    let early_troubleshooting =
+        "1. [排查](troubleshooting.md)\n2. [起点](01-start.md)\n3. [HTTP](02-http.md)\n";
     assert_eq!(
-        index_order("docs/guide/README.md", swapped, &expected),
-        ["docs/guide/README.md lists [02-http.md, 01-start.md, troubleshooting.md] but the guide pages in order are [01-start.md, 02-http.md, troubleshooting.md]; keep its lists in sync with the tutorial group order in examples/site/config/nav.toml"]
+        index_order("docs/guide/README.md", early_troubleshooting, &expected),
+        ["docs/guide/README.md lists [troubleshooting.md, 01-start.md, 02-http.md] but the guide pages are [01-start.md, 02-http.md, troubleshooting.md]; list every guide page once and keep troubleshooting.md last"]
     );
     let missing = "1. [起点](01-start.md)\n2. [排查](troubleshooting.md)\n";
     assert_eq!(
@@ -199,15 +189,6 @@ fn numbered_index_links_read_the_page_title_and_troubleshooting_stays_unnumbered
     assert_eq!(
         index_titles("docs/guide/README.md", bullets, &titles).len(),
         1
-    );
-}
-
-#[test]
-fn the_index_order_follows_the_tutorial_groups_of_the_site_nav() {
-    let nav = "[[section]]\nkey = \"concepts\"\n[[section.group]]\npages = [{ path = \"docs/MODEL.md\" }]\n\n[[section]]\nkey = \"tutorial\"\n[[section.group]]\npages = [{ path = \"docs/guide/02-http.md\" }, { path = \"plugins/livecell/fly/docs/FLY-GUIDE.md\" }]\n[[section.group]]\npages = [{ path = \"docs/guide/01-start.md\" }]\n";
-    assert_eq!(
-        nav_order(nav).unwrap(),
-        names(&["02-http.md", "01-start.md"])
     );
 }
 

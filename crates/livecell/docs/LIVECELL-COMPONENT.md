@@ -6,7 +6,7 @@
 
 - 契约文档：内置组件行为见 [SDUI 合同](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)，后台资源见 [Fly](FLY.md)。
 - 术语与示例：名词见 [术语表的 Livecell、SDUI 与 Fly](../../../docs/GLOSSARY.md#livecellsdui-与-fly)，独立工程见 [livecell-custom-field](../../../examples/livecell-custom-field/README.md)。
-- 实时示例：[kxed.dev](https://kxed.dev) 上带 `demo=` 标记的代码块会在上方直接运行同一段源码，机制见 [官网示例的 README](../../../examples/site/README.md#实时示例)。
+- 完整可运行自定义字段工程见 [livecell-custom-field 示例](../../../examples/livecell-custom-field/README.md)。
 - 导入路径：本文默认使用 facade 路径；直接依赖底层 crate 时，将 `kxed::plugins::livecell::sdui::` 替换为 `kxed_livecell::sdui::`、将 `kxed::plugins::livecell::` 替换为 `kxed_livecell::` 即可。
 
 ```mermaid
@@ -163,8 +163,8 @@ async fn main() -> kxed::Result<()> {
 cargo run
 ```
 
-<!-- 不编译：摘自 examples/site/src/demos/component_field.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=component/duration-field
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 const DURATION_INPUT: ElementKind = ElementKind::input_control("app-duration");
 
 pub struct Duration {

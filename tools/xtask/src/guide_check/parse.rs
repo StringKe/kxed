@@ -71,8 +71,7 @@ pub(super) fn parse_sections(markdown: &str) -> Result<(BTreeMap<String, String>
         let trimmed = line.trim();
         if let Some(info) = trimmed.strip_prefix(FENCE) {
             let language = info.split([',', ' ']).next().unwrap_or_default();
-            let is_demo = info.split([',', ' ']).any(|word| word.starts_with("demo="));
-            let action = if TRACKED.contains(&language) && !is_demo {
+            let action = if TRACKED.contains(&language) {
                 Some(action_for(&marker, number)?)
             } else {
                 None

@@ -1,17 +1,16 @@
 //! `docs/guide/` 分篇的固定写法：读者从任一篇开始都能先看到完整工程、再按验证命令跑通。
 //! 编号连续、索引按序列全、首段简短、先给代码、恰好一个带 `bash exec` 的 `## 验证`、篇幅有限。
 
-use super::markdown::{line_of, options, outline, Outline};
+use super::markdown::{line_of, options, outline};
 use super::{links, read, Tracked};
 use crate::guide_check::catalog::{self, GUIDE_DIR};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 const INDEX: &str = "README.md";
 const TROUBLESHOOTING: &str = "troubleshooting.md";
-const NAV: &str = "examples/site/config/nav.toml";
-const TUTORIAL: &str = "tutorial";
 const VERIFY: &str = "验证";
 const INTRO_SENTENCES: usize = 2;
 const INTRO_CHARS: usize = 120;
@@ -47,9 +46,6 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             .filter_map(|page| page.rsplit('/').next())
             .map(str::to_owned)
             .collect();
-        if tracked.is_file(NAV) {
-            expected = nav_order(&read(root, NAV)?)?;
-        }
         if names.iter().any(|name| name == TROUBLESHOOTING) {
             expected.push(TROUBLESHOOTING.to_owned());
         }
@@ -69,29 +65,6 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         failures.extend(index_titles(&index, &read(root, &index)?, &titles));
     }
     Ok(failures)
-}
-
-/// 站点教程大区左栏的分篇文件名，按分组展开后的阅读顺序；索引与左栏同序，读者在两处走同一条路径。
-pub(super) fn nav_order(source: &str) -> Result<Vec<String>> {
-    let table: toml::Table = source.parse().context("nav.toml does not parse")?;
-    let sections = table.get("section").and_then(toml::Value::as_array);
-    let tutorial = sections
-        .into_iter()
-        .flatten()
-        .find(|section| section.get("key").and_then(toml::Value::as_str) == Some(TUTORIAL));
-    let groups = tutorial
-        .and_then(|section| section.get("group"))
-        .and_then(toml::Value::as_array);
-    let prefix = format!("{GUIDE_DIR}/");
-    Ok(groups
-        .into_iter()
-        .flatten()
-        .filter_map(|group| group.get("pages").and_then(toml::Value::as_array))
-        .flatten()
-        .filter_map(|page| page.get("path").and_then(toml::Value::as_str))
-        .filter_map(|path| path.strip_prefix(&prefix))
-        .map(str::to_owned)
-        .collect())
 }
 
 fn h1(source: &str) -> String {
@@ -169,7 +142,7 @@ fn well_named(name: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// 索引里指向本目录 Markdown 的链接按首次出现排序，必须与分篇顺序加排查页完全一致。
+/// 索引里指向本目录 Markdown 的链接必须覆盖全部分篇与排查页（可按主题分组排列，排查页排在最后）。
 pub(super) fn index_order(index: &str, source: &str, expected: &[String]) -> Vec<String> {
     let mut listed: Vec<String> = Vec::new();
     for link in links::outline(source).links {
@@ -183,25 +156,18 @@ pub(super) fn index_order(index: &str, source: &str, expected: &[String]) -> Vec
             listed.push(path.to_owned());
         }
     }
-    if listed == expected {
+    let listed_set: BTreeSet<&str> = listed.iter().map(String::as_str).collect();
+    let expected_set: BTreeSet<&str> = expected.iter().map(String::as_str).collect();
+    let troubleshooting_last = !expected_set.contains(TROUBLESHOOTING)
+        || listed.last().map(String::as_str) == Some(TROUBLESHOOTING);
+    if listed_set == expected_set && troubleshooting_last {
         return Vec::new();
     }
-    vec![format!("{index} lists [{}] but the guide pages in order are [{}]; keep its lists in sync with the tutorial group order in {NAV}", listed.join(", "), expected.join(", "))]
-}
-
-/// `demo=` 代码块逐字等于站点真正运行的源码，长度由示例决定，不占分篇的行数额度；正文与普通代码块仍受 `PAGE_LINES` 约束。
-fn demo_lines(outline: &Outline) -> usize {
-    outline
-        .fences
-        .iter()
-        .filter(|fence| {
-            fence
-                .info
-                .split([' ', ','])
-                .any(|word| word.starts_with("demo="))
-        })
-        .map(|fence| fence.body.lines().count() + 2)
-        .sum()
+    vec![format!(
+        "{index} lists [{}] but the guide pages are [{}]; list every guide page once and keep {TROUBLESHOOTING} last",
+        listed.join(", "),
+        expected.join(", ")
+    )]
 }
 
 struct Paragraph {
@@ -247,10 +213,10 @@ fn sentences(text: &str) -> usize {
 pub(super) fn page_shape(page: &str, source: &str) -> Vec<String> {
     let mut failures = Vec::new();
     let outline = outline(source);
-    let lines = source.lines().count() - demo_lines(&outline);
+    let lines = source.lines().count();
     if lines > PAGE_LINES {
         failures.push(format!(
-            "{page} has {lines} lines besides the running demos; split it so each guide page stays within {PAGE_LINES}"
+            "{page} has {lines} lines; split it so each guide page stays within {PAGE_LINES}"
         ));
     }
     let paragraphs = paragraphs(source);

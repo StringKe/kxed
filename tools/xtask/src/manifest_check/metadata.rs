@@ -4,8 +4,7 @@ use std::path::Path;
 use toml::{Table, Value};
 
 pub(super) const REQUIRED_README: &str = "README.md";
-pub(super) const REQUIRED_README_LINKS: &[&str] =
-    &[HOMEPAGE, REPOSITORY, "https://crates.io/crates/kxed"];
+pub(super) const REQUIRED_README_LINKS: &[&str] = &[REPOSITORY, "https://crates.io/crates/kxed"];
 
 const VALID_CATEGORIES: &[&str] = &[
     "asynchronous",

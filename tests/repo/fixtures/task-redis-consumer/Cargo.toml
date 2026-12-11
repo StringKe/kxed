@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "Tests standalone consumption of kxed Task with Redis storage."
 repository = "https://github.com/StringKe/kxed"
-homepage = "https://kxed.dev"
+homepage = "https://github.com/StringKe/kxed"
 keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 

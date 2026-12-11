@@ -200,57 +200,7 @@ websocat ws://127.0.0.1:8080/ws
 socket.broadcast(ROOM, said).except(socket.connection_id()).await?;
 ```
 
-需要展示「当前页面有几人正在浏览」这类实时在线成员表时，为连接绑定 `Uid` 并调用 `join_with` 加入带元数据的 Presence 频道。下方是官网实时在线人数组件的运行源码：
-
-<!-- 不编译：由官网 examples/site 编译并在页面上方实时运行 -->
-```rust,ignore demo=presence/viewers
-#[derive(Deserialize)]
-struct Hello {
-    page: String,
-}
-
-/// 浏览器连上后发的第一帧带页面路径；之后服务端只推送 Presence 的 `presence_state` 与 `presence_diff`。
-pub async fn viewers(mut socket: Ws) -> Result<(), AppErr> {
-    let live = socket.require_state::<Live>()?;
-    let Some(_slot) = live.connections.admit(socket.client_ip()) else {
-        // 升级已经完成，只在关闭前说明原因：不写这一帧，浏览器只能看到一次普通的断开。
-        let _ = socket.send_text(json!({ "rejected": "busy" }).to_string());
-        let _ = socket.close();
-        return Ok(());
-    };
-    // 匿名连接没有身份，自己 bind 一个；连接结束时自动解除，成员随之离开。
-    socket.bind(Uid::of("viewer", &live.viewer().to_string()))?;
-    socket.join_with("presence.site", &json!({}))?;
-    send_members(&socket, "presence.site")?;
-    let hello = timeout(Duration::from_secs(5), socket.recv()).await;
-    if let Ok(Ok(Some(frame))) = hello {
-        if let Some(topic) = frame
-            .json::<Hello>()
-            .ok()
-            .and_then(|hello| page_topic(&live, &hello.page))
-        {
-            socket.join_with(&topic, &json!({}))?;
-            send_members(&socket, &topic)?;
-        }
-    }
-    // 之后的帧只是心跳，读到对端离开为止。
-    while let Ok(Some(_)) = socket.recv().await {}
-    Ok(())
-}
-
-/// 自定义 `Ws` 只收到后续的 `presence_diff`，起点的成员表要自己读本进程的全集群副本发给它。
-fn send_members(socket: &Ws, topic: &str) -> Result<(), AppErr> {
-    let present = socket.topic_presence(topic, 1024)?;
-    let members: Vec<_> = present
-        .members
-        .iter()
-        .map(|member| json!({ "id": String::from_utf8_lossy(&member.uid.0) }))
-        .collect();
-    let frame = json!({ "type": "presence_state", "topic": topic, "members": members });
-    socket.send_text(frame.to_string())?;
-    Ok(())
-}
-```
+需要展示「当前页面有几人正在浏览」这类实时在线成员表时，为连接绑定 `Uid` 并调用 `join_with` 加入带元数据的 Presence 频道（详见 [Presence 指南](../../crates/runtime/docs/PRESENCE-GUIDE.md)）。
 
 ## 心跳保活与踢人下线
 

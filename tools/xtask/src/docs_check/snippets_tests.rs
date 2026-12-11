@@ -58,18 +58,6 @@ fn unlabeled_fences_and_unknown_attributes_fail_while_other_languages_pass() {
 }
 
 #[test]
-fn a_demo_marker_is_not_an_unknown_attribute_but_an_ignored_demo_still_needs_its_reason() {
-    let reasoned = "<!-- 不编译：摘自 examples/site/src/demos/a.rs -->\n```rust,ignore demo=sdui/buttons\nx\n```\n";
-    assert!(check(DOCUMENT, reasoned, &BTreeSet::new()).is_empty());
-    let compiled = "```rust demo=sdui/buttons\nfn main() {}\n```\n";
-    assert!(check(DOCUMENT, compiled, &wired()).is_empty());
-    let bare = "```rust,ignore demo=sdui/buttons\nx\n```\n";
-    assert_eq!(check(DOCUMENT, bare, &BTreeSet::new()).len(), 1);
-    let empty_name = "```rust demo=\nfn main() {}\n```\n";
-    assert_eq!(check(DOCUMENT, empty_name, &wired()).len(), 1);
-}
-
-#[test]
 fn doc_includes_resolve_relative_to_the_lib_rs_and_skip_comments() {
     let sources = [
         ("crates/kxed/src/lib.rs".to_owned(), "#[cfg(doctest)]\n#[doc = include_str!(\"../../../docs/PLUGIN.md\")]\nmod plugin_guide {}\n// #[doc = include_str!(\"../NOTES.md\")]\n".to_owned()),

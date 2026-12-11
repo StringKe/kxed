@@ -204,7 +204,7 @@ async fn submit_order(
 
 ## SEO / AIO / GEO 与 SPA 首屏注入
 
-`kxed::http` 与 `kxed::http::seo` 内置搜索引擎与生成式检索（AIO / GEO）原语，以及 CSR SPA 首屏 `<head>` 与初始态注入能力（详见官网标杆实现 [`examples/site`](../examples/site/README.md)）：
+`kxed::http` 与 `kxed::http::seo` 内置搜索引擎与生成式检索（AIO / GEO）原语，以及 CSR SPA 首屏 `<head>` 与初始态注入能力：
 
 | 能力 | 公开符号 | 说明 |
 | --- | --- | --- |

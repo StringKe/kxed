@@ -11,13 +11,12 @@ const SVG_ALLOWED_DIRS: &[&str] = &[
     "crates/livecell/src/sdui/widgets",
 ];
 
-/// 允许手写 SVG 的单文件：整页插画、空态、fuzz 样例、示例占位缩略图与文档站点独有图标。
+/// 允许手写 SVG 的单文件：整页插画、空态、fuzz 样例与示例占位缩略图。
 const SVG_ALLOWED_FILES: &[&str] = &[
     "crates/livecell/src/sdui/feedback/illustration.rs",
     "crates/livecell/src/sdui/feedback/empty.rs",
     "crates/livecell/src/sdui/notification/fuzz.rs",
     "examples/full-admin/src/media.rs",
-    "examples/site/src/layout/icons.rs",
 ];
 
 const SVG_PATTERNS: &[&str] = &["<svg", "HtmlElement::new(\"svg\")"];

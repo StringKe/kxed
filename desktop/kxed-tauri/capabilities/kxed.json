@@ -1,6 +1,0 @@
-{
-  "identifier": "kxed",
-  "description": "kxed procedure IPC for the bundled frontend in the main window only.",
-  "windows": ["main"],
-  "permissions": ["allow-kxed-rpc", "allow-kxed-rpc-cancel", "allow-kxed-rpc-ack"]
-}

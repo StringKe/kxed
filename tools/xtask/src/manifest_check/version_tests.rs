@@ -45,7 +45,7 @@ fn non_alpha_or_mismatched_versions_and_invalid_metadata_fail() {
             "publish": null,
             "license": "MIT",
             "repository": "https://github.com/StringKe/kxed",
-            "homepage": "https://kxed.dev",
+            "homepage": "https://github.com/StringKe/kxed",
             "documentation": "https://docs.rs/wrong",
             "description": "kernel",
             "keywords": ["BadSlug!"],
@@ -70,7 +70,8 @@ fn non_alpha_or_mismatched_versions_and_invalid_metadata_fail() {
 
 #[test]
 fn publishable_package_readme_checks_manifest_packaging_and_kxed_links() {
-    let valid_readme = "Part of kxed: https://kxed.dev | https://github.com/StringKe/kxed | https://crates.io/crates/kxed\n";
+    let valid_readme =
+        "Part of kxed: https://github.com/StringKe/kxed | https://crates.io/crates/kxed\n";
     let valid_manifest: Table =
         "[package]\nname = \"kxed-demo\"\nreadme = \"README.md\"\nexclude = [\"tests/**\"]\n"
             .parse()
@@ -112,7 +113,6 @@ fn publishable_package_readme_checks_manifest_packaging_and_kxed_links() {
         "kxed-bad: package.readme must be \"README.md\"",
         "kxed-bad: package.exclude `*.md` must not exclude README.md",
         "kxed-bad: package.include must include README.md",
-        "kxed-bad: README.md must link to `https://kxed.dev`",
         "kxed-bad: README.md must link to `https://github.com/StringKe/kxed`",
         "kxed-bad: README.md must link to `https://crates.io/crates/kxed`",
     ] {

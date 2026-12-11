@@ -1,12 +1,10 @@
 mod bench_compare;
 mod bump_version;
-mod cloudflare;
 mod code_shape;
 mod compose;
 mod config_check;
 mod db_outage;
 mod default_process_smoke;
-mod desktop;
 #[cfg(unix)]
 mod disk_full;
 mod docs_check;
@@ -68,8 +66,6 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "verify-all" => verify_all::run(args),
         "ws-blackhole" => no_arguments(&command, args, ws_blackhole::run),
         "fuzz" => fuzz::run(args),
-        "desktop" => desktop::run(args),
-        "cloudflare" => cloudflare::run(args),
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
         "release" => gate::release(args),
@@ -143,8 +139,6 @@ fn print_help() {
            {perf_smoke}\n\
            {verify_all}\n\
            {fuzz}\n\
-           {desktop}\n\
-           {cloudflare}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
            {doctor}\n\
@@ -183,8 +177,6 @@ fn print_help() {
            {vm}\n\
            kustomize-parse <path>...",
         fuzz = fuzz::USAGE,
-        desktop = desktop::USAGE,
-        cloudflare = cloudflare::USAGE,
         perf_smoke = perf_smoke::USAGE,
         target_gc = target_gc::USAGE,
         doctor = doctor::USAGE,

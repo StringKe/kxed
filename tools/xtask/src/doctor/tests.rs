@@ -57,10 +57,7 @@ fn the_gate_checks_only_tools_its_planned_steps_use() {
         Some(&["test-build"])
     ));
     assert!(needed(tool("cargo-audit"), Purpose::Gate, None));
-    assert!(
-        needed(tool("cargo-deny"), Purpose::Gate, None),
-        "desktop-check audits desktop/Cargo.lock"
-    );
+    assert!(!needed(tool("cargo-deny"), Purpose::Gate, None));
     assert!(!needed(tool("cargo-deny"), Purpose::Gate, Some(test)));
     assert!(needed(
         tool("cargo-deny"),
@@ -84,30 +81,6 @@ fn npx_is_required_exactly_when_the_openapi_lint_step_is_planned() {
     assert!(!needed(npx, Purpose::Release, None));
     assert_eq!(npx.candidates.len(), 1);
     assert_eq!(npx.candidates[0], ["npx", "--version"]);
-}
-
-/// `cloudflare build` 只交叉编译，要 zig 与 cargo-zigbuild；`deploy` 另要 Docker 构建镜像、npx 运行 wrangler。
-#[test]
-fn cloudflare_build_needs_the_cross_compiler_and_deploy_adds_docker_and_npx() {
-    let build: &[&str] = &["cloudflare-build"];
-    let deploy: &[&str] = &["cloudflare-build", "cloudflare-deploy"];
-    for name in ["zig", "cargo-zigbuild"] {
-        assert!(
-            needed(tool(name), Purpose::Cloudflare, Some(build)),
-            "{name}"
-        );
-        assert!(!needed(tool(name), Purpose::Gate, None), "{name}");
-    }
-    for name in ["docker", "npx"] {
-        assert!(
-            !needed(tool(name), Purpose::Cloudflare, Some(build)),
-            "{name}"
-        );
-        assert!(
-            needed(tool(name), Purpose::Cloudflare, Some(deploy)),
-            "{name}"
-        );
-    }
 }
 
 /// 探测与安装提示里的日期要跟 `fuzz/rust-toolchain.toml` 一起改，否则 gate 预检查的是另一个 nightly。

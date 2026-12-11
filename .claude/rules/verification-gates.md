@@ -17,8 +17,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - `target/` 是可重建缓存。只有一个 `target/`，另有 guide-check、package-consumers 两个独立 workspace 的构建目录、`fuzz/target` 与 loom 步骤的 `target/loom`；升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或删除 `target/debug/incremental`），接受一次全量重编。不为临时实验或 worktree 新建 `CARGO_TARGET_DIR`，不为加速一轮验证修改 debug profile。
-- `desktop/` 是 Tauri 2 的独立 workspace，gate 的 `desktop-check`（紧跟 `fuzz-check`）核对 `desktop/Cargo.lock` 与根锁一致，并在 `desktop/` 里跑 fmt、clippy、test 与 `cargo deny check advisories`（`desktop/deny.toml` 只看 macOS 与 Windows 依赖图，不开 ignore）。改根 `Cargo.lock` 时同时运行 `cargo xtask desktop lock` 并提交 `desktop/Cargo.lock`。
-- Windows 只保证编译：gate 的 `windows-check`（紧跟 `desktop-check`）经 `cargo xwin check` 对 `x86_64-pc-windows-msvc` 检查 `kxed-core`、`kxed-runtime` 的 `procedure-client`、`kxed` 的默认与 `livecell-fly` 加 `object-store` 两组 feature，以及 `desktop/` workspace，不含 benchmark crate。
+- Windows 只保证编译：gate 的 `windows-check`（紧跟 `fuzz-check`）经 `cargo xwin check` 对 `x86_64-pc-windows-msvc` 检查 `kxed-core`、`kxed-runtime` 的 `procedure-client`、`kxed` 的默认与 `livecell-fly` 加 `object-store` 两组 feature，不含 benchmark crate。
 - gate 的 `loom`（紧跟 `windows-check`）以 `RUSTFLAGS="--cfg kxed_loom"`、`LOOM_MAX_PREEMPTIONS=3` 按成员逐个运行声明了 loom 依赖的成员的 `loom_model` 用例，成员清单与用例数基线在 `tools/xtask/src/gate/loom.rs` 的 `BASELINE`，成员掉出清单、少跑或漏跑都判 FAIL；写法见 `testing-contract` 的 loom 一节。它的构建目录固定为 `target/loom`，是「只有一个 `target/`」的例外：`RUSTFLAGS` 不同的构建会让共用目录里的依赖产物失效，与默认 `target/` 共用就要来回全量重编。
 - fuzz 运行不进日常 gate，入口是本机的 `cargo xtask fuzz run`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致、fuzz workspace 的 rustfmt 格式（根 `fmt` 步不覆盖它），并在 `fuzz/rust-toolchain.toml` 固定的 nightly 上 `cargo check` fuzz workspace。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
@@ -40,7 +39,7 @@ Session SQL store 或 `session.backend = "database"` 变化运行 `cargo xtask s
 
 ## 依赖 advisory
 
-`advisory` 步骤以 `cargo audit --deny warnings` 审计三份锁：根 `Cargo.lock`、`fuzz/Cargo.lock`，以及按 `third_party/` 补丁的上游名与版本合成的 `target/advisory/third-party.lock`。三份都不带 ignore，vulnerability、unmaintained、unsound 与 yanked 一律 FAIL；补丁所基于的上游版本有 advisory 时升级到上游修复版并删除补丁，不开 ignore。第四份 `desktop/Cargo.lock` 由 `desktop-check` 以 `cargo deny check advisories` 审计，同样不开 ignore。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`advisory` 步骤以 `cargo audit --deny warnings` 审计三份锁：根 `Cargo.lock`、`fuzz/Cargo.lock`，以及按 `third_party/` 补丁的上游名与版本合成的 `target/advisory/third-party.lock`。三份都不带 ignore，vulnerability、unmaintained、unsound 与 yanked 一律 FAIL；补丁所基于的上游版本有 advisory 时升级到上游修复版并删除补丁，不开 ignore。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 

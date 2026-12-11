@@ -40,13 +40,6 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(failures)
 }
 
-/// 官网把 `demo=<主题>/<名字>` 当实时示例标记（`examples/site`），rustdoc 忽略它，不算写错的属性。
-fn is_demo(token: &str) -> bool {
-    token
-        .strip_prefix("demo=")
-        .is_some_and(|name| !name.is_empty())
-}
-
 /// `compile_fail` 块可以带 rustc 错误码（如 `E0061`），rustdoc 据此核对编译失败的原因。
 fn is_error_code(attribute: &str) -> bool {
     attribute.len() == 5
@@ -124,10 +117,10 @@ pub(super) fn check(document: &str, source: &str, wired: &BTreeSet<String>) -> V
                 failures.push(format!("{document}:{}: code block without a language is compiled as Rust by rustdoc; give it a language", fence.line));
                 continue;
             }
-            "rust" => tokens.filter(|token| !is_demo(token)).collect(),
-            attribute if ATTRIBUTES.contains(&attribute) => std::iter::once(attribute)
-                .chain(tokens.filter(|token| !is_demo(token)))
-                .collect(),
+            "rust" => tokens.collect(),
+            attribute if ATTRIBUTES.contains(&attribute) => {
+                std::iter::once(attribute).chain(tokens).collect()
+            }
             _ => continue,
         };
         if let Some(unknown) = attributes

@@ -1,8 +1,6 @@
 mod cdylib;
 mod lock;
 mod run;
-
-pub(crate) use lock::drift;
 mod stats;
 #[cfg(test)]
 mod tests;

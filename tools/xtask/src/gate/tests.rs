@@ -124,12 +124,11 @@ fn default_features_clippy_runs_right_after_the_all_features_clippy() {
 }
 
 #[test]
-fn fuzz_and_desktop_checks_run_right_after_advisory() {
+fn fuzz_and_windows_checks_run_right_after_advisory() {
     let selected = names(&[]);
     let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
     assert_eq!(index("advisory") + 1, index("fuzz-check"));
-    assert_eq!(index("fuzz-check") + 1, index("desktop-check"));
-    assert_eq!(index("desktop-check") + 1, index("windows-check"));
+    assert_eq!(index("fuzz-check") + 1, index("windows-check"));
     assert_eq!(index("windows-check") + 1, index("loom"));
     assert!(index("loom") < index("clippy"));
     assert_eq!(names(&["--only", "advisory"]), vec!["advisory"]);

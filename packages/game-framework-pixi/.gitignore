@@ -1,4 +1,0 @@
-dist/
-.tsbuild/
-node_modules/
-*.tsbuildinfo

@@ -4,7 +4,6 @@ mod files;
 #[cfg(test)]
 mod tests;
 
-use crate::desktop;
 use crate::manifest_check;
 use crate::manifest_check::version::{
     active_stage_gate, check_version_against_gate, parse_release_version, ReleaseStage,
@@ -162,6 +161,5 @@ fn refresh_lockfiles(root: &Path) -> Result<()> {
             .current_dir(root)
             .stdout(Stdio::null())
             .args(["metadata", "--format-version", "1"]),
-    )?;
-    desktop::sync_lock()
+    )
 }

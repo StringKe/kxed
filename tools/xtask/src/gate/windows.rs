@@ -6,8 +6,8 @@ use std::process::Command;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
 
-/// benchmark crate 不在范围内；`kxed` 两组 feature 都要过，desktop 是独立 workspace。
-pub(super) fn runs() -> [&'static [&'static str]; 4] {
+/// benchmark crate 不在范围内；`kxed` 两组 feature 都要过。
+pub(super) fn runs() -> [&'static [&'static str]; 3] {
     [
         &[
             "-p",
@@ -19,12 +19,6 @@ pub(super) fn runs() -> [&'static [&'static str]; 4] {
         ],
         &["-p", "kxed"],
         &["-p", "kxed", "--features", "livecell-fly,object-store"],
-        &[
-            "--manifest-path",
-            "desktop/Cargo.toml",
-            "--workspace",
-            "--all-targets",
-        ],
     ]
 }
 
@@ -84,7 +78,6 @@ mod tests {
         assert!(joined
             .iter()
             .any(|run| run.contains("livecell-fly,object-store")));
-        assert!(joined.iter().any(|run| run.contains("desktop/Cargo.toml")));
         assert!(joined.iter().all(|run| !run.contains("bench")));
     }
 

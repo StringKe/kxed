@@ -45,11 +45,10 @@ fn allows_svg_in_allowlisted_paths_and_tests() {
         "crates/livecell/src/sdui/widgets/svg.rs",
         "crates/livecell/src/sdui/notification/fuzz.rs",
         "examples/full-admin/src/media.rs",
-        "examples/site/src/layout/icons.rs",
         "crates/livecell/src/sdui/actions/tests/chrome.rs",
         "crates/livecell/src/sdui/notification/tests.rs",
         "crates/livecell/src/sdui/table/column/boolean_tests.rs",
-        "examples/site/tests/render.rs",
+        "examples/full-admin/tests/render.rs",
         "crates/core/src/other.rs",
     ] {
         let failures = icons::failures(Path::new(path), &lines);
@@ -117,7 +116,7 @@ fn ignores_svg_and_bare_symbols_in_line_comments_and_non_rust_files() {
     )
     .is_empty());
     assert!(icons::failures(
-        Path::new("examples/site/assets/missing.svg"),
+        Path::new("examples/full-admin/assets/missing.svg"),
         &["<svg viewBox=\"0 0 10 10\"></svg>"]
     )
     .is_empty());

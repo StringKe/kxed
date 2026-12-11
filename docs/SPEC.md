@@ -193,9 +193,7 @@ kxed 明确不做以下类型的产品：
 | 通用替身（Mail/Bus Fake） | 不内置抽象总线替身（HTTP 出站用 `HttpFake`，内置能力直接查 `TestApp` 记录表） | 外部 SDK 自定业务 trait（如 `Arc<dyn Mailer>`），生产与测试分别经 `App::provide` 注入真实客户端与内存替身 |
 | 开发期改代码自动重启 | kxed 二进制不监听文件、不内置热重启守护进程 | 纯后端开发使用外部 `bacon` 或 `watchexec` 监听源码重跑 `cargo run`；前后端分离开发可由 Vite 插件在 Vite 进程内构建并重启后端（也支持 `attach` 模式接外部工具） |
 | 超过 32 个活实例 | 不支持：32 是全网状会话与放置探针 `O(N²)` 的硬上限；超限时仅 Resident 与内存 Cron 拒绝新激活，无状态协议与持久 Task 照常运行 | 由 [BENCH O7](../benchmark/docs/BENCH.md#34-多进程-fabric-门禁) 33 节点用例验证；扩容拆分见 [扩容指南](SCALING.md#32-个活进程上限) |
-| Windows 平台 | 仅保证 `kxed-core`、`kxed`、`kxed-runtime` 与 `desktop/` 通过交叉 `cargo check`（`windows-check`），不做服务端运行验证 | 服务端运行在 Linux，macOS 供本地开发，Windows 仅支持 `kxed-tauri` 桌面客户端；见 [容量与限制](LIMITS.md#3-平台边界) |
-| macOS 13 及更早桌面端 | 不支持：`kxed-tauri` 的多窗口隔离依赖 macOS 14 WebKit 按 label 隔离存储 | `bundle.macOS.minimumSystemVersion` 固定要求 `14.0`；见 [desktop/README](../desktop/README.md#接入) |
-| 桌面应用代码签名 | 不做：框架不托管开发者证书，安装包签名与公证由应用发布流水线完成 | 配置指引见 [desktop/README](../desktop/README.md#发布与签名) |
+| Windows 平台 | 仅保证 `kxed-core`、`kxed` 与 `kxed-runtime` 通过交叉 `cargo check`（`windows-check`），不做服务端运行验证 | 服务端运行在 Linux，macOS 供本地开发；见 [容量与限制](LIMITS.md#3-平台边界) |
 
 #### 补充细则：协议、分页、上传与可观测
 
@@ -946,8 +944,6 @@ local  = ["fs.", "device."]          # 配了 remote 时仍留在本机执行的
 | 桌面端首次登录后核对远端 `_describe` 发现本机前缀与远端重名，或某名字两边都无 | 登录失败，返回 500 `rpc_placement_conflict` |
 | 远端网络不可达 | 立即返回 503 `unavailable`（`reason = "offline"`），不离线排队、不自动重发 mutation |
 | 远端返回结构与本机声明的输出类型不兼容 | 返回 502 `rpc_remote_mismatch` |
-
-桌面端 WebView 隔离（每窗口随机 HttpOnly `kxed_page` 句柄）与 `kxed_rpc` / `kxed_rpc_cancel` 调用取消（页面刷新、跳转或关窗自动触发 499 `rpc_cancelled`）详见 [`kxed-tauri` 文档](../desktop/README.md)。
 
 ---
 

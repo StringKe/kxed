@@ -133,9 +133,8 @@
 | 运行平台 | 官方保证范围 | 不保证或受限范围 |
 |---|---|---|
 | Linux（`x86_64`、`aarch64`） | 生产环境首选目标平台，全部部署模板、多进程组网门禁与内核级故障注入均在 Linux 上实测验收 | 无限制 |
-| macOS 14 及以上 | 本地开发与测试支持平台；`kxed-tauri` 桌面端多窗口独立 Cookie 隔离已在真机验证 | macOS 13 及更早系统不支持按窗口隔离 WKWebView 存储，调用 `open_page` 会直接报错拦截 |
-| Windows（`x86_64-pc-windows-msvc`） | 日常 CI 通过 `cargo xwin check` 保证核心库、官方插件与桌面端代码编译零报错 | 未维护 Windows 真机 WebView2 与系统凭据库自动化运行矩阵，运行期兼容问题按反馈修复 |
-| 桌面端安装包签名 | 框架代码完全兼容 macOS Hardened Runtime 要求（见 [desktop/README](../desktop/README.md#发布与签名)） | 框架不提供预编译二进制，Apple/Windows 开发者证书签名与公证由业务方自行完成 |
+| macOS 14 及以上 | 本地开发与测试支持平台 | 不作为生产部署目标 |
+| Windows（`x86_64-pc-windows-msvc`） | 日常 CI 通过 `cargo xwin check` 保证核心库与官方插件代码编译零报错 | 未维护 Windows 真机服务端运行矩阵，运行期兼容问题按反馈修复 |
 
 ## 4. Fabric 加密成本
 

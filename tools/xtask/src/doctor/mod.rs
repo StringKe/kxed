@@ -1,4 +1,4 @@
-//! 本地前置条件检查：gate、release、fuzz、真实库轮次与 Cloudflare 部署各自要的工具，以及 smoke 的固定端口；gate 与 release 在第一步之前用同一个检查，只核对计划内步骤要用的工具，缺什么一次报全。
+//! 本地前置条件检查：gate、release、fuzz 与真实库轮次各自要的工具，以及 smoke 的固定端口；gate 与 release 在第一步之前用同一个检查，只核对计划内步骤要用的工具，缺什么一次报全。
 
 mod ports;
 
@@ -6,7 +6,7 @@ use anyhow::{bail, Result};
 use ports::busy_smoke_ports;
 use std::process::{Command, Stdio};
 
-pub const USAGE: &str = "doctor [--for gate|release|fuzz|services|cloudflare]...";
+pub const USAGE: &str = "doctor [--for gate|release|fuzz|services]...";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Purpose {
@@ -14,17 +14,10 @@ pub enum Purpose {
     Release,
     Fuzz,
     Services,
-    Cloudflare,
 }
 
 impl Purpose {
-    const ALL: [Self; 5] = [
-        Self::Gate,
-        Self::Release,
-        Self::Fuzz,
-        Self::Services,
-        Self::Cloudflare,
-    ];
+    const ALL: [Self; 4] = [Self::Gate, Self::Release, Self::Fuzz, Self::Services];
 
     fn parse(value: &str) -> Result<Self> {
         Ok(match value {
@@ -32,9 +25,8 @@ impl Purpose {
             "release" => Self::Release,
             "fuzz" => Self::Fuzz,
             "services" => Self::Services,
-            "cloudflare" => Self::Cloudflare,
             other => {
-                bail!("--for accepts gate, release, fuzz, services or cloudflare, not {other}")
+                bail!("--for accepts gate, release, fuzz or services, not {other}")
             }
         })
     }
@@ -66,7 +58,7 @@ const fn tool(
     }
 }
 
-use Purpose::{Cloudflare, Fuzz, Gate, Release, Services};
+use Purpose::{Fuzz, Gate, Release, Services};
 
 const VP_STEPS: &[&str] = &[
     "browser-check",
@@ -112,8 +104,8 @@ pub const TOOLS: &[Tool] = &[
     tool(
         "cargo-deny",
         &[&["cargo", "deny", "--version"]],
-        &[Gate, Release],
-        &["desktop-check", "license"],
+        &[Release],
+        &["license"],
         "cargo install --locked cargo-deny",
     ),
     tool(
@@ -147,8 +139,8 @@ pub const TOOLS: &[Tool] = &[
     tool(
         "npx",
         &[&["npx", "--version"]],
-        &[Gate, Cloudflare],
-        &["rpc-targets", "cloudflare-deploy"],
+        &[Gate],
+        &["rpc-targets"],
         "install Node.js 22.12 or newer (the one vp manages includes npx); rpc-targets runs a pinned @redocly/cli through npx",
     ),
     tool(
@@ -190,29 +182,9 @@ pub const TOOLS: &[Tool] = &[
     tool(
         "docker",
         &[&["docker", "version", "--format", "{{.Server.Version}}"]],
-        &[Release, Services, Cloudflare],
-        &[
-            "compose",
-            "deploy-static",
-            "deploy-template",
-            "k8s-runtime",
-            "cloudflare-deploy",
-        ],
+        &[Release, Services],
+        &["compose", "deploy-static", "deploy-template", "k8s-runtime"],
         "install Docker Desktop or OrbStack and start it",
-    ),
-    tool(
-        "zig",
-        &[&["zig", "version"]],
-        &[Cloudflare],
-        &[],
-        "mise use -g zig@0.17.1",
-    ),
-    tool(
-        "cargo-zigbuild",
-        &[&["cargo-zigbuild", "--version"]],
-        &[Cloudflare],
-        &[],
-        "cargo install --locked cargo-zigbuild",
     ),
     tool(
         "kubectl",

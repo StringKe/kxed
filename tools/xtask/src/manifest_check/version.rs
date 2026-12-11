@@ -8,7 +8,7 @@ use std::path::Path;
 use toml::{Table, Value};
 
 pub const REPOSITORY: &str = "https://github.com/StringKe/kxed";
-pub const HOMEPAGE: &str = "https://kxed.dev";
+pub const HOMEPAGE: &str = REPOSITORY;
 pub const LICENSE: &str = "MIT OR Apache-2.0";
 /// 当前仓库阶段强门禁默认值：未显式切换阶段开关前，仅允许 `0.0.x-alpha` 版本。
 pub const ACTIVE_RELEASE_STAGE: ReleaseStage = ReleaseStage::Alpha;

@@ -25,7 +25,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["site_links.rs"],
-        text: "the README links to kxed.dev only through the fixed entries, every other document by a repository path",
+        text: "the README contains no retired kxed.dev links and links every document by a repository path",
     },
     Rule {
         modules: &["patch_retirement.rs"],
@@ -153,11 +153,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["paragraph_length.rs"],
-        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under crates, benchmark, desktop and tools and the READMEs under deploy, examples, fuzz and tests stay within 530 characters, table cells within 280 characters of prose",
+        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under crates, benchmark and tools and the READMEs under deploy, examples, fuzz and tests stay within 530 characters, table cells within 280 characters of prose",
     },
     Rule {
         modules: &["guide_pages.rs"],
-        text: "docs/guide pages are numbered without gaps, listed in order by the index under their own titles with troubleshooting.md outside the numbered list, and follow the page structure",
+        text: "docs/guide pages are numbered without gaps, listed by the index under their own titles with troubleshooting.md last and outside the numbered list, and follow the page structure",
     },
     Rule {
         modules: &["command_names.rs", "command_reserved.rs"],
@@ -181,6 +181,6 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["published_docs.rs"],
-        text: "the pages listed in examples/site/config/nav.toml and the root README name no external framework used for comparison, and their plain or text code blocks hold no ASCII connector lines (draw them as mermaid)",
+        text: "published repository documents and the root README name no external framework used for comparison, and their plain or text code blocks hold no ASCII connector lines (draw them as mermaid)",
     },
 ];

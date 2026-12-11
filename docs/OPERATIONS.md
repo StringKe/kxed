@@ -37,7 +37,6 @@ flowchart LR
 | 在 Linux / AWS EC2 云主机上用 systemd 守护进程与内网多机组建集群 | [EC2 部署](../deploy/ec2/README.md) |
 | 部署到 Kubernetes 集群（含 Ingress、Gateway API 路由配置与滚动升级回滚策略） | [Kubernetes 部署](../deploy/k8s/README.md) |
 | 采集 `/metrics` Prometheus 指标、导出 OpenTelemetry 链路、导入 Grafana 看板与告警规则 | [可观测性配置](../deploy/observability/README.md) |
-| 查看 kxed 官网演示站自身的容器托管配置（仅供演示站参考） | [Cloudflare Containers](../deploy/cloudflare/README.md) |
 
 ## 上线与扩容核对清单
 

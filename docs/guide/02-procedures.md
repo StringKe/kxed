@@ -108,46 +108,7 @@ curl --silent -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/not
 - 第 2 和第 3 条请求分别用 REST 和 RPC 调用同一个 `count` 函数，均返回 `1`。
 - 第 4 条请求向 `POST /notes` 提交空文本。校验在进入函数前返回 `422`。
 
-完成后，可以接入[关系数据库](05-database.md)或[认证](07-auth.md)，也可继续尝试下面的在线查询。
-
-## 在线运行
-
-官网的在线演示使用只读函数 `docs.search`。它同时提供 `GET /api/docs/search` 和 `POST /_rpc/docs.search`。在官网浏览本页时，可输入关键词查看返回结果。
-
-<!-- 不编译：由官网 examples/site 编译并在页面上方实时运行 -->
-```rust,ignore demo=rpc/docs-search
-#[derive(Serialize, Deserialize, Validate, ToSchema)]
-struct SearchDocs {
-    #[garde(length(chars, min = 1, max = 40))]
-    query: String,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-struct DocHit {
-    title: String,
-    route: String,
-}
-
-#[derive(Serialize, Deserialize, ToSchema)]
-struct Found {
-    hits: Vec<DocHit>,
-}
-
-/// 同时暴露 `GET /api/docs/search` 与 `POST /_rpc/docs.search`；`public` 允许未登录访问。
-#[query(name = "docs.search", public, get = "/api/docs/search")]
-async fn search_docs(ctx: &AppCtx, input: SearchDocs) -> Result<Found, AppErr> {
-    let library = &ctx.require_state::<Live>()?.library;
-    let hits = library
-        .search(&input.query, 6)
-        .into_iter()
-        .map(|result| DocHit {
-            title: result.title().to_owned(),
-            route: result.url().to_owned(),
-        })
-        .collect();
-    Ok(Found { hits })
-}
-```
+完成后，可以接入[关系数据库](05-database.md)或[认证](07-auth.md)。
 
 ## 列表、记录绑定与发货
 

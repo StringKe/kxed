@@ -98,7 +98,6 @@ fn contract_documents_and_directory_readmes_are_checked() {
         "fuzz/README.md",
         "crates/core/docs/PLUGIN.md",
         "benchmark/docs/BENCH.md",
-        "desktop/README.md",
         "tools/xtask/README.md",
         "tests/deploy/README.md",
         "README.md",

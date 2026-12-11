@@ -86,7 +86,7 @@ kxed 选定 Cedar（`cedar-policy = "4.15"`，启用 `tpe` 特性，当前原型
 #### 5. 旧 `plugins::mesh::iam`
 
 - **核心位置**：`crates/plugins/src/mesh/iam/{types,role_types,policy,hub,spoke,store,fly}`
-- **实际职责**：跨应用 RBAC 中心（Hub 存应用清单、角色、用户×租户×角色绑定；Spoke 上报 `AppManifest`，经 `iam.resolve_access` 拉取 `ResolvedAccess` 并本地缓存，变更经 `iam.invalidate` 广播驱逐）；提供 `QuadPolicy` 与三套 Fly 管理页资源。
+- **实际职责**：跨应用 RBAC 中心（Hub 存应用清单、角色、用户×租户×角色绑定；Spoke 注册 `AppManifest`，经 `iam.resolve_access` 拉取 `ResolvedAccess` 并本地缓存，变更经 `iam.invalidate` 广播驱逐）；提供 `QuadPolicy` 与三套 Fly 管理页资源。
 - **调用方**：`plugins::livecell`（`viewer_grants`、`fly/grants`、`fly/session/access`）及全部 8 个 `gw-*` 应用（重度使用）。
 - **重复与冲突**：
   - 独立实现第三套 `matches_permission`（支持 `:*`）。

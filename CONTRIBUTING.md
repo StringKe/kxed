@@ -19,7 +19,7 @@
 
 | 约束维度 | 硬性门禁规则 |
 |---|---|
-| 目录与锁文件 | `crates/` 为 8 个核心与聚合包（含 `runtime`、`livecell`、`plugins` 与主包 `kxed`），`third_party/` 含 4 个改名发布包与本地补丁；根 `Cargo.lock` 是唯一主锁，`fuzz/Cargo.lock` 与 `desktop/Cargo.lock` 分别用 `cargo xtask fuzz lock` 与 `cargo xtask desktop lock` 派生并同步提交 |
+| 目录与锁文件 | `crates/` 为核心与聚合包（含 `runtime`、`livecell`、`plugins` 与主包 `kxed`），`third_party/` 含 4 个改名发布包与本地补丁；根 `Cargo.lock` 是唯一主锁，`fuzz/Cargo.lock` 用 `cargo xtask fuzz lock` 派生并同步提交 |
 | 行数与注释上限 | 每个代码或配置文件最多 350 个物理行，连续注释块最多 3 行（rustdoc fenced 代码块、`third_party/`、`*/assets/vendor/` 与 `*/tests/generated/` 除外）；临近 340..=350 行时按职责拆分语义模块，严禁数字编号分片 |
 | 模块与共享副本 | 禁止 `<module>.rs` 与同名目录并存，有子模块统一用 `<module>/mod.rs`；`#[path]` 仅用于多测试目标共享同名测试文件 |
 | 测试期限与轮询 | `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `crates/core/src/testing/limits.rs` 定义一次；测试文件禁止复制常量、禁止传秒级字面量给 `Instant::now() + ..` 或裸 `timeout`/`recv_timeout`/`connect_timeout`，禁止在 `while` 条件外比较 `.elapsed()` |
@@ -40,7 +40,7 @@
 
 - **行为或公开符号变更**：同步合同、教程、`CHANGELOG.md` 与 `docs/SPEC.md` 导出表；新概念补入 [术语表](docs/GLOSSARY.md)；删除或改名公开 API、配置键、错误码、指标时登记到 `tools/xtask/src/docs_check/renames/`。
 - **新增符号命名**：先查 [命名规范](docs/NAMING.md)，合理例外同步登记到 `exceptions.rs` 与 NAMING 第 11 节。
-- **教程篇幅控制**：单篇接近 400 行（不含 `demo=` 块）时按主题拆出新编号分篇，同步 `docs/guide/README.md` 与 `examples/site/config/nav.toml`。
+- **教程篇幅控制**：单篇接近 400 行时按主题拆出新编号分篇，同步 `docs/guide/README.md`。
 - **新增 `docs-check` 规则**：同时接入 `steps.rs`（或 `documents.rs`）、`registry.rs`、`docs/README.md` 定位表与下表，漏任一处 `rule_tables.rs` 即失败。
 
 `cargo xtask docs-check` 扫描全部受 Git 跟踪的 Markdown（跳过 `third_party/` 与 `.claude/worktrees/`），各规则模块职责如下：
@@ -69,27 +69,25 @@
 
 ## 前置工具
 
-首次克隆仓库后运行 `cargo xtask doctor`（支持 `--for gate|release|fuzz|services|cloudflare` 按需检查），一次性列出缺失工具与端口冲突：
+首次克隆仓库后运行 `cargo xtask doctor`（支持 `--for gate|release|fuzz|services` 按需检查），一次性列出缺失工具与端口冲突：
 
 | 工具 | 用途 | 安装方式 | 缺失后果 |
 |---|---|---|---|
 | rustup | 全仓构建与工具链管理 | 按 [rustup.rs](https://rustup.rs/) 安装，自动按 `rust-toolchain.toml` 装配 `1.98.1` | 无法构建 |
 | cargo-nextest | gate 测试与 `task-sql` 轮次 | `cargo install --locked cargo-nextest` | 对应步骤 FAIL |
 | cargo-audit | gate 的 `advisory` 漏洞审计 | `cargo install --locked cargo-audit` | 该步 FAIL |
-| cargo-deny | `desktop-check` 与 release `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
+| cargo-deny | release `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
 | cargo-xwin | gate 的 `windows-check` 交叉检查 | `cargo install --locked cargo-xwin`（首次自动缓存 MSVC SDK） | 该步 FAIL |
 | cargo-fuzz | `fuzz run/replay/cmin` | `cargo install cargo-fuzz --version 0.13.2 --locked` | fuzz 命令 FAIL |
 | fuzz nightly | gate 的 `fuzz-check` 编译检查 | `rustup toolchain install nightly-2026-10-01 --profile minimal` | 该步 FAIL |
 | vp（Vite+） | 浏览器脚本与 Vite 插件检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell`、`crates/plugins/assets/rpc-ts/client` 与 `crates/plugins/assets/vite-plugin` 执行 `npm ci` | 该步 FAIL |
-| npx | OpenAPI `redocly` 校验与 wrangler 部署 | Node.js 22.12+（随 `vp` 提供） | 该步 FAIL |
+| npx | OpenAPI `redocly` 校验 | Node.js 22.12+（随 `vp` 提供） | 该步 FAIL |
 | JDK | 编译并运行生成的 Java 21 客户端样例 | JDK 21+（`javac` 与 `java` 在 PATH） | 该步 FAIL |
 | curl | `rpc-targets` 抓取 `/openapi.json` | 系统自带 | 该步 FAIL |
 | PHP | 检查并运行生成的 PHP 8.2 客户端样例 | PHP 8.2+（含 `curl` 与 `json` 扩展） | 该步 FAIL |
 | Composer | 安装 PHP 客户端样例依赖 | Composer 2 | 该步 FAIL |
 | Chrome | `LiveBrowser` 与浏览器端到端回归 | 本机 Chrome（可用 `KXED_BROWSER_CHROME` 指定路径） | 该步 FAIL |
 | docker | 本地测试服务、故障注入、容器冒烟与部署校验 | Docker Desktop 或 OrbStack | 相关步骤 FAIL 或记 UNKNOWN |
-| zig | `cloudflare build` Linux 交叉编译 | `mise use -g zig@0.17.1` | cloudflare 命令 FAIL |
-| cargo-zigbuild | 链接 glibc 2.36 构建容器二进制 | `cargo install --locked cargo-zigbuild` | cloudflare 命令 FAIL |
 | kubectl | 渲染 Kustomize 与操作 kind 集群 | 对应平台发行包 | 该步 FAIL |
 | kind | `k8s-runtime` 与 `k8s-rolling` | kind v0.33+（`brew install kind`） | 该步 FAIL |
 | helm | 安装 Envoy Gateway 与 Traefik 控制器 | Helm 4（`brew install helm`） | 该步 FAIL |

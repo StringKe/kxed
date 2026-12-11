@@ -43,7 +43,6 @@ members = [
     "examples/mcp",
     "examples/procedure-cluster",
     "examples/webhook",
-    "examples/site",
     "examples/web-spa",
     "tools/xtask",
     "tools/xtask/tests/fixtures/fly-dashboard",
@@ -87,10 +86,9 @@ default-members = [
     "examples/mcp",
     "examples/procedure-cluster",
     "examples/webhook",
-    "examples/site",
     "examples/web-spa",
 ]
-exclude = [".claude", "desktop", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
+exclude = [".claude", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
 
 [patch.crates-io]
 sqlx-core = { path = "third_party/sqlx-core" }
@@ -104,7 +102,7 @@ rust-version = "1.98.1"
 license = "MIT OR Apache-2.0"
 description = "Rust backend framework unifying HTTP, WebSocket, TCP, UDP, Task, Cron, Event, and Resident from single process to multi-node cluster"
 repository = "https://github.com/StringKe/kxed"
-homepage = "https://kxed.dev"
+homepage = "https://github.com/StringKe/kxed"
 readme = "README.md"
 keywords = ["backend", "framework", "async", "websocket", "rpc"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]

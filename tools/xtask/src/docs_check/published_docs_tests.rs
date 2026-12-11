@@ -123,8 +123,6 @@ fn published_doc_discovery_does_not_depend_on_site_nav() {
         "crates/livecell/assets/vendor/README.md".to_owned(),
         "crates/plugins/tests/ip/data/README.md".to_owned(),
         "deploy/k8s/README.md".to_owned(),
-        "desktop/README.md".to_owned(),
-        "packages/game-framework-core/README.md".to_owned(),
         "examples/README.md".to_owned(),
         "examples/hello/README.md".to_owned(),
         "examples/hello/docs/README.md".to_owned(),
@@ -138,12 +136,10 @@ fn published_doc_discovery_does_not_depend_on_site_nav() {
             "crates/kxed/README.md",
             "crates/plugins/docs/AUTH.md",
             "deploy/k8s/README.md",
-            "desktop/README.md",
             "docs/GUIDE.md",
             "docs/guide/01-start.md",
             "examples/README.md",
             "examples/hello/README.md",
-            "packages/game-framework-core/README.md",
         ]
     );
     assert!(!is_published_doc("CHANGELOG.md"));

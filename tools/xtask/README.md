@@ -15,7 +15,7 @@ cargo xtask help
 | `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行全套日常门禁，首个失败即停并支持 `--from` 断点续跑 |
 | `release [--from <step> \| --only <step> \| --list]` | 发布前检查：打包消费者、许可证、rustdoc、Compose/部署静态校验、模板构建、kind 运行时与 `perf-smoke` |
 | `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 全量收尾与定时验证入口，顺序跑完九大阶段并输出报告至 `docs/verification/` |
-| `doctor [--for gate\|release\|fuzz\|services\|cloudflare]...` | 检查本机前置工具与冒烟端口占用，给出缺失项安装命令 |
+| `doctor [--for gate\|release\|fuzz\|services]...` | 检查本机前置工具与冒烟端口占用，给出缺失项安装命令 |
 | `code-shape` | 审计代码物理行数（≤350 行）、注释块（≤3 行）、模块布局、测试期限、重名声明与 CSS token |
 | `manifest-check` | 核对工作区依赖继承、6 层 Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
 | `docs-check` | 核对链接锚点、目录树、代码示例、配置键、指标、错误码、命名、去重与段落长度（见 [贡献指南](../../CONTRIBUTING.md#文档维护)） |
@@ -34,7 +34,6 @@ cargo xtask help
 | `services rounds [--sql ..] [--kv ..] [--s3 ..] [--only <round> \| --affected <rev>] [--list]` | 真实数据库、KV、检索引擎与对象存储集成测试轮次的统一运行入口 |
 | `services floor --backend <backend> --version <tag> [--only <round>]` | 在独立 `kxed-floor` Compose 项目中拉起指定基线版本镜像，实测最低支持版本下限 |
 | `fuzz <list\|lock\|check\|run\|replay\|cmin>` | 管理 nightly `fuzz/` 工作区的锁派生、锁与格式检查、并发模糊测试与回归样本回放 |
-| `desktop <lock\|check\|example>` | 派生并审计 `desktop/` Tauri 工作区锁与代码，或在真实 wry 窗口运行三模式桌面示例 |
 | `perf-smoke [--one-vcpu \| --icount ...]` | 运行本机同轮比值冒烟、单核 Linux 容器冒烟或 Cachegrind 每请求指令计数守卫 |
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 离线比对两份基准测试 JSON 记录并判定回退 |
 | `vm <up\|provision\|down\|destroy\|status\|clock\|build\|push\|run ...\|ssh ...\|qmp ...>` | 在 Apple Silicon 上管理四台 HVF QEMU Debian 虚拟机，提供多内核 SSH 放置、网络分区与 QMP 整机暂停环境 |
@@ -54,7 +53,6 @@ cargo xtask help
 | `ec2-env-contract` / `kustomize-parse <path>...` | 校验 EC2 环境预设契约；提供统一 YAML 语法解析供部署脚本复用 |
 | `kustomize-contract <overlay>` / `kustomize-prepare <context>` | 静态校验 K8s overlay（含 quorum 滚动不变量）；在目标集群准备依赖资源 |
 | `k8s-rolling` / `k8s-runtime [gateway\|ingress\|all]` | 在独占 kind 集群实测持续负载下的滚动重启零断流，以及 Envoy Gateway 与 Traefik 全协议端到端互通 |
-| `cloudflare <build\|deploy>` | 使用 `cargo-zigbuild` 交叉编译并部署官网与在线演示容器 |
 
 故障场景详细判据见 [故障与恢复场景](../../docs/RELIABILITY.md#场景索引)，代码形状细则见 `.claude/rules/code-shape.md`。
 

@@ -32,7 +32,7 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 
 按顺序执行以下 6 步完成本地门禁验收与自动化发版：
 
-1. **一键更新版本号与变更日志**：运行 `cargo xtask bump-version --next-alpha`（支持 `--dry-run` 预演或传入显式目标版本 `0.0.<N>-alpha`，受阶段门禁保护），自动同步根 `Cargo.toml`、第 0~1 层 4 个上游副本、外部消费者测试 fixture、前端配套包、教程文档、`CHANGELOG.md` 归档节以及 `Cargo.lock` / `desktop/Cargo.lock`，并自动执行 `manifest-check`；随后运行 `cargo xtask publish-plan` 核对 13 个可发布包的拓扑层级。
+1. **一键更新版本号与变更日志**：运行 `cargo xtask bump-version --next-alpha`（支持 `--dry-run` 预演或传入显式目标版本 `0.0.<N>-alpha`，受阶段门禁保护），自动同步根 `Cargo.toml`、第 0~1 层 4 个上游副本、外部消费者测试 fixture、前端配套包、教程文档、`CHANGELOG.md` 归档节以及 `Cargo.lock`，并自动执行 `manifest-check`；随后运行 `cargo xtask publish-plan` 核对 13 个可发布包的拓扑层级。
 2. **执行本地静态与全栈门禁**：运行 `cargo xtask gate` 确保全步骤 `PASS`；运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release` 确保打包、许可证、rustdoc 与部署静态校验全部 `PASS` 且无 `SKIP`（前置工具见 [贡献指南](../CONTRIBUTING.md#本地门禁)）。
 3. **执行可靠性与全量聚合验证**：在具备 root 权限的 Linux 环境运行 `cargo xtask reliability`；收尾阶段执行统一入口 `cargo xtask verify-all`（覆盖 gate、release、基准、部署冒烟、真实数据库/KV 轮次、fuzz、reliability 与 `readme-consumer`），确保报告零 `FAIL`、零 `UNKNOWN`。
 4. **本地干跑打包与独立消费者验证**：运行 `cargo xtask publish --alpha --dry-run`（命令同时支持 `--beta`、`--stable` 或 `--stage <alpha|beta|stable>`，当前门禁仅放行 `alpha`）预检全部 13 个 crate 的可打包性，并执行 `cargo xtask readme-consumer --out <dir>` 确认根 README「快速开始」工程在零补丁下编译启动并响应 `GET / -> 200`。

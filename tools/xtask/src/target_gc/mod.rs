@@ -113,10 +113,6 @@ fn discover_targets(root: &Path) -> Vec<TargetScope> {
             mark_manifest: None,
         },
         TargetScope {
-            dir: root.join("desktop/target"),
-            mark_manifest: Some(root.join("desktop/Cargo.toml")),
-        },
-        TargetScope {
             dir: root.join("fuzz/target"),
             mark_manifest: None,
         },

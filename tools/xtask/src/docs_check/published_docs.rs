@@ -1,4 +1,4 @@
-//! 面向读者发布的文档（根 README、SECURITY、docs、crates、deploy、desktop、packages 与各示例 README）直述 kxed 自己的能力，不借别的框架作对照；
+//! 面向读者发布的文档（根 README、SECURITY、docs、crates、deploy 与各示例 README）直述 kxed 自己的能力，不借别的框架作对照；
 //! 图用 mermaid，不手画 ASCII 连线，因为 GitHub 能直接渲染 mermaid，等宽字体下的字符画换字体就错位。
 
 use super::markdown::outline;
@@ -7,7 +7,7 @@ use anyhow::Result;
 use std::path::Path;
 
 const EXACT_DOCS: &[&str] = &["README.md", "SECURITY.md", "examples/README.md"];
-const DOC_PREFIXES: &[&str] = &["docs/", "deploy/", "desktop/", "packages/"];
+const DOC_PREFIXES: &[&str] = &["docs/", "deploy/"];
 /// 借鉴对照用的外部框架名，按词边界、大小写不敏感匹配。
 const FRAMEWORKS: &[&str] = &[
     "Laravel",
@@ -38,7 +38,7 @@ const BOX_PARTS: &[&str] = &["+->", "--+"];
 /// 用 ASCII 字符画的树枝，Unicode 目录树（├ └ │）不在此列。
 const TREE_BRANCHES: &[&str] = &["|-- ", "`-- ", "+-- "];
 
-/// 仓库内面向读者发布的文档集合，不依赖已计划退役的 `examples/site/config/nav.toml`。
+/// 仓库内面向读者发布的文档集合。
 pub(super) fn is_published_doc(path: &str) -> bool {
     if !path.ends_with(".md") {
         return false;
@@ -52,7 +52,7 @@ pub(super) fn is_published_doc(path: &str) -> bool {
     is_example_readme(path)
 }
 
-/// 按仓库文件自动发现全部已发布文档，避免删除 `examples/site` 后扫描范围静默缩水。
+/// 按仓库文件自动发现全部已发布文档。
 pub(super) fn collect_pages(tracked: &Tracked) -> Vec<&str> {
     tracked
         .markdown()

@@ -3,7 +3,7 @@
 本文定义 Livecell 的组件生命周期、HTML 与浏览器运行时、transport、wire protocol、状态恢复与宿主集成边界。
 
 - 配套文档：表单字段与布局见 [SDUI](SDUI.md)，后台资源与业务操作见 [Fly](FLY.md)，完整 CRUD 教程见 [Fly 教程](FLY-GUIDE.md)，名词解释见 [术语表的 Livecell、SDUI 与 Fly](../../../docs/GLOSSARY.md#livecellsdui-与-fly)。
-- 实时示例：[kxed.dev](https://kxed.dev) 上带 `demo=` 标记的代码块会在上方直接运行同一段真实组件源码（省略 `use` 声明，类型来自 `kxed_livecell::sdui` 与 `kxed_livecell::elements`，各示例状态互相隔离），机制见 [官网示例的 README](../../../examples/site/README.md#实时示例)。
+- 代码示例：文中未标注完整工程的片段省略 `use` 声明，类型来自 `kxed_livecell::sdui` 与 `kxed_livecell::elements`；完整可运行工程见 [livecell-foundation 示例](../../../examples/livecell-foundation/README.md)。
 
 ## 1. 定位
 
@@ -46,8 +46,8 @@ flowchart LR
 
 组件单次 `render` 同步产出 DOM、CSS class、Alpine 指令与服务端事件绑定；前端由打包好的单一 `runtime.js` 与 CSP 构建的 Alpine.js 驱动，通过 `window.$kxed` 提供本地状态读写与通信接口：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_page.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/browser
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn browser(_ctx: RenderCtx<'_>) -> Html {
     let theme = HtmlButton::new()
         .r#type("button")
@@ -243,8 +243,8 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 浏览器选择文件上传并由组件校验文件描述符的示例：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_upload.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/upload
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Probe {
     file: Option<Value>,
@@ -434,8 +434,8 @@ impl LiveComponent for Probe {
 
 对于聊天记录、实时日志等只增删单行的大列表，使用 `EventCtx::stream_insert` 与 `stream_delete` 直接向浏览器下发单行增量指令，无需在组件内存中保留全部历史行或整页重绘：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_page.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/stream-list
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Messages {
     next: u64,
@@ -598,8 +598,8 @@ sequenceDiagram
 
 最小完整组件示例（`mount` 初始化、`event` 变更状态、`render` 同步输出）：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_counter.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/counter
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Counter {
     count: u32,
@@ -636,8 +636,8 @@ impl LiveComponent for Counter {
 
 局部区域 `patch` 更新与站内导航（`data-livecell-navigate`）示例：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_page.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/region
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Region {
     patches: u32,
@@ -735,8 +735,8 @@ WebSocket 确认探活、命令超时预算与断线提示规则：
 
 field store 仅记录客户端写过的路径覆写，未改动的组件集合条目以紧凑 `$ref` 引用保存，多字段可在同一 store 上实时双向联动：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_page.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/field-sync
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Slugger;
 
 impl LiveComponent for Slugger {
@@ -973,8 +973,8 @@ async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> Liv
 
 组件通过实现 `fn streams(&self) -> Vec<StreamSpec>` 声明当前状态所需的异步数据流或流式 procedure，runtime 在每次 `mount`、`event` 与 `on_stream` 后自动按 `key` 差量启停流任务：
 
-<!-- 不编译：摘自 examples/site/src/demos/livecell_counter.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=livecell/ticker
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Ticker {
     running: bool,

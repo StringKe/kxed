@@ -211,7 +211,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 
 | 名字 | 豁免的规则 | 理由 |
 | --- | --- | --- |
-| `kxed`、`kxed-bench`、`kxed-fuzz`、`xtask`、`kxed-livecell`、`kxed-i18n`、`kxed-tauri`、`kxed-tauri-example` | 包名由目录推导 | 宿主本名、工具包惯例、Livecell/i18n 既有分层与 Tauri 桌面插件身份 |
+| `kxed`、`kxed-bench`、`kxed-fuzz`、`xtask`、`kxed-livecell`、`kxed-i18n` | 包名由目录推导 | 宿主本名、工具包惯例与 Livecell/i18n 既有分层 |
 | `gate::release` | xtask 子命令以模块名开头 | `release` 与 `gate` 共用步骤调度器，作为同模块的独立入口 |
 | `.github/`、`.claude/` | 文档文件名 `UPPER-KEBAB.md` | 遵循 GitHub 与 Claude Code 平台固定文件名约定 |
 | `tools/xtask/src/docs_check/renames/` | 测试与基准变量前缀限制 | 该目录专门收录已废弃的历史旧名以供门禁拦截 |

@@ -3980,16 +3980,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-example-site"
-version = "0.0.19-alpha"
-dependencies = [
- "futures-util",
- "garde",
- "kxed",
- "pulldown-cmark",
-]
-
-[[package]]
 name = "kxed-example-task-queues"
 version = "0.0.19-alpha"
 dependencies = [

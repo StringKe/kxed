@@ -1,5 +1,5 @@
-//! 根 README 在官网渲染成 `/docs` 首页，文档入口写仓库相对路径，站点据路由表改写成已发布的页面。
-//! 手写的 `https://kxed.dev/...` 深链接只有固定入口可用，其余路径随站点路由变动，写错就是死链。
+//! GitHub 仓库是唯一的公开文档与示例入口，旧官网域名 `https://kxed.dev` 已退役。
+//! 根 README 中不得再链接到 `https://kxed.dev`，请改用仓库相对路径或 `https://github.com/StringKe/kxed`。
 
 use super::read;
 use super::Tracked;
@@ -8,8 +8,6 @@ use std::path::Path;
 
 const README: &str = "README.md";
 const SITE: &str = "https://kxed.dev";
-/// 站点首页、文档首页与示例页，路由不依赖 `examples/site/config/nav.toml` 的目录。
-const ENTRIES: [&str; 3] = ["", "docs", "examples"];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     if !tracked.is_file(README) {
@@ -30,12 +28,15 @@ fn check(readme: &str) -> Vec<String> {
                 })
                 .unwrap_or(rest.len());
             let path = rest[..end].trim_matches('/');
-            if !ENTRIES.contains(&path) {
-                failures.push(format!(
-                    "{README}:{}: {SITE}/{path} is not a fixed site entry; link the repository file with a relative path so the site rewrites it to the published page",
-                    index + 1
-                ));
-            }
+            let url = if path.is_empty() {
+                SITE.to_owned()
+            } else {
+                format!("{SITE}/{path}")
+            };
+            failures.push(format!(
+                "{README}:{}: {url} points to the retired kxed.dev site; link the repository file with a relative path or https://github.com/StringKe/kxed",
+                index + 1
+            ));
         }
     }
     failures
@@ -46,15 +47,12 @@ mod tests {
     use super::check;
 
     #[test]
-    fn fixed_entries_are_allowed_and_deep_links_are_not() {
-        let ok = "<a href=\"https://kxed.dev\">官网</a> [文档](https://kxed.dev/docs) [示例](https://kxed.dev/examples/)\n";
+    fn retired_site_links_are_rejected_and_repo_links_pass() {
+        let ok = "[文档](docs/README.md) [示例](examples/README.md) [GitHub](https://github.com/StringKe/kxed)\n";
         assert_eq!(check(ok), Vec::<String>::new());
-        let found = check("ok\n[教程](https://kxed.dev/docs/guide)\n");
-        assert_eq!(found.len(), 1, "{found:#?}");
-        assert!(found[0].starts_with("README.md:2: https://kxed.dev/docs/guide "));
-        assert_eq!(
-            check("<a href=\"https://kxed.dev/docs/guide\">x</a>").len(),
-            1
-        );
+        let found = check("ok\n[官网](https://kxed.dev)\n[教程](https://kxed.dev/docs/guide)\n");
+        assert_eq!(found.len(), 2, "{found:#?}");
+        assert!(found[0].starts_with("README.md:2: https://kxed.dev "));
+        assert!(found[1].starts_with("README.md:3: https://kxed.dev/docs/guide "));
     }
 }

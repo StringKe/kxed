@@ -1,6 +1,6 @@
 use crate::{
-    code_shape, default_process_smoke, desktop, docs_check, fuzz, guide_check,
-    livecell_cluster_smoke, manifest_check, package, perf_smoke, task_cluster_smoke,
+    code_shape, default_process_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke,
+    manifest_check, package, perf_smoke, task_cluster_smoke,
 };
 use anyhow::Result;
 
@@ -91,7 +91,6 @@ pub fn all() -> Vec<Step> {
         in_process("docs-check", || docs_check::run(Vec::new())),
         in_process("advisory", super::advisory::run),
         in_process("fuzz-check", fuzz::check),
-        in_process("desktop-check", desktop::check),
         in_process("windows-check", super::windows::run),
         in_process("loom", super::loom::run),
         spawn(

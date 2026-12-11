@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "Tests consumption of the kxed facade under a renamed dependency."
 repository = "https://github.com/StringKe/kxed"
-homepage = "https://kxed.dev"
+homepage = "https://github.com/StringKe/kxed"
 keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 

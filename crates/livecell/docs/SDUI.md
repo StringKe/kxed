@@ -4,7 +4,7 @@
 
 依赖配置见 [SDUI README](../README.md)，自定义组件开发见 [扩展指南](LIVECELL-COMPONENT.md)，核心概念定义见 [术语表的 Livecell、SDUI 与 Fly](../../../docs/GLOSSARY.md#livecellsdui-与-fly)。
 
-在 [kxed.dev](https://kxed.dev) 阅读时，带 `demo=` 标记的代码块上方会直接运行同一段源码，各示例状态彼此独立（写法见 [官网示例的 README](../../../examples/site/README.md#实时示例)，示例源码省略 `use kxed_livecell::sdui::*;`）。
+以下组件用法示例省略 `use kxed_livecell::sdui::*;`，完整可运行工程见 [livecell-foundation 示例](../../../examples/livecell-foundation/README.md) 与 [full-admin 示例](../../../examples/full-admin/README.md)。
 
 ## Schema 与求值
 
@@ -12,8 +12,8 @@ SDUI 组件分为 `schema`、`fields`、`layouts` 和 `actions` 四类。`Schema
 
 以下示例用 `Schema` 组合文本、数字、多行文本、滑块、勾选框与开关：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/inputs
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn inputs(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
@@ -100,8 +100,8 @@ fn delete_user() -> Action {
 
 点击「移除用户」弹出确认框，确认后服务端收到事件并返回通知：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/modal
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Removal {
     removed: u32,
@@ -158,8 +158,8 @@ Modal 与结构化动作的运行规则：
 
 四种常用按钮外观：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_actions.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/buttons
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn buttons(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         FusedGroup::make().schema(
@@ -175,8 +175,8 @@ fn buttons(ctx: RenderCtx<'_>) -> Html {
 
 组件在 `event` 中按 `ComponentEvent` 的 `target` 字段处理 `Action` 点击，并通过 `Notification` 发送反馈：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_actions.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/notify
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Notify {
     sent: u32,
@@ -262,8 +262,8 @@ fn fields() {
 
 以下示例中，`live()` 字段在输入防抖后将最新值同步给服务端组件：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/live-field
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct LiveField {
     typed: String,
@@ -319,8 +319,8 @@ impl LiveComponent for LiveField {
 
 以下示例演示列排序、按姓名搜索、分页与勾选后的底部批量操作条：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_data.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/table
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Members {
     table: TableState,
     archived: usize,
@@ -587,8 +587,8 @@ fn feed(source: SharedRecordSource) {
 
 勾选表格任意行即可在底部看到 `ActionBar`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_data.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/table
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Members {
     table: TableState,
     archived: usize,
@@ -697,8 +697,8 @@ impl LiveComponent for Members {
 
 单条记录渲染为带嵌套路径、空值占位、复制按钮、数组截断与货币格式的 `Infolist`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_detail.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/infolist
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn infolist(ctx: RenderCtx<'_>) -> Html {
     let record = json!({
         "id": "ORD-4821",
@@ -721,8 +721,8 @@ fn infolist(ctx: RenderCtx<'_>) -> Html {
 
 服务端直接生成内联 SVG 统计卡与图表，无需浏览器端图表库：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_detail.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/dashboard
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn dashboard(ctx: RenderCtx<'_>) -> Html {
     let days = ["周一", "周二", "周三", "周四", "周五"].map(String::from);
     let revenue = vec![820.0, 940.0, 610.0, 1180.0, 1330.0];
@@ -839,8 +839,8 @@ fn summary(trend: &[f64]) -> Widgets {
 
 按阈值区间变色的 `GaugeChart`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_detail.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/gauge
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn gauge(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         GaugeChart::make(68.0)
@@ -855,8 +855,8 @@ fn gauge(ctx: RenderCtx<'_>) -> Html {
 
 线形、环形、多段环、半圆进度与旋转加载指示：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/progress
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn progress(ctx: RenderCtx<'_>) -> Html {
     Html::fragment([
         ctx.render(Progress::make(64.0).label("上传")),
@@ -888,8 +888,8 @@ fn progress(ctx: RenderCtx<'_>) -> Html {
 
 在线体验全部高级图谱与 270° 指针仪表盘（点击漏斗任一阶段可回传服务端）：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_charts.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/charts-advanced
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct AdvancedCharts {
     picked_stage: String,
 }
@@ -1041,8 +1041,8 @@ impl LiveComponent for AdvancedCharts {
 
 在线体验原生 Canvas 2D 页面热力图叠加层（支持切换点击热力与滚动触达，点击热点回传服务端）：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_charts.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/heatmap-overlay
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct HeatmapOverlayDemo {
     mode: HeatmapOverlayMode,
     picked: String,
@@ -1156,8 +1156,8 @@ impl LiveComponent for HeatmapOverlayDemo {
 
 以下示例用 `Timeline` 展示三条带时间与语义色的部署记录：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/timeline
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn timeline(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Timeline::make().label("部署").items([
@@ -1175,8 +1175,8 @@ fn timeline(ctx: RenderCtx<'_>) -> Html {
 
 以下示例用 `JsonView` 将嵌套 JSON 渲染为带路径复制按钮的可折叠树：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/json-view
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn json_view(_ctx: RenderCtx<'_>) -> Html {
     render_json(
         &json!({"id": 42, "tags": ["新", "VIP"], "address": {"city": "柏林"}}),
@@ -1203,8 +1203,8 @@ fn json_view(_ctx: RenderCtx<'_>) -> Html {
 
 `Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/assets/data-display.css`。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/badges
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn badges(ctx: RenderCtx<'_>) -> Html {
     Html::fragment([
         ctx.render(Badge::make("新").color(Color::Success)),
@@ -1231,8 +1231,8 @@ fn badges(ctx: RenderCtx<'_>) -> Html {
 
 `Card` 提供带通栏标题栏、右上角 `extra`、封面图、单列正文、通栏分段 `CardSection`、底部操作区与骨架屏的内容容器。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/card
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn card(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Card::make()
@@ -1268,8 +1268,8 @@ fn order_card(view_all_link: Html, cover_image_html: Html, details_schema: Schem
 
 `Avatar`、`AvatarGroup` 与 `Image` 用于展示头像与图片，图片地址统一经 `is_safe_href` 白名单校验，加载失败时通过 runtime 的 `data-livecell-hide-broken` 与 CSS 网格叠层回退至首字母或占位图（不使用违反 `script-src 'self'` 的内联 `onerror`）。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/media
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn media(ctx: RenderCtx<'_>) -> Html {
     let people = [
         "Ada Lovelace",
@@ -1313,8 +1313,8 @@ fn media(members: &[Member], product: &Product) {
 
 `Pagination` 与 `PaginationState` 为脱离 `Table` 和 `List` 自定义取数的场景提供独立分页导航。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_data.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/pagination
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Invoices {
     pager: PaginationState,
 }
@@ -1391,8 +1391,8 @@ ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 
 手风琴折叠面板（同时仅展开一项）：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/collapse
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn collapse(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Collapse::make("faq")
@@ -1412,8 +1412,8 @@ fn collapse(ctx: RenderCtx<'_>) -> Html {
 
 支持方向键、Home 与 End 切换的页签：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/tabs
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn tabs(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Tabs::make("plan-tabs").tabs([
@@ -1428,8 +1428,8 @@ fn tabs(ctx: RenderCtx<'_>) -> Html {
 
 上方为可交互的 `Wizard` 分步表单，下方为只读的 `FlowSteps` 流转步骤条：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/steps
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn steps(ctx: RenderCtx<'_>) -> Html {
     Html::fragment([
         ctx.render(
@@ -1466,8 +1466,8 @@ fn steps(ctx: RenderCtx<'_>) -> Html {
 
 支持搜索、展开与父子联动勾选的树：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_data.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/tree
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Files {
     tree: TreeState,
 }
@@ -1548,8 +1548,8 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 
 以树作为下拉面板的多选字段 `TreeSelect`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_data.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/tree-select
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 struct Regions {
     tree: TreeState,
 }
@@ -1626,8 +1626,8 @@ regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 
 不填直接点「注册」立即在浏览器端提示错误，填写合法邮箱与至少 8 位密码后提交到服务端：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/validation
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Signup {
     form: Value,
@@ -1794,8 +1794,8 @@ fn tax_id() -> TextInput {
 
 以下示例展示 Trix 富文本、Prism 代码编辑器与服务端实时预览的 Markdown 编辑器：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_pickers.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/editors
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn editors(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
@@ -1851,8 +1851,8 @@ fn editors() {
 
 级联选择、穿梭框、提及与自动补全：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_pickers.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/pickers
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn pickers(ctx: RenderCtx<'_>) -> Html {
     let ada = MentionOption::new("ada");
     ctx.render(
@@ -1886,8 +1886,8 @@ fn pickers(ctx: RenderCtx<'_>) -> Html {
 
 原生下拉、可搜索下拉、多选框组与单选组：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/choices
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn choices(ctx: RenderCtx<'_>) -> Html {
     let plans = [
         SelectOption::new("free", "免费版"),
@@ -1962,8 +1962,8 @@ fn pickers() {
 
 `PinInput` 与 `MaskInput` 由可见编辑框加一个带 `hidden` 与 `data-kxed-carrier` 的文本 input 值载体组成，由 browser runtime 的 `pinMaskPlugin` 负责跳格、格式化并向载体派发 `input`/`change`。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/pin-and-mask
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn pin_and_mask(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
@@ -1980,8 +1980,8 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> Html {
 
 `Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 均基于原生 radio 或 checkbox 组配合纯 CSS 实现，无需额外前端脚本即可获得完整键盘操作与 `Field` 状态支持。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/rating-segmented-chip
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn rating_segmented_chip(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
@@ -2029,8 +2029,8 @@ fn choices() {
 
 `DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与 `ColorPicker` 均使用零浏览器原生弹窗的自定义浮层面板，字段值均为规范字符串。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/dates
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn dates(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
@@ -2078,8 +2078,8 @@ fn dates(value: String) {
 
 标签与药丸数组输入统一由 `TagsInput` 提供，字段值为字符串数组，每个标签渲染为带 `kxed-tag-close` 移除按钮的 `kxed-tag`。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/tags
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn tags(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         TagsInput::make("tags_topics")
@@ -2120,8 +2120,8 @@ SDUI 提供三段式应用外壳、多级导航树、全局搜索与页面级仪
 
 `Section`、`Fieldset`、`Card`、`Collapse`、`Tabs` 与 `Infolist` 统一通过 `.surface(Surface)` 设置外框风格（输出 `data-kxed-surface`）：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/surfaces
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn surfaces(ctx: RenderCtx<'_>) -> Html {
     let section = |title: &'static str, surface| {
         Section::make(title)
@@ -2279,8 +2279,8 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 提示条、可关闭提示条、空态与输入骨架：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_display.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/feedback
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn feedback(ctx: RenderCtx<'_>) -> Html {
     Html::fragment([
         ctx.render(Alert::info("每小时自动部署一次。")),
@@ -2340,8 +2340,8 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 悬停或键盘聚焦触发的 `Tooltip`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/tooltip
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn tooltip(ctx: RenderCtx<'_>) -> Html {
     ctx.render(Tooltip::make(
         "悬停或用键盘聚焦时显示",
@@ -2352,8 +2352,8 @@ fn tooltip(ctx: RenderCtx<'_>) -> Html {
 
 轻量二次确认气泡 `Popconfirm`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/popconfirm
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 #[derive(Default)]
 struct Reset {
     resets: u32,
@@ -2387,8 +2387,8 @@ impl LiveComponent for Reset {
 
 侧滑表单面板 `Drawer`：
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/drawer
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn drawer(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Drawer::make("profile")
@@ -2438,8 +2438,8 @@ fn order_overlays(id: u64) {
 
 `Menu::make(label)` 渲染支持方向键漫游、快捷键提示、子菜单与行内二次确认的无障碍下拉菜单（`ActionGroup::overflow(n)` 与 `menu()` 底层同样复用它）。
 
-<!-- 不编译：摘自 examples/site/src/demos/sdui_layout.rs，官网在代码块上方运行这段源码 -->
-```rust,ignore demo=sdui/menu
+<!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
+```rust,ignore
 fn menu(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Menu::make("更多")

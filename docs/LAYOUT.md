@@ -115,7 +115,6 @@ examples/                  覆盖各能力组合的可运行后端应用示例
   web-spa/                 kxed + Vite 前后端分离、Cookie 会话、WS 订阅与 static_files.spa 同源托管示例
   search/                  Search 索引构建、outbox 同步、回表水合与引擎切换
   task-queues/             队列隔离、优先级、.within 事务下单、死信运维与积压告警 Cron
-  site/                    基于 Livecell 与 SDUI 构建的 kxed.dev 官方文档与演示站点
 
 benchmark/                 唯一的性能、容量饱和与多进程门禁套件
   README.md                本机冒烟、参考环境配置与运行指南
@@ -146,7 +145,6 @@ deploy/                    基于同一镜像的多环境部署模板
   k8s/                     Kustomize 基础层、app/split、Gateway API、Ingress 与回滚清单
   observability/           Prometheus 抓取配置、四组告警规则与 Grafana 看板
   template/                业务应用直接复用的多阶段 Dockerfile 模板
-  cloudflare/              kxed.dev 官网与在线演示的 Cloudflare Containers 编排
 
 tests/                     工作区级黑盒进程测试、部署静态审计与打包消费者夹具
   runtime/                 真实进程协议往返、Task 恢复与优雅退出黑盒测试
@@ -154,22 +152,12 @@ tests/                     工作区级黑盒进程测试、部署静态审计�
   repo/                    验证发布 tarball 独立可用性的外部消费者工程集合
 
 tools/xtask/               全 Rust 编写的门禁、文档与代码形状审计、测试服务与故障注入工具
-desktop/                   Tauri 2 桌面端独立工作区（锁文件由 xtask 从根锁派生）
-  kxed-tauri/              连接桌面 WebView 与本机或远程 kxed Procedure 的 Tauri 插件包
-    src/                   IPC 分发、窗口鉴权、取消流、系统钥匙串与离线身份快照插件
-    capabilities/          仅授权主窗口调用的应用权限模板
-    tests/                 三种混合路由拓扑、流取消、多窗口句柄隔离与 ACL 集成测试
-  example/                 基于真实 wry 窗口运行三种部署模式的桌面端示例应用
 fuzz/                      nightly cargo-fuzz 独立工作区（锁文件由 xtask 从根锁派生）
   src/                     全仓 fuzz target 登记表与有效初始种子生成器
   fuzz_targets/            与登记表一一对应的 libFuzzer 入口文件
   dict/                    按 target 命名的协议关键字字典
   regressions/             按 target 归档的最小化历史回归样本
   tests/                   种子有效性校验与历史回归样本回放测试
-packages/                  通用前端游戏框架独立 npm 包目录（发布至 GitHub Packages）
-  game-framework-core/     基于 SolidJS 响应式原语的跨平台游戏核心库（@stringke/game-framework-core）
-  game-framework-pixi/     基于 PixiJS 8、Spine 4.2 与 GSAP 的 2D 渲染与动画框架（@stringke/game-framework-pixi）
-  game-framework-web/      基于 SolidJS 的通用游戏 WebUI 外壳、Pixi 舞台桥接、浮层与 HUD 组件库（@stringke/game-framework-web）
 third_party/               带安全或功能补丁的上游 crate 本地副本
 docs/                      产品规格、运行模型、Procedure、配置、容量、可靠性与设计文档
 ```
@@ -488,7 +476,7 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "seaorm-postgres"
 
 ## 12. 教程的归属模块
 
-每篇上手教程对应一个主责模块，合同细则留在主参考文档，教程只维护可独立编译运行的代码与验证步骤（阅读顺序与 `examples/site/config/nav.toml` 及 `docs/guide/README.md` 同步）：
+每篇上手教程对应一个主责模块，合同细则留在主参考文档，教程只维护可独立编译运行的代码与验证步骤（阅读顺序以 `docs/guide/README.md` 为准）：
 
 | 教程分篇 | 主责模块 | 对应合同文档 |
 |---|---|---|

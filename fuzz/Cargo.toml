@@ -75,7 +75,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 description = "Fuzz-tests kxed protocol decoders, untrusted inputs, and storage formats."
 repository = "https://github.com/StringKe/kxed"
-homepage = "https://kxed.dev"
+homepage = "https://github.com/StringKe/kxed"
 keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 

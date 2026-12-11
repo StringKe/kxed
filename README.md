@@ -7,9 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://kxed.dev">官网</a> |
-  <a href="https://kxed.dev/docs">在线文档</a> |
-  <a href="https://kxed.dev/examples">交互示例</a> |
+  <a href="https://github.com/StringKe/kxed">GitHub 仓库</a> |
+  <a href="docs/README.md">文档索引</a> |
+  <a href="examples/README.md">示例工程</a> |
   <a href="https://crates.io/crates/kxed">crates.io</a>
 </p>
 
@@ -17,7 +17,7 @@
 
 kxed 是面向业务交付的全栈 Rust 后端框架：写一份 Rust 代码，编译成一个独立可执行文件，既能零外部依赖单实例运行，也能原样启动多个实例组成无中心对等集群。
 
-用 `#[query]`、`#[mutation]` 与 `#[subscription]` 声明一套强类型业务契约，即可同时暴露标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用实时流、JSON-RPC 2.0、服务端驱动交互界面（Livecell / SDUI / Fly）、桌面端（Tauri）与 AI 工具服务（MCP 含后台治理模式）。
+用 `#[query]`、`#[mutation]` 与 `#[subscription]` 声明一套强类型业务契约，即可同时暴露标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用实时流、JSON-RPC 2.0、服务端驱动交互界面（Livecell / SDUI / Fly）与 AI 工具服务（MCP 含后台治理模式）。
 
 > [!IMPORTANT]
 > **Alpha 预发布声明（`0.0.19-alpha`）**：kxed 版本与发布体系支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档演进（第 1 位大版本、第 2 位小版本当前均为 `0`，第 3 位为日常发布递增序号及阶段后缀）。当前处于 Alpha 阶段（`0.0.19-alpha`，后续日常发版按第三位序号递增），发布门禁锁定仅放行 `0.0.x-alpha` 预发布版，不发布正式版；公开 API、配置项与内部集群协议在 Alpha 迭代间可能调整，接入时请固定版本号并查阅 [变更记录](CHANGELOG.md) 与 [发布流程](docs/RELEASING.md)。
@@ -113,13 +113,13 @@ kxed = { version = "0.0.19-alpha", features = ["security", "auth", "session", "s
 
 | 能力领域 | 核心特性与解决的问题 | 深入阅读 |
 | --- | --- | --- |
-| 双模 Procedure 与多端客户端 | 用 `#[query]`、`#[mutation]`、`#[subscription]` 编写强类型函数（支持 `group`、`risk`、`dry_run` 契约治理），经固定 8 步安全流水线同时服务 REST、`/_rpc`、`/_rpc/ws`、JSON-RPC 2.0、Tauri、gRPC 与 MCP 治理模式，一键导出 OpenAPI 3.1 / AsyncAPI 3 及 TS、Java 21、PHP 8.2 客户端 | [Procedure 指南](docs/PROCEDURE.md)、[入门教程](docs/guide/02-procedures.md) |
+| 双模 Procedure 与多端客户端 | 用 `#[query]`、`#[mutation]`、`#[subscription]` 编写强类型函数（支持 `group`、`risk`、`dry_run` 契约治理），经固定 8 步安全流水线同时服务 REST、`/_rpc`、`/_rpc/ws`、JSON-RPC 2.0、gRPC 与 MCP 治理模式，一键导出 OpenAPI 3.1 / AsyncAPI 3 及 TS、Java 21、PHP 8.2 客户端 | [Procedure 指南](docs/PROCEDURE.md)、[入门教程](docs/guide/02-procedures.md) |
 | 原生多协议路由（HTTP / WS / TCP / UDP） | 原生支持 HTTP/1、HTTP/2、热重载 TLS、按域名隔离路由树（`Router::host` / `host_from_config`）、全双工 WebSocket、自定义分帧业务 TCP、防反射放大 UDP、`.proto` gRPC、流式 Multipart 上传与第三方 Webhook 原始字节验签 | [HTTP 参考](docs/HTTP.md)、[WebSocket 参考](docs/WEBSOCKET.md) |
 | 持久 Task / Cron / Event 与算力派发 | 支持即时、延时、日历 Cron 与 `Map` / `MapReduce` 分片任务，提供 SQL 业务事务同提交 `.within(&txn)`、退避重试与死信重放；内置本机、全节点与 `durable` 领域事件及 `#[dispatch]` 跨节点计算派发 | [Task 说明](crates/runtime/docs/TASK.md)、[事件教程](docs/guide/12-events.md) |
 | 单实例有状态 Resident 与在线 Presence | `#[resident]` 按房间号、对局或账户 ID 在全集群定位唯一内存实例串行处理消息，内置 HRW 一致性哈希放置、多数派接管门控与外部存储 `fence`；Presence 提供全集群在线定位、单播 `push` 与房间 `broadcast` | [Resident 合同](crates/runtime/docs/RESIDENT.md)、[内置能力总览](crates/runtime/README.md) |
 | 多实例集群组网 Fabric | 单机代码零改动横向扩容至最多 32 个活实例，按环境选择 `multicast`（本机/局域网加密组播）、`storage`（云 VPC 共享 SQL/Redis 控制表）或 `seeds`（K8s/固定种子）组网，节点间全程经 Noise 握手与 AES-256-GCM 加密通信 | [运行模型](docs/MODEL.md)、[扩容指南](docs/SCALING.md) |
 | 服务端驱动 UI（Livecell / SDUI）与 Fly 后台 | 纯服务端 Rust 编写实时局部更新页面，内置声明式表单、数据表格、统计图表（含漏斗与热力图）、`JsIsland` 前端孤岛桥接与双主题令牌系统；Fly 提供多租户 RBAC、TOTP 登录、个人 API Token 自助页与可插拔 CSV/XLSX 导入导出，无需前端打包工具链 | [Livecell](crates/livecell/README.md)、[SDUI](crates/livecell/docs/SDUI.md)、[Fly 后台](crates/livecell/docs/FLY.md) |
-| 前后端分离、多语言 SSR 与 SEO/GEO | 内置 PHP/Blade 风格多语言模板 SSR（`t()` / `csrf_field()` / 官方插件桥接 / 局部刷新 / 单二进制嵌入）、CSR SPA 首屏 `<head>` 与初始态注入、`robots.txt` / `llms.txt` / JSON-LD / `accepts_markdown` 原语、单文件 Vite 插件及 `@stringke/game-framework-{core,pixi,web}` | [模板手册](crates/plugins/docs/TEMPLATES.md)、[HTTP 参考](docs/HTTP.md)、[Vite 集成教程](docs/guide/31-frontend-vite.md) |
+| 前后端分离、多语言 SSR 与 SEO/GEO | 内置 PHP/Blade 风格多语言模板 SSR（`t()` / `csrf_field()` / 官方插件桥接 / 局部刷新 / 单二进制嵌入）、CSR SPA 首屏 `<head>` 与初始态注入、`robots.txt` / `llms.txt` / JSON-LD / `accepts_markdown` 原语与单文件 Vite 插件 | [模板手册](crates/plugins/docs/TEMPLATES.md)、[HTTP 参考](docs/HTTP.md)、[Vite 集成教程](docs/guide/31-frontend-vite.md) |
 | 状态机、复式账本、增量预聚合与 Raft 共识 | 提供带守卫与幂等重放的持久化状态机、两阶段预留复式账本、基于 SeaORM 强类型派生宏的 5 分钟刻度增量预聚合引擎，以及内置 WAL 与快照的 Raft 复制状态机 | [状态机](docs/guide/26-state-machine.md)、[复式账本](docs/guide/27-ledger.md)、[增量预聚合](docs/guide/30-rollups.md)、[Raft 共识](docs/guide/28-consensus.md) |
 | 通用工具库 `kxed-utils` 与官方插件 | `kxed-utils` 提供编码、压缩、加解密、ID、图算法、重试与脱敏。按需接入认证、数据库、缓存、搜索、邮件、对象存储和数据处理插件 | [通用工具库](crates/utils/README.md)、[官方插件接入指南](crates/plugins/docs/README.md)、[插件开发](crates/core/docs/PLUGIN.md) |
 | 内置运维与 AI 自省 CLI | 编译产物自带 `routes`、`rpc list/describe`、`config check`、`migrate`、`task dead` 等运维子命令；`ai create`、`ai describe --json` 与 `InspectPlugin` MCP 接口直接向 AI 编码代理输出项目契约与慢 SQL 诊断；`TestApp` 免外部端口完成全栈集成测试 | [运维命令与 AI 自省](docs/guide/04-commands.md)、[测试工具](crates/kxed/src/testing/README.md) |
@@ -165,16 +165,14 @@ sequenceDiagram
 | --- | --- | --- |
 | `crates/` | 9 个可发布核心与聚合包（连同 `third_party/` 共 13 个可发布包）：`duration`、`i18n`、`macros`、`utils`（`kxed-utils` 通用工具库）、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（6 大运行时能力）、`plugins` 与主包 `kxed` | [仓库布局](docs/LAYOUT.md)、[通用工具库](crates/utils/README.md)、[官方插件接入指南](crates/plugins/docs/README.md) |
 | `third_party/` | 4 个第 0~1 层上游改名直接依赖发布包与本地补丁副本 | [上游副本说明](third_party/README.md) |
-| `examples/` | 24 个可独立运行的完整示例工程（含官网 `examples/site`、`web-spa` 前后端分离、复式账本集群与多租户管理后台） | [示例总览](examples/README.md) |
-| `packages/` | 通用前端游戏框架 `@stringke/game-framework-{core,pixi,web}`（经 GitHub Packages `@stringke` 发布），支持 Web、`kxed-tauri` 与移动端 | [core](packages/game-framework-core/README.md)、[pixi](packages/game-framework-pixi/README.md)、[web](packages/game-framework-web/README.md) |
+| `examples/` | 23 个可独立运行的完整示例工程（含 `web-spa` 前后端分离、复式账本集群与多租户管理后台） | [示例总览](examples/README.md) |
 | `deploy/` | Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 生产编排模板 | [部署指南](deploy/README.md) |
-| `desktop/` | Tauri 2 桌面端 IPC 桥接、系统钥匙串托管与内嵌进程运行时 `kxed-tauri` | [桌面端说明](desktop/README.md) |
 | `benchmark/` | 单实例与多实例吞吐、延迟压测套件及集群故障注入门禁 | [性能验收](benchmark/README.md) |
 | `docs/` | 32 篇渐进式上手教程（31 篇核心教程 + Fly 后台教程）、架构运行模型、API 规格合同、场景配方与运维手册 | [全仓文档索引](docs/README.md) |
 
-## 在线体验与本地示例
+## 本地示例
 
-官网 [https://kxed.dev](https://kxed.dev) 由本仓库 [`examples/site`](examples/site/README.md) 驱动，提供完整的 [在线文档](https://kxed.dev/docs) 与可实时点击交互的 [在线示例](https://kxed.dev/examples)。克隆本仓库后可直接运行内置示例工程：
+本 GitHub 仓库（<https://github.com/StringKe/kxed>）是 kxed 的唯一公开文档与示例入口。克隆仓库后可直接运行内置示例工程（完整清单见 [示例总览](examples/README.md)）：
 
 ```bash
 git clone https://github.com/StringKe/kxed.git
@@ -203,7 +201,7 @@ cargo run --locked -p kxed-example-hello
 
 ## 支持平台与范围边界
 
-- **支持平台**：Linux（`x86_64`、`aarch64`）为一等生产部署平台，完整覆盖多实例集群与内核级故障注入验收；macOS 与 Linux 支持日常全量开发测试；Windows（`x86_64-pc-windows-msvc`）保障核心与桌面端编译检查通过。
+- **支持平台**：Linux（`x86_64`、`aarch64`）为一等生产部署平台，完整覆盖多实例集群与内核级故障注入验收；macOS 与 Linux 支持日常全量开发测试；Windows（`x86_64-pc-windows-msvc`）保障核心包编译检查通过。
 - **架构边界**：单集群定位于不超过 32 个活实例的中等规模高内聚集群；内置认证聚焦用户名、密码、会话与 TOTP 两步验证（不含邮件找回与 OIDC 第三方跳转）；不支持 GraphQL 或普通内存 Event 历史回放（详见 [产品规格第 1.1 节](docs/SPEC.md#11-能力边界)）。
 
 ## 贡献、安全与开源许可

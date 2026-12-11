@@ -166,7 +166,7 @@ Fabric 集群端口（默认 `7900/tcp` 与 `7901/udp`）全程经 Noise 握手�
 | 传统 RSA（`utils-crypto-rsa`） | RSA `>= 2048` 位（OAEP-SHA256 / PSS / PKCS#1 v1.5） | 不抗量子（Shor 算法可破） | 仅作传统系统互操作；强制拒收 `< 2048` 位，优先 OAEP-SHA256，长期机密改用对称或 `pq_seal` |
 | 遗留摘要（`legacy_*`） | `legacy_sha1_*`、`legacy_hmac_sha1*`、`legacy_md5_*` | 已不安全 / 仅限协议兼容 | 仅用于 S3 `Content-MD5`、旧支付回调与 OAuth1/TOTP，严禁用于密码或新安全协议 |
 
-`cargo xtask gate` 对主工作区、`fuzz/Cargo.lock`、`third_party/` 合成锁文件及 `desktop/Cargo.lock` 执行零豁免漏洞审计，并为所有外部字节解码器配备 fuzz 目标（见 [贡献指南](CONTRIBUTING.md#fuzz)）：
+`cargo xtask gate` 对主工作区、`fuzz/Cargo.lock` 与 `third_party/` 合成锁文件执行零豁免漏洞审计，并为所有外部字节解码器配备 fuzz 目标（见 [贡献指南](CONTRIBUTING.md#fuzz)）：
 
 ```bash
 cargo audit --deny warnings --file Cargo.lock

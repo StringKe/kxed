@@ -5,7 +5,6 @@ use std::path::Path;
 
 const STATIC_TARGETS: &[&str] = &[
     "Cargo.toml",
-    "desktop/Cargo.toml",
     "third_party/chitchat/Cargo.toml",
     "third_party/fred/Cargo.toml",
     "third_party/sea-orm/Cargo.toml",
@@ -20,15 +19,8 @@ const STATIC_TARGETS: &[&str] = &[
     "examples/web-spa/web/kxed-vite.ts",
     "crates/livecell/package.json",
     "crates/livecell/package-lock.json",
-    "packages/game-framework-core/package.json",
-    "packages/game-framework-core/package-lock.json",
-    "packages/game-framework-pixi/package.json",
-    "packages/game-framework-pixi/package-lock.json",
-    "packages/game-framework-web/package.json",
-    "packages/game-framework-web/package-lock.json",
     "README.md",
     "SECURITY.md",
-    "desktop/README.md",
     "third_party/README.md",
     "docs/LAYOUT.md",
     "docs/SPEC.md",

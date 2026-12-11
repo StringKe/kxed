@@ -75,27 +75,6 @@ chat_heartbeats_total <n>
 
 不用发任何外部请求，后台每 5 秒自动跑一次 `Heartbeat`，过几秒再查 `/metrics` 数字会继续往上涨。
 
-## 在线运行
-
-官网实时示例用六段表达式 `0 * * * * *` 每逢整分触发一次心跳，页面实时显示最近一次触发时刻与下次倒计时：
-
-<!-- 不编译：由官网 examples/site 编译并在页面上方实时运行 -->
-```rust,ignore demo=cron/heartbeat
-/// 六段表达式，第一段是秒：每分钟的第 0 秒触发，`demos::backend` 里 `App::new().cron(SCHEDULE, Heartbeat)`。
-pub const SCHEDULE: &str = "0 * * * * *";
-
-#[derive(Serialize, Deserialize)]
-pub struct Heartbeat;
-
-#[task]
-impl NormalTask for Heartbeat {
-    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        ctx.require_state::<Live>()?.pulse.fire(SystemTime::now());
-        Ok(())
-    }
-}
-```
-
 ## 表达式
 
 计划可以直接传字符串，也可以用构造器生成（格式写错会在 `config check` 和启动时报错）：

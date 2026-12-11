@@ -71,7 +71,7 @@ for await (const change of rpc.orders.feed({ id: 7 }, { signal: abort.signal }))
 | `fetchTransport(baseUrl, opts)` | 标准 HTTP/SSE 传输（`POST /_rpc/{name}`），提供 `token` 回调时发 Bearer 头，否则自动沿用同源 Cookie |
 | `wsTransport(wsUrl, opts)` | 连接 `/_rpc/ws`，懒建连并在单条 WebSocket 上多路复用所有并发调用与取消帧；`delivery = "reliable"` 的订阅断线重连后自动携带最后序号 `seq`（`resume_from`）无损补发 |
 | `autoTransport(ws, http)` | 优先建立 WebSocket，首次握手受阻时无缝回退至 HTTP；一旦 WebSocket 建连成功则锁定使用 WebSocket |
-| `tauriTransport(core?)` | Tauri 2 桌面端 IPC 传输（调用 `invoke("kxed_rpc")`，详见 [桌面端 README](../../../desktop/README.md)） |
+| `tauriTransport(core?)` | Tauri 2 桌面端 IPC 传输（调用 `invoke("kxed_rpc")`） |
 
 WebSocket 多路复用与自动回退配置示例：
 

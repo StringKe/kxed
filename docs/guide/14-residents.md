@@ -309,50 +309,6 @@ kxed_resident_tick_total <n>
 
 第一次发消息激活 `lobby` 房间并返回 `posts: 1`；6 秒后 `tick` 已执行落盘，未保存条数 `unsaved` 变为 `0`。
 
-## 在线运行
-
-官网实时示例把每个特性名当作一个 `Likes` 实体的 key，多个浏览器标签页同时点击都会路由到同一个实例串行累加：
-
-<!-- 不编译：由官网 examples/site 编译并在页面上方实时运行 -->
-```rust,ignore demo=resident/likes
-/// 每个 Resident 实例是一个特性：key 就是特性名，全集群同一时刻只有一个实例。
-struct Likes {
-    count: u64,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Like;
-
-#[derive(Serialize, Deserialize)]
-struct Total;
-
-#[resident(name = "site.likes")]
-impl Resident for Likes {
-    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
-        Ok(Likes { count: 0 })
-    }
-}
-
-#[handles]
-impl Handles<Like> for Likes {
-    type Reply = u64;
-
-    async fn handle(&mut self, _: Like, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
-        self.count += 1;
-        Ok(self.count)
-    }
-}
-
-#[handles]
-impl Handles<Total> for Likes {
-    type Reply = u64;
-
-    async fn handle(&mut self, _: Total, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
-        Ok(self.count)
-    }
-}
-```
-
 ## 声明参数
 
 `#[resident(..)]` 常用属性参数速查如下（完整定义见 [RESIDENT 声明](../../crates/runtime/docs/RESIDENT.md#2-声明)）：
