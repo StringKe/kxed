@@ -85,6 +85,62 @@ impl AuthContext {
         }
     }
 
+    /// 以 `fallback` 补齐当前上下文中尚未设置的字段（已有显式值优先，全字段显式解构防漏）。
+    pub fn fill_missing_from(&mut self, fallback: Self) {
+        let Self {
+            tenant,
+            is_restricted_token,
+            token_abilities,
+            recent_auth,
+            impersonator,
+            on_behalf_of,
+            auth_scheme,
+            is_cookie_session,
+            client_ip,
+            credential_id,
+            request_id,
+            system_call_reason,
+            metadata,
+        } = fallback;
+        if self.tenant.is_none() {
+            self.tenant = tenant;
+        }
+        if !self.is_restricted_token && is_restricted_token {
+            self.is_restricted_token = true;
+            self.token_abilities = token_abilities;
+        }
+        if self.recent_auth.is_none() {
+            self.recent_auth = recent_auth;
+        }
+        if self.impersonator.is_none() {
+            self.impersonator = impersonator;
+        }
+        if self.on_behalf_of.is_none() {
+            self.on_behalf_of = on_behalf_of;
+        }
+        if self.auth_scheme.is_none() {
+            self.auth_scheme = auth_scheme;
+        }
+        if !self.is_cookie_session {
+            self.is_cookie_session = is_cookie_session;
+        }
+        if self.client_ip.is_none() {
+            self.client_ip = client_ip;
+        }
+        if self.credential_id.is_none() {
+            self.credential_id = credential_id;
+        }
+        if self.request_id.is_none() {
+            self.request_id = request_id;
+        }
+        if self.system_call_reason.is_none() {
+            self.system_call_reason = system_call_reason;
+        }
+        for (key, value) in metadata {
+            self.metadata.entry(key).or_insert(value);
+        }
+    }
+
     #[must_use]
     pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
         self.tenant = Some(tenant.into());

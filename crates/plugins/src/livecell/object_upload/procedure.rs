@@ -14,11 +14,7 @@ use object_store::signer::SignedUrlOptions;
 const RPC_SEGMENT: &str = "_rpc";
 
 fn viewer_of(who: &Identity) -> Viewer {
-    let viewer = Viewer::authenticated(who.subject()).with_guard(who.guard().as_str());
-    match who.tenant() {
-        Some(tenant) => viewer.with_tenant(tenant),
-        None => viewer,
-    }
+    crate::livecell::assembly::viewer(Some(who))
 }
 
 impl UploadService for ObjectStoreUploads {

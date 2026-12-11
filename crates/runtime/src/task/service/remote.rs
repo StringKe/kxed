@@ -113,10 +113,9 @@ impl TaskService {
         let result_limit = request.result_limit as usize;
         let admission =
             shared.admit_remote_execution(request.payload.len(), result_limit, runner.queue())?;
-        let request_scope = request
-            .request_id
-            .as_ref()
-            .map(|id| kxed_core::RequestContext::new(id.clone(), shared.app.app_state()));
+        let request_scope = request.request_id.as_ref().map(|id| {
+            kxed_core::RequestContext::for_background(id.clone(), shared.app.app_state())
+        });
         let scoped_app = match &request_scope {
             Some(req) => kxed_core::AppCtx::with_request(req.clone()),
             None => shared.app.clone(),

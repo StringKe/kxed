@@ -15,12 +15,8 @@ pub(crate) async fn ctx_enriched_viewer(
     guard: Option<&str>,
     headers: &HeaderMap,
 ) -> Result<Viewer, AppErr> {
-    let mut viewer = with_request_origin(super::ctx_viewer(ctx, guard)?, headers);
-    let req_ctx = ctx.request_context();
-    if let Some(principal) = req_ctx.and_then(|req| req.principal()) {
-        viewer = viewer.with_principal(principal);
-    }
-    let identity = req_ctx.and_then(|req| match guard {
+    let viewer = with_request_origin(super::ctx_viewer(ctx, guard)?, headers);
+    let identity = ctx.request_context().and_then(|req| match guard {
         Some(g) => req.identity_of(g),
         None => req.identity(),
     });
@@ -83,39 +79,53 @@ fn parse_request_host(headers: &HeaderMap) -> Option<&str> {
     Some(host)
 }
 
-/// 为已认证 `Viewer` 挂载 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`。
+/// 为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。
 pub(crate) async fn enrich_viewer(
     state: &AppState,
+    viewer: Viewer,
+    identity: Option<&Identity>,
+) -> Viewer {
+    let fallback = state.get::<Arc<dyn Authorizer>>().map(|a| Arc::clone(&*a));
+    enrich_viewer_with(viewer, identity, fallback, None)
+}
+
+/// 统一的 `Viewer` 安全上下文富化入口（Livecell 页面、WS、转发入站与 `FlyAccounts` 共用）：
+/// 不覆盖已挂载的请求级 `Authorizer` 或 `AuthContext` 字段，仅补齐缺省项并按需覆盖强类型 `principal_type`。
+pub(crate) fn enrich_viewer_with(
     mut viewer: Viewer,
     identity: Option<&Identity>,
+    fallback_authorizer: Option<Arc<dyn Authorizer>>,
+    configured_principal_type: Option<&str>,
 ) -> Viewer {
     if !viewer.is_authenticated() {
         return viewer;
     }
 
-    if let Some(authorizer) = state.get::<Arc<dyn Authorizer>>() {
-        viewer = viewer.with_authorizer(Arc::clone(&authorizer));
+    if viewer.authorizer().is_none() {
+        if let Some(authorizer) = fallback_authorizer {
+            viewer = viewer.with_authorizer(authorizer);
+        }
     }
 
+    let mut auth_ctx = viewer.auth_context();
     if let Some(identity) = identity {
-        if viewer.principal().is_none() {
-            if let Ok(uid) = PrincipalUid::new(identity.guard().as_str(), identity.subject()) {
+        if configured_principal_type.is_some() || viewer.principal().is_none() {
+            let entity_type = configured_principal_type.unwrap_or(identity.guard().as_str());
+            if let Ok(uid) = PrincipalUid::new(entity_type, identity.subject()) {
                 viewer = viewer.with_principal(uid);
             }
         }
-        viewer = viewer.with_auth_context(AuthContext::from_identity(identity));
+        auth_ctx.fill_missing_from(AuthContext::from_identity(identity));
     } else if viewer.principal().is_none() {
         if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
-            if let Ok(uid) = PrincipalUid::new(guard, subject) {
+            let entity_type = configured_principal_type.unwrap_or(guard);
+            if let Ok(uid) = PrincipalUid::new(entity_type, subject) {
                 viewer = viewer.with_principal(uid);
             }
         }
-        let mut auth_ctx = viewer.auth_context().clone();
-        if auth_ctx.tenant.is_none() {
-            auth_ctx.tenant = viewer.tenant().map(str::to_owned);
-        }
-        viewer = viewer.with_auth_context(auth_ctx);
     }
-
-    viewer
+    if auth_ctx.tenant.is_none() {
+        auth_ctx.tenant = viewer.tenant().map(str::to_owned);
+    }
+    viewer.with_auth_context(auth_ctx)
 }

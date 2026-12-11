@@ -113,16 +113,47 @@ pub(crate) fn viewer_for_request(
     request: Option<&RequestContext>,
     identity: Option<&Identity>,
 ) -> Viewer {
-    let viewer = viewer(identity);
+    let mut viewer = viewer(identity);
+    let Some(request) = request else {
+        return viewer;
+    };
+    if let Some(authorizer) = request.authorizer() {
+        viewer = viewer.with_authorizer(authorizer);
+    }
     if !viewer.is_authenticated() {
         return viewer;
     }
-    match request.and_then(RequestContext::principal) {
-        Some(principal) if viewer.subject() == Some(principal.id()) => {
-            viewer.with_principal(principal)
+    if let Some(principal) = request.principal() {
+        if viewer.subject() == Some(principal.id()) {
+            viewer = viewer.with_principal(principal);
         }
-        _ => viewer,
     }
+    let same_primary = match (request.identity().as_deref(), identity) {
+        (Some(primary), Some(current)) => {
+            primary.guard() == current.guard() && primary.subject() == current.subject()
+        }
+        _ => false,
+    };
+    let auth_ctx = if same_primary {
+        let mut ctx = request.auth_context();
+        if let Some(identity) = identity {
+            ctx.fill_missing_from(kxed_core::auth::AuthContext::from_identity(identity));
+        }
+        ctx
+    } else if let Some(identity) = identity {
+        let mut ctx = kxed_core::auth::AuthContext::from_identity(identity);
+        let req_auth = request.auth_context();
+        if ctx.client_ip.is_none() {
+            ctx.client_ip = req_auth.client_ip;
+        }
+        if ctx.request_id.is_none() {
+            ctx.request_id = req_auth.request_id;
+        }
+        ctx
+    } else {
+        request.auth_context()
+    };
+    viewer.with_auth_context(auth_ctx)
 }
 
 /// [`guard_viewer`] 加上请求的客户端地址，页面经 procedure 调用时匿名访问者按它限流。

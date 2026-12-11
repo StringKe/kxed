@@ -4,7 +4,7 @@ use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::RelayTickReport;
 use crate::outbox::{run_relay_loop, LeaseOwner};
-use kxed_core::plugin::{AppState, PluginStopToken};
+use kxed_core::plugin::PluginStopToken;
 use kxed_core::{RequestContext, TraceContext};
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -119,7 +119,7 @@ impl OutboxRelay {
                 let fut = self.transport.deliver(&envelope);
                 match &envelope.request_id {
                     Some(req_id) => {
-                        let req_ctx = RequestContext::new(req_id.clone(), AppState::default());
+                        let req_ctx = RequestContext::for_audit(req_id.clone());
                         kxed_core::audit::within_request(req_ctx, fut).await
                     }
                     None => fut.await,

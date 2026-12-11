@@ -267,24 +267,12 @@ fn handshake_trace(headers: &axum::http::HeaderMap) -> Option<crate::protocol::h
         .or_else(|| crate::protocol::http::trace::trace_parent(headers))
 }
 
-/// upgrade 请求的 context 随 101 响应写完就被取消；连接沿用它的 request id、state 与身份，另起一个在连接清理时才取消的 cancellation。
+/// upgrade 请求的 context 随 101 响应写完就被取消；连接沿用它的 request id、state 与安全上下文，另起一个在连接清理时才取消的 cancellation。
 fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
-    let connection =
-        RequestContext::cancellable(Arc::<str>::from(upgrade.request_id()), upgrade.app_state());
-    if let Some(identities) = upgrade.identities() {
-        connection
-            .set_identities(identities.clone())
-            .expect("a fresh request context has no identity yet");
-    }
-    if let Some(principal) = upgrade.principal() {
-        connection
-            .set_principal(principal)
-            .expect("a fresh request context has no principal yet");
-    }
-    connection
-        .set_auth_context(upgrade.auth_context())
-        .expect("a fresh request context has no auth context yet");
-    connection
+    upgrade.fork_cancellable(
+        upgrade.app_state(),
+        tokio_util::sync::CancellationToken::new(),
+    )
 }
 
 pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {

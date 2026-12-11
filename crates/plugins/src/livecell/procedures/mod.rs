@@ -77,10 +77,22 @@ impl HostProcedures {
         let request_id = kxed_core::audit::current_request_id()
             .unwrap_or_else(|| "livecell-procedure".to_owned());
         let request = RequestContext::new(request_id, state);
+        let merged_auth = merge_viewer_auth_context(viewer, identity.as_deref());
         match identity {
             Some(identity) => request.set_identity(identity).map_err(|_| refused())?,
             None if viewer.is_authenticated() => return Err(refused()),
             None => {}
+        }
+        if let Some(principal) = viewer.principal() {
+            request.set_principal(principal).map_err(|_| refused())?;
+        }
+        request
+            .set_auth_context(merged_auth)
+            .map_err(|_| refused())?;
+        if let Some(authorizer) = viewer.authorizer() {
+            request
+                .set_authorizer(std::sync::Arc::clone(authorizer))
+                .map_err(|_| refused())?;
         }
         // 页面是网络上的客户端：与 `/_rpc` 同样只接受非 internal 的 procedure、执行限流与 recent_auth。
         let session = Session::open(
@@ -142,6 +154,17 @@ impl HostProcedures {
             Ok(()) => Err(LiveError::internal("type violations were dropped")),
         }
     }
+}
+
+fn merge_viewer_auth_context(
+    viewer: &Viewer,
+    identity: Option<&kxed_core::Identity>,
+) -> kxed_core::auth::AuthContext {
+    let mut auth_context = viewer.auth_context();
+    if let Some(identity) = identity {
+        auth_context.fill_missing_from(kxed_core::auth::AuthContext::from_identity(identity));
+    }
+    auth_context
 }
 
 fn refused() -> LiveError {

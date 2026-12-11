@@ -60,6 +60,9 @@ pub(crate) struct LcHeader {
     /// 模拟登录的真实操作者；为空时不序列化该字段，解码缺省为 `None`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impersonator: Option<String>,
+    /// 强类型主体类型（如 `Employee`）；为空时不序列化，解码缺省为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal_type: Option<String>,
 }
 
 impl LcHeader {
@@ -70,6 +73,7 @@ impl LcHeader {
             self.tenant.as_deref(),
             self.auth_session.as_deref(),
             self.impersonator.as_deref(),
+            self.principal_type.as_deref(),
         ]
         .into_iter()
         .flatten()

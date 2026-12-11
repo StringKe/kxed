@@ -341,3 +341,80 @@ async fn livecell_procedure_inherits_current_request_id_and_falls_back_when_abse
     assert_eq!(inherited, json!("req-lc-inherited-88"));
     fixture.finish().await;
 }
+
+struct OverrideAuthorizer;
+
+impl Authorizer for OverrideAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        _request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async { Ok(AuthzDecision::allow(vec!["viewer-override".into()], 0)) })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
+    }
+}
+
+#[query(name = "lc.security.inspect", public)]
+async fn inspect_security(ctx: &AppCtx) -> Result<Value, AppErr> {
+    let req = ctx.request_context().expect("request context");
+    let principal = req.principal().map(|p| p.to_string());
+    let auth = req.auth_context();
+    let policy = match req.authorizer() {
+        Some(authorizer) => {
+            let decision = authorizer
+                .inspect(&AuthzRequest::new(
+                    req.principal().expect("principal"),
+                    "security.check",
+                ))
+                .await
+                .map_err(|err| AppErr::internal(err.to_string()))?;
+            decision.matched_policies.first().cloned()
+        }
+        None => None,
+    };
+    Ok(json!({
+        "principal": principal,
+        "tenant": auth.tenant,
+        "department": auth.metadata.get("department").and_then(|v| match v {
+            AttrValue::String(s) => Some(s.as_str()),
+            _ => None,
+        }),
+        "policy": policy,
+    }))
+}
+
+#[tokio::test]
+async fn livecell_procedure_preserves_viewer_principal_auth_context_and_authorizer() {
+    let fixture = fixture().await;
+    let override_authorizer: Arc<dyn Authorizer> = Arc::new(OverrideAuthorizer);
+    let viewer = viewer("aping")
+        .with_principal(kxed_core::auth::PrincipalUid::new("Employee", "aping").unwrap())
+        .with_auth_context(
+            kxed_core::auth::AuthContext::new()
+                .with_tenant("acme")
+                .with_metadata("department", AttrValue::from("ops")),
+        )
+        .with_authorizer(override_authorizer);
+
+    let result = fixture
+        .runner
+        .call(&viewer, "lc.security.inspect", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        result,
+        json!({
+            "principal": "Employee::\"aping\"",
+            "tenant": "acme",
+            "department": "ops",
+            "policy": "viewer-override",
+        })
+    );
+    fixture.finish().await;
+}

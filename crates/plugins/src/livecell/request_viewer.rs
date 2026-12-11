@@ -93,4 +93,58 @@ mod tests {
         let error = extract(context).await.err().expect("rejected");
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
+
+    #[tokio::test]
+    async fn viewer_for_request_preserves_principal_auth_context_and_request_authorizer() {
+        struct StubAuthorizer;
+        impl kxed_core::auth::Authorizer for StubAuthorizer {
+            fn inspect<'a>(
+                &'a self,
+                _request: &'a kxed_core::auth::AuthzRequest,
+            ) -> kxed_core::auth::BoxFuture<
+                'a,
+                Result<kxed_core::auth::AuthzDecision, kxed_core::auth::AuthzError>,
+            > {
+                Box::pin(async {
+                    Ok(kxed_core::auth::AuthzDecision::allow(
+                        vec!["req-override".into()],
+                        0,
+                    ))
+                })
+            }
+            fn plan_filter<'a>(
+                &'a self,
+                _request: &'a kxed_core::auth::FilterRequest,
+            ) -> kxed_core::auth::BoxFuture<
+                'a,
+                Result<kxed_core::auth::FilterPlan, kxed_core::auth::AuthzError>,
+            > {
+                Box::pin(async { Ok(kxed_core::auth::FilterPlan::AllowAll) })
+            }
+        }
+
+        let signed_in = context();
+        let identity = Identity::new(GuardName::new("user").unwrap(), "aping", "session").unwrap();
+        let principal = kxed_core::auth::PrincipalUid::new("Employee", "aping").unwrap();
+        let auth = kxed_core::auth::AuthContext::new()
+            .with_tenant("acme")
+            .with_metadata("department", kxed_core::auth::AttrValue::from("ops"));
+        let authorizer: Arc<dyn kxed_core::auth::Authorizer> = Arc::new(StubAuthorizer);
+        signed_in.set_identity(Arc::new(identity)).unwrap();
+        signed_in.set_principal(principal.clone()).unwrap();
+        signed_in.set_auth_context(auth).unwrap();
+        signed_in.set_authorizer(Arc::clone(&authorizer)).unwrap();
+
+        let viewer = extract(signed_in).await.unwrap().into_viewer();
+        assert_eq!(viewer.principal(), Some(principal));
+        assert_eq!(viewer.auth_context().tenant.as_deref(), Some("acme"));
+        assert_eq!(
+            viewer.auth_context().metadata.get("department"),
+            Some(&kxed_core::auth::AttrValue::from("ops"))
+        );
+        assert!(Arc::ptr_eq(
+            viewer.authorizer().expect("authorizer"),
+            &authorizer
+        ));
+    }
 }

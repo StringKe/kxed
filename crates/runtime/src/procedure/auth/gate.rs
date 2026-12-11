@@ -148,16 +148,18 @@ pub(crate) fn scoped(
     tenant: Option<TenantId>,
     policy: bool,
 ) -> Result<Admitted, AppErr> {
-    let id = ctx
-        .request_context()
-        .map(|request| request.request_id().to_owned())
-        .unwrap_or_else(|| "procedure".to_owned());
-    let request = RequestContext::new(id, ctx.app_state());
-    if let Some(who) = &who {
-        request
-            .set_identity(who.clone())
-            .map_err(AppErr::internal)?;
-    }
+    let request = match ctx.request_context() {
+        Some(parent) => parent.fork_scoped_identity(ctx.app_state(), who.clone()),
+        None => {
+            let request = RequestContext::new("procedure", ctx.app_state());
+            if let Some(who) = &who {
+                request
+                    .set_identity(who.clone())
+                    .map_err(AppErr::internal)?;
+            }
+            request
+        }
+    };
     let scope = ctx.rescoped(request, tenant);
     Ok(Admitted {
         scope,

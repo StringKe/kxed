@@ -9,46 +9,25 @@ use std::sync::Arc;
 
 impl FlyAccounts {
     /// 为 `FlyAccounts` 认证产出的 `Viewer` 挂载 `Authorizer`、`PrincipalUid` 与 `AuthContext`，
-    /// 使 `/account/*` 原生路由挂载宿主 `PanelFrame` 时，侧栏 Resource 权限判定（`viewer.can_action`）与 Livecell `/admin/*` 路由完全一致。
+    /// 复用统一 `viewer_grants::enrich_viewer_with`，确保 `/account/*` 与 Livecell `/admin/*` 判定完全一致。
     pub(in crate::livecell::fly) fn enrich_viewer(
         &self,
-        mut viewer: Viewer,
+        viewer: Viewer,
         identity: Option<&kxed_core::Identity>,
     ) -> Viewer {
-        if !viewer.is_authenticated() {
-            return viewer;
-        }
-        let configured_principal_type = if let Ok(installed) = self.installed() {
-            if let Some(authorizer) = installed.authorizer.as_ref() {
-                viewer = viewer.with_authorizer(Arc::clone(authorizer));
-            }
-            installed.principal_type.clone()
-        } else {
-            None
+        let (fallback_authorizer, configured_principal_type) = match self.installed() {
+            Ok(installed) => (
+                installed.authorizer.as_ref().map(Arc::clone),
+                installed.principal_type.clone(),
+            ),
+            Err(_) => (None, None),
         };
-        if let Some(identity) = identity {
-            let entity_type = configured_principal_type
-                .as_deref()
-                .unwrap_or(identity.guard().as_str());
-            if let Ok(uid) = kxed_core::auth::PrincipalUid::new(entity_type, identity.subject()) {
-                viewer = viewer.with_principal(uid);
-            }
-            viewer =
-                viewer.with_auth_context(kxed_core::auth::AuthContext::from_identity(identity));
-        } else if viewer.principal().is_none() {
-            if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
-                let entity_type = configured_principal_type.as_deref().unwrap_or(guard);
-                if let Ok(uid) = kxed_core::auth::PrincipalUid::new(entity_type, subject) {
-                    viewer = viewer.with_principal(uid);
-                }
-            }
-            let mut auth_ctx = viewer.auth_context().clone();
-            if auth_ctx.tenant.is_none() {
-                auth_ctx.tenant = viewer.tenant().map(str::to_owned);
-            }
-            viewer = viewer.with_auth_context(auth_ctx);
-        }
-        viewer
+        crate::livecell::viewer_grants::enrich_viewer_with(
+            viewer,
+            identity,
+            fallback_authorizer,
+            configured_principal_type.as_deref(),
+        )
     }
 
     pub(in crate::livecell::fly) async fn current(

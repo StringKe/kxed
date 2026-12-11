@@ -99,11 +99,12 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxLivecell for C {
     }
 
     fn viewer(&self) -> Result<Viewer, AppErr> {
-        let identity = self.as_ref().identity().ok_or_else(AppErr::unauthorized)?;
-        Ok(crate::livecell::assembly::viewer_for_request(
-            self.as_ref().request_context(),
-            Some(&identity),
-        ))
+        let ctx = self.as_ref();
+        let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+        Ok(
+            crate::livecell::assembly::viewer_for_request(ctx.request_context(), Some(&identity))
+                .with_client_ip(ctx.client_ip()),
+        )
     }
 
     #[cfg(feature = "livecell-fly")]

@@ -197,3 +197,16 @@ fn both_encoding_and_decoding_enforce_identity_field_limits() {
         Err(ForwardWireError::HeaderTooLarge)
     ));
 }
+
+#[test]
+fn header_round_trip_preserves_custom_principal_type() {
+    let expected = kxed_core::auth::PrincipalUid::new("Employee", "aping").unwrap();
+    let viewer = Viewer::authenticated("aping")
+        .with_guard("user")
+        .with_principal(expected.clone());
+    let encoded = LcHeader::from_viewer([7; 8], LcOp::Connect, &viewer)
+        .encode()
+        .unwrap();
+    let decoded = LcHeader::decode(&encoded).unwrap();
+    assert_eq!(decoded.viewer().principal(), Some(expected));
+}

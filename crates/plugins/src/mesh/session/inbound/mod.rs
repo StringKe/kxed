@@ -35,10 +35,18 @@ fn build_inbound_ctx(
     let deadline = timeout.map(|duration| Instant::now() + duration);
 
     let mut ctx = if request_id.is_some() || tenant.is_some() || deadline.is_some() {
-        let req_id = request_id
-            .or_else(|| base.request_context().map(RequestContext::request_id))
-            .unwrap_or_default();
-        let req_ctx = RequestContext::with_options(req_id, base.app_state(), deadline, None);
+        let req_ctx = match base.request_context() {
+            Some(parent) => match request_id {
+                Some(id) => parent.fork_detached_with_id(id, base.app_state(), deadline),
+                None => parent.fork_detached(base.app_state(), deadline),
+            },
+            None => RequestContext::with_options(
+                request_id.unwrap_or_default(),
+                base.app_state(),
+                deadline,
+                None,
+            ),
+        };
         base.rescoped(req_ctx, tenant)
     } else {
         base.clone()

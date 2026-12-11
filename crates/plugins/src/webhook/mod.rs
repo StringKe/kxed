@@ -40,7 +40,6 @@ pub use types::{
 };
 
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use kxed_core::plugin::AppState;
 use kxed_core::{RequestContext, TraceContext};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -185,7 +184,7 @@ where
                 };
                 let outcome = match &record.request_id {
                     Some(req_id) => {
-                        let req_ctx = RequestContext::new(req_id.clone(), AppState::default());
+                        let req_ctx = RequestContext::for_audit(req_id.clone());
                         kxed_core::audit::within_request(req_ctx, self.transport.send(delivery))
                             .await
                     }

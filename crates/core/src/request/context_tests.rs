@@ -79,3 +79,139 @@ fn unavailable_marks_are_kept_without_counting_as_an_identity() {
     assert!(context.is_identity_unavailable_of("admin"));
     assert!(!context.is_identity_unavailable_of("user"));
 }
+
+struct StubAuthorizer;
+
+impl Authorizer for StubAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        _request: &'a crate::auth::AuthzRequest,
+    ) -> crate::auth::BoxFuture<'a, Result<crate::auth::AuthzDecision, AuthzError>> {
+        Box::pin(async { Ok(crate::auth::AuthzDecision::allow(vec!["stub".into()], 0)) })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a crate::auth::FilterRequest,
+    ) -> crate::auth::BoxFuture<'a, Result<crate::auth::FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(crate::auth::FilterPlan::AllowAll) })
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Tag(&'static str);
+
+fn rich_request() -> (
+    RequestContext,
+    Arc<Identity>,
+    PrincipalUid,
+    Arc<dyn Authorizer>,
+) {
+    let request = RequestContext::cancellable("req-fork-1", AppState::default());
+    let identity =
+        Arc::new(Identity::new(GuardName::new("user").unwrap(), "aping", "session").unwrap());
+    let principal = PrincipalUid::new("Employee", "aping").unwrap();
+    let auth = AuthContext::new()
+        .with_tenant("acme")
+        .with_metadata("department", crate::auth::AttrValue::from("ops"));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(StubAuthorizer);
+    request.set_identity(Arc::clone(&identity)).unwrap();
+    request.set_principal(principal.clone()).unwrap();
+    request.set_auth_context(auth).unwrap();
+    request.set_authorizer(Arc::clone(&authorizer)).unwrap();
+    request.attach(Arc::new(Tag("site-a")));
+    (request, identity, principal, authorizer)
+}
+
+#[test]
+fn fork_detached_preserves_security_context_and_detaches_cancellation() {
+    let (source, identity, principal, authorizer) = rich_request();
+    let deadline = Instant::now();
+    let forked = source.fork_detached(AppState::default(), Some(deadline));
+    source.cancel();
+
+    assert_eq!(forked.request_id(), "req-fork-1");
+    assert_eq!(forked.deadline(), Some(deadline));
+    assert!(forked.cancellation().is_none());
+    assert_eq!(forked.identity().as_deref(), Some(identity.as_ref()));
+    assert_eq!(forked.principal(), Some(principal));
+    assert_eq!(forked.auth_context().tenant.as_deref(), Some("acme"));
+    assert_eq!(
+        forked.auth_context().metadata.get("department"),
+        Some(&crate::auth::AttrValue::from("ops"))
+    );
+    assert!(Arc::ptr_eq(&forked.authorizer().unwrap(), &authorizer));
+    assert_eq!(forked.attachment::<Tag>().as_deref(), Some(&Tag("site-a")));
+}
+
+#[test]
+fn fork_cancellable_preserves_security_context_with_independent_cancel() {
+    let (source, identity, principal, authorizer) = rich_request();
+    let token = CancellationToken::new();
+    let forked = source.fork_cancellable(AppState::default(), token.clone());
+    source.cancel();
+
+    assert_eq!(forked.request_id(), "req-fork-1");
+    assert!(forked.deadline().is_none());
+    assert!(!forked.cancellation().unwrap().is_cancelled());
+    forked.cancel();
+    assert!(token.is_cancelled());
+    assert_eq!(forked.identity().as_deref(), Some(identity.as_ref()));
+    assert_eq!(forked.principal(), Some(principal));
+    assert_eq!(forked.auth_context().tenant.as_deref(), Some("acme"));
+    assert_eq!(
+        forked.auth_context().metadata.get("department"),
+        Some(&crate::auth::AttrValue::from("ops"))
+    );
+    assert!(Arc::ptr_eq(&forked.authorizer().unwrap(), &authorizer));
+    assert_eq!(forked.attachment::<Tag>().as_deref(), Some(&Tag("site-a")));
+}
+
+#[test]
+fn fork_scoped_identity_preserves_security_for_same_subject_and_resets_for_other() {
+    let (source, identity, principal, authorizer) = rich_request();
+    let same = source.fork_scoped_identity(AppState::default(), Some(Arc::clone(&identity)));
+    assert_eq!(same.principal(), Some(principal));
+    assert_eq!(same.auth_context().tenant.as_deref(), Some("acme"));
+    assert!(Arc::ptr_eq(&same.authorizer().unwrap(), &authorizer));
+    assert_eq!(same.attachment::<Tag>().as_deref(), Some(&Tag("site-a")));
+
+    let other_id =
+        Arc::new(Identity::new(GuardName::new("user").unwrap(), "bob", "session").unwrap());
+    let switched = source.fork_scoped_identity(AppState::default(), Some(other_id));
+    assert_eq!(
+        switched.principal(),
+        Some(PrincipalUid::new("user", "bob").unwrap())
+    );
+    assert!(switched.auth_context().tenant.is_none());
+    assert!(Arc::ptr_eq(&switched.authorizer().unwrap(), &authorizer));
+
+    let anon = source.fork_scoped_identity(AppState::default(), None);
+    assert!(anon.identity().is_none());
+    assert!(anon.principal().is_none());
+    assert!(Arc::ptr_eq(&anon.authorizer().unwrap(), &authorizer));
+}
+
+#[test]
+fn fork_with_override_replaces_identity_triad_but_keeps_request_authorizer_and_attachments() {
+    let (source, _, _, authorizer) = rich_request();
+    let pat_id =
+        Arc::new(Identity::new(GuardName::new("mcp_pat").unwrap(), "bot-1", "pat").unwrap());
+    let pat_principal = PrincipalUid::new("ServiceAccount", "bot-1").unwrap();
+    let pat_auth = AuthContext::new().with_tenant("partner");
+    let deadline = Instant::now();
+
+    let forked = source.fork_with_override(
+        AppState::default(),
+        Some(deadline),
+        pat_id,
+        pat_principal.clone(),
+        pat_auth,
+    );
+    assert_eq!(forked.request_id(), "req-fork-1");
+    assert_eq!(forked.deadline(), Some(deadline));
+    assert_eq!(forked.principal(), Some(pat_principal));
+    assert_eq!(forked.auth_context().tenant.as_deref(), Some("partner"));
+    assert!(Arc::ptr_eq(&forked.authorizer().unwrap(), &authorizer));
+    assert_eq!(forked.attachment::<Tag>().as_deref(), Some(&Tag("site-a")));
+}

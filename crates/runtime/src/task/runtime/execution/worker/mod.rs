@@ -104,7 +104,7 @@ pub(in crate::task::runtime) fn run_worker(
         let request_scope = work
             .trace
             .request_id()
-            .map(|id| kxed_core::RequestContext::new(id.to_owned(), app.app_state()));
+            .map(|id| kxed_core::RequestContext::for_background(id.to_owned(), app.app_state()));
         let scoped_app = match &request_scope {
             Some(request) => kxed_core::AppCtx::with_request(request.clone()),
             None => app.clone(),

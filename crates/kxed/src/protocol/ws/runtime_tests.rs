@@ -38,6 +38,34 @@ async fn a_read_pump_flooded_with_control_frames_does_not_starve_the_handler() {
 
 #[test]
 fn connection_request_context_preserves_explicit_principal_and_auth_context() {
+    struct StubAuthorizer;
+    impl kxed_core::auth::Authorizer for StubAuthorizer {
+        fn inspect<'a>(
+            &'a self,
+            _request: &'a kxed_core::auth::AuthzRequest,
+        ) -> kxed_core::auth::BoxFuture<
+            'a,
+            Result<kxed_core::auth::AuthzDecision, kxed_core::auth::AuthzError>,
+        > {
+            Box::pin(async {
+                Ok(kxed_core::auth::AuthzDecision::allow(
+                    vec!["stub".into()],
+                    0,
+                ))
+            })
+        }
+
+        fn plan_filter<'a>(
+            &'a self,
+            _request: &'a kxed_core::auth::FilterRequest,
+        ) -> kxed_core::auth::BoxFuture<
+            'a,
+            Result<kxed_core::auth::FilterPlan, kxed_core::auth::AuthzError>,
+        > {
+            Box::pin(async { Ok(kxed_core::auth::FilterPlan::AllowAll) })
+        }
+    }
+
     let upgrade = RequestContext::cancellable("req-ws-upgrade", AppState::default());
     let identity =
         Arc::new(Identity::new(GuardName::new("user").unwrap(), "aping", "session").unwrap());
@@ -45,14 +73,20 @@ fn connection_request_context_preserves_explicit_principal_and_auth_context() {
     let expected_auth = AuthContext::new()
         .with_tenant("acme")
         .with_metadata("department", AttrValue::from("ops"));
+    let expected_authorizer: Arc<dyn kxed_core::auth::Authorizer> = Arc::new(StubAuthorizer);
 
     upgrade.set_identity(Arc::clone(&identity)).unwrap();
     upgrade.set_principal(expected_principal.clone()).unwrap();
     upgrade.set_auth_context(expected_auth).unwrap();
+    upgrade
+        .set_authorizer(Arc::clone(&expected_authorizer))
+        .unwrap();
 
     let connection = connection_request_context(&upgrade);
+    upgrade.cancel();
 
     assert_eq!(connection.request_id(), "req-ws-upgrade");
+    assert!(!connection.cancellation().unwrap().is_cancelled());
     assert_eq!(connection.identity().as_deref(), Some(identity.as_ref()));
     assert_eq!(connection.principal(), Some(expected_principal));
     let auth = connection.auth_context();
@@ -63,4 +97,8 @@ fn connection_request_context_preserves_explicit_principal_and_auth_context() {
     );
     assert_eq!(auth.request_id.as_deref(), Some("req-ws-upgrade"));
     assert_eq!(auth, upgrade.auth_context());
+    assert!(Arc::ptr_eq(
+        &connection.authorizer().expect("authorizer"),
+        &expected_authorizer
+    ));
 }

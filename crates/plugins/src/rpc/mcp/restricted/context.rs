@@ -20,22 +20,13 @@ pub(super) fn build_scoped_context(
         .request_context()
         .map(|request| request.request_id().to_owned())
         .unwrap_or_else(|| "mcp".to_owned());
-    let scoped_request =
-        RequestContext::with_deadline(request_id.clone(), outer_ctx.app_state(), deadline);
 
-    let core_identity = build_core_identity(identity, &entry.cedar_action)?;
-    scoped_request
-        .set_identity(Arc::new(core_identity))
-        .map_err(|_| AppErr::forbidden())?;
-    scoped_request
-        .set_principal(identity.principal.clone())
-        .map_err(|_| AppErr::forbidden())?;
-
+    let core_identity = Arc::new(build_core_identity(identity, &entry.cedar_action)?);
     let mut auth_ctx = AuthContext::new()
         .with_restricted_token([entry.cedar_action.clone()])
         .with_auth_scheme("pat")
         .with_cookie_session(false)
-        .with_request_id(request_id);
+        .with_request_id(request_id.clone());
     if !identity.credential_id.is_empty() {
         auth_ctx = auth_ctx.with_credential_id(identity.credential_id.clone());
     }
@@ -48,18 +39,29 @@ pub(super) fn build_scoped_context(
     for (key, value) in &identity.metadata {
         auth_ctx = auth_ctx.with_metadata(key.clone(), value.clone());
     }
-    scoped_request
-        .set_auth_context(auth_ctx)
-        .map_err(|_| AppErr::forbidden())?;
 
-    if scoped_request.authorizer().is_none() {
-        if let Some(authorizer) = outer_ctx
-            .request_context()
-            .and_then(RequestContext::authorizer)
-        {
-            let _ = scoped_request.set_authorizer(authorizer);
+    let scoped_request = match outer_ctx.request_context() {
+        Some(parent) => parent.fork_with_override(
+            outer_ctx.app_state(),
+            Some(deadline),
+            core_identity,
+            identity.principal.clone(),
+            auth_ctx,
+        ),
+        None => {
+            let scoped = RequestContext::with_deadline(request_id, outer_ctx.app_state(), deadline);
+            scoped
+                .set_identity(core_identity)
+                .map_err(|_| AppErr::forbidden())?;
+            scoped
+                .set_principal(identity.principal.clone())
+                .map_err(|_| AppErr::forbidden())?;
+            scoped
+                .set_auth_context(auth_ctx)
+                .map_err(|_| AppErr::forbidden())?;
+            scoped
         }
-    }
+    };
 
     Ok(outer_ctx
         .rescoped(scoped_request, None)

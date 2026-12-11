@@ -64,19 +64,13 @@ impl AppCtx {
     }
 }
 
-/// 请求的 context 在响应写完时已取消、期限也属于 handler；任务另起一份同 id、同身份、不可取消的 context。
+/// 请求的 context 在响应写完时已取消、期限也属于 handler；任务另起一份同 id、同安全上下文、不可取消的 context。
 fn detached(
     request: &RequestContext,
     state: crate::plugin::AppState,
     deadline: Option<Instant>,
 ) -> RequestContext {
-    let detached = RequestContext::with_options(request.request_id(), state, deadline, None);
-    if let Some(identities) = request.identities() {
-        detached
-            .set_identities(identities.clone())
-            .expect("a fresh request context has no identities yet");
-    }
-    detached
+    request.fork_detached(state, deadline)
 }
 
 #[track_caller]
@@ -115,13 +109,43 @@ mod tests {
         AppCtx::from_extensions(&extensions).expect("request context")
     }
 
-    /// 任务拿到的 ctx 不随请求取消、期限是 host 给的那一个，request id 与身份沿用请求。
+    /// 任务拿到的 ctx 不随请求取消、期限是 host 给的那一个，request id 与完整安全上下文沿用请求。
     #[tokio::test]
     async fn the_work_gets_a_detached_context_with_its_own_deadline() {
+        struct StubAuthorizer;
+        impl crate::auth::Authorizer for StubAuthorizer {
+            fn inspect<'a>(
+                &'a self,
+                _request: &'a crate::auth::AuthzRequest,
+            ) -> crate::auth::BoxFuture<
+                'a,
+                Result<crate::auth::AuthzDecision, crate::auth::AuthzError>,
+            > {
+                Box::pin(async { Ok(crate::auth::AuthzDecision::allow(vec!["stub".into()], 0)) })
+            }
+            fn plan_filter<'a>(
+                &'a self,
+                _request: &'a crate::auth::FilterRequest,
+            ) -> crate::auth::BoxFuture<'a, Result<crate::auth::FilterPlan, crate::auth::AuthzError>>
+            {
+                Box::pin(async { Ok(crate::auth::FilterPlan::AllowAll) })
+            }
+        }
+
         let request = http_request();
         let guard = GuardName::new("user").unwrap();
-        let identity = Arc::new(Identity::new(guard, "subject", "session").unwrap());
+        let identity = Arc::new(Identity::new(guard, "aping", "session").unwrap());
+        let expected_principal = crate::auth::PrincipalUid::new("Employee", "aping").unwrap();
+        let expected_auth = crate::auth::AuthContext::new()
+            .with_tenant("acme")
+            .with_metadata("department", crate::auth::AttrValue::from("ops"));
+        let expected_authorizer: Arc<dyn crate::auth::Authorizer> = Arc::new(StubAuthorizer);
         request.set_identity(identity).unwrap();
+        request.set_principal(expected_principal.clone()).unwrap();
+        request.set_auth_context(expected_auth).unwrap();
+        request
+            .set_authorizer(Arc::clone(&expected_authorizer))
+            .unwrap();
         let seen = Arc::new(Mutex::new(None));
         let record = seen.clone();
         request_ctx(&request)
@@ -132,7 +156,15 @@ mod tests {
                     .is_some_and(|token| token.is_cancelled());
                 let subject = ctx.identity().map(|identity| identity.subject().to_owned());
                 let id = context.request_id().to_owned();
-                *record.lock() = Some((ctx.deadline(), cancelled, subject, id));
+                *record.lock() = Some((
+                    ctx.deadline(),
+                    cancelled,
+                    subject,
+                    id,
+                    context.principal(),
+                    context.auth_context(),
+                    context.authorizer(),
+                ));
                 Ok(())
             })
             .unwrap();
@@ -140,11 +172,22 @@ mod tests {
         let deadline = Instant::now();
         let mut work = request.take_after_response();
         work.pop().expect("registered")(Some(deadline)).await;
-        let (seen_deadline, cancelled, subject, id) = seen.lock().take().expect("ran");
+        let (seen_deadline, cancelled, subject, id, principal, auth, authorizer) =
+            seen.lock().take().expect("ran");
         assert_eq!(seen_deadline, Some(deadline));
         assert!(!cancelled);
-        assert_eq!(subject.as_deref(), Some("subject"));
+        assert_eq!(subject.as_deref(), Some("aping"));
         assert_eq!(id, "request");
+        assert_eq!(principal, Some(expected_principal));
+        assert_eq!(auth.tenant.as_deref(), Some("acme"));
+        assert_eq!(
+            auth.metadata.get("department"),
+            Some(&crate::auth::AttrValue::from("ops"))
+        );
+        assert!(Arc::ptr_eq(
+            &authorizer.expect("authorizer"),
+            &expected_authorizer
+        ));
     }
 
     fn code(result: Result<(), AppErr>) -> Option<String> {

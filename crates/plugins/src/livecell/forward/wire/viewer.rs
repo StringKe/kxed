@@ -13,6 +13,10 @@ impl LcHeader {
             tenant: viewer.tenant().map(str::to_string),
             auth_session: viewer.auth_session().map(str::to_string),
             impersonator: viewer.impersonator().map(str::to_string),
+            principal_type: viewer.principal().and_then(|uid| {
+                let default_type = viewer.guard().unwrap_or("User");
+                (uid.entity_type() != default_type).then(|| uid.entity_type().to_owned())
+            }),
         }
     }
 
@@ -36,6 +40,13 @@ impl LcHeader {
         if let Some(guard) = &self.guard {
             viewer = viewer.with_guard(guard.clone());
         }
+        if let (Some(entity_type), Some(subject)) = (&self.principal_type, &self.subject) {
+            if let Ok(uid) =
+                kxed_core::auth::PrincipalUid::new(entity_type.as_str(), subject.as_str())
+            {
+                viewer = viewer.with_principal(uid);
+            }
+        }
         viewer
     }
 }
@@ -56,6 +67,7 @@ impl std::fmt::Debug for LcHeader {
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
             .field("impersonator", &self.impersonator)
+            .field("principal_type", &self.principal_type)
             .finish()
     }
 }
