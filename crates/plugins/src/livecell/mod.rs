@@ -25,7 +25,7 @@ pub use kxed_livecell::{
     FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
     RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
-pub use kxed_livecell::{elements, html, i18n::negotiate, lint, script, store, style, url};
+pub use kxed_livecell::{elements, hooks, html, i18n::negotiate, lint, script, store, style, url};
 pub use kxed_livecell::{
     Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
     Text, LOCALE_COOKIE,

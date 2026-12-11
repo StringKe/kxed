@@ -15,7 +15,7 @@ pub use kxed_plugins::livecell::sdui;
 pub use kxed_plugins::livecell::LiveBrowser;
 pub use kxed_plugins::livecell::{
     check_asset_directory, content_hash, current_procedures, elements, escape_attribute,
-    escape_text, html, idle_metrics, into_live_error, lint, mesh, negotiate, not_found_page,
+    escape_text, hooks, html, idle_metrics, into_live_error, lint, mesh, negotiate, not_found_page,
     page_head_tags, runtime_error_of, runtime_metrics, script, store, style, url, AddressError,
     AppCtxLivecell, AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError,
     AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog,
