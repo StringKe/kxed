@@ -8,8 +8,11 @@ use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::AppErr;
 use sea_orm::{DatabaseConnection, DbErr};
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 /// `ctx.db_of(name)` 的名字不在 `database.connections` 里：500，名字拼错是部署或代码错误，不是客户端的。
@@ -167,9 +170,37 @@ impl Named {
 pub(crate) struct Watch(Vec<(String, DatabaseConnection, bool, bool)>);
 
 impl Watch {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) async fn probe(&mut self, limit: Duration) {
-        for (name, connection, writable, failing) in &mut self.0 {
-            let result = timeout(limit, check(connection, *writable)).await;
+        self.probe_with(limit, |connection, writable| {
+            Box::pin(async move { check(&connection, writable).await })
+        })
+        .await;
+    }
+
+    pub(crate) async fn probe_with<F>(&mut self, limit: Duration, mut run: F)
+    where
+        F: FnMut(
+            DatabaseConnection,
+            bool,
+        ) -> Pin<Box<dyn Future<Output = Result<(), ProbeError>> + Send>>,
+    {
+        if self.0.is_empty() {
+            return;
+        }
+        let mut tasks = JoinSet::new();
+        for (index, (_, connection, writable, _)) in self.0.iter().enumerate() {
+            let fut = run(connection.clone(), *writable);
+            tasks.spawn(async move { (index, timeout(limit, fut).await) });
+        }
+        while let Some(joined) = tasks.join_next().await {
+            let Ok((index, result)) = joined else {
+                continue;
+            };
+            let (name, _, _, failing) = &mut self.0[index];
             match (result.unwrap_or(Err(ProbeError::TimedOut)), *failing) {
                 (Ok(()), true) => {
                     tracing::info!(
@@ -207,3 +238,7 @@ fn log(name: &str, error: &ProbeError, message: &'static str) {
         }
     }
 }
+
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+#[path = "named_tests.rs"]
+mod named_tests;

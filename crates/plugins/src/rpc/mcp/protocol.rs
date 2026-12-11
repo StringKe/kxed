@@ -48,20 +48,24 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
         .get("method")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    if let McpModeState::Restricted(runtime) = &state.mode {
+        return restricted::handle_request(
+            runtime,
+            &parts.headers,
+            &parts.extensions,
+            id,
+            method,
+            message.get("params"),
+        )
+        .await;
+    }
     let outcome = match method {
         "initialize" => Ok(initialize()),
         "ping" => Ok(json!({})),
         "tools/list" => match &state.mode {
             McpModeState::Flat => Ok(flat_tools()),
             McpModeState::Governance(config) => Ok(governance_tools(config)),
-            McpModeState::Restricted(runtime) => {
-                match restricted::handle_tools_list(runtime, &parts.headers, &parts.extensions)
-                    .await
-                {
-                    CallOutcome::JsonRpc(result) => result,
-                    CallOutcome::Http(response) => return response,
-                }
-            }
+            McpModeState::Restricted(_) => unreachable!("handled above"),
         },
         "tools/call" => match &state.mode {
             McpModeState::Flat => match call(
@@ -86,17 +90,7 @@ pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request)
                 CallOutcome::JsonRpc(result) => result,
                 CallOutcome::Http(response) => return response,
             },
-            McpModeState::Restricted(runtime) => match restricted::handle_tools_call(
-                runtime,
-                &parts.headers,
-                &parts.extensions,
-                message.get("params"),
-            )
-            .await
-            {
-                CallOutcome::JsonRpc(result) => result,
-                CallOutcome::Http(response) => return response,
-            },
+            McpModeState::Restricted(_) => unreachable!("handled above"),
         },
         _ if id.is_none() => return StatusCode::ACCEPTED.into_response(),
         _ => Err((-32601, "method not found")),
@@ -117,7 +111,7 @@ fn reply(id: Value, outcome: Result<Value, (i64, &'static str)>) -> Response {
     Json(body).into_response()
 }
 
-fn initialize() -> Value {
+pub(super) fn initialize() -> Value {
     json!({
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": { "tools": {} },

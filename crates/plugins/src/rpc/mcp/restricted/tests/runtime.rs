@@ -258,15 +258,16 @@ async fn cedar_forbid_and_missing_authorizer_fail_closed() {
     let (mut running_missing, http_missing, counter_missing, _) =
         boot_restricted(default_plugin(), None, false).await;
 
-    let (_, listed_missing) = post_mcp(
+    let (status_listed_missing, listed_missing) = post_mcp(
         &http_missing,
         Some("pat-hub-allow"),
         &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }),
     )
     .await;
-    assert_eq!(listed_missing["result"]["tools"], json!([]));
+    assert_eq!(status_listed_missing, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(listed_missing["error"], "authorization_unavailable");
 
-    let (_, called_missing) = post_mcp(
+    let (status_called_missing, called_missing) = post_mcp(
         &http_missing,
         Some("pat-hub-allow"),
         &json!({
@@ -277,11 +278,8 @@ async fn cedar_forbid_and_missing_authorizer_fail_closed() {
         }),
     )
     .await;
-    assert_eq!(called_missing["result"]["isError"], true);
-    assert_eq!(
-        called_missing["result"]["structuredContent"]["error"]["status"],
-        403
-    );
+    assert_eq!(status_called_missing, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(called_missing["error"], "authorization_unavailable");
     assert_eq!(counter_missing.load(Ordering::SeqCst), 0);
 
     running_missing.shutdown().await.unwrap();

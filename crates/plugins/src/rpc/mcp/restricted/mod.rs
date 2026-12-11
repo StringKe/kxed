@@ -1,12 +1,13 @@
 //! 受限 MCP 显式只读查询注册模式：公开类型、预算配置、强类型查询注册表与启动期硬校验。
 
+mod context;
 mod protocol;
 mod timeout;
 
 #[cfg(test)]
 mod tests;
 
-pub(crate) use protocol::{handle_tools_call, handle_tools_list};
+pub(crate) use protocol::handle_request;
 
 use crate::rpc::mcp::schema::input_schema;
 use kxed_core::auth::{AttrValue, BoxFuture, PrincipalUid};

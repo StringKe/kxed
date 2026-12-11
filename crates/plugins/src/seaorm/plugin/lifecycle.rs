@@ -1,18 +1,23 @@
 use super::{close_budget, close_connection, database_error, SeaOrmPlugin};
 use crate::seaorm::audit::check_entities;
 use crate::seaorm::connection::{cause, dialect::dialect, replica};
-use crate::seaorm::pool::{health::probe, identity::require_same_database, memory, relative};
+use crate::seaorm::pool::{
+    health::{probe, ProbeError},
+    identity::require_same_database,
+    memory, relative,
+};
 use crate::seaorm::{DatabaseCapability, DatabaseConfig};
 use kxed_core::audit::AuditConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    HealthGate, HealthVerdict, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    PluginStop, ProcessLocalProbe,
+    HealthGate, HealthVerdict, Plugin, PluginDeclaration, PluginError, PluginHealth, PluginResult,
+    PluginRun, PluginStop, PluginStopToken, ProcessLocalProbe,
 };
 use kxed_core::ExposeSecret as _;
 use sea_orm::{Database, DatabaseConnection};
+use std::future::Future;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::time::{sleep, timeout};
 
 impl Plugin for SeaOrmPlugin {
@@ -177,38 +182,29 @@ impl Plugin for SeaOrmPlugin {
         let stop = ctx.stop_token();
         let interval = config.health_check_interval;
         let probe_timeout = config.health_check_timeout;
-        let mut gate = HealthGate::new(config.health_check_failure_threshold);
+        let threshold = config.health_check_failure_threshold;
+        if !named.is_empty() {
+            let named_stop = stop.clone();
+            ctx.spawn("database-named-health", async move {
+                loop {
+                    tokio::select! {
+                        _ = named_stop.cancelled() => return Ok(()),
+                        _ = named.probe(probe_timeout) => {}
+                    }
+                    tokio::select! {
+                        _ = named_stop.cancelled() => return Ok(()),
+                        _ = sleep(interval) => {}
+                    }
+                }
+            })?;
+        }
         ctx.spawn("database-health", async move {
-            loop {
-                let result = tokio::select! {
-                    _ = stop.cancelled() => return Ok(()),
-                    result = probe(&connection, &fallback, probe_timeout, writable) => result,
-                };
-                let was_degraded = gate.is_degraded();
-                match (gate.record(result.is_ok()), result) {
-                    (Some(HealthVerdict::Ready), _) => {
-                        tracing::info!("database health check recovered");
-                        health.ready();
-                    }
-                    (Some(HealthVerdict::NotReady), Err(error)) => {
-                        error.log("database health check failed; readiness degraded");
-                        health.not_ready_soft(error.summary());
-                    }
-                    (None, Err(error)) if was_degraded => {
-                        error.log_debug("database health check still failing");
-                    }
-                    (None, Err(error)) => error.log("database health check failed"),
-                    _ => {}
-                }
-                tokio::select! {
-                    _ = stop.cancelled() => return Ok(()),
-                    _ = named.probe(probe_timeout) => {}
-                }
-                tokio::select! {
-                    _ = stop.cancelled() => return Ok(()),
-                    _ = sleep(interval) => {}
-                }
-            }
+            run_primary_health_loop(health, stop, interval, threshold, || {
+                let connection = connection.clone();
+                let fallback = fallback.clone();
+                async move { probe(&connection, &fallback, probe_timeout, writable).await }
+            })
+            .await
         })
     }
 
@@ -235,3 +231,47 @@ impl Plugin for SeaOrmPlugin {
         closed.and(probe).and(named)
     }
 }
+
+pub(super) async fn run_primary_health_loop<T, F, Fut>(
+    health: PluginHealth,
+    stop: PluginStopToken,
+    interval: Duration,
+    threshold: u32,
+    mut probe_once: F,
+) -> PluginResult
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, ProbeError>>,
+{
+    let mut gate = HealthGate::new(threshold);
+    loop {
+        let result = tokio::select! {
+            _ = stop.cancelled() => return Ok(()),
+            result = probe_once() => result,
+        };
+        let was_degraded = gate.is_degraded();
+        match (gate.record(result.is_ok()), result) {
+            (Some(HealthVerdict::Ready), _) => {
+                tracing::info!("database health check recovered");
+                health.ready();
+            }
+            (Some(HealthVerdict::NotReady), Err(error)) => {
+                error.log("database health check failed; readiness degraded");
+                health.not_ready_soft(error.summary());
+            }
+            (None, Err(error)) if was_degraded => {
+                error.log_debug("database health check still failing");
+            }
+            (None, Err(error)) => error.log("database health check failed"),
+            _ => {}
+        }
+        tokio::select! {
+            _ = stop.cancelled() => return Ok(()),
+            _ = sleep(interval) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lifecycle_tests.rs"]
+mod lifecycle_tests;
