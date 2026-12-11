@@ -1,7 +1,7 @@
 use super::forward::{LcOp, LcReply, LivecellForward, RemountOutcome};
 use super::http::{json_bytes, protocol_error_response};
 use super::placement::Locality;
-use super::{as_viewer, ctx_viewer, remount_detached, runtime_error_response, CommandTasks};
+use super::{as_viewer, remount_detached, runtime_error_response, CommandTasks};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -246,8 +246,14 @@ async fn local_remount(
         Err(error) => return protocol_error_response(error),
     };
     let retired = message.page.clone();
-    let request_viewer = match ctx_viewer(&ctx, message.guard.as_deref()) {
-        Ok(viewer) => crate::livecell::viewer_grants::with_request_origin(viewer, headers),
+    let request_viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(
+        &ctx,
+        message.guard.as_deref(),
+        headers,
+    )
+    .await
+    {
+        Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };
     let locale = crate::livecell::locale::negotiate(&runtime, headers);

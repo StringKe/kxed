@@ -109,6 +109,22 @@ pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
     }
 }
 
+pub(crate) fn viewer_for_request(
+    request: Option<&RequestContext>,
+    identity: Option<&Identity>,
+) -> Viewer {
+    let viewer = viewer(identity);
+    if !viewer.is_authenticated() {
+        return viewer;
+    }
+    match request.and_then(RequestContext::principal) {
+        Some(principal) if viewer.subject() == Some(principal.id()) => {
+            viewer.with_principal(principal)
+        }
+        _ => viewer,
+    }
+}
+
 /// [`guard_viewer`] 加上请求的客户端地址，页面经 procedure 调用时匿名访问者按它限流。
 pub(crate) fn ctx_viewer(ctx: &kxed_core::AppCtx, guard: Option<&str>) -> Result<Viewer, AppErr> {
     guard_viewer(ctx.request_context(), guard).map(|viewer| viewer.with_client_ip(ctx.client_ip()))
@@ -131,11 +147,14 @@ pub(crate) fn guard_viewer(
         Some(guard) => {
             let identity = request.and_then(|request| request.identity_of(guard));
             match identity {
-                Some(identity) => viewer(Some(&identity)),
+                Some(identity) => viewer_for_request(request, Some(&identity)),
                 None => Viewer::anonymous().with_guard(guard),
             }
         }
-        None => viewer(request.and_then(RequestContext::identity).as_deref()),
+        None => viewer_for_request(
+            request,
+            request.and_then(RequestContext::identity).as_deref(),
+        ),
     })
 }
 

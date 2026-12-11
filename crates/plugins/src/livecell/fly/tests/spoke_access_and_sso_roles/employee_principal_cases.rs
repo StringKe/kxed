@@ -272,3 +272,96 @@ async fn stateless_sso_claims_principal_type_unit_and_entity_store_sync() {
     let emp_after = after_revoke.iter().find(|e| e.uid == emp_uid).unwrap();
     assert!(emp_after.parents.is_empty());
 }
+
+struct SpokeLivePage;
+
+impl kxed_livecell::LiveComponent for SpokeLivePage {
+    async fn event(
+        &mut self,
+        _event: kxed_livecell::ComponentEvent,
+        _ctx: &mut kxed_livecell::EventCtx<'_>,
+    ) -> kxed_livecell::LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
+        kxed_livecell::Html::text("spoke-admin-ok")
+    }
+}
+
+#[tokio::test]
+async fn stateless_spoke_employee_post_livecell_command_returns_200() {
+    let store = Arc::new(MemoryEntityStore::new());
+    seed_employee_graph(&store).await;
+    let sso = test_spoke_sso(96);
+    let cookie = seal_claims_cookie(&sso, "aping", None);
+
+    let livecell = crate::livecell::LivecellPlugin::new();
+    livecell.runtime().page("/admin", || SpokeLivePage).unwrap();
+    let fly = FlyAccountPlugin::stateless_spoke("/account", "/admin")
+        .unwrap()
+        .with_tenancy(Tenancy::Single)
+        .with_sso(sso.clone())
+        .with_entity_store(store)
+        .with_schema_fragment(employee_authsync_schema())
+        .with_schema_fragment(fly_access_schema_fragment())
+        .with_policies(EMPLOYEE_APPROLE_POLICY)
+        .with_principal_type("Employee");
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "emp_livecell_post")
+        .config_override("app.key", b64_key(96).as_str())
+        .config_override("session.cookie.secure", false)
+        .plugin(livecell)
+        .plugin(fly)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+
+    let (status, _, _, html) = send(
+        &router,
+        "GET",
+        "/admin",
+        Some(cookie.as_str()),
+        &[],
+        String::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "GET /admin failed: {html}");
+
+    let attr = |name: &str| {
+        let needle = format!("{name}=\"");
+        let start = html
+            .find(&needle)
+            .unwrap_or_else(|| panic!("missing {name} in {html}"))
+            + needle.len();
+        html[start..].split('"').next().unwrap().to_string()
+    };
+    let payload = serde_json::json!({
+        "version": 1,
+        "connection": attr("data-livecell-connection"),
+        "page": attr("data-livecell-page"),
+        "csrf": attr("data-livecell-csrf"),
+        "guard": attr("data-livecell-guard"),
+        "revision": 0,
+        "event_id": "evt-1",
+        "kind": "event",
+        "target": "ping",
+        "calls": [{"method": "ping", "params": []}],
+    });
+    let (post_status, _, _, post_body) = send(
+        &router,
+        "POST",
+        "/_livecell",
+        Some(cookie.as_str()),
+        &[(header::CONTENT_TYPE, "application/json")],
+        payload.to_string(),
+    )
+    .await;
+    assert_eq!(
+        post_status,
+        StatusCode::OK,
+        "POST /_livecell must succeed (not 403) for Employee principal: {post_body}"
+    );
+    running.shutdown().await.unwrap();
+}
