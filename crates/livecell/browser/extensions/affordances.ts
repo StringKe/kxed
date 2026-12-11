@@ -1,6 +1,9 @@
 import { reportError } from '../client/errors'
 import { performCopy } from './copy'
 import type { KxedPlugin } from './hooks'
+import { handleTableScroll, startTableScrollObserver, stopTableScrollObserver, syncTableScrollEnd, syncTableScrolls } from './table-scroll-end'
+
+export { syncTableScrollEnd }
 
 const HIDE_BROKEN = 'data-livecell-hide-broken'
 const INDETERMINATE = 'data-livecell-indeterminate'
@@ -12,11 +15,7 @@ const PAT_GROUP_SCOPE = '.kxed-fly-pat-ability-group, .kxed-fly-pat-abilities'
 const PAT_ABILITY_BOX = 'input[type="checkbox"][name="abilities"]'
 const DISMISS_TARGET_ATTR = 'data-kxed-dismiss-target'
 const DISMISS_TARGET = `[${DISMISS_TARGET_ATTR}]`
-const TABLE_SCROLL = '.kxed-table-scroll'
 const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
-
-let tableScrollObserver: ResizeObserver | null = null
-let observedTableScrolls = new WeakSet<Element>()
 
 // 由服务端渲染的 data 属性声明的 DOM 行为：Alpine CSP 构建不能访问 navigator、不能给 DOM 属性赋值，script-src 'self' 也不执行内联事件属性。
 export const affordancesPlugin: KxedPlugin = {
@@ -28,17 +27,7 @@ export const affordancesPlugin: KxedPlugin = {
       }),
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
     ]
-    if (typeof ResizeObserver === 'function') {
-      observedTableScrolls = new WeakSet<Element>()
-      tableScrollObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const target = entry.target
-          if (!(target instanceof HTMLElement)) continue
-          const container = target.matches(TABLE_SCROLL) ? target : target.closest<HTMLElement>(TABLE_SCROLL)
-          if (container) syncTableScrollEnd(container)
-        }
-      })
-    }
+    startTableScrollObserver()
     document.addEventListener('error', hideBroken, true)
     document.addEventListener('scroll', handleTableScroll, true)
     document.addEventListener('submit', guardNativeSubmit)
@@ -50,9 +39,7 @@ export const affordancesPlugin: KxedPlugin = {
     settle(document)
     return () => {
       for (const dispose of disposers) dispose()
-      tableScrollObserver?.disconnect()
-      tableScrollObserver = null
-      observedTableScrolls = new WeakSet<Element>()
+      stopTableScrollObserver()
       document.removeEventListener('error', hideBroken, true)
       document.removeEventListener('scroll', handleTableScroll, true)
       document.removeEventListener('submit', guardNativeSubmit)
@@ -130,39 +117,6 @@ function settle(scope: ParentNode) {
   })
   syncTableScrolls(scope)
   syncDocumentTitle()
-}
-
-export function syncTableScrollEnd(element: HTMLElement) {
-  const canScrollRight = element.scrollWidth > element.clientWidth + 1 && Math.abs(element.scrollLeft) + element.clientWidth < element.scrollWidth - 1
-  if (canScrollRight) {
-    if (element.dataset.kxedScrollEnd !== 'true') element.dataset.kxedScrollEnd = 'true'
-  } else if (element.dataset.kxedScrollEnd !== undefined) {
-    delete element.dataset.kxedScrollEnd
-  }
-}
-
-function handleTableScroll(event: Event) {
-  const target = event.target
-  if (target instanceof HTMLElement && target.matches(TABLE_SCROLL)) syncTableScrollEnd(target)
-}
-
-function syncTableScrolls(scope: ParentNode) {
-  const containers = Array.from(scope.querySelectorAll<HTMLElement>(TABLE_SCROLL))
-  if (scope instanceof HTMLElement && scope.matches(TABLE_SCROLL)) containers.push(scope)
-  if (containers.length === 0) return
-  for (const container of containers) {
-    if (tableScrollObserver && !observedTableScrolls.has(container)) {
-      observedTableScrolls.add(container)
-      tableScrollObserver.observe(container)
-      const table = container.querySelector('table')
-      if (table && !observedTableScrolls.has(table)) {
-        observedTableScrolls.add(table)
-        tableScrollObserver.observe(table)
-      }
-    } else if (!tableScrollObserver) {
-      syncTableScrollEnd(container)
-    }
-  }
 }
 
 function patGroupCheckboxes(container: Element): HTMLInputElement[] {

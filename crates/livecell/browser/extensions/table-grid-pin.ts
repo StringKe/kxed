@@ -51,16 +51,18 @@ function writeStickyHeadOffset(table: HTMLTableElement, value: string | null) {
   }
 }
 
-export function syncPinnedColumns(table: HTMLTableElement) {
+export function preparePinnedColumns(table: HTMLTableElement): (() => void) | null {
   const scroll = table.closest<HTMLElement>('.kxed-table-scroll')
-  // 先读后写：滚动阴影、双行表头高度与固定列宽度全部在读阶段完成，写阶段禁止触发布局回流。
+  // 先读后写：滚动阴影、双行表头高度与固定列宽度全部在读阶段完成，写阶段可由调用方延后至微任务与其它 ResizeObserver 批量提交。
   const scrollShadowState = scroll ? readScrollShadows(scroll) : null
   const stickyHeadValue = readStickyHeadOffset(table)
   const hasPins = tablesWithPinOffset.has(table) || typeof table.querySelector !== 'function' || Boolean(table.querySelector('[data-pin]'))
   if (!hasPins) {
-    if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
-    writeStickyHeadOffset(table, stickyHeadValue)
-    return
+    if (!scrollShadowState && !stickyHeadValue) return null
+    return () => {
+      if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
+      writeStickyHeadOffset(table, stickyHeadValue)
+    }
   }
   const sections = [...(table.tHead ? [table.tHead] : []), ...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
   const colWidths = new Map<number, number>()
@@ -83,55 +85,62 @@ export function syncPinnedColumns(table: HTMLTableElement) {
       if (!colWidths.has(span.colStart)) colWidths.set(span.colStart, cellWidth(cell))
     }
   }
-  if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
-  writeStickyHeadOffset(table, stickyHeadValue)
-  if (colPins.size === 0 && !tablesWithPinOffset.has(table)) return
-  const startCols = Array.from(colPins.entries())
-    .filter(([, p]) => p === 'start')
-    .map(([c]) => c)
-    .sort((a, b) => a - b)
-  const endCols = Array.from(colPins.entries())
-    .filter(([, p]) => p === 'end')
-    .map(([c]) => c)
-    .sort((a, b) => a - b)
-  const startOffsets = new Map<number, number>()
-  const endOffsets = new Map<number, number>()
-  let accStart = 0
-  for (const col of startCols) {
-    startOffsets.set(col, Math.floor(accStart))
-    accStart += colWidths.get(col) || 0
-  }
-  let accEnd = 0
-  for (let i = endCols.length - 1; i >= 0; i -= 1) {
-    endOffsets.set(endCols[i], Math.floor(accEnd))
-    accEnd += colWidths.get(endCols[i]) || 0
-  }
-  const startEdgeCol = startCols[startCols.length - 1] ?? -1
-  const endEdgeCol = endCols[0] ?? -1
-  let wrotePinOffset = false
-  for (const grid of sectionGrids) {
-    for (const [cell, span] of grid.entries()) {
-      const pin = cell.getAttribute('data-pin')
-      if ((pin !== 'start' && pin !== 'end') || !visibleCells.has(cell)) {
-        if (cell.hasAttribute('data-pin-edge')) cell.removeAttribute('data-pin-edge')
-        if (cell.style.getPropertyValue('--kxed-pin-offset')) cell.style.removeProperty('--kxed-pin-offset')
-        continue
-      }
-      const isStart = pin === 'start'
-      const offset = (isStart ? startOffsets.get(span.colStart) : endOffsets.get(span.colEnd - 1)) ?? 0
-      const nextOffset = `${offset}px`
-      if (cell.style.getPropertyValue('--kxed-pin-offset') !== nextOffset) {
-        cell.style.setProperty('--kxed-pin-offset', nextOffset)
-      }
-      wrotePinOffset = true
-      const isEdge = isStart ? span.colEnd - 1 === startEdgeCol : span.colStart === endEdgeCol
-      if (isEdge) {
-        if (cell.getAttribute('data-pin-edge') !== pin) cell.setAttribute('data-pin-edge', pin)
-      } else if (cell.hasAttribute('data-pin-edge')) {
-        cell.removeAttribute('data-pin-edge')
+  const hadPins = tablesWithPinOffset.has(table)
+  return () => {
+    if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
+    writeStickyHeadOffset(table, stickyHeadValue)
+    if (colPins.size === 0 && !hadPins) return
+    const startCols = Array.from(colPins.entries())
+      .filter(([, p]) => p === 'start')
+      .map(([c]) => c)
+      .sort((a, b) => a - b)
+    const endCols = Array.from(colPins.entries())
+      .filter(([, p]) => p === 'end')
+      .map(([c]) => c)
+      .sort((a, b) => a - b)
+    const startOffsets = new Map<number, number>()
+    const endOffsets = new Map<number, number>()
+    let accStart = 0
+    for (const col of startCols) {
+      startOffsets.set(col, Math.floor(accStart))
+      accStart += colWidths.get(col) || 0
+    }
+    let accEnd = 0
+    for (let i = endCols.length - 1; i >= 0; i -= 1) {
+      endOffsets.set(endCols[i], Math.floor(accEnd))
+      accEnd += colWidths.get(endCols[i]) || 0
+    }
+    const startEdgeCol = startCols[startCols.length - 1] ?? -1
+    const endEdgeCol = endCols[0] ?? -1
+    let wrotePinOffset = false
+    for (const grid of sectionGrids) {
+      for (const [cell, span] of grid.entries()) {
+        const pin = cell.getAttribute('data-pin')
+        if ((pin !== 'start' && pin !== 'end') || !visibleCells.has(cell)) {
+          if (cell.hasAttribute('data-pin-edge')) cell.removeAttribute('data-pin-edge')
+          if (cell.style.getPropertyValue('--kxed-pin-offset')) cell.style.removeProperty('--kxed-pin-offset')
+          continue
+        }
+        const isStart = pin === 'start'
+        const offset = (isStart ? startOffsets.get(span.colStart) : endOffsets.get(span.colEnd - 1)) ?? 0
+        const nextOffset = `${offset}px`
+        if (cell.style.getPropertyValue('--kxed-pin-offset') !== nextOffset) {
+          cell.style.setProperty('--kxed-pin-offset', nextOffset)
+        }
+        wrotePinOffset = true
+        const isEdge = isStart ? span.colEnd - 1 === startEdgeCol : span.colStart === endEdgeCol
+        if (isEdge) {
+          if (cell.getAttribute('data-pin-edge') !== pin) cell.setAttribute('data-pin-edge', pin)
+        } else if (cell.hasAttribute('data-pin-edge')) {
+          cell.removeAttribute('data-pin-edge')
+        }
       }
     }
+    if (wrotePinOffset) tablesWithPinOffset.add(table)
+    else tablesWithPinOffset.delete(table)
   }
-  if (wrotePinOffset) tablesWithPinOffset.add(table)
-  else tablesWithPinOffset.delete(table)
+}
+
+export function syncPinnedColumns(table: HTMLTableElement) {
+  preparePinnedColumns(table)?.()
 }

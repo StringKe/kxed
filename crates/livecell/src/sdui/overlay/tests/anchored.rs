@@ -97,7 +97,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     assert!(id.starts_with("kxed-tooltip-"));
     assert!(
         html.contains(&format!(
-            "<span id=\"{id}\" class=\"kxed-tooltip-panel\" role=\"tooltip\""
+            "<span id=\"{id}\" class=\"kxed-tooltip-panel\" hidden role=\"tooltip\""
         )),
         "{html}"
     );
@@ -107,27 +107,25 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "{html}"
     );
     assert!(html.contains("data-livecell-click=\"delete\""));
-    assert!(html.contains("x-data=\"kxedHover()\""), "{html}");
-    assert!(html.contains("x-transition:enter=\"kxed-motion-zoom-enter\""));
-    assert!(html.contains("x-transition:leave=\"kxed-motion-zoom-leave\""));
+    assert!(html.contains("data-kxed-tooltip=\"\""), "{html}");
+    assert!(!html.contains("x-data=\"kxedHover"), "{html}");
     let slow = Tooltip::make("Slow", Button::make("Slow"))
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(50))
         .render()
         .into_string();
-    assert!(slow.contains("kxedHover({openDelay: 400, closeDelay: 50})"));
+    assert!(slow.contains("data-kxed-open-delay=\"400\""), "{slow}");
+    assert!(slow.contains("data-kxed-close-delay=\"50\""), "{slow}");
     let lingering = Tooltip::make("Lingering", Button::make("Lingering"))
         .close_delay(Duration::from_millis(300))
         .render()
         .into_string();
     assert!(
-        lingering.contains("x-data=\"kxedHover({closeDelay: 300})\""),
+        lingering.contains("data-kxed-close-delay=\"300\""),
         "{lingering}"
     );
+    assert!(!lingering.contains("data-kxed-open-delay"), "{lingering}");
     crate::sdui::csp_subset::assert_csp_subset(&lingering);
-    assert!(html.contains("x-on:focusin=\"focusIn()\""));
-    assert!(html.contains("x-on:mouseenter=\"enter()\""));
-    assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains(">Delete permanently</span>"));
 

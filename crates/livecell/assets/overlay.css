@@ -18,6 +18,10 @@
   white-space: normal;
 }
 
+.kxed-tooltip-panel[hidden] {
+  display: none;
+}
+
 /* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */
 .kxed-action-tooltip:has([aria-expanded='true']) > .kxed-tooltip-panel {
   display: none;
@@ -71,7 +75,8 @@
 
 /* 支持 anchor positioning 时面板在任何视口下都改为 fixed 并锚定所在的 .kxed-overlay-anchor，贴视口边时按 position-try-fallbacks 先贴着触发器一端铺开、再翻到另一侧；不支持时沿用上面的绝对定位。margin 四边同值，换位后与触发器、视口边都隔一段间距。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  .kxed-overlay-anchor {
+  .kxed-overlay-anchor:not(.kxed-tooltip),
+  .kxed-tooltip[data-open="true"] {
     anchor-name: --kxed-overlay-anchor;
     anchor-scope: --kxed-overlay-anchor;
   }

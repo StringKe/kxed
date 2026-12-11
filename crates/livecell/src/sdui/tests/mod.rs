@@ -171,7 +171,7 @@ fn interactive_components_stay_inside_the_alpine_csp_subset() {
     for html in rendered {
         let html = html.into_string();
         assert!(
-            html.contains("x-") || html.contains("data-livecell"),
+            html.contains("x-") || html.contains("data-livecell") || html.contains("data-kxed-"),
             "{html}"
         );
         crate::sdui::csp_subset::assert_csp_subset(&html);

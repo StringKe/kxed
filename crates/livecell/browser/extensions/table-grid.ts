@@ -2,7 +2,7 @@ import { reportError } from '../client/errors'
 import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
-import { syncPinnedColumns, syncScrollShadows } from './table-grid-pin'
+import { preparePinnedColumns, syncPinnedColumns, syncScrollShadows } from './table-grid-pin'
 
 export { syncPinnedColumns, syncScrollShadows }
 
@@ -92,7 +92,16 @@ export const tableGridPlugin: KxedPlugin = {
               const table = target instanceof HTMLTableElement ? target : target.classList.contains('kxed-table-scroll') ? target.querySelector('table') : target.closest('table')
               if (table instanceof HTMLTableElement) tables.add(table)
             }
-            for (const table of tables) syncPinnedColumns(table)
+            const commits: Array<() => void> = []
+            for (const table of tables) {
+              const commit = preparePinnedColumns(table)
+              if (commit) commits.push(commit)
+            }
+            if (commits.length > 0) {
+              queueMicrotask(() => {
+                for (const commit of commits) commit()
+              })
+            }
           })
         : null
 

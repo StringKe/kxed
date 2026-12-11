@@ -324,7 +324,7 @@ a.kxed-nav-item:hover {
     background: transparent;
   }
 
-  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-tooltip > .kxed-tooltip-panel {
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-tooltip > .kxed-tooltip-panel:not([hidden]) {
     display: block;
   }
 

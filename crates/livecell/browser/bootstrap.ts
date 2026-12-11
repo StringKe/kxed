@@ -24,6 +24,7 @@ import {
   tableRowHighlightPlugin,
   tabsPlugin,
   tagRemovePlugin,
+  tooltipPlugin,
   transferPlugin,
   treePlugin,
   uploadPlugin,
@@ -62,6 +63,7 @@ export function bootstrap() {
     tableGridPlugin,
     tableRowHighlightPlugin,
     tabsPlugin,
+    tooltipPlugin,
     transferPlugin,
     treePlugin,
   ])

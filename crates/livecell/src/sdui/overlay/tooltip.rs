@@ -1,6 +1,6 @@
 //! Tooltip：悬停或键盘聚焦时显示的一段说明，键盘可达且可被读屏关联。`aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
 
-use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
+use super::{overlay_style, state_key, OverlayPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use std::time::Duration;
@@ -116,17 +116,21 @@ impl SchemaComponent for Tooltip {
             .as_ref()
             .map_or_else(|| hashed_key(&text), |key| key.get(ctx));
         let id = tooltip_id(&key);
-        let mut panel = HtmlSpan::new()
+        let panel = HtmlSpan::new()
             .id(&id)
             .class("kxed-tooltip-panel")
             .data("placement", self.placement.token())
             .role("tooltip")
-            .attr("x-show", "open")
-            .attr("x-cloak", "");
-        for (name, value) in ANCHORED_TRANSITION {
-            panel = panel.attr(name, value);
+            .attr("hidden", "");
+        let mut anchor = HtmlDiv::new()
+            .class("kxed-overlay-anchor kxed-tooltip")
+            .data("kxed-tooltip", "");
+        if let Some(delay) = self.open_delay {
+            anchor = anchor.data("kxed-open-delay", delay.as_millis().to_string());
         }
-        let mut anchor = HtmlDiv::new().class("kxed-overlay-anchor kxed-tooltip");
+        if let Some(delay) = self.close_delay {
+            anchor = anchor.data("kxed-close-delay", delay.as_millis().to_string());
+        }
         if let Some(class) = self.class {
             anchor = anchor.class(class);
         }
@@ -144,12 +148,6 @@ impl SchemaComponent for Tooltip {
             None => Html::text(&text),
         };
         anchor
-            .attr("x-data", hover_data(self.open_delay, self.close_delay))
-            .attr("x-on:mouseenter", "enter()")
-            .attr("x-on:mouseleave", "leave()")
-            .attr("x-on:focusin", "focusIn()")
-            .attr("x-on:focusout", "focusOut($event)")
-            .attr("x-on:keydown.escape", "escape($event)")
             .child(target)
             .child(panel.child(content))
             .to_html()
