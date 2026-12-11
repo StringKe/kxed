@@ -31,6 +31,7 @@ pub struct ClosureCtx<'a> {
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
     locked: bool,
     item_paths: Option<&'a ItemPaths<'a>>,
+    render_ctx: Option<&'a RenderCtx<'a>>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -51,6 +52,7 @@ impl<'a> ClosureCtx<'a> {
             catalog: None,
             locked: false,
             item_paths: None,
+            render_ctx: None,
         }
     }
 
@@ -125,6 +127,15 @@ impl<'a> ClosureCtx<'a> {
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
     pub fn with_page_language(self, ctx: RenderCtx<'a>) -> Self {
         self.with_language(ctx.locale(), ctx.catalog())
+    }
+
+    pub const fn with_render_ctx(mut self, ctx: &'a RenderCtx<'a>) -> Self {
+        self.render_ctx = Some(ctx);
+        self
+    }
+
+    pub const fn render_ctx(&self) -> Option<&'a RenderCtx<'a>> {
+        self.render_ctx
     }
 
     pub(crate) const fn with_language(

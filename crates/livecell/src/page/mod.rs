@@ -1,5 +1,5 @@
 use crate::asset::{AssetDirError, AssetOverrideReport, AssetPublishReport};
-use crate::{Assets, Document, HeadTag, HtmlHtml, Script, Slot, Style};
+use crate::{Assets, Document, HeadTag, HtmlHtml, RenderHookRegistry, Script, Slot, Style};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -68,6 +68,7 @@ pub struct Layout {
     head_transforms: Vec<HeadTransform>,
     body_transforms: Vec<BodyTransform>,
     document_transforms: Vec<DocumentTransform>,
+    render_hooks: Option<Arc<RenderHookRegistry>>,
 }
 
 impl Layout {
@@ -84,6 +85,7 @@ impl Layout {
             head_transforms: Vec::new(),
             body_transforms: Vec::new(),
             document_transforms: Vec::new(),
+            render_hooks: None,
         }
     }
 
@@ -199,6 +201,15 @@ impl Layout {
     {
         self.document_transforms.push(Arc::new(transform));
         self
+    }
+
+    pub fn with_render_hooks(mut self, registry: Arc<RenderHookRegistry>) -> Self {
+        self.render_hooks = Some(registry);
+        self
+    }
+
+    pub fn render_hooks(&self) -> Option<&Arc<RenderHookRegistry>> {
+        self.render_hooks.as_ref()
     }
 
     /// Layout 自己的样式、脚本与 `with_head` 注入的 head 元素，URL 按 endpoint、本地覆盖与资产前缀算出，与 `document` 里的同一份。

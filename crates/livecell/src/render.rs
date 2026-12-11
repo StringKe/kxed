@@ -1,5 +1,6 @@
+use crate::hooks::{HookAmbient, HookPayload, RenderHookRuntime, RenderHookSlot};
 use crate::i18n::{Catalog, Locale, MessageArg, PageLanguage};
-use crate::{Viewer, ViewerProfile};
+use crate::{Html, Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -35,6 +36,7 @@ pub struct RenderCtx<'a> {
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
     profile: Option<&'a ViewerProfile>,
+    hook_runtime: Option<RenderHookRuntime<'a>>,
 }
 
 impl<'a> RenderCtx<'a> {
@@ -51,6 +53,7 @@ impl<'a> RenderCtx<'a> {
             locale: None,
             catalog: None,
             profile: None,
+            hook_runtime: None,
         }
     }
 
@@ -71,6 +74,7 @@ impl<'a> RenderCtx<'a> {
             locale: None,
             catalog: None,
             profile: None,
+            hook_runtime: None,
         }
     }
 
@@ -92,6 +96,7 @@ impl<'a> RenderCtx<'a> {
             locale: self.locale,
             catalog: self.catalog,
             profile: self.profile,
+            hook_runtime: self.hook_runtime,
         }
     }
 
@@ -114,10 +119,59 @@ impl<'a> RenderCtx<'a> {
         }
     }
 
+    pub const fn with_viewer(mut self, viewer: &'a Viewer) -> Self {
+        self.viewer = Some(viewer);
+        self
+    }
+
     pub const fn with_locale(mut self, locale: &'a Locale, catalog: Option<&'a Catalog>) -> Self {
         self.locale = Some(locale);
         self.catalog = catalog;
         self
+    }
+
+    pub const fn with_hook_runtime(mut self, runtime: RenderHookRuntime<'a>) -> Self {
+        self.hook_runtime = Some(runtime);
+        self
+    }
+
+    pub const fn with_hook_ambient(mut self, ambient: HookAmbient<'a>) -> Self {
+        if let Some(runtime) = self.hook_runtime {
+            self.hook_runtime = Some(runtime.with_ambient(ambient));
+        }
+        self
+    }
+
+    pub const fn hook_runtime(&self) -> Option<RenderHookRuntime<'a>> {
+        self.hook_runtime
+    }
+
+    pub fn has_hook(&self, slot: impl Into<RenderHookSlot>) -> bool {
+        let Some(runtime) = self.hook_runtime else {
+            return false;
+        };
+        let slot = slot.into();
+        runtime.has_slot(&slot)
+    }
+
+    pub fn render_hook(
+        &self,
+        slot: impl Into<RenderHookSlot>,
+        payload: HookPayload<'_>,
+    ) -> Vec<Html> {
+        let Some(runtime) = self.hook_runtime else {
+            return Vec::new();
+        };
+        runtime.render_slot(self, slot, payload)
+    }
+
+    pub fn render_hook_html(
+        &self,
+        slot: impl Into<RenderHookSlot>,
+        payload: HookPayload<'_>,
+    ) -> Option<Html> {
+        let runtime = self.hook_runtime?;
+        runtime.render_slot_html(self, slot, payload)
     }
 
     pub const fn with_viewer_profile<'b>(&'b self, profile: &'b ViewerProfile) -> RenderCtx<'b> {
@@ -133,6 +187,7 @@ impl<'a> RenderCtx<'a> {
             locale: self.locale,
             catalog: self.catalog,
             profile: Some(profile),
+            hook_runtime: self.hook_runtime,
         }
     }
 

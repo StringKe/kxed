@@ -1,5 +1,7 @@
 use super::{Layout, STYLE_CSS};
-use crate::{AssetSource, Assets, Document, HeadTag, Html, HtmlHtml, Slot, Style};
+use crate::{
+    AssetSource, Assets, Document, DocumentHookMeta, HeadTag, Html, HtmlHtml, Slot, Style,
+};
 use std::collections::{BTreeMap, HashSet};
 
 /// 静态 SSR 文档（无 WebSocket 页面连接）的渲染选项：统一经 `Layout::static_document` 共享标题后缀、favicon、`PageHead`、主题脚本、CSS 资产管线与文档钩子。
@@ -17,6 +19,7 @@ pub struct StaticDocumentOptions<'a> {
     pub inline_core_styles: bool,
     pub extra_styles: &'a [Style],
     pub extra_head: &'a [HeadTag],
+    pub hook_meta: Option<&'a DocumentHookMeta>,
     /// 兼容旧 `with_head` 调用方（已自行提供完整 head_tags 时跳过 Layout 自身默认资产，避免覆盖自定义 endpoint）。
     pub(crate) skip_layout_assets: bool,
 }
@@ -33,6 +36,7 @@ impl<'a> StaticDocumentOptions<'a> {
             inline_core_styles: false,
             extra_styles: &[],
             extra_head: &[],
+            hook_meta: None,
             skip_layout_assets: false,
         }
     }
@@ -74,6 +78,11 @@ impl<'a> StaticDocumentOptions<'a> {
 
     pub fn with_extra_head(mut self, head: &'a [HeadTag]) -> Self {
         self.extra_head = head;
+        self
+    }
+
+    pub fn with_hook_meta(mut self, meta: &'a DocumentHookMeta) -> Self {
+        self.hook_meta = Some(meta);
         self
     }
 }
@@ -127,8 +136,10 @@ impl Layout {
                 exported: &exported,
             });
             for tag in asset_tags {
-                if matches!(tag, HeadTag::Script { .. }) {
-                    if options.include_scripts || tag.is_theme_script() {
+                if tag.is_theme_script() {
+                    push_unique_head_tag(&mut head, tag);
+                } else if matches!(tag, HeadTag::Script { .. }) {
+                    if options.include_scripts {
                         deferred_scripts.push(tag);
                     }
                 } else {
@@ -161,12 +172,21 @@ impl Layout {
         }
 
         let main = Slot::new(Document::MAIN_SLOT, "div", body);
+        let formatted_title = self.format_title(options.title);
+        let parsed_locale = crate::Locale::parse(lang).ok();
+        let hooks = self.resolve_document_hooks(
+            options.hook_meta,
+            &formatted_title,
+            true,
+            parsed_locale.as_ref(),
+        );
         let mut document = Document {
             html,
-            title: self.format_title(options.title),
+            title: formatted_title,
             head,
             body_attributes,
             body: vec![main],
+            hooks,
         };
         for transform in &self.html_transforms {
             transform(&mut document.html);

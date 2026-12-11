@@ -101,6 +101,7 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
             .attribute("data-livecell-csrf", "x")
             .attribute("data-livecell-revision", "0")
             .attribute("data-livecell-endpoint", "/_livecell")],
+        hooks: Default::default(),
     };
     let html = document.to_html().unwrap();
     let plugin_at = html.find("plugin.js").unwrap();

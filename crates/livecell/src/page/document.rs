@@ -1,8 +1,19 @@
 use super::Layout;
-use crate::{Document, HeadTag, Html, HtmlHtml, MountedPage, Slot};
+use crate::{
+    Document, DocumentHookMeta, DocumentHooks, HeadTag, Html, HtmlHtml, Locale, MountedPage, Slot,
+};
 
 impl Layout {
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
+        self.document_with_hooks(title, mounted, None)
+    }
+
+    pub fn document_with_hooks(
+        &self,
+        title: impl Into<String>,
+        mounted: &MountedPage,
+        hook_meta: Option<&DocumentHookMeta>,
+    ) -> Document {
         let mut main = Slot::new("main", "div", mounted.html.clone())
             .attribute("data-livecell-page", &mounted.page)
             .attribute("data-livecell-connection", &mounted.connection)
@@ -32,9 +43,12 @@ impl Layout {
             .set_dir(mounted.locale.direction().as_str());
         let html = self.apply_theme_html_attributes(html);
         let raw_title = title.into();
+        let formatted_title = self.format_title(&raw_title);
+        let hooks =
+            self.resolve_document_hooks(hook_meta, &formatted_title, false, Some(&mounted.locale));
         let mut document = Document {
             html,
-            title: self.format_title(&raw_title),
+            title: formatted_title,
             head: {
                 let mut tags = vec![
                     HeadTag::charset("utf-8"),
@@ -67,6 +81,7 @@ impl Layout {
             },
             body_attributes: Default::default(),
             body: vec![main, notifications],
+            hooks,
         };
         for transform in &self.html_transforms {
             transform(&mut document.html);
@@ -84,5 +99,18 @@ impl Layout {
             transform(&mut document);
         }
         document
+    }
+
+    pub(crate) fn resolve_document_hooks(
+        &self,
+        meta: Option<&DocumentHookMeta>,
+        title: &str,
+        is_static: bool,
+        fallback_locale: Option<&Locale>,
+    ) -> DocumentHooks {
+        let Some(registry) = self.render_hooks.as_deref() else {
+            return DocumentHooks::default();
+        };
+        DocumentHooks::resolve(registry, meta, title, is_static, fallback_locale)
     }
 }

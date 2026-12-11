@@ -1,4 +1,5 @@
 mod head;
+mod hooks;
 
 use super::{Document, DocumentError, HeadTag, Slot};
 use crate::{Html, HtmlHtml};
@@ -26,6 +27,7 @@ fn document() -> Document {
         head: Vec::new(),
         body_attributes: BTreeMap::new(),
         body: vec![main_slot()],
+        hooks: Default::default(),
     }
 }
 

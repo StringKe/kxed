@@ -7,6 +7,7 @@ pub mod elements;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub mod fly;
+pub mod hooks;
 mod html;
 pub mod i18n;
 #[cfg(not(feature = "sdui"))]
@@ -35,8 +36,17 @@ pub use asset::{
     check_asset_directory, content_hash, AssetDescriptor, AssetDescriptorSource, AssetDirError,
     AssetOverrideReport, AssetPublishReport, AssetSource, Assets, Script, ScriptOrder, Style,
 };
-pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
+pub use document::{
+    Document, DocumentError, DocumentHookMeta, DocumentHooks, HeadTag, Slot, THEME_ATTRIBUTE,
+    THEME_STORAGE_KEY,
+};
 pub use elements::{DomEvent, EventAction};
+pub use hooks::{
+    AccountHook, DashboardHook, DocumentHook, FormHook, HookAccountPageKind, HookAmbient,
+    HookLayoutKind, HookPayload, HookResourcePageKind, HookScope, OverlayHook, OverrideHookMode,
+    PageHook, PreRenderedHook, RenderHookCtx, RenderHookRegistration, RenderHookRegistry,
+    RenderHookRuntime, RenderHookSlot, ResourceHook, ShellHook, TableHook,
+};
 pub use html::{escape_attribute, escape_text, Html};
 pub use i18n::{
     Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,

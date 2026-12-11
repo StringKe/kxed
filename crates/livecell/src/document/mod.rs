@@ -3,10 +3,12 @@ use crate::{elements::validate_name, Html, HtmlHtml};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
+mod hooks;
 #[cfg(test)]
 mod tests;
 mod theme;
 
+pub use hooks::{DocumentHookMeta, DocumentHooks};
 pub use kxed_utils::head::HeadTag;
 pub use theme::{THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 
@@ -53,6 +55,7 @@ pub struct Document {
     /// `<body>` 自身的属性。深色模式辅助 class 与逐页 class 都写在这里，而不是塞进某个 slot：slot 是 body 的子元素，改不了 body 本身。
     pub body_attributes: BTreeMap<String, String>,
     pub body: Vec<Slot>,
+    pub hooks: DocumentHooks,
 }
 
 impl Document {
@@ -81,15 +84,15 @@ impl Document {
         output.push_str("<head><title>");
         push_escaped_text(&mut output, &self.title);
         output.push_str("</title>");
-        for tag in &self.head {
-            tag.write_html(&mut output);
-        }
+        self.hooks.write_head(&self.head, &mut output);
         output.push_str("</head><body");
         write_attributes(&mut output, &self.body_attributes);
         output.push('>');
+        self.hooks.write_body_start(&mut output);
         for slot in &self.body {
             slot.write(&mut output);
         }
+        self.hooks.write_body_end(&mut output);
         output.push_str("</body></html>");
         output
     }
