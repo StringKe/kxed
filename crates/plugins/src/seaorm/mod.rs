@@ -22,6 +22,7 @@ mod plugin;
 mod pool;
 mod procedure;
 mod seed;
+mod session_whitelist;
 pub(crate) mod sql;
 pub mod tenant;
 #[cfg(feature = "testing")]
@@ -77,6 +78,11 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+pub use session_whitelist::{
+    preflight_session_statements, preflight_session_statements_with, session_statements_for,
+    SessionDialect, SessionPreflightReport, SessionProbeResult, SessionStatement,
+    MYSQL_TIDB_SESSION_STATEMENTS,
+};
 #[doc(hidden)]
 pub use sql::statement as sql_statement;
 pub use tidb::{
@@ -89,6 +95,8 @@ pub use translatable::Translatable;
 mod commands_tests;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod found_tests;
+#[cfg(test)]
+mod session_whitelist_tests;
 #[cfg(test)]
 mod tests;
 

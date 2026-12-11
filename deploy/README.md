@@ -9,6 +9,7 @@
 | 本机 macOS / Linux 测试部署与免容器守护 | [运维概览](../docs/OPERATIONS.md#进程守护与测试部署选型) | 单文件自部署 `install`/`uninstall`、`setup` 与 `service add/update/show/start/stop/restart/status/run` |
 | 本机或单机快速拉起单实例与多实例 | [Compose](compose/README.md) | `n1`、`nginx`、`caddy`、`split`、`full-stack` 五套拓扑与一键启动命令 |
 | 云主机直接运行二进制，不用容器编排 | [EC2](ec2/README.md) | systemd 单元、环境预设、NGINX/Caddy 代理与私有 VPC 安全组 |
+| 挂在 CDN（CloudFront）+ 反向代理（nginx）后 | [CDN + 反向代理契约](cdn-reverse-proxy-contract.md) | WebSocket 路径、Host/Origin/X-Forwarded-* 要求、`trusted_proxy`、参考 nginx 片段与 `doctor --url` 自检 |
 | 部署到 Kubernetes 集群 | [Kubernetes](k8s/README.md) | Kustomize overlay、Gateway API、Traefik Ingress 与两阶段回滚 |
 | 接入指标采集、告警规则与看板 | [可观测性](observability/README.md) | Prometheus 规则校验、抓取配置、Grafana 看板与告警处置步骤 |
 | 将自有应用打包为生产容器镜像 | [打包自有应用](#打包自有应用) | 多阶段 Dockerfile 模板、两条最短构建路径与清单改造核对表 |

@@ -1,23 +1,61 @@
 //! `doctor`：以命令进程启动全部 plugin，再把 `App::health_check` 各跑一次，逐行给出 PASS 或 FAIL。
 //! plugin 没有单独的探测入口，它的结论是启动结果与启动后的 health：连不上依赖的 plugin 让启动失败，那一行 FAIL。
 
+use super::ingress;
 use super::redact::{scrub, secret_values};
-use super::{config_error, load, short_type_name, Builtin, BuiltinFuture, BuiltinOutcome};
+use super::{
+    config_error, load, optional, parse_duration_arg, short_type_name, Builtin, BuiltinFuture,
+    BuiltinOutcome,
+};
 use crate::app::cli::exit::{SUCCESS, UNAVAILABLE};
 use crate::app::health_check::{is_health_checks_plugin, probe_each, HealthCheck};
 use crate::app::{App, Running};
 use crate::assembly::DefaultAssembly;
 use crate::plugin::PluginError;
 use crate::AppErr;
-use kxed_core::command::{Cell, CommandTier, Output, ParsedArgs, Table};
+use kxed_core::command::{
+    usage_error, ArgKind, ArgSpec, Cell, CommandTier, Output, ParsedArgs, Table,
+};
 use serde_json::{json, Value};
 use std::error::Error;
+
+const URL_ARG: &str = "url";
+const WS_PATH_ARG: &str = "ws-path";
+const ORIGIN_ARG: &str = "origin";
+const TIMEOUT_ARG: &str = "timeout";
+
+const DOCTOR_ARGS: &[ArgSpec] = &[
+    optional(
+        URL_ARG,
+        ArgKind::Value,
+        "Public or proxy entry URL (http:// or https://) to run ingress HTTP/WebSocket/Origin self-checks",
+        "URL",
+    ),
+    optional(
+        WS_PATH_ARG,
+        ArgKind::Value,
+        "WebSocket upgrade path to probe with --url (default: /_livecell)",
+        "PATH",
+    ),
+    optional(
+        ORIGIN_ARG,
+        ArgKind::Value,
+        "Override Origin header sent during --url WebSocket checks",
+        "ORIGIN",
+    ),
+    optional(
+        TIMEOUT_ARG,
+        ArgKind::Value,
+        "Per-request timeout for --url ingress probes (default: 10s)",
+        "DURATION",
+    ),
+];
 
 pub(super) const DOCTOR: Builtin = Builtin {
     path: &["doctor"],
     about:
-        "Run every plugin's health checks once; prints PASS or FAIL per check, exits 69 on any FAIL",
-    args: &[],
+        "Run plugin health checks once, or probe public CDN/proxy ingress when --url is given; exits 69 on any FAIL",
+    args: DOCTOR_ARGS,
     optional_values: &[],
     tier: CommandTier::Boot,
     run,
@@ -139,7 +177,31 @@ fn remediation_for(reason: &str) -> Option<&'static str> {
 }
 
 fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
-    Box::pin(doctor(app, args.has_flag("json")))
+    Box::pin(async move {
+        let json = args.has_flag("json");
+        let url: Option<String> = args
+            .value(URL_ARG)
+            .map_err(|error| usage_error(error.to_string()))?;
+        if let Some(raw_url) = url.filter(|value| !value.is_empty()) {
+            let ws_path: Option<String> = args
+                .value(WS_PATH_ARG)
+                .map_err(|error| usage_error(error.to_string()))?;
+            let origin: Option<String> = args
+                .value(ORIGIN_ARG)
+                .map_err(|error| usage_error(error.to_string()))?;
+            let timeout = parse_duration_arg(&args, TIMEOUT_ARG, ingress::DEFAULT_TIMEOUT)?;
+            drop(app);
+            return ingress::run_ingress_doctor(
+                &raw_url,
+                ws_path.as_deref(),
+                origin.as_deref(),
+                timeout,
+                json,
+            )
+            .await;
+        }
+        doctor(app, json).await
+    })
 }
 
 async fn doctor(app: App, json: bool) -> Result<BuiltinOutcome, AppErr> {

@@ -15,14 +15,16 @@ pub use kxed_plugins::seaorm::Attachment;
 pub use kxed_plugins::seaorm::{
     audit, bound_release, close_budget, create_table_with_options, ddl_lock_key, dialect,
     ensure_tiflash_replica, fence, lock_for_ddl, lock_for_ddl_named, lock_version,
-    render_create_table, schema_current, sea_orm, tenant, tidb, transaction, AppCtxDatabase,
+    preflight_session_statements, preflight_session_statements_with, render_create_table,
+    schema_current, sea_orm, session_statements_for, tenant, tidb, transaction, AppCtxDatabase,
     AppCtxList, AsConnection, ColumnCommentExt, DatabaseCapability, DatabaseConfig,
     DatabaseConnection, DatabaseConnectionName, Encrypted, ErrorCause, Found, FoundOf,
     FoundWithTrashed, FoundWithTrashedOf, ListSpec, NamedConnection, NamedConnections,
     NamedSeeders, PaginateJson, RangeBound, RangePartition, RouteBinding, SeaOrmPlugin, Seed,
-    Seeder, Seeders, SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode,
-    TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome, Translatable,
-    DATABASE_CONNECTION_MISSING,
+    Seeder, Seeders, SessionDialect, SessionPreflightReport, SessionProbeResult, SessionStatement,
+    SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode, TiDbMigrationTarget,
+    TiDbTableOptions, TiDbTtl, TiFlashOutcome, Translatable, DATABASE_CONNECTION_MISSING,
+    MYSQL_TIDB_SESSION_STATEMENTS,
 };
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

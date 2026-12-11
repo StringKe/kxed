@@ -8,6 +8,7 @@ mod credentials;
 mod doctor;
 mod drain;
 mod events;
+mod ingress;
 mod maintenance;
 mod probe;
 mod redact;

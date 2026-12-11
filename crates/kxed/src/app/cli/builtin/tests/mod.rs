@@ -22,6 +22,7 @@ mod group;
 #[cfg(feature = "grpc")]
 mod grpc;
 mod host;
+mod ingress;
 mod ops;
 mod resource;
 mod routes_exposure;

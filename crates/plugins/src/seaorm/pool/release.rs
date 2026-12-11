@@ -2,9 +2,7 @@ use crate::seaorm::config::is_postgres;
 use sea_orm::ConnectOptions;
 use std::time::Duration;
 
-#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
 pub(crate) const MYSQL_SESSION_TIME_ZONE_SQL: &str = "SET SESSION time_zone = '+00:00'";
-#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
 pub(crate) const TIDB_RESET_SNAPSHOT_SQL: &str = "SET SESSION tidb_snapshot = ''";
 #[cfg(feature = "seaorm-mysql")]
 const MYSQL_DIALECT_PROBE_SQL: &str = "SELECT CAST(@@version AS CHAR)";
