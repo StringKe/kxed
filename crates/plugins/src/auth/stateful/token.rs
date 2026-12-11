@@ -92,10 +92,12 @@ impl AuthSessions {
         {
             return Err(AuthError::Unauthorized);
         }
-        self.validate_record(record, true)
+        let record = self
+            .validate_record(record, true)
             .await?
-            .ok_or(AuthError::Unauthorized)?
-            .identity()
+            .ok_or(AuthError::Unauthorized)?;
+        super::request_cache::record_valid(&self.guard, &record, true);
+        record.identity()
     }
 }
 

@@ -28,6 +28,15 @@ impl AuthSessions {
         else {
             return Ok(None);
         };
+        let expected_cookie = session.id().map(cookie_key);
+        if let Some(cached) = crate::auth::stateful::request_cache::get(&self.guard, &id) {
+            if cached.touched
+                && cached.record.info.kind == AuthKind::Session
+                && cached.record.cookie_id == expected_cookie
+            {
+                return Ok(Some(cached.record));
+            }
+        }
         let Some(record) = self.load_record(&id).await? else {
             self.unbind(session).await?;
             return Ok(None);
@@ -39,10 +48,17 @@ impl AuthSessions {
         let Some(record) = self.reread(record, true).await? else {
             return Ok(None);
         };
-        if record.info.kind != AuthKind::Session || record.cookie_id != session.id().map(cookie_key)
-        {
+        if record.info.kind != AuthKind::Session || record.cookie_id != expected_cookie {
             return Ok(None);
         }
+        crate::auth::stateful::request_cache::insert(
+            &self.guard,
+            crate::auth::stateful::request_cache::CachedSession {
+                record: record.clone(),
+                cookie_verified: true,
+                touched: true,
+            },
+        );
         Ok(Some(record))
     }
 

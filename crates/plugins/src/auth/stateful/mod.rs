@@ -6,12 +6,14 @@ mod events;
 mod issuance;
 mod model;
 mod prepare;
+pub(crate) mod request_cache;
 mod resolve;
 mod revoke_hook;
 pub mod store;
 mod token;
 mod unavailable;
 mod validator;
+mod verify_record;
 
 pub use config::StatefulAuthConfig;
 #[cfg(all(feature = "auth-session", test))]
@@ -204,13 +206,20 @@ impl AuthSessions {
         &self,
         id: &str,
     ) -> Result<Option<AuthSessionInfo>, AuthError> {
+        if let Some(info) = request_cache::get_store_info(&self.guard, id) {
+            return Ok(Some(info));
+        }
         let Some(record) = self.load_record(id).await? else {
             return Ok(None);
         };
         if !self.is_owned_and_valid(&record).await? {
             return Ok(None);
         }
-        Ok(self.reread(record, false).await?.map(|r| r.info))
+        let Some(record) = self.reread(record, false).await? else {
+            return Ok(None);
+        };
+        request_cache::record_store(&self.guard, &record);
+        Ok(Some(record.info))
     }
 
     /// 清理至多 `limit` 条已过期或超过撤销保留期的认证记录。
@@ -219,111 +228,6 @@ impl AuthSessions {
             return Err(AuthError::Invalid);
         }
         self.store.prune(now()?, limit).await
-    }
-
-    async fn valid_record(
-        &self,
-        id: &str,
-        touch: bool,
-    ) -> Result<Option<StoredAuthSession>, AuthError> {
-        let Some(record) = self.load_record(id).await? else {
-            return Ok(None);
-        };
-        self.validate_record(record, touch).await
-    }
-
-    /// 只读一次未过期、未撤销的记录，不调用 validator；授权按 token 收窄时用，身份已由调用方在本次操作里校验过。
-    pub(crate) async fn load_record(
-        &self,
-        id: &str,
-    ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !token::is_valid_id(id) {
-            return Ok(None);
-        }
-        self.store.load(id, now()?, false).await
-    }
-
-    async fn validate_record(
-        &self,
-        record: StoredAuthSession,
-        touch: bool,
-    ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !self.is_owned_and_valid(&record).await? {
-            return Ok(None);
-        }
-        if record.info.kind == AuthKind::Session {
-            #[cfg(feature = "auth-session")]
-            if !self.is_cookie_valid(&record).await? {
-                return Ok(None);
-            }
-            #[cfg(not(feature = "auth-session"))]
-            return Ok(None);
-        }
-        self.reread(record, touch).await
-    }
-
-    async fn is_owned_and_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
-        if record.info.guard != self.guard {
-            return Err(AuthError::unavailable_detailed(
-                UnavailableCause::ForeignGuard,
-                &self.guard,
-            ));
-        }
-        self.is_principal_valid(record).await
-    }
-
-    async fn reread(
-        &self,
-        record: StoredAuthSession,
-        touch: bool,
-    ) -> Result<Option<StoredAuthSession>, AuthError> {
-        // 验证器可能执行远程调用，结束后再次读取，不能让已撤销记录被活动续期复活。
-        self.store.load(&record.info.id, now()?, touch).await
-    }
-
-    async fn is_principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        let check = ErasedValidator::is_valid(&*self.validator, record);
-        let valid = tokio::time::timeout(self.config.operation_timeout, check)
-            .await
-            .map_err(|_| {
-                AuthError::unavailable_detailed(UnavailableCause::ValidatorTimeout, &self.guard)
-            })??;
-        match &record.principal.impersonation {
-            Some(impersonation) if valid => {
-                let operator = self.parked(impersonation).await?;
-                Ok(operator.is_some())
-            }
-            _ => Ok(valid),
-        }
-    }
-
-    /// 模拟会话搁置的操作者记录：撤销、过期或操作者停用换戳后返回 `None`；读取时同步推进活动时间以避免闲置过期。
-    pub(crate) async fn parked(
-        &self,
-        impersonation: &Impersonation,
-    ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !token::is_valid_id(&impersonation.session) {
-            return Ok(None);
-        }
-        let loaded = self.store.load(&impersonation.session, now()?, true);
-        let Some(record) = loaded.await? else {
-            return Ok(None);
-        };
-        let owned = record.info.guard == self.guard
-            && record.info.kind == AuthKind::Session
-            && record.principal.impersonation.is_none()
-            && record.principal.subject == impersonation.operator.subject;
-        if !owned {
-            return Ok(None);
-        }
-        let check = ErasedValidator::is_valid(&*self.validator, &record);
-        let valid = tokio::time::timeout(self.config.operation_timeout, check)
-            .await
-            .map_err(|_| {
-                AuthError::unavailable_detailed(UnavailableCause::ValidatorTimeout, &self.guard)
-            })??;
-        Ok(valid.then_some(record))
     }
 
     /// 调用方已完成 `is_principal_valid` 校验，此处直接写入存储以避免单次签发重复查询账户状态。

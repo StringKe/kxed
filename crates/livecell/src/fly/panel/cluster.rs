@@ -251,23 +251,40 @@ pub(super) async fn build_subnav<'a>(
     let Some(meta) = shared.clusters.get(cluster_idx) else {
         return Ok(SubNavigation::make(current_path));
     };
-    let mut items = Vec::new();
-    for item in &meta.items {
-        let Some(bound) = ResourceRoutes::new(&item.path).bind_with(&param) else {
-            continue;
-        };
-        let path = bound.index();
-        if let Some(visible) = &item.visible {
-            if !visible(viewer.clone(), shared.deadlines.navigation).await? {
-                continue;
+    let bound_items: Vec<_> = meta
+        .items
+        .iter()
+        .filter_map(|item| {
+            let bound = ResourceRoutes::new(&item.path).bind_with(&param)?;
+            Some((item, bound.index()))
+        })
+        .collect();
+    let limit = shared.deadlines.navigation;
+    let decisions = crate::fly::authorize_bounded(bound_items.iter().map(|(item, _)| {
+        let visible = item.visible.clone();
+        let viewer = viewer.clone();
+        async move {
+            match visible {
+                Some(check) => check(viewer, limit).await,
+                None => Ok(true),
             }
         }
-        let mut nav = NavigationItem::make(item.label.text(language), path);
-        if let Some(icon) = &item.label.icon {
-            nav = nav.icon(icon.clone());
-        }
-        items.push(nav);
-    }
+    }))
+    .await?;
+    let items: Vec<_> = bound_items
+        .into_iter()
+        .zip(decisions)
+        .filter_map(|((item, path), allowed)| {
+            if !allowed {
+                return None;
+            }
+            let mut nav = NavigationItem::make(item.label.text(language), path);
+            if let Some(icon) = &item.label.icon {
+                nav = nav.icon(icon.clone());
+            }
+            Some(nav)
+        })
+        .collect();
     Ok(SubNavigation::make(current_path)
         .label(meta.label.text(language))
         .position(meta.position)

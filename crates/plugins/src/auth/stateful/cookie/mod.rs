@@ -228,6 +228,7 @@ impl AuthSessions {
     }
 
     pub(super) async fn clear(&self, session: &Session) -> Result<(), AuthError> {
+        crate::auth::stateful::request_cache::invalidate();
         let binding = self.binding()?;
         session
             .remove_value(&binding.key)
@@ -244,6 +245,7 @@ impl AuthSessions {
 
     /// 认证记录已失效时仅解除本 guard 键绑定并保留应用会话数据；全部 guard 解绑后将记录退回匿名池。
     pub(super) async fn unbind(&self, session: &Session) -> Result<(), AuthError> {
+        crate::auth::stateful::request_cache::invalidate();
         let binding = self.binding()?;
         session
             .remove_value(&binding.key)

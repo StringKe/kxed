@@ -92,3 +92,69 @@ async fn cluster_groups_routes_under_prefix_renders_shared_subnav_and_enforces_g
         home_after.html()
     );
 }
+
+#[tokio::test]
+async fn cluster_subnav_authorizes_items_concurrently_and_preserves_order() {
+    use std::sync::atomic::AtomicUsize;
+    use tokio::sync::Barrier;
+
+    let runtime = LivecellRuntime::default();
+    let barrier = Arc::new(Barrier::new(3));
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+
+    let make_gate = |allow: bool| {
+        let barrier = barrier.clone();
+        let in_flight = in_flight.clone();
+        let peak = peak.clone();
+        move |_viewer: Viewer| {
+            let barrier = barrier.clone();
+            let in_flight = in_flight.clone();
+            let peak = peak.clone();
+            async move {
+                let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(current, Ordering::SeqCst);
+                barrier.wait().await;
+                in_flight.fetch_sub(1, Ordering::SeqCst);
+                Ok(allow)
+            }
+        }
+    };
+
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .cluster(
+            Cluster::new("settings", "Settings")
+                .authorized_page("/first", "First", || StaticPage("First"), make_gate(true))
+                .authorized_page(
+                    "/hidden",
+                    "Hidden",
+                    || StaticPage("Hidden"),
+                    make_gate(false),
+                )
+                .authorized_page("/third", "Third", || StaticPage("Third"), make_gate(true)),
+        )
+        .register(&runtime)
+        .expect("register panel with concurrent cluster subnav");
+
+    let page = runtime
+        .test("/admin/settings/first", Viewer::authenticated("alice"))
+        .await
+        .expect("cluster subnav must resolve concurrently without deadlock");
+    assert!(
+        peak.load(Ordering::SeqCst) >= 3,
+        "expected all 3 subnav visibility checks in flight concurrently, peak={}",
+        peak.load(Ordering::SeqCst)
+    );
+    let html = page.html();
+    let first_pos = html
+        .find("/admin/settings/first")
+        .expect("first item present");
+    let third_pos = html
+        .find("/admin/settings/third")
+        .expect("third item present");
+    assert!(
+        first_pos < third_pos,
+        "subnav order must remain First before Third: {html}"
+    );
+    assert!(!html.contains("/admin/settings/hidden"), "{html}");
+}

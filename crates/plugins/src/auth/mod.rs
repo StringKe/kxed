@@ -33,6 +33,8 @@ mod recent_auth;
 mod redis;
 mod scope;
 mod stateful;
+#[cfg(test)]
+pub(crate) use stateful::request_cache;
 pub mod sync;
 mod two_factor;
 

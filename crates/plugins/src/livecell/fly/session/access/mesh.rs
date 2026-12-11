@@ -62,58 +62,69 @@ impl FlyAccounts {
         };
         let auth_ctx = resolve_viewer_auth_context(viewer);
         let current_slug = installed.app_slug.as_deref();
-        let mut allowed_apps = Vec::new();
-        for app in registered {
-            let Some(expanded_url) = expand_admin_url(app.url(), viewer) else {
-                continue;
-            };
-            if !kxed_livecell::url::is_safe_href(&expanded_url) {
-                continue;
-            }
-            let slug = app.slug_text().unwrap_or(app.name());
-            let Ok(resource) = EntityUid::new("Resource", format!("app:{slug}")) else {
-                continue;
-            };
-            let request = AuthzRequest::new(principal.clone(), FLY_APP_ACCESS_ACTION)
-                .with_resource(resource, BTreeMap::new())
-                .with_context(auth_ctx.clone());
-            let permitted = match authorizer.inspect(&request).await {
+        let candidates: Vec<_> = registered
+            .into_iter()
+            .filter_map(|app| {
+                let expanded_url = expand_admin_url(app.url(), viewer)?;
+                if !kxed_livecell::url::is_safe_href(&expanded_url) {
+                    return None;
+                }
+                let slug = app.slug_text().unwrap_or(app.name()).to_owned();
+                let resource = EntityUid::new("Resource", format!("app:{slug}")).ok()?;
+                let request = AuthzRequest::new(principal.clone(), FLY_APP_ACCESS_ACTION)
+                    .with_resource(resource, BTreeMap::new())
+                    .with_context(auth_ctx.clone());
+                Some((app, expanded_url, slug, request))
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Vec::new();
+        }
+        let checks = candidates.iter().map(|(_, _, slug, request)| async {
+            let permitted = match authorizer.inspect(request).await {
                 Ok(decision) => decision.enforce_fail_closed().is_allowed(),
                 Err(error) => {
                     tracing::debug!(
                         target: "kxed::livecell",
-                        app = slug,
+                        app = slug.as_str(),
                         %error,
                         "Fly app visibility Cedar authorization failed; hiding app (fail-closed)"
                     );
                     false
                 }
             };
-            if !permitted {
-                continue;
-            }
-            let mut link = AppLink::new(app.name(), expanded_url).order(app.sort_order());
-            if let Some(app_slug) = app.slug_text() {
-                link = link.slug(app_slug);
-            }
-            if let Some(desc) = app.description_text() {
-                link = link.description(desc);
-            }
-            if let Some(icon) = app.icon_html() {
-                link = link.icon(icon.clone());
-            }
-            if let Some(cat) = app.category_text() {
-                link = link.category(cat);
-            }
-            if let Some(parent) = app.parent_text() {
-                link = link.parent(parent);
-            }
-            if app.is_active() || current_slug == Some(slug) {
-                link = link.active();
-            }
-            allowed_apps.push(link);
-        }
-        allowed_apps
+            Ok::<bool, std::convert::Infallible>(permitted)
+        });
+        let Ok(decisions) = kxed_livecell::fly::authorize_bounded(checks).await;
+        candidates
+            .into_iter()
+            .zip(decisions)
+            .filter_map(|((app, expanded_url, slug, _), permitted)| {
+                if !permitted {
+                    return None;
+                }
+                let mut link = AppLink::new(app.name(), expanded_url).order(app.sort_order());
+                if let Some(app_slug) = app.slug_text() {
+                    link = link.slug(app_slug);
+                }
+                if let Some(desc) = app.description_text() {
+                    link = link.description(desc);
+                }
+                if let Some(icon) = app.icon_html() {
+                    link = link.icon(icon.clone());
+                }
+                if let Some(cat) = app.category_text() {
+                    link = link.category(cat);
+                }
+                if let Some(parent) = app.parent_text() {
+                    link = link.parent(parent);
+                }
+                if app.is_active() || current_slug == Some(slug.as_str()) {
+                    link = link.active();
+                }
+                Some(link)
+            })
+            .collect()
     }
 }
 

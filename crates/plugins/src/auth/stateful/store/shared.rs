@@ -113,7 +113,10 @@ impl AuthStore for SharedAuthStore {
         limit: usize,
         audit: &AuthAudit,
     ) -> Result<(), AuthError> {
-        ErasedAuthStore::issue(&*self.0, session, policy, limit, audit).await
+        crate::auth::stateful::request_cache::invalidate();
+        let result = ErasedAuthStore::issue(&*self.0, session, policy, limit, audit).await;
+        crate::auth::stateful::request_cache::invalidate();
+        result
     }
     async fn replace(
         &self,
@@ -121,10 +124,16 @@ impl AuthStore for SharedAuthStore {
         session: StoredAuthSession,
         audit: &AuthAudit,
     ) -> Result<bool, AuthError> {
-        ErasedAuthStore::replace(&*self.0, current, session, audit).await
+        crate::auth::stateful::request_cache::invalidate();
+        let result = ErasedAuthStore::replace(&*self.0, current, session, audit).await;
+        crate::auth::stateful::request_cache::invalidate();
+        result
     }
     async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
-        ErasedAuthStore::rebind(&*self.0, id, from, to, now).await
+        crate::auth::stateful::request_cache::invalidate();
+        let result = ErasedAuthStore::rebind(&*self.0, id, from, to, now).await;
+        crate::auth::stateful::request_cache::invalidate();
+        result
     }
     async fn load(
         &self,
@@ -143,10 +152,16 @@ impl AuthStore for SharedAuthStore {
         scope: RevokeScope,
         audit: &AuthAudit,
     ) -> Result<u64, AuthError> {
-        ErasedAuthStore::revoke(&*self.0, subject, scope, audit).await
+        crate::auth::stateful::request_cache::invalidate();
+        let result = ErasedAuthStore::revoke(&*self.0, subject, scope, audit).await;
+        crate::auth::stateful::request_cache::invalidate();
+        result
     }
     async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
-        ErasedAuthStore::prune(&*self.0, now, limit).await
+        crate::auth::stateful::request_cache::invalidate();
+        let result = ErasedAuthStore::prune(&*self.0, now, limit).await;
+        crate::auth::stateful::request_cache::invalidate();
+        result
     }
     fn is_process_local(&self) -> bool {
         ErasedAuthStore::is_process_local(&*self.0)

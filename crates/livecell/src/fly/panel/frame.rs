@@ -160,8 +160,10 @@ pub(super) fn framer(shared: Arc<Shared>, runtime: LivecellRuntime) -> PanelFram
             else {
                 return Ok(None);
             };
-            let profile = viewer_profile(&shared, &visit.viewer).await;
-            let apps = viewer_apps(&shared, &visit.viewer).await;
+            let (profile, apps) = futures_util::join!(
+                viewer_profile(&shared, &visit.viewer),
+                viewer_apps(&shared, &visit.viewer),
+            );
             let api_tokens_url = shared
                 .api_tokens
                 .as_ref()

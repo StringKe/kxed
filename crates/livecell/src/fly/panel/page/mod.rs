@@ -90,19 +90,24 @@ impl LiveComponent for PanelPage {
         self.navigation = resolved;
         let params = ctx.params().clone();
         let query = ctx.query().map(str::to_owned);
-        self.sub_navigation = context::build_cluster_subnav(
-            &self.shared,
-            self.cluster,
-            &self.path,
-            &self.language,
-            ctx.viewer(),
-            &params,
-        )
-        .await?;
-        self.timezone =
-            context::resolve_timezone(&self.shared, ctx.viewer(), query.as_deref()).await;
-        self.profile = viewer_profile(&self.shared, ctx.viewer()).await;
-        self.apps = viewer_apps(&self.shared, ctx.viewer()).await;
+        let viewer = ctx.viewer();
+        let (sub_navigation, timezone, profile, apps) = futures_util::join!(
+            context::build_cluster_subnav(
+                &self.shared,
+                self.cluster,
+                &self.path,
+                &self.language,
+                viewer,
+                &params,
+            ),
+            context::resolve_timezone(&self.shared, viewer, query.as_deref()),
+            viewer_profile(&self.shared, viewer),
+            viewer_apps(&self.shared, viewer),
+        );
+        self.sub_navigation = sub_navigation?;
+        self.timezone = timezone;
+        self.profile = profile;
+        self.apps = apps;
         ctx.set_viewer_profile(self.profile.clone());
         if self.shared.global_search {
             self.search = search::state(&self.shared, ctx, &self.navigation);

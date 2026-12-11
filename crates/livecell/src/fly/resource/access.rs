@@ -94,7 +94,6 @@ impl ResourceAccess {
         resource: Option<EntityUid>,
         resource_attrs: BTreeMap<String, AttrValue>,
     ) -> Result<Self, ResourceError> {
-        let mut access = Self::none();
         let ops = [
             ResourceOperation::List,
             ResourceOperation::Create,
@@ -103,19 +102,25 @@ impl ResourceAccess {
             ResourceOperation::Delete,
             ResourceOperation::Restore,
         ];
-        for op in ops {
-            let Some(action) = actions.action_for(op) else {
-                continue;
-            };
-            match viewer
-                .inspect_action(action, resource.clone(), resource_attrs.clone())
-                .await
-            {
-                Ok(decision) if decision.is_allowed() => {
-                    access = access.allow(op);
+        let checks = ops.into_iter().filter_map(|op| {
+            let action = actions.action_for(op)?;
+            let resource = resource.clone();
+            let attrs = resource_attrs.clone();
+            Some(async move {
+                match viewer.inspect_action(action, resource, attrs).await {
+                    Ok(decision) => Ok((op, decision.is_allowed())),
+                    Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {
+                        Ok((op, false))
+                    }
+                    Err(error) => Err(authz_error_to_resource_error(error)),
                 }
-                Ok(_) | Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {}
-                Err(error) => return Err(authz_error_to_resource_error(error)),
+            })
+        });
+        let decisions = futures_util::future::try_join_all(checks).await?;
+        let mut access = Self::none();
+        for (op, allowed) in decisions {
+            if allowed {
+                access = access.allow(op);
             }
         }
         Ok(access)
@@ -224,4 +229,74 @@ pub(super) async fn authorize<R: ResourceContract>(
         _ => {}
     }
     resource.access(viewer, id).await?.require(operation)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::auth::{
+        Authorizer, AuthzDecision, AuthzRequest, DenyReason, FilterPlan, FilterRequest,
+        PrincipalUid,
+    };
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::sync::Barrier;
+
+    struct ConcurrentAuthorizer {
+        barrier: Arc<Barrier>,
+        peak: Arc<AtomicUsize>,
+        in_flight: Arc<AtomicUsize>,
+    }
+
+    impl Authorizer for ConcurrentAuthorizer {
+        fn inspect<'a>(
+            &'a self,
+            request: &'a AuthzRequest,
+        ) -> Pin<Box<dyn Future<Output = Result<AuthzDecision, AuthzError>> + Send + 'a>> {
+            let allowed = matches!(request.action.as_str(), "Orders::List" | "Orders::View");
+            Box::pin(async move {
+                let active = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                self.peak.fetch_max(active, Ordering::SeqCst);
+                self.barrier.wait().await;
+                self.in_flight.fetch_sub(1, Ordering::SeqCst);
+                Ok(if allowed {
+                    AuthzDecision::allow(vec![], 0)
+                } else {
+                    AuthzDecision::deny(vec![], DenyReason::NoMatchingPermit, 0)
+                })
+            })
+        }
+
+        fn plan_filter<'a>(
+            &'a self,
+            _request: &'a FilterRequest,
+        ) -> Pin<Box<dyn Future<Output = Result<FilterPlan, AuthzError>> + Send + 'a>> {
+            Box::pin(async { Ok(FilterPlan::DenyAll) })
+        }
+    }
+
+    #[tokio::test]
+    async fn from_actions_evaluates_all_operations_concurrently() {
+        let peak = Arc::new(AtomicUsize::new(0));
+        let authorizer = Arc::new(ConcurrentAuthorizer {
+            barrier: Arc::new(Barrier::new(6)),
+            peak: peak.clone(),
+            in_flight: Arc::new(AtomicUsize::new(0)),
+        });
+        let viewer = Viewer::authenticated("alice")
+            .with_principal(PrincipalUid::new("User", "alice").unwrap())
+            .with_authorizer(authorizer);
+        let access = ResourceAccess::from_authorizer(&viewer, "Orders", None, BTreeMap::new())
+            .await
+            .expect("all 6 operations must run concurrently without deadlock");
+        assert_eq!(peak.load(Ordering::SeqCst), 6);
+        assert!(access.allows(ResourceOperation::List));
+        assert!(access.allows(ResourceOperation::View));
+        assert!(!access.allows(ResourceOperation::Create));
+        assert!(!access.allows(ResourceOperation::Update));
+        assert!(!access.allows(ResourceOperation::Delete));
+        assert!(!access.allows(ResourceOperation::Restore));
+    }
 }

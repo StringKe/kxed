@@ -140,7 +140,12 @@ where
         let clone = self.inner.clone();
         let ready = std::mem::replace(&mut self.inner, clone);
         let runtime = Arc::clone(&self.runtime);
-        Box::pin(async move { Ok(authenticate(&runtime, request, ready).await) })
+        Box::pin(async move {
+            Ok(
+                crate::auth::stateful::request_cache::scope(authenticate(&runtime, request, ready))
+                    .await,
+            )
+        })
     }
 }
 

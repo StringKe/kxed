@@ -44,6 +44,7 @@ mod login_events;
 mod panel_access;
 mod panels_ctx;
 mod passkeys;
+mod profile_dedup;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod prompted_commands;
 mod public_paths;
