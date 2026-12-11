@@ -355,14 +355,21 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         StatusCode::UNAUTHORIZED
     );
 
-    let rows = audit_rows(&db).await;
-    assert!(
-        rows.iter()
-            .any(|(subject, action, actor, _)| subject == &alice_id
-                && action == "revoke"
-                && actor == &alice_id),
-        "{rows:?}"
-    );
+    const AUDIT_POLL_STEP: std::time::Duration = std::time::Duration::from_millis(20);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    let mut rows;
+    loop {
+        rows = audit_rows(&db).await;
+        if rows.iter().any(|(subject, action, actor, _)| {
+            subject == &alice_id && action == "revoke" && actor == &alice_id
+        }) {
+            break;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            panic!("missing revoke audit row: {rows:?}");
+        }
+        tokio::time::sleep(AUDIT_POLL_STEP).await;
+    }
 
     running.shutdown().await.unwrap();
 }

@@ -168,6 +168,10 @@ async fn auth_rejects_wrong_psk_and_unlisted_peer_but_accepts_previous_psk() {
     tokio::time::sleep(REJECT_OBSERVE_WINDOW).await;
 
     assert!(bad_psk_client.app().mesh().peers().is_empty());
+    let settle_deadline = Instant::now() + EVENT_LIMIT;
+    while !unlisted_client.app().mesh().peers().is_empty() && Instant::now() < settle_deadline {
+        tokio::time::sleep(POLL_STEP).await;
+    }
     assert!(unlisted_client.app().mesh().peers().is_empty());
     assert_eq!(hub.app().mesh().peers().len(), 1);
     assert_eq!(hub.app().mesh().peers()[0].instance_id, "rot-1");

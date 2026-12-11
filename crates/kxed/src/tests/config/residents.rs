@@ -98,10 +98,10 @@ fn residents_out_of_range_settings_are_rejected_fail_closed() {
             serde_json::json!("1s"),
         ),
         ("residents.placement.claim_grace", serde_json::json!("31s")),
-        // release_timeout 必须 < call_timeout（默认 5s）。
+        // release_timeout 必须 < call_timeout（默认 7500ms）。
         (
             "residents.placement.release_timeout",
-            serde_json::json!("5s"),
+            serde_json::json!("7500ms"),
         ),
         ("residents.placement.max_redirects", serde_json::json!(9)),
     ] {

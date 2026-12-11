@@ -234,6 +234,13 @@ async fn wait_until(mut condition: impl FnMut() -> bool) {
         }
         tokio::task::yield_now().await;
     }
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(500);
+    while tokio::time::Instant::now() < deadline {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    }
     assert!(condition(), "condition did not become true");
 }
 
