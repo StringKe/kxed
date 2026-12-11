@@ -2,7 +2,7 @@
 
 use super::read::{find_by_id_on, query_on, AuditLogEntry, AuditLogQuery};
 use super::tables::{AuditTables, AuditTablesError};
-use super::write::{probe_table, write_log_to, LogLine};
+use super::write::{probe_table, write_log_to, write_logs_to, LogLine};
 use sea_orm::{DatabaseConnection, DbErr};
 use std::future::Future;
 use std::pin::Pin;
@@ -14,6 +14,28 @@ pub type AuditStoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub trait AuditLogStore: Send + Sync {
     /// 写入一行审计日志。
     fn write(&self, line: LogLine<'_>) -> AuditStoreFuture<'_, Result<(), DbErr>>;
+
+    /// 批量写入多行审计日志；默认实现逐条委托给 [`Self::write`]，SQL 实现覆盖为单条多行 `INSERT`。
+    fn write_batch<'a>(
+        &'a self,
+        lines: &'a [LogLine<'a>],
+    ) -> AuditStoreFuture<'a, Result<(), DbErr>> {
+        Box::pin(async move {
+            for line in lines {
+                self.write(LogLine {
+                    kind: line.kind,
+                    subject: line.subject,
+                    subject_id: line.subject_id,
+                    tenant_id: line.tenant_id,
+                    action: line.action,
+                    changes: line.changes.clone(),
+                    actor: line.actor,
+                })
+                .await?;
+            }
+            Ok(())
+        })
+    }
 
     /// 按条件查询审计日志。
     fn query(
@@ -87,6 +109,13 @@ impl AuditLogStore for SqlAuditLogStore {
             };
             write_log_to(&self.db, &self.tables, owned).await
         })
+    }
+
+    fn write_batch<'a>(
+        &'a self,
+        lines: &'a [LogLine<'a>],
+    ) -> AuditStoreFuture<'a, Result<(), DbErr>> {
+        Box::pin(async move { write_logs_to(&self.db, &self.tables, lines).await })
     }
 
     fn query(

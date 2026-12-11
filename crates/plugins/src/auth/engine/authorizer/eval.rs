@@ -24,11 +24,11 @@ impl Authorizer for CedarAuthorizer {
             let principal_uid = to_cedar_uid(&request.principal)?;
             let action_uid = parse_action_uid(&request.action)?;
 
-            let effective_resource = match &request.resource {
-                Some(uid) => uid.clone(),
+            let (effective_resource, is_synthetic_collection) = match &request.resource {
+                Some(uid) => (uid.clone(), false),
                 None => {
                     let rt = request.resource_type.as_deref().unwrap_or("Resource");
-                    EntityUid::new(rt, "__collection__")?
+                    (EntityUid::new(rt, "__collection__")?, true)
                 }
             };
             let resource_uid = to_cedar_uid(&effective_resource)?;
@@ -50,18 +50,37 @@ impl Authorizer for CedarAuthorizer {
             })?;
 
             // 收集根实体并从 EntityStore 加载闭包（含 context.on_behalf_of 发起人实体与角色/组闭包）。
-            let mut roots = vec![request.principal.clone(), effective_resource.clone()];
+            // 合成 `__collection__`、无属性无父级约束的 Schema 类型（如 `Resource`/`System`）以及
+            // 调用方已提供全部声明属性且无父级约束的目标资源无需查库，直接本地构造即可。
+            let mut roots = Vec::with_capacity(4);
+            if self.needs_store_lookup(&request.principal, false, false, &request.resource_attrs) {
+                roots.push(request.principal.clone());
+            }
+            if self.needs_store_lookup(
+                &effective_resource,
+                true,
+                is_synthetic_collection,
+                &request.resource_attrs,
+            ) {
+                roots.push(effective_resource.clone());
+            }
             if let Some(on_behalf_of) = &request.context.on_behalf_of {
-                roots.push(on_behalf_of.clone());
+                if self.needs_store_lookup(on_behalf_of, false, false, &request.resource_attrs) {
+                    roots.push(on_behalf_of.clone());
+                }
             }
             for val in request.resource_attrs.values() {
                 if let AttrValue::Entity(uid) = val {
-                    roots.push(uid.clone());
+                    if self.needs_store_lookup(uid, false, false, &request.resource_attrs) {
+                        roots.push(uid.clone());
+                    }
                 }
             }
             for val in request.context.metadata.values() {
                 if let AttrValue::Entity(uid) = val {
-                    roots.push(uid.clone());
+                    if self.needs_store_lookup(uid, false, false, &request.resource_attrs) {
+                        roots.push(uid.clone());
+                    }
                 }
             }
 
@@ -70,17 +89,18 @@ impl Authorizer for CedarAuthorizer {
                 crate::auth::engine::closure_cache::load_closure(&self.store, &roots, now_utc_us())
                     .await?;
 
-            // 将请求附带的资源属性叠加到目标资源实体上（调用方最新内存快照优先）。
-            if !request.resource_attrs.is_empty() {
-                if let Some(target) = stored.iter_mut().find(|e| e.uid == effective_resource) {
-                    for (k, v) in &request.resource_attrs {
-                        target.attrs.insert(k.clone(), v.clone());
-                    }
-                } else {
-                    let mut res_entity = StoredEntity::new(effective_resource);
-                    res_entity.attrs = request.resource_attrs.clone();
-                    stored.push(res_entity);
+            // 确保跳过查库的轻量主体与资源实体存在，并叠加调用方最新内存资源属性。
+            if !stored.iter().any(|e| e.uid == request.principal) {
+                stored.push(StoredEntity::new(request.principal.clone()));
+            }
+            if let Some(target) = stored.iter_mut().find(|e| e.uid == effective_resource) {
+                for (k, v) in &request.resource_attrs {
+                    target.attrs.insert(k.clone(), v.clone());
                 }
+            } else {
+                let mut res_entity = StoredEntity::new(effective_resource.clone());
+                res_entity.attrs = request.resource_attrs.clone();
+                stored.push(res_entity);
             }
 
             let entities =
@@ -143,7 +163,7 @@ impl Authorizer for CedarAuthorizer {
                 }
             };
 
-            self.record_decision(request, &decision);
+            self.record_decision(request, &effective_resource, &decision);
             Ok(decision)
         })
     }

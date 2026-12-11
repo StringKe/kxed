@@ -126,7 +126,7 @@ impl SqlAuthzAuditSink {
     }
 }
 
-struct PreparedLine {
+pub(super) struct PreparedLine {
     kind: &'static str,
     subject: String,
     subject_id: String,
@@ -137,7 +137,7 @@ struct PreparedLine {
 }
 
 impl PreparedLine {
-    fn as_line(&self) -> LogLine<'_> {
+    pub(super) fn as_line(&self) -> LogLine<'_> {
         LogLine {
             kind: self.kind,
             subject: &self.subject,
@@ -150,7 +150,7 @@ impl PreparedLine {
     }
 }
 
-fn prepare_decision(event: &AuthzDecisionEvent) -> Result<PreparedLine, AuthzError> {
+pub(super) fn prepare_decision(event: &AuthzDecisionEvent) -> Result<PreparedLine, AuthzError> {
     let changes = serde_json::to_value(event)
         .map_err(|err| AuthzError::Internal(format!("serialize authz_decision: {err}")))?;
     let action = match event.outcome {
@@ -186,7 +186,7 @@ fn prepare_decision(event: &AuthzDecisionEvent) -> Result<PreparedLine, AuthzErr
     })
 }
 
-fn prepare_change(event: &AuthzChangeEvent) -> Result<PreparedLine, AuthzError> {
+pub(super) fn prepare_change(event: &AuthzChangeEvent) -> Result<PreparedLine, AuthzError> {
     let changes = serde_json::to_value(event)
         .map_err(|err| AuthzError::Internal(format!("serialize authz_change: {err}")))?;
     let action = serde_json::to_value(event.change_kind)
@@ -208,6 +208,20 @@ fn prepare_change(event: &AuthzChangeEvent) -> Result<PreparedLine, AuthzError> 
         changes,
         actor,
     })
+}
+
+pub(super) async fn write_batch_to_store(
+    store: &dyn AuditLogStore,
+    batch: &[PreparedLine],
+) -> Result<(), AuthzError> {
+    if batch.is_empty() {
+        return Ok(());
+    }
+    let lines: Vec<LogLine<'_>> = batch.iter().map(PreparedLine::as_line).collect();
+    store
+        .write_batch(&lines)
+        .await
+        .map_err(|err| AuthzError::Unavailable(format!("batch insert authz audit failed: {err}")))
 }
 
 pub(super) async fn write_decision_to_store(

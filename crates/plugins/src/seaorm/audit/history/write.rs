@@ -57,6 +57,43 @@ pub async fn write_log_to(
     Ok(())
 }
 
+/// 批量写多行日志到指定的 [`AuditTables`]，按 64 行分块生成多行 `INSERT` 语句。
+pub async fn write_logs_to(
+    db: &impl ConnectionTrait,
+    tables: &AuditTables,
+    lines: &[LogLine<'_>],
+) -> Result<(), DbErr> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    tables.validate()?;
+    let timestamp = now();
+    let backend = db.get_database_backend();
+    for chunk in lines.chunks(AUDIT_INSERT_CHUNK_SIZE) {
+        let mut insert = Query::insert();
+        insert
+            .into_table(tables.audit_log_iden())
+            .columns(row::Col::ALL);
+        for line in chunk {
+            insert.values_panic([
+                Value::from(kxed_utils::id::next_id_i64()).into(),
+                Value::from(line.kind.to_owned()).into(),
+                Value::from(line.subject.to_owned()).into(),
+                Value::from(line.subject_id.to_owned()).into(),
+                Value::from(line.tenant_id.to_owned()).into(),
+                Value::from(line.action.to_owned()).into(),
+                Value::from(line.changes.to_string()).into(),
+                Value::from(line.actor.actor_type().to_owned()).into(),
+                Value::from(line.actor.id().unwrap_or_default().to_owned()).into(),
+                Value::from(timestamp).into(),
+            ]);
+        }
+        let statement = backend.build(&insert);
+        db.execute_raw(statement).await?;
+    }
+    Ok(())
+}
+
 /// 探测指定审计日志表是否存在且可读（`SELECT 1 FROM <table> WHERE 1 = 0`）。
 pub async fn probe_table(db: &impl ConnectionTrait, tables: &AuditTables) -> Result<(), DbErr> {
     tables.validate()?;

@@ -40,7 +40,7 @@ pub use tables::{
 };
 pub(crate) use write::{affected, record_changes, record_rows};
 #[allow(unused_imports)]
-pub use write::{probe_table, recorded_save, write_log, write_log_to, LogLine};
+pub use write::{probe_table, recorded_save, write_log, write_log_to, write_logs_to, LogLine};
 
 /// `kind` 列的取值：实体变更与认证事件写同一张表。
 pub const KIND_ENTITY: &str = "entity";

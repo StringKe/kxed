@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 impl AuthPlugin {
     pub(super) async fn setup_authorizer(
-        &self,
+        &mut self,
         ctx: &PluginRun,
         config: &AuthConfig,
     ) -> PluginResult<Option<Arc<CedarAuthorizer>>> {
@@ -78,7 +78,7 @@ impl AuthPlugin {
     }
 
     async fn resolve_entity_store_and_sink(
-        &self,
+        &mut self,
         ctx: &PluginRun,
     ) -> PluginResult<(Arc<dyn EntityStore>, Option<Arc<dyn AuthzAuditSink>>)> {
         let initial_sink = self.authz_audit_sink.clone();
@@ -93,6 +93,7 @@ impl AuthPlugin {
                             .ensure_schema()
                             .await
                             .map_err(|err| PluginError::context("authz audit schema", err))?;
+                        self.sql_audit_sink = Some(Arc::clone(&sql_sink));
                         Some(sql_sink as Arc<dyn AuthzAuditSink>)
                     } else {
                         None
@@ -132,6 +133,7 @@ impl AuthPlugin {
                                 .await
                                 .map_err(|err| PluginError::context("authz audit schema", err))?;
                             sql_store = sql_store.with_sql_audit_sink(sql_sink.clone());
+                            self.sql_audit_sink = Some(Arc::clone(&sql_sink));
                             Some(sql_sink as Arc<dyn AuthzAuditSink>)
                         };
                         return Ok((Arc::new(sql_store), sink));

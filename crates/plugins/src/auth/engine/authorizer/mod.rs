@@ -10,7 +10,9 @@ use cedar_policy::{
     Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema, ValidationMode, Validator,
 };
 use kxed_core::audit::AuthzDecisionEvent;
-use kxed_core::auth::{AuthzDecision, AuthzError, AuthzRequest, SchemaRegistry};
+use kxed_core::auth::{
+    AttrValue, AuthzDecision, AuthzError, AuthzRequest, EntityUid, SchemaRegistry,
+};
 use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -189,8 +191,52 @@ impl CedarAuthorizer {
         crate::auth::engine::closure_cache::invalidate();
     }
 
-    pub(super) fn record_decision(&self, request: &AuthzRequest, decision: &AuthzDecision) {
-        if self.audit_decisions {
+    pub(super) fn needs_store_lookup(
+        &self,
+        uid: &EntityUid,
+        is_effective_resource: bool,
+        is_synthetic_collection: bool,
+        resource_attrs: &std::collections::BTreeMap<String, AttrValue>,
+    ) -> bool {
+        if is_effective_resource && is_synthetic_collection {
+            return false;
+        }
+        let Some(projection) = self.entity_projection.as_ref() else {
+            return true;
+        };
+        let Ok(cedar_uid) = crate::auth::engine::store::to_cedar_uid(uid) else {
+            return true;
+        };
+        let Some(spec) = projection.get(cedar_uid.type_name()) else {
+            return true;
+        };
+        if !spec.allowed_parents.is_empty() {
+            return true;
+        }
+        if spec.declared_attrs.is_empty() {
+            return false;
+        }
+        !(is_effective_resource
+            && spec
+                .declared_attrs
+                .iter()
+                .all(|key| resource_attrs.contains_key(key)))
+    }
+
+    pub(super) fn record_decision(
+        &self,
+        request: &AuthzRequest,
+        effective_resource: &EntityUid,
+        decision: &AuthzDecision,
+    ) {
+        if self.audit_decisions
+            && crate::auth::engine::closure_cache::should_record_decision(
+                &request.principal,
+                &request.action,
+                effective_resource,
+                decision.is_allowed(),
+            )
+        {
             let event = AuthzDecisionEvent::from_request_and_decision(request, decision);
             self.audit.record_decision(event);
         }

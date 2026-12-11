@@ -65,6 +65,8 @@ pub struct AuthPlugin {
     pub(super) auth_tables: Option<crate::auth::stateful::AuthTables>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     pub(super) authz_tables: Option<crate::auth::engine::store_sql::AuthzTables>,
+    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    pub(super) sql_audit_sink: Option<Arc<crate::auth::engine::SqlAuthzAuditSink>>,
     #[cfg(feature = "auth-oauth")]
     pub(crate) oauth_store: Option<Arc<dyn crate::auth::oauth::OAuthIdentityStore>>,
     #[cfg(feature = "auth-oauth")]
@@ -250,6 +252,10 @@ impl Plugin for AuthPlugin {
     }
 
     async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        if let Some(sink) = self.sql_audit_sink.take() {
+            let _ = sink.shutdown().await;
+        }
         if let Some(password) = self.password.take() {
             password.close();
         }
@@ -294,6 +300,10 @@ impl Plugin for AuthPlugin {
     }
 
     async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        if let Some(sink) = &self.sql_audit_sink {
+            let _ = sink.flush().await;
+        }
         if let Some(password) = &self.password {
             password.close();
         }

@@ -12,6 +12,7 @@ use parking_lot::Mutex;
 use sea_orm::DatabaseConnection;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use worker::AuditWorker;
 
 /// 授权审计写入的默认表名（与 `#[audit(history)]`、`AuthPlugin::with_audit_log` 共用 `kxed_audit_log`）。
@@ -19,6 +20,12 @@ pub const AUTHZ_AUDIT_LOG_TABLE: &str = DEFAULT_AUDIT_LOG_TABLE;
 
 /// 授权审计异步写入队列默认容量（有界背压，防止慢查询或高 QPS 下无限堆积导致 OOM）。
 pub const DEFAULT_AUDIT_QUEUE_CAPACITY: usize = 4096;
+
+/// 后台异步批量写入的单批最大条数（与 `seaorm::audit` 多行 `INSERT` 分块上限对齐）。
+pub const DEFAULT_AUDIT_BATCH_SIZE: usize = 64;
+
+/// 后台异步批量写入的最大聚合等待间隔（毫秒）。
+pub const DEFAULT_AUDIT_FLUSH_INTERVAL_MS: u64 = 200;
 
 /// 持久化后的单条授权审计记录视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +46,8 @@ struct AuditSinkInner {
     tables: AuditTables,
     store: Arc<dyn AuditLogStore>,
     capacity: usize,
+    batch_size: usize,
+    flush_interval: Duration,
     worker: Mutex<Option<AuditWorker>>,
     dropped_events: AtomicU64,
 }
@@ -87,6 +96,8 @@ impl SqlAuthzAuditSink {
                 tables,
                 store,
                 capacity: capacity.max(1),
+                batch_size: DEFAULT_AUDIT_BATCH_SIZE,
+                flush_interval: Duration::from_millis(DEFAULT_AUDIT_FLUSH_INTERVAL_MS),
                 worker: Mutex::new(None),
                 dropped_events: AtomicU64::new(0),
             }),
@@ -112,6 +123,8 @@ impl SqlAuthzAuditSink {
                 tables: AuditTables::default(),
                 store,
                 capacity: capacity.max(1),
+                batch_size: DEFAULT_AUDIT_BATCH_SIZE,
+                flush_interval: Duration::from_millis(DEFAULT_AUDIT_FLUSH_INTERVAL_MS),
                 worker: Mutex::new(None),
                 dropped_events: AtomicU64::new(0),
             }),
