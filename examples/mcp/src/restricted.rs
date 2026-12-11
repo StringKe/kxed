@@ -151,7 +151,7 @@ mod tests {
             .json(body)
             .await;
         let status = response.status();
-        let payload = kxed::serde_json::from_slice(&response.bytes()).unwrap_or(Value::Null);
+        let payload = kxed::serde_json::from_slice(response.bytes()).unwrap_or(Value::Null);
         (status, payload)
     }
 

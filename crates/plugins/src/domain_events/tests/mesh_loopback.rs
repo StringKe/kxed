@@ -321,12 +321,8 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
     *active_receiver.write() = build_analytics(false);
     let mut dup_env = first.to_envelope();
     dup_env.target_consumer_group = Some("analytics-live".to_owned());
-    let dup_out = active_receiver
-        .read()
-        .clone()
-        .dispatch_inbound(dup_env)
-        .await
-        .unwrap();
+    let receiver_snapshot = active_receiver.read().clone();
+    let dup_out = receiver_snapshot.dispatch_inbound(dup_env).await.unwrap();
     assert_eq!(dup_out, vec![InboxOutcome::DuplicateSkipped]);
 
     orders_svc

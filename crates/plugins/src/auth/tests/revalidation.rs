@@ -1,5 +1,7 @@
-use crate::auth::layer::StatelessCookieFallback;
-use crate::auth::{AuthConfig, AuthGuards, StatelessCookieVerifier, VerifiedStatelessCookie};
+use crate::auth::layer::cookie_fallback::{
+    StatelessCookieFallback, StatelessCookieVerifier, VerifiedStatelessCookie,
+};
+use crate::auth::{AuthConfig, AuthGuards};
 use axum::http::HeaderMap;
 use kxed_core::auth::Initiator;
 use kxed_core::{ConfigSection, GuardName, Identity};
