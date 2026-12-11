@@ -34,7 +34,8 @@ fn webhook_tables_validation_and_dialect_ddl() {
             .any(|sql| sql.contains("acme_webhook_outbox")));
         assert!(statements
             .iter()
-            .any(|sql| sql.contains("acme_webhook_outbox_due")));
+            .any(|sql| sql.contains("acme_webhook_outbox_due")
+                && sql.contains("status, next_attempt_at_ms, created_at_ms, lease_until_ms")));
         assert!(statements
             .iter()
             .any(|sql| sql.contains("acme_webhook_outbox_owner")));

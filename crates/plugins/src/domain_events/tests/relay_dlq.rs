@@ -241,3 +241,127 @@ async fn outbox_captures_and_relays_request_id_and_traceparent() {
         &[Some("req-de-trace-1".to_owned())]
     );
 }
+
+const CONCURRENT_WAIT_LIMIT: Duration = Duration::from_secs(2);
+
+#[tokio::test]
+async fn relay_delivers_distinct_partitions_concurrently_and_preserves_per_partition_order() {
+    use crate::domain_events::transport::DomainEventTransport;
+    use crate::domain_events::types::DomainEventEnvelope;
+    use futures_util::future::BoxFuture;
+
+    struct PartitionOrderTransport {
+        barrier: tokio::sync::Barrier,
+        delivered: Mutex<Vec<String>>,
+    }
+    impl DomainEventTransport for PartitionOrderTransport {
+        fn deliver<'a>(
+            &'a self,
+            envelope: &'a DomainEventEnvelope,
+        ) -> BoxFuture<'a, Result<(), crate::domain_events::DomainEventError>> {
+            Box::pin(async move {
+                if envelope.event_id == "p1-first" || envelope.event_id == "p2-first" {
+                    self.barrier.wait().await;
+                }
+                self.delivered.lock().push(envelope.event_id.clone());
+                Ok(())
+            })
+        }
+    }
+
+    let store: Arc<dyn DomainEventStore> = Arc::new(MemoryDomainEventStore::new());
+    let transport = Arc::new(PartitionOrderTransport {
+        barrier: tokio::sync::Barrier::new(2),
+        delivered: Mutex::new(Vec::new()),
+    });
+    let svc = build_service(
+        "orders",
+        store,
+        Arc::clone(&transport) as Arc<dyn DomainEventTransport>,
+        SubscriptionRegistry::new(),
+        DomainEventsConfig::default(),
+    );
+    let mut ts = 0;
+    for (id, part) in [
+        ("p1-first", "agg-1"),
+        ("p1-second", "agg-1"),
+        ("p2-first", "agg-2"),
+    ] {
+        let rec = svc
+            .emit_with(
+                &OrderCreated {
+                    order_id: id.to_owned(),
+                    amount_cents: 1,
+                    revoked: false,
+                },
+                OutboxMeta {
+                    event_id: Some(id.to_owned()),
+                    partition_key: Some(part.to_owned()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        ts = rec.created_at_ms;
+    }
+
+    let tick = tokio::time::timeout(CONCURRENT_WAIT_LIMIT, svc.drain_once_at(ts + 10))
+        .await
+        .expect("distinct partitions must run concurrently")
+        .unwrap();
+    assert_eq!(tick.sent, 3);
+    let order = transport.delivered.lock().clone();
+    let idx_first = order.iter().position(|x| x == "p1-first").unwrap();
+    let idx_second = order.iter().position(|x| x == "p1-second").unwrap();
+    assert!(idx_first < idx_second, "same partition must preserve order");
+}
+
+#[tokio::test]
+async fn bridged_transport_fans_out_bridges_concurrently() {
+    use crate::domain_events::transport::{DomainEventTransport, NoopTransport};
+    use crate::domain_events::types::DomainEventEnvelope;
+
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let b1 = Arc::clone(&barrier);
+    let b2 = Arc::clone(&barrier);
+    let transport = BridgedTransport::new(
+        Arc::new(NoopTransport),
+        vec![
+            Arc::new(move |_env: &DomainEventEnvelope| {
+                let b = Arc::clone(&b1);
+                async move {
+                    b.wait().await;
+                    Ok(())
+                }
+            }),
+            Arc::new(move |_env: &DomainEventEnvelope| {
+                let b = Arc::clone(&b2);
+                async move {
+                    b.wait().await;
+                    Ok(())
+                }
+            }),
+        ],
+    );
+    let env = DomainEventEnvelope {
+        event_id: "e-bridge".to_owned(),
+        source_service: "orders".to_owned(),
+        event_name: "order.created".to_owned(),
+        schema_version: 1,
+        idempotency_key: "e-bridge".to_owned(),
+        partition_key: "p1".to_owned(),
+        entity_key: None,
+        payload_json: "{}".to_owned(),
+        occurred_at_ms: 1,
+        source_updated_at_ms: 1,
+        target_consumer_group: None,
+        replay: false,
+        force_override: false,
+        request_id: None,
+        traceparent: None,
+    };
+    tokio::time::timeout(CONCURRENT_WAIT_LIMIT, transport.deliver(&env))
+        .await
+        .expect("bridges must execute concurrently")
+        .unwrap();
+}

@@ -376,3 +376,64 @@ async fn enqueue_captures_request_id_and_traceparent_and_relays_headers() {
         &[Some("req-wh-trace-1".to_owned())]
     );
 }
+
+#[tokio::test]
+async fn drain_once_delivers_with_bounded_concurrency() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct SlowTrackingTransport {
+        in_flight: AtomicUsize,
+        peak: AtomicUsize,
+        barrier: tokio::sync::Barrier,
+    }
+    impl WebhookTransport for Arc<SlowTrackingTransport> {
+        fn send(
+            &self,
+            _request: WebhookDeliveryRequest,
+        ) -> BoxFuture<'_, Result<WebhookDeliveryResponse, WebhookTransportError>> {
+            Box::pin(async move {
+                let active = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                self.peak.fetch_max(active, Ordering::SeqCst);
+                self.barrier.wait().await;
+                self.in_flight.fetch_sub(1, Ordering::SeqCst);
+                Ok(WebhookDeliveryResponse { status: 200 })
+            })
+        }
+    }
+
+    let store = MemoryWebhookOutboxStore::new();
+    let transport = Arc::new(SlowTrackingTransport {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        barrier: tokio::sync::Barrier::new(3),
+    });
+    let signer = WebhookSigner::new("whsec_conc_secret_123456").expect("signer");
+    let outbox =
+        SignedWebhookOutbox::new(store, Arc::clone(&transport), signer).with_concurrency(3);
+    let mut created = 0;
+    for i in 0..6 {
+        let id = outbox
+            .enqueue(WebhookEnqueueRequest::new(
+                format!("https://hooks.example.com/{i}"),
+                "order.paid",
+                br#"{"ok":true}"#.to_vec(),
+            ))
+            .await
+            .unwrap();
+        created = outbox
+            .store()
+            .get(&id)
+            .await
+            .unwrap()
+            .unwrap()
+            .created_at_ms;
+    }
+
+    let report = tokio::time::timeout(NOTIFY_WAIT_LIMIT, outbox.drain_once_at(created))
+        .await
+        .expect("bounded concurrent drain must not deadlock on barrier")
+        .unwrap();
+    assert_eq!(report.claimed, 6);
+    assert_eq!(report.delivered, 6);
+    assert_eq!(transport.peak.load(Ordering::SeqCst), 3);
+}

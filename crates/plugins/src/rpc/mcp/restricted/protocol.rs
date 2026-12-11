@@ -10,9 +10,12 @@ use axum::body::Body;
 use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{AppCtx, AppErr, RequestContext};
 use serde_json::{json, Value};
 use std::time::Instant;
+
+const AUTH_CONCURRENCY: usize = 16;
 
 enum RestrictedOutcome {
     Success(Value),
@@ -103,23 +106,28 @@ async fn handle_tools_list(
         return RestrictedOutcome::Http(AppErr::authorization_unavailable().into_response());
     }
 
-    let mut tools = Vec::new();
+    let mut candidates = Vec::new();
     for entry in &runtime.entries {
         if !has_exact_scope(&identity, &entry.product_scope) {
             continue;
         }
-        let scoped_ctx = match build_scoped_context(&outer_ctx, &identity, entry, deadline) {
-            Ok(ctx) => ctx,
+        match build_scoped_context(&outer_ctx, &identity, entry, deadline) {
+            Ok(scoped_ctx) => candidates.push((entry, scoped_ctx)),
             Err(error) if error.status() == StatusCode::FORBIDDEN => continue,
             Err(error) => return RestrictedOutcome::Http(error.into_response()),
-        };
-        match check_cedar_read(&scoped_ctx, &identity.principal, &entry.cedar_action).await {
-            Ok(()) => tools.push(json!({
-                "name": entry.descriptor.name,
-                "description": entry.descriptor.description.trim(),
-                "inputSchema": entry.input_schema,
-            })),
-            Err(error) if error.status() == StatusCode::FORBIDDEN => continue,
+        }
+    }
+    let principal = &identity.principal;
+    let futs: Vec<_> = candidates
+        .into_iter()
+        .map(|(entry, scoped_ctx)| check_restricted_entry(entry, scoped_ctx, principal))
+        .collect();
+    let mut checks = stream::iter(futs).buffered(AUTH_CONCURRENCY);
+    let mut tools = Vec::new();
+    while let Some(res) = checks.next().await {
+        match res {
+            Ok(Some(tool)) => tools.push(tool),
+            Ok(None) => {}
             Err(error) => return RestrictedOutcome::Http(error.into_response()),
         }
     }
@@ -186,6 +194,22 @@ async fn handle_tools_call(
     match (entry.invoke)(scoped_ctx, arguments).await {
         Ok(value) => RestrictedOutcome::Success(tool_success(value)),
         Err(error) => RestrictedOutcome::ToolError(error),
+    }
+}
+
+async fn check_restricted_entry(
+    entry: &super::RestrictedQueryEntry,
+    scoped_ctx: AppCtx,
+    principal: &kxed_core::auth::PrincipalUid,
+) -> Result<Option<Value>, AppErr> {
+    match check_cedar_read(&scoped_ctx, principal, &entry.cedar_action).await {
+        Ok(()) => Ok(Some(json!({
+            "name": entry.descriptor.name,
+            "description": entry.descriptor.description.trim(),
+            "inputSchema": entry.input_schema,
+        }))),
+        Err(error) if error.status() == StatusCode::FORBIDDEN => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

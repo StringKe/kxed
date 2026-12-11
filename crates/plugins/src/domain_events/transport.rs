@@ -7,11 +7,14 @@ use crate::domain_events::MESH_TOPIC_EVENT;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::{AppCtxMesh, MeshClient};
 use futures_util::future::BoxFuture;
+use futures_util::stream::{self, StreamExt as _};
 #[cfg(feature = "domain-events-mesh")]
 use kxed_core::AppCtx;
 #[cfg(feature = "domain-events-mesh")]
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+const DEFAULT_FANOUT_CONCURRENCY: usize = 8;
 
 /// Outbox Relay 的底层投递通道抽象。
 pub trait DomainEventTransport: Send + Sync {
@@ -55,7 +58,7 @@ impl DomainEventTransport for NoopTransport {
     }
 }
 
-/// 在主投递通道成功后串行执行外部 Webhook 桥接回调的组合通道。
+/// 在主投递通道成功后有界并发执行外部 Webhook 桥接回调的组合通道。
 pub struct BridgedTransport {
     inner: Arc<dyn DomainEventTransport>,
     bridges: Vec<Arc<dyn WebhookBridge>>,
@@ -74,10 +77,22 @@ impl DomainEventTransport for BridgedTransport {
     ) -> BoxFuture<'a, Result<(), DomainEventError>> {
         Box::pin(async move {
             self.inner.deliver(envelope).await?;
-            for bridge in &self.bridges {
-                bridge.on_deliver(envelope).await?;
+            match self.bridges.as_slice() {
+                [] => Ok(()),
+                [single] => single.on_deliver(envelope).await,
+                many => {
+                    let futs: Vec<_> = many
+                        .iter()
+                        .map(|bridge| bridge.on_deliver(envelope))
+                        .collect();
+                    let mut stream =
+                        stream::iter(futs).buffer_unordered(DEFAULT_FANOUT_CONCURRENCY);
+                    while let Some(res) = stream.next().await {
+                        res?;
+                    }
+                    Ok(())
+                }
             }
-            Ok(())
         })
     }
 }
@@ -149,27 +164,35 @@ impl DomainEventTransport for MeshDomainEventTransport {
                 }
                 return Ok(());
             }
-            for route in targets {
-                let mut outbound = envelope.clone();
-                outbound.target_consumer_group = Some(route.consumer_group.clone());
-                let mut peer = self.mesh.peer(&route.target_peer);
-                if let Some(request_id) = &envelope.request_id {
-                    peer = peer.with_meta("x-request-id", request_id.clone());
-                }
-                if let Some(traceparent) = kxed_core::trace::current()
-                    .map(kxed_core::TraceContext::to_traceparent)
-                    .or_else(|| envelope.traceparent.clone())
-                {
-                    peer = peer.with_meta("traceparent", traceparent);
-                }
-                peer.notify_ack(MESH_TOPIC_EVENT, &outbound)
-                    .await
-                    .map_err(|err| {
-                        DomainEventError::Transport(format!(
-                            "mesh notify_ack to peer `{}` (group `{}`) failed: {err}",
-                            route.target_peer, route.consumer_group
-                        ))
-                    })?;
+            let traceparent = kxed_core::trace::current()
+                .map(kxed_core::TraceContext::to_traceparent)
+                .or_else(|| envelope.traceparent.clone());
+            let mut stream = stream::iter(targets)
+                .map(|route| {
+                    let traceparent = traceparent.clone();
+                    async move {
+                        let mut outbound = envelope.clone();
+                        outbound.target_consumer_group = Some(route.consumer_group.clone());
+                        let mut peer = self.mesh.peer(&route.target_peer);
+                        if let Some(request_id) = &envelope.request_id {
+                            peer = peer.with_meta("x-request-id", request_id.clone());
+                        }
+                        if let Some(tp) = traceparent {
+                            peer = peer.with_meta("traceparent", tp);
+                        }
+                        peer.notify_ack(MESH_TOPIC_EVENT, &outbound)
+                            .await
+                            .map_err(|err| {
+                                DomainEventError::Transport(format!(
+                                    "mesh notify_ack to peer `{}` (group `{}`) failed: {err}",
+                                    route.target_peer, route.consumer_group
+                                ))
+                            })
+                    }
+                })
+                .buffer_unordered(DEFAULT_FANOUT_CONCURRENCY);
+            while let Some(res) = stream.next().await {
+                res?;
             }
             Ok(())
         })

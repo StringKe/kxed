@@ -1,7 +1,9 @@
 //! 出站 Webhook HMAC-SHA256 签名器与请求头脱敏工具。
 
-use axum::http::HeaderMap;
+use super::types::WebhookOutboxRecord;
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed_core::crypto::{SignatureError, Webhook, WebhookScheme, WebhookSecretError};
+use kxed_core::TraceContext;
 use kxed_utils::redact::{is_sensitive_header, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -105,4 +107,53 @@ pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, S
 /// 判定请求头名是否承载认证凭据或密钥。
 pub fn is_sensitive_header_name(name: &str) -> bool {
     is_sensitive_header(name)
+}
+
+pub(super) fn build_wire_headers(
+    record: &WebhookOutboxRecord,
+    signer: &WebhookSigner,
+    now_ms: i64,
+) -> HeaderMap {
+    let ts = (now_ms.max(0) / 1_000) as u64;
+    let mut headers = signer.sign_at(&record.payload, ts, &record.id);
+    if let Ok(value) = HeaderValue::try_from(record.id.as_str()) {
+        headers.insert(HeaderName::from_static("idempotency-key"), value);
+    }
+    if !record.event_type.is_empty() {
+        if let Ok(value) = HeaderValue::try_from(record.event_type.as_str()) {
+            headers.insert(HeaderName::from_static("x-kxed-event"), value);
+        }
+    }
+    headers
+        .entry(HeaderName::from_static("content-type"))
+        .or_insert(HeaderValue::from_static("application/json"));
+    for (name, value) in &record.headers_masked {
+        if is_sensitive_header_name(name) {
+            continue;
+        }
+        if let (Ok(header_name), Ok(header_value)) = (
+            HeaderName::from_bytes(name.as_bytes()),
+            HeaderValue::try_from(value.as_str()),
+        ) {
+            headers.entry(header_name).or_insert(header_value);
+        }
+    }
+    if let Some(request_id) = &record.request_id {
+        if let Ok(value) = HeaderValue::try_from(request_id.as_str()) {
+            headers
+                .entry(HeaderName::from_static("x-request-id"))
+                .or_insert(value);
+        }
+    }
+    if let Some(traceparent) = kxed_core::trace::current()
+        .map(TraceContext::to_traceparent)
+        .or_else(|| record.traceparent.clone())
+    {
+        if let Ok(value) = HeaderValue::try_from(traceparent.as_str()) {
+            headers
+                .entry(HeaderName::from_static("traceparent"))
+                .or_insert(value);
+        }
+    }
+    headers
 }

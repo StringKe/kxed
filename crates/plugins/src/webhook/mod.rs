@@ -39,8 +39,9 @@ pub use types::{
     WebhookOutboxRecord, WebhookOutboxStore, WebhookTransport, WebhookTransportError,
 };
 
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{RequestContext, TraceContext};
+use signer::build_wire_headers;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -49,7 +50,14 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 use types::sanitize_error_text;
 
+const DEFAULT_DELIVERY_CONCURRENCY: usize = 8;
 static DELIVERY_SEQ: AtomicU64 = AtomicU64::new(1);
+
+enum DeliveryOutcome {
+    Delivered,
+    Retried,
+    DeadLettered,
+}
 
 /// 持久化签名 Webhook Outbox 调度器：入队写库后通过 [`Notify`] 立即唤醒后台外呼，失败按指数退避重试，全程脱敏留痕。
 pub struct SignedWebhookOutbox<S, T> {
@@ -57,6 +65,7 @@ pub struct SignedWebhookOutbox<S, T> {
     transport: T,
     signer: WebhookSigner,
     policy: WebhookBackoffPolicy,
+    concurrency: usize,
     notify: Arc<Notify>,
 }
 
@@ -82,8 +91,16 @@ where
             transport,
             signer,
             policy,
+            concurrency: DEFAULT_DELIVERY_CONCURRENCY,
             notify: Arc::new(Notify::new()),
         }
+    }
+
+    /// 配置单批外呼的最大并发度（最小为 1，默认 8）。
+    #[must_use]
+    pub fn with_concurrency(mut self, concurrency: usize) -> Self {
+        self.concurrency = concurrency.max(1);
+        self
     }
 
     pub fn store(&self) -> &S {
@@ -157,94 +174,108 @@ where
             claimed: due.len(),
             ..OutboxTickReport::default()
         };
-        for record in due {
-            let attempt_no = record.attempts.saturating_add(1);
-            let deliver_span = record
-                .traceparent
-                .as_deref()
-                .and_then(TraceContext::from_traceparent)
-                .and_then(|parent| kxed_core::trace::instrument(&parent, "outbox.deliver"))
-                .unwrap_or_else(|| {
-                    tracing::info_span!(
-                        "outbox.deliver",
-                        delivery_id = %record.id,
-                        event_type = %record.event_type,
-                        request_id = record.request_id.as_deref().unwrap_or("")
-                    )
-                });
-            let (masked_headers, send_result) = async {
-                let wire_headers = build_wire_headers(&record, &self.signer, now_ms);
-                let masked_headers = mask_headers(&wire_headers);
-                let delivery = WebhookDeliveryRequest {
-                    id: record.id.clone(),
-                    url: record.url.clone(),
-                    event_type: record.event_type.clone(),
-                    headers: wire_headers,
-                    body: record.payload.clone(),
-                };
-                let outcome = match &record.request_id {
-                    Some(req_id) => {
-                        let req_ctx = RequestContext::for_audit(req_id.clone());
-                        kxed_core::audit::within_request(req_ctx, self.transport.send(delivery))
-                            .await
-                    }
-                    None => self.transport.send(delivery).await,
-                };
-                (masked_headers, outcome)
-            }
-            .instrument(deliver_span)
-            .await;
-            match send_result {
-                Ok(response) => {
-                    let attempt = WebhookAttemptRecord {
-                        attempt: attempt_no,
-                        attempted_at_ms: now_ms,
-                        status_code: Some(response.status),
-                        error: None,
-                        request_headers_masked: masked_headers,
-                        next_retry_at_ms: None,
-                    };
-                    self.store.mark_delivered(&record.id, attempt).await?;
-                    report.delivered += 1;
-                }
-                Err(error) => {
-                    let can_retry = error.retryable && attempt_no < self.policy.max_attempts;
-                    let error_text = sanitize_error_text(&error.message);
-                    if can_retry {
-                        let delay_ms = self
-                            .policy
-                            .delay_for_attempt(attempt_no)
-                            .as_millis()
-                            .min(i64::MAX as u128) as i64;
-                        let next_at = now_ms.saturating_add(delay_ms);
-                        let attempt = WebhookAttemptRecord {
-                            attempt: attempt_no,
-                            attempted_at_ms: now_ms,
-                            status_code: error.status,
-                            error: Some(error_text),
-                            request_headers_masked: masked_headers,
-                            next_retry_at_ms: Some(next_at),
-                        };
-                        self.store
-                            .schedule_retry(&record.id, next_at, attempt)
-                            .await?;
-                        report.retried += 1;
-                    } else {
-                        let attempt = WebhookAttemptRecord {
-                            attempt: attempt_no,
-                            attempted_at_ms: now_ms,
-                            status_code: error.status,
-                            error: Some(error_text),
-                            request_headers_masked: masked_headers,
-                            next_retry_at_ms: None,
-                        };
-                        self.store.mark_dead_letter(&record.id, attempt).await?;
-                        report.dead_lettered += 1;
-                    }
-                }
+        let mut results = stream::iter(due)
+            .map(|record| self.deliver_record(record, now_ms))
+            .buffer_unordered(self.concurrency);
+        while let Some(outcome) = results.next().await {
+            match outcome? {
+                DeliveryOutcome::Delivered => report.delivered += 1,
+                DeliveryOutcome::Retried => report.retried += 1,
+                DeliveryOutcome::DeadLettered => report.dead_lettered += 1,
             }
         }
         Ok(report)
+    }
+
+    async fn deliver_record(
+        &self,
+        record: WebhookOutboxRecord,
+        now_ms: i64,
+    ) -> Result<DeliveryOutcome, WebhookOutboxError> {
+        let attempt_no = record.attempts.saturating_add(1);
+        let deliver_span = record
+            .traceparent
+            .as_deref()
+            .and_then(TraceContext::from_traceparent)
+            .and_then(|parent| kxed_core::trace::instrument(&parent, "outbox.deliver"))
+            .unwrap_or_else(|| {
+                tracing::info_span!(
+                    "outbox.deliver",
+                    delivery_id = %record.id,
+                    event_type = %record.event_type,
+                    request_id = record.request_id.as_deref().unwrap_or("")
+                )
+            });
+        let (masked_headers, send_result) = async {
+            let wire_headers = build_wire_headers(&record, &self.signer, now_ms);
+            let masked_headers = mask_headers(&wire_headers);
+            let delivery = WebhookDeliveryRequest {
+                id: record.id.clone(),
+                url: record.url.clone(),
+                event_type: record.event_type.clone(),
+                headers: wire_headers,
+                body: record.payload.clone(),
+            };
+            let outcome = match &record.request_id {
+                Some(req_id) => {
+                    let req_ctx = RequestContext::for_audit(req_id.clone());
+                    kxed_core::audit::within_request(req_ctx, self.transport.send(delivery)).await
+                }
+                None => self.transport.send(delivery).await,
+            };
+            (masked_headers, outcome)
+        }
+        .instrument(deliver_span)
+        .await;
+        match send_result {
+            Ok(response) => {
+                let attempt = WebhookAttemptRecord {
+                    attempt: attempt_no,
+                    attempted_at_ms: now_ms,
+                    status_code: Some(response.status),
+                    error: None,
+                    request_headers_masked: masked_headers,
+                    next_retry_at_ms: None,
+                };
+                self.store.mark_delivered(&record.id, attempt).await?;
+                Ok(DeliveryOutcome::Delivered)
+            }
+            Err(error) => {
+                let can_retry = error.retryable && attempt_no < self.policy.max_attempts;
+                let error_text = sanitize_error_text(&error.message);
+                if can_retry {
+                    let delay_ms = self
+                        .policy
+                        .delay_for_attempt(attempt_no)
+                        .as_millis()
+                        .min(i64::MAX as u128) as i64;
+                    let next_at = now_ms.saturating_add(delay_ms);
+                    let attempt = WebhookAttemptRecord {
+                        attempt: attempt_no,
+                        attempted_at_ms: now_ms,
+                        status_code: error.status,
+                        error: Some(error_text),
+                        request_headers_masked: masked_headers,
+                        next_retry_at_ms: Some(next_at),
+                    };
+                    self.store
+                        .schedule_retry(&record.id, next_at, attempt)
+                        .await?;
+                    Ok(DeliveryOutcome::Retried)
+                } else {
+                    let attempt = WebhookAttemptRecord {
+                        attempt: attempt_no,
+                        attempted_at_ms: now_ms,
+                        status_code: error.status,
+                        error: Some(error_text),
+                        request_headers_masked: masked_headers,
+                        next_retry_at_ms: None,
+                    };
+                    self.store.mark_dead_letter(&record.id, attempt).await?;
+                    Ok(DeliveryOutcome::DeadLettered)
+                }
+            }
+        }
     }
 
     /// 持续运行后台外呼循环：收到 `enqueue` 的 [`Notify`] 信号立即投递，空闲时按 `poll_interval` 兜底扫描。
@@ -262,55 +293,6 @@ where
         )
         .await;
     }
-}
-
-fn build_wire_headers(
-    record: &WebhookOutboxRecord,
-    signer: &WebhookSigner,
-    now_ms: i64,
-) -> HeaderMap {
-    let ts = (now_ms.max(0) / 1_000) as u64;
-    let mut headers = signer.sign_at(&record.payload, ts, &record.id);
-    if let Ok(value) = HeaderValue::try_from(record.id.as_str()) {
-        headers.insert(HeaderName::from_static("idempotency-key"), value);
-    }
-    if !record.event_type.is_empty() {
-        if let Ok(value) = HeaderValue::try_from(record.event_type.as_str()) {
-            headers.insert(HeaderName::from_static("x-kxed-event"), value);
-        }
-    }
-    headers
-        .entry(HeaderName::from_static("content-type"))
-        .or_insert(HeaderValue::from_static("application/json"));
-    for (name, value) in &record.headers_masked {
-        if is_sensitive_header_name(name) {
-            continue;
-        }
-        if let (Ok(header_name), Ok(header_value)) = (
-            HeaderName::from_bytes(name.as_bytes()),
-            HeaderValue::try_from(value.as_str()),
-        ) {
-            headers.entry(header_name).or_insert(header_value);
-        }
-    }
-    if let Some(request_id) = &record.request_id {
-        if let Ok(value) = HeaderValue::try_from(request_id.as_str()) {
-            headers
-                .entry(HeaderName::from_static("x-request-id"))
-                .or_insert(value);
-        }
-    }
-    if let Some(traceparent) = kxed_core::trace::current()
-        .map(TraceContext::to_traceparent)
-        .or_else(|| record.traceparent.clone())
-    {
-        if let Ok(value) = HeaderValue::try_from(traceparent.as_str()) {
-            headers
-                .entry(HeaderName::from_static("traceparent"))
-                .or_insert(value);
-        }
-    }
-    headers
 }
 
 fn current_time_ms() -> i64 {

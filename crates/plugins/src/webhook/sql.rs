@@ -177,12 +177,13 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
                  AND id IN ({})",
                 placeholders(ids.len())
             );
-            let mut update_vals = Vec::with_capacity(5 + ids.len());
-            update_vals.push(Value::from(claim_token.as_str()));
-            update_vals.push(Value::from(lease_until_ms));
-            update_vals.push(Value::from(pending));
-            update_vals.push(Value::from(now_ms));
-            update_vals.push(Value::from(now_ms));
+            let mut update_vals = vec![
+                Value::from(claim_token.as_str()),
+                Value::from(lease_until_ms),
+                Value::from(pending),
+                Value::from(now_ms),
+                Value::from(now_ms),
+            ];
             update_vals.extend(ids);
             let updated = self
                 .database
@@ -214,11 +215,7 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         id: &str,
         attempt: WebhookAttemptRecord,
     ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        let id = id.to_owned();
-        Box::pin(async move {
-            self.update_outcome(&id, WebhookDeliveryStatus::Delivered, None, attempt)
-                .await
-        })
+        self.spawn_outcome(id, WebhookDeliveryStatus::Delivered, None, attempt)
     }
 
     fn schedule_retry(
@@ -227,16 +224,12 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         next_attempt_at_ms: i64,
         attempt: WebhookAttemptRecord,
     ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        let id = id.to_owned();
-        Box::pin(async move {
-            self.update_outcome(
-                &id,
-                WebhookDeliveryStatus::Pending,
-                Some(next_attempt_at_ms),
-                attempt,
-            )
-            .await
-        })
+        self.spawn_outcome(
+            id,
+            WebhookDeliveryStatus::Pending,
+            Some(next_attempt_at_ms),
+            attempt,
+        )
     }
 
     fn mark_dead_letter(
@@ -244,11 +237,7 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         id: &str,
         attempt: WebhookAttemptRecord,
     ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
-        let id = id.to_owned();
-        Box::pin(async move {
-            self.update_outcome(&id, WebhookDeliveryStatus::DeadLetter, None, attempt)
-                .await
-        })
+        self.spawn_outcome(id, WebhookDeliveryStatus::DeadLetter, None, attempt)
     }
 
     fn get(
@@ -268,44 +257,60 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
 }
 
 impl SqlWebhookOutboxStore {
-    async fn update_outcome(
+    fn spawn_outcome(
         &self,
         id: &str,
         status: WebhookDeliveryStatus,
         next_attempt_at_ms: Option<i64>,
         attempt: WebhookAttemptRecord,
-    ) -> Result<(), WebhookOutboxError> {
-        let mut current = self.get(id).await?.ok_or_else(|| {
-            WebhookOutboxError::Store(format!("webhook outbox record `{id}` not found"))
-        })?;
-        current.attempt_history.push(attempt.clone());
-        let history_json = serde_json::to_string(&current.attempt_history).map_err(store_err)?;
-        let table = &self.tables.outbox;
-        let backend = self.database.get_database_backend();
-        let next_ms = next_attempt_at_ms.unwrap_or(current.next_attempt_at_ms);
-        let sql = format!(
-            "UPDATE {table} \
-             SET status = ?, attempts = ?, next_attempt_at_ms = ?, \
-                 lease_owner = NULL, lease_until_ms = NULL, \
-                 last_status_code = ?, last_error = ?, attempt_history = ?, updated_at_ms = ? \
-             WHERE id = ?"
-        );
-        let stmt = statement(
-            backend,
-            &sql,
-            vec![
-                status.as_str().into(),
-                (attempt.attempt as i32).into(),
-                next_ms.into(),
-                attempt.status_code.map(i32::from).into(),
-                attempt.error.into(),
-                history_json.into(),
-                attempt.attempted_at_ms.into(),
-                Value::from(id.to_owned()),
-            ],
-        );
-        self.database.execute_raw(stmt).await.map_err(store_err)?;
-        Ok(())
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+        let id = id.to_owned();
+        Box::pin(async move {
+            let table = &self.tables.outbox;
+            let backend = self.database.get_database_backend();
+            let select_sql =
+                format!("SELECT next_attempt_at_ms, attempt_history FROM {table} WHERE id = ?");
+            let row = self
+                .database
+                .query_one_raw(statement(
+                    backend,
+                    &select_sql,
+                    vec![Value::from(id.as_str())],
+                ))
+                .await
+                .map_err(store_err)?
+                .ok_or_else(|| {
+                    WebhookOutboxError::Store(format!("webhook outbox record `{id}` not found"))
+                })?;
+            let current_next_ms: i64 = row.try_get("", "next_attempt_at_ms").map_err(store_err)?;
+            let history_raw: String = row.try_get("", "attempt_history").map_err(store_err)?;
+            let mut attempt_history: Vec<WebhookAttemptRecord> =
+                serde_json::from_str(&history_raw).map_err(store_err)?;
+            attempt_history.push(attempt.clone());
+            let history_json = serde_json::to_string(&attempt_history).map_err(store_err)?;
+            let next_ms = next_attempt_at_ms.unwrap_or(current_next_ms);
+            let sql = format!(
+                "UPDATE {table} SET status = ?, attempts = ?, next_attempt_at_ms = ?, \
+                 lease_owner = NULL, lease_until_ms = NULL, last_status_code = ?, last_error = ?, \
+                 attempt_history = ?, updated_at_ms = ? WHERE id = ?"
+            );
+            let stmt = statement(
+                backend,
+                &sql,
+                vec![
+                    status.as_str().into(),
+                    (attempt.attempt as i32).into(),
+                    next_ms.into(),
+                    attempt.status_code.map(i32::from).into(),
+                    attempt.error.into(),
+                    history_json.into(),
+                    attempt.attempted_at_ms.into(),
+                    Value::from(id),
+                ],
+            );
+            self.database.execute_raw(stmt).await.map_err(store_err)?;
+            Ok(())
+        })
     }
 }
 

@@ -94,7 +94,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &WebhookTables)
     let indexes = [
         (
             due_index.as_str(),
-            "status, next_attempt_at_ms, lease_until_ms",
+            "status, next_attempt_at_ms, created_at_ms, lease_until_ms",
         ),
         (owner_index.as_str(), "lease_owner"),
     ];

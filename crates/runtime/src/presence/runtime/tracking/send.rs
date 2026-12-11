@@ -4,11 +4,13 @@ use crate::presence::runtime::{FrameRetry, PresenceRuntime};
 use crate::presence::tracking::{TopicFrame, Tracked, ENTRIES_BYTE_BUDGET};
 use crate::presence::types::{SyncFrame, FRAME_RETRY_LIMIT, PRESENCE_TOPIC};
 use bytes::Bytes;
+use futures_util::stream::{self, StreamExt as _};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// 摘要间隔：漏投的尾部变更最迟在这么久之后被对端发现。
 pub(crate) const DIGEST_INTERVAL: Duration = Duration::from_secs(1);
+const SNAPSHOT_SEND_CONCURRENCY: usize = 8;
 
 impl PresenceRuntime {
     /// 每个 reconcile tick 调用：发摘要与快照请求，并向需要的对端发本机跟踪表的整份快照。
@@ -31,9 +33,27 @@ impl PresenceRuntime {
         let Some((version, items)) = snapshot else {
             return;
         };
-        for peer in due.into_iter().filter(|peer| live.contains_key(peer)) {
-            self.send_tracking_snapshot(peer, version, &items).await;
+        let peers: Vec<NodeId> = due
+            .into_iter()
+            .filter(|peer| live.contains_key(peer))
+            .collect();
+        if peers.is_empty() {
+            return;
         }
+        let Some(encoded) = encode_snapshot_frames(
+            self.fabric.local_id().0,
+            self.fabric.local_generation(),
+            version,
+            &items,
+        ) else {
+            return;
+        };
+        let frames = encoded.as_slice();
+        stream::iter(peers)
+            .for_each_concurrent(SNAPSHOT_SEND_CONCURRENCY, |peer| async move {
+                self.send_encoded_snapshot(peer, frames).await;
+            })
+            .await;
     }
 
     /// 摘要与增量同在跟踪锁内入队，对端收到摘要时此前的增量都已到达，序号对不上就是漏投。
@@ -79,22 +99,9 @@ impl PresenceRuntime {
     }
 
     /// 中途失败就放弃这一轮：对端缺 `End` 时保持未同步，过 `REQUEST_RETRY` 再请求。
-    pub(in crate::presence::runtime) async fn send_tracking_snapshot(
-        &self,
-        peer: NodeId,
-        version: u64,
-        items: &[Tracked],
-    ) {
-        for frame in snapshot_frames(
-            self.fabric.local_id().0,
-            self.fabric.local_generation(),
-            version,
-            items,
-        ) {
-            let Ok(payload) = postcard::to_allocvec(&SyncFrame::Topic(frame)) else {
-                return;
-            };
-            if !self.send_tracking_frame(peer, Bytes::from(payload)).await {
+    async fn send_encoded_snapshot(&self, peer: NodeId, frames: &[Bytes]) {
+        for payload in frames {
+            if !self.send_tracking_frame(peer, payload.clone()).await {
                 return;
             }
         }
@@ -169,4 +176,54 @@ pub(crate) fn snapshot_frames(
         count,
     });
     frames
+}
+
+/// 一次性将整份快照帧预编码为 `Vec<Bytes>`，供多对端零拷贝共享发送。
+pub(crate) fn encode_snapshot_frames(
+    node: u128,
+    generation: u64,
+    version: u64,
+    items: &[Tracked],
+) -> Option<Vec<Bytes>> {
+    snapshot_frames(node, generation, version, items)
+        .into_iter()
+        .map(|frame| {
+            postcard::to_allocvec(&SyncFrame::Topic(frame))
+                .ok()
+                .map(Bytes::from)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_snapshot_frames;
+    use crate::presence::tracking::TopicFrame;
+    use crate::presence::types::SyncFrame;
+
+    #[test]
+    fn encode_snapshot_frames_round_trips_empty_snapshot() {
+        let frames = encode_snapshot_frames(7, 2, 11, &[]).expect("encoded");
+        assert_eq!(frames.len(), 2);
+        let first: SyncFrame = postcard::from_bytes(&frames[0]).expect("begin");
+        let last: SyncFrame = postcard::from_bytes(&frames[1]).expect("end");
+        assert!(matches!(
+            first,
+            SyncFrame::Topic(TopicFrame::Begin {
+                node: 7,
+                generation: 2,
+                version: 11,
+                count: 0
+            })
+        ));
+        assert!(matches!(
+            last,
+            SyncFrame::Topic(TopicFrame::End {
+                node: 7,
+                generation: 2,
+                version: 11,
+                count: 0
+            })
+        ));
+    }
 }

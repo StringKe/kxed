@@ -3,9 +3,12 @@
 use super::{format_app_error, invalid_arguments, GovernanceOutcome};
 use crate::rpc::mcp::schema::input_schema;
 use crate::rpc::mcp::McpGovernanceConfig;
+use futures_util::stream::{self, StreamExt as _};
 use kxed_runtime::procedure::{public_list, ProcedureDescriptor, ProcedureRisk, Session};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+
+const AUTH_CONCURRENCY: usize = 16;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -56,17 +59,19 @@ pub(crate) async fn search_tools(
         .unwrap_or_else(|| config.default_search_limit())
         .clamp(1, config.max_search_limit());
 
+    let futs: Vec<_> = public_list()
+        .into_iter()
+        .filter(|descriptor| {
+            !descriptor.stream && matches_filters(descriptor, query.as_deref(), group, risk_filter)
+        })
+        .map(|descriptor| check_admit(session, descriptor))
+        .collect();
+    let mut checks = stream::iter(futs).buffered(AUTH_CONCURRENCY);
     let mut visible = Vec::new();
-    for descriptor in public_list() {
-        if descriptor.stream {
-            continue;
-        }
-        if !matches_filters(descriptor, query.as_deref(), group, risk_filter) {
-            continue;
-        }
-        match session.admit_many(descriptor.name, Vec::new()).await {
-            Ok(admitted) if admitted.first().copied() == Some(true) => visible.push(descriptor),
-            Ok(_) => {}
+    while let Some(res) = checks.next().await {
+        match res {
+            Ok(Some(descriptor)) => visible.push(descriptor),
+            Ok(None) => {}
             Err(error) => {
                 return GovernanceOutcome::Tool {
                     payload: json!({ "error": format_app_error(&error, None) }),
@@ -90,6 +95,14 @@ pub(crate) async fn search_tools(
         }),
         is_error: false,
     }
+}
+
+async fn check_admit(
+    session: &Session,
+    descriptor: &'static ProcedureDescriptor,
+) -> Result<Option<&'static ProcedureDescriptor>, kxed_core::AppErr> {
+    let admitted = session.admit_many(descriptor.name, Vec::new()).await?;
+    Ok((admitted.first().copied() == Some(true)).then_some(descriptor))
 }
 
 fn matches_filters(

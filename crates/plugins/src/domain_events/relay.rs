@@ -2,13 +2,17 @@ use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::transport::DomainEventTransport;
-use crate::domain_events::types::RelayTickReport;
+use crate::domain_events::types::{OutboxRecord, RelayTickReport};
 use crate::outbox::{run_relay_loop, LeaseOwner};
+use futures_util::stream::{self, StreamExt as _};
 use kxed_core::plugin::PluginStopToken;
 use kxed_core::{RequestContext, TraceContext};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Notify;
 use tracing::Instrument as _;
+
+const DEFAULT_RELAY_CONCURRENCY: usize = 8;
 
 /// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 统一租约令牌与后台循环底座。
 pub struct OutboxRelay {
@@ -100,6 +104,26 @@ impl OutboxRelay {
             claimed: records.len() as u64,
             ..Default::default()
         };
+        let groups = group_by_ordering_key(records);
+        let mut results = stream::iter(groups)
+            .map(|group| self.deliver_group(lease_token, now_ms, group))
+            .buffer_unordered(DEFAULT_RELAY_CONCURRENCY);
+        while let Some(group_report) = results.next().await {
+            let group_report = group_report?;
+            report.sent += group_report.sent;
+            report.retried += group_report.retried;
+            report.dead_lettered += group_report.dead_lettered;
+        }
+        Ok(report)
+    }
+
+    async fn deliver_group(
+        &self,
+        lease_token: &str,
+        now_ms: i64,
+        records: Vec<OutboxRecord>,
+    ) -> Result<RelayTickReport, DomainEventError> {
+        let mut report = RelayTickReport::default();
         for record in records {
             let envelope = record.to_envelope();
             let deliver_span = envelope
@@ -158,4 +182,30 @@ impl OutboxRelay {
         }
         Ok(report)
     }
+}
+
+fn group_by_ordering_key(records: Vec<OutboxRecord>) -> Vec<Vec<OutboxRecord>> {
+    let mut index_by_key: HashMap<String, usize> = HashMap::new();
+    let mut groups: Vec<Vec<OutboxRecord>> = Vec::new();
+    for record in records {
+        let key = if !record.partition_key.trim().is_empty() {
+            record.partition_key.clone()
+        } else if let Some(entity) = record
+            .entity_key
+            .as_deref()
+            .filter(|k| !k.trim().is_empty())
+        {
+            entity.to_owned()
+        } else {
+            record.event_id.clone()
+        };
+        if let Some(&idx) = index_by_key.get(&key) {
+            groups[idx].push(record);
+        } else {
+            let idx = groups.len();
+            index_by_key.insert(key, idx);
+            groups.push(vec![record]);
+        }
+    }
+    groups
 }

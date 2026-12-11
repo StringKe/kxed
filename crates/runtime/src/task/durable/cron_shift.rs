@@ -11,28 +11,37 @@ use crate::task::storage::{
 };
 use crate::task::{CronOccurrenceId, CronScheduleId, TaskFuture, MAX_CRON_SCHEDULE_PAGE};
 use kxed_core::audit::Actor;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::RwLock;
+use tokio::sync::Mutex;
 
 pub(crate) struct CronShift {
     inner: Arc<dyn TaskStore>,
-    /// 应用时间减存储时间，毫秒；持有读锁的调用期间偏移不会改变，改写偏移与搬移游标在同一把写锁里完成。
-    offset_ms: RwLock<i64>,
+    /// 应用时间减存储时间，毫秒；读取走无锁原子加载，避免读锁跨 `.await` 阻塞调度热路径。
+    offset_ms: AtomicI64,
+    /// 仅串行化 `set()` 的游标迁移与偏移切换。
+    set_lock: Mutex<()>,
 }
 
 impl CronShift {
     pub(super) fn new(inner: Arc<dyn TaskStore>) -> Self {
         Self {
             inner,
-            offset_ms: RwLock::new(0),
+            offset_ms: AtomicI64::new(0),
+            set_lock: Mutex::new(()),
         }
+    }
+
+    pub(super) fn offset_ms(&self) -> i64 {
+        self.offset_ms.load(Ordering::Acquire)
     }
 
     /// 将偏移设为 `to_ms` 并反向平移未取消计划的存储游标以保持应用时间游标不变；经 `replace_cron` 切换至新代次后，已持有的 `CronHandle` 失效且前一代次的触发记录不参与 overlap 判定。
     pub(super) async fn set(&self, to_ms: i64) -> Result<(), TaskStoreError> {
-        let mut offset = self.offset_ms.write().await;
-        let delta = to_ms.saturating_sub(*offset);
+        let _guard = self.set_lock.lock().await;
+        let current = self.offset_ms.load(Ordering::Acquire);
+        let delta = to_ms.saturating_sub(current);
         if delta == 0 {
             return Ok(());
         }
@@ -60,7 +69,7 @@ impl CronShift {
                 drop(replaced);
             }
             if page.len() < MAX_CRON_SCHEDULE_PAGE {
-                *offset = to_ms;
+                self.offset_ms.store(to_ms, Ordering::Release);
                 return Ok(());
             }
             after = page.last().map(|record| record.admission.id);
@@ -101,9 +110,9 @@ fn occurrence_up(occurrence: StoredCronOccurrence, offset: i64) -> StoredCronOcc
 impl CronStore for MeteredStore {
     fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         Box::pin(async move {
-            let offset = self.shift.offset_ms.read().await;
+            let offset = self.shift.offset_ms();
             let now = self.time(Cron, self.inner.clock_unix_ms()).await?;
-            Ok(now.saturating_add(*offset))
+            Ok(now.saturating_add(offset))
         })
     }
 
@@ -112,8 +121,7 @@ impl CronStore for MeteredStore {
         mut schedule: CronAdmission,
     ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             schedule.first_due_unix_ms = schedule.first_due_unix_ms.saturating_sub(offset);
             let stored = self.time(Cron, self.inner.register_cron(schedule)).await?;
             Ok(up(stored, offset))
@@ -125,16 +133,15 @@ impl CronStore for MeteredStore {
         id: CronScheduleId,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let offset = self.shift.offset_ms.read().await;
+            let offset = self.shift.offset_ms();
             let stored = self.time(Cron, self.inner.get_cron(id)).await?;
-            Ok(stored.map(|schedule| up(schedule, *offset)))
+            Ok(stored.map(|schedule| up(schedule, offset)))
         })
     }
 
     fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             let mut due = self.time(Cron, self.inner.scan_cron(request)).await?;
             due.now_unix_ms = due.now_unix_ms.saturating_add(offset);
             due.schedules = up_all(due.schedules, offset);
@@ -147,11 +154,11 @@ impl CronStore for MeteredStore {
         mut advance: CronAdvance,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
-            let offset = self.shift.offset_ms.read().await;
-            advance.scheduled_unix_ms = advance.scheduled_unix_ms.saturating_sub(*offset);
+            let offset = self.shift.offset_ms();
+            advance.scheduled_unix_ms = advance.scheduled_unix_ms.saturating_sub(offset);
             advance.next_due_unix_ms = advance
                 .next_due_unix_ms
-                .map(|due| due.saturating_sub(*offset));
+                .map(|due| due.saturating_sub(offset));
             self.time(Cron, self.inner.advance_cron(advance)).await
         })
     }
@@ -176,8 +183,7 @@ impl CronStore for MeteredStore {
         next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             schedule.first_due_unix_ms = schedule.first_due_unix_ms.saturating_sub(offset);
             let cursor = next_due_unix_ms.map(|due| due.saturating_sub(offset));
             let replaced = self
@@ -192,8 +198,7 @@ impl CronStore for MeteredStore {
         mut query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             query.after = query.after.map(|after| occurrence_id(after, -offset));
             let page = self.time(Cron, self.inner.cron_occurrences(query)).await?;
             Ok(page
@@ -208,8 +213,7 @@ impl CronStore for MeteredStore {
         request: CronList,
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             let page = self.time(Cron, self.inner.list_cron(request)).await?;
             Ok(up_all(page, offset))
         })
@@ -220,8 +224,7 @@ impl CronStore for MeteredStore {
         request: CronCatalog,
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             let page = self.time(Cron, self.inner.cron_catalog(request)).await?;
             Ok(up_all(page, offset))
         })
@@ -233,8 +236,7 @@ impl CronStore for MeteredStore {
         incarnation: [u8; 16],
     ) -> TaskFuture<'_, Result<Option<StoredCronOccurrence>, TaskStoreError>> {
         Box::pin(async move {
-            let guard = self.shift.offset_ms.read().await;
-            let offset = *guard;
+            let offset = self.shift.offset_ms();
             let latest = self
                 .time(Cron, self.inner.latest_cron_occurrence(id, incarnation))
                 .await?;
