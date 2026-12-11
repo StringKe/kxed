@@ -228,6 +228,13 @@ export class ModalStack {
   }
 
   private sync() {
+    if (this.active.length === 0) {
+      if (this.inertPage) {
+        this.inertPage.removeAttribute('inert')
+        this.inertPage = null
+      }
+      return
+    }
     const baseZ = baseOverlayZ()
     for (let i = 0; i < this.active.length; i += 1) {
       const entry = this.active[i]

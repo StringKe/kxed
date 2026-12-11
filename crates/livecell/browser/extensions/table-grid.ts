@@ -124,9 +124,12 @@ export const tableGridPlugin: KxedPlugin = {
       if (scope instanceof HTMLTableElement) tables.push(scope)
       scope.querySelectorAll<HTMLTableElement>('table').forEach((t) => tables.push(t))
       for (const table of tables) {
+        const isNewTable = !observed.has(table)
         restoreTableWidths(table)
         observeTable(table)
-        syncPinnedColumns(table)
+        // 新挂载的表格由 ResizeObserver 在本帧首次布局后、绘制前自动回调 syncPinnedColumns，
+        // 避免在 morph.updated 同帧内强制触发额外的整树同步 RecalcStyle + Layout。
+        if (!isNewTable || !resizeObserver) syncPinnedColumns(table)
         updateSelectionStats(table)
       }
     }

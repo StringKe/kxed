@@ -6,6 +6,8 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 interface AuditBudget {
   bytes: number
+  deferredMaxBytes: number
+  deferredStrings: string[]
   nodes: number
   seen: WeakSet<object>
 }
@@ -21,7 +23,7 @@ export class LivecellResponseError extends Error {
 }
 
 export function auditJsonFrame(value: unknown) {
-  audit(value, '$', 0, { bytes: 0, nodes: 0, seen: new WeakSet() })
+  audit(value, '$', 0, { bytes: 0, deferredMaxBytes: 0, deferredStrings: [], nodes: 0, seen: new WeakSet() })
 }
 
 export function readRecord(value: unknown, path: string, allowed: readonly string[], required: readonly string[] = allowed): JsonRecord {
@@ -70,7 +72,7 @@ function audit(value: unknown, path: string, depth: number, budget: AuditBudget)
   if (budget.nodes > MAX_JSON_NODES) fail('$', `exceeds ${MAX_JSON_NODES} JSON nodes`)
   if (depth > MAX_JSON_DEPTH) fail(path, `exceeds JSON depth ${MAX_JSON_DEPTH}`)
   if (value === null) return addBytes(budget, 4)
-  if (typeof value === 'string') return addBytes(budget, jsonStringBytes(value, budget))
+  if (typeof value === 'string') return addStringBytes(budget, value)
   if (typeof value === 'boolean') return addBytes(budget, value ? 4 : 5)
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) fail(path, 'must be a finite JSON number')
@@ -108,7 +110,8 @@ function auditObject(value: object, path: string, depth: number, budget: AuditBu
     if (utf8Bytes(name, MAX_JSON_STRING_BYTES) > MAX_JSON_STRING_BYTES) fail(`${path}.${name}`, `exceeds ${MAX_JSON_STRING_BYTES} UTF-8 bytes`)
     const descriptor = Object.getOwnPropertyDescriptor(value, name)
     if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) fail(`${path}.${name}`, 'must be an ordinary JSON property')
-    addBytes(budget, jsonStringBytes(name, budget) + 1)
+    addStringBytes(budget, name)
+    addBytes(budget, 1)
     audit(descriptor.value, `${path}.${name}`, depth + 1, budget)
   }
 }
@@ -128,23 +131,29 @@ function validateStrings(value: unknown, path: string) {
 
 function jsonStringBytes(value: string, budget: AuditBudget) {
   let bytes = 2
-  for (let index = 0; index < value.length; index += 1) {
+  const length = value.length
+  const checkEach = budget.bytes + length * 6 + 2 > MAX_RESPONSE_BYTES
+  for (let index = 0; index < length; index += 1) {
     const unit = value.charCodeAt(index)
-    if (unit === 34 || unit === 92 || unit === 8 || unit === 9 || unit === 10 || unit === 12 || unit === 13) bytes += 2
-    else if (unit < 32 || (unit >= 0xd800 && unit <= 0xdfff && !(unit <= 0xdbff && index + 1 < value.length && value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff))) bytes += 6
-    else if (unit < 128) bytes += 1
-    else if (unit < 2048) bytes += 2
-    else if (unit <= 0xdbff) {
-      bytes += 4
-      index += 1
+    if (unit < 128) {
+      if (unit === 34 || unit === 92 || unit === 8 || unit === 9 || unit === 10 || unit === 12 || unit === 13) bytes += 2
+      else if (unit < 32) bytes += 6
+      else bytes += 1
+    } else if (unit < 2048) bytes += 2
+    else if (unit >= 0xd800 && unit <= 0xdfff) {
+      if (unit <= 0xdbff && index + 1 < length && value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff) {
+        bytes += 4
+        index += 1
+      } else bytes += 6
     } else bytes += 3
-    if (budget.bytes + bytes > MAX_RESPONSE_BYTES) fail('$', `exceeds ${MAX_RESPONSE_BYTES} encoded bytes`)
+    if (checkEach && budget.bytes + bytes > MAX_RESPONSE_BYTES) fail('$', `exceeds ${MAX_RESPONSE_BYTES} encoded bytes`)
   }
   return bytes
 }
 
 // 数到超过 maximum 即停；不传 maximum 时给出完整的 UTF-8 字节数。
 export function utf8Bytes(value: string, maximum = Infinity) {
+  if (maximum !== Infinity && value.length * 3 <= maximum) return value.length
   let bytes = 0
   for (let index = 0; index < value.length && bytes <= maximum; index += 1) {
     const unit = value.charCodeAt(index)
@@ -158,8 +167,30 @@ export function utf8Bytes(value: string, maximum = Infinity) {
   return bytes
 }
 
+function flushDeferredStrings(budget: AuditBudget) {
+  if (budget.deferredStrings.length === 0) return
+  const pending = budget.deferredStrings.splice(0)
+  budget.deferredMaxBytes = 0
+  for (let index = 0; index < pending.length; index += 1) {
+    budget.bytes += jsonStringBytes(pending[index], budget)
+    if (budget.bytes > MAX_RESPONSE_BYTES) fail('$', `exceeds ${MAX_RESPONSE_BYTES} encoded bytes`)
+  }
+}
+
+function addStringBytes(budget: AuditBudget, value: string) {
+  const worstCase = value.length * 6 + 2
+  if (budget.bytes + budget.deferredMaxBytes + worstCase <= MAX_RESPONSE_BYTES) {
+    budget.deferredMaxBytes += worstCase
+    budget.deferredStrings.push(value)
+    return
+  }
+  flushDeferredStrings(budget)
+  addBytes(budget, jsonStringBytes(value, budget))
+}
+
 function addBytes(budget: AuditBudget, bytes: number) {
   budget.bytes += bytes
+  if (budget.bytes + budget.deferredMaxBytes > MAX_RESPONSE_BYTES) flushDeferredStrings(budget)
   if (budget.bytes > MAX_RESPONSE_BYTES) fail('$', `exceeds ${MAX_RESPONSE_BYTES} encoded bytes`)
 }
 

@@ -25,7 +25,11 @@ export function rememberScroll(hooks: KxedHooks): void {
     const top = positions.get(current)
     positions.delete(current)
     if (top === undefined || current === left) return
-    window.scrollTo(window.scrollX, top)
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => window.scrollTo(window.scrollX, top))
+    } else {
+      window.scrollTo(window.scrollX, top)
+    }
   })
 }
 

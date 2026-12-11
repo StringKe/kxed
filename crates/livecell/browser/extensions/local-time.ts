@@ -71,35 +71,68 @@ export function normalizeTimeZone(timeZone?: string): string | undefined {
 export function localizeTimes(scope: ParentNode, timeZone?: string) {
   const elements = [...scope.querySelectorAll<HTMLTimeElement>(SELECTOR)]
   if (typeof HTMLTimeElement !== 'undefined' && scope instanceof HTMLTimeElement && scope.matches(SELECTOR)) elements.push(scope)
+  if (elements.length === 0) return
   const locale = typeof document !== 'undefined' ? document.documentElement?.lang || '' : ''
+  const nowMs = Date.now()
   for (const element of elements) {
     const elementTz = element.getAttribute(LOCAL_TZ)?.trim() || undefined
-    const text = localTimeText(element.getAttribute('datetime') || '', element.getAttribute(LOCAL_TIME) || '', locale, elementTz ?? timeZone)
+    const text = localTimeText(element.getAttribute('datetime') || '', element.getAttribute(LOCAL_TIME) || '', locale, elementTz ?? timeZone, nowMs)
     if (text !== null && element.textContent !== text) element.textContent = text
   }
 }
 
-function formatParts(instant: Date, locale: string, timeZone?: string): Intl.DateTimeFormatPart[] {
-  // tsconfig 的 lib 停在 ES2017，hourCycle 与 numberingSystem 的类型在 ES2020 才有，浏览器早已支持。
-  const base: Intl.DateTimeFormatOptions & { hourCycle: 'h23'; numberingSystem: 'latn' } = {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-    numberingSystem: 'latn',
-  }
+const FORMATTER_CACHE_LIMIT = 64
+const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>()
+const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>()
+
+const DATE_TIME_BASE: Intl.DateTimeFormatOptions & { hourCycle: 'h23'; numberingSystem: 'latn' } = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  numberingSystem: 'latn',
+}
+
+function getDateTimeFormatter(locale: string, timeZone?: string): Intl.DateTimeFormat {
   const normalized = normalizeTimeZone(timeZone)
+  const key = `${locale}\0${normalized ?? ''}`
+  const cached = dateTimeFormatCache.get(key)
+  if (cached) return cached
+  let formatter: Intl.DateTimeFormat
   if (normalized) {
     try {
-      return new Intl.DateTimeFormat(locale || undefined, { ...base, timeZone: normalized }).formatToParts(instant)
+      formatter = new Intl.DateTimeFormat(locale || undefined, { ...DATE_TIME_BASE, timeZone: normalized })
     } catch {
       // 非法 IANA 时区优雅降级为浏览器本地时区，不抛异常中断整页格式化。
+      formatter = new Intl.DateTimeFormat(locale || undefined, DATE_TIME_BASE)
     }
+  } else {
+    formatter = new Intl.DateTimeFormat(locale || undefined, DATE_TIME_BASE)
   }
-  return new Intl.DateTimeFormat(locale || undefined, base).formatToParts(instant)
+  if (dateTimeFormatCache.size >= FORMATTER_CACHE_LIMIT) dateTimeFormatCache.clear()
+  dateTimeFormatCache.set(key, formatter)
+  return formatter
+}
+
+function getRelativeFormatter(locale: string): Intl.RelativeTimeFormat | null {
+  if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') return null
+  const cached = relativeFormatCache.get(locale)
+  if (cached) return cached
+  try {
+    const formatter = new Intl.RelativeTimeFormat(locale || undefined, { numeric: 'auto' })
+    if (relativeFormatCache.size >= FORMATTER_CACHE_LIMIT) relativeFormatCache.clear()
+    relativeFormatCache.set(locale, formatter)
+    return formatter
+  } catch {
+    return null
+  }
+}
+
+function formatParts(instant: Date, locale: string, timeZone?: string): Intl.DateTimeFormatPart[] {
+  return getDateTimeFormatter(locale, timeZone).formatToParts(instant)
 }
 
 function formatRelative(instant: Date, locale: string, nowMs: number): string {
@@ -115,9 +148,10 @@ function formatRelative(instant: Date, locale: string, nowMs: number): string {
   ]
   const [unit, divisor] = units.find(([, size]) => absSec >= size) ?? ['second', 1]
   const value = Math.trunc(diffSec / divisor)
-  if (typeof Intl !== 'undefined' && typeof Intl.RelativeTimeFormat === 'function') {
+  const formatter = getRelativeFormatter(locale)
+  if (formatter) {
     try {
-      return new Intl.RelativeTimeFormat(locale || undefined, { numeric: 'auto' }).format(value, unit)
+      return formatter.format(value, unit)
     } catch {
       // 回退为无 locale 默认格式。
     }

@@ -15,11 +15,10 @@ function tokenMs(root: HTMLElement, name: string) {
 }
 
 // 顶部进度条与链接加载态 0ms 立即呈现；骨架屏延迟 --kxed-delay-progress 后再出，避免快切页时主内容区闪白。
-function startFeedback(root: HTMLElement, shape: string | undefined, source?: Element | null) {
+function startFeedback(root: HTMLElement, shape: string | undefined, source: Element | null | undefined, delay: number) {
   let entry = feedback.get(root)
   if (!entry) {
     entry = { timer: 0, remove: [showRouteProgress()] }
-    const delay = tokenMs(root, '--kxed-delay-progress')
     if (delay >= 0) {
       entry.timer = window.setTimeout(() => {
         if (root.isConnected && leaving.has(root)) entry!.remove.push(showRouteSkeleton(root, shape))
@@ -49,9 +48,10 @@ export function clearLeaveFeedback(root: HTMLElement | null | undefined, immedia
 // 跨页导航在途时立即写 data-kxed-leaving、顶部进度条与被点链接加载态，延迟后再按 data-kxed-skeleton 出占位；
 // 几次导航重叠时按计数，最后一次结束才摘掉。
 export function playLeave(root: HTMLElement, pending: Promise<unknown>, source?: Element | null) {
+  const delay = feedback.has(root) ? NaN : tokenMs(root, '--kxed-delay-progress')
   leaving.set(root, (leaving.get(root) || 0) + 1)
   root.dataset[LEAVING] = ''
-  startFeedback(root, source?.closest?.('[data-kxed-skeleton]')?.getAttribute('data-kxed-skeleton') ?? undefined, source)
+  startFeedback(root, source?.closest?.('[data-kxed-skeleton]')?.getAttribute('data-kxed-skeleton') ?? undefined, source, delay)
   const done = () => {
     const left = (leaving.get(root) || 1) - 1
     if (left > 0) return void leaving.set(root, left)
@@ -62,13 +62,15 @@ export function playLeave(root: HTMLElement, pending: Promise<unknown>, source?:
   pending.then(done, done)
 }
 
-// 先摘掉再在下一次样式计算后写回：连续两次导航时属性一直在，不重新触发就不会再播一次淡入。
+// 仅当连续导航时上一次淡入属性尚未摘除，才先删再强制回流以重播淡入；正常切页直接写入，避免 morph 后整树同步重排。
 // 只认 main 或页面根直接子元素的淡入结束，内容里通知等元素冒泡上来的 animationend 不算。
 export function playEntrance(root: HTMLElement) {
   const previous = listeners.get(root)
   if (previous) root.removeEventListener('animationend', previous)
-  delete root.dataset[ENTERING]
-  void root.offsetWidth
+  if (Object.hasOwn(root.dataset, ENTERING)) {
+    delete root.dataset[ENTERING]
+    void root.offsetWidth
+  }
   root.dataset[ENTERING] = ''
   const finish = (event: AnimationEvent) => {
     const target = event.target as HTMLElement | null

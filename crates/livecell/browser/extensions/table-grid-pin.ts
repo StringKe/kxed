@@ -10,43 +10,59 @@ function isVisibleCell(cell: HTMLElement): boolean {
   return cell.getClientRects().length > 0 && window.getComputedStyle(cell).display !== 'none'
 }
 
-export function syncScrollShadows(scroll: HTMLElement) {
+function readScrollShadows(scroll: HTMLElement): { hasStart: boolean; hasEnd: boolean } | null {
   // 已由 Alpine kxedScrollShadow() 管理的容器不重复写入，避免双写冲突。
-  if (scroll.hasAttribute('x-bind:data-shadow-start') || scroll.hasAttribute('x-bind:data-shadow-end')) return
+  if (scroll.hasAttribute('x-bind:data-shadow-start') || scroll.hasAttribute('x-bind:data-shadow-end')) return null
   const left = Math.abs(scroll.scrollLeft)
-  const hasStart = left > 1.5
-  const hasEnd = left + scroll.clientWidth < scroll.scrollWidth - 2
-  if (hasStart) {
+  return {
+    hasStart: left > 1.5,
+    hasEnd: left + scroll.clientWidth < scroll.scrollWidth - 2,
+  }
+}
+
+function writeScrollShadows(scroll: HTMLElement, state: { hasStart: boolean; hasEnd: boolean }) {
+  if (state.hasStart) {
     if (scroll.getAttribute('data-shadow-start') !== 'true') scroll.setAttribute('data-shadow-start', 'true')
   } else if (scroll.hasAttribute('data-shadow-start')) {
     scroll.removeAttribute('data-shadow-start')
   }
-  if (hasEnd) {
+  if (state.hasEnd) {
     if (scroll.getAttribute('data-shadow-end') !== 'true') scroll.setAttribute('data-shadow-end', 'true')
   } else if (scroll.hasAttribute('data-shadow-end')) {
     scroll.removeAttribute('data-shadow-end')
   }
 }
 
-function syncStickyHeadOffset(table: HTMLTableElement) {
+export function syncScrollShadows(scroll: HTMLElement) {
+  const state = readScrollShadows(scroll)
+  if (state) writeScrollShadows(scroll, state)
+}
+
+function readStickyHeadOffset(table: HTMLTableElement): string | null {
   const headRows = table.tHead?.rows
-  if (!headRows || headRows.length < 2) return
+  if (!headRows || headRows.length < 2) return null
   const firstHeight = Math.round(headRows[0].getBoundingClientRect().height || 0)
-  if (firstHeight > 0) {
-    const value = `${firstHeight}px`
-    if (table.style.getPropertyValue('--kxed-head-row-1-height') !== value) {
-      table.style.setProperty('--kxed-head-row-1-height', value)
-    }
+  return firstHeight > 0 ? `${firstHeight}px` : null
+}
+
+function writeStickyHeadOffset(table: HTMLTableElement, value: string | null) {
+  if (value && table.style.getPropertyValue('--kxed-head-row-1-height') !== value) {
+    table.style.setProperty('--kxed-head-row-1-height', value)
   }
 }
 
 export function syncPinnedColumns(table: HTMLTableElement) {
   const scroll = table.closest<HTMLElement>('.kxed-table-scroll')
-  if (scroll) syncScrollShadows(scroll)
-  syncStickyHeadOffset(table)
-  if (!tablesWithPinOffset.has(table) && typeof table.querySelector === 'function' && !table.querySelector('[data-pin]')) return
+  // 先读后写：滚动阴影、双行表头高度与固定列宽度全部在读阶段完成，写阶段禁止触发布局回流。
+  const scrollShadowState = scroll ? readScrollShadows(scroll) : null
+  const stickyHeadValue = readStickyHeadOffset(table)
+  const hasPins = tablesWithPinOffset.has(table) || typeof table.querySelector !== 'function' || Boolean(table.querySelector('[data-pin]'))
+  if (!hasPins) {
+    if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
+    writeStickyHeadOffset(table, stickyHeadValue)
+    return
+  }
   const sections = [...(table.tHead ? [table.tHead] : []), ...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
-  // 先读后写：读阶段一次性测出固定列宽度与单元格可见性，写阶段禁止触发布局回流。
   const colWidths = new Map<number, number>()
   const colPins = new Map<number, 'start' | 'end'>()
   const visibleCells = new WeakSet<HTMLElement>()
@@ -55,13 +71,20 @@ export function syncPinnedColumns(table: HTMLTableElement) {
     for (const [cell, span] of grid.entries()) {
       const pin = cell.getAttribute('data-pin')
       if (pin !== 'start' && pin !== 'end') continue
+      const singleCol = span.colEnd - span.colStart === 1
+      if (singleCol && colPins.get(span.colStart) === pin && colWidths.has(span.colStart)) {
+        if (!cell.hidden && cell.style.getPropertyValue('display') !== 'none') visibleCells.add(cell)
+        continue
+      }
       if (!isVisibleCell(cell)) continue
       visibleCells.add(cell)
-      if (span.colEnd - span.colStart !== 1) continue
+      if (!singleCol) continue
       if (!colPins.has(span.colStart)) colPins.set(span.colStart, pin)
       if (!colWidths.has(span.colStart)) colWidths.set(span.colStart, cellWidth(cell))
     }
   }
+  if (scroll && scrollShadowState) writeScrollShadows(scroll, scrollShadowState)
+  writeStickyHeadOffset(table, stickyHeadValue)
   if (colPins.size === 0 && !tablesWithPinOffset.has(table)) return
   const startCols = Array.from(colPins.entries())
     .filter(([, p]) => p === 'start')

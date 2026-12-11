@@ -149,8 +149,8 @@ function handleTableScroll(event: Event) {
 function syncTableScrolls(scope: ParentNode) {
   const containers = Array.from(scope.querySelectorAll<HTMLElement>(TABLE_SCROLL))
   if (scope instanceof HTMLElement && scope.matches(TABLE_SCROLL)) containers.push(scope)
+  if (containers.length === 0) return
   for (const container of containers) {
-    syncTableScrollEnd(container)
     if (tableScrollObserver && !observedTableScrolls.has(container)) {
       observedTableScrolls.add(container)
       tableScrollObserver.observe(container)
@@ -159,6 +159,8 @@ function syncTableScrolls(scope: ParentNode) {
         observedTableScrolls.add(table)
         tableScrollObserver.observe(table)
       }
+    } else if (!tableScrollObserver) {
+      syncTableScrollEnd(container)
     }
   }
 }
