@@ -234,11 +234,11 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kxed_loom)"] }
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 
-# 门禁在 --all-targets --all-features 下链接 180+ 个测试二进制：关掉外部依赖与构建脚本/过程宏 debug info，
-# 工作区 dev 保留行号表（保证 panic backtrace）并用 unpacked 省掉 macOS dsymutil 与大体积 .dSYM。
+# 门禁与本地开发在多特性组合下会链接大量二进制：关掉 dev debug info 并设 split-debuginfo = "off"，
+# 彻底杜绝 macOS 上 `.rcgu.o` 与 `.dSYM` 堆积（panic 的 file:line 来自 core::panic::Location，不受影响）。
 [profile.dev]
-debug = "line-tables-only"
-split-debuginfo = "unpacked"
+debug = false
+split-debuginfo = "off"
 
 [profile.dev.package."*"]
 debug = false

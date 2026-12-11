@@ -100,10 +100,10 @@ impl HttpClient {
             .map_err(|_| {
                 SearchError::invalid(format!("{engine} credentials are not valid header text"))
             })?;
-        let options = kxed_core::http_client::OutboundHttpOptions::default()
+        let options = kxed_runtime::http_client::OutboundHttpOptions::default()
             .with_timeout(timeout)
             .with_connect_timeout(timeout);
-        let client = kxed_core::http_client::build_client(&options)
+        let client = kxed_runtime::http_client::build_client(&options)
             .map_err(|_| SearchError::Engine(format!("{engine} client could not be built")))?;
         Ok(Self {
             client,

@@ -1,11 +1,9 @@
-//! 共享本地目录/文件指纹扫描与热重载工具。
-//! 统一 `templates`、`i18n` 与 `tls` 的变更检测、防抖监听与停机轮询，避免各模块重复造轮子。
+//! 共享本地目录/文件指纹扫描与停机轮询工具。
+//! 统一 `templates`、`i18n` 与 `tls` 的变更检测与停机轮询，避免各模块重复造轮子。
 
 use crate::plugin::PluginStopToken;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-#[cfg(feature = "file-watch")]
-use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -143,77 +141,6 @@ pub async fn wait_interval(interval: Duration, stop: &PluginStopToken) -> bool {
         () = stop.cancelled() => false,
         () = tokio::time::sleep(interval) => true,
     }
-}
-
-/// 基于 OS 原生文件系统事件的防抖目录监听循环。
-/// 调用方通过 `register` 注册监听目录，每次防抖窗口结束后触发 `on_change` 回调。
-#[cfg(feature = "file-watch")]
-#[cfg_attr(docsrs, doc(cfg(feature = "file-watch")))]
-pub async fn watch_dirs_debounced<Stop, State, R, F>(
-    debounce: Duration,
-    stop: Stop,
-    register: R,
-    on_change: F,
-) -> Result<(), notify_fs::Error>
-where
-    Stop: Future<Output = ()>,
-    State: Send + 'static,
-    R: FnOnce(&mut notify_fs::RecommendedWatcher) -> Option<State>,
-    F: FnMut(&mut State) + Send + 'static,
-{
-    use notify_fs::{Event, EventKind};
-    use tokio::sync::mpsc;
-
-    let (tx, mut rx) = mpsc::channel::<()>(1);
-    let mut watcher = notify_fs::recommended_watcher(move |event: Result<Event, _>| {
-        if let Ok(event) = event {
-            if !matches!(event.kind, EventKind::Access(_)) {
-                let _ = tx.try_send(());
-            }
-        }
-    })?;
-
-    let Some(state) = register(&mut watcher) else {
-        return Ok(());
-    };
-    let mut state_and_cb = Some((state, on_change));
-
-    tokio::pin!(stop);
-    loop {
-        tokio::select! {
-            () = &mut stop => break,
-            received = rx.recv() => {
-                if received.is_none() {
-                    break;
-                }
-                tokio::select! {
-                    () = &mut stop => break,
-                    () = tokio::time::sleep(debounce) => {}
-                }
-                while rx.try_recv().is_ok() {}
-                if let Some((mut current_state, mut cb)) = state_and_cb.take() {
-                    match tokio::task::spawn_blocking(move || {
-                        cb(&mut current_state);
-                        (current_state, cb)
-                    })
-                    .await
-                    {
-                        Ok(returned) => state_and_cb = Some(returned),
-                        Err(error) => {
-                            tracing::error!(
-                                target: "kxed::fs_watch",
-                                %error,
-                                "fs_watch on_change blocking task failed"
-                            );
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    drop(watcher);
-    Ok(())
 }
 
 #[cfg(test)]

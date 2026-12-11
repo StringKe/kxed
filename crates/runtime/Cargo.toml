@@ -64,7 +64,20 @@ procedure = [
 # 只给宿主 adapter 用：构造对外与凭据调用方。启用方受 manifest-check 限制。
 procedure-host = ["procedure"]
 # 混合部署与桌面场景经 `RpcRouter` 将远程 procedure 转发到 `rpc.remote`。
-procedure-client = ["procedure", "kxed-core/http-client", "dep:reqwest", "dep:url"]
+procedure-client = ["procedure", "http-client", "dep:reqwest", "dep:url"]
+http-client = ["dep:reqwest"]
+redis-script = ["dep:fred", "fred/i-scripts", "dep:const-hex"]
+tls-client = [
+    "dep:rustls",
+    "dep:rustls-native-certs",
+    "dep:tokio-rustls",
+    "dep:webpki-roots",
+    "dep:tokio",
+    "tokio/net",
+    "dep:tracing",
+]
+tls-client-ring = ["tls-client", "rustls/ring", "tokio-rustls/ring"]
+tls-client-aws-lc-rs = ["tls-client", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 task = [
     "dep:blake3",
     "dep:bytes",
@@ -87,8 +100,8 @@ task-sql = ["task", "dep:sea-orm", "dep:kxed-duration", "dep:url", "kxed-core/se
 task-sqlite = ["task-sql", "sea-orm/sqlx-sqlite"]
 task-postgres = ["task-sql", "sea-orm/sqlx-postgres"]
 task-mysql = ["task-sql", "sea-orm/sqlx-mysql"]
-task-redis = ["task", "kxed-core/redis-script", "dep:fred", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
-task-redis-tls = ["task-redis", "kxed-core/tls-client-ring", "fred/enable-rustls-ring"]
+task-redis = ["task", "redis-script", "dep:fred", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
+task-redis-tls = ["task-redis", "tls-client-ring", "fred/enable-rustls-ring"]
 event = [
     "fabric",
     "dep:bytes",
@@ -163,6 +176,8 @@ parking_lot = { workspace = true, default-features = true, optional = true }
 postcard = { workspace = true, optional = true }
 reqwest = { workspace = true, default-features = true, features = ["json", "stream", "rustls"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
+rustls = { workspace = true, features = ["std", "tls12", "logging"], optional = true }
+rustls-native-certs = { workspace = true, optional = true }
 sea-orm = { workspace = true, optional = true, features = ["runtime-tokio-rustls", "with-uuid"] }
 serde = { workspace = true, default-features = true, features = ["derive", "rc"], optional = true }
 serde_json = { workspace = true, default-features = true, optional = true }
@@ -171,11 +186,13 @@ socket2 = { workspace = true, features = ["all"], optional = true }
 thiserror = { workspace = true, default-features = true, optional = true }
 time = { workspace = true, default-features = true, features = ["formatting", "macros"], optional = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
+tokio-rustls = { workspace = true, features = ["tls12", "logging"], optional = true }
 tokio-util = { workspace = true, default-features = true, features = ["rt"], optional = true }
 tracing = { workspace = true, default-features = true, optional = true }
 url = { workspace = true, default-features = true, optional = true }
 utoipa = { workspace = true, features = ["macros"], optional = true }
 uuid = { workspace = true, default-features = true, features = ["v4"], optional = true }
+webpki-roots = { workspace = true, optional = true }
 
 [dev-dependencies]
 async-stream = { workspace = true, default-features = true }

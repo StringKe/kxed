@@ -1,6 +1,6 @@
 use super::{RedisTaskStore, TaskStoreError};
+use crate::redis_script::LuaScript as Script;
 use fred::types::Value;
-use kxed_core::redis_script::LuaScript as Script;
 use std::sync::atomic::Ordering;
 
 /// 将脚本操作体与公共辅助函数封装进 `__main` 并返回 `{nonce, reply}`，通过比对 nonce 拦截错位响应。

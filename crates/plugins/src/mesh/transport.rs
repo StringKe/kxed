@@ -3,8 +3,8 @@ use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use kxed_core::tls_client::TlsStreamIo;
 use kxed_core::{ConnectionSink, Reject, Ws, WsFrame};
+use kxed_runtime::tls_client::TlsStreamIo;
 use rustls::pki_types::ServerName;
 use rustls::ClientConfig;
 use std::net::IpAddr;
@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 use url::Url;
 
-/// 出站 WebSocket 底层传输流，复用 `kxed_core::tls_client::TlsStreamIo`。
+/// 出站 WebSocket 底层传输流，复用 `kxed_runtime::tls_client::TlsStreamIo`。
 pub(crate) type MeshStreamIo = TlsStreamIo;
 
 type OutboundWs = WebSocketStream<MeshStreamIo>;
@@ -43,14 +43,14 @@ pub(crate) fn split_inbound(ws: Ws) -> (TransportReader, TransportWriter) {
 
 /// 校验自定义根证书 PEM 文本至少包含一张合法 X.509 证书。
 pub(crate) fn validate_tls_ca_pem(ca_pem: &str) -> Result<(), String> {
-    kxed_core::tls_client::parse_ca_certs(ca_pem).map(|_| ())
+    kxed_runtime::tls_client::parse_ca_certs(ca_pem).map(|_| ())
 }
 
 /// 构造统一 TLS 客户端配置（合并系统根证书、`webpki-roots` 与可选自定义 CA PEM）。
 pub(crate) fn build_tls_client_config(
     ca_pem: Option<&str>,
 ) -> Result<Arc<ClientConfig>, MeshError> {
-    kxed_core::tls_client::build_client_config(ca_pem)
+    kxed_runtime::tls_client::build_client_config(ca_pem)
         .map(Arc::new)
         .map_err(|message| MeshError::Config { message })
 }

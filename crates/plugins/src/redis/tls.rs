@@ -49,10 +49,10 @@ impl RedisConfig {
     }
 }
 
-/// 复用 `kxed_core::tls_client` 统一根证书策略（系统根证书 + `webpki-roots`）与显式 provider，不改进程全局状态。
+/// 复用 `kxed_runtime::tls_client` 统一根证书策略（系统根证书 + `webpki-roots`）与显式 provider，不改进程全局状态。
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
-    kxed_core::tls_client::build_client_config_with_provider(Arc::new(provider()), None)
+    kxed_runtime::tls_client::build_client_config_with_provider(Arc::new(provider()), None)
         .map(Into::into)
         .map_err(|error| Error::new(ErrorKind::Tls, error))
 }

@@ -1,6 +1,5 @@
 mod app_err_response;
 mod io_error_redaction;
-#[cfg(feature = "multipart")]
 mod multipart_rejections;
 mod open_composition;
 mod plugin_activation_drain;

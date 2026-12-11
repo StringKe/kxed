@@ -7,8 +7,8 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
-/// IMAP 与 POP3 共享的异步传输流，复用 `kxed_core::tls_client::TlsStreamIo`。
-pub type MailStream = kxed_core::tls_client::TlsStreamIo;
+/// IMAP 与 POP3 共享的异步传输流，复用 `kxed_runtime::tls_client::TlsStreamIo`。
+pub type MailStream = kxed_runtime::tls_client::TlsStreamIo;
 
 /// 校验主机、端口与非回环明文降级护栏，供 IMAP 与 POP3 复用。
 pub fn check_transport_guard(
@@ -25,7 +25,7 @@ pub fn check_transport_guard(
 
 /// 构造统一 TLS 客户端配置（合并系统根证书与 `webpki-roots`，不依赖全局 CryptoProvider）。
 pub fn default_tls_client_config() -> Result<Arc<ClientConfig>, MailError> {
-    kxed_core::tls_client::build_client_config(None)
+    kxed_runtime::tls_client::build_client_config(None)
         .map(Arc::new)
         .map_err(|reason| MailError::Unavailable {
             reason: format!("mail {reason}"),
@@ -34,7 +34,7 @@ pub fn default_tls_client_config() -> Result<Arc<ClientConfig>, MailError> {
 
 /// 将主机名或 IP（含 `[::1]` 形式）解析为 rustls `ServerName`。
 pub fn parse_server_name(host: &str) -> Result<ServerName<'static>, MailError> {
-    kxed_core::tls_client::parse_server_name(host).map_err(MailError::invalid_request)
+    kxed_runtime::tls_client::parse_server_name(host).map_err(MailError::invalid_request)
 }
 
 /// 建立原始 TCP 连接（用于 `None` 或 `StartTls` 握手前），并开启 `TCP_NODELAY`。

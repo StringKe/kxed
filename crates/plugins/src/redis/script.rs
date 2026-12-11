@@ -7,7 +7,7 @@ use fred::prelude::Error;
 #[cfg(feature = "batch-ingest-redis")]
 use fred::types::{FromValue, MultipleKeys, MultipleValues};
 #[allow(unused_imports)]
-pub(crate) use kxed_core::redis_script::LuaScript;
+pub(crate) use kxed_runtime::redis_script::LuaScript;
 
 #[cfg(any(feature = "session-redis", feature = "cache-redis"))]
 pub(crate) const RELEASE_LOCK_LUA: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;

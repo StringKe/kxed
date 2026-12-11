@@ -17,17 +17,11 @@ pub mod database;
 mod execution;
 pub mod fs_watch;
 mod handler;
-#[cfg(feature = "http-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
-pub mod http_client;
 mod http_limit;
 mod kind;
 pub mod plugin;
 mod push_error;
 pub mod push_spi;
-#[cfg(feature = "redis-script")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis-script")))]
-pub mod redis_script;
 pub mod report;
 pub mod request;
 pub mod server_version;
@@ -37,9 +31,6 @@ pub mod sync;
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
-#[cfg(feature = "tls-client")]
-#[cfg_attr(docsrs, doc(cfg(feature = "tls-client")))]
-pub mod tls_client;
 mod topology;
 pub mod trace;
 mod transport;
@@ -87,8 +78,6 @@ pub use handler::{
     Path, Query, Retried, SideEffectFailure, ValidationMessages, ViolationBody, CUSTOM_RULE,
     VALIDATION_FAILED,
 };
-#[cfg(feature = "multipart")]
-#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
 pub use handler::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 pub use handler::{validation_error, Valid, ValidationRejection};
 pub use handler::{

@@ -1,9 +1,9 @@
-//! 开发态 `.ftl` 文件监听与原子热重载：复用 `kxed_core::fs_watch` 的防抖事件监听与内容指纹扫描，原子替换 `Catalog`。
+//! 开发态 `.ftl` 文件监听与原子热重载：复用 `kxed_core::fs_watch::DirScanner` 的内容指纹扫描与 OS 原生事件防抖监听，原子替换 `Catalog`。
 
-use kxed_core::fs_watch::{watch_dirs_debounced, DirScanner};
+use kxed_core::fs_watch::DirScanner;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
 use kxed_i18n::{load_dir, Catalog};
-use notify_fs::{RecursiveMode, Watcher};
+use notify_fs::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -72,6 +72,71 @@ async fn watch_catalogs_until(
     {
         tracing::warn!(target: "kxed::i18n", %error, "failed to initialize Fluent auto-reload watcher");
     }
+    Ok(())
+}
+
+/// 基于 OS 原生文件系统事件的防抖目录监听循环。
+async fn watch_dirs_debounced<Stop, State, R, F>(
+    debounce: Duration,
+    stop: Stop,
+    register: R,
+    on_change: F,
+) -> Result<(), notify_fs::Error>
+where
+    Stop: Future<Output = ()>,
+    State: Send + 'static,
+    R: FnOnce(&mut RecommendedWatcher) -> Option<State>,
+    F: FnMut(&mut State) + Send + 'static,
+{
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+    let mut watcher = notify_fs::recommended_watcher(move |event: Result<Event, _>| {
+        if let Ok(event) = event {
+            if !matches!(event.kind, EventKind::Access(_)) {
+                let _ = tx.try_send(());
+            }
+        }
+    })?;
+
+    let Some(state) = register(&mut watcher) else {
+        return Ok(());
+    };
+    let mut state_and_cb = Some((state, on_change));
+
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            () = &mut stop => break,
+            received = rx.recv() => {
+                if received.is_none() {
+                    break;
+                }
+                tokio::select! {
+                    () = &mut stop => break,
+                    () = tokio::time::sleep(debounce) => {}
+                }
+                while rx.try_recv().is_ok() {}
+                if let Some((mut current_state, mut cb)) = state_and_cb.take() {
+                    match tokio::task::spawn_blocking(move || {
+                        cb(&mut current_state);
+                        (current_state, cb)
+                    })
+                    .await
+                    {
+                        Ok(returned) => state_and_cb = Some(returned),
+                        Err(error) => {
+                            tracing::error!(
+                                target: "kxed::i18n",
+                                %error,
+                                "i18n auto-reload blocking task failed"
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    drop(watcher);
     Ok(())
 }
 

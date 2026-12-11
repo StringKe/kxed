@@ -29,7 +29,8 @@ kxed-core = "0.0.19-alpha"
 可选 Feature：
 
 - `sea-orm`：提供 `From<sea_orm::DbErr> for AppErr` 转换。
-- `multipart`：提供流式上传提取器 `Multipart` 与按大小、数量、文件魔数校验的 `next_part(&FileRule)`，见 [`handler/multipart`](src/handler/multipart/README.md)。
+
+流式上传提取器 `Multipart` 与 `FileRule`（见 [`handler/multipart`](src/handler/multipart/README.md)）已内置于本 crate，主包 `kxed` 通过 `multipart` feature 按需重导出。
 
 ## 托管协程与阻塞池约束
 

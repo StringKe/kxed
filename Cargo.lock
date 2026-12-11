@@ -3762,7 +3762,6 @@ dependencies = [
  "inventory",
  "kxed-core",
  "kxed-duration",
- "kxed-fred",
  "kxed-macros",
  "kxed-sea-orm",
  "kxed-utils",
@@ -3770,14 +3769,10 @@ dependencies = [
  "loom",
  "metrics",
  "nix 0.32.0",
- "notify",
  "parking_lot",
  "percent-encoding",
  "pin-project-lite",
  "proptest",
- "reqwest",
- "rustls",
- "rustls-native-certs",
  "secrecy",
  "serde",
  "serde_ignored",
@@ -3786,7 +3781,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-rustls",
  "tokio-util",
  "toml",
  "tower",
@@ -3796,7 +3790,6 @@ dependencies = [
  "utoipa",
  "uuid",
  "walkdir",
- "webpki-roots",
 ]
 
 [[package]]
@@ -4308,6 +4301,8 @@ dependencies = [
  "redis-protocol",
  "reqwest",
  "ring",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "snow",
@@ -4316,6 +4311,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tokio-rustls",
  "tokio-util",
  "tower",
  "tracing",
@@ -4324,6 +4320,7 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]

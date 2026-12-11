@@ -111,7 +111,7 @@ tcp_length_prefix = 70000
 bytes = "1"
 ciborium = "0.2.2"
 kxed = { path = "../crates/kxed", features = ["fuzz"] }
-kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
+kxed-core = { path = "../crates/core", features = ["fuzz"] }
 kxed-i18n = { path = "../crates/i18n" }
 kxed-livecell = { path = "../crates/livecell", features = ["fly-seaorm", "fuzz", "sdui"] }
 kxed-plugins = { path = "../crates/plugins", features = ["analytics-clickhouse", "analytics-lake", "auth", "fuzz", "livecell-fly", "object-store", "seaorm-sqlite", "search", "search-elasticsearch", "search-meilisearch", "search-opensearch", "search-typesense", "security", "session"] }

@@ -56,9 +56,9 @@ pub(super) struct Dns01Client {
 
 impl Dns01Client {
     pub(super) fn new(config: Dns01Config) -> Result<Self, String> {
-        let options =
-            kxed_core::http_client::OutboundHttpOptions::default().with_timeout(DNS_HTTP_TIMEOUT);
-        let http = kxed_core::http_client::build_client(&options)
+        let options = kxed_runtime::http_client::OutboundHttpOptions::default()
+            .with_timeout(DNS_HTTP_TIMEOUT);
+        let http = kxed_runtime::http_client::build_client(&options)
             .map_err(|error| format!("ACME DNS-01 HTTP client init failed: {error}"))?;
         Ok(Self { http, config })
     }

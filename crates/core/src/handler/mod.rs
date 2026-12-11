@@ -6,7 +6,6 @@ mod error;
 mod extract;
 mod guard;
 mod idempotency;
-#[cfg(feature = "multipart")]
 mod multipart;
 mod negotiate;
 #[cfg(test)]
@@ -29,8 +28,6 @@ pub use error::{
 pub use extract::{Form, Json, Path, Query};
 pub use guard::{Authenticated, Guard};
 pub use idempotency::IdempotencyKeyHeader;
-#[cfg(feature = "multipart")]
-#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
 pub use multipart::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 pub use negotiate::Accepts;
 pub use pagination::{

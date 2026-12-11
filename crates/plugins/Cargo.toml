@@ -196,7 +196,8 @@ domain-events-sql = [
 domain-events-mesh = ["domain-events", "mesh"]
 
 http-client = [
-    "kxed-core/http-client",
+    "dep:kxed-runtime",
+    "kxed-runtime/http-client",
     "dep:bytes",
     "dep:httpdate",
     "dep:kxed-duration",
@@ -210,7 +211,6 @@ http-client = [
 ]
 
 i18n = [
-    "kxed-core/file-watch",
     "dep:kxed-web-site",
     "dep:axum",
     "dep:kxed-i18n",
@@ -244,7 +244,6 @@ inspect = [
 livecell = [
     "dep:kxed-web-site",
     "i18n",
-    "kxed-core/multipart",
     "dep:axum",
     "axum/ws",
     "dep:base64",
@@ -297,7 +296,8 @@ mail = [
 ]
 mail-imap = [
     "mail",
-    "kxed-core/tls-client-ring",
+    "dep:kxed-runtime",
+    "kxed-runtime/tls-client-ring",
     "dep:async-imap",
     "dep:futures-util",
     "dep:mail-parser",
@@ -313,7 +313,8 @@ mail-imap = [
 ]
 mail-pop3 = [
     "mail",
-    "kxed-core/tls-client-ring",
+    "dep:kxed-runtime",
+    "kxed-runtime/tls-client-ring",
     "dep:async-pop",
     "dep:futures-util",
     "dep:mail-parser",
@@ -329,7 +330,8 @@ mail-pop3 = [
 ]
 
 mesh = [
-    "kxed-core/tls-client-ring",
+    "dep:kxed-runtime",
+    "kxed-runtime/tls-client-ring",
     "dep:axum",
     "axum/ws",
     "dep:blake3",
@@ -430,7 +432,7 @@ nsh = [
 ]
 nsh-sql = ["nsh", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 
-object-store-multipart = ["object-store", "kxed-core/multipart"]
+object-store-multipart = ["object-store"]
 object-store-s3 = ["dep:object_store", "object_store/aws"]
 object-store-tus = [
     "object-store",
@@ -467,7 +469,8 @@ outbox = [
 outbox-sql = ["outbox", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 
 redis = [
-    "kxed-core/redis-script",
+    "dep:kxed-runtime",
+    "kxed-runtime/redis-script",
     "dep:const-hex",
     "dep:fred",
     "fred/i-scripts",
@@ -478,8 +481,8 @@ redis = [
     "dep:tokio",
     "dep:tracing",
 ]
-redis-tls = ["redis", "kxed-core/tls-client-aws-lc-rs", "fred/enable-rustls"]
-redis-tls-ring = ["redis", "kxed-core/tls-client-ring", "fred/enable-rustls-ring"]
+redis-tls = ["redis", "kxed-runtime/tls-client-aws-lc-rs", "fred/enable-rustls"]
+redis-tls-ring = ["redis", "kxed-runtime/tls-client-ring", "fred/enable-rustls-ring"]
 redis-sentinel = ["redis", "fred/sentinel-auth", "fred/sentinel-client"]
 redis-replicas = ["redis", "fred/replicas"]
 redis-unix-sockets = ["redis", "fred/unix-sockets"]
@@ -612,7 +615,7 @@ seaorm-migration = ["seaorm", "dep:sea-orm-migration"]
 seaorm-decimal = ["seaorm", "sea-orm/with-rust_decimal"]
 seaorm-time = ["seaorm", "sea-orm/with-time"]
 seaorm-stream = ["seaorm", "sea-orm/stream"]
-seaorm-object-store = ["seaorm", "object-store", "object-store-multipart", "kxed-core/multipart"]
+seaorm-object-store = ["seaorm", "object-store", "object-store-multipart"]
 
 search = [
     "seaorm",
@@ -628,7 +631,7 @@ search = [
     "dep:tokio",
     "dep:tracing",
 ]
-search-http = ["search", "kxed-core/http-client", "dep:reqwest", "dep:base64", "dep:percent-encoding"]
+search-http = ["search", "dep:kxed-runtime", "kxed-runtime/http-client", "dep:reqwest", "dep:base64", "dep:percent-encoding"]
 search-elasticsearch = ["search-http"]
 search-opensearch = ["search-http"]
 search-meilisearch = ["search-http"]
@@ -839,7 +842,7 @@ fred = { workspace = true, default-features = true, features = ["i-cluster"] }
 futures-util = { workspace = true, default-features = true }
 garde = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
-kxed-core = { workspace = true, features = ["multipart", "testing"] }
+kxed-core = { workspace = true, features = ["testing"] }
 kxed-runtime = { workspace = true, features = ["procedure", "testing"] }
 metrics-exporter-prometheus.workspace = true
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }

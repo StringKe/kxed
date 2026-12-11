@@ -45,11 +45,11 @@ struct Shared {
 impl HttpClient {
     /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
     pub fn new(settings: &HttpClientConfig) -> PluginResult<Self> {
-        let options = kxed_core::http_client::OutboundHttpOptions::default()
+        let options = kxed_runtime::http_client::OutboundHttpOptions::default()
             .with_connect_timeout(settings.connect_timeout)
             .with_user_agent(settings.user_agent.as_str());
         let builder = || {
-            kxed_core::http_client::client_builder(&options)
+            kxed_runtime::http_client::client_builder(&options)
                 .redirect(Policy::custom(redirect::same_origin))
         };
         // 经代理时 resolver 只看到代理地址，判定不了目标，所以只放行公网的连接池直连。

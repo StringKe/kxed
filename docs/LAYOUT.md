@@ -189,16 +189,13 @@ crates/core/src/
   ctx.rs                   全上下文共用的 AppCtxAccess 与密码学扩展 AppCtxCrypto
   ctx_tests.rs             AppCtxAccess 在各类上下文上的行为测试
   execution.rs             防循环放大的执行来源标记 ExecutionOrigin
-  fs_watch.rs              文件变更防抖监听与热重载基础工具
-  http_client.rs           共享出站 HTTP 客户端构造与安全默认项
+  fs_watch.rs              目录指纹扫描与停机轮询基础工具
   http_limit.rs            宿主注入的核心 HTTP 请求体上限 HttpBodyLimit
   kind.rs                  基于 blake3 的跨进程声明 64 位标识派生工具
   push_error.rs            在线推送错误分类 PushError
   push_spi/                按 uid 在线推送与通知刷新的宿主反向注入接口
-  redis_script.rs          Redis Lua 脚本封装与 SHA 缓存执行助手
   server_version.rs        外部数据库与检索引擎最低服务端版本判定
   sync.rs                  支持 cfg(kxed_loom) 切换的原子量与同步原语入口
-  tls_client.rs            共享 TLS 客户端配置、自定义 CA 与协议版本辅助
   topology.rs              只升不降的集群拓扑锁存器 ProcessTopology（驱动进程内状态降级自检）
   trace.rs                 跨进程 TraceContext 与宿主 span 注入钩子
   wire.rs                  Uid 与投递拒绝基元 Reject
