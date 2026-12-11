@@ -6,7 +6,8 @@ mod controls;
 mod filters;
 mod settings;
 
-use super::Frame;
+use super::{hooks, Frame};
+use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::table::url::KEY_SEARCH;
@@ -17,8 +18,17 @@ pub(super) use controls::per_page_select;
 pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     let table = frame.table;
     let mut search_group = Vec::new();
+    if let Some(start) = hooks::render(frame, TableHook::ToolbarStart) {
+        search_group.push(start);
+    }
     if table.toolbar.searchable {
+        if let Some(before) = hooks::render(frame, TableHook::ToolbarSearchBefore) {
+            search_group.push(before);
+        }
         search_group.push(search(frame));
+        if let Some(after) = hooks::render(frame, TableHook::ToolbarSearchAfter) {
+            search_group.push(after);
+        }
     }
     if let Some(panel) = filters::panel(frame) {
         search_group.push(panel);
@@ -35,6 +45,9 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     }
     if let Some(panel) = settings::panel(frame) {
         options.push(panel);
+    }
+    if let Some(end) = hooks::render(frame, TableHook::ToolbarEnd) {
+        options.push(end);
     }
     if search_group.is_empty() && options.is_empty() {
         return None;

@@ -5,6 +5,7 @@ mod date;
 mod decoration;
 mod descriptions;
 mod entries;
+mod hooks;
 mod media;
 mod split;
 mod text;

@@ -1,7 +1,8 @@
 //! 表体的四种非数据状态：加载骨架、空、错误与无权限，各自带 `data-state`，产品样式与测试都按它区分。
 //! 错误独占一行，临时取数失败时可与保留的快照同时展示；alert 放在单元格内部，td 保持 cell 角色，表格导航的行列计数才不乱。
 
-use super::Frame;
+use super::{hooks, Frame};
+use crate::hooks::TableHook;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::{Button, Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 
@@ -89,7 +90,7 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
         .actions
         .as_ref()
         .map(|actions| actions.get(&frame.ctx).render(&frame.ctx));
-    if has_active_filters(frame.state) {
+    if hooks::has_active_filters(frame.state) {
         let reset_url = frame.state.clear_all_filters_url();
         let has_custom_reset = rendered_actions
             .as_ref()
@@ -112,12 +113,15 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
                     HtmlP::new()
                         .class(ElementKind::LABEL.default_classes())
                         .child(Html::text(&frame.ctx.sdui("sdui-no-matching-results"))),
-                )
-                .child(
-                    HtmlDiv::new()
-                        .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
-                        .child(reset),
                 );
+            if let Some(before) = hooks::render(frame, TableHook::EmptyStateActionsBefore) {
+                cell = cell.child(before);
+            }
+            cell = cell.child(
+                HtmlDiv::new()
+                    .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
+                    .child(reset),
+            );
             return line(cell, "empty");
         }
     }
@@ -149,6 +153,9 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
                 .child(Html::text(&description.get(&frame.ctx))),
         );
     }
+    if let Some(before) = hooks::render(frame, TableHook::EmptyStateActionsBefore) {
+        cell = cell.child(before);
+    }
     if let Some(actions) = rendered_actions {
         cell = cell.child(
             HtmlDiv::new()
@@ -171,16 +178,6 @@ fn contains_reset_href(actions_html: &str, reset_url: &str) -> bool {
         return false;
     };
     !href_attr.is_empty() && actions_html.contains(href_attr)
-}
-
-fn has_active_filters(state: &crate::sdui::table::TableState) -> bool {
-    let query = state.query();
-    !query.search().trim().is_empty()
-        || query
-            .column_searches()
-            .values()
-            .any(|term| !term.trim().is_empty())
-        || !query.filters().is_empty()
 }
 
 fn line(cell: HtmlTd, state: &str) -> Html {

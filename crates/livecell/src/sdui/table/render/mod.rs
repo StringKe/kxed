@@ -6,6 +6,7 @@ mod empty;
 mod fixed;
 mod head;
 mod head_groups;
+mod hooks;
 mod pagination;
 mod summary;
 mod tabs;
@@ -15,6 +16,7 @@ use super::column::{css_length, Column, ColumnFixed, TableColumn};
 use super::component::Table;
 use super::query::TableDensity;
 use super::state::{RowCheckState, TableState};
+use crate::hooks::TableHook;
 use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{Html, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
@@ -116,8 +118,14 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         wrap = wrap.data("livecell-reorder", frame.state.reorder_action());
     }
     wrap = toolbar::query_wrap(&frame, wrap);
+    if let Some(before) = hooks::render(&frame, TableHook::TabsBefore) {
+        wrap = wrap.child(before);
+    }
     if let Some(tabs) = tabs::render(&frame) {
         wrap = wrap.child(tabs);
+    }
+    if let Some(after) = hooks::render(&frame, TableHook::TabsAfter) {
+        wrap = wrap.child(after);
     }
     if let Some(form) = toolbar::query_form(&frame) {
         wrap = wrap.child(form);
@@ -125,18 +133,33 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     if let Some(toolbar) = toolbar::render(&frame) {
         wrap = wrap.child(toolbar);
     }
+    if let Some(before) = hooks::render(&frame, TableHook::FilterIndicatorsBefore) {
+        wrap = wrap.child(before);
+    }
     if let Some(indicators) = toolbar::indicators(&frame) {
         wrap = wrap.child(indicators);
+    }
+    if let Some(after) = hooks::render(&frame, TableHook::FilterIndicatorsAfter) {
+        wrap = wrap.child(after);
     }
     if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Top) {
         wrap = wrap.child(bar);
     }
+    if let Some(before) = hooks::render(&frame, TableHook::ContentBefore) {
+        wrap = wrap.child(before);
+    }
     wrap = wrap.child(scroll_region(&frame));
+    if let Some(after) = hooks::render(&frame, TableHook::ContentAfter) {
+        wrap = wrap.child(after);
+    }
     if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Bottom) {
         wrap = wrap.child(bar);
     }
     if frame.table.rows.selectable {
         wrap = wrap.child(selection_stats());
+    }
+    if let Some(before) = hooks::render(&frame, TableHook::PaginationBefore) {
+        wrap = wrap.child(before);
     }
     if let Some(pagination) = pagination::render(&frame) {
         wrap = wrap.child(pagination);
@@ -145,11 +168,12 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         .to_html()
         .with_assets(&table.assets)
         .style(table_view_style());
-    if table.view.stack_narrow {
+    let html = if table.view.stack_narrow {
         html.style(crate::sdui::style!(file: "assets/table-stack.css"))
     } else {
         html
-    }
+    };
+    hooks::wrap_before_after(&frame, TableHook::WrapBefore, html, TableHook::WrapAfter)
 }
 
 /// 横向滚动与固定表头都在这个区域里发生。能横向滚动时 Alpine 按滚动位置标出两侧阴影，固定列只有在确实被内容压住的那一侧才显示阴影。

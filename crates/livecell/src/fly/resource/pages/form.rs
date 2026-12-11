@@ -3,6 +3,7 @@
 
 use crate::fly::i18n;
 use crate::fly::resource::{ResourceContract, ResourceError};
+use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::{
     observe_wizard, Alert, Button, ElementKind, FormState, Html, Link, MountReason, PageLanguage,
@@ -71,21 +72,134 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
         .data(
             "livecell-limit-message",
             i18n::text(ctx, "fly-form-limit", &[]),
-        )
-        .child(fields);
+        );
     if let Some(key) = view.key {
         form = form.data("livecell-key", key);
     }
     if view.unsaved {
         form = form.data("kxed-unsaved", "");
     }
-    if let Some(error) = view.error {
-        form = form.child(ctx.render(Alert::error(error.to_string())));
+    let error = view
+        .error
+        .map(|error| ctx.render(Alert::error(error.to_string())));
+    let kind = ctx
+        .hook_runtime()
+        .and_then(|rt| rt.ambient().resource_page_kind);
+    let operation = match kind {
+        Some(HookResourcePageKind::Create) => "create",
+        Some(HookResourcePageKind::Edit) => "edit",
+        Some(HookResourcePageKind::View) => "view",
+        Some(HookResourcePageKind::List) => "list",
+        None if view.submit_any_step => "edit",
+        None => "create",
+    };
+    let payload = HookPayload::Form {
+        operation,
+        is_dirty: view.unsaved,
+    };
+    let hook = |slot| ctx.render_hook_html(slot, payload);
+    let bar = HtmlDiv::new()
+        .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
+        .children(hook(FormHook::ActionsStart))
+        .child(ctx.render(actions))
+        .children(hook(FormHook::ActionsEnd));
+    form.children(hook(FormHook::FieldsBefore))
+        .child(fields)
+        .children(hook(FormHook::FieldsAfter))
+        .children(error)
+        .children(hook(FormHook::ActionsBefore))
+        .child(bar)
+        .children(hook(FormHook::ActionsAfter))
+        .to_html()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{render, FormView};
+    use crate::hooks::{
+        FormHook, HookAmbient, HookPayload, HookResourcePageKind, HookScope,
+        RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
+    };
+    use crate::sdui::fields::TextInput;
+    use crate::sdui::{Button, Html, Link, RenderCtx, Schema};
+
+    fn marker(tag: &'static str) -> Html {
+        Html::dangerously_from_raw(format!("<span data-hook=\"{tag}\"></span>"))
     }
-    form.child(
-        HtmlDiv::new()
-            .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
-            .child(ctx.render(actions)),
-    )
-    .to_html()
+
+    fn build_view() -> FormView<'static> {
+        FormView {
+            schema: Schema::new().component(TextInput::make("title")),
+            key: Some("edit-form".to_string()),
+            submit: Button::make("Save"),
+            cancel: Link::make("Cancel", "/users"),
+            error: Some("save failed"),
+            unsaved: true,
+            submit_any_step: true,
+        }
+    }
+
+    #[test]
+    fn fly_form_mounts_all_six_hooks_with_dirty_payload_and_scope() {
+        let base_ctx = RenderCtx::new("fly-form", 0);
+        let baseline = render(&base_ctx, build_view()).into_string();
+
+        let empty_registry = RenderHookRegistry::new();
+        let empty_rt = RenderHookRuntime::new(&empty_registry, HookAmbient::new());
+        let empty_ctx = RenderCtx::new("fly-form", 0).with_hook_runtime(empty_rt);
+        assert_eq!(baseline, render(&empty_ctx, build_view()).into_string());
+
+        let mut registry = RenderHookRegistry::new();
+        for (slot, tag) in [
+            (FormHook::FieldsBefore, "fields-before"),
+            (FormHook::FieldsAfter, "fields-after"),
+            (FormHook::ActionsBefore, "actions-before"),
+            (FormHook::ActionsStart, "actions-start"),
+            (FormHook::ActionsEnd, "actions-end"),
+            (FormHook::ActionsAfter, "actions-after"),
+        ] {
+            registry.add(RenderHookRegistration::html(slot, move |ctx| {
+                assert!(matches!(
+                    ctx.payload,
+                    HookPayload::Form {
+                        operation: "edit",
+                        is_dirty: true,
+                    }
+                ));
+                marker(tag)
+            }));
+        }
+        registry.add(
+            RenderHookRegistration::html(FormHook::ActionsAfter, |_| marker("wrong-resource"))
+                .scope(HookScope::resource("orders")),
+        );
+
+        let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::Edit, None);
+        let runtime = RenderHookRuntime::new(&registry, ambient);
+        let ctx = RenderCtx::new("fly-form", 0).with_hook_runtime(runtime);
+        let html = render(&ctx, build_view()).into_string();
+
+        assert!(!html.contains("data-hook=\"wrong-resource\""));
+        let ordered = [
+            "data-hook=\"fields-before\"",
+            "name=\"title\"",
+            "data-hook=\"fields-after\"",
+            "save failed",
+            "data-hook=\"actions-before\"",
+            "class=\"kxed-resource-form-actions\"",
+            "data-hook=\"actions-start\"",
+            "Save",
+            "Cancel",
+            "data-hook=\"actions-end\"",
+            "data-hook=\"actions-after\"",
+        ];
+        let mut last = 0usize;
+        for needle in ordered {
+            let pos = html
+                .find(needle)
+                .unwrap_or_else(|| panic!("missing `{needle}` in rendered fly form:\n{html}"));
+            assert!(pos >= last, "expected `{needle}` after previous marker");
+            last = pos;
+        }
+    }
 }

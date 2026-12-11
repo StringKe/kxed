@@ -1,6 +1,7 @@
 //! 表单页的服务端状态。`initial` 是装载时的取值，也是组件 state；客户端写入只存在 runtime 的 field store 里。
 //! 提交面取 `FieldView::merge`：store 按渲染的同一规则叠在 `initial` 上，再补上按声明值展示的集合，因此提交的就是页面展示的取值。
 
+use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::actions::{Button, Link};
 use crate::sdui::fields::remote_options;
 use crate::sdui::schema::derived::{covers, FieldSet};
@@ -28,7 +29,7 @@ impl FormState {
     pub fn new() -> Self {
         Self {
             scope: None,
-            initial: object(),
+            initial: Value::Object(Map::new()),
             dirty: false,
             touched: BTreeSet::new(),
             #[cfg(feature = "fly")]
@@ -297,18 +298,52 @@ pub fn render_form(
     if let Some(cancel) = cancel {
         actions = actions.component(cancel.button());
     }
-    HtmlDiv::new()
+    let form = HtmlDiv::new()
         .class(ElementKind::RESOURCE_FORM.default_classes())
-        .data("livecell-validate-scope", "true")
-        .child(ctx.render(schema))
-        .child(
-            HtmlDiv::new()
-                .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
-                .child(ctx.render(actions)),
-        )
-        .to_html()
+        .data("livecell-validate-scope", "true");
+    let (fields, actions) = (ctx.render(schema), ctx.render(actions));
+    render_form_shell(ctx, form, fields, None, actions, "form", false)
 }
 
-fn object() -> Value {
-    Value::Object(Map::new())
+fn render_form_shell(
+    ctx: &RenderCtx<'_>,
+    form: HtmlDiv,
+    fields: Html,
+    error: Option<Html>,
+    actions: Html,
+    fallback_op: &'static str,
+    is_dirty: bool,
+) -> Html {
+    let kind = ctx
+        .hook_runtime()
+        .and_then(|r| r.ambient().resource_page_kind);
+    let operation = match kind {
+        Some(HookResourcePageKind::Create) => "create",
+        Some(HookResourcePageKind::Edit) => "edit",
+        Some(HookResourcePageKind::View) => "view",
+        Some(HookResourcePageKind::List) => "list",
+        None => fallback_op,
+    };
+    let hook = |slot| {
+        ctx.render_hook_html(
+            slot,
+            HookPayload::Form {
+                operation,
+                is_dirty,
+            },
+        )
+    };
+    let bar = HtmlDiv::new()
+        .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
+        .children(hook(FormHook::ActionsStart))
+        .child(actions)
+        .children(hook(FormHook::ActionsEnd));
+    form.children(hook(FormHook::FieldsBefore))
+        .child(fields)
+        .children(hook(FormHook::FieldsAfter))
+        .children(error)
+        .children(hook(FormHook::ActionsBefore))
+        .child(bar)
+        .children(hook(FormHook::ActionsAfter))
+        .to_html()
 }

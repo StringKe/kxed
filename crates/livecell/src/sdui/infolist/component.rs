@@ -3,6 +3,7 @@
 use super::descriptions::{descriptions_style, Descriptions};
 use super::render::render_entry;
 use super::InfolistEntry;
+use crate::hooks::{FormHook, HookPayload};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
     SchemaSource,
@@ -81,7 +82,21 @@ impl Infolist {
         } else {
             html
         };
-        html.with_assets(&self.assets)
+        let html = html.with_assets(&self.assets);
+        let Some(render_ctx) = ctx.render_ctx() else {
+            return html;
+        };
+        let payload = HookPayload::Infolist {
+            record: (!record.is_null()).then_some(&record),
+        };
+        let before = render_ctx.render_hook_html(FormHook::InfolistBefore, payload);
+        let after = render_ctx.render_hook_html(FormHook::InfolistAfter, payload);
+        match (before, after) {
+            (None, None) => html,
+            (before, after) => {
+                Html::fragment(before.into_iter().chain(std::iter::once(html)).chain(after))
+            }
+        }
     }
 }
 

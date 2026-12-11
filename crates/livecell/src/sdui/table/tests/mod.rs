@@ -10,6 +10,7 @@ mod filter_custom;
 mod filter_layout;
 mod filter_standalone;
 mod grid;
+mod hooks;
 mod last_page;
 mod layout;
 mod loading;
