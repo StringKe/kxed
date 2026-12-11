@@ -161,4 +161,108 @@ mod tests {
         );
         assert!(html.contains(">2026-12-11 20:12:09</time>"), "{html}");
     }
+
+    #[test]
+    fn session_list_renders_all_three_columns_from_utc_unix_secs_in_dubai_timezone() {
+        use super::super::list::session_list;
+        use crate::auth::{AuthKind, AuthSessionInfo};
+        use crate::livecell::fly::http::words::Words;
+        use crate::livecell::fly::FlyAccounts;
+        use kxed_livecell::fly::account::{
+            AccountError, AccountProfile, AccountService, AccountTenant,
+        };
+        use kxed_livecell::Viewer;
+        use std::sync::Arc;
+
+        struct StubService;
+        impl AccountService for StubService {
+            async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+                Ok(false)
+            }
+            async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+                Ok(false)
+            }
+            async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+                Err(AccountError::SignedOut)
+            }
+            async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+                Ok(())
+            }
+            async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+                Ok(Vec::new())
+            }
+            async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+                Ok(())
+            }
+        }
+
+        let accounts =
+            FlyAccounts::new("/account", "/admin", Arc::new(StubService)).expect("valid accounts");
+        let words = Words::chinese().with_timezone("Asia/Dubai");
+        let sessions = vec![AuthSessionInfo {
+            id: "current-id".to_owned(),
+            guard: kxed_core::GuardName::new("web").expect("valid guard"),
+            subject: "u-1".to_owned(),
+            tenant: None,
+            kind: AuthKind::Session,
+            device: "Chrome".to_owned(),
+            abilities: Vec::new(),
+            // 2026-12-11T20:12:09Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 00:12:09
+            created_at: 1_797_019_929,
+            // 2026-12-11T21:24:44Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 01:24:44
+            last_seen_at: 1_797_024_284,
+            // 2026-12-12T20:12:09Z -> Asia/Dubai (UTC+04:00) 为 2026-12-13 00:12:09
+            expires_at: 1_797_106_329,
+            idle_secs: 0,
+            remember: false,
+            impersonator: None,
+            ip: None,
+            user_agent: Some("Chrome/131".to_owned()),
+        }];
+
+        let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);
+        let html = rendered.__rendered();
+
+        let expected = [
+            (
+                "2026-12-11T20:12:09Z",
+                "2026-12-12 00:12:09",
+                "2026-12-12 00:12:09 UTC+04:00",
+            ),
+            (
+                "2026-12-11T21:24:44Z",
+                "2026-12-12 01:24:44",
+                "2026-12-12 01:24:44 UTC+04:00",
+            ),
+            (
+                "2026-12-12T20:12:09Z",
+                "2026-12-13 00:12:09",
+                "2026-12-13 00:12:09 UTC+04:00",
+            ),
+        ];
+
+        assert_eq!(
+            html.matches(r#"data-livecell-tz="Asia/Dubai""#).count(),
+            3,
+            "{html}"
+        );
+        assert!(
+            !html.contains("16:12:09Z"),
+            "must never subtract local offset from UTC datetime: {html}"
+        );
+        for (iso, wall, title) in expected {
+            assert!(
+                html.contains(&format!(r#"datetime="{iso}""#)),
+                "missing exact UTC datetime {iso}: {html}"
+            );
+            assert!(
+                html.contains(&format!(r#"title="{title}""#)),
+                "missing UTC+04:00 title {title}: {html}"
+            );
+            assert!(
+                html.contains(&format!(">{wall}</time>")),
+                "missing +04:00 wall text {wall}: {html}"
+            );
+        }
+    }
 }

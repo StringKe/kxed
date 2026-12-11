@@ -66,6 +66,12 @@ impl Words {
         }
     }
 
+    #[cfg(test)]
+    pub fn with_timezone(mut self, tz: impl Into<String>) -> Self {
+        self.timezone = Some(tz.into());
+        self
+    }
+
     pub fn timezone(&self) -> Option<&str> {
         self.timezone.as_deref()
     }

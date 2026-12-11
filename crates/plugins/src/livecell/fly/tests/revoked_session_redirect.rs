@@ -195,7 +195,38 @@ async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_
         .unwrap();
     let html = String::from_utf8(body.to_vec()).unwrap();
 
-    // 当前会话行的 登录时间、最近活跃、到期时间 3 个 <time> 均统一带 Asia/Dubai 与 UTC+04:00 悬停提示
+    // 当前会话行的 登录时间、最近活跃、到期时间 3 个 <time> 均统一带 Asia/Dubai 与 UTC+04:00 悬停提示，
+    // 且 datetime 严格等于持久化 UTC unix seconds，正文与 title 均为 UTC+04:00 墙钟时间。
+    let auth = fixture.running.app().auth_sessions().unwrap();
+    let viewer = fixture.viewer().await;
+    let subject = viewer.subject().expect("logged-in subject");
+    let listed = auth.sessions(subject).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    let info = &listed[0];
+    assert!(info.expires_at > info.created_at);
+    assert!(info.last_seen_at >= info.created_at);
+
+    let utc = kxed_livecell::fly::ViewerTimezone::utc();
+    let dubai = kxed_livecell::fly::ViewerTimezone::new("Asia/Dubai").unwrap();
+    for ts in [info.created_at, info.last_seen_at, info.expires_at] {
+        let expected_iso = utc.format_strftime(ts, "%Y-%m-%dT%H:%M:%SZ").unwrap();
+        let expected_wall = dubai.format_datetime(ts);
+        let expected_title = dubai
+            .format_strftime(ts, "%Y-%m-%d %H:%M:%S UTC%:z")
+            .unwrap();
+        assert!(
+            html.contains(&format!(r#"datetime="{expected_iso}""#)),
+            "missing exact UTC datetime {expected_iso}: {html}"
+        );
+        assert!(
+            html.contains(&format!(r#"title="{expected_title}""#)),
+            "missing UTC+04:00 title {expected_title}: {html}"
+        );
+        assert!(
+            html.contains(&format!(">{expected_wall}</time>")),
+            "missing Asia/Dubai wall text {expected_wall}: {html}"
+        );
+    }
     assert_eq!(
         html.matches(r#"data-livecell-tz="Asia/Dubai""#).count(),
         3,
