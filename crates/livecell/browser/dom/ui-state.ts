@@ -6,7 +6,8 @@ import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { WireMessage } from '../protocol'
 import { ModalDialog } from './modal-dialog'
 import { node } from './node'
-import { connectionNoticeText, noticeText } from './notice-text'
+import { connectionNoticeText, disconnectReasonHint, noticeText } from './notice-text'
+import type { DisconnectDetail } from '../transports/websocket'
 
 const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
@@ -25,6 +26,7 @@ export class KxedUiState {
   // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
   private offline = false
   private offlineTimer = 0
+  private lastDisconnect: DisconnectDetail | null = null
   private reconnectedTimer = 0
   private leaveGuarded = false
   private leaveConfirmed = false
@@ -43,7 +45,13 @@ export class KxedUiState {
     this.hooks.core('page.changed', () => this.resetPage())
     this.hooks.core('runtime.destroyed', () => this.resetPage())
     window.addEventListener('livecell:connected', () => this.connection(false))
-    window.addEventListener('livecell:disconnected', () => this.connection(true))
+    window.addEventListener('livecell:disconnected', (event) => this.connection(true, (event as CustomEvent<DisconnectDetail> | undefined)?.detail))
+    window.addEventListener('livecell:offline', (event) => {
+      const detail = (event as CustomEvent<DisconnectDetail> | undefined)?.detail
+      if (detail) this.lastDisconnect = detail
+      this.syncDisconnectAttrs(this.offline ? this.lastDisconnect : null)
+      this.render()
+    })
     document.addEventListener('input', (event) => this.markDirty(event))
     document.addEventListener('change', (event) => this.markDirty(event))
     document.addEventListener('click', (event) => this.confirmLeave(event), true)
@@ -141,12 +149,14 @@ export class KxedUiState {
     this.render()
   }
 
-  private connection(offline: boolean) {
+  private connection(offline: boolean, detail?: DisconnectDetail) {
     window.clearTimeout(this.offlineTimer)
     if (offline) {
+      if (detail) this.lastDisconnect = detail
       this.offlineTimer = window.setTimeout(() => {
         this.offline = true
         this.syncConnectionDataset('offline')
+        this.syncDisconnectAttrs(this.lastDisconnect)
         if (hasActiveOrDirtyForm(document)) saveFormDraft(document)
         this.render()
       }, OFFLINE_DELAY_MS)
@@ -154,7 +164,9 @@ export class KxedUiState {
     }
     const wasOffline = this.offline
     this.offline = false
+    this.lastDisconnect = null
     this.syncConnectionDataset('online')
+    this.syncDisconnectAttrs(null)
     this.render()
     if (wasOffline) this.showReconnectedNotice()
   }
@@ -165,11 +177,30 @@ export class KxedUiState {
     }
   }
 
+  private syncDisconnectAttrs(detail: DisconnectDetail | null, target?: HTMLElement) {
+    const el = target ?? (typeof document !== 'undefined' ? document.documentElement : null)
+    const ds = el?.dataset
+    if (!ds) return
+    if (!detail?.reason) {
+      delete ds.kxedDisconnectReason
+      delete ds.kxedDisconnectCode
+      delete ds.kxedDisconnectStage
+      return
+    }
+    ds.kxedDisconnectReason = detail.reason
+    if (detail.code !== null && detail.code !== undefined) ds.kxedDisconnectCode = String(detail.code)
+    else delete ds.kxedDisconnectCode
+    if (detail.stage) ds.kxedDisconnectStage = detail.stage
+  }
+
   private syncOfflineScent(element: HTMLElement, active: boolean) {
+    this.syncDisconnectAttrs(active ? this.lastDisconnect : null, element)
     if (!active || typeof document.createElement !== 'function' || typeof element.querySelector !== 'function') return
     const host = element.querySelector<HTMLElement>('.kxed-alert') ?? element
     let scent = element.querySelector<HTMLElement>('.kxed-offline-scent')
-    const text = connectionNoticeText(element).offlineScent
+    const base = connectionNoticeText(element).offlineScent
+    const hint = disconnectReasonHint(this.lastDisconnect)
+    const text = hint ? `${hint} · ${base}` : base
     if (!scent) {
       scent = node('p', { className: 'kxed-offline-scent', textContent: text }, { 'data-livecell-runtime': '' })
       host.append(scent)

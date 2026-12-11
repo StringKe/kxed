@@ -25,6 +25,10 @@ impl<'a> Echo<'a> {
         }
     }
 
+    pub(crate) fn page(&self) -> &'a str {
+        self.page
+    }
+
     /// 认证失效：连接随后关闭，浏览器据此派发 `livecell:unauthorized` 而不是重连。
     pub(crate) fn unauthorized(self) -> Bytes {
         command_error_body(

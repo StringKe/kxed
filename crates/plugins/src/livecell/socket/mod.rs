@@ -41,10 +41,34 @@ pub(super) async fn websocket(
         return Ok(());
     };
     let raw = frame_bytes(frame);
-    let message = decode_frame_bytes(runtime.as_ref(), &raw)?.into_message();
+    let message = match decode_frame_bytes(runtime.as_ref(), &raw) {
+        Ok(decoded) => decoded.into_message(),
+        Err(error) => {
+            tracing::warn!(
+                target: "kxed::livecell",
+                status = error.status().as_u16(),
+                reason = "bad_frame",
+                error = %error,
+                "livecell websocket frame rejected"
+            );
+            return Err(error);
+        }
+    };
     // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面；认证存储不可用时与 access 的 503 一样按断线处理，浏览器退避重连。
-    let viewer = guard_viewer(socket.request_context(), message.guard.as_deref())?
-        .with_client_ip(socket.client_ip());
+    let viewer = match guard_viewer(socket.request_context(), message.guard.as_deref()) {
+        Ok(viewer) => viewer.with_client_ip(socket.client_ip()),
+        Err(error) => {
+            tracing::warn!(
+                target: "kxed::livecell",
+                page = %message.page,
+                status = error.status().as_u16(),
+                reason = "guard_rejected",
+                error = %error,
+                "livecell websocket guard rejected"
+            );
+            return Err(error);
+        }
+    };
     let echo = Echo::new(&message.page, message.revision, &message.event_id);
     access::Access::new(&socket, &viewer)
         .authorize(&socket, runtime.as_ref(), echo)
@@ -76,7 +100,15 @@ pub(super) async fn websocket(
                     .map(drop)
             }
             // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
-            Locality::Unsettled => Ok(()),
+            Locality::Unsettled => {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    page = %message.page,
+                    reason = "placement_unsettled",
+                    "livecell websocket closed: placement view unsettled"
+                );
+                Ok(())
+            }
             _ => local_websocket(socket, runtime, &commands, viewer, message).await,
         }
     })
@@ -100,6 +132,12 @@ async fn local_websocket(
     let ack = kxed_livecell::is_command_ack_requested(&message);
     let outcome = match runtime.connect(message, &viewer).await {
         Err(RuntimeError::PageNotFound) => {
+            tracing::warn!(
+                target: "kxed::livecell",
+                page = %page,
+                reason = "page_not_found",
+                "livecell websocket connect rejected: page not found"
+            );
             let body = expired_response_body(&page, revision, &event_id);
             return chunks::send_body(&socket, runtime.as_ref(), &body)
                 .await
@@ -107,6 +145,20 @@ async fn local_websocket(
         }
         // revision 分叉回一条冲突回执：裸关闭只会让浏览器带着同一个失配 revision 反复重连。
         Err(error) => {
+            let reason = match &error {
+                RuntimeError::Unauthorized => "unauthorized",
+                RuntimeError::Forbidden => "forbidden",
+                RuntimeError::Busy { .. } => "busy",
+                RuntimeError::Revision { .. } => "revision_conflict",
+                _ => "connect_rejected",
+            };
+            tracing::warn!(
+                target: "kxed::livecell",
+                page = %page,
+                reason,
+                error = %error,
+                "livecell websocket connect rejected"
+            );
             let echo = Echo::new(&page, revision, &event_id);
             let Some(body) = echo.rejection(ClientKind::Connect, &error) else {
                 return Err(runtime_app_error(error));

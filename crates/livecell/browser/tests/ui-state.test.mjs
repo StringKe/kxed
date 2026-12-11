@@ -321,3 +321,88 @@ test('the leave modal enters and leaves through the Modal stage classes and is r
   click(link)
   assert.equal(page.body.children.length, 1, 'reopening drops the copy that is still fading out')
 })
+
+test('disconnect detail populates diagnostic dataset attributes and clears on reconnect', () => {
+  const windowListeners = new Map()
+  const frames = []
+  const timers = new Map()
+  class FakeElement {
+    constructor(dataset = {}) {
+      this.dataset = dataset
+      this.hidden = true
+      this.attributes = new Map()
+      this.classList = { toggle() {} }
+    }
+    setAttribute(name, value) {
+      this.attributes.set(name, value)
+    }
+    hasAttribute(name) {
+      return this.attributes.has(name)
+    }
+  }
+  const docEl = new FakeElement()
+  const offline = new FakeElement()
+  globalThis.Element = FakeElement
+  globalThis.document = {
+    documentElement: docEl,
+    addEventListener() {},
+    querySelectorAll(selector) {
+      return selector === '[data-livecell-offline]' ? [offline] : []
+    },
+    querySelector() {
+      return null
+    },
+  }
+  globalThis.window = {
+    addEventListener(name, handler) {
+      windowListeners.set(name, handler)
+    },
+    setTimeout(callback, ms) {
+      const id = timers.size + 1
+      timers.set(id, { callback, ms })
+      return id
+    },
+    clearTimeout(id) {
+      timers.delete(id)
+    },
+  }
+  globalThis.requestAnimationFrame = (callback) => {
+    frames.push(callback)
+    return frames.length
+  }
+  globalThis.cancelAnimationFrame = () => {}
+
+  new KxedUiState(new KxedHooks()).start()
+
+  windowListeners.get('livecell:disconnected')({
+    detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 },
+  })
+  assert.equal(docEl.dataset.kxedDisconnectReason, undefined, 'not populated before offline delay')
+
+  for (const { callback } of timers.values()) callback()
+  timers.clear()
+  while (frames.length) frames.shift()(0)
+  assert.equal(offline.hidden, false)
+  assert.equal(docEl.dataset.kxedDisconnectReason, 'handshake_failed')
+  assert.equal(docEl.dataset.kxedDisconnectCode, '1006')
+  assert.equal(docEl.dataset.kxedDisconnectStage, 'connecting')
+  assert.equal(offline.dataset.kxedDisconnectReason, 'handshake_failed')
+  assert.equal(offline.dataset.kxedDisconnectCode, '1006')
+  assert.equal(offline.dataset.kxedDisconnectStage, 'connecting')
+
+  windowListeners.get('livecell:offline')({
+    detail: { attempts: 8, reason: 'exhausted', code: 1006, stage: 'connecting' },
+  })
+  while (frames.length) frames.shift()(0)
+  assert.equal(docEl.dataset.kxedDisconnectReason, 'exhausted')
+  assert.equal(offline.dataset.kxedDisconnectReason, 'exhausted')
+
+  windowListeners.get('livecell:connected')()
+  while (frames.length) frames.shift()(0)
+  assert.equal(docEl.dataset.kxedDisconnectReason, undefined)
+  assert.equal(docEl.dataset.kxedDisconnectCode, undefined)
+  assert.equal(docEl.dataset.kxedDisconnectStage, undefined)
+  assert.equal(offline.dataset.kxedDisconnectReason, undefined)
+  assert.equal(offline.dataset.kxedDisconnectCode, undefined)
+  assert.equal(offline.dataset.kxedDisconnectStage, undefined)
+})

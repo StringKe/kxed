@@ -74,6 +74,28 @@ export function connectionNoticeText(from: Element | null = null): ConnectionNot
   return { offlineScent, reconnected, dismiss }
 }
 
+export function disconnectReasonHint(detail: { reason?: string; code?: number | null } | null | undefined): string | null {
+  if (!detail?.reason) return null
+  const zh = isZhDocument()
+  const code = typeof detail.code === 'number' ? detail.code : null
+  switch (detail.reason) {
+    case 'handshake_failed':
+      return zh ? '实时连接握手失败（已自动使用 HTTP 交互）' : 'WebSocket handshake failed (using HTTP fallback).'
+    case 'handshake_timeout':
+    case 'probe_timeout':
+    case 'command_timeout':
+      return zh ? '连接超时，正在自动重连' : 'Connection timed out; reconnecting.'
+    case 'server_closed':
+      return code !== null ? (zh ? `服务端已关闭连接（代码 ${code}）` : `Server closed connection (code ${code}).`) : zh ? '服务端已关闭连接' : 'Server closed connection.'
+    case 'exhausted':
+      return zh ? '实时通道不可用，已降级为 HTTP 模式' : 'Realtime channel unavailable; degraded to HTTP mode.'
+    case 'abnormal_close':
+      return zh ? '连接意外中断（代码 1006）' : 'Connection dropped unexpectedly (code 1006).'
+    default:
+      return null
+  }
+}
+
 export function optimisticRollbackText(from: Element | null = null): { title: string; message: string; dismiss: string } {
   const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
   const zh = isZhDocument()

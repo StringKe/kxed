@@ -5,11 +5,20 @@ import { COMMAND_TIMEOUT_MS } from '../client/command-deadline'
 
 export type WebSocketTransportState = 'idle' | 'connecting' | 'handshaking' | 'ready' | 'backoff' | 'stopped'
 
+export type DisconnectReason = 'handshake_failed' | 'handshake_timeout' | 'probe_timeout' | 'server_closed' | 'abnormal_close' | 'command_timeout' | 'network_resume' | 'exhausted'
+
+export interface DisconnectDetail {
+  reason: DisconnectReason
+  code: number | null
+  stage: WebSocketTransportState
+  attempts: number
+}
+
 export interface WebSocketLifecycle {
   opened(): void
-  disconnected(): void
+  disconnected(detail?: DisconnectDetail): void
   malformed(error: unknown): void
-  exhausted(attempts: number): void
+  exhausted(attempts: number, detail?: DisconnectDetail): void
   acknowledged?(eventId: string): void
   busy?(): boolean
 }
@@ -42,6 +51,7 @@ export class WebSocketTransport {
   private degraded = false
   private probeArmed = false
   private triggersBound = false
+  private lastDisconnect: DisconnectDetail | null = null
 
   constructor(
     private readonly endpoint: () => string,
@@ -70,14 +80,17 @@ export class WebSocketTransport {
   }
 
   // 半开 socket 的 close 事件可能迟迟不来：先摘下再关，立即按断线处理并进入重连退避。
-  abandon() {
+  abandon(reason: DisconnectReason = 'command_timeout') {
     const socket = this.socket
     if (!socket || this.state === 'stopped') return
+    const stage = this.state
     this.socket = null
     this.clearDeadline()
     this.assembler.clear()
     if (socket.readyState < WebSocket.CLOSING) socket.close()
-    this.lifecycle.disconnected()
+    const detail: DisconnectDetail = { reason, code: null, stage, attempts: this.reconnectAttempt }
+    this.lastDisconnect = detail
+    this.lifecycle.disconnected(detail)
     this.scheduleReconnect()
   }
 
@@ -155,13 +168,18 @@ export class WebSocketTransport {
         candidate.close()
       }
     })
-    candidate.addEventListener('close', () => {
+    candidate.addEventListener('close', (event) => {
       if (this.socket !== candidate) return
+      const stage = this.state
       this.socket = null
       this.clearDeadline()
       this.assembler.clear()
-      if (this.state === 'stopped') return
-      this.lifecycle.disconnected()
+      if (stage === 'stopped') return
+      const code = typeof (event as CloseEvent | undefined)?.code === 'number' ? (event as CloseEvent).code : null
+      const reason: DisconnectReason = stage === 'connecting' ? 'handshake_failed' : code !== null && code !== 1006 ? 'server_closed' : 'abnormal_close'
+      const detail: DisconnectDetail = { reason, code, stage, attempts: this.reconnectAttempt }
+      this.lastDisconnect = detail
+      this.lifecycle.disconnected(detail)
       this.scheduleReconnect()
     })
     candidate.addEventListener('error', () => candidate.close())
@@ -172,7 +190,14 @@ export class WebSocketTransport {
     if (this.reconnectAttempt >= WebSocketTransport.MAX_RECONNECT_ATTEMPTS) {
       this.degraded = true
       this.probeArmed = true
-      this.lifecycle.exhausted(this.reconnectAttempt)
+      const detail: DisconnectDetail = {
+        reason: 'exhausted',
+        code: this.lastDisconnect?.code ?? null,
+        stage: this.lastDisconnect?.stage ?? this.state,
+        attempts: this.reconnectAttempt,
+      }
+      this.lastDisconnect = detail
+      this.lifecycle.exhausted(this.reconnectAttempt, detail)
       this.reconnectAttempt = Math.floor(WebSocketTransport.MAX_RECONNECT_ATTEMPTS / 2)
     }
     this.state = 'backoff'
@@ -192,7 +217,7 @@ export class WebSocketTransport {
     this.clearDeadline()
     this.deadlineTimer = window.setTimeout(() => {
       this.deadlineTimer = null
-      if (this.socket === socket && (this.state === 'connecting' || this.state === 'handshaking')) this.abandon()
+      if (this.socket === socket && (this.state === 'connecting' || this.state === 'handshaking')) this.abandon('handshake_timeout')
     }, WebSocketTransport.HANDSHAKE_TIMEOUT_MS)
   }
 
@@ -202,8 +227,8 @@ export class WebSocketTransport {
   }
 
   // 已就绪的 socket 可能半开且无出站数据就等不来 close：按断线弃掉，清零退避重连。
-  private resume() {
-    if (this.state === 'ready') this.abandon()
+  private resume(reason: DisconnectReason = 'network_resume') {
+    if (this.state === 'ready') this.abandon(reason)
     this.resumeImmediate(true)
   }
 
@@ -219,7 +244,7 @@ export class WebSocketTransport {
     }
     this.deadlineTimer = window.setTimeout(() => {
       this.deadlineTimer = null
-      if (this.socket === socket) this.resume()
+      if (this.socket === socket) this.resume('probe_timeout')
     }, COMMAND_TIMEOUT_MS)
   }
 

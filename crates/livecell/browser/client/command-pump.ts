@@ -247,7 +247,7 @@ export class CommandPump {
     if (this.connectDeferred && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
   }
 
-  transportDisconnected() {
+  transportDisconnected(detail?: import('../transports/websocket').DisconnectDetail) {
     if (this.closed) return
     this.connectDeferred = false
     const active = this.commands.active()
@@ -258,7 +258,7 @@ export class CommandPump {
         this.postInstead(active)
       }
     }
-    window.dispatchEvent(new CustomEvent('livecell:disconnected'))
+    window.dispatchEvent(new CustomEvent('livecell:disconnected', detail ? { detail } : undefined))
   }
 
   completeHandshake() {

@@ -61,14 +61,23 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       (eventId, error) => this.commandFailed(eventId, error),
       {
         opened: () => this.pump.transportOpened(),
-        disconnected: () => this.pump.transportDisconnected(),
+        disconnected: (detail) => this.pump.transportDisconnected(detail),
         acknowledged: (eventId) => this.pump.acknowledged(eventId),
         busy: () => this.pump.commandInFlight(),
         malformed: reportError,
-        exhausted: (attempts) => {
+        exhausted: (attempts, detail) => {
           // WS 退避耗尽即宣告该部署没有可用 WS：命令泵必须降级为 HTTP-only 继续工作，否则 'fatal' 只剩一条永远走不通的 WS 握手出口。
           this.pump.resumeDegraded()
-          window.dispatchEvent(new CustomEvent('livecell:offline', { detail: { attempts } }))
+          window.dispatchEvent(
+            new CustomEvent('livecell:offline', {
+              detail: {
+                attempts,
+                reason: detail?.reason ?? 'exhausted',
+                code: detail?.code ?? null,
+                stage: detail?.stage ?? 'backoff',
+              },
+            }),
+          )
         },
       },
     )
