@@ -209,9 +209,28 @@ async fn claim_outbox_sql(
         return Ok(Vec::new());
     }
     let backend = db.get_database_backend();
+    let dead_letter_sql = format!(
+        "UPDATE {outbox_table} \
+         SET status = ?, lease_owner = NULL, lease_until_ms = 0, \
+             last_error = COALESCE(last_error, ?) \
+         WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts"
+    );
+    db.execute_raw(statement(
+        backend,
+        &dead_letter_sql,
+        vec![
+            Value::from("dead_letter"),
+            Value::from("max delivery attempts exhausted after lease expiry"),
+            Value::from("pending"),
+            Value::from(now_ms),
+        ],
+    ))
+    .await?;
+
     let cand_sql = format!(
         "SELECT id FROM {outbox_table} \
          WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
+           AND attempts < max_attempts \
          ORDER BY id LIMIT ?"
     );
     let cand_vals = vec![
@@ -234,7 +253,8 @@ async fn claim_outbox_sql(
     let update_sql = format!(
         "UPDATE {outbox_table} \
          SET lease_owner = ?, lease_until_ms = ?, attempts = attempts + 1 \
-         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? AND id IN ({})",
+         WHERE status = ? AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
+           AND attempts < max_attempts AND id IN ({})",
         placeholders(ids.len())
     );
     let mut update_vals = Vec::with_capacity(5 + ids.len());

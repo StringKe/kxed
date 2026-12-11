@@ -354,3 +354,60 @@ async fn custom_table_prefix_and_override_tables_round_trip_end_to_end() {
         .expect("must reject invalid prefix");
     assert!(err.is_configuration(), "{err}");
 }
+
+#[tokio::test]
+async fn claim_outbox_dead_letters_exhausted_pending_poison_pill_instead_of_reclaiming() {
+    use crate::domain_events::types::{NewOutboxRecord, OutboxStatus};
+
+    let store = SqlDomainEventStore::new(sqlite_db().await);
+    let base = 1_700_000_000_000_i64;
+    let inserted = store
+        .insert_outbox(NewOutboxRecord {
+            event_id: "evt-poison-1".to_owned(),
+            source_service: "gw-orders".to_owned(),
+            event_name: "orders.created".to_owned(),
+            schema_version: 1,
+            idempotency_key: "idem-poison-1".to_owned(),
+            partition_key: "p1".to_owned(),
+            entity_key: None,
+            payload_json: "{}".to_owned(),
+            occurred_at_ms: base,
+            source_updated_at_ms: base,
+            max_attempts: 2,
+            created_at_ms: base,
+            request_id: None,
+            traceparent: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(inserted.attempts, 0);
+
+    let r1 = store
+        .claim_outbox("worker-1", base + 1_000, base + 2_000, 10)
+        .await
+        .unwrap();
+    assert_eq!(r1.len(), 1);
+    assert_eq!(r1[0].attempts, 1);
+
+    let r2 = store
+        .claim_outbox("worker-2", base + 3_000, base + 4_000, 10)
+        .await
+        .unwrap();
+    assert_eq!(r2.len(), 1);
+    assert_eq!(r2[0].attempts, 2);
+
+    let r3 = store
+        .claim_outbox("worker-3", base + 5_000, base + 6_000, 10)
+        .await
+        .unwrap();
+    assert!(
+        r3.is_empty(),
+        "exhausted pending record must not be reclaimed after max_attempts"
+    );
+
+    let dlq = store.list_dead_letters(10).await.unwrap();
+    assert_eq!(dlq.len(), 1);
+    assert_eq!(dlq[0].event_id, "evt-poison-1");
+    assert_eq!(dlq[0].status, OutboxStatus::DeadLetter);
+    assert_eq!(dlq[0].attempts, 2);
+}

@@ -57,6 +57,10 @@ impl ApiTokenService for CatalogCheckedService {
     fn max_expiry_days(&self) -> u32 {
         self.inner.max_expiry_days()
     }
+
+    fn token_issuance_paused_reason(&self) -> Option<&str> {
+        self.inner.token_issuance_paused_reason()
+    }
 }
 
 impl Panel {
@@ -128,5 +132,55 @@ impl Panel {
             cluster_root: None,
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CatalogCheckedService;
+    use crate::fly::account::{
+        ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest, IssuedApiToken,
+        SharedApiTokenService,
+    };
+    use crate::sdui::Viewer;
+    use std::sync::Arc;
+
+    struct PausedStub(Option<&'static str>);
+
+    impl ApiTokenService for PausedStub {
+        async fn list(&self, _viewer: &Viewer) -> Result<Vec<ApiTokenSummary>, ApiTokenError> {
+            Ok(Vec::new())
+        }
+
+        async fn issue(
+            &self,
+            _viewer: &Viewer,
+            _request: IssueApiTokenRequest,
+        ) -> Result<IssuedApiToken, ApiTokenError> {
+            Err(ApiTokenError::Unavailable)
+        }
+
+        async fn revoke(&self, _viewer: &Viewer, _token_id: &str) -> Result<(), ApiTokenError> {
+            Ok(())
+        }
+
+        fn token_issuance_paused_reason(&self) -> Option<&str> {
+            self.0
+        }
+    }
+
+    #[test]
+    fn catalog_checked_service_forwards_token_issuance_paused_reason() {
+        let paused = CatalogCheckedService {
+            inner: SharedApiTokenService::new(PausedStub(Some("maintenance"))),
+            abilities: Arc::from([]),
+        };
+        assert_eq!(paused.token_issuance_paused_reason(), Some("maintenance"));
+
+        let active = CatalogCheckedService {
+            inner: SharedApiTokenService::new(PausedStub(None)),
+            abilities: Arc::from([]),
+        };
+        assert_eq!(active.token_issuance_paused_reason(), None);
     }
 }

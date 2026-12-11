@@ -1,7 +1,7 @@
 use super::RedisEntityStore;
 use crate::auth::engine::store::{StoreDelta, StoredEdge, StoredEntity};
 use fred::prelude::{HashesInterface, KeysInterface};
-use kxed_core::auth::AuthzError;
+use kxed_core::auth::{AuthzError, EntityUid};
 
 impl RedisEntityStore {
     pub(super) async fn export_delta_impl(
@@ -97,20 +97,12 @@ impl RedisEntityStore {
             let _: i64 = self.client.del(self.all_edges_key()).await.map_err(|err| {
                 AuthzError::Unavailable(format!("redis del all_edges failed: {err}"))
             })?;
-            if !delta.policies.is_empty() {
-                let _: i64 = self.client.del(self.policies_key()).await.map_err(|err| {
-                    AuthzError::Unavailable(format!("redis del policies failed: {err}"))
-                })?;
-            }
+            let _: i64 = self.client.del(self.policies_key()).await.map_err(|err| {
+                AuthzError::Unavailable(format!("redis del policies failed: {err}"))
+            })?;
         } else {
             for uid in &delta.deleted_entities {
-                let _: i64 = self
-                    .client
-                    .hdel(self.entities_key(), uid.to_string())
-                    .await
-                    .map_err(|err| {
-                        AuthzError::Unavailable(format!("redis hdel entity failed: {err}"))
-                    })?;
+                self.cascade_delete_entity_in_delta(uid).await?;
             }
             for (child, parent) in &delta.deleted_edges {
                 let _: i64 = self
@@ -208,6 +200,75 @@ impl RedisEntityStore {
             .await
             .map_err(|err| {
                 AuthzError::Unavailable(format!("redis set authoritative_revision failed: {err}"))
+            })?;
+        Ok(())
+    }
+
+    async fn cascade_delete_entity_in_delta(&self, uid: &EntityUid) -> Result<(), AuthzError> {
+        let child_edges: Vec<(String, String)> = self
+            .client
+            .hgetall(self.edges_key(uid))
+            .await
+            .map_err(|err| AuthzError::Unavailable(format!("redis hgetall edges failed: {err}")))?;
+        for (_, edge_json) in child_edges {
+            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
+                let _: i64 = self
+                    .client
+                    .hdel(self.parent_edges_key(&edge.parent), uid.to_string())
+                    .await
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!("redis hdel parent edge failed: {err}"))
+                    })?;
+                let _: i64 = self
+                    .client
+                    .hdel(self.all_edges_key(), Self::edge_field(uid, &edge.parent))
+                    .await
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
+                    })?;
+            }
+        }
+        let parent_edges: Vec<(String, String)> = self
+            .client
+            .hgetall(self.parent_edges_key(uid))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis hgetall parent_edges failed: {err}"))
+            })?;
+        for (_, edge_json) in parent_edges {
+            if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
+                let _: i64 = self
+                    .client
+                    .hdel(self.edges_key(&edge.child), uid.to_string())
+                    .await
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!("redis hdel child edge failed: {err}"))
+                    })?;
+                let _: i64 = self
+                    .client
+                    .hdel(self.all_edges_key(), Self::edge_field(&edge.child, uid))
+                    .await
+                    .map_err(|err| {
+                        AuthzError::Unavailable(format!("redis hdel all_edges failed: {err}"))
+                    })?;
+            }
+        }
+        let _: i64 = self
+            .client
+            .hdel(self.entities_key(), uid.to_string())
+            .await
+            .map_err(|err| AuthzError::Unavailable(format!("redis hdel entity failed: {err}")))?;
+        let _: i64 = self
+            .client
+            .del(self.edges_key(uid))
+            .await
+            .map_err(|err| AuthzError::Unavailable(format!("redis del edges failed: {err}")))?;
+        let _: i64 = self
+            .client
+            .del(self.parent_edges_key(uid))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis del parent_edges failed: {err}"))
             })?;
         Ok(())
     }

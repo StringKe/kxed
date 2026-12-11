@@ -147,4 +147,32 @@ mod tests {
             &authorizer
         ));
     }
+
+    #[test]
+    fn viewer_for_request_does_not_inherit_primary_principal_across_different_guard_same_subject() {
+        let req = context();
+        let admin_guard = GuardName::new("admin").unwrap();
+        let user_guard = GuardName::new("user").unwrap();
+        let admin_id = Arc::new(Identity::new(admin_guard.clone(), "1", "session").unwrap());
+        let user_id = Arc::new(Identity::new(user_guard, "1", "session").unwrap());
+        let mut identities = IdentitySet::new(Some(admin_guard));
+        identities.insert(admin_id).unwrap();
+        identities.insert(Arc::clone(&user_id)).unwrap();
+        req.set_identities(identities).unwrap();
+        req.set_principal(kxed_core::auth::PrincipalUid::new("Admin", "1").unwrap())
+            .unwrap();
+        req.set_auth_context(kxed_core::auth::AuthContext::new().with_tenant("hq"))
+            .unwrap();
+
+        let user_viewer =
+            crate::livecell::assembly::viewer_for_request(Some(&req), Some(user_id.as_ref()));
+        assert_eq!(user_viewer.guard(), Some("user"));
+        assert_eq!(user_viewer.subject(), Some("1"));
+        assert_eq!(
+            user_viewer.principal(),
+            Some(kxed_core::auth::PrincipalUid::new("user", "1").unwrap()),
+            "secondary guard with same numeric subject must never inherit primary Admin principal"
+        );
+        assert!(user_viewer.auth_context().tenant.is_none());
+    }
 }

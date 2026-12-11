@@ -285,9 +285,7 @@ impl MemoryEntityStore {
             guard.edges_by_parent.clear();
             guard.deleted_entities.clear();
             guard.deleted_edges.clear();
-            if !delta.policies.is_empty() {
-                guard.policies.clear();
-            }
+            guard.policies.clear();
         } else {
             for uid in &delta.deleted_entities {
                 guard.entities.remove(uid);

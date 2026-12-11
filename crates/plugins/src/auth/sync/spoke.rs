@@ -67,7 +67,7 @@ impl AuthSyncSpoke {
             return Ok(());
         }
 
-        let prepared = if !delta.policies.is_empty() {
+        let prepared = if !delta.policies.is_empty() || delta.is_full {
             let mut combined = String::new();
             for p in &delta.policies {
                 if p.enabled {
@@ -167,5 +167,97 @@ impl AuthSyncSpoke {
                 }
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::engine::{
+        CedarAuthorizer, EntityStore, MemoryEntityStore, StoredEntity, StoredPolicy,
+    };
+    use kxed_core::auth::{
+        ActionSchema, Authorizer, AuthzRequest, EntityTypeSchema, EntityUid, SchemaFragment,
+        SchemaRegistry,
+    };
+    use std::collections::BTreeMap;
+
+    #[tokio::test]
+    async fn apply_delta_full_with_empty_policies_clears_memory_store_and_authorizer() {
+        let mut reg = SchemaRegistry::new();
+        reg.register_entity(EntityTypeSchema::new("User")).unwrap();
+        reg.register_entity(EntityTypeSchema::new("Doc")).unwrap();
+        reg.register_action(ActionSchema {
+            id: "Doc::Action::\"Read\"".to_owned(),
+            namespace: "Doc".to_owned(),
+            name: "Read".to_owned(),
+            principal_types: vec!["User".to_owned()],
+            resource_types: vec!["Doc".to_owned()],
+            read: true,
+            write: false,
+            sensitive: false,
+        })
+        .unwrap();
+
+        let store = Arc::new(MemoryEntityStore::new());
+        let policy_src =
+            r#"@id("allow-read") permit(principal, action == Doc::Action::"Read", resource);"#;
+        let authz = Arc::new(CedarAuthorizer::build(&reg, policy_src, store.clone()).unwrap());
+        let manifest = AppAuthzManifest {
+            app_slug: "app-a".to_owned(),
+            build_version: "1.0.0".to_owned(),
+            schema_fragment: SchemaFragment::new(None),
+            action_ids: vec!["Doc::Read".to_owned()],
+            display_name: None,
+            admin_url: None,
+            role_templates: Vec::new(),
+        };
+        let spoke = AuthSyncSpoke::new(manifest, Arc::clone(&authz));
+
+        let user = EntityUid::new("User", "u1").unwrap();
+        let doc = EntityUid::new("Doc", "d1").unwrap();
+        let full_v1 = AuthzDeltaSnapshot {
+            revision: 1,
+            is_full: true,
+            entities: vec![
+                StoredEntity::new(user.clone()),
+                StoredEntity::new(doc.clone()),
+            ],
+            edges: Vec::new(),
+            policies: vec![StoredPolicy {
+                id: "allow-read".to_owned(),
+                source: policy_src.to_owned(),
+                revision: 1,
+                enabled: true,
+            }],
+            deleted_entities: Vec::new(),
+            deleted_edges: Vec::new(),
+        };
+        spoke.apply_delta(&full_v1).await.unwrap();
+
+        let req = AuthzRequest::new(user.clone(), "Doc::Action::\"Read\"")
+            .with_resource(doc.clone(), BTreeMap::new());
+        assert!(authz.inspect(&req).await.unwrap().allowed);
+
+        let full_v2_empty_policies = AuthzDeltaSnapshot {
+            revision: 2,
+            is_full: true,
+            entities: vec![StoredEntity::new(user), StoredEntity::new(doc)],
+            edges: Vec::new(),
+            policies: Vec::new(),
+            deleted_entities: Vec::new(),
+            deleted_edges: Vec::new(),
+        };
+        spoke.apply_delta(&full_v2_empty_policies).await.unwrap();
+
+        assert!(
+            store.list_policies().await.unwrap().is_empty(),
+            "full snapshot with empty policies must clear MemoryEntityStore policies"
+        );
+        assert!(
+            !authz.inspect(&req).await.unwrap().allowed,
+            "full snapshot with empty policies must revoke stale Cedar permit policies"
+        );
+        assert_eq!(authz.revision(), 2);
     }
 }

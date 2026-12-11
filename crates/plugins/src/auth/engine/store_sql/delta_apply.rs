@@ -40,16 +40,14 @@ impl SqlEntityStore {
             .map_err(|err| {
                 AuthzError::Unavailable(format!("apply_delta clear edges failed: {err}"))
             })?;
-            if !delta.policies.is_empty() {
-                tx.execute_raw(Statement::from_string(
-                    backend,
-                    format!("DELETE FROM {policies_table}"),
-                ))
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("apply_delta clear policies failed: {err}"))
-                })?;
-            }
+            tx.execute_raw(Statement::from_string(
+                backend,
+                format!("DELETE FROM {policies_table}"),
+            ))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("apply_delta clear policies failed: {err}"))
+            })?;
         } else {
             let del_ent_sql = format!(
                 "UPDATE {entities_table} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
@@ -60,6 +58,18 @@ impl SqlEntityStore {
                 Self::placeholder(backend, 4),
                 Self::placeholder(backend, 5),
                 Self::placeholder(backend, 6),
+            );
+            let del_ent_edges_sql = format!(
+                "UPDATE {edges_table} SET deleted_at = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
+                 WHERE ((child_type = {} AND child_id = {}) OR (parent_type = {} AND parent_id = {})) AND deleted_at IS NULL",
+                Self::placeholder(backend, 1),
+                Self::placeholder(backend, 2),
+                Self::placeholder(backend, 3),
+                Self::placeholder(backend, 4),
+                Self::placeholder(backend, 5),
+                Self::placeholder(backend, 6),
+                Self::placeholder(backend, 7),
+                Self::placeholder(backend, 8),
             );
             for uid in &delta.deleted_entities {
                 tx.execute_raw(Statement::from_sql_and_values(
@@ -77,6 +87,26 @@ impl SqlEntityStore {
                 .await
                 .map_err(|err| {
                     AuthzError::Unavailable(format!("apply_delta delete entity failed: {err}"))
+                })?;
+                tx.execute_raw(Statement::from_sql_and_values(
+                    backend,
+                    del_ent_edges_sql.clone(),
+                    vec![
+                        SeaValue::from(now),
+                        SeaValue::from(Some("sync".to_owned())),
+                        SeaValue::from(now),
+                        SeaValue::from(rev),
+                        SeaValue::from(uid.entity_type().to_owned()),
+                        SeaValue::from(uid.id().to_owned()),
+                        SeaValue::from(uid.entity_type().to_owned()),
+                        SeaValue::from(uid.id().to_owned()),
+                    ],
+                ))
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!(
+                        "apply_delta cascade delete entity edges failed: {err}"
+                    ))
                 })?;
             }
             let del_edge_sql = format!(

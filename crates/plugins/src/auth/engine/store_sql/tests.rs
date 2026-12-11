@@ -263,3 +263,78 @@ async fn bench_sql_store_load_closure() {
         iters as f64 / (ms / 1_000.0)
     );
 }
+
+#[tokio::test]
+async fn apply_delta_full_empty_policies_clears_stale_policies_and_deleted_entity_cascades_edges() {
+    use crate::auth::engine::store::StoreDelta;
+
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let store = SqlEntityStore::new(db);
+    store.ensure_schema().await.unwrap();
+
+    let actor = Actor::new("AdminUser", "root").unwrap();
+    let user = EntityUid::new("User", "u1").unwrap();
+    let role = EntityUid::new("Role", "admin").unwrap();
+    let full_v1 = StoreDelta {
+        revision: 1,
+        is_full: true,
+        entities: vec![
+            StoredEntity::new(user.clone()),
+            StoredEntity::new(role.clone()),
+        ],
+        edges: vec![StoredEdge::new(user.clone(), role.clone(), &actor, "seed")],
+        policies: vec![StoredPolicy {
+            id: "allow-all".to_owned(),
+            source: "permit(principal, action, resource);".to_owned(),
+            revision: 1,
+            enabled: true,
+        }],
+        deleted_entities: Vec::new(),
+        deleted_edges: Vec::new(),
+    };
+    store.apply_delta(&full_v1).await.unwrap();
+    assert_eq!(store.list_policies().await.unwrap().len(), 1);
+    assert_eq!(
+        store
+            .load_closure(std::slice::from_ref(&user), 0)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let inc_del_role = StoreDelta {
+        revision: 2,
+        is_full: false,
+        entities: Vec::new(),
+        edges: Vec::new(),
+        policies: Vec::new(),
+        deleted_entities: vec![role.clone()],
+        deleted_edges: Vec::new(),
+    };
+    store.apply_delta(&inc_del_role).await.unwrap();
+    let closure_after_del = store
+        .load_closure(std::slice::from_ref(&user), 0)
+        .await
+        .unwrap();
+    assert_eq!(closure_after_del.len(), 1);
+    assert!(
+        closure_after_del[0].parents.is_empty(),
+        "deleting role via incremental delta must cascade-delete edges referencing it"
+    );
+
+    let full_empty_policies = StoreDelta {
+        revision: 3,
+        is_full: true,
+        entities: vec![StoredEntity::new(user.clone())],
+        edges: Vec::new(),
+        policies: Vec::new(),
+        deleted_entities: Vec::new(),
+        deleted_edges: Vec::new(),
+    };
+    store.apply_delta(&full_empty_policies).await.unwrap();
+    assert!(
+        store.list_policies().await.unwrap().is_empty(),
+        "full snapshot with empty policies must clear previously synced policies"
+    );
+}

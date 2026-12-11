@@ -123,17 +123,19 @@ pub(crate) fn viewer_for_request(
     if !viewer.is_authenticated() {
         return viewer;
     }
-    if let Some(principal) = request.principal() {
-        if viewer.subject() == Some(principal.id()) {
-            viewer = viewer.with_principal(principal);
-        }
-    }
     let same_primary = match (request.identity().as_deref(), identity) {
         (Some(primary), Some(current)) => {
             primary.guard() == current.guard() && primary.subject() == current.subject()
         }
         _ => false,
     };
+    if same_primary {
+        if let Some(principal) = request.principal() {
+            if viewer.subject() == Some(principal.id()) {
+                viewer = viewer.with_principal(principal);
+            }
+        }
+    }
     let auth_ctx = if same_primary {
         let mut ctx = request.auth_context();
         if let Some(identity) = identity {

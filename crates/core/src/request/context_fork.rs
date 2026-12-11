@@ -33,6 +33,18 @@ fn clone_attachments(
     cloned
 }
 
+fn same_scoped_identity(parent: &Identity, target: &Identity) -> bool {
+    parent.guard() == target.guard()
+        && parent.subject() == target.subject()
+        && parent.tenant() == target.tenant()
+        && parent.auth_session() == target.auth_session()
+        && parent.credential_id() == target.credential_id()
+        && parent.impersonator() == target.impersonator()
+        && parent.abilities() == target.abilities()
+        && parent.scheme() == target.scheme()
+        && parent.is_cookie_session() == target.is_cookie_session()
+}
+
 fn cancellation_slot(token: Option<CancellationToken>) -> Option<Mutex<Cancellation>> {
     token.map(|token| {
         let cancelled = token.is_cancelled();
@@ -90,16 +102,14 @@ impl RequestContext {
             attachments,
         } = self.0.as_ref();
 
-        let same_subject = who.as_ref().is_some_and(|target| {
+        let same_identity = who.as_ref().is_some_and(|target| {
             identities
                 .get()
                 .and_then(IdentitySet::primary)
-                .is_some_and(|parent| {
-                    parent.guard() == target.guard() && parent.subject() == target.subject()
-                })
+                .is_some_and(|parent| same_scoped_identity(parent, target))
         });
         let (next_identities, next_principal, next_auth_context) = match who {
-            Some(target) if same_subject => (
+            Some(target) if same_identity => (
                 once_with(IdentitySet::single(target)),
                 clone_once(principal),
                 clone_once(auth_context),

@@ -215,3 +215,85 @@ fn fork_with_override_replaces_identity_triad_but_keeps_request_authorizer_and_a
     assert!(Arc::ptr_eq(&forked.authorizer().unwrap(), &authorizer));
     assert_eq!(forked.attachment::<Tag>().as_deref(), Some(&Tag("site-a")));
 }
+
+#[test]
+fn fork_scoped_identity_rejects_auth_inheritance_for_restricted_pat_or_mismatched_scope() {
+    let parent_id = Arc::new(
+        Identity::new(GuardName::new("user").unwrap(), "alice", "session")
+            .unwrap()
+            .with_tenant("acme")
+            .unwrap()
+            .with_auth_session("sess-1")
+            .unwrap(),
+    );
+    let source = RequestContext::new("req-ce-ctx-1", AppState::default());
+    source.set_identity(Arc::clone(&parent_id)).unwrap();
+    source
+        .set_principal(PrincipalUid::new("Employee", "alice").unwrap())
+        .unwrap();
+    let mut parent_auth = AuthContext::new()
+        .with_tenant("acme")
+        .with_metadata("department", crate::auth::AttrValue::from("ops"));
+    parent_auth.recent_auth = Some(crate::auth::RecentAuth::verified(10, "passkey"));
+    source.set_auth_context(parent_auth).unwrap();
+
+    let pat_id = Arc::new(
+        Identity::new(GuardName::new("user").unwrap(), "alice", "pat")
+            .unwrap()
+            .with_tenant("acme")
+            .unwrap()
+            .with_credential_id("pat-1")
+            .unwrap()
+            .with_abilities(["orders:read"])
+            .unwrap(),
+    );
+    let pat_fork = source.fork_scoped_identity(AppState::default(), Some(pat_id));
+    assert_eq!(
+        pat_fork.principal(),
+        Some(PrincipalUid::new("user", "alice").unwrap())
+    );
+    assert!(pat_fork.auth_context().is_restricted_token);
+    assert!(pat_fork.auth_context().recent_auth.is_none());
+    assert!(!pat_fork.auth_context().metadata.contains_key("department"));
+
+    let cross_tenant = Arc::new(
+        Identity::new(GuardName::new("user").unwrap(), "alice", "session")
+            .unwrap()
+            .with_tenant("beta")
+            .unwrap()
+            .with_auth_session("sess-1")
+            .unwrap(),
+    );
+    let tenant_fork = source.fork_scoped_identity(AppState::default(), Some(cross_tenant));
+    assert_eq!(
+        tenant_fork.principal(),
+        Some(PrincipalUid::new("user", "alice").unwrap())
+    );
+    assert_eq!(tenant_fork.auth_context().tenant.as_deref(), Some("beta"));
+    assert!(tenant_fork.auth_context().recent_auth.is_none());
+
+    let other_session = Arc::new(
+        Identity::new(GuardName::new("user").unwrap(), "alice", "session")
+            .unwrap()
+            .with_tenant("acme")
+            .unwrap()
+            .with_auth_session("sess-2")
+            .unwrap(),
+    );
+    let session_fork = source.fork_scoped_identity(AppState::default(), Some(other_session));
+    assert!(session_fork.auth_context().recent_auth.is_none());
+
+    let operator = Identity::new(GuardName::new("admin").unwrap(), "root", "session").unwrap();
+    let impersonated = Arc::new(
+        Identity::new(GuardName::new("user").unwrap(), "alice", "session")
+            .unwrap()
+            .with_tenant("acme")
+            .unwrap()
+            .with_auth_session("sess-1")
+            .unwrap()
+            .with_impersonator(operator)
+            .unwrap(),
+    );
+    let imp_fork = source.fork_scoped_identity(AppState::default(), Some(impersonated));
+    assert!(imp_fork.auth_context().recent_auth.is_none());
+}

@@ -88,16 +88,19 @@ impl DomainEventStore for MemoryDomainEventStore {
         Box::pin(async move {
             let mut state = self.state.lock();
             let mut claimed = Vec::new();
-            for row in state.outbox.values_mut() {
-                if claimed.len() >= limit as usize {
-                    break;
-                }
-                if row.status == OutboxStatus::Pending
-                    && row.next_attempt_at_ms <= now_ms
-                    && row.lease_until_ms <= now_ms
-                {
-                    row.lease_owner = Some(owner.clone());
-                    row.lease_until_ms = lease_until_ms;
+            for row in state
+                .outbox
+                .values_mut()
+                .filter(|r| r.status == OutboxStatus::Pending && r.lease_until_ms <= now_ms)
+            {
+                if row.attempts >= row.max_attempts {
+                    row.status = OutboxStatus::DeadLetter;
+                    (row.lease_owner, row.lease_until_ms) = (None, 0);
+                    row.last_error.get_or_insert_with(|| {
+                        "max delivery attempts exhausted after lease expiry".to_owned()
+                    });
+                } else if claimed.len() < limit as usize && row.next_attempt_at_ms <= now_ms {
+                    (row.lease_owner, row.lease_until_ms) = (Some(owner.clone()), lease_until_ms);
                     row.attempts = row.attempts.saturating_add(1);
                     claimed.push(row.clone());
                 }
@@ -165,15 +168,12 @@ impl DomainEventStore for MemoryDomainEventStore {
         Box::pin(async move {
             let mut state = self.state.lock();
             let mut count = 0_u64;
-            for row in state.outbox.values_mut() {
-                if row.status == OutboxStatus::Pending
-                    && row.lease_owner.as_deref() == Some(owner.as_str())
-                {
-                    row.lease_owner = None;
-                    row.lease_until_ms = 0;
-                    row.attempts = row.attempts.saturating_sub(1);
-                    count += 1;
-                }
+            for row in state.outbox.values_mut().filter(|r| {
+                r.status == OutboxStatus::Pending && r.lease_owner.as_deref() == Some(&owner)
+            }) {
+                (row.lease_owner, row.lease_until_ms) = (None, 0);
+                row.attempts = row.attempts.saturating_sub(1);
+                count += 1;
             }
             Ok(count)
         })
@@ -204,15 +204,15 @@ impl DomainEventStore for MemoryDomainEventStore {
         let event_id = event_id.to_owned();
         Box::pin(async move {
             let mut state = self.state.lock();
-            let Some(&id) = state.event_id_index.get(&event_id) else {
+            let Some(row) = state
+                .event_id_index
+                .get(&event_id)
+                .copied()
+                .and_then(|id| state.outbox.get_mut(&id))
+                .filter(|row| row.status == OutboxStatus::DeadLetter)
+            else {
                 return Ok(false);
             };
-            let Some(row) = state.outbox.get_mut(&id) else {
-                return Ok(false);
-            };
-            if row.status != OutboxStatus::DeadLetter {
-                return Ok(false);
-            }
             reset_dead_letter_row(row, now_ms);
             Ok(true)
         })
@@ -221,12 +221,14 @@ impl DomainEventStore for MemoryDomainEventStore {
     fn retry_all_dead_letters(&self, now_ms: i64) -> BoxFuture<'_, Result<u64, DomainEventError>> {
         Box::pin(async move {
             let mut state = self.state.lock();
+            let dead = state
+                .outbox
+                .values_mut()
+                .filter(|row| row.status == OutboxStatus::DeadLetter);
             let mut count = 0_u64;
-            for row in state.outbox.values_mut() {
-                if row.status == OutboxStatus::DeadLetter {
-                    reset_dead_letter_row(row, now_ms);
-                    count += 1;
-                }
+            for row in dead {
+                reset_dead_letter_row(row, now_ms);
+                count += 1;
             }
             Ok(count)
         })
@@ -328,12 +330,13 @@ fn update_leased(
     owner: &str,
     apply: impl FnOnce(&mut OutboxRecord),
 ) -> bool {
-    let Some(row) = state.outbox.get_mut(&id) else {
+    let Some(row) = state
+        .outbox
+        .get_mut(&id)
+        .filter(|row| row.lease_owner.as_deref() == Some(owner))
+    else {
         return false;
     };
-    if row.lease_owner.as_deref() != Some(owner) {
-        return false;
-    }
     row.lease_owner = None;
     row.lease_until_ms = 0;
     apply(row);
@@ -341,10 +344,6 @@ fn update_leased(
 }
 
 fn reset_dead_letter_row(row: &mut OutboxRecord, now_ms: i64) {
-    row.status = OutboxStatus::Pending;
-    row.attempts = 0;
-    row.next_attempt_at_ms = now_ms;
-    row.lease_owner = None;
-    row.lease_until_ms = 0;
-    row.last_error = None;
+    (row.status, row.attempts, row.next_attempt_at_ms) = (OutboxStatus::Pending, 0, now_ms);
+    (row.lease_owner, row.lease_until_ms, row.last_error) = (None, 0, None);
 }
