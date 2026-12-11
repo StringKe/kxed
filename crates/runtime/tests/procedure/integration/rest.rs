@@ -176,7 +176,14 @@ async fn post_patch_and_bound_policy_enforce_path_precedence_and_anti_enumeratio
     let refused = send(&bob, patch_req("/api/items/1")).await;
     let missing = send(&bob, patch_req("/api/items/99")).await;
     assert_eq!(refused.0, StatusCode::NOT_FOUND);
-    assert_eq!(refused.2, missing.2, "anti-enumeration 404 body must match");
+    let mut refused_body: serde_json::Value = serde_json::from_str(&refused.2).unwrap();
+    let mut missing_body: serde_json::Value = serde_json::from_str(&missing.2).unwrap();
+    refused_body.as_object_mut().unwrap().remove("request_id");
+    missing_body.as_object_mut().unwrap().remove("request_id");
+    assert_eq!(
+        refused_body, missing_body,
+        "anti-enumeration 404 body must match"
+    );
 
     let sam = as_user(running.http().unwrap(), app, "sam");
     let forbidden = send(&sam, patch_req("/api/items/1")).await;
