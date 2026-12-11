@@ -131,3 +131,82 @@ fn table_defaults_use_cursor_pagination_with_25_per_page() {
     assert_eq!(defaults.per_page(), 25);
     assert!(defaults.uses_cursor());
 }
+
+#[tokio::test]
+async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_title() {
+    use crate::fly::panel::ViewerTimezone;
+    use crate::sdui::table::MemoryRecords;
+
+    let mut state = TableState::new(
+        "audit_logs",
+        MemoryRecords::new([json!({
+            "id": "10",
+            "created_at": "2026-12-11T23:03:55.142Z",
+            "kind": "authz_change",
+            "entity": "role",
+            "subject_id": "r-1",
+            "action": "entity_updated",
+            "actor": "web:1",
+            "tenant_id": ""
+        })]),
+    );
+    state.load().await;
+
+    let dubai = ViewerTimezone::new("Asia/Dubai").expect("valid tz");
+    let errors = BTreeMap::new();
+    let empty = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &empty, &viewer, RenderOperation::Direct, false);
+
+    let table_html = crate::fly::panel::timezone::scope_sync(&dubai, || {
+        AuditLogResource::new()
+            .table_for(&state)
+            .render_schema(&ctx)
+            .into_string()
+    });
+    assert!(
+        table_html.contains(r#"datetime="2026-12-11T23:03:55.142Z""#),
+        "{table_html}"
+    );
+    assert!(
+        table_html.contains(r#"data-livecell-local-time="datetime-ms""#),
+        "{table_html}"
+    );
+    assert!(
+        table_html.contains(r#"data-livecell-tz="Asia/Dubai""#),
+        "{table_html}"
+    );
+    assert!(
+        table_html.contains(r#"title="2026-12-12 03:03:55 UTC+04:00""#),
+        "{table_html}"
+    );
+    assert!(
+        table_html.contains(">2026-12-12 03:03:55.142</time>"),
+        "{table_html}"
+    );
+    assert!(
+        !table_html.contains("23:03:55 UTC\""),
+        "must not emit raw UTC title without business offset: {table_html}"
+    );
+
+    let record = state.records()[0].value().clone();
+    let detail_ctx =
+        ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false);
+    let detail_html = crate::fly::panel::timezone::scope_sync(&dubai, || {
+        summary_infolist(&record)
+            .render_schema(&detail_ctx)
+            .into_string()
+    });
+    assert!(
+        detail_html.contains(r#"datetime="2026-12-11T23:03:55.142Z""#),
+        "{detail_html}"
+    );
+    assert!(
+        detail_html.contains(r#"title="2026-12-12 03:03:55 UTC+04:00""#),
+        "{detail_html}"
+    );
+    assert!(
+        detail_html.contains(">2026-12-12 03:03:55.142</time>"),
+        "{detail_html}"
+    );
+}

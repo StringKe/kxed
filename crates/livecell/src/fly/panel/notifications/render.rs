@@ -153,10 +153,8 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         );
     }
     let datetime = iso_utc(item.created_at);
-    let shown = datetime.replace('T', " ").replace('Z', " UTC");
     TimelineItem::content(parts.to_html())
         .title(crate::fly::i18n::label(ctx, &item.title))
-        .time(shown)
         .datetime(datetime)
         .viewer_time_zone()
         .color(if unread {

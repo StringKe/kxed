@@ -30,6 +30,7 @@ mod sanitize;
 pub mod schema;
 pub mod table;
 pub(crate) mod temporal;
+pub mod time;
 pub mod timeline;
 pub mod tree;
 pub mod value;
@@ -208,6 +209,7 @@ pub use table::{
     MAX_PER_PAGE, MAX_SEARCH_CHARS, REORDER_SEGMENT, SEARCH_PREFIX,
 };
 pub use temporal::{TemporalColumnKind, TimestampUnit};
+pub use time::{render_timestamp, render_timestamp_in_tz, TimeDisplay, TimeStyle};
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{
     conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,

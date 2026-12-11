@@ -6,8 +6,8 @@ use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::temporal::{
-    build_time_element, default_display_text, default_display_text_with_millis,
-    normalize_temporal_value, split_date, TemporalColumnKind, TimeRenderSpec, TimestampUnit,
+    build_time_element, normalize_temporal_value, split_date, TemporalColumnKind, TimeRenderSpec,
+    TimestampUnit,
 };
 use crate::sdui::Html;
 
@@ -41,7 +41,7 @@ impl DateColumn {
         }
     }
 
-    /// 按查看者/业务时区显示（瞬时时刻默认开启）：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
+    /// 按查看者/业务时区显示（瞬时时刻默认开启）：正文按当前时区渲染且不带偏移，悬停 `title` 显示业务时间与时区偏移（如 `UTC+04:00`），浏览器 runtime 按 `data-livecell-tz` 或本地时区同步。
     pub fn viewer_time_zone(mut self) -> Self {
         self.viewer_time_zone = true;
         self
@@ -70,7 +70,7 @@ impl DateColumn {
         self
     }
 
-    /// 显式在 `<time>` 上输出 hover `title="YYYY-MM-DD HH:mm:ss UTC"`。
+    /// 显式在 `<time>` 上输出悬停 `title="YYYY-MM-DD HH:mm:ss UTC±HH:MM"`。
     pub fn utc_tooltip(mut self) -> Self {
         self.utc_tooltip = Some(true);
         self
@@ -151,31 +151,14 @@ impl TableColumn for DateColumn {
         } else {
             normalize_temporal_value(cell.value(), &raw_state, self.timestamp_unit)
         };
-        let raw = match &self.text {
-            Some(text) => text.get(cell.ctx()),
-            None if self.calendar_date => normalized.clone(),
-            None if self.with_millis && !self.date_only => {
-                default_display_text_with_millis(&normalized)
-            }
-            None => default_display_text(&normalized, self.date_only),
-        };
+        let custom_text = self.text.as_ref().map(|text| text.get(cell.ctx()));
         let machine = match &self.datetime {
             Some(datetime) => datetime.get(cell.ctx()),
             None => normalized,
         };
-        let localized_preview = !self.calendar_date
-            && (self.viewer_time_zone || self.relative)
-            && self.text.is_none()
-            && !machine.is_empty();
-        let display_text = if localized_preview {
-            raw
-        } else {
-            cell.decorated_text(&raw)
-        };
-        let (time, localized) = build_time_element(&TimeRenderSpec {
+        let (time, _localized) = build_time_element(&TimeRenderSpec {
             machine: &machine,
-            display_text: &display_text,
-            custom_text: self.text.is_some(),
+            custom_text: custom_text.as_deref(),
             date_only: self.date_only,
             calendar_date: self.calendar_date,
             viewer_time_zone: self.viewer_time_zone,
@@ -183,9 +166,6 @@ impl TableColumn for DateColumn {
             with_millis: self.with_millis,
             utc_tooltip: self.utc_tooltip,
         });
-        if !localized {
-            return cell.decorated(time);
-        }
         // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
         let column = cell.column();
         let affix = |slot: &Option<Closure<String>>| {
@@ -265,7 +245,11 @@ mod tz_tests {
         let store = Arc::new(MemoryTimezoneStore::new());
         Panel::new("admin", "/admin", Arc::new(AllowAll))
             .defaults(PanelDefaults::new().timezone("America/Sao_Paulo"))
-            .timezone_switcher(TimezoneSwitcher::new().store(store))
+            .timezone_switcher(
+                TimezoneSwitcher::new()
+                    .option("Asia/Dubai", "Asia/Dubai")
+                    .store(store),
+            )
             .page("/dates", "Dates", DateProbe::default)
             .register(&runtime)
             .expect("register panel");
@@ -281,13 +265,29 @@ mod tz_tests {
             "{initial}"
         );
         assert!(
-            initial.contains("title=\"2026-09-05 11:22:33 UTC\""),
+            initial.contains("title=\"2026-09-05 08:22:33 UTC-03:00\""),
             "{initial}"
         );
+        assert!(initial.contains(">2026-09-05 08:22:33</time>"), "{initial}");
         assert!(
             initial.contains("data-livecell-local-time=\"date\""),
             "{initial}"
         );
+
+        test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Dubai")])
+            .await
+            .expect("switch to Asia/Dubai");
+        let dubai = test.html().to_owned();
+        assert!(dubai.contains("data-livecell-tz=\"Asia/Dubai\""), "{dubai}");
+        assert!(
+            dubai.contains("datetime=\"2026-09-05T11:22:33Z\""),
+            "{dubai}"
+        );
+        assert!(
+            dubai.contains("title=\"2026-09-05 15:22:33 UTC+04:00\""),
+            "{dubai}"
+        );
+        assert!(dubai.contains(">2026-09-05 15:22:33</time>"), "{dubai}");
 
         test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Shanghai")])
             .await
@@ -295,6 +295,14 @@ mod tz_tests {
         let switched = test.html().to_owned();
         assert!(
             switched.contains("data-livecell-tz=\"Asia/Shanghai\""),
+            "{switched}"
+        );
+        assert!(
+            switched.contains("title=\"2026-09-05 19:22:33 UTC+08:00\""),
+            "{switched}"
+        );
+        assert!(
+            switched.contains(">2026-09-05 19:22:33</time>"),
             "{switched}"
         );
         let plain_part = switched

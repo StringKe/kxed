@@ -50,8 +50,20 @@ fn a_viewer_time_zone_entry_writes_a_local_time_element_with_affixes_outside() {
                 )
         },
     );
-    let time = "at <time data-livecell-local-time=\"datetime\" datetime=\"2026-11-22T08:05:09.123Z\">2026-11-22 08:05:09 UTC</time>";
-    assert!(html.contains(time), "{html}");
+    assert!(html.contains("at <time "), "{html}");
+    assert!(
+        html.contains("data-livecell-local-time=\"datetime\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("datetime=\"2026-11-22T08:05:09.123Z\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("title=\"2026-11-22 08:05:09 UTC+00:00\""),
+        "{html}"
+    );
+    assert!(html.contains(">2026-11-22 08:05:09</time>"), "{html}");
     assert!(html.contains(PLACEHOLDER), "{html}");
     assert!(html.contains(">custom</dd>"), "{html}");
     assert_eq!(html.matches("<time").count(), 1, "{html}");

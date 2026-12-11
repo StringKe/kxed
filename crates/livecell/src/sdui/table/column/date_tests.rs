@@ -55,7 +55,11 @@ fn viewer_time_zone_cells_mark_the_time_for_the_runtime_and_keep_the_utc_fallbac
         local.contains("datetime=\"2026-09-05T11:22:33Z\""),
         "{local}"
     );
-    assert!(local.contains(">2026-09-05 11:22:33 UTC</time>"), "{local}");
+    assert!(
+        local.contains("title=\"2026-09-05 11:22:33 UTC+00:00\""),
+        "{local}"
+    );
+    assert!(local.contains(">2026-09-05 11:22:33</time>"), "{local}");
     assert!(local.contains("at <time"), "{local}");
 
     let date = cell(
@@ -84,8 +88,11 @@ fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative(
         json!({"created_at": 1_788_607_353_i64}),
     );
     assert!(secs.contains("datetime=\"2026-09-05T11:22:33Z\""), "{secs}");
-    assert!(secs.contains("title=\"2026-09-05 11:22:33 UTC\""), "{secs}");
-    assert!(secs.contains(">2026-09-05 11:22:33 UTC</time>"), "{secs}");
+    assert!(
+        secs.contains("title=\"2026-09-05 11:22:33 UTC+00:00\""),
+        "{secs}"
+    );
+    assert!(secs.contains(">2026-09-05 11:22:33</time>"), "{secs}");
 
     let millis = cell(
         &DateColumn::make("created_at").viewer_time_zone(),
@@ -96,7 +103,7 @@ fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative(
         "{millis}"
     );
     assert!(
-        millis.contains("title=\"2026-09-05 11:22:33 UTC\""),
+        millis.contains("title=\"2026-09-05 11:22:33 UTC+00:00\""),
         "{millis}"
     );
 
@@ -124,7 +131,7 @@ fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative(
         "{pre_epoch}"
     );
     assert!(
-        pre_epoch.contains("title=\"1969-12-31 00:00:00 UTC\""),
+        pre_epoch.contains("title=\"1969-12-31 00:00:00 UTC+00:00\""),
         "{pre_epoch}"
     );
 

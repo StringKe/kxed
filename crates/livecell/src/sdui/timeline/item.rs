@@ -2,7 +2,7 @@
 
 use super::{TIMELINE_CONTENT, TIMELINE_DOT, TIMELINE_ITEM, TIMELINE_LABEL, TIMELINE_RAIL};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
-use crate::sdui::{Html, HtmlDiv, HtmlLi, HtmlSpan, HtmlTime, ToHtml};
+use crate::sdui::{Html, HtmlDiv, HtmlLi, HtmlSpan, HtmlTime, TimeDisplay, ToHtml};
 
 /// 内容落在时间轴的哪一侧。`End` 是内容在轴右侧（书写方向的结束侧）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,17 +150,25 @@ impl TimelineItem {
     }
 
     fn label(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let text = self.time.as_ref()?.get(ctx);
-        let mut time = HtmlTime::new().child(Html::text(&text));
-        if let Some(datetime) = &self.datetime {
-            let datetime = datetime.get(ctx);
-            if !datetime.is_empty() {
-                time = time.datetime(datetime);
-                if self.viewer_time_zone {
-                    time = time.data("livecell-local-time", "datetime");
-                }
+        let datetime = self
+            .datetime
+            .as_ref()
+            .map(|value| value.get(ctx))
+            .filter(|value| !value.is_empty());
+        let time = match (datetime, self.viewer_time_zone) {
+            (Some(datetime), true) => TimeDisplay::iso(datetime).render(),
+            (Some(datetime), false) => {
+                let text = self.time.as_ref()?.get(ctx);
+                HtmlTime::new()
+                    .datetime(datetime)
+                    .child(Html::text(&text))
+                    .to_html()
             }
-        }
+            (None, _) => {
+                let text = self.time.as_ref()?.get(ctx);
+                HtmlTime::new().child(Html::text(&text)).to_html()
+            }
+        };
         Some(
             HtmlDiv::new()
                 .class(TIMELINE_LABEL.default_classes())

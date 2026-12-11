@@ -23,7 +23,11 @@ fn assert_local_time(footer: &str, lead: &str) {
         footer.contains("data-livecell-local-time=\"datetime\""),
         "{footer}"
     );
-    assert!(footer.contains(">2026-10-19 10:42 UTC</time>"), "{footer}");
+    assert!(
+        footer.contains("title=\"2026-10-19 10:42:00 UTC+00:00\""),
+        "{footer}"
+    );
+    assert!(footer.contains(">2026-10-19 10:42</time>"), "{footer}");
 }
 
 fn revenue() -> StatWidget {

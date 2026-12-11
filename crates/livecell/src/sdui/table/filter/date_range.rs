@@ -123,7 +123,7 @@ impl DateRangeFilter {
         if let Some(iana) = &self.iana_timezone {
             return Some(iana.clone());
         }
-        crate::sdui::temporal::current_viewer_tz()
+        crate::sdui::time::current_viewer_tz_name()
     }
 
     fn today(&self) -> (i32, u32, u32) {

@@ -4,8 +4,8 @@ use kxed_livecell::elements::{
     HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
     HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
-use kxed_livecell::fly::account::{format_timestamp_in_tz, ApiTokenSummary};
-use kxed_livecell::sdui::{Badge, Color, EmptyState, Link, Schema, Size};
+use kxed_livecell::fly::account::ApiTokenSummary;
+use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Link, Schema, Size};
 use kxed_livecell::Html as Content;
 
 pub(super) fn token_list(
@@ -69,7 +69,7 @@ pub(super) fn token_list(
                         .child(Content::text(&t("fly-api-tokens-never-used")))
                         .to_html()
                 },
-                |ts| format_timestamp_in_tz(ts, tz),
+                |ts| render_timestamp_in_tz(ts, tz),
             );
             let mut revoke_form = HtmlForm::new()
                 .attr("method", "post")
@@ -123,13 +123,13 @@ pub(super) fn token_list(
             row.child(
                 HtmlTd::new()
                     .class("kxed-fly-pat-meta")
-                    .child(format_timestamp_in_tz(token.created_at, tz)),
+                    .child(render_timestamp_in_tz(token.created_at, tz)),
             )
             .child(HtmlTd::new().class("kxed-fly-pat-meta").child(last_used))
             .child(
                 HtmlTd::new()
                     .class("kxed-fly-pat-meta")
-                    .child(format_timestamp_in_tz(token.expires_at, tz)),
+                    .child(render_timestamp_in_tz(token.expires_at, tz)),
             )
             .child(
                 HtmlTd::new()

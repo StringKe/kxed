@@ -74,7 +74,11 @@ fn flow_steps_are_read_only_and_mark_only_the_current_step() {
         html.contains("data-livecell-local-time=\"datetime\""),
         "{html}"
     );
-    assert!(html.contains(">2026-11-02 08:30:00 UTC</time>"), "{html}");
+    assert!(
+        html.contains("title=\"2026-11-02 08:30:00 UTC+00:00\""),
+        "{html}"
+    );
+    assert!(html.contains(">2026-11-02 08:30:00</time>"), "{html}");
     assert!(html.contains(">Not yet</span>"));
     assert!(!html.contains("<button") && !html.contains("data-livecell-click"));
 }

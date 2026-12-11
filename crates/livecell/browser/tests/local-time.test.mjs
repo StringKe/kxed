@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { formatFullDateTime, localizeTimes, localTimeText, normalizeTimeZone, updateTimezoneClocks } from '../extensions/local-time.ts'
+import { formatFullDateTime, localizeTimes, localTimeText, localTimeTitle, normalizeTimeZone, updateTimezoneClocks } from '../extensions/local-time.ts'
 
 test('zoned instants are rewritten in the viewer time zone with the server text shape', () => {
   assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', 'Asia/Shanghai'), '2026-10-19 11:28:05')
@@ -25,11 +25,23 @@ test('invalid IANA time zone falls back to local time without throwing', () => {
   assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', '   '), localExpected)
 })
 
-test('localizeTimes respects per-element data-livecell-tz and gracefully falls back on invalid zones', () => {
-  const makeTime = (attrs, textContent = '') => ({
-    textContent,
-    getAttribute: (name) => (name in attrs ? attrs[name] : null),
-    matches: () => true,
+test('localizeTimes respects per-element data-livecell-tz, syncs UTC±HH:MM title, and falls back on invalid zones', () => {
+  const makeTime = (attrs, textContent = '') => {
+    const store = { ...attrs }
+    return {
+      textContent,
+      getAttribute: (name) => (name in store ? store[name] : null),
+      setAttribute: (name, value) => {
+        store[name] = value
+      },
+      matches: () => true,
+    }
+  }
+  const dubai = makeTime({
+    datetime: '2026-12-11T23:03:55.142Z',
+    'data-livecell-local-time': 'datetime-ms',
+    'data-livecell-tz': 'Asia/Dubai',
+    title: '2026-12-11 23:03:55 UTC',
   })
   const tokyo = makeTime({ datetime: '2026-10-19T03:28:05Z', 'data-livecell-local-time': 'datetime', 'data-livecell-tz': 'Asia/Tokyo' })
   const ny = makeTime({ datetime: '2026-10-19T03:28:05Z', 'data-livecell-local-time': 'date', 'data-livecell-tz': 'America/New_York' })
@@ -38,14 +50,28 @@ test('localizeTimes respects per-element data-livecell-tz and gracefully falls b
 
   vi.stubGlobal('document', { documentElement: { lang: 'en-US' } })
   try {
-    localizeTimes({ querySelectorAll: () => [tokyo, ny, broken, fallback] }, 'UTC')
+    localizeTimes({ querySelectorAll: () => [dubai, tokyo, ny, broken, fallback] }, 'UTC')
+    assert.equal(dubai.textContent, '2026-12-12 03:03:55.142')
+    assert.equal(dubai.getAttribute('title'), '2026-12-12 03:03:55 UTC+04:00')
     assert.equal(tokyo.textContent, '2026-10-19 12:28:05')
+    assert.equal(tokyo.getAttribute('title'), '2026-10-19 12:28:05 UTC+09:00')
     assert.equal(ny.textContent, '2026-10-18')
+    assert.equal(ny.getAttribute('title'), '2026-10-18 23:28:05 UTC-04:00')
     assert.equal(broken.textContent, localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US'))
+    assert.equal(broken.getAttribute('title'), localTimeTitle('2026-10-19T03:28:05Z', 'en-US'))
     assert.equal(fallback.textContent, '2026-10-19 03:28:05')
+    assert.equal(fallback.getAttribute('title'), '2026-10-19 03:28:05 UTC+00:00')
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+test('localTimeTitle formats business wall time with UTC±HH:MM offset across zones', () => {
+  assert.equal(localTimeTitle('2026-12-11T23:03:55Z', 'zh-CN', 'Asia/Dubai'), '2026-12-12 03:03:55 UTC+04:00')
+  assert.equal(localTimeTitle('2026-12-11T23:03:55Z', 'en-US', 'UTC'), '2026-12-11 23:03:55 UTC+00:00')
+  assert.equal(localTimeTitle('2026-09-05T11:22:33Z', 'en-US', 'Asia/Calcutta'), '2026-09-05 16:52:33 UTC+05:30')
+  assert.equal(localTimeTitle('2026-09-05T11:22:33Z', 'en-US', 'America/Sao_Paulo'), '2026-09-05 08:22:33 UTC-03:00')
+  assert.equal(localTimeTitle('2026-10-19T10:42Z', 'en-US', 'Asia/Dubai'), '2026-10-19 14:42:00 UTC+04:00')
 })
 
 test('legacy IANA aliases normalize consistently and relative style formats human diffs', () => {

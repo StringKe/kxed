@@ -5,8 +5,7 @@ use kxed_livecell::elements::{
     HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
     ToHtml,
 };
-use kxed_livecell::fly::account::format_timestamp_in_tz;
-use kxed_livecell::sdui::{Color, EmptyState, Link, Schema, Size};
+use kxed_livecell::sdui::{render_timestamp_in_tz, Color, EmptyState, Link, Schema, Size};
 use kxed_livecell::{Html, MessageArg};
 
 pub(super) fn credential_list(
@@ -190,7 +189,7 @@ fn delete_passkey_control(
 fn render_labeled_time(words: &Words, key: &str, unix_secs: i64) -> Html {
     const TIME_SLOT: &str = "\u{E000}";
     let template = words.t_with(key, &[("time", MessageArg::from(TIME_SLOT))]);
-    let time_html = format_timestamp_in_tz(unix_secs, words.timezone());
+    let time_html = render_timestamp_in_tz(unix_secs, words.timezone());
     let mut span = HtmlSpan::new();
     if let Some((before, after)) = template.split_once(TIME_SLOT) {
         if !before.is_empty() {

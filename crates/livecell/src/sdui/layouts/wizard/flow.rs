@@ -4,8 +4,7 @@ use super::status::{finish_icon, StatusLabels, StepStatus};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::value::standard_date_time;
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlSpan, HtmlTime, ToHtml};
+use crate::sdui::{Assets, Html, HtmlDiv, HtmlSpan, TimeDisplay, ToHtml};
 
 const FLOW_STEPS: ElementKind = ElementKind::new("kxed-flow-steps");
 
@@ -151,11 +150,7 @@ impl FlowSteps {
             .map(|at| at.get(ctx))
             .filter(|at| !at.is_empty());
         let content = match (at, &step.description) {
-            (Some(at), _) => HtmlTime::new()
-                .datetime(at.clone())
-                .data("livecell-local-time", "datetime")
-                .child(Html::text(&standard_date_time(&at)))
-                .to_html(),
+            (Some(at), _) => TimeDisplay::iso(at).render(),
             (None, Some(description)) => Html::text(&description.get(ctx)),
             (None, None) => return None,
         };

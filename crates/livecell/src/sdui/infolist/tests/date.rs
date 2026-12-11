@@ -31,7 +31,11 @@ fn date_entry_supports_iso_unix_timestamps_relative_and_utc_title() {
         html.contains("data-livecell-local-time=\"datetime\""),
         "{html}"
     );
-    assert!(html.contains("title=\"2026-09-05 11:22:33 UTC\""), "{html}");
+    assert!(
+        html.contains("title=\"2026-09-05 11:22:33 UTC+00:00\""),
+        "{html}"
+    );
+    assert!(html.contains(">2026-09-05 11:22:33</time>"), "{html}");
     assert!(html.contains("at <time"), "{html}");
     assert!(html.contains("</time>."), "{html}");
     assert!(
@@ -112,7 +116,11 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
     let store = Arc::new(MemoryTimezoneStore::new());
     Panel::new("admin", "/admin", Arc::new(AllowAll))
         .defaults(PanelDefaults::new().timezone("Asia/Calcutta"))
-        .timezone_switcher(TimezoneSwitcher::new().store(store))
+        .timezone_switcher(
+            TimezoneSwitcher::new()
+                .option("Asia/Dubai", "Asia/Dubai")
+                .store(store),
+        )
         .page("/entry", "Entry", EntryProbe::default)
         .register(&runtime)
         .expect("register panel");
@@ -127,9 +135,25 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
         "{initial}"
     );
     assert!(
-        initial.contains("title=\"2026-09-05 11:22:33 UTC\""),
+        initial.contains("title=\"2026-09-05 16:52:33 UTC+05:30\""),
         "{initial}"
     );
+    assert!(initial.contains(">2026-09-05 16:52:33</time>"), "{initial}");
+
+    test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Dubai")])
+        .await
+        .expect("switch to Asia/Dubai");
+    let dubai = test.html().to_owned();
+    assert!(dubai.contains("data-livecell-tz=\"Asia/Dubai\""), "{dubai}");
+    assert!(
+        dubai.contains("datetime=\"2026-09-05T11:22:33Z\""),
+        "{dubai}"
+    );
+    assert!(
+        dubai.contains("title=\"2026-09-05 15:22:33 UTC+04:00\""),
+        "{dubai}"
+    );
+    assert!(dubai.contains(">2026-09-05 15:22:33</time>"), "{dubai}");
 
     test.call(ACTION_SET_TIMEZONE, vec![json!("America/New_York")])
         .await
@@ -137,6 +161,12 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
     assert!(
         test.html()
             .contains("data-livecell-tz=\"America/New_York\""),
+        "{}",
+        test.html()
+    );
+    assert!(
+        test.html()
+            .contains("title=\"2026-09-05 07:22:33 UTC-04:00\""),
         "{}",
         test.html()
     );

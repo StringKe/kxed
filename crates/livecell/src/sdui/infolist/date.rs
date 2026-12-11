@@ -5,8 +5,7 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::temporal::{
-    build_time_element, default_display_text, default_display_text_with_millis,
-    normalize_temporal_value, split_date, TimeRenderSpec, TimestampUnit,
+    build_time_element, normalize_temporal_value, split_date, TimeRenderSpec, TimestampUnit,
 };
 use crate::sdui::Html;
 
@@ -44,7 +43,7 @@ impl DateEntry {
         }
     }
 
-    /// 按查看者/业务时区显示（瞬时时刻默认开启）：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
+    /// 按查看者/业务时区显示（瞬时时刻默认开启）：正文按当前时区渲染且不带偏移，悬停 `title` 显示业务时间与时区偏移（如 `UTC+04:00`），浏览器 runtime 按 `data-livecell-tz` 或本地时区同步。
     pub fn viewer_time_zone(mut self) -> Self {
         self.viewer_time_zone = true;
         self
@@ -73,7 +72,7 @@ impl DateEntry {
         self
     }
 
-    /// 显式在 `<time>` 上输出 hover `title="YYYY-MM-DD HH:mm:ss UTC"`。
+    /// 显式在 `<time>` 上输出悬停 `title="YYYY-MM-DD HH:mm:ss UTC±HH:MM"`。
     pub fn utc_tooltip(mut self) -> Self {
         self.utc_tooltip = Some(true);
         self
@@ -152,15 +151,8 @@ impl InfolistEntry for DateEntry {
         } else {
             normalize_temporal_value(resolved.as_deref(), &raw_state, self.timestamp_unit)
         };
-        let display_text = match &self.text {
-            Some(text) => text.get(prepared.ctx()),
-            None if self.calendar_date => normalized.clone(),
-            None if self.with_millis && !self.date_only => {
-                default_display_text_with_millis(&normalized)
-            }
-            None => default_display_text(&normalized, self.date_only),
-        };
-        if display_text.is_empty() {
+        let custom_text = self.text.as_ref().map(|text| text.get(prepared.ctx()));
+        if custom_text.as_deref().is_some_and(str::is_empty) {
             return prepared.placeholder();
         }
         let machine = match &self.datetime {
@@ -169,8 +161,7 @@ impl InfolistEntry for DateEntry {
         };
         let (time, _localized) = build_time_element(&TimeRenderSpec {
             machine: &machine,
-            display_text: &display_text,
-            custom_text: self.text.is_some(),
+            custom_text: custom_text.as_deref(),
             date_only: self.date_only,
             calendar_date: self.calendar_date,
             viewer_time_zone: self.viewer_time_zone,

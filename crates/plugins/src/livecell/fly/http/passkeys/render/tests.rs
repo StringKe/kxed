@@ -64,15 +64,46 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
         html.contains(r#"datetime="2023-11-14T22:13:20Z""#),
         "{html}"
     );
-    assert!(html.contains(r#"title="2023-11-14T22:13:20Z""#), "{html}");
+    assert!(
+        html.contains(r#"title="2023-11-14 22:13:20 UTC+00:00""#),
+        "{html}"
+    );
+    assert!(html.contains(">2023-11-14 22:13:20</time>"), "{html}");
     assert!(
         html.contains(r#"datetime="2023-11-14T22:21:40Z""#),
         "{html}"
     );
-    assert!(html.contains(r#"title="2023-11-14T22:21:40Z""#), "{html}");
     assert!(
-        !html.contains(" UTC"),
-        "must not render raw UTC text: {html}"
+        html.contains(r#"title="2023-11-14 22:21:40 UTC+00:00""#),
+        "{html}"
+    );
+    assert!(html.contains(">2023-11-14 22:21:40</time>"), "{html}");
+    assert!(
+        !html.contains(" UTC</time>"),
+        "must not render UTC suffix in body text: {html}"
+    );
+
+    let dubai_words = Words::chinese().with_timezone("Asia/Dubai");
+    let dubai_rendered = credential_list(
+        &accounts,
+        &dubai_words,
+        &creds,
+        "csrf-tok",
+        Some("/admin"),
+        false,
+    );
+    let dubai_html = dubai_rendered.__rendered();
+    assert!(
+        dubai_html.contains(r#"data-livecell-tz="Asia/Dubai""#),
+        "{dubai_html}"
+    );
+    assert!(
+        dubai_html.contains(r#"title="2023-11-15 02:13:20 UTC+04:00""#),
+        "{dubai_html}"
+    );
+    assert!(
+        dubai_html.contains(">2023-11-15 02:13:20</time>"),
+        "{dubai_html}"
     );
 
     // 删除按钮包在二次确认 <details> 中，先展开确认提示再提交删除表单

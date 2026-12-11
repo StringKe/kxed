@@ -1,8 +1,7 @@
-//! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与 `<time>` 渲染辅助。
+//! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与统一 `TimeDisplay` 委托。
 
-use crate::sdui::value::standard_date_time;
-use crate::sdui::{Html, HtmlTime, ToHtml};
-use jiff::tz::Offset;
+use crate::sdui::time::{format_utc_iso, TimeDisplay, TimeStyle};
+use crate::sdui::Html;
 use jiff::Timestamp;
 use serde_json::Value;
 
@@ -71,47 +70,10 @@ pub(crate) fn split_date(state: &str) -> &str {
     }
 }
 
-/// 从带时区的 ISO 8601 串计算 hover `title` 展示的完整 UTC 原值（`YYYY-MM-DD HH:mm:ss UTC`）。
-pub(crate) fn utc_title_text(machine: &str) -> Option<String> {
-    let trimmed = machine.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let normalized = if trimmed.contains(' ') && !trimmed.contains('T') {
-        trimmed.replacen(' ', "T", 1)
-    } else {
-        trimmed.to_owned()
-    };
-    let ts = normalized.parse::<Timestamp>().ok()?;
-    let dt = Offset::UTC.to_datetime(ts);
-    Some(format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} UTC",
-        dt.year(),
-        dt.month(),
-        dt.day(),
-        dt.hour(),
-        dt.minute(),
-        dt.second()
-    ))
-}
-
-#[cfg(feature = "fly")]
-pub(crate) fn current_viewer_tz() -> Option<String> {
-    let tz = crate::fly::panel::ViewerTimezone::current();
-    let iana = tz.as_str();
-    (!iana.is_empty()).then(|| iana.to_owned())
-}
-
-#[cfg(not(feature = "fly"))]
-pub(crate) fn current_viewer_tz() -> Option<String> {
-    None
-}
-
 /// `<time>` 元素渲染参数，由 `DateColumn` 与 `DateEntry` 共同构造。
 pub(crate) struct TimeRenderSpec<'a> {
     pub(crate) machine: &'a str,
-    pub(crate) display_text: &'a str,
-    pub(crate) custom_text: bool,
+    pub(crate) custom_text: Option<&'a str>,
     pub(crate) date_only: bool,
     pub(crate) calendar_date: bool,
     pub(crate) viewer_time_zone: bool,
@@ -120,89 +82,41 @@ pub(crate) struct TimeRenderSpec<'a> {
     pub(crate) utc_tooltip: Option<bool>,
 }
 
-/// 构造 `<time>` 元素并按配置附加 `data-livecell-local-time`、`data-livecell-tz` 与 hover `title`。
+/// 委托统一 [`TimeDisplay`] 构造 `<time>` 元素，保证正文、悬停 `title` 与前端属性全仓一致。
 pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
+    let mut display = TimeDisplay::iso(spec.machine);
     if spec.calendar_date {
-        // 业务日历日严禁输出 data-livecell-local-time / data-livecell-tz，避免负偏移时区倒退一天。
-        let mut element = HtmlTime::new();
-        if !spec.machine.is_empty() {
-            element = element.datetime(spec.machine);
-        }
+        display = display.calendar_date();
         if spec.viewer_time_zone {
-            if let Some(tz) = current_viewer_tz() {
-                element = element.data("kxed-business-tz", tz);
-            }
+            display = display.with_business_tz_annotation();
         }
-        return (
-            element.child(Html::text(spec.display_text)).to_html(),
-            false,
-        );
-    }
-    let localized =
-        (spec.viewer_time_zone || spec.relative) && !spec.custom_text && !spec.machine.is_empty();
-    let show_title = spec.utc_tooltip.unwrap_or(localized);
-    let mut element = HtmlTime::new();
-    if !spec.machine.is_empty() {
-        element = element.datetime(spec.machine);
-    }
-    if show_title {
-        if let Some(title) = utc_title_text(spec.machine) {
-            element = element.title(title);
+        if let Some(text) = spec.custom_text {
+            display = display.custom_text(text);
         }
+        return display.render_with_localized();
     }
-    if localized {
-        let style = if spec.relative {
-            "relative"
-        } else if spec.date_only {
-            "date"
-        } else if spec.with_millis {
-            "datetime-ms"
-        } else {
-            "datetime"
-        };
-        element = element.data("livecell-local-time", style);
-        if let Some(tz) = current_viewer_tz() {
-            element = element.data("livecell-tz", tz);
-        }
-    }
-    (
-        element.child(Html::text(spec.display_text)).to_html(),
-        localized,
-    )
-}
-
-/// 按 `date_only` 规则生成默认人读文本（无自定义闭包时）。
-pub(crate) fn default_display_text(normalized: &str, date_only: bool) -> String {
-    if date_only {
-        split_date(normalized).to_owned()
+    let style = if spec.relative {
+        TimeStyle::Relative
+    } else if spec.date_only {
+        TimeStyle::Date
+    } else if spec.with_millis {
+        TimeStyle::DateTimeMillis
     } else {
-        standard_date_time(normalized)
-    }
-}
-
-/// 带毫秒的默认人读文本（`YYYY-MM-DD HH:mm:ss.SSS`），供审计日志等高频事件精确区分同一秒内的先后顺序。
-pub(crate) fn default_display_text_with_millis(normalized: &str) -> String {
-    let trimmed = normalized.trim();
-    let candidate = if trimmed.contains(' ') && !trimmed.contains('T') {
-        trimmed.replacen(' ', "T", 1)
-    } else {
-        trimmed.to_owned()
+        TimeStyle::DateTime
     };
-    if let Ok(ts) = candidate.parse::<Timestamp>() {
-        let dt = Offset::UTC.to_datetime(ts);
-        let ms = ts.subsec_nanosecond().unsigned_abs() / 1_000_000;
-        return format!(
-            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
-            dt.year(),
-            dt.month(),
-            dt.day(),
-            dt.hour(),
-            dt.minute(),
-            dt.second(),
-            ms
-        );
+    display = display.style(style);
+    if !spec.viewer_time_zone && !spec.relative {
+        display = display.utc();
     }
-    standard_date_time(normalized)
+    match spec.utc_tooltip {
+        Some(true) => display = display.with_tooltip(),
+        Some(false) => display = display.without_tooltip(),
+        None => {}
+    }
+    if let Some(text) = spec.custom_text {
+        display = display.custom_text(text);
+    }
+    display.render_with_localized()
 }
 
 fn unix_to_utc_iso(n: i64, unit: TimestampUnit) -> Option<String> {
@@ -217,30 +131,7 @@ fn unix_to_utc_iso(n: i64, unit: TimestampUnit) -> Option<String> {
         TimestampUnit::Seconds => Timestamp::from_second(n).ok()?,
         TimestampUnit::Milliseconds => Timestamp::from_millisecond(n).ok()?,
     };
-    let dt = Offset::UTC.to_datetime(ts);
-    let ms = ts.subsec_nanosecond() / 1_000_000;
-    if ms == 0 {
-        Some(format!(
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-            dt.year(),
-            dt.month(),
-            dt.day(),
-            dt.hour(),
-            dt.minute(),
-            dt.second()
-        ))
-    } else {
-        Some(format!(
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-            dt.year(),
-            dt.month(),
-            dt.day(),
-            dt.hour(),
-            dt.minute(),
-            dt.second(),
-            ms.unsigned_abs()
-        ))
-    }
+    Some(format_utc_iso(ts))
 }
 
 fn is_signed_digits(s: &str) -> bool {

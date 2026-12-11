@@ -37,7 +37,11 @@ fn viewer_time_zone_labels_carry_the_runtime_marker_only_with_a_machine_value() 
         1,
         "{html}"
     );
-    assert!(html.contains(">2026-09-27 09:00 UTC</time>"), "{html}");
+    assert!(
+        html.contains("title=\"2026-09-27 09:00:00 UTC+00:00\""),
+        "{html}"
+    );
+    assert!(html.contains(">2026-09-27 09:00:00</time>"), "{html}");
     assert!(html.contains("<time>Soon</time>"), "{html}");
 }
 

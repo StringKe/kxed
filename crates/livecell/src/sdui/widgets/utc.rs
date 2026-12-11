@@ -17,13 +17,6 @@ pub fn iso_utc(time: SystemTime) -> String {
     format!("{date}T{clock}Z")
 }
 
-/// 写到分钟的 `<time>` 机器读值与回退文本，例如 `2026-10-19T10:42Z` 与 `2026-10-19 10:42 UTC`。两者同为分钟精度：runtime 只在机器读值带秒时写秒，首屏文本与改写后的文本因此同形。
-pub(super) fn minute_utc(time: SystemTime) -> (String, String) {
-    let (date, clock) = civil_utc(time);
-    let minute = &clock[..5];
-    (format!("{date}T{minute}Z"), format!("{date} {minute} UTC"))
-}
-
 /// UTC 的 `YYYY-MM-DD` 与 `HH:mm:ss`。
 fn civil_utc(time: SystemTime) -> (String, String) {
     let seconds = unix_ms(time).div_euclid(1000);

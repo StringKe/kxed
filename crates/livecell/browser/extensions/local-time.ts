@@ -76,8 +76,18 @@ export function localizeTimes(scope: ParentNode, timeZone?: string) {
   const nowMs = Date.now()
   for (const element of elements) {
     const elementTz = element.getAttribute(LOCAL_TZ)?.trim() || undefined
-    const text = localTimeText(element.getAttribute('datetime') || '', element.getAttribute(LOCAL_TIME) || '', locale, elementTz ?? timeZone, nowMs)
-    if (text !== null && element.textContent !== text) element.textContent = text
+    const formatted = formatLocalTime(
+      element.getAttribute('datetime') || '',
+      element.getAttribute(LOCAL_TIME) || '',
+      locale,
+      elementTz ?? timeZone,
+      nowMs,
+    )
+    if (!formatted) continue
+    if (element.textContent !== formatted.text) element.textContent = formatted.text
+    if (typeof element.setAttribute === 'function' && element.getAttribute('title') !== formatted.title) {
+      element.setAttribute('title', formatted.title)
+    }
   }
 }
 
@@ -160,23 +170,74 @@ function formatRelative(instant: Date, locale: string, nowMs: number): string {
   return value >= 0 ? `+${value}${suffix}` : `${value}${suffix}`
 }
 
-// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
-export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): string | null {
+function parseZonedInstant(datetime: string): { instant: Date; hasSeconds: boolean } | null {
   const match = ZONED.exec(datetime.trim())
   if (!match) return null
   const instant = new Date(`${match[1]}T${match[2]}${match[3] ?? ''}${match[4] ?? ''}${match[5].toUpperCase()}`)
   if (Number.isNaN(instant.getTime())) return null
-  if (style === 'relative') return formatRelative(instant, locale, nowMs)
+  return { instant, hasSeconds: Boolean(match[3]) }
+}
+
+function formatUtcOffset(offsetMinutes: number): string {
+  const sign = offsetMinutes < 0 ? '-' : '+'
+  const abs = Math.abs(offsetMinutes)
+  const hours = String(Math.floor(abs / 60)).padStart(2, '0')
+  const mins = String(abs % 60).padStart(2, '0')
+  return `UTC${sign}${hours}:${mins}`
+}
+
+function formatWallAndTitle(instant: Date, locale: string, timeZone?: string) {
   const parts = formatParts(instant, locale, timeZone)
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
-  const date = `${part('year')}-${part('month')}-${part('day')}`
-  if (style === 'date') return date
+  const year = part('year')
+  const month = part('month')
+  const day = part('day')
+  const hour = part('hour')
+  const minute = part('minute')
+  const second = part('second')
+  const date = `${year}-${month}-${day}`
+  const wallUtcMs = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second))
+  const instantSecMs = Math.floor(instant.getTime() / 1000) * 1000
+  const offsetMinutes = Math.round((wallUtcMs - instantSecMs) / 60_000)
+  const title = `${date} ${hour}:${minute}:${second} ${formatUtcOffset(offsetMinutes)}`
+  return { date, hour, minute, second, title }
+}
+
+function formatLocalTime(
+  datetime: string,
+  style: string,
+  locale: string,
+  timeZone?: string,
+  nowMs = Date.now(),
+): { text: string; title: string } | null {
+  const parsed = parseZonedInstant(datetime)
+  if (!parsed) return null
+  const { instant, hasSeconds } = parsed
+  const wall = formatWallAndTitle(instant, locale, timeZone)
+  if (style === 'relative') {
+    return { text: formatRelative(instant, locale, nowMs), title: wall.title }
+  }
+  if (style === 'date') {
+    return { text: wall.date, title: wall.title }
+  }
   if (style === 'datetime-ms') {
     const ms = String(instant.getUTCMilliseconds()).padStart(3, '0')
-    return `${date} ${part('hour')}:${part('minute')}:${part('second')}.${ms}`
+    return { text: `${wall.date} ${wall.hour}:${wall.minute}:${wall.second}.${ms}`, title: wall.title }
   }
-  const seconds = match[3] ? `:${part('second')}` : ''
-  return `${date} ${part('hour')}:${part('minute')}${seconds}`
+  const seconds = hasSeconds ? `:${wall.second}` : ''
+  return { text: `${wall.date} ${wall.hour}:${wall.minute}${seconds}`, title: wall.title }
+}
+
+// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
+export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): string | null {
+  return formatLocalTime(datetime, style, locale, timeZone, nowMs)?.text ?? null
+}
+
+// 悬停 title 与服务端 `TimeDisplay` 100% 同口径：`YYYY-MM-DD HH:mm:ss UTC±HH:MM`。
+export function localTimeTitle(datetime: string, locale: string, timeZone?: string): string | null {
+  const parsed = parseZonedInstant(datetime)
+  if (!parsed) return null
+  return formatWallAndTitle(parsed.instant, locale, timeZone).title
 }
 
 export function formatFullDateTime(instant: Date, locale: string, timeZone?: string): string {

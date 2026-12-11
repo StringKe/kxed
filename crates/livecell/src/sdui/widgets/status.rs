@@ -1,8 +1,7 @@
 //! 单块卡片的数据状态：加载、无数据、读取失败、无权与不存在各自一句话，与真实的 0 分开；更新时间与过期标记写在标题行右侧，读数的时效一眼可见。
 
-use super::utc::minute_utc;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{Button, Html, HtmlP, HtmlSpan, HtmlTime, Skeleton, ToHtml, ViewState};
+use crate::sdui::{Button, Html, HtmlP, HtmlSpan, Skeleton, TimeDisplay, ToHtml, ViewState};
 use serde_json::Value;
 use std::time::SystemTime;
 
@@ -104,13 +103,9 @@ pub(super) fn freshness(
         .class("kxed-widget-updated")
         .child(Html::text(&ctx.sdui(key)));
     if let Some(time) = time {
-        let (machine, text) = minute_utc(time);
-        note = note.child(Html::text(" ")).child(
-            HtmlTime::new()
-                .datetime(machine)
-                .data("livecell-local-time", "datetime")
-                .child(Html::text(&text)),
-        );
+        note = note
+            .child(Html::text(" "))
+            .child(TimeDisplay::system_time(time).minute_precision().render());
     }
     Some(note.to_html())
 }

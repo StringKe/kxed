@@ -5,8 +5,8 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::value::{standard_date_time, truncate};
-use crate::sdui::{sanitize_html, Html, HtmlSpan, HtmlTime, ToHtml};
+use crate::sdui::value::truncate;
+use crate::sdui::{sanitize_html, Html, HtmlSpan, TimeDisplay, ToHtml};
 use serde_json::Value;
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；除非显式调用 `html`，结果一律经 `Html::text` 转义。
@@ -219,11 +219,7 @@ impl InfolistEntry for TextEntry {
         }
         if self.viewer_time_zone && self.text.is_none() {
             // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
-            let time = HtmlTime::new()
-                .datetime(&text)
-                .data("livecell-local-time", "datetime")
-                .child(Html::text(&standard_date_time(&text)))
-                .to_html();
+            let time = TimeDisplay::iso(text).render();
             let affix = |slot: &Option<Closure<String>>| {
                 slot.as_ref()
                     .map(|text| Html::text(&text.get(prepared.ctx())))

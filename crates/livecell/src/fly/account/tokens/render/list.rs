@@ -2,12 +2,13 @@ use super::super::page::{
     ApiTokensPage, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_RETRY,
 };
 use super::super::ApiTokenSummary;
-use super::format_timestamp;
 use crate::sdui::elements::{
     HtmlDiv, HtmlH2, HtmlP, HtmlSection, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead,
     HtmlTr, ToHtml,
 };
-use crate::sdui::{Alert, Badge, Button, Color, EmptyState, Html, RenderCtx, SchemaRender, Size};
+use crate::sdui::{
+    render_timestamp, Alert, Badge, Button, Color, EmptyState, Html, RenderCtx, SchemaRender, Size,
+};
 use serde_json::json;
 
 pub(super) fn list_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
@@ -77,7 +78,7 @@ fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary)
             ctx.render(Badge::make(label).color(color))
         }));
     let last_used = match token.last_used_at {
-        Some(ts) => format_timestamp(ts),
+        Some(ts) => render_timestamp(ts),
         None => HtmlSpan::new()
             .child(Html::text(&t("fly-api-tokens-never-used")))
             .to_html(),
@@ -114,9 +115,9 @@ fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary)
     HtmlTr::new()
         .child(HtmlTd::new().child(Html::text(&token.name)))
         .child(HtmlTd::new().child(badges))
-        .child(HtmlTd::new().child(format_timestamp(token.created_at)))
+        .child(HtmlTd::new().child(render_timestamp(token.created_at)))
         .child(HtmlTd::new().child(last_used))
-        .child(HtmlTd::new().child(format_timestamp(token.expires_at)))
+        .child(HtmlTd::new().child(render_timestamp(token.expires_at)))
         .child(HtmlTd::new().child(action_cell))
         .to_html()
 }

@@ -47,7 +47,11 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
         ready.contains("data-livecell-local-time=\"datetime\""),
         "{ready}"
     );
-    assert!(ready.contains(">2026-10-19 10:42 UTC</time>"), "{ready}");
+    assert!(
+        ready.contains("title=\"2026-10-19 10:42:00 UTC+00:00\""),
+        "{ready}"
+    );
+    assert!(ready.contains(">2026-10-19 10:42</time>"), "{ready}");
     assert!(!ready.contains("data-state="), "{ready}");
 
     let empty = card(html, "Refunds");
@@ -87,7 +91,11 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
         stale.contains("May be out of date; updated <time"),
         "{stale}"
     );
-    assert!(stale.contains(">2026-10-19 09:00 UTC</time>"), "{stale}");
+    assert!(
+        stale.contains("title=\"2026-10-19 09:00:00 UTC+00:00\""),
+        "{stale}"
+    );
+    assert!(stale.contains(">2026-10-19 09:00</time>"), "{stale}");
 }
 
 /// 背景下的一次刷新失败：暂时错误保留上次读数并标过期，撤权把读数换成拒绝态，恢复后重新取数。
@@ -115,7 +123,11 @@ async fn refresh_keeps_the_last_reading_on_a_transient_failure_and_drops_it_when
     assert!(kept.contains(">¥10.00<"), "{kept}");
     assert!(kept.contains("data-kxed-stale=\"true\""), "{kept}");
     assert!(kept.contains("May be out of date; updated <time"), "{kept}");
-    assert!(kept.contains(">2026-10-19 10:00 UTC</time>"), "{kept}");
+    assert!(
+        kept.contains("title=\"2026-10-19 10:00:00 UTC+00:00\""),
+        "{kept}"
+    );
+    assert!(kept.contains(">2026-10-19 10:00</time>"), "{kept}");
 
     revenue.answer(Err(ResourceError::unconfirmed("lost reply")));
     let html = refreshed(&mut page).await;
