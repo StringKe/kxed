@@ -1,17 +1,51 @@
+mod deflate;
 mod runtime;
 pub(crate) mod socket;
 mod writer;
 
-pub(crate) use runtime::{is_websocket_upgrade, mount_ws_routes, websocket_admission_rejection};
+pub(crate) use runtime::mount_ws_routes;
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 /// tungstenite 每次读 socket 前把读缓冲清零到这个长度；默认 128 KiB 让每个入站帧多一次 128 KiB 的 memset。
 /// 超过它的帧按帧长预留容量后分几次读完，上限不变。
 pub(crate) const WEBSOCKET_READ_BUFFER: usize = 8 * 1024;
 
+use crate::server::ConnectionReject;
+use crate::AppErr;
 use axum::extract::ws::Utf8Bytes;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use kxed_core::ConnectionSink;
 use kxed_runtime::event::{event_json_result, Event, EventJsonError};
 use kxed_runtime::fabric::Reject;
+
+pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(axum::http::header::UPGRADE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+}
+
+/// 来源超额是 429：只限这一个来源，换个来源或稍后重试即可；全局满与停机仍是 503。
+pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Response {
+    let (status, message, code) = match reject {
+        ConnectionReject::Busy => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WebSocket connection capacity is exhausted",
+            "busy",
+        ),
+        ConnectionReject::SourceBusy => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "WebSocket connections from this source are exhausted",
+            "source_busy",
+        ),
+        ConnectionReject::Closed => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "application is not accepting traffic",
+            "closed",
+        ),
+    };
+    AppErr::new(status, message).with_code(code).into_response()
+}
 
 /// `Ws` 与 `WsFrame` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能写出完整的 WebSocket handler，写入面走 `Ws` 自带的 `ConnectionSink`。
 pub use kxed_core::{Ws, WsFrame};

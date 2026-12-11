@@ -154,11 +154,13 @@ anstream = { workspace = true, features = ["auto"] }
 anstyle = { workspace = true, features = ["std"] }
 arc-swap = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true, features = ["ws"] }
+base64 = { workspace = true, default-features = true }
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
 ciborium.workspace = true
 clap = { workspace = true, features = ["std", "help", "usage", "error-context", "suggestions", "color", "string"] }
 const-hex = { workspace = true, default-features = true }
+flate2 = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-cli-ops.workspace = true
 kxed-core.workspace = true
@@ -208,13 +210,13 @@ tracing = { workspace = true, default-features = true }
 tracing-appender = "0.2.5"
 tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
 tracing-subscriber = { workspace = true, features = ["json"] }
+tungstenite = { workspace = true, default-features = true }
 x509-parser = { version = "0.18", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
-base64 = { workspace = true, default-features = true }
 ciborium = { workspace = true, default-features = true }
 garde = { workspace = true, default-features = true }
 insta = { workspace = true, features = ["json"] }

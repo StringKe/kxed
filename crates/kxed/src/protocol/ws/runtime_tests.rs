@@ -102,3 +102,55 @@ fn connection_request_context_preserves_explicit_principal_and_auth_context() {
         &expected_authorizer
     ));
 }
+
+#[tokio::test]
+async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
+    use futures_util::{SinkExt, StreamExt};
+
+    let server = crate::App::new()
+        .ws("/ws-ack-timing", |mut ws| async move {
+            while let Some(frame) = ws.recv().await? {
+                if let kxed_core::WsFrame::Text(_) = frame {
+                    ws.send_text_wait(r#"{"$kxed":"ack","id":"evt-150"}"#)
+                        .await
+                        .unwrap();
+                    tokio::task::yield_now().await;
+                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    ws.send_text_wait(r#"{"event_id":"evt-150","ok":true}"#)
+                        .await
+                        .unwrap();
+                }
+            }
+            Ok(())
+        })
+        .start()
+        .await
+        .unwrap();
+    let url = format!("ws://{}/ws-ack-timing", server.http_addr());
+    let (mut client, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+
+    let started = std::time::Instant::now();
+    client
+        .send(tungstenite::Message::Text(
+            r#"{"kind":"event","event_id":"evt-150"}"#.into(),
+        ))
+        .await
+        .unwrap();
+
+    let ack = client.next().await.unwrap().unwrap();
+    let ack_ms = started.elapsed().as_millis();
+    assert!(ack.to_text().unwrap().contains(r#""$kxed":"ack""#));
+    assert!(ack_ms < 50, "ack arrived too late: {ack_ms}ms");
+
+    let response = client.next().await.unwrap().unwrap();
+    let resp_ms = started.elapsed().as_millis();
+    assert!(response
+        .to_text()
+        .unwrap()
+        .contains(r#""event_id":"evt-150""#));
+    assert!(resp_ms >= 140, "response arrived too early: {resp_ms}ms");
+    eprintln!("[ack-timing] ws runtime e2e 150ms: ack={ack_ms}ms response={resp_ms}ms");
+
+    let _ = client.close(None).await;
+    server.shutdown().await.unwrap();
+}

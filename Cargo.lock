@@ -3632,6 +3632,7 @@ dependencies = [
  "ciborium",
  "clap",
  "const-hex",
+ "flate2",
  "futures-util",
  "garde",
  "http-body",
@@ -3688,6 +3689,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "trybuild",
+ "tungstenite",
  "utoipa",
  "x509-parser",
 ]

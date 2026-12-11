@@ -142,6 +142,7 @@ ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
 ciborium-ll = { version = "0.2.2", default-features = false, features = ["std"] }
 clap = { version = "4.6.7", default-features = false }
 const-hex = { version = "1.19.3", default-features = false }
+flate2 = { version = "1.1", default-features = false }
 form_urlencoded = { version = "1.2.2", default-features = false }
 fred = { package = "kxed-fred", version = "=0.0.19-alpha", path = "third_party/fred", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }

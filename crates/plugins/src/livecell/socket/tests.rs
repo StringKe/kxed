@@ -176,3 +176,68 @@ async fn a_non_utf8_proxy_frame_is_settled_after_the_owner_ran() {
     assert_eq!(error.class(), FailureClass::Settled);
     assert!(error.may_have_executed());
 }
+
+struct SlowCommand;
+
+impl LiveComponent for SlowCommand {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        ctx.skip_render();
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::dangerously_from_raw("<div>slow</div>")
+    }
+}
+
+/// 耗时 150ms 的命令必须在入队/执行前立即发出 ack（<50ms），150ms 后再返回业务 response。
+#[tokio::test]
+async fn command_ack_arrives_before_slow_150ms_handler_finishes() {
+    let runtime = Arc::new(LivecellRuntime::default());
+    runtime.page("/slow-ack", || SlowCommand).unwrap();
+    let page = runtime
+        .mount("/slow-ack", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let (_open, stop) = watch::channel(false);
+    let (socket, browser, inbound) = browser_socket(stop);
+    let session = tokio::spawn(websocket(
+        socket,
+        runtime.clone(),
+        Arc::new(ForwardSlot::new()),
+    ));
+
+    let mut connect: serde_json::Value = serde_json::from_slice(&connect_message(&page)).unwrap();
+    connect["payload"] = serde_json::json!({ "ack": true });
+    inbound
+        .send(Message::Text(connect.to_string().into()))
+        .unwrap();
+    assert_eq!(browser.frame(0).await["event_id"], "connect");
+
+    let mut event = navigate_message(&page);
+    event["event_id"] = "slow-1".into();
+    let started = std::time::Instant::now();
+    inbound
+        .send(Message::Text(event.to_string().into()))
+        .unwrap();
+
+    let ack = browser.frame(1).await;
+    let ack_ms = started.elapsed().as_millis();
+    assert_eq!(ack["$kxed"], "ack", "{ack}");
+    assert_eq!(ack["id"], "slow-1", "{ack}");
+    assert!(
+        ack_ms < 50,
+        "ack must arrive within 50ms before slow handler completes, got {ack_ms}ms"
+    );
+
+    let response = browser.frame(2).await;
+    let resp_ms = started.elapsed().as_millis();
+    assert_eq!(response["event_id"], "slow-1", "{response}");
+    assert!(
+        resp_ms >= 140,
+        "response must arrive after 150ms handler completes, got {resp_ms}ms"
+    );
+    eprintln!("[ack-timing] livecell::socket slow-150ms: ack={ack_ms}ms response={resp_ms}ms");
+    session.abort();
+}

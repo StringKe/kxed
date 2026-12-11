@@ -99,7 +99,12 @@ pub(super) async fn write_frames(
 
 /// 命令帧一到就确认，早于身份复查与执行：慢认证存储与慢 handler 都不会被浏览器误判为半开 socket。
 pub(super) async fn send_ack(socket: &Ws, event_id: &str) -> Result<ControlFlow<()>, AppErr> {
-    write_frames(socket, vec![kxed_livecell::command_ack_frame(event_id)]).await
+    let flow = write_frames(socket, vec![kxed_livecell::command_ack_frame(event_id)]).await?;
+    if flow.is_continue() {
+        // 让出当前 poll，使同 task 的 ws_writer 立即把 ack 刷进 socket，避免紧随的命令阻塞 ack。
+        tokio::task::yield_now().await;
+    }
+    Ok(flow)
 }
 
 /// 探活帧只证明浏览器到本节点这一跳可达：回确认即止，不复查身份、不刷新连接、不转发给 owner。

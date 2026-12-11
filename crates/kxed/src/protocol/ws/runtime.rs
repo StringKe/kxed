@@ -1,27 +1,41 @@
+use super::deflate::WsUpgrade;
 use super::writer::ws_writer;
-use super::{MAX_WEBSOCKET_PAYLOAD, WEBSOCKET_READ_BUFFER};
+use super::{websocket_admission_rejection, MAX_WEBSOCKET_PAYLOAD, WEBSOCKET_READ_BUFFER};
 use crate::connection::{ConnInner, ConnectionOwnerGuard, ConnectionWire};
 use crate::protocol::accept::IDLE_LIVENESS_CHECK;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
+use crate::protocol::http::TraceParent;
 use crate::protocol::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::protocol::Ws;
 use crate::server::metrics::shutdown::ShutdownSurface;
-use crate::server::{wait_for_watch, ConnectionProtocol, ConnectionReject, Runtime, WsRoute};
+use crate::server::{wait_for_watch, ConnectionAdmission, ConnectionProtocol, Runtime, WsRoute};
 use crate::AppErr;
-use axum::extract::WebSocketUpgrade;
+use axum::extract::ws::Message;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::IntoResponse;
 use axum::routing::get as axum_get;
 use axum::Router as AxumRouter;
-use futures_util::{FutureExt, StreamExt};
+use futures_util::{FutureExt, Sink, Stream, StreamExt};
 use kxed_core::RequestContext;
-use kxed_core::{ClientIp, ConnectionSink, ReadPumpExit};
+use kxed_core::{ClientIp, ConnectionSink, ReadPumpExit, WsHandlerFn};
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
+
+struct WsConnContext {
+    runtime: Arc<Runtime>,
+    handler: WsHandlerFn,
+    admission: ConnectionAdmission,
+    request: RequestContext,
+    protocol: Option<Arc<str>>,
+    requested: Vec<Arc<str>>,
+    source: Option<IpAddr>,
+    handshake_trace: Option<TraceParent>,
+}
 
 pub(crate) fn mount_ws_routes(
     mut router: AxumRouter,
@@ -36,10 +50,7 @@ pub(crate) fn mount_ws_routes(
         router = router.route(
             &route.path,
             axum_get(
-                move |upgrade: std::result::Result<
-                    WebSocketUpgrade,
-                    axum::extract::ws::rejection::WebSocketUpgradeRejection,
-                >,
+                move |upgrade: WsUpgrade,
                       client: Option<ClientIp>,
                       request: RequestContext,
                       headers: axum::http::HeaderMap| {
@@ -48,23 +59,19 @@ pub(crate) fn mount_ws_routes(
                     let protocols = protocols.clone();
                     let runtime = runtime.clone();
                     async move {
-                        if !is_websocket_upgrade(&headers) {
-                            return match get {
-                                Some(get) => get(request).await,
-                                None => {
-                                    (StatusCode::UPGRADE_REQUIRED, "WebSocket upgrade required")
-                                        .into_response()
-                                }
-                            };
-                        }
                         let upgrade = match upgrade {
-                            Ok(upgrade) => upgrade.protocols(protocols),
-                            Err(rejection) => return rejection.into_response(),
+                            WsUpgrade::NotUpgrade => {
+                                return match get {
+                                    Some(get) => get(request).await,
+                                    None => {
+                                        (StatusCode::UPGRADE_REQUIRED, "WebSocket upgrade required")
+                                            .into_response()
+                                    }
+                                };
+                            }
+                            WsUpgrade::Rejected(response) => return response,
+                            other => other,
                         };
-                        let protocol = upgrade
-                            .selected_protocol()
-                            .and_then(|value| value.to_str().ok())
-                            .map(Arc::<str>::from);
                         let requested = requested_protocols(&headers);
                         let handshake_trace = handshake_trace(&headers);
                         // 来源配额与 handler 的 `ws.client_ip()` 都按 Security 还原的客户端地址，而不是反向代理自己。
@@ -75,127 +82,161 @@ pub(crate) fn mount_ws_routes(
                             Ok(admission) => admission,
                             Err(reject) => return websocket_admission_rejection(reject),
                         };
-                        upgrade
-                            .read_buffer_size(WEBSOCKET_READ_BUFFER)
-                            .max_message_size(MAX_WEBSOCKET_PAYLOAD)
-                            .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
-                            .on_upgrade(move |socket| async move {
-                                let (sink, stream) = socket.split();
-                                let request = connection_request_context(&request);
-                                let request_id = Arc::<str>::from(request.request_id());
-                                let scope = request.clone();
-                                let read_idle = runtime.limits.websocket_read_idle_timeout;
-                                let (ctx, receiver) = new_admitted_connection(
-                                    &runtime,
-                                    ConnectionWire::WebSocket,
-                                    &admission,
-                                    Some(request),
-                                );
-                                let shutdown = runtime.shutdown_tx.subscribe();
-                                let mut task_shutdown = shutdown.clone();
-                                let oversized_request = request_id.clone();
-                                let metrics_runtime = Arc::downgrade(&runtime);
-                                let task = async move {
-                                    let _owner = ConnectionOwnerGuard(ctx.inner.clone());
-                                    let mut connection_close = ctx.inner.termination.subscribe();
-                                    let writer = ws_writer(
-                                        sink,
-                                        receiver,
-                                        ctx.inner.termination.clone(),
-                                        ping_interval(read_idle),
-                                    );
-                                    tokio::pin!(writer);
-                                    let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
-                                    let termination = ctx.inner.termination.clone();
-                                    // 超限即终止连接、handler 随之被取消，拿不到 400 的 `Err`；连接结束日志在这里按对端错误记一次。
-                                    let stream = stream.inspect(move |message| {
-                                        let Err(error) = message else { return };
-                                        if kxed_core::is_message_too_big(error)
-                                            && !termination.is_message_too_big()
-                                        {
-                                            log_protocol_error(
-                                                "websocket",
-                                                "connection",
-                                                "finished",
-                                                Some(&*oversized_request),
-                                                &AppErr::new(
-                                                    StatusCode::BAD_REQUEST,
-                                                    error.to_string(),
-                                                ),
-                                            );
-                                            termination.request_message_too_big();
-                                        }
-                                    });
-                                    let (ws, read_pump) = Ws::with_read_pump(
-                                        stream,
-                                        socket_sink,
-                                        shutdown,
-                                        Some(read_idle),
-                                    );
-                                    let ws = ws
-                                        .with_protocol(protocol)
-                                        .with_handshake_protocols(requested)
-                                        .with_client_ip(source)
-                                        .with_connection_id(kxed_core::ConnectionId::new(
-                                            ctx.inner.id().0,
-                                        ));
-                                    // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
-                                    let invocation = async move { handler(ws).await };
-                                    let invocation = kxed_core::within_handler_future(
-                                        "ws",
-                                        kxed_core::audit::within_request(scope, invocation),
-                                    );
-                                    let run = alongside(invocation, read_pump);
-                                    tokio::pin!(run);
-                                    let mut stopping = false;
-                                    // 停机时 `Ws::recv` 停止返回新消息，处理中的消息仍可回复；
-                                    // 连接在 handler 返回或 `server.shutdown.connection_drain` 到期时以 1012 关闭。
-                                    let (writer_finished, cut) = loop {
-                                        tokio::select! {
-                                            biased;
-                                            _ = wait_for_watch(&mut connection_close) => break (false, true),
-                                            _ = wait_for_watch(&mut task_shutdown), if !stopping => {
-                                                ctx.inner.termination.note(kxed_core::CloseReason::ServiceRestart);
-                                                stopping = true;
-                                            }
-                                            finished = &mut run => {
-                                                log_finished(&ctx.inner, ctx.request_context(), finished);
-                                                break (false, false);
-                                            }
-                                            () = &mut writer => break (true, stopping),
-                                        }
-                                    };
-                                    if let Some(runtime) = metrics_runtime.upgrade() {
-                                        runtime.shutdown_metrics.connection_closed(ShutdownSurface::Ws, stopping, cut);
-                                    }
-                                    ctx.inner.terminate();
-                                    drop(ctx);
-                                    if !writer_finished
-                                        && tokio::time::timeout(
-                                            ConnInner::DRAIN_TIMEOUT,
-                                            &mut writer,
-                                        )
-                                        .await
-                                        .is_err()
-                                    {
-                                        log_connection_drain_timeout("websocket");
-                                    }
-                                };
-                                runtime.track_connection_task_with_trace(
-                                    task,
-                                    ConnectionProtocol::WebSocket,
-                                    "connection",
-                                    admission,
-                                    request_id,
-                                    handshake_trace,
-                                );
-                            })
+                        let mut conn = WsConnContext {
+                            runtime,
+                            handler,
+                            admission,
+                            request,
+                            protocol: None,
+                            requested,
+                            source,
+                            handshake_trace,
+                        };
+                        match upgrade {
+                            WsUpgrade::Plain(upgrade) => {
+                                let upgrade = upgrade.protocols(protocols);
+                                conn.protocol = upgrade
+                                    .selected_protocol()
+                                    .and_then(|value| value.to_str().ok())
+                                    .map(Arc::<str>::from);
+                                upgrade
+                                    .read_buffer_size(WEBSOCKET_READ_BUFFER)
+                                    .max_message_size(MAX_WEBSOCKET_PAYLOAD)
+                                    .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
+                                    .on_upgrade(move |socket| async move {
+                                        let (sink, stream) = socket.split();
+                                        spawn_ws_connection(sink, stream, conn);
+                                    })
+                            }
+                            WsUpgrade::Deflate(upgrade) => {
+                                let upgrade = upgrade
+                                    .protocols(protocols)
+                                    .max_payload(MAX_WEBSOCKET_PAYLOAD);
+                                conn.protocol = upgrade.selected_protocol();
+                                upgrade.on_upgrade(move |sink, stream| async move {
+                                    spawn_ws_connection(sink, stream, conn);
+                                })
+                            }
+                            WsUpgrade::NotUpgrade | WsUpgrade::Rejected(_) => unreachable!(),
+                        }
                     }
                 },
             ),
         );
     }
     router
+}
+
+fn spawn_ws_connection<S, R>(sink: S, stream: R, conn: WsConnContext)
+where
+    S: Sink<Message> + Unpin + Send + 'static,
+    R: Stream<Item = Result<Message, axum::Error>> + Send + 'static,
+{
+    let WsConnContext {
+        runtime,
+        handler,
+        admission,
+        request,
+        protocol,
+        requested,
+        source,
+        handshake_trace,
+    } = conn;
+    let request = connection_request_context(&request);
+    let request_id = Arc::<str>::from(request.request_id());
+    let scope = request.clone();
+    let read_idle = runtime.limits.websocket_read_idle_timeout;
+    let (ctx, receiver) = new_admitted_connection(
+        &runtime,
+        ConnectionWire::WebSocket,
+        &admission,
+        Some(request),
+    );
+    let shutdown = runtime.shutdown_tx.subscribe();
+    let mut task_shutdown = shutdown.clone();
+    let oversized_request = request_id.clone();
+    let metrics_runtime = Arc::downgrade(&runtime);
+    let task = async move {
+        let _owner = ConnectionOwnerGuard(ctx.inner.clone());
+        let mut connection_close = ctx.inner.termination.subscribe();
+        let writer = ws_writer(
+            sink,
+            receiver,
+            ctx.inner.termination.clone(),
+            ping_interval(read_idle),
+        );
+        tokio::pin!(writer);
+        let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
+        let termination = ctx.inner.termination.clone();
+        // 超限即终止连接、handler 随之被取消，拿不到 400 的 `Err`；连接结束日志在这里按对端错误记一次。
+        let stream = stream.inspect(move |message| {
+            let Err(error) = message else { return };
+            if kxed_core::is_message_too_big(error) && !termination.is_message_too_big() {
+                log_protocol_error(
+                    "websocket",
+                    "connection",
+                    "finished",
+                    Some(&*oversized_request),
+                    &AppErr::new(StatusCode::BAD_REQUEST, error.to_string()),
+                );
+                termination.request_message_too_big();
+            }
+        });
+        let (ws, read_pump) = Ws::with_read_pump(stream, socket_sink, shutdown, Some(read_idle));
+        let ws = ws
+            .with_protocol(protocol)
+            .with_handshake_protocols(requested)
+            .with_client_ip(source)
+            .with_connection_id(kxed_core::ConnectionId::new(ctx.inner.id().0));
+        // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
+        let invocation = async move { handler(ws).await };
+        let invocation = kxed_core::within_handler_future(
+            "ws",
+            kxed_core::audit::within_request(scope, invocation),
+        );
+        let run = alongside(invocation, read_pump);
+        tokio::pin!(run);
+        let mut stopping = false;
+        // 停机时 `Ws::recv` 停止返回新消息，处理中的消息仍可回复；
+        // `writer` 排在 `run` 前，保证 ack 等已入队出站帧在 handler 后续工作前立即写出。
+        let (writer_finished, cut) = loop {
+            tokio::select! {
+                biased;
+                _ = wait_for_watch(&mut connection_close) => break (false, true),
+                _ = wait_for_watch(&mut task_shutdown), if !stopping => {
+                    ctx.inner.termination.note(kxed_core::CloseReason::ServiceRestart);
+                    stopping = true;
+                }
+                () = &mut writer => break (true, stopping),
+                finished = &mut run => {
+                    log_finished(&ctx.inner, ctx.request_context(), finished);
+                    break (false, false);
+                }
+            }
+        };
+        if let Some(runtime) = metrics_runtime.upgrade() {
+            runtime
+                .shutdown_metrics
+                .connection_closed(ShutdownSurface::Ws, stopping, cut);
+        }
+        ctx.inner.terminate();
+        drop(ctx);
+        if !writer_finished
+            && tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer)
+                .await
+                .is_err()
+        {
+            log_connection_drain_timeout("websocket");
+        }
+    };
+    runtime.track_connection_task_with_trace(
+        task,
+        ConnectionProtocol::WebSocket,
+        "connection",
+        admission,
+        request_id,
+        handshake_trace,
+    );
 }
 
 enum Alongside<T> {
@@ -224,9 +265,7 @@ fn ping_interval(read_idle: Duration) -> Duration {
     IDLE_LIVENESS_CHECK.min(read_idle / 4)
 }
 
-/// 读泵与 handler 同在 owner 里轮询，handler 不在 `recv` 时 ping 与 close 也得到应答，前提是没有未取走的预读数据帧。
-/// 读泵正常结束不结束连接（只推送的 handler 由 writer 的下一次写发现 socket 已关闭），读空闲到期则结束连接。
-/// 两者共用一个 task 的 coop 预算，轮流先 poll：对端控制帧洪泛时读泵总有活干，固定先 poll 它会每次吃光预算。
+/// 读泵与 handler 同在 owner 里轮询，轮流先 poll 防止控制帧洪泛吃光 coop 预算。
 async fn alongside<F: Future>(
     handler: F,
     read_pump: impl Future<Output = ReadPumpExit>,
@@ -257,9 +296,9 @@ async fn alongside<F: Future>(
 }
 
 /// 提取 WS 握手请求的父 trace 上下文：OTel 启用时优先取当前 `http.request` span 上下文，否则解析握手请求头 `traceparent`。
-fn handshake_trace(headers: &axum::http::HeaderMap) -> Option<crate::protocol::http::TraceParent> {
+fn handshake_trace(headers: &axum::http::HeaderMap) -> Option<TraceParent> {
     kxed_core::trace::current()
-        .map(|trace| crate::protocol::http::TraceParent {
+        .map(|trace| TraceParent {
             trace_id: trace.trace_id,
             parent_id: trace.span_id,
             flags: trace.flags,
@@ -275,13 +314,6 @@ fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
     )
 }
 
-pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
-    headers
-        .get(axum::http::header::UPGRADE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
-}
-
 /// 客户端在握手请求里声明的全部子协议：适配器从 `bearer.<token>` 取 Bearer 凭据，协商回显只从路由声明的列表里选，不受这里的动态项影响。
 fn requested_protocols(headers: &axum::http::HeaderMap) -> Vec<Arc<str>> {
     headers
@@ -293,28 +325,6 @@ fn requested_protocols(headers: &axum::http::HeaderMap) -> Vec<Arc<str>> {
         .filter(|protocol| !protocol.is_empty())
         .map(Arc::<str>::from)
         .collect()
-}
-
-/// 来源超额是 429：只限这一个来源，换个来源或稍后重试即可；全局满与停机仍是 503。
-pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Response {
-    let (status, message, code) = match reject {
-        ConnectionReject::Busy => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "WebSocket connection capacity is exhausted",
-            "busy",
-        ),
-        ConnectionReject::SourceBusy => (
-            StatusCode::TOO_MANY_REQUESTS,
-            "WebSocket connections from this source are exhausted",
-            "source_busy",
-        ),
-        ConnectionReject::Closed => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "application is not accepting traffic",
-            "closed",
-        ),
-    };
-    AppErr::new(status, message).with_code(code).into_response()
 }
 
 #[cfg(test)]
