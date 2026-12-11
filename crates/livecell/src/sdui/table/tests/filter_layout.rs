@@ -230,3 +230,19 @@ async fn light_layout_without_active_filters_has_no_clear_all() {
     assert!(!html.contains("kxed-light-filter-value"));
     assert!(!html.contains(">Clear filters</a>"));
 }
+
+#[tokio::test]
+async fn panel_layout_deduplicates_matching_custom_filter_label() {
+    use crate::sdui::{ClosureCtx, CustomFilter, Schema, TextInput};
+
+    let state = users(FiltersLayout::Panel, TableQuery::new(), None).await;
+    let table = Table::make(&state)
+        .filters_layout(FiltersLayout::Panel)
+        .filter(CustomFilter::bound("对象", ["entity"], |filter| {
+            Schema::new().component(TextInput::make(filter.field_name("entity")).label("对象"))
+        }));
+    let html = table
+        .render_with_context(&ClosureCtx::empty())
+        .into_string();
+    assert_eq!(html.matches(">对象</").count(), 1, "{html}");
+}

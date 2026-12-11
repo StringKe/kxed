@@ -1,9 +1,9 @@
 import { attachFloating, type FloatingHandle } from './floating'
 import type { KxedPlugin } from './hooks'
 
-const SELECTOR = 'details.kxed-table-column-toggle'
+const SELECTOR = 'details.kxed-table-column-toggle, details.kxed-table-filter-panel'
 
-// 表格列设置 <details> 展开后把面板切到 fixed 浮层并右对齐翻转，避免被工具条或表格容器裁切、或在窄屏向左侧溢出。
+// 表格列设置与筛选 <details> 展开后把面板切到 fixed 浮层并右对齐翻转，支持外部点击与 ESC 关闭。
 export const detailsFloatingPlugin: KxedPlugin = {
   name: 'kxed:details-floating',
   setup(kxed) {
@@ -50,12 +50,36 @@ export const detailsFloatingPlugin: KxedPlugin = {
       syncDetails(target)
     }
 
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Node ? event.target : null
+      if (target instanceof Element && target.closest('[data-kxed-portal]')) return
+      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${SELECTOR}[open]`)) {
+        if (target && details.contains(target)) continue
+        details.open = false
+        syncDetails(details)
+      }
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('[data-kxed-portal] [data-kxed-floating]')) return
+      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${SELECTOR}[open]`)) {
+        details.open = false
+        syncDetails(details)
+        details.querySelector<HTMLElement>(':scope > summary')?.focus()
+      }
+    }
+
     document.addEventListener('toggle', onToggle, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
     const disposeHook = kxed.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
     syncScope(document)
 
     return () => {
       document.removeEventListener('toggle', onToggle, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
       disposeHook()
       for (const handle of handles.values()) handle.stop(true)
       handles.clear()

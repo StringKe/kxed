@@ -64,16 +64,22 @@ fn details(frame: &Frame<'_>) -> Option<Html> {
         if filter.summary(&prepared).is_some() {
             active += 1;
         }
-        body = body.child(
-            HtmlDiv::new()
-                .class(ElementKind::FIELD.default_classes())
-                .child(
-                    HtmlSpan::new()
-                        .class(ElementKind::LABEL.default_classes())
-                        .child(Html::text(&filter.label(&frame.ctx))),
-                )
-                .child(filter.control(&prepared)),
-        );
+        let label = filter.label(&frame.ctx);
+        let control = filter.control(&prepared);
+        if has_matching_inner_label(control.rendered(), &label) {
+            body = body.child(control);
+        } else {
+            body = body.child(
+                HtmlDiv::new()
+                    .class(ElementKind::FIELD.default_classes())
+                    .child(
+                        HtmlSpan::new()
+                            .class(ElementKind::LABEL.default_classes())
+                            .child(Html::text(&label)),
+                    )
+                    .child(control),
+            );
+        }
     }
     let mut summary = HtmlSummary::new().child(Html::text(
         &frame.table.toolbar.filter_texts.label.get(&frame.ctx),
@@ -132,4 +138,14 @@ fn tag(text: &str, clear_url: &str) -> Html {
         .data("livecell-navigate", "")
         .child(Html::text(text))
         .to_html()
+}
+
+fn has_matching_inner_label(control_html: &str, label: &str) -> bool {
+    let trimmed = label.trim();
+    if trimmed.is_empty() || !control_html.contains("<label") {
+        return false;
+    }
+    let escaped = Html::text(trimmed);
+    let needle = format!(">{}</label>", escaped.rendered());
+    control_html.contains(&needle)
 }

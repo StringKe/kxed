@@ -47,7 +47,13 @@ async fn unknown_and_internal_names_answer_the_same_bytes() {
     let missing = post(&http, "test.missing", &[], "null").await;
     let internal = post(&http, "test.internal", &[], "null").await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
-    assert_eq!(internal, missing);
+    assert_eq!(internal.0, missing.0);
+    assert_eq!(internal.1, missing.1);
+    let mut missing_body: serde_json::Value = serde_json::from_str(&missing.2).unwrap();
+    let mut internal_body: serde_json::Value = serde_json::from_str(&internal.2).unwrap();
+    missing_body.as_object_mut().unwrap().remove("request_id");
+    internal_body.as_object_mut().unwrap().remove("request_id");
+    assert_eq!(internal_body, missing_body);
     running.shutdown().await.unwrap();
 }
 

@@ -3,6 +3,8 @@
 /* 外框 1px 描边算进工具条档位的 --kxed-input-height，summary 因此比它矮两条描边。 */
 .kxed-table-column-toggle,
 .kxed-table-filter-panel {
+  position: relative;
+  width: fit-content;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -13,12 +15,14 @@
 .kxed-table-filter-panel > summary {
   display: flex;
   align-items: center;
+  gap: var(--kxed-space-2);
   height: calc(var(--kxed-input-height) - 2px);
   padding: 0 var(--kxed-button-px);
   font-size: var(--kxed-input-font-size);
   border-radius: var(--kxed-radius);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -59,12 +63,9 @@
   opacity: 1;
 }
 
-/* 列设置面板采用浮层定位，展开时不顶开工具栏与下方表格。 */
-.kxed-table-column-toggle {
-  position: relative;
-}
-
-.kxed-table-column-toggle > div {
+/* 列设置与筛选面板均采用浮层定位，展开时不顶开工具栏与下方表格。 */
+.kxed-table-column-toggle > div,
+.kxed-table-filter-panel > div {
   position: absolute;
   inset-inline-end: 0;
   top: calc(100% + var(--kxed-space-1));
@@ -83,15 +84,17 @@
   transform-origin: top;
 }
 
-.kxed-table-column-toggle > div[data-kxed-placement="top"] {
+.kxed-table-column-toggle > div[data-kxed-placement="top"],
+.kxed-table-filter-panel > div[data-kxed-placement="top"] {
   transform-origin: bottom;
 }
 
 .kxed-table-filter-panel > div {
-  display: grid;
-  gap: var(--kxed-space-3) var(--kxed-space-4);
-  padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  min-width: 20rem;
+  max-height: calc(var(--kxed-row-height-default) * 10);
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-4);
+  grid-template-columns: 1fr;
 }
 
 .kxed-table-filter-indicator {

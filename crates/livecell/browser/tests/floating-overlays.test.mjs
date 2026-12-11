@@ -184,6 +184,51 @@ test('table column toggle details panel floats with end alignment, flips upward 
   )
 })
 
+test('table filter panel floats without stretching summary or pushing content, and closes on outside click or Escape', async () => {
+  const body = `
+    <div style="display:flex;justify-content:flex-start;padding:12px 16px">
+      <details id="filter-details" class="kxed-table-filter-panel">
+        <summary id="filter-summary">筛选</summary>
+        <div id="filter-panel">
+          <div class="kxed-field"><label class="kxed-label">对象</label><input class="kxed-input" type="text"></div>
+        </div>
+      </details>
+    </div>
+    <div id="below-table" style="height:360px">table body</div>
+    <button id="outside-btn" type="button">outside</button>`
+
+  await within(
+    body,
+    async (page) => {
+      const before = await page.evaluate(() => ({
+        summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
+        tableTop: document.getElementById('below-table').getBoundingClientRect().top,
+      }))
+      await page.click('#filter-summary')
+      await page.waitForFunction(() => document.getElementById('filter-panel').hasAttribute('data-kxed-floating'))
+      await nextFrame(page)
+
+      const opened = await page.evaluate(() => ({
+        summaryWidth: document.getElementById('filter-summary').getBoundingClientRect().width,
+        tableTop: document.getElementById('below-table').getBoundingClientRect().top,
+        position: getComputedStyle(document.getElementById('filter-panel')).position,
+      }))
+      assert.equal(opened.position, 'fixed')
+      assert.ok(Math.abs(opened.summaryWidth - before.summaryWidth) <= 2, 'summary must stay compact when opened')
+      assert.ok(Math.abs(opened.tableTop - before.tableTop) <= 2, 'table must not be pushed down')
+
+      await page.click('#outside-btn')
+      await page.waitForFunction(() => !document.getElementById('filter-details').open)
+
+      await page.click('#filter-summary')
+      await page.waitForFunction(() => document.getElementById('filter-details').open)
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => !document.getElementById('filter-details').open)
+    },
+    { viewport: { width: 900, height: 600 } },
+  )
+})
+
 test('kxedSubmenu flips to inline-start near right edge and clamps vertically near bottom', async () => {
   const subItems = Array.from({ length: 8 }, (_, i) => `<div class="kxed-menu-row" role="none"><button type="button" class="kxed-menu-item" role="menuitem">子项 ${i + 1}</button></div>`).join('')
   const body = `

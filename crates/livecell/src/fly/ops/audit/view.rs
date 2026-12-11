@@ -111,6 +111,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
         Schema::new().component(
             TextInput::make(filter.field_name("entity"))
                 .label(msg("fly-audit-log-entity"))
+                .hidden_label()
                 .placeholder(msg("fly-audit-log-entity-placeholder")),
         )
     });
@@ -118,6 +119,7 @@ pub(super) fn build_table(state: &TableState, show_tenant: bool) -> Table {
         Schema::new().component(
             TextInput::make(filter.field_name("actor_id"))
                 .label(msg("fly-audit-log-actor-id"))
+                .hidden_label()
                 .placeholder(msg("fly-audit-log-actor-id-placeholder")),
         )
     });
