@@ -6,3 +6,5 @@ mod filter_sqlite;
 mod guardrails;
 mod support;
 mod sync;
+mod sync_atomic_policy;
+mod sync_watermark;

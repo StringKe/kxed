@@ -66,6 +66,17 @@ impl RedisEntityStore {
         Ok(rev.unwrap_or(0).max(0) as u64)
     }
 
+    pub(super) async fn authoritative_revision_impl(&self) -> Result<u64, AuthzError> {
+        let rev: Option<i64> = self
+            .client
+            .get(self.authoritative_revision_key())
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis get authoritative_revision failed: {err}"))
+            })?;
+        Ok(rev.unwrap_or(0).max(0) as u64)
+    }
+
     pub(super) async fn list_entities_by_type_impl(
         &self,
         entity_type: &str,

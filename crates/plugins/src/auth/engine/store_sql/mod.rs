@@ -11,6 +11,7 @@ mod tests;
 
 pub use tables::{
     AuthzTables, AuthzTablesError, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_SYNC_STATE_TABLE,
 };
 
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
@@ -152,6 +153,13 @@ impl EntityStore for SqlEntityStore {
         Box::pin(async move {
             let backend = self.db.get_database_backend();
             self.current_revision_on(&self.db, backend).await
+        })
+    }
+
+    fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move {
+            let backend = self.db.get_database_backend();
+            self.authoritative_revision_on(&self.db, backend).await
         })
     }
 

@@ -227,6 +227,11 @@ pub trait EntityStore: Send + Sync + 'static {
     /// 当前单调递增版本号（供多实例同步对账）。
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>>;
 
+    /// 已完整安装的 Hub 权威同步水位（与本地投影写入水位分离）。
+    fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        self.current_revision()
+    }
+
     /// 按实体类型反查全部未删除实体（按 UID 升序返回）。
     fn list_entities_by_type<'a>(
         &'a self,

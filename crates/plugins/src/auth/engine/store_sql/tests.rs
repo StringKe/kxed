@@ -12,6 +12,7 @@ fn authz_tables_validation_and_prefix() {
     assert_eq!(def.entities, "kxed_auth_entities");
     assert_eq!(def.edges, "kxed_auth_edges");
     assert_eq!(def.policies, "kxed_auth_policies");
+    assert_eq!(def.sync_state_table(), "kxed_auth_sync_state");
     assert!(def.validate().is_ok());
 
     let a = AuthzTables::with_prefix("app").unwrap();
@@ -20,6 +21,7 @@ fn authz_tables_validation_and_prefix() {
     assert_eq!(a.entities, "app_auth_entities");
     assert_eq!(a.edges, "app_auth_edges");
     assert_eq!(a.policies, "app_auth_policies");
+    assert_eq!(a.sync_state_table(), "app_auth_sync_state");
 
     assert_eq!(
         AuthzTables::with_prefix(""),

@@ -61,7 +61,7 @@ impl RedisEntityStore {
     }
 
     pub(super) async fn apply_delta_impl(&self, delta: &StoreDelta) -> Result<(), AuthzError> {
-        let current = self.current_revision_impl().await?;
+        let current = self.authoritative_revision_impl().await?;
         if delta.revision <= current {
             return Ok(());
         }
@@ -199,14 +199,16 @@ impl RedisEntityStore {
         let _: () = self
             .client
             .set(
-                self.revision_key(),
+                self.authoritative_revision_key(),
                 delta.revision as i64,
                 None,
                 None,
                 false,
             )
             .await
-            .map_err(|err| AuthzError::Unavailable(format!("redis set revision failed: {err}")))?;
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("redis set authoritative_revision failed: {err}"))
+            })?;
         Ok(())
     }
 }

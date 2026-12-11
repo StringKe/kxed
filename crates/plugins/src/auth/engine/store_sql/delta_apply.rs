@@ -12,7 +12,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin apply_delta tx failed: {err}"))
         })?;
-        let current = self.current_revision_on(&tx, backend).await?;
+        let current = self.authoritative_revision_on(&tx, backend).await?;
         if delta.revision <= current {
             tx.commit().await.map_err(|err| {
                 AuthzError::Unavailable(format!("commit noop apply_delta tx failed: {err}"))
@@ -268,6 +268,9 @@ impl SqlEntityStore {
                 })?;
             }
         }
+
+        self.set_authoritative_revision_on(&tx, backend, delta.revision, now)
+            .await?;
 
         tx.commit().await.map_err(|err| {
             AuthzError::Unavailable(format!("commit apply_delta tx failed: {err}"))

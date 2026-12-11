@@ -59,6 +59,10 @@ impl RedisEntityStore {
     pub(super) fn revision_key(&self) -> String {
         format!("{}:authz:revision", self.prefix)
     }
+
+    pub(super) fn authoritative_revision_key(&self) -> String {
+        format!("{}:authz:authoritative_revision", self.prefix)
+    }
 }
 
 impl EntityStore for RedisEntityStore {
@@ -122,6 +126,10 @@ impl EntityStore for RedisEntityStore {
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
         Box::pin(self.current_revision_impl())
+    }
+
+    fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(self.authoritative_revision_impl())
     }
 
     fn list_entities_by_type<'a>(

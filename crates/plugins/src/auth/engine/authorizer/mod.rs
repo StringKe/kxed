@@ -17,7 +17,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 
-pub(super) struct CompiledPolicies {
+pub(crate) struct CompiledPolicies {
     pub(super) policy_set: PolicySet,
     pub(super) policy_names: HashMap<PolicyId, String>,
     pub(super) revision: u64,
@@ -27,6 +27,7 @@ pub(super) struct CompiledPolicies {
 pub struct CedarAuthorizer {
     pub(super) schema: Schema,
     pub(super) compiled: RwLock<CompiledPolicies>,
+    pub(super) snapshot_gate: tokio::sync::RwLock<()>,
     pub(super) cedar: CedarCoreAuthorizer,
     pub(super) store: Arc<dyn EntityStore>,
     audit: Arc<dyn AuthzAuditSink>,
@@ -63,6 +64,7 @@ impl CedarAuthorizer {
         Ok(Self {
             schema,
             compiled: RwLock::new(compiled),
+            snapshot_gate: tokio::sync::RwLock::new(()),
             cedar: CedarCoreAuthorizer::new(),
             store,
             audit: Arc::new(TracingAuthzAuditSink),
@@ -147,9 +149,28 @@ impl CedarAuthorizer {
 
     /// 原子热替换策略集（经 Strict 校验通过后才切换，失败保持旧策略不变）。
     pub fn reload_policies(&self, policy_src: &str, revision: u64) -> Result<(), AuthzError> {
-        let next = compile_and_validate(&self.schema, policy_src, true, revision)?;
-        *self.compiled.write() = next;
+        let next = self.prepare_policies(policy_src, revision)?;
+        self.publish_prepared_policies(next);
         Ok(())
+    }
+
+    /// 预编译并严格校验新策略集（不修改当前生效快照），供同步两阶段原子发布使用。
+    pub(crate) fn prepare_policies(
+        &self,
+        policy_src: &str,
+        revision: u64,
+    ) -> Result<CompiledPolicies, AuthzError> {
+        compile_and_validate(&self.schema, policy_src, true, revision)
+    }
+
+    /// 原子发布已通过校验的预编译策略集。
+    pub(crate) fn publish_prepared_policies(&self, prepared: CompiledPolicies) {
+        *self.compiled.write() = prepared;
+    }
+
+    /// 获取快照写入独占门闩，确保落库与策略切换对并发求值呈现同一版本视图。
+    pub(crate) async fn write_snapshot_guard(&self) -> tokio::sync::RwLockWriteGuard<'_, ()> {
+        self.snapshot_gate.write().await
     }
 
     /// 在仅同步实体/边（策略未变）时推进本地引擎版本号。

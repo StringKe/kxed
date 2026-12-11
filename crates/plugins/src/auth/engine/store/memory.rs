@@ -16,6 +16,7 @@ pub(super) struct MemoryState {
     pub(super) deleted_entities: HashMap<EntityUid, u64>,
     pub(super) deleted_edges: HashMap<(EntityUid, EntityUid), u64>,
     pub(super) revision: u64,
+    pub(super) authoritative_revision: u64,
 }
 
 /// 单机原生内存 `EntityStore`，线程安全、零外部依赖，适合测试与轻量部署。
@@ -275,6 +276,10 @@ impl EntityStore for MemoryEntityStore {
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
         Box::pin(async move { Ok(self.state.read().revision) })
+    }
+
+    fn authoritative_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
+        Box::pin(async move { Ok(self.state.read().authoritative_revision) })
     }
 
     fn list_entities_by_type<'a>(

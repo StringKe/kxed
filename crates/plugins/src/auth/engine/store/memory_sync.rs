@@ -187,7 +187,7 @@ impl MemoryEntityStore {
 
     pub(super) fn apply_delta_sync(&self, delta: &StoreDelta) {
         let mut guard = self.state.write();
-        if delta.revision <= guard.revision {
+        if delta.revision <= guard.authoritative_revision {
             return;
         }
         let rev = delta.revision;
@@ -227,6 +227,9 @@ impl MemoryEntityStore {
                 guard.policies.insert(policy.id.clone(), policy.clone());
             }
         }
-        guard.revision = rev;
+        guard.authoritative_revision = rev;
+        if rev > guard.revision {
+            guard.revision = rev;
+        }
     }
 }

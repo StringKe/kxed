@@ -3,6 +3,7 @@ use std::collections::HashSet;
 pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
 pub const AUTH_EDGES_TABLE: &str = "kxed_auth_edges";
 pub const AUTH_POLICIES_TABLE: &str = "kxed_auth_policies";
+pub const AUTH_SYNC_STATE_TABLE: &str = "kxed_auth_sync_state";
 
 const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 
@@ -103,5 +104,25 @@ impl AuthzTables {
             }
         }
         Ok(())
+    }
+
+    /// 返回持久化权威同步水位的元数据表名（随 `entities` 表前缀自动派生）。
+    pub fn sync_state_table(&self) -> String {
+        if self.entities == AUTH_ENTITIES_TABLE {
+            return AUTH_SYNC_STATE_TABLE.to_owned();
+        }
+        if let Some(stem) = self.entities.strip_suffix("_entities") {
+            let candidate = format!("{stem}_sync_state");
+            if is_valid_sql_identifier(&candidate)
+                && candidate != self.entities
+                && candidate != self.edges
+                && candidate != self.policies
+            {
+                return candidate;
+            }
+        }
+        let max_prefix = MAX_SQL_IDENTIFIER_LEN - "_sync_state".len();
+        let base = &self.entities[..self.entities.len().min(max_prefix)];
+        format!("{base}_sync_state")
     }
 }

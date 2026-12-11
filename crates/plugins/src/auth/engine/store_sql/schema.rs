@@ -1,8 +1,10 @@
 use super::SqlEntityStore;
 use crate::auth::engine::store::{EntityStatus, StoredEdge, StoredEntity};
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
-use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement};
+use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value as SeaValue};
 use std::collections::{BTreeMap, BTreeSet};
+
+const AUTHZ_SYNC_STATE_KEY: &str = "hub";
 
 impl SqlEntityStore {
     /// 幂等建表（含 9 列审计字段、独立 `metadata_json` 列与单调递增 `revision` 列）。
@@ -11,6 +13,7 @@ impl SqlEntityStore {
         let entities = &self.tables.entities;
         let edges = &self.tables.edges;
         let policies = &self.tables.policies;
+        let sync_state = self.tables.sync_state_table();
         let stmts = [
             format!(
                 r#"CREATE TABLE IF NOT EXISTS {entities} (
@@ -74,6 +77,13 @@ impl SqlEntityStore {
                     deleted_by_type VARCHAR(64) NULL
                 )"#
             ),
+            format!(
+                r#"CREATE TABLE IF NOT EXISTS {sync_state} (
+                    state_key VARCHAR(64) NOT NULL PRIMARY KEY,
+                    authoritative_revision BIGINT NOT NULL DEFAULT 0,
+                    updated_at BIGINT NOT NULL
+                )"#
+            ),
         ];
 
         for sql in stmts {
@@ -116,6 +126,70 @@ impl SqlEntityStore {
             }
         }
         Ok(max_rev.max(0) as u64)
+    }
+
+    pub(super) async fn authoritative_revision_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        backend: DbBackend,
+    ) -> Result<u64, AuthzError> {
+        let sync_state = self.tables.sync_state_table();
+        let p1 = Self::placeholder(backend, 1);
+        let sql = format!(
+            "SELECT authoritative_revision AS rev FROM {sync_state} WHERE state_key = {p1}"
+        );
+        let row = conn
+            .query_one_raw(Statement::from_sql_and_values(
+                backend,
+                sql,
+                vec![SeaValue::from(AUTHZ_SYNC_STATE_KEY.to_owned())],
+            ))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("query authoritative_revision failed: {err}"))
+            })?;
+        let rev: i64 = row.and_then(|r| r.try_get("", "rev").ok()).unwrap_or(0);
+        Ok(rev.max(0) as u64)
+    }
+
+    pub(super) async fn set_authoritative_revision_on<C: ConnectionTrait>(
+        &self,
+        conn: &C,
+        backend: DbBackend,
+        revision: u64,
+        now_us: i64,
+    ) -> Result<(), AuthzError> {
+        let sync_state = self.tables.sync_state_table();
+        let p1 = Self::placeholder(backend, 1);
+        let del_sql = format!("DELETE FROM {sync_state} WHERE state_key = {p1}");
+        conn.execute_raw(Statement::from_sql_and_values(
+            backend,
+            del_sql,
+            vec![SeaValue::from(AUTHZ_SYNC_STATE_KEY.to_owned())],
+        ))
+        .await
+        .map_err(|err| {
+            AuthzError::Unavailable(format!("delete authoritative_revision failed: {err}"))
+        })?;
+        let p2 = Self::placeholder(backend, 2);
+        let p3 = Self::placeholder(backend, 3);
+        let ins_sql = format!(
+            "INSERT INTO {sync_state} (state_key, authoritative_revision, updated_at) VALUES ({p1}, {p2}, {p3})"
+        );
+        conn.execute_raw(Statement::from_sql_and_values(
+            backend,
+            ins_sql,
+            vec![
+                SeaValue::from(AUTHZ_SYNC_STATE_KEY.to_owned()),
+                SeaValue::from(revision as i64),
+                SeaValue::from(now_us),
+            ],
+        ))
+        .await
+        .map_err(|err| {
+            AuthzError::Unavailable(format!("upsert authoritative_revision failed: {err}"))
+        })?;
+        Ok(())
     }
 
     pub(super) fn parse_entity_row(row: &QueryResult) -> Result<StoredEntity, AuthzError> {

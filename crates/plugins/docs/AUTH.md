@@ -34,7 +34,7 @@ flowchart TD
 
 - **有状态存储与 validator 强制成对**：`AuthPlugin::with_store(store, validator)`、`with_redis(validator)`、`with_database(validator)` 与 `with_backend(validator)` 在编译期强制要求提供 `AuthSessionValidator`，确保停用账户、移除租户成员或更换安全戳后已签发凭据立即失效。
 - **Redis / Valkey 共享存储**：开启 `auth-redis`（或 `cluster-backends`）并注册 `RedisPlugin` 后，可通过 `with_redis(validator)` 或 `with_backend(validator)` 配合 `auth.backend = "redis"`（支持别名 `"valkey"`）自动装配 `RedisAuthStore`。记录按 `<key_prefix>:auth:<namespace>:rec:<id>` 与 `<key_prefix>:auth:<namespace>:sub:<sha256(subject)>` 隔离应用（默认取 `auth.redis_key_prefix` 或 `app.slug` / `kxed`）与守卫，使用标准 Redis/Valkey 命令与原生 TTL 自动过期，绝不使用 `KEYS *`。
-- **复用业务库与内建账户表**：`with_database` 在 `SeaOrmPlugin` 连接的库上自动迁移认证表（经主包需启用任一 `seaorm-*` feature）；`with_accounts()` 在此基础上额外管理 `kxed_users` 与恢复码表（需配置 `app.key`，见 [Auth README](AUTH-README.md#seaorm-账户表)）。
+- **复用业务库与内建账户表**：`with_database` 在 `SeaOrmPlugin` 连接的库上幂等建表并校验当前认证表结构基线（经主包需启用任一 `seaorm-*` feature；不承诺历史旧列形状自动原地迁移，详见 [存储与生命周期](#存储与生命周期)）；`with_accounts()` 在此基础上额外管理 `kxed_users` 与恢复码表（需配置 `app.key`，见 [Auth README](AUTH-README.md#seaorm-账户表)）。
 - **开启 Cookie 会话**：链式追加 `.with_sessions()`，依赖 `SessionCapability`。
 - **Subject 类型一致性**：身份 `subject` 必须可转换为 `audit.actor_id_type`（默认 `bigint` 对应十进制整数主键，见 [审计字段](../../../docs/AUDIT.md#actor-id-类型)），不合规在签发时返回 `Invalid`、在 JWT 验签时拒绝认证。
 - **JWT 适用边界**：默认关闭；单把 HS256 密钥写 `auth.jwt.secret`，非对称算法或多发行方轮换写 `auth.jwt.keys`。`Identity::expires_at()` 取 `exp + jwt.clock_skew - jwt.reject_expiring_in_less_than`；`auth.jwt.tenant_claim` 缺失得无租户身份，存在但非空字符串以外类型拒绝认证。
@@ -284,7 +284,11 @@ sequenceDiagram
 
 - **多实例集群防误配**：`MemoryAuthStore` 与内存 SQLite 在开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 时拒绝启动，除非在 `fabric.allow_process_local` 显式列出 `auth`（见 [扩容指南](../../../docs/SCALING.md#进程内数据的判定)）。生产多实例须使用共享 Redis / Valkey（`auth-redis` / `cluster-backends`）或共享 PostgreSQL、MySQL/TiDB（TiDB Cloud 需 `ssl-mode=VERIFY_IDENTITY` 与默认悲观事务）或开启 WAL 的同机 SQLite，且 Cookie 登录须将 `session.backend` 设为 `"redis"` 或 `"database"`。
 - **Redis / Valkey 并发与索引治理**：`RedisAuthStore` 对同主体的签发、替换与撤销使用单键分布式锁串行化，单记录续期与 Cookie 改绑采用单键 CAS 防止覆盖或复活已撤销记录；主体辅助 Set 索引带松弛 TTL 并在签发、列举与撤销时自动清理过期成员，全程兼容 Redis/Valkey 单机、哨兵与 Cluster 拓扑。
-- **幂等建表与串行行锁**：`SqlAuthStore::migrate` 建立带审计列的 `kxed_auth_subjects` 与 `kxed_auth_records` 表（缺列或结构损坏按 `store_corrupt` 拒绝启动）。同一账户的签发、容量检查与撤销在 `kxed_auth_subjects` 摘要行 `FOR UPDATE` 锁下串行，杜绝并发超发与死锁。
+- **表结构基线、全新建表与不承诺旧列原地迁移**：当前 `kxed` 处于未上线阶段，**不承诺历史旧列形状的自动原地迁移**。`SqlAuthStore::migrate` 仅在全新库上幂等创建当前受支持的表结构基线，并在每次启动时只读校验已有表列是否齐全：
+  - `kxed_auth_subjects`：`namespace`、`account` 与 9 列标准审计字段（主键 `(namespace, account)`）；
+  - `kxed_auth_records`：`namespace`、`id`、`account`、`device`、`expires_at`、`idle_secs`、`last_seen_at`、`cookie_id`、`body` 与 9 列标准审计字段（主键 `(namespace, id)`，索引 `(namespace, account)`、`(namespace, expires_at)`）。
+  - 结构匹配时重启为只读空操作；若库中已存在缺少基线列的旧表，启动阶段按 `store_corrupt` fail-closed 拒绝启动，须停服删除旧表后重新启动以全新建表（删表会清空旧表中的存量 Cookie 会话与 PAT）。
+- **串行行锁**：同一账户的签发、容量检查与撤销在 `kxed_auth_subjects` 摘要行 `FOR UPDATE` 锁下串行，杜绝并发超发与死锁。
 - **清理与探测解耦**：后台任务按 `cleanup_interval` 分批清理过期行。单次清理失败不会直接摘除就绪状态（防止业务流量高峰压满连接池时引发全集群摘流雪崩），而是转为每秒执行 `AuthStore::health` 探测，连续失败达 `health_check_failure_threshold` 次才软摘 readiness（快速拒连约 3 秒转红，完全黑洞无响应初期约 31 秒转红），任一探测恢复即重新就绪。
 - **双通道池耗尽鉴别**：`SqlAuthStore` 健康探测在 `operation_timeout` 一半时间内借不到业务池连接或遇到死连接时，自动启用单条独立探测连接复查：若独立连接正常应答，判定为业务池耗尽或旧连接断开，保持实例 Ready 并递增 `kxed_auth_store_pool_exhaustion_total`（连接层死连接不计池耗尽）；若独立连接同样失败，才判定数据库本身故障。
 

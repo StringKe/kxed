@@ -61,7 +61,30 @@ impl AuthSyncSpoke {
 
     /// 将 Hub 推送或拉取到的 [`AuthzDeltaSnapshot`] 原子应用到本地 `EntityStore` 与 `CedarAuthorizer`。
     pub async fn apply_delta(&self, delta: &AuthzDeltaSnapshot) -> Result<(), AuthzError> {
-        let store_rev = self.authorizer.store().current_revision().await?;
+        let store_rev = self.authorizer.store().authoritative_revision().await?;
+        let authz_rev = self.authorizer.revision();
+        if delta.revision <= authz_rev && delta.revision <= store_rev {
+            return Ok(());
+        }
+
+        let prepared = if !delta.policies.is_empty() {
+            let mut combined = String::new();
+            for p in &delta.policies {
+                if p.enabled {
+                    combined.push_str(&p.source);
+                    combined.push('\n');
+                }
+            }
+            Some(
+                self.authorizer
+                    .prepare_policies(&combined, delta.revision)?,
+            )
+        } else {
+            None
+        };
+
+        let _snapshot_guard = self.authorizer.write_snapshot_guard().await;
+        let store_rev = self.authorizer.store().authoritative_revision().await?;
         let authz_rev = self.authorizer.revision();
         if delta.revision <= authz_rev && delta.revision <= store_rev {
             return Ok(());
@@ -70,15 +93,8 @@ impl AuthSyncSpoke {
         let store_delta = StoreDelta::from(delta);
         self.authorizer.store().apply_delta(&store_delta).await?;
 
-        if !delta.policies.is_empty() {
-            let mut combined = String::new();
-            for p in &delta.policies {
-                if p.enabled {
-                    combined.push_str(&p.source);
-                    combined.push('\n');
-                }
-            }
-            self.authorizer.reload_policies(&combined, delta.revision)?;
+        if let Some(prepared) = prepared {
+            self.authorizer.publish_prepared_policies(prepared);
         } else {
             self.authorizer.advance_revision(delta.revision);
         }
@@ -108,7 +124,7 @@ impl AuthSyncSpoke {
         let since_revision = self
             .authorizer
             .revision()
-            .min(self.authorizer.store().current_revision().await?);
+            .min(self.authorizer.store().authoritative_revision().await?);
         let wire: PullDeltaWire = mesh
             .peer(&self.hub_peer)
             .call(MESH_METHOD_PULL_DELTA, &PullDeltaRequest { since_revision })
@@ -135,7 +151,13 @@ impl AuthSyncSpoke {
             move |_caller, event: AuthzInvalidationEvent| {
                 let spoke = Arc::clone(&spoke_inv);
                 async move {
-                    if event.revision > spoke.authorizer.revision() {
+                    let store_rev = spoke
+                        .authorizer
+                        .store()
+                        .authoritative_revision()
+                        .await
+                        .map_err(kxed_core::AppErr::from)?;
+                    if event.revision > spoke.authorizer.revision().min(store_rev) {
                         spoke
                             .sync_once_via_mesh()
                             .await
