@@ -154,7 +154,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | 类别 | 允许词表 |
 | --- | --- |
 | 动作、结局与原因标签 | `outcome`、`reason`、`operation`、`phase`、`state`、`source`、`target`、`scope`、`limit`、`direction` |
-| 协议、路由与业务标识标签 | `protocol`、`mode`、`trigger`、`name`、`guard`、`index`、`channel`、`queue`、`locale`、`class`、`method`、`route`、`peer`、`key`、`surface`、`le` 及 `kxed_build_info` 的五个版本标签 |
+| 协议、路由与业务标识标签 | `protocol`、`mode`、`trigger`、`name`、`guard`、`index`、`channel`、`queue`、`locale`、`class`、`method`、`route`、`peer`、`key`、`surface`、`le` 及 `kxed_build_info` 的六个版本与修订号标签 |
 | 一次性事件告警后缀 | `Failed`、`Rejected`、`Dropped`、`Stalled`、`Retired`、`Reaped`、`Skipped`、`Cancelled`、`Forced`、`Settled`、`Released`、`Jumped`、`Panicked`、`Skewed`、`Mismatched`、`DeadLettered`、`Saturated`、`Sustained` |
 | 持续速率或 gauge 告警后缀 | `Failing`、`RatioHigh`、`RatioCritical`、`LatencyHigh`、`LagHigh`、`WaitHigh`、`Stuck`、`Growing`、`ProcessLocal`、`NotReady`、`Unavailable`、`Degraded`、`Undersized`、`OverCapacity`、`NeverPrimed`、`Down`、`Absent`、`Declined`、`Mismatch`、`Silent`、`NearLimit` |
 

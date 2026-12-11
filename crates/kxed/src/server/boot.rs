@@ -57,6 +57,7 @@ pub(crate) async fn boot_runtime_with(
             metrics_override,
             transport,
             app_version: Arc::from(super::metrics::build_info::UNKNOWN_VERSION),
+            app_revision: Arc::from(super::metrics::build_info::resolve_app_revision(None)),
         },
     );
     let view = crate::assembly::RuntimeViewState::serving(runtime.clone());

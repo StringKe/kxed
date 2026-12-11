@@ -24,6 +24,7 @@ pub(crate) struct RuntimeViewPlugin {
     lifecycle: PluginLifecycle,
     transport: TransportLimits,
     app_version: Arc<str>,
+    app_revision: Arc<str>,
 }
 
 impl RuntimeViewPlugin {
@@ -33,6 +34,7 @@ impl RuntimeViewPlugin {
         lifecycle: PluginLifecycle,
         transport: TransportLimits,
         app_version: Arc<str>,
+        app_revision: Arc<str>,
     ) -> Self {
         Self {
             metrics,
@@ -40,6 +42,7 @@ impl RuntimeViewPlugin {
             lifecycle,
             transport,
             app_version,
+            app_revision,
         }
     }
 }
@@ -100,6 +103,7 @@ impl Plugin for RuntimeViewPlugin {
                 metrics_override: self.metrics.clone(),
                 transport: self.transport.clone(),
                 app_version: self.app_version.clone(),
+                app_revision: self.app_revision.clone(),
             },
         );
         ctx.provide(RuntimeViewState {

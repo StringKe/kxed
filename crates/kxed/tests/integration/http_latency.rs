@@ -73,24 +73,39 @@ fn build_info(metrics: &str) -> &str {
         .expect("kxed_build_info is exported")
 }
 
+fn label_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("{key}=\"");
+    let rest = line.split_once(&needle)?.1;
+    Some(rest.split_once('"')?.0)
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn build_info_reports_the_kxed_and_application_versions() {
     let versioned = App::new()
         .config(transport_config(&[]))
         .version("9.9.9")
+        .revision("app-abc123456789")
         .start()
         .await
         .expect("start");
     let metrics = http_get(versioned.http, "/metrics", "").await;
     versioned.shutdown().await.expect("shutdown");
     let expected = format!(
-        "kxed_build_info{{kxed_version=\"{}\",app_version=\"9.9.9\",hello_version=\"{}\",revision=",
+        "kxed_build_info{{kxed_version=\"{}\",app_version=\"9.9.9\",hello_version=\"{}\",revision=\"app-abc123456789\",kxed_revision=",
         env!("CARGO_PKG_VERSION"),
         kxed_runtime::fabric::HELLO_VERSION
     );
     let line = build_info(&metrics);
     assert!(line.starts_with(&expected), "{line}");
     assert!(line.ends_with(",panic_strategy=\"unwind\"} 1"), "{line}");
+    let kxed_rev = label_value(line, "kxed_revision").expect("kxed_revision label");
+    assert_ne!(kxed_rev, "unknown", "{line}");
+    assert_ne!(kxed_rev, "app-abc123456789", "{line}");
+    let hex_part = kxed_rev.strip_suffix("-dirty").unwrap_or(kxed_rev);
+    assert!(
+        hex_part.len() >= 12 && hex_part.chars().all(|c| c.is_ascii_hexdigit()),
+        "unexpected kxed_revision: {line}"
+    );
 
     let unversioned = App::new()
         .config(transport_config(&[]))
@@ -99,7 +114,13 @@ async fn build_info_reports_the_kxed_and_application_versions() {
         .expect("start");
     let metrics = http_get(unversioned.http, "/metrics", "").await;
     unversioned.shutdown().await.expect("shutdown");
-    assert!(build_info(&metrics).contains("app_version=\"unknown\""));
+    let unversioned_line = build_info(&metrics);
+    assert!(unversioned_line.contains("app_version=\"unknown\""));
+    assert_eq!(
+        label_value(unversioned_line, "kxed_revision"),
+        Some(kxed_rev),
+        "{unversioned_line}"
+    );
 
     let too_long = App::new()
         .config(transport_config(&[]))
@@ -107,4 +128,14 @@ async fn build_info_reports_the_kxed_and_application_versions() {
         .start()
         .await;
     assert!(too_long.is_err(), "an oversized version fails startup");
+
+    let too_long_revision = App::new()
+        .config(transport_config(&[]))
+        .revision("r".repeat(65))
+        .start()
+        .await;
+    assert!(
+        too_long_revision.is_err(),
+        "an oversized revision fails startup"
+    );
 }

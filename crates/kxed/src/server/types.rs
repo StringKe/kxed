@@ -278,6 +278,7 @@ pub(crate) struct Runtime {
     pub(crate) http_timeout_log: kxed_utils::log_gate::LogWindow,
     pub(crate) request_ids: super::request_id::RequestIdPrefix,
     pub(crate) app_version: Arc<str>,
+    pub(crate) app_revision: Arc<str>,
     pub(super) http_operations_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_scrape_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_operations_admission_rejects: HttpRequestAdmissionRejects,

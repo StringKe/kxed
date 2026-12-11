@@ -334,9 +334,16 @@ fn rejected_registrations_are_not_listed() {
 
 #[tokio::test]
 async fn about_describes_the_build_and_the_effective_configuration() {
-    let app = App::new().config(runtime_with(&[])).version("1.2.3");
+    let app = App::new()
+        .config(runtime_with(&[]))
+        .version("1.2.3")
+        .revision("app-0123456789ab");
     let about = json_of(&ABOUT, app, ParsedArgs::new()).await;
     assert_eq!(about["app_version"], "1.2.3");
+    assert_eq!(about["revision"], "app-0123456789ab");
+    let kxed_rev = about["kxed_revision"].as_str().expect("kxed_revision");
+    assert_ne!(kxed_rev, "unknown");
+    assert_ne!(kxed_rev, "app-0123456789ab");
     assert_eq!(about["task_storage"], "sqlite");
     assert_eq!(about["http"], "127.0.0.1:0");
     assert_eq!(about["management"], Value::Null);

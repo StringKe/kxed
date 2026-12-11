@@ -43,6 +43,7 @@ pub(crate) struct RuntimeSettings {
     pub(crate) metrics_override: Option<MetricsRenderer>,
     pub(crate) transport: TransportLimits,
     pub(crate) app_version: Arc<str>,
+    pub(crate) app_revision: Arc<str>,
 }
 
 pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSettings) -> Arc<Runtime> {
@@ -95,6 +96,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         http_timeout_log: LogWindow::new(HTTP_LOG_WINDOW),
         request_ids,
         app_version: settings.app_version,
+        app_revision: settings.app_revision,
         http_operations_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_OPERATIONS_CAPACITY)),
         http_scrape_slots: Arc::new(tokio::sync::Semaphore::new(HTTP_SCRAPE_CAPACITY)),
         http_operations_admission_rejects: HttpRequestAdmissionRejects::default(),

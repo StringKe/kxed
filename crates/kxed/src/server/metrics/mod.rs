@@ -63,7 +63,7 @@ impl Runtime {
         if !output.is_empty() && !output.ends_with('\n') {
             output.push('\n');
         }
-        build_info::render(&mut output, &self.app_version);
+        build_info::render(&mut output, &self.app_version, &self.app_revision);
         write_scalar(
             &mut output,
             "kxed_ready",

@@ -151,6 +151,13 @@ impl DefaultAssembly {
         {
             return Err(format!("App::version must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
         }
+        if app
+            .revision
+            .as_ref()
+            .is_some_and(|revision| revision.is_empty() || revision.len() > MAX_APP_VERSION_BYTES)
+        {
+            return Err(format!("App::revision must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
+        }
         EventPlugin::validate()?;
         kxed_runtime::procedure::validate_registry()?;
         kxed_runtime::procedure::check_app_route_conflicts(app.router.route_table())?;
@@ -218,12 +225,15 @@ impl DefaultAssembly {
             .version
             .as_deref()
             .unwrap_or(crate::server::metrics::build_info::UNKNOWN_VERSION);
+        let app_revision =
+            crate::server::metrics::build_info::resolve_app_revision(app.revision.as_deref());
         plugins.register(RuntimeViewPlugin::new(
             app.metrics.clone(),
             readiness,
             lifecycle,
             transport,
             Arc::from(app_version),
+            Arc::from(app_revision),
         ))?;
         #[cfg(feature = "livecell-fly")]
         plugins.register(super::FlyQueueAdminPlugin)?;

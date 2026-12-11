@@ -2,7 +2,7 @@ use super::{config_error, load, ready, separate_ws, short_type_name, Builtin, Bu
 use crate::app::App;
 use crate::assembly::DefaultAssembly;
 use crate::server::metrics::build_info::{
-    build_revision, KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION,
+    kxed_revision, resolve_app_revision, KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION,
 };
 use crate::server::{ListenerBinds, RuntimeConfig};
 use futures_util::future::BoxFuture;
@@ -72,7 +72,8 @@ pub(super) fn about(app: &App) -> Result<Record, AppErr> {
             app.version.as_deref().unwrap_or(UNKNOWN_VERSION),
         )
         .field("kxed_version", KXED_VERSION)
-        .field("revision", build_revision())
+        .field("kxed_revision", kxed_revision())
+        .field("revision", resolve_app_revision(app.revision.as_deref()))
         .field("build_generation", crate::app::build_generation())
         .field("panic", PANIC_STRATEGY)
         .field("environment", environment)

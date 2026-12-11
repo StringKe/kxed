@@ -481,6 +481,7 @@ flowchart TD
 | `uses_config::<S>()` | 声明应用代码自行读取某个插件配置段，使其通过严格命名空间归属检查 |
 | `plugins_with(\|config\| async { .. })` | 异步构造需先连库才能实例化的插件元组；离线命令仅按返回类型做静态配置检查，启动档命令与服务进程执行该闭包 |
 | `version` | 设置应用版本号，写入 `kxed_build_info{app_version}` 与启动日志 `kxed ready` |
+| `revision` | 设置业务应用 VCS 修订号，写入 `kxed_build_info{revision}`、`about` 与启动日志 `kxed ready`（未传时回退使用编译期冻结的 `KXED_BUILD_REVISION`） |
 | `http_bind`、`ws_bind`、`management_bind` | 在代码内覆盖公网 HTTP、独立 WebSocket 与独立运维端口的绑定地址 |
 | `task_store` / `task_concurrency` | 注入自定义 `TaskStore`；覆盖本进程 Normal Task 并发度（`1..=4096` 且不小于 `tasks.map.per_root_in_flight`） |
 | `cron(schedule, task)` / `cron_named(name, schedule, task)` | 登记静态 Cron 计划，全部插件就绪后按序同步到存储并自动退役已删计划（动态计划名请在运行后调 `declare_cron`） |
@@ -1530,7 +1531,7 @@ flowchart LR
 
 `GET /metrics` 始终输出带完整 `# HELP` 与 `# TYPE` 的核心 Prometheus 指标族（应用经 `kxed::metrics` 宏打的业务指标自动排在核心指标之后、`metrics_renderer` 追加文本之前）：
 
-- **Runtime 与 Procedure**：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic_strategy}`、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`、`kxed_log_line_drop_total`、`kxed_error_report_drop_total`、`kxed_dispatch_schema_mismatch_total`、`kxed_procedure_calls_total` 与 `kxed_procedure_stream_frames_total`。
+- **Runtime 与 Procedure**：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,kxed_revision,panic_strategy}`、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`、`kxed_log_line_drop_total`、`kxed_error_report_drop_total`、`kxed_dispatch_schema_mismatch_total`、`kxed_procedure_calls_total` 与 `kxed_procedure_stream_frames_total`。
 - **连接与 HTTP 请求**：连接池 `kxed_connection_*` 与监听 `kxed_listener_error_total`；HTTP 请求 `kxed_http_request_*`、`kxed_http_responses_total`、`kxed_http_handler_timeout_total`、`kxed_http_request_duration_seconds`（1024 路由模板上限，溢出归 `overflow`）及运维通道 `kxed_http_operation_*`。
 - **Task 与 Cron**：队列水位 `kxed_task_ready_*`、`scheduled_*`、`running_items`、`roots`、`children`、`results_*`；执行统计 `kxed_task_start_total`、`terminal_total`、`reject_total`、`attempt_total`、`panic_total`、`duration_seconds`、`queue_wait_seconds`；存储健康 `kxed_task_storage_*` 与未认领记录 `kxed_task_unregistered_name_records`；定时调度 `kxed_task_cron_*`。
 - **Fabric、Presence、Event 与 Resident**：传输信用与会话 `kxed_fabric_*`（含峰值节点 `kxed_fabric_peak_live_nodes`，缩容后可调 `Running::reset_fabric_peak_live_nodes()` 复位）、PSK 轮换 `kxed_fabric_psk_accept_total`、放置探针 `kxed_fabric_placement_*`；在线路由 `kxed_presence_*` 与房间广播 `kxed_topic_*`；事件扇出 `kxed_event_*`；有状态实体 `kxed_resident_*` 与放置门控 `kxed_placement_*`。

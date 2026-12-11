@@ -57,6 +57,7 @@ pub struct App {
     pub(crate) declared_plugins: Vec<DeclaredPlugin>,
     pub(crate) deferred: Vec<super::deferred::DeferredPlugins>,
     pub(crate) version: Option<String>,
+    pub(crate) revision: Option<String>,
     pub(crate) api_version: Option<u32>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) provided_types: Vec<ProvidedType>,
@@ -100,6 +101,7 @@ impl App {
             declared_plugins: Vec::new(),
             deferred: Vec::new(),
             version: None,
+            revision: None,
             api_version: None,
             provided: Vec::new(),
             provided_types: Vec::new(),
@@ -123,6 +125,18 @@ impl App {
             &mut self.version,
             version.into(),
             "version",
+            &mut self.startup_errors,
+        );
+        self
+    }
+
+    /// 业务应用 VCS 修订号，写进 `kxed_build_info{revision}`、`about` 与就绪日志；
+    /// 未显式传入时回退使用编译期冻结的 `KXED_BUILD_REVISION`。超过 64 字节或重复调用时 `start` 失败。
+    pub fn revision(mut self, revision: impl Into<String>) -> Self {
+        set_once(
+            &mut self.revision,
+            revision.into(),
+            "revision",
             &mut self.startup_errors,
         );
         self
