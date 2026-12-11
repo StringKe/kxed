@@ -1,0 +1,59 @@
+name: Verify Release Tag SHA & Trusted CI
+description: Dereference a release tag to its exact commit SHA, verify trusted CI summary success, and re-verify tag immutability across publish batches and release creation.
+
+inputs:
+  mode:
+    description: Verification mode ('verify-ci' or 'verify-tag')
+    required: true
+  tag:
+    description: Release tag name (e.g. v0.0.1-alpha)
+    required: true
+  expected_sha:
+    description: Expected 40-char commit SHA (required for verify-tag)
+    required: false
+    default: ""
+  check_head:
+    description: Verify local git HEAD matches the resolved commit SHA
+    required: false
+    default: "true"
+  gh_token:
+    description: GitHub token with actions:read and contents:read permissions
+    required: true
+  gh_repo:
+    description: Repository in owner/name format
+    required: false
+    default: ${{ github.repository }}
+  trusted_workflows:
+    description: Comma-separated workflow_file=summary_job_name pairs
+    required: false
+    default: "ci.yml=Verify Workspace & Packaging,ci-fast.yml=CI Fast Summary"
+
+outputs:
+  commit_sha:
+    description: Exact 40-char commit SHA dereferenced from the release tag
+    value: ${{ steps.verify.outputs.commit_sha }}
+  verified_ci_workflow:
+    description: Trusted workflow file that passed for commit_sha (verify-ci mode)
+    value: ${{ steps.verify.outputs.verified_ci_workflow }}
+  verified_ci_run_id:
+    description: Trusted workflow run ID that passed for commit_sha (verify-ci mode)
+    value: ${{ steps.verify.outputs.verified_ci_run_id }}
+  verified_ci_job:
+    description: Summary job name that passed for commit_sha (verify-ci mode)
+    value: ${{ steps.verify.outputs.verified_ci_job }}
+
+runs:
+  using: composite
+  steps:
+    - name: Verify release tag SHA and trusted CI gate
+      id: verify
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        GH_TOKEN: ${{ inputs.gh_token }}
+        GH_REPO: ${{ inputs.gh_repo }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        EXPECTED_SHA: ${{ inputs.expected_sha }}
+        CHECK_HEAD: ${{ inputs.check_head }}
+        TRUSTED_WORKFLOWS: ${{ inputs.trusted_workflows }}
+      run: bash "${{ github.action_path }}/verify.sh"

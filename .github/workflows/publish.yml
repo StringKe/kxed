@@ -31,6 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -51,8 +52,13 @@ jobs:
       stage: ${{ steps.stage_guard.outputs.stage }}
       prerelease: ${{ steps.stage_guard.outputs.prerelease }}
       title_suffix: ${{ steps.stage_guard.outputs.title_suffix }}
+      commit_sha: ${{ steps.ci_gate.outputs.commit_sha }}
+      verified_ci_workflow: ${{ steps.ci_gate.outputs.verified_ci_workflow }}
+      verified_ci_run_id: ${{ steps.ci_gate.outputs.verified_ci_run_id }}
       release_version: ${{ steps.version_check.outputs.release_version }}
       all_published: ${{ steps.batch.outputs.all_published }}
+      remaining_count: ${{ steps.batch.outputs.remaining_count }}
+      next_retry_after: ${{ steps.batch.outputs.next_retry_after }}
       next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
     steps:
       - name: Classify 0.0.x tier and enforce Release Stage Gate
@@ -104,6 +110,16 @@ jobs:
         with:
           ref: ${{ steps.stage_guard.outputs.tag }}
 
+      - name: Dereference tag SHA and verify trusted CI summary
+        id: ci_gate
+        uses: ./.github/actions/verify-release-sha
+        with:
+          mode: verify-ci
+          tag: ${{ steps.stage_guard.outputs.tag }}
+          check_head: "true"
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          gh_repo: ${{ github.repository }}
+
       - name: Enforce Cargo.toml version and stage match
         id: version_check
         run: |
@@ -122,19 +138,10 @@ jobs:
             exit 1
           fi
           case "${RELEASE_STAGE}" in
-            alpha)
-              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-alpha$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x-alpha version." >&2; exit 1; }
-              ;;
-            beta)
-              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-beta$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x-beta version." >&2; exit 1; }
-              ;;
-            stable)
-              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x stable version." >&2; exit 1; }
-              ;;
-            *)
-              echo "::error::Unsupported stage '${RELEASE_STAGE}'." >&2
-              exit 1
-              ;;
+            alpha) [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-alpha$ ]] || { echo "::error::Invalid 0.0.x-alpha version '${VERSION}'." >&2; exit 1; } ;;
+            beta) [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-beta$ ]] || { echo "::error::Invalid 0.0.x-beta version '${VERSION}'." >&2; exit 1; } ;;
+            stable) [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*$ ]] || { echo "::error::Invalid 0.0.x stable version '${VERSION}'." >&2; exit 1; } ;;
+            *) echo "::error::Unsupported stage '${RELEASE_STAGE}'." >&2; exit 1 ;;
           esac
           echo "release_version=${VERSION}" >> "${GITHUB_OUTPUT}"
           echo "Verified ${RELEASE_STAGE} version ${VERSION} (prerelease=${RELEASE_PRERELEASE}) under gate=${RELEASE_STAGE_GATE}"
@@ -144,6 +151,8 @@ jobs:
         uses: ./.github/actions/publish-batch
         with:
           tag: ${{ steps.stage_guard.outputs.tag }}
+          expected_sha: ${{ steps.ci_gate.outputs.commit_sha }}
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
           stage: ${{ steps.stage_guard.outputs.stage }}
           release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
           dry_run: ${{ inputs.dry_run == true && 'true' || 'false' }}
@@ -160,18 +169,22 @@ jobs:
     timeout-minutes: 350
     outputs:
       all_published: ${{ steps.batch.outputs.all_published }}
+      remaining_count: ${{ steps.batch.outputs.remaining_count }}
+      next_retry_after: ${{ steps.batch.outputs.next_retry_after }}
       next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout verified release SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
+          ref: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
 
       - name: Publish batch 2
         id: batch
         uses: ./.github/actions/publish-batch
         with:
           tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          expected_sha: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
           stage: ${{ needs.verify-and-publish-1.outputs.stage }}
           release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
           max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
@@ -187,18 +200,22 @@ jobs:
     timeout-minutes: 350
     outputs:
       all_published: ${{ steps.batch.outputs.all_published }}
+      remaining_count: ${{ steps.batch.outputs.remaining_count }}
+      next_retry_after: ${{ steps.batch.outputs.next_retry_after }}
       next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout verified release SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
+          ref: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
 
       - name: Publish batch 3
         id: batch
         uses: ./.github/actions/publish-batch
         with:
           tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          expected_sha: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
           stage: ${{ needs.verify-and-publish-1.outputs.stage }}
           release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
           max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
@@ -214,18 +231,22 @@ jobs:
     timeout-minutes: 350
     outputs:
       all_published: ${{ steps.batch.outputs.all_published }}
+      remaining_count: ${{ steps.batch.outputs.remaining_count }}
+      next_retry_after: ${{ steps.batch.outputs.next_retry_after }}
       next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout verified release SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
+          ref: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
 
       - name: Publish batch 4
         id: batch
         uses: ./.github/actions/publish-batch
         with:
           tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          expected_sha: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
           stage: ${{ needs.verify-and-publish-1.outputs.stage }}
           release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
           max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
@@ -240,6 +261,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Checkout verified release SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+
+      - name: Re-verify release tag still points to verified SHA
+        uses: ./.github/actions/verify-release-sha
+        with:
+          mode: verify-tag
+          tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          expected_sha: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+          check_head: "true"
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          gh_repo: ${{ github.repository }}
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -273,3 +309,41 @@ jobs:
             echo "::error::GitHub Release '${RELEASE_TAG}' isPrerelease=${IS_PRERELEASE} did not match expected ${RELEASE_PRERELEASE}." >&2
             exit 1
           fi
+
+  publish-summary:
+    name: Publish Summary
+    needs: [verify-and-publish-1, publish-2, publish-3, publish-4, create-release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout publish-summary action
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/actions/publish-summary
+
+      - name: Report publish completion status (全部发布 / 待续)
+        uses: ./.github/actions/publish-summary
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          RELEASE_TAG: ${{ needs.verify-and-publish-1.outputs.tag }}
+          COMMIT_SHA: ${{ needs.verify-and-publish-1.outputs.commit_sha }}
+          VERIFIED_CI_WORKFLOW: ${{ needs.verify-and-publish-1.outputs.verified_ci_workflow }}
+          VERIFIED_CI_RUN_ID: ${{ needs.verify-and-publish-1.outputs.verified_ci_run_id }}
+          RES_B1: ${{ needs.verify-and-publish-1.result }}
+          RES_B2: ${{ needs.publish-2.result }}
+          RES_B3: ${{ needs.publish-3.result }}
+          RES_B4: ${{ needs.publish-4.result }}
+          RES_REL: ${{ needs.create-release.result }}
+          ALL_B1: ${{ needs.verify-and-publish-1.outputs.all_published }}
+          ALL_B2: ${{ needs.publish-2.outputs.all_published }}
+          ALL_B3: ${{ needs.publish-3.outputs.all_published }}
+          ALL_B4: ${{ needs.publish-4.outputs.all_published }}
+          REM_B1: ${{ needs.verify-and-publish-1.outputs.remaining_count }}
+          REM_B2: ${{ needs.publish-2.outputs.remaining_count }}
+          REM_B3: ${{ needs.publish-3.outputs.remaining_count }}
+          REM_B4: ${{ needs.publish-4.outputs.remaining_count }}
+          RETRY_B1: ${{ needs.verify-and-publish-1.outputs.next_retry_after }}
+          RETRY_B2: ${{ needs.publish-2.outputs.next_retry_after }}
+          RETRY_B3: ${{ needs.publish-3.outputs.next_retry_after }}
+          RETRY_B4: ${{ needs.publish-4.outputs.next_retry_after }}

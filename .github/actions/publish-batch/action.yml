@@ -5,6 +5,16 @@ inputs:
   tag:
     description: Release tag (e.g. v0.0.1-alpha)
     required: true
+  expected_sha:
+    description: Verified 40-char commit SHA that the release tag must still point to
+    required: true
+  gh_token:
+    description: GitHub token used to re-verify the remote release tag SHA before upload
+    required: true
+  gh_repo:
+    description: Repository in owner/name format
+    required: false
+    default: ${{ github.repository }}
   stage:
     description: Release stage (alpha, beta, or stable)
     required: true
@@ -74,6 +84,16 @@ runs:
 
     - name: Cache Cargo registry and build artifacts
       uses: Swatinem/rust-cache@v2
+
+    - name: Re-verify release tag still points to verified SHA
+      uses: ./.github/actions/verify-release-sha
+      with:
+        mode: verify-tag
+        tag: ${{ inputs.tag }}
+        expected_sha: ${{ inputs.expected_sha }}
+        check_head: "true"
+        gh_token: ${{ inputs.gh_token }}
+        gh_repo: ${{ inputs.gh_repo }}
 
     - name: Run release preflight checks
       if: ${{ inputs.run_preflight == 'true' }}

@@ -1,0 +1,9 @@
+name: Publish Summary
+description: Report final publish status (全部发布 vs 待续 vs 失败/已取消) to GITHUB_STEP_SUMMARY.
+
+runs:
+  using: composite
+  steps:
+    - name: Render publish summary
+      shell: bash
+      run: bash "${{ github.action_path }}/summarize.sh"

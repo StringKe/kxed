@@ -1,4 +1,4 @@
-use super::backend_clippy::{args, BACKENDS};
+use super::backend_clippy::{args, select_backends, BACKENDS};
 use super::steps;
 use crate::support;
 
@@ -106,5 +106,48 @@ fn every_member_with_two_or_more_sql_backends_is_linted_per_backend() {
                 "{package} declares {backend} but BACKENDS does not lint it alone"
             );
         }
+    }
+}
+
+#[test]
+fn select_backends_covers_all_thirty_combinations_and_shards_cleanly() {
+    let all = select_backends(None).unwrap();
+    let total: usize = all.iter().map(|(_, _, features)| features.len()).sum();
+    assert_eq!(all.len(), 4);
+    assert_eq!(total, 30);
+    assert_eq!(select_backends(Some("   ")).unwrap().len(), 4);
+
+    let mut sharded_total = 0usize;
+    for (_, package, expected_features) in BACKENDS {
+        let shard = select_backends(Some(package)).unwrap();
+        assert_eq!(shard.len(), 1);
+        assert_eq!(shard[0].1, *package);
+        assert_eq!(shard[0].2, *expected_features);
+        sharded_total += shard[0].2.len();
+    }
+    assert_eq!(sharded_total, 30);
+
+    let pair = select_backends(Some("kxed-runtime, kxed-livecell")).unwrap();
+    let names: Vec<&str> = pair.iter().map(|(_, pkg, _)| *pkg).collect();
+    assert_eq!(names, vec!["kxed-runtime", "kxed-livecell"]);
+}
+
+#[test]
+fn select_backends_rejects_unknown_empty_or_duplicate_packages() {
+    assert!(select_backends(Some("kxed-unknown")).is_err());
+    assert!(select_backends(Some("kxed,")).is_err());
+    assert!(select_backends(Some("kxed,kxed")).is_err());
+}
+
+#[test]
+fn ci_fast_workflow_matrix_lists_every_backend_package() {
+    let path = support::workspace_root().join(".github/workflows/ci-fast.yml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    for (_, package, _) in BACKENDS {
+        let needle = format!("- {package}");
+        assert!(
+            text.contains(&needle),
+            "ci-fast.yml lint-backends matrix is missing package {package}"
+        );
     }
 }
