@@ -3,8 +3,8 @@
 
 use super::ResourceContract;
 use crate::hooks::{
-    HookAmbient, HookPayload, HookResourcePageKind, PageHook, PreRenderedHook, RenderHookCtx,
-    RenderHookSlot, ResourceHook,
+    HookPayload, HookResourcePageKind, PageHook, PreRenderedHook, RenderHookCtx, RenderHookSlot,
+    ResourceHook,
 };
 use crate::sdui::{Html, RenderCtx};
 use serde_json::Value;
@@ -83,7 +83,7 @@ pub(crate) fn render_slot<R: ResourceContract>(
     let ambient = ctx
         .hook_runtime()
         .map(|rt| rt.ambient())
-        .unwrap_or_else(HookAmbient::new);
+        .unwrap_or_default();
     let hook_ctx = RenderHookCtx::new(ctx, ambient, payload);
     let contract_html = resource.render_hook(hook, &hook_ctx);
     let Some(runtime) = ctx.hook_runtime() else {

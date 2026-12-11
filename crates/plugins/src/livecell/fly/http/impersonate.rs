@@ -58,7 +58,7 @@ pub(super) async fn confirm(
         words.t_with("fly-account-impersonate", &name),
     )
     .primary()
-    .as_main_form()
+    .main_form()
     .hidden("user", id.to_string());
     let hint = words.t_with("fly-account-impersonate-hint", &name);
     let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
@@ -133,7 +133,7 @@ pub(super) async fn confirm_stop(
         words.t("fly-account-stop-impersonating"),
     )
     .primary()
-    .as_main_form();
+    .main_form();
     let back = pages::back_link(&accounts, &words, &viewer, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-stop-impersonating-title", None)
         .form(form)

@@ -53,7 +53,7 @@ fn single_account_page_fires_simple_page_and_main_form_hooks_in_order() {
         .form(
             AccountForm::new("/account/login", "Sign in")
                 .primary()
-                .as_main_form()
+                .main_form()
                 .input(AccountInput::text("username", "Username", "")),
         )
         .child(Html::text("[register-link]"));
@@ -108,7 +108,7 @@ fn workspace_renders_after_cards_outside_cards_and_skips_form_hooks_on_non_main_
     let runtime = RenderHookRuntime::new(&registry, ambient);
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
 
-    // 工作区多张卡片表单（即使带 .primary() 样式）不调用 .as_main_form()，绝不触发 FormBefore
+    // 工作区多张卡片表单（即使带 .primary() 样式）不调用 .main_form()，绝不触发 FormBefore
     let page = AccountPage::new("Profile")
         .workspace("/admin", "Back")
         .form(

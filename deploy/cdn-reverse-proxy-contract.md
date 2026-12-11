@@ -27,7 +27,7 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 ### 3.1 `Host` 与回源 SNI
 
 - **源码现状**：
-  - 无状态 CSRF 守卫（`crates/core/src/request/csrf.rs`：`is_same_origin_with_scheme`）与 WebSocket 同源守卫（`crates/plugins/src/security/guards/origin.rs`：`WebsocketOrigin`）做同源比对时，**仅读取单个规范化 `Host` 头（或 HTTP/2 `:authority`）**。
+  - 无状态 CSRF 守卫（`crates/core/src/request/csrf.rs`：`is_same_origin_with_scheme`）与 WebSocket 同源守卫（`crates/plugins/src/security/guards/origin.rs`：`WebsocketOrigin`）做同源比对时，默认**仅读取单个规范化 `Host` 头（或 HTTP/2 `:authority`）**；仅当显式开启 `security.trusted_proxy.trust_forwarded_host = true`（且经可信代理判定通过）时，才会采信经规范化校验的 `X-Forwarded-Host` 作为权威对外主机（详见 3.4 节）。
   - HTTP 缓存与 Livecell 响应缓存（`crates/plugins/src/cache/http/policy/mod.rs`、`crates/plugins/src/livecell/http/cache.rs`）同样**仅读 `Host`，严禁读取 `X-Forwarded-Host`** 以防缓存投毒。
 - **强制要求**：
   - CDN 回源必须转发客户端原始公网 `Host` 头，源站 nginx 必须通过 `proxy_set_header Host $host;` 原样传给 kxed。
@@ -49,7 +49,11 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 
 ### 3.4 `X-Forwarded-Host`
 
-- kxed **不读取也不采信 `X-Forwarded-Host`**。切勿依赖仅传 `X-Forwarded-Host` 来修复被 CDN 改写的 `Host` 头；必须保持 `Host` 本身为公网域名。
+- **默认关闭（严格 fail-closed）**：`security.trusted_proxy.trust_forwarded_host` 默认为 `false`，此时 kxed **不读取也不采信 `X-Forwarded-Host`**。常规部署仍应保持 `Host` 本身为公网域名，切勿无故依赖改写后的 `Host` + `X-Forwarded-Host`。
+- **可选开启**：当上游 CDN/反代无法原样透传公网 `Host`、只能以 `X-Forwarded-Host` 传入对外主机时，可显式开启 `security.trusted_proxy.trust_forwarded_host = true`（仅允许在 `security.trusted_proxy.policy = "forwarded_headers"` 下配置，见 `crates/plugins/src/security/config/trusted_proxy.rs`）。
+  - 仅在请求来自可信代理（连接对端命中 `trusted_proxy.cidrs` 且满足已配置的 `origin_secret`/`origin_secrets` 校验）时采信，统一贯通 `RequestOrigin`、CSRF、WebSocket 同源与 `https_redirect`。
+  - 对重复值、空白或畸形 `X-Forwarded-Host` 严格 fail-closed，返回 `400 Bad Request`（`http_invalid_host`）。
+  - 仍建议同时配置 `security.trusted_hosts` 锁定允许的公网域名白名单；HTTP 响应缓存键仍仅读 `Host`。
 
 ### 3.5 `X-Forwarded-For` 与自定义客户端 IP 头
 
@@ -60,7 +64,8 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 
 ### 3.6 回源校验头（`X-Origin-Verify`）
 
-- 防止客户端绕过 CDN 直连源站 IP，可在 nginx 侧校验自定义共享密钥头，也可在 kxed 侧同步配置 `security.trusted_proxy.origin_secret_header` 与 `security.trusted_proxy.origin_secret`（至少 16 字节，常量时间比对，缺失或不匹配返回 `403` `http_origin_verification_failed`，见 `crates/plugins/src/security/guards/origin_secret.rs`）。
+- 防止客户端绕过 CDN 直连源站 IP，可在 nginx 侧校验自定义共享密钥头，也可在 kxed 侧同步配置 `security.trusted_proxy.origin_secret_header` 与 `security.trusted_proxy.origin_secret` / `security.trusted_proxy.origin_secrets`（须成对配置，每个密钥 16–1024 字节且不含控制字符或空白，常量时间比对，缺失或不匹配返回 `403` `http_origin_verification_failed`，放行前自动剥离该敏感头，见 `crates/plugins/src/security/guards/origin_secret.rs`）。
+- **零停机轮换**：`origin_secrets` 支持多值密钥列表（最多 16 项），可单独配置也可与 `origin_secret` 并存（运行时合并去重校验）。轮换时先将新旧两把密钥同时放入 `origin_secrets` 并滚动上线，再切换 CDN 回源头为新密钥，最后移除旧密钥，全程零停机。
 
 ## 4. `trusted_proxy` 与连接上限配置指南
 
@@ -76,9 +81,13 @@ policy = "forwarded_headers"
 cidrs = ["127.0.0.1/32", "::1/128"]
 # 可选：若 CDN 注入单值真实 IP 头（且由 nginx 透传），在此指定
 # client_ip_header = "CF-Connecting-IP"
-# 可选：若需在应用层双保险校验回源密钥（须成对设置，secret >= 16 字节）
+# 可选：若上游无法透传公网 Host 而仅传 X-Forwarded-Host，可显式开启（默认 false，严格 fail-closed）
+# trust_forwarded_host = false
+# 可选：若需在应用层双保险校验回源密钥（须与 origin_secret_header 成对设置，每项 >= 16 字节）
 # origin_secret_header = "X-Origin-Verify"
 # origin_secret = "<经环境变量 KXED__SECURITY__TRUSTED_PROXY__ORIGIN_SECRET 注入>"
+# 或使用多值列表支持零停机双密钥轮换（最多 16 项，可与 origin_secret 并存合并去重）
+# origin_secrets = ["<旧密钥>", "<新密钥>"]
 ```
 
 补充约束：

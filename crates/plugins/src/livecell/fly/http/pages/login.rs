@@ -188,7 +188,7 @@ fn login_form(
     let page = page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
-            .as_main_form()
+            .main_form()
             .input(identifier_input)
             .input(password_input)
             .input(AccountInput::checkbox(

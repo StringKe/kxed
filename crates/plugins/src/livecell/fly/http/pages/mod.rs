@@ -61,7 +61,7 @@ pub(super) async fn logout(
         .form(
             AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out"))
                 .primary()
-                .as_main_form(),
+                .main_form(),
         )
         .child(back_html);
     let csrf = forms::csrf(&session).await?;

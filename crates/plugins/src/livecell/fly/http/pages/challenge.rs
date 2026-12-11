@@ -65,7 +65,7 @@ fn build_challenge_page(
                 words.t("fly-account-continue-signing-in"),
             )
             .primary()
-            .as_main_form(),
+            .main_form(),
         )
     } else {
         let mut code = AccountInput::text("code", words.t("fly-account-code-or-recovery"), "")
@@ -78,7 +78,7 @@ fn build_challenge_page(
         page.form(
             AccountForm::new(accounts.path("challenge"), words.t("fly-account-verify"))
                 .primary()
-                .as_main_form()
+                .main_form()
                 .input(code),
         )
     }

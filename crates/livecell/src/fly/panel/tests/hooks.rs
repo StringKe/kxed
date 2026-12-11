@@ -158,7 +158,7 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         "{doc_html}"
     );
 
-    // ResourcePage 标记 has_inner_page = true，外层 PageLayout 不会重复触发 PageStart/PageEnd。
+    // ResourcePage 标记 has_inner_page = true，由内层 ResourcePage 独占触发 PageStart/PageEnd，外层 PageLayout 不会重复触发。
     let resource_page = runtime
         .mount("/admin/notes", None, Viewer::authenticated("alice"))
         .await
@@ -166,8 +166,13 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
     let resource_html = resource_page.html.__rendered().to_string();
     assert_eq!(
         resource_html.matches("T_PAGE_START").count(),
-        0,
-        "outer PageLayout must skip PageStart when has_inner_page=true: {resource_html}"
+        1,
+        "ResourcePage should own PageStart once while outer PageLayout skips it: {resource_html}"
+    );
+    assert_eq!(
+        resource_html.matches("T_PAGE_END").count(),
+        1,
+        "ResourcePage should own PageEnd once while outer PageLayout skips it: {resource_html}"
     );
 
     // 404 兜底页应触发带 StatusError 作用域的 ErrorPageBefore/ErrorPageAfter。

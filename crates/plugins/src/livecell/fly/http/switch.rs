@@ -60,7 +60,7 @@ pub(super) async fn confirm(
         words.t_with("fly-account-switch-tenant", &name),
     )
     .primary()
-    .as_main_form()
+    .main_form()
     .hidden("tenant", tenant.id);
     let mut page = status::page(&words, "fly-account-switch-tenant-title", None);
     if let Some(current) = current {

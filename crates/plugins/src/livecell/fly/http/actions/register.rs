@@ -124,7 +124,7 @@ fn build_register_page(
             .required();
     let mut register = AccountForm::new(accounts.path("register"), t("fly-account-register"))
         .primary()
-        .as_main_form()
+        .main_form()
         .input(mark(username, "username"))
         .input(mark(password, "password"))
         .input(mark(confirmation, "password_confirmation"));

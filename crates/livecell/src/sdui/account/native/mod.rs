@@ -70,7 +70,7 @@ impl AccountForm {
     }
 
     /// 标记为认证/确认页的主表单：仅主表单触发 `AccountHook::FormBefore/After/FormActionsBefore/After`，避免工作区多卡片重复触发。
-    pub fn as_main_form(mut self) -> Self {
+    pub fn main_form(mut self) -> Self {
         self.main_form = true;
         self
     }
