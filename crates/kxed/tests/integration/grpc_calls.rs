@@ -231,6 +231,7 @@ async fn streaming_mode_serves_every_call_type_and_bounds_each_message() {
         .await
         .expect_err("a unary message over max_message_bytes is refused");
     assert_eq!(status.code(), Code::ResourceExhausted, "{status:?}");
+    drop(grpc);
     running.shutdown().await.expect("shutdown");
 }
 
@@ -250,6 +251,7 @@ async fn non_streaming_mode_bounds_the_whole_request_body() {
         "{status:?}"
     );
     assert!(status.message().contains("413"), "{status:?}");
+    drop(grpc);
     running.shutdown().await.expect("shutdown");
 }
 
@@ -292,5 +294,8 @@ async fn tonic_routes_mount_through_the_axum_router() {
         .await
         .expect("plain request");
     assert_eq!(plain.text().await.expect("plain body"), "plain");
+    drop(missing);
+    drop(http);
+    drop(grpc);
     running.shutdown().await.expect("shutdown");
 }
