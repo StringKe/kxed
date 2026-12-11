@@ -21,6 +21,7 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-button[data-kxed-size="xs"] {
@@ -198,7 +199,7 @@
   cursor: not-allowed;
 }
 
-/* 忙碌：runtime 立即写 aria-busy 与 aria-disabled，往返超过 --kxed-delay-busy 才在文字左侧出现旋转指示，边长随按钮尺寸取 --kxed-button-spinner，底色与文字不变，结束立即恢复。指示器平时宽 0 并用负外边距抵消 gap，因此不忙时不占位。 */
+/* 忙碌：runtime 立即写 aria-busy 与 aria-disabled，往返超过 --kxed-delay-busy 后才挂 data-kxed-busy-delayed 显示旋转指示与 progress 光标，短往返零闪烁；服务端直出 aria-busy 仍沿用 CSS 延时。指示器平时宽 0 并用负外边距抵消 gap，不忙时不占位。 */
 .kxed-button::before {
   content: "";
   flex: none;
@@ -212,12 +213,21 @@
   visibility: hidden;
 }
 
-.kxed-button[aria-busy="true"],
-:where([data-kxed-busy="true"]):not(:disabled, input, select, textarea) {
+.kxed-button[data-kxed-busy-delayed="true"],
+.kxed-button[aria-busy="true"]:not([data-kxed-busy]),
+:where([data-kxed-busy-delayed="true"]):not(:disabled, input, select, textarea) {
   cursor: progress;
 }
 
-.kxed-button[aria-busy="true"]::before {
+.kxed-button[data-kxed-busy-delayed="true"]::before {
+  width: var(--kxed-button-spinner);
+  margin-inline-end: 0;
+  border-width: 2px;
+  visibility: visible;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+.kxed-button[aria-busy="true"]:not([data-kxed-busy])::before {
   width: var(--kxed-button-spinner);
   margin-inline-end: 0;
   border-width: 2px;

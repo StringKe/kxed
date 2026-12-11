@@ -78,6 +78,7 @@ export function announceExpired(reason: string) {
 }
 
 function showExpiredBanner(body: HTMLElement) {
+  saveFormDraft(document)
   const text = noticeText('expired')
   const dismissText = noticeText('command-failed').dismiss
   const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.action })

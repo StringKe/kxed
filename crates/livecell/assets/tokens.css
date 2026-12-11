@@ -312,7 +312,7 @@
   --kxed-duration-fast: 0.1s;
   --kxed-duration-mid: 0.2s;
   --kxed-duration-slow: 0.3s;
-  --kxed-delay-busy: 0.1s;
+  --kxed-delay-busy: 0.15s;
   --kxed-delay-progress: 0.15s;
   --kxed-duration-progress: 8s;
   --kxed-delay-hover-open: 0.1s;

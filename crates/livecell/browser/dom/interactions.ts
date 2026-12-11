@@ -142,15 +142,17 @@ export class KxedInteractions {
     event.preventDefault()
     const target = action.dataset.livecellClick || ''
     // 乐观动作已在本地生效，忙碌只是命令在途：点击照常排队，不能丢。
-    const optimistic = OPTIMISTIC_ACTIONS.has(target) && action.dataset.livecellOptimistic !== 'false'
-    if (action.dataset.kxedBusy === 'true' && !optimistic) return
+    const explicitOptimistic = action.dataset.kxedOptimistic !== undefined && action.dataset.kxedOptimistic !== 'false' && action.dataset.livecellOptimistic !== 'false'
+    const optimisticField = OPTIMISTIC_ACTIONS.has(target) && action.dataset.livecellOptimistic !== 'false'
+    if (action.dataset.kxedBusy === 'true' && !optimisticField && !explicitOptimistic) return
     try {
       if (!target) throw new Error('Missing Livecell action target')
       const params = this.json(action.dataset.livecellParams, [])
       const metadata = this.json(action.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
       if (!this.passes(action)) return
-      this.send(action, target, params, metadata as Record<string, unknown>, optimistic ? this.local.optimistic?.field(action, target, params) : null)
+      const op = optimisticField ? this.local.optimistic?.field(action, target, params) : explicitOptimistic ? this.local.optimistic?.control(action, false) : null
+      this.send(action, target, params, metadata as Record<string, unknown>, op ?? null)
     } catch (error) {
       reportError(error)
     }
@@ -316,14 +318,20 @@ export class KxedInteractions {
     this.timing.cancel(input, 'model')
     if (queueOnly) return
     const throttle = input.dataset.livecellThrottle === undefined ? undefined : eventDelay(input.dataset.livecellThrottle)
+    const optimisticToggle = input instanceof HTMLInputElement && input.type === 'checkbox' && input.dataset.livecellOptimistic !== 'false' && input.dataset.kxedOptimistic !== 'false' && (input.dataset.kxedOptimistic !== undefined || Boolean(input.classList?.contains?.('kxed-toggle')))
+    const op = optimisticToggle ? (this.local.optimistic?.control(input, true) ?? null) : null
     this.timing.run(input, 'model', eventDelay(input.dataset.livecellDebounce, trigger === 'input' ? 150 : 0), throttle, () => {
       this.pending.delete(input)
-      if (!input.isConnected || scope !== this.host.currentPage()) return
-      void this.host.update(scope, input.dataset.livecellModel || '', value, input).catch((error) => {
-        // 超时、断线或 fatal 清队列时服务端没收到这次写入，DOM 却已显示新值：放回 pending，下一批命令按 DOM 当前值补发。
-        if (error instanceof KxedCommandError || !input.isConnected || scope !== this.host.currentPage()) return
-        this.pending.set(input, scope)
-      })
+      if (!input.isConnected || scope !== this.host.currentPage()) return op?.fail()
+      void this.host.update(scope, input.dataset.livecellModel || '', value, input, ...(op ? [op] : [])).then(
+        () => op?.done(),
+        (error) => {
+          if (op) return op.fail()
+          // 超时、断线或 fatal 清队列时服务端没收到这次写入，DOM 却已显示新值：放回 pending，下一批命令按 DOM 当前值补发。
+          if (error instanceof KxedCommandError || !input.isConnected || scope !== this.host.currentPage()) return
+          this.pending.set(input, scope)
+        },
+      )
     })
   }
 

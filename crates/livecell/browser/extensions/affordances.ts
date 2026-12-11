@@ -125,6 +125,10 @@ function settle(scope: ParentNode) {
     if (box.indeterminate !== mixed) box.indeterminate = mixed
   })
   scope.querySelectorAll<HTMLElement>(PAT_GROUP_TOGGLE).forEach(syncPatGroupToggleLabel)
+  scope.querySelectorAll<HTMLElement>('[disabled][data-kxed-disabled-reason], [aria-disabled="true"][data-kxed-disabled-reason]').forEach((el) => {
+    const reason = el.dataset.kxedDisabledReason?.trim()
+    if (reason && !el.getAttribute('title')) el.setAttribute('title', reason)
+  })
   syncTableScrolls(scope)
   syncDocumentTitle()
 }

@@ -5,6 +5,7 @@ import { FIELD_PREFIX, fieldPathSegments } from './field-path'
 import type { BindableElement } from './field-value'
 import { writeFieldValue } from './field-write'
 import { clickPeers, labelElements, labelOf, setSelected, Snapshot, updatePeers, writeLabel } from './optimistic-dom'
+import { flashRollback, showOptimisticRollbackNotice } from './optimistic-toast'
 import { FIELD_TOGGLE, nextFieldValue, sameValue, selectedIn } from './optimistic-value'
 
 export interface OptimisticStore {
@@ -17,7 +18,12 @@ export interface Plan {
   value: unknown
   label: string | undefined
   peers: () => Array<[HTMLElement, boolean]>
+  apply?: (record: Snapshot | null) => void
+  trigger?: HTMLElement | null
+  notifyOnRollback?: boolean
 }
+
+const CONTROL_ATTRS = ['aria-checked', 'aria-pressed', 'aria-selected'] as const
 
 // 一次乐观写入。done 与 fail 由调用方按命令结算接上；respond 由回执应用在 morph 之前调用。
 export class OptimisticOp implements CommandTag {
@@ -69,6 +75,7 @@ export class OptimisticFields {
       value,
       label: method === FIELD_TOGGLE ? undefined : labelOf(trigger),
       peers: () => clickPeers(method, path).map(([peer, own]) => [peer, selectedIn(method, value, own)]),
+      trigger,
     })
   }
 
@@ -80,10 +87,58 @@ export class OptimisticFields {
     return this.begin(path, { value, label: undefined, peers: () => updatePeers(target).map(([peer, own]) => [peer, sameValue(own, value)]) })
   }
 
+  // 通用乐观开关控件（data-kxed-optimistic 或 .kxed-toggle）：点击当帧切换状态，失败自动回滚并给出非阻塞错误提示。
+  control(trigger: HTMLElement, alreadyFlipped = false): OptimisticOp | null {
+    if (typeof HTMLInputElement !== 'undefined' && trigger instanceof HTMLInputElement && trigger.type === 'checkbox') {
+      const nextChecked = alreadyFlipped ? trigger.checked : !trigger.checked
+      const prevChecked = !nextChecked
+      const key = controlKey(trigger)
+      return this.begin(key, {
+        value: nextChecked,
+        label: undefined,
+        peers: () => [],
+        trigger,
+        notifyOnRollback: true,
+        apply: (record) => {
+          record?.checkbox(trigger, prevChecked)
+          trigger.checked = nextChecked
+          trigger.dataset.kxedOptimisticPending = 'true'
+        },
+      })
+    }
+    const attr = CONTROL_ATTRS.find((name) => trigger.getAttribute(name) === 'true' || trigger.getAttribute(name) === 'false')
+    if (!attr) return null
+    const next = trigger.getAttribute(attr) !== 'true'
+    const nextText = String(next)
+    const state = trigger.getAttribute('data-state')
+    const nextState = state === 'checked' || state === 'unchecked' ? (next ? 'checked' : 'unchecked') : state === 'on' || state === 'off' ? (next ? 'on' : 'off') : null
+    return this.begin(controlKey(trigger), {
+      value: next,
+      label: undefined,
+      peers: () => [],
+      trigger,
+      notifyOnRollback: true,
+      apply: (record) => {
+        record?.attribute(trigger, attr)
+        trigger.setAttribute(attr, nextText)
+        record?.attribute(trigger, 'data-livecell-selected')
+        trigger.setAttribute('data-livecell-selected', nextText)
+        if (nextState !== null) {
+          record?.attribute(trigger, 'data-state')
+          trigger.setAttribute('data-state', nextState)
+        }
+        trigger.dataset.kxedOptimisticPending = 'true'
+      },
+    })
+  }
+
   settle(op: OptimisticOp, ok: boolean) {
     const at = this.ops.indexOf(op)
     if (at < 0) return
     this.ops.splice(at, 1)
+    const trigger = op.plan.trigger ?? null
+    const hasLaterSameTrigger = trigger ? this.ops.some((other) => other.plan.trigger === trigger) : false
+    if (trigger && !hasLaterSameTrigger) delete trigger.dataset.kxedOptimisticPending
     if (ok || op.responded) return
     const later = this.ops.slice(at).find((other) => other.path === op.path)
     if (later) {
@@ -91,21 +146,28 @@ export class OptimisticFields {
       return
     }
     op.before.restore()
+    if (trigger) flashRollback(trigger)
+    if (op.plan.notifyOnRollback) showOptimisticRollbackNotice(trigger)
     this.store.bump()
-    this.changed(op.path)
+    if (!op.plan.apply) this.changed(op.path)
   }
 
   private begin(path: string, plan: Plan): OptimisticOp {
     const op = new OptimisticOp(this, path, plan)
     this.ops.push(op)
     this.paint(op, op.before)
-    markFormDirty(this.store.carriers(path)[0] || null)
+    if (!plan.apply) markFormDirty(this.store.carriers(path)[0] || null)
+    else markFormDirty(plan.trigger || null)
     this.store.bump()
-    this.changed(path)
+    if (!plan.apply) this.changed(path)
     return op
   }
 
   private paint(op: OptimisticOp, record: Snapshot | null) {
+    if (op.plan.apply) {
+      op.plan.apply(record)
+      return
+    }
     const carriers = this.store.carriers(op.path)
     for (const carrier of carriers) record?.content(carrier)
     writeFieldValue(carriers, op.plan.value)
@@ -121,6 +183,16 @@ export class OptimisticFields {
   }
 
   private drop() {
+    for (const op of this.ops) {
+      if (op.plan.trigger) delete op.plan.trigger.dataset.kxedOptimisticPending
+    }
     this.ops = []
   }
+}
+
+function controlKey(trigger: HTMLElement): string {
+  const model = trigger.dataset?.livecellModel || trigger.dataset?.livecellBind || trigger.dataset?.livecellClick
+  if (trigger.id) return `control:#${trigger.id}`
+  if (model) return `control:${model}`
+  return 'control:anonymous'
 }

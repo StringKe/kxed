@@ -120,12 +120,12 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   pointer-events: none;
 }
 .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
-.kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::after,
-[data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::after {
+.kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::after,
+[data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::after {
   opacity: 1;
   pointer-events: auto;
   cursor: progress;
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out) var(--kxed-delay-busy);
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 /* 遮罩旋转指示与遮罩同时淡入：长表格中点常在首屏之下，因此水平居中、纵向固定在表头下约三行处；transform 留给 kxed-spin。 */
@@ -146,11 +146,11 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   pointer-events: none;
 }
 .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::before,
-.kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::before,
-[data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::before {
+.kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::before,
+[data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::before {
   display: block;
   opacity: 1;
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out) var(--kxed-delay-busy);
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 .kxed-table-skeleton .kxed-table-cell > [aria-hidden="true"] {

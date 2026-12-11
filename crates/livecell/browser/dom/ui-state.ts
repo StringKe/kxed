@@ -1,11 +1,17 @@
+import { hasActiveOrDirtyForm } from '../client/expired-notice'
+import { saveFormDraft } from '../client/form-draft'
 import { scheduleScrollLock, syncScrollLock } from '../components/alpine'
 import { KxedHooks } from '../extensions'
+import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { WireMessage } from '../protocol'
 import { ModalDialog } from './modal-dialog'
-import { noticeText } from './notice-text'
+import { node } from './node'
+import { connectionNoticeText, noticeText } from './notice-text'
 
 const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
+const RECONNECTED_ID = 'lc-livecell-reconnected'
+const RECONNECTED_DURATION_MS = 3000
 // 断开超过这么久才显示断线提示：重连握手通常在这之内完成，短暂断线不让提示条闪一下。
 export const OFFLINE_DELAY_MS = 1000
 
@@ -19,6 +25,7 @@ export class KxedUiState {
   // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
   private offline = false
   private offlineTimer = 0
+  private reconnectedTimer = 0
   private leaveGuarded = false
   private leaveConfirmed = false
   private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
@@ -139,12 +146,56 @@ export class KxedUiState {
     if (offline) {
       this.offlineTimer = window.setTimeout(() => {
         this.offline = true
+        this.syncConnectionDataset('offline')
+        if (hasActiveOrDirtyForm(document)) saveFormDraft(document)
         this.render()
       }, OFFLINE_DELAY_MS)
       return
     }
+    const wasOffline = this.offline
     this.offline = false
+    this.syncConnectionDataset('online')
     this.render()
+    if (wasOffline) this.showReconnectedNotice()
+  }
+
+  private syncConnectionDataset(status: 'online' | 'offline') {
+    if (typeof document !== 'undefined' && document.documentElement?.dataset) {
+      document.documentElement.dataset.kxedConnection = status
+    }
+  }
+
+  private syncOfflineScent(element: HTMLElement, active: boolean) {
+    if (!active || typeof document.createElement !== 'function' || typeof element.querySelector !== 'function') return
+    const host = element.querySelector<HTMLElement>('.kxed-alert') ?? element
+    let scent = element.querySelector<HTMLElement>('.kxed-offline-scent')
+    const text = connectionNoticeText(element).offlineScent
+    if (!scent) {
+      scent = node('p', { className: 'kxed-offline-scent', textContent: text }, { 'data-livecell-runtime': '' })
+      host.append(scent)
+    } else if (scent.textContent !== text) {
+      scent.textContent = text
+    }
+  }
+
+  private showReconnectedNotice() {
+    if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return
+    const stack = notificationStack(document)
+    if (!stack) return
+    const existing = typeof document.getElementById === 'function' ? document.getElementById(RECONNECTED_ID) : null
+    if (existing) dismissNotification(existing)
+    window.clearTimeout(this.reconnectedTimer)
+    const text = connectionNoticeText(null)
+    const close = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
+    const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text.reconnected }))
+    const toast = node('div', { id: RECONNECTED_ID, className: 'kxed-notification kxed-reconnected-toast' }, { 'data-level': 'success', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
+    const dismiss = () => {
+      window.clearTimeout(this.reconnectedTimer)
+      dismissNotification(toast)
+    }
+    close.addEventListener('click', dismiss)
+    stack.append(toast)
+    this.reconnectedTimer = window.setTimeout(dismiss, RECONNECTED_DURATION_MS)
   }
 
   private resetPage() {
@@ -169,7 +220,11 @@ export class KxedUiState {
     const pending = new Set(this.pending.values())
     this.toggle('[data-livecell-loading]', (element) => this.matches(element, pending))
     this.toggle('[data-livecell-dirty]', (element) => this.matches(element, this.dirty))
-    this.toggle('[data-livecell-offline]', () => this.offline)
+    this.toggle(
+      '[data-livecell-offline]',
+      () => this.offline,
+      (element, active) => this.syncOfflineScent(element, active),
+    )
     this.syncLeaveGuard(this.unsaved())
     if (typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-kxed-scroll-lock')) syncScrollLock()
   }
@@ -183,7 +238,7 @@ export class KxedUiState {
     return targets.some((target) => active.has(target) || active.has('field:' + target))
   }
 
-  private toggle(selector: string, visible: (element: HTMLElement) => boolean) {
+  private toggle(selector: string, visible: (element: HTMLElement) => boolean, after?: (element: HTMLElement, active: boolean) => void) {
     const elements = document.querySelectorAll<HTMLElement>(selector)
     for (let index = 0; index < elements.length; index += 1) {
       const element = elements[index]
@@ -192,6 +247,7 @@ export class KxedUiState {
       element.setAttribute('aria-hidden', active ? 'false' : 'true')
       const className = element.dataset.livecellClass
       if (className) for (const token of className.split(/\s+/).filter(Boolean)) element.classList.toggle(token, active)
+      after?.(element, active)
     }
   }
 }

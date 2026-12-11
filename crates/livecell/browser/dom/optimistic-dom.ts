@@ -31,6 +31,11 @@ export class Snapshot {
     } else entry.text = element.textContent ?? ''
   }
 
+  checkbox(element: HTMLInputElement, checked: boolean) {
+    const entry = this.entry(element)
+    if (!entry.control) entry.control = { value: element.value, checked, selected: [] }
+  }
+
   // 前一条操作失败而后一条还在途时，后一条的回滚点退回前一条之前的状态。
   inherit(older: Snapshot) {
     for (const [element, old] of older.entries) {

@@ -1,4 +1,5 @@
 // 真实 Chrome 用例的本地先行入口：交互层、乐观字段与客户端校验接在受控的假命令通道上，每条发出的命令停在 window.kxedLocal.calls，由用例决定何时回执、失败与重放 morph。
+import { BusyState } from '../../dom/busy-state.ts'
 import { ClientValidation } from '../../dom/client-validation.ts'
 import { KxedFieldStore } from '../../dom/field-store.ts'
 import { KxedInteractions } from '../../dom/interactions.ts'
@@ -24,4 +25,4 @@ interactions.start()
 optimistic.start(hooks)
 validation.start(hooks)
 
-window.kxedLocal = { calls, fields, hooks }
+window.kxedLocal = { calls, fields, hooks, busy: new BusyState() }

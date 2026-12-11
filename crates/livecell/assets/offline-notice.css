@@ -95,3 +95,18 @@
     translate: 0 var(--kxed-motion-shift);
   }
 }
+
+/* 优雅降级信息气味：断网横幅内提示只读可用与本地草稿保护，重连后平滑展示同步恢复提示。 */
+.kxed-offline-scent {
+  margin: var(--kxed-space-1) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-reconnected-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
+}

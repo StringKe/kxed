@@ -97,7 +97,7 @@
   transform: rotate(45deg);
 }
 
-.kxed-tree-toggle[data-kxed-busy="true"]::before {
+.kxed-tree-toggle[data-kxed-busy-delayed="true"]::before {
   width: var(--kxed-dot-size-md);
   height: var(--kxed-dot-size-md);
   border: var(--kxed-icon-stroke) solid var(--kxed-tree-line);

@@ -207,3 +207,16 @@ label.kxed-toggle-button input[data-kxed-readonly="true"]:not(:checked) + span {
   border-start-end-radius: var(--kxed-radius);
   border-end-end-radius: var(--kxed-radius);
 }
+
+/* 乐观开关微动效与失败回滚反馈：点击瞬间零延迟切换，失败回滚时轻抖提示，prefers-reduced-motion 下时长归零自动静默。 */
+[data-kxed-optimistic] {
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+}
+
+[data-kxed-optimistic]:active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(var(--kxed-motion-scale-from));
+}
+
+[data-kxed-optimistic-rollback="true"] {
+  animation: kxed-backdrop-shake var(--kxed-duration-slow) var(--kxed-ease-out);
+}

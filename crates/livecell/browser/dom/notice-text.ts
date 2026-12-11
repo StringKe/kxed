@@ -58,6 +58,33 @@ export interface RequestIdNoticeText {
   format: (requestId: string) => string
 }
 
+export interface ConnectionNoticeText {
+  offlineScent: string
+  reconnected: string
+  dismiss: string
+}
+
+export function connectionNoticeText(from: Element | null = null): ConnectionNoticeText {
+  const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
+  const zh = isZhDocument()
+  const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
+  const offlineScent = read('data-livecell-offline-scent', 'livecellOfflineScent') || (zh ? '只读浏览可用，编辑草稿已本地暂存' : 'Read-only browsing is available; unsaved edits are backed up locally.')
+  const reconnected = read('data-livecell-reconnected-message', 'livecellReconnectedMessage') || (zh ? '连接已恢复，页面已同步' : 'Connection restored. Page is back in sync.')
+  const dismiss = read('data-livecell-command-failed-dismiss', 'livecellCommandFailedDismiss') || (zh ? '关闭' : 'Dismiss')
+  return { offlineScent, reconnected, dismiss }
+}
+
+export function optimisticRollbackText(from: Element | null = null): { title: string; message: string; dismiss: string } {
+  const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
+  const zh = isZhDocument()
+  const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
+  return {
+    title: read('data-livecell-optimistic-rollback-title', 'livecellOptimisticRollbackTitle') || (zh ? '操作未生效，已恢复原状态' : 'Action could not be completed'),
+    message: read('data-livecell-optimistic-rollback-message', 'livecellOptimisticRollbackMessage') || (zh ? '服务端未确认本次变更，已自动回滚。请稍后重试。' : 'The change was reverted to its previous state. Check your connection and try again.'),
+    dismiss: read('data-livecell-optimistic-rollback-dismiss', 'livecellOptimisticRollbackDismiss') || (zh ? '关闭' : 'Dismiss'),
+  }
+}
+
 export function requestIdText(from: Element | null = null): RequestIdNoticeText {
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
   const zh = isZhDocument()
