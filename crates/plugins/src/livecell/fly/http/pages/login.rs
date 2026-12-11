@@ -1,4 +1,4 @@
-use super::{invalid_redirect_response, link, Back};
+use super::{invalid_redirect_response, link, render_customized, Back};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{actions, forms, passkeys, protected, session, status, Failure};
 use crate::livecell::fly::FlyAccounts;
@@ -6,7 +6,7 @@ use crate::session::Session;
 use axum::{
     extract::{Query, State},
     http::HeaderMap,
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use std::sync::Arc;
@@ -92,25 +92,16 @@ pub(in crate::livecell::fly::http) async fn login(
     };
     let csrf = forms::csrf(&session).await?;
     let page = login_form(page, &accounts, &words, &csrf, "", false, true);
-    let page = match accounts
-        .customize_page(
-            crate::livecell::fly::AccountPageKind::Login,
-            None,
-            words.locale().as_str(),
-            &csrf,
-            return_to,
-            page,
-        )
-        .await
-    {
-        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
-        crate::livecell::fly::AccountPageOutcome::Response(response) => {
-            return Ok(protected(response));
-        }
-    };
-    Ok(protected(
-        Html(words.render_account_page(page, &csrf)).into_response(),
-    ))
+    Ok(render_customized(
+        &accounts,
+        &words,
+        crate::livecell::fly::AccountPageKind::Login,
+        None,
+        &csrf,
+        return_to,
+        page,
+    )
+    .await)
 }
 
 pub(in crate::livecell::fly::http) async fn login_response(
@@ -124,23 +115,16 @@ pub(in crate::livecell::fly::http) async fn login_response(
     let csrf = forms::csrf(session).await?;
     let page = status::page(words, "fly-account-sign-in", error);
     let page = login_form(page, accounts, words, &csrf, username, remember, false);
-    let page = match accounts
-        .customize_page(
-            crate::livecell::fly::AccountPageKind::Login,
-            None,
-            words.locale().as_str(),
-            &csrf,
-            None,
-            page,
-        )
-        .await
-    {
-        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
-        crate::livecell::fly::AccountPageOutcome::Response(response) => {
-            return Ok(protected(response));
-        }
-    };
-    let mut reply = protected(Html(words.render_account_page(page, &csrf)).into_response());
+    let mut reply = render_customized(
+        accounts,
+        words,
+        crate::livecell::fly::AccountPageKind::Login,
+        None,
+        &csrf,
+        None,
+        page,
+    )
+    .await;
     if let Some(err) = error {
         Failure(err).apply(&mut reply);
     }
@@ -204,6 +188,7 @@ fn login_form(
     let page = page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
+            .as_main_form()
             .input(identifier_input)
             .input(password_input)
             .input(AccountInput::checkbox(

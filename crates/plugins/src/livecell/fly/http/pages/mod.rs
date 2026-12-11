@@ -13,7 +13,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
 };
 pub(super) use challenge::{challenge, challenge_response};
-use kxed_livecell::fly::account::{AccountError, AccountForm, AccountPage};
+use kxed_livecell::fly::account::{AccountForm, AccountPage};
 use kxed_livecell::{
     elements::{HtmlA, HtmlDiv, ToHtml},
     Html as Content,
@@ -21,7 +21,7 @@ use kxed_livecell::{
 pub(super) use login::{login, login_response};
 use serde::Deserialize;
 use std::sync::Arc;
-pub(super) use workspace::render_workspace_with_csrf;
+pub(super) use workspace::{render_workspace_page_with_csrf, render_workspace_with_csrf};
 
 pub(super) fn link(href: String, label: &str) -> Content {
     HtmlDiv::new()
@@ -56,11 +56,25 @@ pub(super) async fn logout(
             &headers,
         ));
     };
-    let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
+    let back_html = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
     let page = status::page(&words, "fly-account-sign-out", None)
-        .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
-        .child(back);
-    render(page, &words, &session).await
+        .form(
+            AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out"))
+                .primary()
+                .as_main_form(),
+        )
+        .child(back_html);
+    let csrf = forms::csrf(&session).await?;
+    Ok(render_customized(
+        &accounts,
+        &words,
+        crate::livecell::fly::AccountPageKind::Logout,
+        Some(viewer),
+        &csrf,
+        back.return_to.as_deref(),
+        page,
+    )
+    .await)
 }
 
 /// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
@@ -122,26 +136,62 @@ pub(super) fn back_link(
     link(href, &words.t("fly-account-back-to-panel"))
 }
 
-pub(super) async fn render(
-    page: AccountPage,
+/// 单表单账户/认证页统一渲染入口：先执行 override（`Response`/`BypassHooks` 短路跳过异步 hooks），
+/// 否则并发预渲染异步 hooks 并与同步注册表归并后透传 `RenderCtx` 渲染。
+pub(in crate::livecell::fly::http) async fn render_customized(
+    accounts: &FlyAccounts,
     words: &Words,
-    session: &Session,
-) -> Result<Response, Failure> {
-    let csrf = forms::csrf(session).await?;
-    Ok(protected(
-        Html(words.render_account_page(page, &csrf)).into_response(),
-    ))
-}
-
-pub(super) async fn render_error(
+    kind: crate::livecell::fly::AccountPageKind,
+    viewer: Option<kxed_livecell::Viewer>,
+    csrf: &str,
+    return_to: Option<&str>,
     page: AccountPage,
-    words: &Words,
-    session: &Session,
-    error: AccountError,
-) -> Result<Response, Failure> {
-    let mut response = render(page, words, session).await?;
-    Failure(error).apply(&mut response);
-    Ok(response)
+) -> Response {
+    let prepared = accounts
+        .customize_page(
+            kind,
+            viewer.clone(),
+            words.locale().as_str(),
+            csrf,
+            return_to,
+            page,
+        )
+        .await;
+    let (page, pre_rendered, bypass_hooks) = match prepared {
+        crate::livecell::fly::customize::PreparedAccountPage::Page {
+            page,
+            pre_rendered,
+            bypass_hooks,
+        } => (*page, pre_rendered, bypass_hooks),
+        crate::livecell::fly::customize::PreparedAccountPage::Response(response) => {
+            return protected(response);
+        }
+    };
+    if bypass_hooks {
+        return protected(Html(words.render_account_page(page, csrf)).into_response());
+    }
+    let route_path = crate::livecell::fly::customize::account_route_path(accounts.base(), kind);
+    let ambient = kxed_livecell::hooks::HookAmbient::new()
+        .with_layout(kxed_livecell::hooks::HookLayoutKind::Simple)
+        .with_account_page(kind)
+        .with_route_path(&route_path)
+        .with_return_to(return_to)
+        .with_timezone(words.timezone());
+    let runtime =
+        kxed_livecell::hooks::RenderHookRuntime::new(accounts.sync_render_hooks(), ambient)
+            .with_pre_rendered(&pre_rendered);
+    let state = serde_json::Value::Null;
+    let base_ctx = kxed_livecell::RenderCtx::new("kxed-account-simple", 0)
+        .with_locale(words.language().locale(), words.language().catalog())
+        .with_hook_runtime(runtime);
+    let html = match viewer.as_ref() {
+        Some(v) => {
+            let ctx = base_ctx.with_schema(&state, v, kxed_livecell::RenderOperation::Direct);
+            words.render_account_page_with_ctx(page, csrf, &ctx, accounts.base())
+        }
+        None => words.render_account_page_with_ctx(page, csrf, &base_ctx, accounts.base()),
+    };
+    protected(Html(html).into_response())
 }
 
 #[cfg(test)]

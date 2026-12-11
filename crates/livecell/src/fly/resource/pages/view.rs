@@ -1,15 +1,15 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
 use super::runner_of;
-use super::view_extras::{combine_detail_and_relations, merge_styles, CopyableHeading};
+use super::view_extras::{merge_styles, render_view_ready, CopyableHeading};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::{back_link, failure_view, header_delete, notify_error};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    prepend_secret_reveal, OneTimeSecret, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
+    OneTimeSecret, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
+    ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
 };
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
@@ -25,7 +25,7 @@ pub struct ViewPage<R: ResourceContract> {
     location: String,
     /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
     list: String,
-    id: Option<R::Id>,
+    pub(super) id: Option<R::Id>,
     pub(super) record: Value,
     pub(super) page: ResourcePage,
     pub(super) edit_label: Text,
@@ -41,7 +41,7 @@ pub struct ViewPage<R: ResourceContract> {
     language: Language,
     pub(super) copyable: CopyableHeading,
     pub(super) relations: EmbeddedRelationsState<R::Id>,
-    revealed_secret: Option<OneTimeSecret>,
+    pub(super) revealed_secret: Option<OneTimeSecret>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -138,7 +138,7 @@ impl<R: ResourceContract> ViewPage<R> {
         }
     }
 
-    fn chrome(&self) -> ResourcePage {
+    pub(super) fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
         let language = &self.language;
         if self.error.as_ref().is_some_and(ResourceError::is_not_found) {
@@ -329,15 +329,18 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         if let Some(error) = &self.error {
+            let slug = crate::fly::resource::hook_bridge::resource_slug::<R>();
+            let ctx = crate::fly::resource::hook_bridge::error_ctx(
+                ctx,
+                &slug,
+                crate::hooks::HookResourcePageKind::View,
+                error.page_status(),
+            );
             let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
             let body = ctx.render(failure_view(error, Some(back), self.location.clone()));
-            return self.chrome().render_outcome(body);
+            return self.chrome().render_outcome(&ctx, body);
         }
-        let detail = ctx.render(R::detail(&self.record));
-        let body = combine_detail_and_relations(detail, self.relations.render(ctx));
-        let body = crate::fly::resource::wrap_view_hooks(&self.resource, &ctx, body);
-        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
-        self.chrome().render(&ctx, body)
+        render_view_ready(self, ctx)
     }
 
     fn styles(&self) -> Vec<Style> {

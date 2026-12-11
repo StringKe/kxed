@@ -267,11 +267,17 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        use crate::fly::resource::hook_bridge;
+        use crate::hooks::HookResourcePageKind;
+        let slug = hook_bridge::resource_slug::<R>();
         if let Some(error) = &self.error {
+            let ctx =
+                hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::Edit, error.page_status());
             let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
             let body = ctx.render(failure_view(error, Some(back), self.location.clone()));
-            return self.chrome().render_outcome(body);
+            return self.chrome().render_outcome(&ctx, body);
         }
+        let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::Edit, None);
         self.version.remember(&ctx, R::version_field());
         let submit = if self.refresh_pending {
             Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
@@ -295,13 +301,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 submit_any_step: true,
             },
         );
-        let body = crate::fly::resource::wrap_resource_hooks(
-            &self.resource,
-            &ctx,
-            crate::fly::ResourceRenderHook::EditFormBefore,
-            crate::fly::ResourceRenderHook::EditFormAfter,
-            body,
-        );
+        let body = hook_bridge::wrap_edit_body(&self.resource, &ctx, &self.record, body);
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }

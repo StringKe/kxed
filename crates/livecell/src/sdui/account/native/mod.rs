@@ -1,3 +1,4 @@
+mod hooks;
 mod input;
 mod page;
 mod workspace;
@@ -5,6 +6,7 @@ mod workspace;
 pub use input::AccountInput;
 pub use page::{AccountNavItem, AccountPage};
 
+use crate::hooks::AccountHook;
 use crate::sdui::{Html, HtmlButton, HtmlForm, HtmlH2, HtmlInput, HtmlP, ToHtml};
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
@@ -17,6 +19,7 @@ pub struct AccountForm {
     note: Option<String>,
     continues: bool,
     primary: bool,
+    main_form: bool,
 }
 
 impl AccountForm {
@@ -30,6 +33,7 @@ impl AccountForm {
             note: None,
             continues: false,
             primary: false,
+            main_form: false,
         }
     }
 
@@ -65,7 +69,20 @@ impl AccountForm {
         self
     }
 
-    fn render(self, csrf: &str, index: usize, lang: &str) -> Html {
+    /// 标记为认证/确认页的主表单：仅主表单触发 `AccountHook::FormBefore/After/FormActionsBefore/After`，避免工作区多卡片重复触发。
+    pub fn as_main_form(mut self) -> Self {
+        self.main_form = true;
+        self
+    }
+
+    fn render(
+        self,
+        csrf: &str,
+        index: usize,
+        lang: &str,
+        hook_view: Option<hooks::AccountHookView<'_>>,
+    ) -> Html {
+        let active_hooks = self.main_form.then_some(hook_view).flatten();
         let mut form = HtmlForm::new()
             .attr("method", "post")
             .attr("action", &self.action)
@@ -105,6 +122,8 @@ impl AccountForm {
             );
         }
         let prefix = format!("kxed-account-{index}");
+        let actions_before = hooks::render_slot(active_hooks, AccountHook::FormActionsBefore);
+        let actions_after = hooks::render_slot(active_hooks, AccountHook::FormActionsAfter);
         let button = HtmlButton::new()
             .attr("type", "submit")
             .class(if self.primary {
@@ -113,12 +132,20 @@ impl AccountForm {
                 "kxed-button kxed-color-default"
             })
             .child(Html::text(&self.label));
-        form.children(
-            self.inputs
-                .into_iter()
-                .map(|input| input.render(&prefix, lang)),
+        let rendered = form
+            .children(
+                self.inputs
+                    .into_iter()
+                    .map(|input| input.render(&prefix, lang)),
+            )
+            .children(actions_before)
+            .child(button)
+            .children(actions_after)
+            .to_html();
+        hooks::wrap_slot(
+            hooks::render_slot(active_hooks, AccountHook::FormBefore),
+            rendered,
+            hooks::render_slot(active_hooks, AccountHook::FormAfter),
         )
-        .child(button)
-        .to_html()
     }
 }

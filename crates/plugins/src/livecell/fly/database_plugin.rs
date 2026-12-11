@@ -203,3 +203,81 @@ impl Plugin for FlyDatabaseAccountPlugin {
         routes.and(auth).and(session)
     }
 }
+
+impl super::FlyDatabaseAccountPlugin {
+    /// 同 [`super::FlyAccountPlugin::with_render_hook`]：在账户与认证页标准插槽位置注册异步渲染 Hook。
+    pub fn with_render_hook<F, Fut>(
+        self,
+        slot: super::AccountHook,
+        scope: kxed_livecell::hooks::HookScope,
+        renderer: F,
+    ) -> Self
+    where
+        F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+    {
+        self.with_accounts(|accounts| accounts.with_render_hook(slot, scope, renderer))
+    }
+
+    /// 同 [`super::FlyAccountPlugin::with_render_hook_weighted`]：注册带权重的异步渲染 Hook。
+    pub fn with_render_hook_weighted<F, Fut>(
+        self,
+        slot: super::AccountHook,
+        scope: kxed_livecell::hooks::HookScope,
+        weight: i32,
+        renderer: F,
+    ) -> Self
+    where
+        F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+    {
+        self.with_accounts(|accounts| {
+            accounts.with_render_hook_weighted(slot, scope, weight, renderer)
+        })
+    }
+
+    /// 同 [`super::FlyAccountPlugin::with_sync_render_hook`]：注册同步 `RenderHookRegistration`。
+    pub fn with_sync_render_hook(
+        self,
+        registration: kxed_livecell::hooks::RenderHookRegistration,
+    ) -> Self {
+        self.with_accounts(|accounts| accounts.with_sync_render_hook(registration))
+    }
+
+    /// 同 [`super::FlyAccountPlugin::with_sync_render_hooks`]：合并同步 `RenderHookRegistry`。
+    pub fn with_sync_render_hooks(
+        self,
+        registry: &kxed_livecell::hooks::RenderHookRegistry,
+    ) -> Self {
+        self.with_accounts(|accounts| accounts.with_sync_render_hooks(registry))
+    }
+
+    /// 同 [`super::FlyAccountPlugin::with_page_override`]：覆写指定账户/认证页（可基于默认 `AccountPage` 扩展或返回完整 `Response`）。
+    pub fn with_page_override<F, Fut>(self, kind: super::AccountPageKind, handler: F) -> Self
+    where
+        F: Fn(super::AccountPageCtx, kxed_livecell::fly::account::AccountPage) -> Fut
+            + Send
+            + Sync
+            + 'static,
+        Fut: std::future::Future<Output = super::AccountPageOutcome> + Send + 'static,
+    {
+        self.with_accounts(|accounts| accounts.with_page_override(kind, handler))
+    }
+
+    /// 同 [`super::FlyAccountPlugin::with_page_override_with`]：覆写指定账户/认证页并指定 [`super::OverrideHookMode`]。
+    pub fn with_page_override_with<F, Fut>(
+        self,
+        kind: super::AccountPageKind,
+        mode: super::OverrideHookMode,
+        handler: F,
+    ) -> Self
+    where
+        F: Fn(super::AccountPageCtx, kxed_livecell::fly::account::AccountPage) -> Fut
+            + Send
+            + Sync
+            + 'static,
+        Fut: std::future::Future<Output = super::AccountPageOutcome> + Send + 'static,
+    {
+        self.with_accounts(|accounts| accounts.with_page_override_with(kind, mode, handler))
+    }
+}

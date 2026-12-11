@@ -251,7 +251,10 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                 .with_api_tokens(abilities)
                 .with_mcp_guide(guide)
                 .with_render_hook(
-                    crate::livecell::fly::AccountRenderHook::LoginFormAfter,
+                    crate::livecell::fly::AccountHook::FormAfter,
+                    kxed_livecell::hooks::HookScope::AccountPage(
+                        crate::livecell::fly::AccountPageKind::Login,
+                    ),
                     |_ctx| async {
                         use kxed_livecell::elements::ToHtml;
                         Some(
@@ -264,7 +267,10 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                     },
                 )
                 .with_render_hook(
-                    crate::livecell::fly::AccountRenderHook::TokensAfter,
+                    crate::livecell::fly::AccountHook::PageAfter,
+                    kxed_livecell::hooks::HookScope::AccountPage(
+                        crate::livecell::fly::AccountPageKind::Tokens,
+                    ),
                     |_ctx| async { Some(kxed_livecell::Html::text("custom-tokens-slot-content")) },
                 )
                 .with_page_override(

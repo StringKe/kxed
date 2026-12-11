@@ -124,13 +124,10 @@ impl<R: ResourceContract> ListPage<R> {
             .await;
     }
 
-    pub(super) fn render_with_header_widgets(&self, ctx: RenderCtx<'_>, body: Html) -> Html {
+    pub(super) fn render_header_widgets(&self, ctx: RenderCtx<'_>) -> Option<Html> {
         if self.error.is_some() || self.trash {
-            return body;
+            return None;
         }
-        match self.header_widgets.render(ctx) {
-            Some(widgets) => Html::fragment([widgets, body]),
-            None => body,
-        }
+        self.header_widgets.render(ctx)
     }
 }

@@ -12,6 +12,7 @@ pub struct AccountInput {
     placeholder: Option<String>,
     value: String,
     required: bool,
+    autofocus: bool,
     revealable: bool,
     reveal_labels: Option<(String, String)>,
     helper: Option<String>,
@@ -35,6 +36,7 @@ impl AccountInput {
             placeholder: None,
             value: value.into(),
             required: false,
+            autofocus: false,
             revealable: false,
             reveal_labels: None,
             helper: None,
@@ -95,6 +97,11 @@ impl AccountInput {
 
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
         self
     }
 
@@ -163,6 +170,9 @@ impl AccountInput {
         if self.required {
             input = input.attr("required", "").attr("aria-required", "true");
         }
+        if self.autofocus {
+            input = input.autofocus(true);
+        }
         if checkbox {
             input = input.attr("value", "1");
             if !self.value.is_empty() {
@@ -210,7 +220,7 @@ impl AccountInput {
             if self.kind == "password" && self.revealable {
                 let (show, hide) = self
                     .reveal_labels
-                    .unwrap_or_else(|| default_reveal_labels(lang));
+                    .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
                 wrap = wrap.child(
                     HtmlButton::new()
                         .r#type("button")
@@ -245,16 +255,6 @@ impl AccountInput {
         });
         field.children(helper).children(error).to_html()
     }
-}
-
-fn default_reveal_labels(lang: &str) -> (String, String) {
-    let locale = crate::Locale::parse(lang).unwrap_or_default();
-    let page = crate::sdui::i18n::Language::from(locale);
-    let builtin = crate::sdui::i18n::builtin();
-    (
-        builtin.text(&page, "sdui-password-show"),
-        builtin.text(&page, "sdui-password-hide"),
-    )
 }
 
 #[cfg(test)]

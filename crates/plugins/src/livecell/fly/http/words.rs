@@ -87,6 +87,25 @@ impl Words {
         }
     }
 
+    /// 携带 `RenderCtx`（含 `RenderHookRuntime` 与异步预渲染结果）经 `Layout::static_document` 渲染 `AccountPage`。
+    pub fn render_account_page_with_ctx(
+        &self,
+        page: AccountPage,
+        csrf: &str,
+        ctx: &kxed_livecell::RenderCtx<'_>,
+        base: &str,
+    ) -> String {
+        let page = page
+            .class("kxed-fly")
+            .style(kxed_livecell::fly::ADMIN_STYLE);
+        let fallback = Layout::new();
+        let (layout, inline_core) = match &self.layout {
+            Some(layout) => (layout, false),
+            None => (&fallback, true),
+        };
+        page.document_with_ctx(layout, csrf, inline_core, ctx, base)
+    }
+
     /// 经宿主 `Layout::static_document` 渲染 Panel 外壳文档（账户中心工作区与降级 `PanelLayout`）。
     pub fn render_panel_document(
         &self,

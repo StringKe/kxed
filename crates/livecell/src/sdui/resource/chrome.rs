@@ -1,5 +1,6 @@
 //! 页面外壳：标题、副标题与页头动作。四个 Resource 页面与仪表盘共用它，页面之间的差别只在 body。
 
+use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::schema::{ElementKind, SchemaComponent, SchemaNode};
 use crate::sdui::{
     Html, HtmlDiv, HtmlH1, HtmlHeader, HtmlP, HtmlSection, RenderCtx, SchemaRender, Style, ToHtml,
@@ -79,23 +80,41 @@ impl ResourcePage {
     }
 
     pub fn render(&self, ctx: &RenderCtx<'_>, body: Html) -> Html {
-        self.shell(Some(self.header(ctx)), body)
+        let inner = Self::inner_ctx(ctx);
+        self.shell(&inner, Some(self.header(&inner)), body)
     }
 
     /// 整页结论（记录不存在、无权访问）只画 body：结果页自带标题，页头再写一遍页面标题只会重复；文档标题与 `data-kxed-title` 照常带上。
-    pub fn render_outcome(&self, body: Html) -> Html {
-        self.shell(None, body)
+    pub fn render_outcome(&self, ctx: &RenderCtx<'_>, body: Html) -> Html {
+        let inner = Self::inner_ctx(ctx);
+        let body = wrap_with_slots(
+            inner.render_hook(PageHook::ErrorPageBefore, HookPayload::Page),
+            body,
+            inner.render_hook(PageHook::ErrorPageAfter, HookPayload::Page),
+        );
+        self.shell(&inner, None, body)
     }
 
-    fn shell(&self, header: Option<Html>, body: Html) -> Html {
+    fn inner_ctx<'a>(ctx: &RenderCtx<'a>) -> RenderCtx<'a> {
+        match ctx.hook_runtime() {
+            Some(rt) => ctx.with_hook_ambient(rt.ambient().with_inner_page(true)),
+            None => *ctx,
+        }
+    }
+
+    fn shell(&self, ctx: &RenderCtx<'_>, header: Option<Html>, body: Html) -> Html {
+        let page_start = ctx.render_hook(PageHook::PageStart, HookPayload::Page);
+        let page_end = ctx.render_hook(PageHook::PageEnd, HookPayload::Page);
         let mut section = HtmlSection::new()
             .class(ElementKind::RESOURCE_PAGE.default_classes())
+            .children(page_start)
             .children(header)
             .child(
                 HtmlDiv::new()
                     .class(ElementKind::RESOURCE_PAGE_BODY.default_classes())
                     .child(body),
-            );
+            )
+            .children(page_end);
         if let Some(title) = &self.title {
             section = section.data("kxed-title", title.clone());
         }
@@ -130,15 +149,34 @@ impl ResourcePage {
         let mut header = HtmlHeader::new()
             .class(ElementKind::RESOURCE_PAGE_HEADER.default_classes())
             .child(headings);
-        if !self.actions.is_empty() {
+        let actions_before = ctx.render_hook(PageHook::HeaderActionsBefore, HookPayload::Page);
+        let actions_after = ctx.render_hook(PageHook::HeaderActionsAfter, HookPayload::Page);
+        if !self.actions.is_empty() || !actions_before.is_empty() || !actions_after.is_empty() {
             header = header.child(
                 HtmlDiv::new()
                     .class(ElementKind::RESOURCE_PAGE_ACTIONS.default_classes())
-                    .children(self.actions.iter().map(|action| ctx.render(action.clone()))),
+                    .children(actions_before)
+                    .children(self.actions.iter().map(|action| ctx.render(action.clone())))
+                    .children(actions_after),
             );
         }
-        header.to_html()
+        wrap_with_slots(
+            ctx.render_hook(PageHook::HeaderBefore, HookPayload::Page),
+            header.to_html(),
+            ctx.render_hook(PageHook::HeaderAfter, HookPayload::Page),
+        )
     }
+}
+
+fn wrap_with_slots(before: Vec<Html>, center: Html, after: Vec<Html>) -> Html {
+    if before.is_empty() && after.is_empty() {
+        return center;
+    }
+    let mut parts = Vec::with_capacity(before.len() + 1 + after.len());
+    parts.extend(before);
+    parts.push(center);
+    parts.extend(after);
+    Html::fragment(parts)
 }
 
 /// 页面级提示：找不到记录、加载失败与无权访问都用它，文案由调用方给出。

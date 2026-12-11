@@ -1,31 +1,24 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，因此新建出来的记录在任何进程上都能被同一条地址打开。
 
 use super::form::{self, FormView};
-use super::runner_of;
+use super::{runner_of, AfterCreate};
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
-use crate::fly::resource::feedback::{back_link, failure_view, form_write_error, notify_error};
+use crate::fly::resource::feedback::{form_write_error, notify_error};
+use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
     prepend_secret_reveal, OneTimeSecret, ResourceContract, ResourceError, ResourceOperation,
     ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
-use crate::sdui::{Button, Color, FormState, Link, SchemaRender};
+use crate::hooks::HookResourcePageKind;
+use crate::sdui::{Button, Color, FormState, Link};
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
     LiveResult, MountCtx, PageLanguage, RenderCtx, Style, Text,
 };
 use serde_json::Value;
-
-/// 保存成功后去哪一页。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterCreate {
-    /// 回列表页。
-    Index,
-    /// 进新建记录的编辑页。
-    Edit,
-}
 
 pub struct CreatePage<R: ResourceContract> {
     resource: R,
@@ -311,26 +304,36 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         if let Some(error) = &self.error {
-            let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
-            let body = ctx.render(failure_view(error, Some(back), self.location()));
-            return self.page.render_outcome(body);
+            let (l, loc) = (self.list.clone(), self.location());
+            return hook_bridge::render_failure_outcome::<R>(
+                &self.page,
+                ctx,
+                HookResourcePageKind::Create,
+                error,
+                l,
+                loc,
+            );
         }
+        let slug = hook_bridge::resource_slug::<R>();
+        let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::Create, None);
+        let submit = Button::make(i18n::label(&ctx, &self.submit_label))
+            .action(ACTION_SAVE)
+            .color(Color::Primary);
+        let cancel = Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
+            .skeleton(crate::sdui::RouteSkeleton::List);
         let body = form::render(
             &ctx,
             FormView {
                 schema: self.resource.create_form(),
                 key: None,
-                submit: Button::make(i18n::label(&ctx, &self.submit_label))
-                    .action(ACTION_SAVE)
-                    .color(Color::Primary),
-                cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
-                    .skeleton(crate::sdui::RouteSkeleton::List),
+                submit,
+                cancel,
                 error: self.form_error.as_deref(),
                 unsaved: self.form.is_dirty(),
                 submit_any_step: false,
             },
         );
-        let body = crate::fly::resource::wrap_create_hooks(&self.resource, &ctx, body);
+        let body = hook_bridge::wrap_create_body(&self.resource, &ctx, body);
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.actions
             .page(self.page.clone(), None, PageHeader::default())

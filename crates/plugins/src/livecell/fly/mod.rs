@@ -46,7 +46,10 @@ pub use admin::FlyAdmin;
 pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
-pub use customize::{AccountPageCtx, AccountPageKind, AccountPageOutcome, AccountRenderHook};
+pub use customize::{
+    AccountHook, AccountPageCtx, AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry,
+    OverrideHookMode,
+};
 pub use kxed_livecell::fly::ops::AuditLogPresenter;
 
 /// 向宿主 [`kxed_core::AppCtx`] 登记审计日志展示配置（业务实体类型显示名与按页批量记录标识解析器）。
@@ -182,13 +185,49 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_mcp_guide(guide))
     }
 
-    /// 在账户与认证页标准插槽位置注册异步渲染 Hook（按注册顺序渲染）。
-    pub fn with_render_hook<F, Fut>(self, hook: AccountRenderHook, renderer: F) -> Self
+    /// 在账户与认证页标准插槽位置注册异步渲染 Hook（按 `(weight, seq)` 渲染）。
+    pub fn with_render_hook<F, Fut>(
+        self,
+        slot: AccountHook,
+        scope: kxed_livecell::hooks::HookScope,
+        renderer: F,
+    ) -> Self
     where
         F: Fn(AccountPageCtx) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
     {
-        self.map_accounts(|a| a.with_render_hook(hook, renderer))
+        self.map_accounts(|a| a.with_render_hook(slot, scope, renderer))
+    }
+
+    /// 在账户与认证页标准插槽位置注册带权重的异步渲染 Hook。
+    pub fn with_render_hook_weighted<F, Fut>(
+        self,
+        slot: AccountHook,
+        scope: kxed_livecell::hooks::HookScope,
+        weight: i32,
+        renderer: F,
+    ) -> Self
+    where
+        F: Fn(AccountPageCtx) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+    {
+        self.map_accounts(|a| a.with_render_hook_weighted(slot, scope, weight, renderer))
+    }
+
+    /// 注册同步 `RenderHookRegistration`（与异步账户钩子按 `(weight, seq)` 归并）。
+    pub fn with_sync_render_hook(
+        self,
+        registration: kxed_livecell::hooks::RenderHookRegistration,
+    ) -> Self {
+        self.map_accounts(|a| a.with_sync_render_hook(registration))
+    }
+
+    /// 合并同步 `RenderHookRegistry` 到账户页渲染管线。
+    pub fn with_sync_render_hooks(
+        self,
+        registry: &kxed_livecell::hooks::RenderHookRegistry,
+    ) -> Self {
+        self.map_accounts(|a| a.with_sync_render_hooks(registry))
     }
 
     /// 覆写指定账户/认证页：回调收到框架拼好的默认 `AccountPage`，可基于其扩展或返回完整 `Response` 接管。
@@ -201,6 +240,23 @@ impl FlyAccountPlugin {
         Fut: std::future::Future<Output = AccountPageOutcome> + Send + 'static,
     {
         self.map_accounts(|a| a.with_page_override(kind, handler))
+    }
+
+    /// 覆写指定账户/认证页并显式声明 [`OverrideHookMode`]。
+    pub fn with_page_override_with<F, Fut>(
+        self,
+        kind: AccountPageKind,
+        mode: OverrideHookMode,
+        handler: F,
+    ) -> Self
+    where
+        F: Fn(AccountPageCtx, kxed_livecell::fly::account::AccountPage) -> Fut
+            + Send
+            + Sync
+            + 'static,
+        Fut: std::future::Future<Output = AccountPageOutcome> + Send + 'static,
+    {
+        self.map_accounts(|a| a.with_page_override_with(kind, mode, handler))
     }
 
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 通行密钥管理页；默认关闭。

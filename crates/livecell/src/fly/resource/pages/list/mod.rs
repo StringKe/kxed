@@ -232,13 +232,22 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let body = self.render_with_header_widgets(ctx, ctx.render(self.body()));
-        let body = crate::fly::resource::wrap_resource_hooks(
+        use crate::fly::resource::hook_bridge;
+        use crate::hooks::HookResourcePageKind;
+        let slug = hook_bridge::resource_slug::<R>();
+        if let Some(error) = &self.error {
+            let ctx =
+                hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::List, error.page_status());
+            let body = hook_bridge::wrap_error_body(&ctx, ctx.render(self.body()));
+            return self.chrome().render(&ctx, body);
+        }
+        let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::List, None);
+        let widgets = self.render_header_widgets(ctx);
+        let body = hook_bridge::render_list_body(
             self.resource.as_ref(),
             &ctx,
-            crate::fly::ResourceRenderHook::ListBefore,
-            crate::fly::ResourceRenderHook::ListAfter,
-            body,
+            widgets,
+            ctx.render(self.body()),
         );
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)

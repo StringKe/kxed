@@ -107,6 +107,7 @@ fn confirmation_form(
         words.t("fly-account-totp-confirm"),
     )
     .primary()
+    .as_main_form()
     .input(input)
 }
 

@@ -7,7 +7,7 @@ mod embedded_relations;
 mod error;
 mod feedback;
 mod form_data;
-mod hooks;
+pub(crate) mod hook_bridge;
 mod operation;
 mod operation_types;
 mod pages;
@@ -20,6 +20,7 @@ pub(crate) mod tests;
 #[doc(hidden)]
 pub mod transfer;
 
+pub use crate::hooks::HookResourcePageKind as ResourcePageKind;
 pub(crate) use access::authz_error_to_resource_error;
 pub use access::{
     authorize_bounded, plan_list_filter, ResourceAccess, ResourceActionMap, ResourceOperation,
@@ -37,8 +38,6 @@ pub use embedded_relations::{
 };
 pub use error::{ResourceError, ResourceErrorKind};
 pub use form_data::FormData;
-pub(crate) use hooks::{wrap_create_hooks, wrap_resource_hooks, wrap_view_hooks};
-pub use hooks::{ResourcePageKind, ResourceRenderHook};
 pub use operation::{
     field_errors_to_resource_error, OperationAction, OperationAuditEvent, OperationCtx,
     OperationOutcome, OperationPreview, OperationRequest,

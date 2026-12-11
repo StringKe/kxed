@@ -58,6 +58,7 @@ pub(super) async fn confirm(
         words.t_with("fly-account-impersonate", &name),
     )
     .primary()
+    .as_main_form()
     .hidden("user", id.to_string());
     let hint = words.t_with("fly-account-impersonate-hint", &name);
     let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
@@ -70,7 +71,17 @@ pub(super) async fn confirm(
         )
         .form(form)
         .child(back);
-    pages::render(page, &words, &session).await
+    let csrf = forms::csrf(&session).await?;
+    Ok(pages::render_customized(
+        &accounts,
+        &words,
+        crate::livecell::fly::AccountPageKind::Impersonate,
+        Some(viewer),
+        &csrf,
+        target.return_to.as_deref(),
+        page,
+    )
+    .await)
 }
 
 pub(super) async fn submit(
@@ -121,12 +132,23 @@ pub(super) async fn confirm_stop(
         accounts.path("stop-impersonating"),
         words.t("fly-account-stop-impersonating"),
     )
-    .primary();
+    .primary()
+    .as_main_form();
     let back = pages::back_link(&accounts, &words, &viewer, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-stop-impersonating-title", None)
         .form(form)
         .child(back);
-    pages::render(page, &words, &session).await
+    let csrf = forms::csrf(&session).await?;
+    Ok(pages::render_customized(
+        &accounts,
+        &words,
+        crate::livecell::fly::AccountPageKind::StopImpersonating,
+        Some(viewer),
+        &csrf,
+        target.return_to.as_deref(),
+        page,
+    )
+    .await)
 }
 
 /// 换回操作者进入模拟前所在的租户并回到不带租户的后台首页：退出前的页面属于被模拟的账户，操作者租户的 home 也常是他无权的业务页。

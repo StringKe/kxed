@@ -65,13 +65,14 @@ pub(super) async fn action(
             session.save().await?;
             let page = enrollment_page(accounts, words, Some(&display), None, None);
             let csrf = forms::csrf(session).await?;
-            Ok(pages::render_workspace_with_csrf(
+            Ok(pages::render_workspace_page_with_csrf(
                 accounts,
                 words,
                 viewer,
                 None,
                 &words.t("fly-account-totp-enable"),
                 status::AccountSection::Profile,
+                crate::livecell::fly::AccountPageKind::TotpEnroll,
                 page,
                 &csrf,
                 &[],
@@ -97,13 +98,14 @@ pub(super) async fn action(
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), None, Some(error));
                     let csrf = forms::csrf(session).await?;
-                    let mut response = pages::render_workspace_with_csrf(
+                    let mut response = pages::render_workspace_page_with_csrf(
                         accounts,
                         words,
                         viewer,
                         None,
                         &words.t("fly-account-totp-enable"),
                         status::AccountSection::Profile,
+                        crate::livecell::fly::AccountPageKind::TotpEnroll,
                         page,
                         &csrf,
                         &[],
@@ -118,13 +120,14 @@ pub(super) async fn action(
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), Some(issue), None);
                     let csrf = forms::csrf(session).await?;
-                    let mut response = pages::render_workspace_with_csrf(
+                    let mut response = pages::render_workspace_page_with_csrf(
                         accounts,
                         words,
                         viewer,
                         None,
                         &words.t("fly-account-totp-enable"),
                         status::AccountSection::Profile,
+                        crate::livecell::fly::AccountPageKind::TotpEnroll,
                         page,
                         &csrf,
                         &[],

@@ -1,6 +1,8 @@
 //! 工作区布局：顶栏（品牌与返回入口）、左侧分组导航、右侧一组卡片。带标题的表单各占一张卡片，同组的后续表单（逐个租户的切换按钮）并进上一张卡片。
 
+use super::hooks::{self, AccountHookView};
 use super::page::{AccountBlock, AccountNavItem};
+use crate::hooks::AccountHook;
 use crate::sdui::{
     icons, Html, HtmlA, HtmlDiv, HtmlH1, HtmlHeader, HtmlNav, HtmlP, HtmlSection, HtmlSpan, ToHtml,
 };
@@ -24,8 +26,10 @@ pub(super) fn render_cards(
     subheading: Option<String>,
     feedback: Option<Html>,
     blocks: Vec<AccountBlock>,
+    after_cards: Vec<Html>,
     csrf: &str,
     lang: &str,
+    hook_view: Option<AccountHookView<'_>>,
 ) -> Html {
     let mut lead = Vec::new();
     let mut cards: Vec<Card> = Vec::new();
@@ -34,7 +38,7 @@ pub(super) fn render_cards(
             AccountBlock::Form(form) => {
                 let label = form.heading.clone();
                 let continued = form.continues;
-                let html = form.render(csrf, index, lang);
+                let html = form.render(csrf, index, lang, hook_view);
                 match cards.last_mut() {
                     Some(card) if continued => card.body.push(html),
                     _ => cards.push(Card {
@@ -53,7 +57,11 @@ pub(super) fn render_cards(
             },
         }
     }
-    let mut content = HtmlDiv::new().class("kxed-account-content");
+    let page_before = hooks::render_slot(hook_view, AccountHook::PageBefore);
+    let page_after = hooks::render_slot(hook_view, AccountHook::PageAfter);
+    let mut content = HtmlDiv::new()
+        .class("kxed-account-content")
+        .children(page_before);
     if let Some(subheading) = subheading {
         content = content.child(
             HtmlP::new()
@@ -72,10 +80,17 @@ pub(super) fn render_cards(
         });
         content = content.child(HtmlDiv::new().class("kxed-account-cards").children(cards));
     }
-    content.to_html()
+    content.children(after_cards).children(page_after).to_html()
 }
 
-pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, lang: &str) -> Html {
+pub(super) fn render(
+    parts: Parts<'_>,
+    blocks: Vec<AccountBlock>,
+    after_cards: Vec<Html>,
+    csrf: &str,
+    lang: &str,
+    hook_view: Option<AccountHookView<'_>>,
+) -> Html {
     let mut lead = Vec::new();
     let mut cards: Vec<Card> = Vec::new();
     for (index, block) in blocks.into_iter().enumerate() {
@@ -83,7 +98,7 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
             AccountBlock::Form(form) => {
                 let label = form.heading.clone();
                 let continued = form.continues;
-                let html = form.render(csrf, index, lang);
+                let html = form.render(csrf, index, lang, hook_view);
                 match cards.last_mut() {
                     Some(card) if continued => card.body.push(html),
                     _ => cards.push(Card {
@@ -172,11 +187,18 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
                     .child(Html::text(&label)),
             ),
     );
-    let mut intro = HtmlDiv::new().class("kxed-account-intro").child(
-        HtmlH1::new()
-            .class("kxed-account-title")
-            .child(Html::text(parts.title)),
-    );
+    let page_before = hooks::render_slot(hook_view, AccountHook::PageBefore);
+    let page_after = hooks::render_slot(hook_view, AccountHook::PageAfter);
+    let nav_before = hooks::render_slot(hook_view, AccountHook::WorkspaceNavBefore);
+    let nav_after = hooks::render_slot(hook_view, AccountHook::WorkspaceNavAfter);
+    let mut intro = HtmlDiv::new()
+        .class("kxed-account-intro")
+        .children(page_before)
+        .child(
+            HtmlH1::new()
+                .class("kxed-account-title")
+                .child(Html::text(parts.title)),
+        );
     if let Some(subheading) = parts.subheading {
         intro = intro.child(
             HtmlP::new()
@@ -195,13 +217,17 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, la
     let shell = HtmlDiv::new()
         .class("kxed-account-shell")
         .child(intro)
+        .children(nav_before)
         .child(
             HtmlNav::new()
                 .class("kxed-account-nav")
                 .aria("label", parts.title)
                 .children(nav),
         )
-        .child(HtmlDiv::new().class("kxed-account-cards").children(cards));
+        .children(nav_after)
+        .child(HtmlDiv::new().class("kxed-account-cards").children(cards))
+        .children(after_cards)
+        .children(page_after);
     HtmlDiv::new()
         .class("kxed-account-workspace")
         .child(bar)

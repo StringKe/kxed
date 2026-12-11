@@ -11,6 +11,7 @@ mod errors;
 mod failure_pages;
 mod feedback;
 mod header_widgets;
+mod hooks;
 mod import_rows;
 mod inline_edit;
 mod last_page;

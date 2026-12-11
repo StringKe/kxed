@@ -1,5 +1,6 @@
 //! 简单页面壳：一块居中的面板，装品牌标识、标题、正文 schema 与页脚。登录与 TOTP 这类只有一张表单的页面用它，不需要侧边栏与顶栏。
 
+use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::account::assets::page_assets;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
@@ -78,7 +79,16 @@ impl SimplePage {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut panel = HtmlDiv::new().class(ElementKind::SIMPLE_PAGE_PANEL.default_classes());
+        let render_ctx = ctx.render_ctx();
+        let page_start = render_ctx
+            .map(|r| r.render_hook(PageHook::SimplePageStart, HookPayload::Page))
+            .unwrap_or_default();
+        let page_end = render_ctx
+            .map(|r| r.render_hook(PageHook::SimplePageEnd, HookPayload::Page))
+            .unwrap_or_default();
+        let mut panel = HtmlDiv::new()
+            .class(ElementKind::SIMPLE_PAGE_PANEL.default_classes())
+            .children(page_start);
         if self.wide {
             panel = panel.data("kxed-width", "wide");
         }
@@ -116,6 +126,7 @@ impl SimplePage {
                     .child(footer.get(ctx).render(ctx)),
             );
         }
+        panel = panel.children(page_end);
         HtmlMain::new()
             .class(ElementKind::SIMPLE_PAGE.default_classes())
             .child(panel)

@@ -7,7 +7,7 @@ mod tests;
 mod view;
 mod view_extras;
 
-pub use create::{AfterCreate, CreatePage};
+pub use create::CreatePage;
 pub use edit::EditPage;
 pub(crate) use edit::{edit_from_view, view_return};
 pub use list::{ListPage, RecordTarget};
@@ -18,6 +18,15 @@ use crate::fly::resource::{ResourceError, ResourceErrorKind, ResourcePage};
 use crate::sdui::{
     LiveError, LiveResult, MountCtx, MountReason, PageLanguage, ProcedureRunner, Procedures, Text,
 };
+
+/// 保存成功后去哪一页。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterCreate {
+    /// 回列表页。
+    Index,
+    /// 进新建记录的编辑页。
+    Edit,
+}
 
 /// 页面 ctx 的 procedure runner；没装 `LivecellPlugin` 时为 None，绑定 procedure 的动作因此判为失败而不是放行。
 pub(crate) fn runner_of(procedures: LiveResult<Procedures<'_>>) -> Option<&dyn ProcedureRunner> {

@@ -27,7 +27,37 @@ pub(in crate::livecell::fly::http) async fn render_workspace_with_csrf(
         status::AccountSection::Tokens => crate::livecell::fly::AccountPageKind::Tokens,
         status::AccountSection::Passkeys => crate::livecell::fly::AccountPageKind::Passkeys,
     };
-    let page = match accounts
+    render_workspace_page_with_csrf(
+        accounts,
+        words,
+        viewer,
+        return_to,
+        title,
+        section,
+        kind,
+        page,
+        csrf,
+        extra_styles,
+        impersonated_user,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
+    accounts: &FlyAccounts,
+    words: &Words,
+    viewer: &kxed_livecell::Viewer,
+    return_to: Option<&str>,
+    title: &str,
+    section: status::AccountSection,
+    kind: crate::livecell::fly::AccountPageKind,
+    page: AccountPage,
+    csrf: &str,
+    extra_styles: &[kxed_livecell::Style],
+    impersonated_user: Option<&str>,
+) -> Response {
+    let (page, pre_rendered, bypass_hooks) = match accounts
         .customize_page(
             kind,
             Some(viewer.clone()),
@@ -38,11 +68,40 @@ pub(in crate::livecell::fly::http) async fn render_workspace_with_csrf(
         )
         .await
     {
-        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
-        crate::livecell::fly::AccountPageOutcome::Response(response) => return protected(response),
+        crate::livecell::fly::customize::PreparedAccountPage::Page {
+            page,
+            pre_rendered,
+            bypass_hooks,
+        } => (*page, pre_rendered, bypass_hooks),
+        crate::livecell::fly::customize::PreparedAccountPage::Response(response) => {
+            return protected(response);
+        }
     };
     let sub_nav = status::account_sub_navigation(accounts, words, section, return_to);
-    let body = page.render_panel_body(csrf);
+    let route_path = crate::livecell::fly::customize::account_route_path(accounts.base(), kind);
+    let ambient = kxed_livecell::hooks::HookAmbient::new()
+        .with_layout(kxed_livecell::hooks::HookLayoutKind::App)
+        .with_account_page(kind)
+        .with_route_path(&route_path)
+        .with_return_to(return_to)
+        .with_timezone(words.timezone());
+    let runtime =
+        kxed_livecell::hooks::RenderHookRuntime::new(accounts.sync_render_hooks(), ambient)
+            .with_pre_rendered(&pre_rendered);
+    let state = serde_json::Value::Null;
+    let base_ctx = kxed_livecell::RenderCtx::new("kxed-account-panel", 0)
+        .with_locale(words.language().locale(), words.language().catalog());
+    let base_ctx = if bypass_hooks {
+        base_ctx
+    } else {
+        base_ctx.with_hook_runtime(runtime)
+    };
+    let ctx = base_ctx.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
+    let body = if bypass_hooks {
+        page.render_panel_body(csrf)
+    } else {
+        page.render_panel_body_with_ctx(csrf, &ctx, accounts.base())
+    };
     let mut styles = Vec::with_capacity(extra_styles.len() + 1);
     styles.push(kxed_livecell::fly::ADMIN_STYLE);
     styles.extend_from_slice(extra_styles);
@@ -129,10 +188,6 @@ pub(in crate::livecell::fly::http) async fn render_workspace_with_csrf(
             .url(fallback_href.clone())
     };
 
-    let state = serde_json::Value::Null;
-    let base = kxed_livecell::RenderCtx::new("kxed-account-panel", 0)
-        .with_locale(words.language().locale(), words.language().catalog());
-    let ctx = base.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
     let mut layout = kxed_livecell::sdui::AppLayout::make()
         .brand(brand)
         .sub_navigation(sub_nav)

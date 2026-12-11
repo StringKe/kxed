@@ -2,6 +2,7 @@
 
 use crate::elements::{HtmlA, HtmlDiv, HtmlSpan, ToHtml};
 use crate::fly::i18n;
+use crate::fly::resource::hook_bridge::{self, RelationsHooks};
 use crate::fly::resource::{ListPage, ResourceContract, ResourceRoutes};
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx, Html, Language,
@@ -194,14 +195,20 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         Ok(true)
     }
 
-    pub(crate) fn render(&self, ctx: RenderCtx<'_>) -> Option<Html> {
+    pub(crate) fn render(
+        &self,
+        ctx: RenderCtx<'_>,
+        owner_id: Option<&str>,
+        hooks: RelationsHooks,
+    ) -> Option<Html> {
         if self.tabs.is_empty() || self.owner.is_none() {
             return None;
         }
         let mut list = HtmlDiv::new()
             .class("kxed-tab-list")
             .role("tablist")
-            .data("livecell-tabs", "");
+            .data("livecell-tabs", "")
+            .children(hooks.tabs_start);
         for (index, tab) in self.tabs.iter().enumerate() {
             let (url, _) = with_relation_query(&self.path, self.query.as_deref(), &tab.slug);
             let label = i18n::label(&self.language, &tab.label);
@@ -232,27 +239,22 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             }
             list = list.child(item.to_html());
         }
+        list = list.children(hooks.tabs_end);
         let active_slug = self.active_slug().unwrap_or_default().to_string();
+        let child_ctx = hook_bridge::with_parent_id(ctx, owner_id);
         let panel_body = self
             .mounted
             .get(self.active)
             .and_then(Option::as_ref)
-            .map(|child| child.render(ctx))
+            .map(|child| child.render(child_ctx))
             .unwrap_or_default();
-        let panel = HtmlDiv::new()
-            .class("kxed-tab-panel")
-            .role("tabpanel")
-            .data("kxed-relation-panel", active_slug)
-            .child(panel_body);
-        Some(
-            HtmlDiv::new()
-                .class("kxed-tabs kxed-embedded-relations")
-                .data("kxed-embedded-relations", "true")
-                .child(list)
-                .child(panel)
-                .to_html()
-                .style(crate::sdui::style!(file: "assets/tabs.css")),
-        )
+        Some(hook_bridge::wrap_relations_shell(
+            list,
+            active_slug,
+            panel_body,
+            hooks.before,
+            hooks.after,
+        ))
     }
 
     pub(crate) fn styles(&self) -> Vec<Style> {

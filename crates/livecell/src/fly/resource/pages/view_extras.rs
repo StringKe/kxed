@@ -3,8 +3,9 @@
 use super::ViewPage;
 use crate::elements::{HtmlButton, ToHtml};
 use crate::fly::i18n;
-use crate::fly::resource::{EmbeddedRelation, ResourceContract, ResourcePage};
-use crate::sdui::{Html, Language, Style, Text};
+use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
+use crate::hooks::HookResourcePageKind;
+use crate::sdui::{Html, Language, RenderCtx, SchemaRender, Style, Text};
 use serde_json::Value;
 
 /// 详情页标题复制配置。
@@ -49,12 +50,25 @@ impl CopyableHeading {
     }
 }
 
-/// 将详情页正文与可选的内嵌关联子表拼成同一份主体内容。
-pub(crate) fn combine_detail_and_relations(detail: Html, relations: Option<Html>) -> Html {
-    match relations {
-        Some(relations) => Html::fragment([detail, relations]),
-        None => detail,
-    }
+/// 详情页正常态正文组装：派生资源作用域、渲染 `detail` 与可选内嵌关联子表并接入全部 `View*`/`Relations*` 钩子。
+pub(super) fn render_view_ready<R: ResourceContract>(
+    page: &ViewPage<R>,
+    ctx: RenderCtx<'_>,
+) -> Html {
+    let slug = hook_bridge::resource_slug::<R>();
+    let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::View, None);
+    let detail = ctx.render(R::detail(&page.record));
+    let owner = page.id.as_ref().map(ToString::to_string);
+    let relations = (!page.relations.is_empty())
+        .then(|| {
+            let hooks = hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record);
+            page.relations.render(ctx, owner.as_deref(), hooks)
+        })
+        .flatten();
+    let body = hook_bridge::render_view_body(&page.resource, &ctx, &page.record, detail, relations);
+    let body =
+        crate::fly::resource::prepend_secret_reveal(&ctx, page.revealed_secret.as_ref(), body);
+    page.chrome().render(&ctx, body)
 }
 
 pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {

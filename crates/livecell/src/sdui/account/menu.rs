@@ -1,5 +1,6 @@
 //! 用户菜单：头像加显示名的触发器，下拉里放若干动作与链接。开合与键盘行为同 SDUI Menu（见 `dropdown`），展开状态只活在浏览器，服务端不感知。
 
+use crate::hooks::{HookPayload, ShellHook};
 use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
@@ -153,12 +154,24 @@ impl UserMenu {
                 .data("placement", placement),
             ids,
         );
-        panel = panel.child(self.header(ctx)).child(
-            HtmlDiv::new()
-                .class(ElementKind::USER_MENU_ITEMS.default_classes())
-                .role("none")
-                .children(self.items.iter().map(|item| item.render(ctx))),
-        );
+        let profile_before = ctx
+            .render_ctx()
+            .map(|r| r.render_hook(ShellHook::UserMenuProfileBefore, HookPayload::Shell))
+            .unwrap_or_default();
+        let profile_after = ctx
+            .render_ctx()
+            .map(|r| r.render_hook(ShellHook::UserMenuProfileAfter, HookPayload::Shell))
+            .unwrap_or_default();
+        panel = panel
+            .children(profile_before)
+            .child(self.header(ctx))
+            .children(profile_after)
+            .child(
+                HtmlDiv::new()
+                    .class(ElementKind::USER_MENU_ITEMS.default_classes())
+                    .role("none")
+                    .children(self.items.iter().map(|item| item.render(ctx))),
+            );
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }

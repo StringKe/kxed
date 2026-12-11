@@ -1,17 +1,10 @@
-use super::Feedback;
+use super::{render_customized, Feedback};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::{actions, forms, protected, status, Failure};
+use crate::livecell::fly::http::{actions, forms, status, Failure};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use axum::{
-    extract::State,
-    response::{Html, IntoResponse, Response},
-};
-use kxed_livecell::fly::account::{AccountError, AccountForm, AccountPage};
-use kxed_livecell::{
-    elements::{HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, ToHtml},
-    Html as Content,
-};
+use axum::{extract::State, response::Response};
+use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use std::sync::Arc;
 
 pub(in crate::livecell::fly::http) async fn challenge(
@@ -37,24 +30,17 @@ pub(in crate::livecell::fly::http) async fn challenge_response(
         None => (None, None),
     };
     let csrf = forms::csrf(session).await?;
-    let page = build_challenge_page(accounts, words, &csrf, verified, error, issue);
-    let page = match accounts
-        .customize_page(
-            crate::livecell::fly::AccountPageKind::Challenge,
-            None,
-            words.locale().as_str(),
-            &csrf,
-            None,
-            page,
-        )
-        .await
-    {
-        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
-        crate::livecell::fly::AccountPageOutcome::Response(response) => {
-            return Ok(protected(response));
-        }
-    };
-    let mut reply = protected(Html(words.render_account_page(page, &csrf)).into_response());
+    let page = build_challenge_page(accounts, words, verified, error, issue);
+    let mut reply = render_customized(
+        accounts,
+        words,
+        crate::livecell::fly::AccountPageKind::Challenge,
+        None,
+        &csrf,
+        None,
+        page,
+    )
+    .await;
     if let Some(err) = error {
         Failure(err).apply(&mut reply);
     }
@@ -67,7 +53,6 @@ pub(in crate::livecell::fly::http) async fn challenge_response(
 fn build_challenge_page(
     accounts: &FlyAccounts,
     words: &Words,
-    csrf: &str,
     verified: bool,
     error: Option<AccountError>,
     issue: Option<forms::FieldIssue>,
@@ -79,84 +64,24 @@ fn build_challenge_page(
                 accounts.path("challenge"),
                 words.t("fly-account-continue-signing-in"),
             )
-            .primary(),
+            .primary()
+            .as_main_form(),
         )
     } else {
-        page.child(challenge_code_form(accounts, words, csrf, issue))
-    }
-}
-
-fn challenge_code_form(
-    accounts: &FlyAccounts,
-    words: &Words,
-    csrf: &str,
-    issue: Option<forms::FieldIssue>,
-) -> Content {
-    let t = |key: &str| words.t(key);
-    let submit_label = t("fly-account-verify");
-    let field_id = "kxed-account-0-code";
-    let error_id = "kxed-account-0-code-error";
-    let mut input = HtmlInput::new()
-        .class("kxed-input")
-        .attr("type", "text")
-        .attr("name", "code")
-        .attr("id", field_id)
-        .attr("autocomplete", "one-time-code")
-        .attr("maxlength", "4096")
-        .attr("required", "")
-        .attr("aria-required", "true")
-        .autofocus(true)
-        .attr("value", "");
-    if issue.is_some() {
-        input = input
-            .attr("aria-invalid", "true")
-            .attr("aria-describedby", error_id);
-    }
-    let label = HtmlLabel::new()
-        .attr("for", field_id)
-        .class("kxed-label")
-        .child(Content::text(&t("fly-account-code-or-recovery")))
-        .child(
-            HtmlSpan::new()
-                .class("kxed-required")
-                .attr("aria-hidden", "true")
-                .child(Content::text(" *")),
-        );
-    let mut field = HtmlDiv::new().class("kxed-field");
-    if issue.is_some() {
-        field = field.class("kxed-field-invalid");
-    }
-    field = field
-        .child(label)
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(input));
-    if let Some(issue) = issue {
-        field = field.child(
-            HtmlP::new()
-                .attr("id", error_id)
-                .class("kxed-error")
-                .child(Content::text(&t(issue.message))),
-        );
-    }
-    HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", accounts.path("challenge"))
-        .class("kxed-account-form")
-        .attr("aria-label", &submit_label)
-        .attr("data-kxed-submit-guard", "true")
-        .child(
-            HtmlInput::new()
-                .attr("type", "hidden")
-                .attr("name", "csrf")
-                .attr("value", csrf),
+        let mut code = AccountInput::text("code", words.t("fly-account-code-or-recovery"), "")
+            .autocomplete("one-time-code")
+            .required()
+            .autofocus();
+        if let Some(issue) = issue {
+            code = code.error(words.t(issue.message));
+        }
+        page.form(
+            AccountForm::new(accounts.path("challenge"), words.t("fly-account-verify"))
+                .primary()
+                .as_main_form()
+                .input(code),
         )
-        .child(field)
-        .child(
-            HtmlButton::new()
-                .attr("type", "submit")
-                .class("kxed-button kxed-color-primary")
-                .child(Content::text(&submit_label)),
-        )
-        .to_html()
+    }
 }
 
 #[cfg(test)]
@@ -199,7 +124,7 @@ mod tests {
         let accounts =
             FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
         let words = Words::english();
-        let page = build_challenge_page(&accounts, &words, "csrf-tok", false, None, None);
+        let page = build_challenge_page(&accounts, &words, false, None, None);
         let html = words.render_account_page(page, "csrf-tok");
 
         let code_idx = html.find(r#"name="code""#).expect("code input");
@@ -224,7 +149,6 @@ mod tests {
         let invalid_page = build_challenge_page(
             &accounts,
             &words,
-            "csrf-tok",
             false,
             None,
             Some(FieldIssue::new(

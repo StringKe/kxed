@@ -60,6 +60,7 @@ pub(super) async fn confirm(
         words.t_with("fly-account-switch-tenant", &name),
     )
     .primary()
+    .as_main_form()
     .hidden("tenant", tenant.id);
     let mut page = status::page(&words, "fly-account-switch-tenant-title", None);
     if let Some(current) = current {
@@ -73,7 +74,17 @@ pub(super) async fn confirm(
         );
     }
     let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());
-    pages::render(page.form(switch).child(back), &words, &session).await
+    let csrf = super::forms::csrf(&session).await?;
+    Ok(pages::render_customized(
+        &accounts,
+        &words,
+        crate::livecell::fly::AccountPageKind::TenantSwitch,
+        Some(viewer),
+        &csrf,
+        choice.return_to.as_deref(),
+        page.form(switch).child(back),
+    )
+    .await)
 }
 
 fn redirect(path: &str) -> Response {

@@ -1,5 +1,7 @@
+use super::hooks::{self, AccountHookView};
 use super::{workspace, AccountForm};
-use crate::sdui::{HeadTag, Html, HtmlDiv, HtmlP, SimplePage, Style, ToHtml};
+use crate::hooks::AccountHook;
+use crate::sdui::{HeadTag, Html, HtmlDiv, RenderCtx, Style, ToHtml};
 use crate::{Layout, StaticDocumentOptions};
 
 const ACCOUNT_FORM_STYLE: Style = crate::style!(file: "assets/account-form.css");
@@ -39,6 +41,7 @@ pub struct AccountPage {
     title: String,
     subheading: Option<String>,
     blocks: Vec<AccountBlock>,
+    after_cards: Vec<Html>,
     feedback: Option<(String, bool)>,
     styles: Vec<Style>,
     head: Vec<HeadTag>,
@@ -65,6 +68,7 @@ impl AccountPage {
             title: title.into(),
             subheading: None,
             blocks: Vec::new(),
+            after_cards: Vec::new(),
             feedback: None,
             styles: Vec::new(),
             head: Vec::new(),
@@ -142,6 +146,12 @@ impl AccountPage {
     }
 
     /// 自成一张卡片的内容。单表单页里它与 `child` 一样直接写进正文。
+    /// 在工作区全部卡片 `.kxed-account-cards` 之后独立渲染的内容（不会塞进最后一张卡片内部）。
+    pub fn after_cards(mut self, html: Html) -> Self {
+        self.after_cards.push(html);
+        self
+    }
+
     pub fn card(mut self, label: impl Into<String>, html: Html) -> Self {
         self.blocks.push(AccountBlock::Card(label.into(), html));
         self
@@ -185,34 +195,52 @@ impl AccountPage {
 
     /// 渲染为独立静态 HTML 文档（无 `Layout` 时使用默认 `Layout::new()` 并内联核心样式，保证无 `LivecellPlugin` 场景也可正常渲染）。
     pub fn document(self, csrf: &str) -> String {
-        self.document_with_options(&Layout::new(), csrf, true)
+        self.document_with_options(&Layout::new(), csrf, true, None, "")
     }
 
     /// 经宿主 `Layout::static_document` 渲染静态 HTML 文档，自动共享 `title_suffix`、`favicon`、`PageHead`、`STYLE_CSS` 与 `theme.js`。
     pub fn document_with_layout(self, layout: &Layout, csrf: &str) -> String {
-        self.document_with_options(layout, csrf, false)
+        self.document_with_options(layout, csrf, false, None, "")
+    }
+
+    /// 携带 `RenderCtx`（含 `RenderHookRuntime`）经 `Layout::static_document` 渲染静态 HTML 文档，触发全部 `AccountHook`/`PageHook`/`DocumentHook`。
+    pub fn document_with_ctx(
+        self,
+        layout: &Layout,
+        csrf: &str,
+        inline_core_styles: bool,
+        ctx: &RenderCtx<'_>,
+        base: &str,
+    ) -> String {
+        self.document_with_options(layout, csrf, inline_core_styles, Some(ctx), base)
     }
 
     /// 仅渲染账户工作区正文（卡片流与表单，不含独立顶栏/侧栏），供直接嵌入 `PanelFrame` 或降级 `PanelLayout`。
     pub fn render_panel_body(self, csrf: &str) -> Html {
-        let feedback = self.feedback.map(|(message, error)| {
-            HtmlP::new()
-                .class(if error {
-                    "kxed-account-error"
-                } else {
-                    "kxed-account-notice"
-                })
-                .attr("role", if error { "alert" } else { "status" })
-                .child(Html::text(&message))
-                .to_html()
-        });
-        let content =
-            workspace::render_cards(self.subheading, feedback, self.blocks, csrf, &self.lang);
+        self.render_panel_body_inner(csrf, None, "")
+    }
+
+    /// 携带 `RenderCtx` 渲染账户工作区正文并触发 `AccountHook::PageBefore/PageAfter` 等槽位。
+    pub fn render_panel_body_with_ctx(self, csrf: &str, ctx: &RenderCtx<'_>, base: &str) -> Html {
+        self.render_panel_body_inner(csrf, Some(ctx), base)
+    }
+
+    fn render_panel_body_inner(self, csrf: &str, ctx: Option<&RenderCtx<'_>>, base: &str) -> Html {
+        let feedback = hooks::feedback_html(self.feedback);
+        let hook_view = ctx.map(|c| AccountHookView::new(c, base, csrf));
+        let content = workspace::render_cards(
+            self.subheading,
+            feedback,
+            self.blocks,
+            self.after_cards,
+            csrf,
+            &self.lang,
+            hook_view,
+        );
         let mut extra_styles = Vec::with_capacity(self.styles.len() + 1);
         extra_styles.push(ACCOUNT_FORM_STYLE);
         extra_styles.extend(self.styles);
-        let mut assets = content.assets().clone();
-        assets = assets.styles(extra_styles);
+        let assets = content.assets().clone().styles(extra_styles);
         content.with_assets(&assets)
     }
 
@@ -221,19 +249,12 @@ impl AccountPage {
         layout: &Layout,
         csrf: &str,
         inline_core_styles: bool,
+        ctx: Option<&RenderCtx<'_>>,
+        base: &str,
     ) -> String {
         let has_workspace = self.workspace.is_some();
-        let feedback = self.feedback.map(|(message, error)| {
-            HtmlP::new()
-                .class(if error {
-                    "kxed-account-error"
-                } else {
-                    "kxed-account-notice"
-                })
-                .attr("role", if error { "alert" } else { "status" })
-                .child(Html::text(&message))
-                .to_html()
-        });
+        let feedback = hooks::feedback_html(self.feedback);
+        let hook_view = ctx.map(|c| AccountHookView::new(c, base, csrf));
         let page = match self.workspace {
             Some(back) => workspace::render(
                 workspace::Parts {
@@ -246,21 +267,28 @@ impl AccountPage {
                     feedback,
                 },
                 self.blocks,
+                self.after_cards,
                 csrf,
                 &self.lang,
+                hook_view,
             ),
             None => {
                 let heading = (!self.headless).then_some(self.title.as_str());
-                let page = single(heading, self.subheading, self.brand, feedback);
+                let page_before = hooks::render_slot(hook_view, AccountHook::PageBefore);
+                let page_after = hooks::render_slot(hook_view, AccountHook::PageAfter);
+                let page = hooks::single_page(heading, self.subheading, self.brand, feedback)
+                    .children(page_before);
                 let lang = self.lang.as_str();
-                let page =
-                    page.children(self.blocks.into_iter().enumerate().map(|(index, block)| {
-                        match block {
-                            AccountBlock::Form(form) => form.render(csrf, index, lang),
+                let page = page
+                    .children(self.blocks.into_iter().enumerate().map(
+                        |(index, block)| match block {
+                            AccountBlock::Form(form) => form.render(csrf, index, lang, hook_view),
                             AccountBlock::Card(_, html) | AccountBlock::Content(html) => html,
-                        }
-                    }));
-                page.render()
+                        },
+                    ))
+                    .children(self.after_cards)
+                    .children(page_after);
+                hooks::render_single_page(page, ctx)
             }
         };
         let mut extra_styles = Vec::with_capacity(self.styles.len() + 2);
@@ -269,12 +297,11 @@ impl AccountPage {
             extra_styles.push(ACCOUNT_WORKSPACE_STYLE);
         }
         extra_styles.extend(self.styles);
-
         let body = HtmlDiv::new()
             .class(format!("kxed-account-page {}", self.class))
             .child(page)
             .to_html();
-
+        let hook_meta = hooks::document_hook_meta(ctx);
         let mut options = StaticDocumentOptions::new(&self.title)
             .with_lang(&self.lang)
             .with_body_class("kxed-account-body")
@@ -285,26 +312,9 @@ impl AccountPage {
         if let Some(dir) = self.dir.as_deref() {
             options = options.with_dir(dir);
         }
+        if let Some(meta) = hook_meta.as_ref() {
+            options = options.with_hook_meta(meta);
+        }
         layout.static_document(options, body)
     }
-}
-
-/// 单表单页的居中面板：登录与两步验证。
-fn single(
-    heading: Option<&str>,
-    subheading: Option<String>,
-    brand: Option<Html>,
-    feedback: Option<Html>,
-) -> SimplePage {
-    let mut page = SimplePage::make();
-    if let Some(heading) = heading {
-        page = page.heading(heading.to_owned());
-    }
-    if let Some(brand) = brand {
-        page = page.brand(brand);
-    }
-    if let Some(subheading) = subheading {
-        page = page.subheading(subheading);
-    }
-    page.children(feedback)
 }

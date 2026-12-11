@@ -1,3 +1,4 @@
+mod account_hooks;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod actor_scope;
 #[cfg(feature = "livecell-fly-seaorm")]

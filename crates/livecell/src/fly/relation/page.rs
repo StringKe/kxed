@@ -1,5 +1,7 @@
 use super::Factory;
+use crate::fly::resource::hook_bridge;
 use crate::fly::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
+use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, Link, LiveComponent, LiveError,
     LiveResult, MountCtx, QueryCtx, RenderCtx, ResourcePage, ResultView, Schema, SchemaRender,
@@ -17,11 +19,23 @@ pub(crate) enum PageKind {
     Edit,
 }
 
+impl From<PageKind> for HookResourcePageKind {
+    fn from(kind: PageKind) -> Self {
+        match kind {
+            PageKind::List => Self::List,
+            PageKind::Create => Self::Create,
+            PageKind::View => Self::View,
+            PageKind::Edit => Self::Edit,
+        }
+    }
+}
+
 pub(crate) struct BoundPage<O, R> {
     routes: ResourceRoutes,
     owner_param: String,
     factory: Factory<O, R>,
     kind: PageKind,
+    parent_id: Option<String>,
     inner: Option<ComponentBox>,
 }
 
@@ -37,6 +51,7 @@ impl<O, R> BoundPage<O, R> {
             owner_param,
             factory,
             kind,
+            parent_id: None,
             inner: None,
         }
     }
@@ -48,12 +63,12 @@ where
     R: ResourceContract,
 {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        let owner = ctx
-            .param(&self.owner_param)
-            .and_then(|raw| raw.parse::<O>().ok());
+        let raw_owner = ctx.param(&self.owner_param).map(str::to_string);
+        let owner = raw_owner.as_deref().and_then(|raw| raw.parse::<O>().ok());
         let Some((owner, routes)) = owner.zip(self.routes.bind(ctx)) else {
             return Ok(());
         };
+        self.parent_id = raw_owner;
         let resource = (self.factory)(owner);
         let mut inner = match self.kind {
             PageKind::List => ComponentBox::new(ListPage::with_routes(resource, routes)),
@@ -121,8 +136,13 @@ where
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         match &self.inner {
-            Some(inner) => inner.render(ctx),
+            Some(inner) => {
+                let ctx = hook_bridge::with_parent_id(ctx, self.parent_id.as_deref());
+                inner.render(ctx)
+            }
             None => {
+                let slug = hook_bridge::resource_slug::<R>();
+                let ctx = hook_bridge::error_ctx(ctx, &slug, self.kind.into(), Some(404));
                 // 父记录参数解析不了，上一级只能是父资源的列表：父记录段之前的路径。
                 let owner = format!("/{{{}}}", self.owner_param);
                 let list = match self.routes.base().split_once(&owner) {
@@ -140,7 +160,7 @@ where
                         ),
                     );
                 ResourcePage::make(R::localized_plural_label(&ctx))
-                    .render(&ctx, ctx.render(missing))
+                    .render_outcome(&ctx, ctx.render(missing))
             }
         }
     }

@@ -133,27 +133,6 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_mcp_guide(guide))
     }
 
-    /// 同 [`FlyAccountPlugin::with_render_hook`]：在账户与认证页标准插槽位置注册异步渲染 Hook。
-    pub fn with_render_hook<F, Fut>(self, hook: super::AccountRenderHook, renderer: F) -> Self
-    where
-        F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
-    {
-        self.with_accounts(|accounts| accounts.with_render_hook(hook, renderer))
-    }
-
-    /// 同 [`FlyAccountPlugin::with_page_override`]：覆写指定账户/认证页（可基于默认 `AccountPage` 扩展或返回完整 `Response`）。
-    pub fn with_page_override<F, Fut>(self, kind: super::AccountPageKind, handler: F) -> Self
-    where
-        F: Fn(super::AccountPageCtx, kxed_livecell::fly::account::AccountPage) -> Fut
-            + Send
-            + Sync
-            + 'static,
-        Fut: std::future::Future<Output = super::AccountPageOutcome> + Send + 'static,
-    {
-        self.with_accounts(|accounts| accounts.with_page_override(kind, handler))
-    }
-
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 管理页，默认复用 `SeaOrmPlugin` 连接与 [`crate::auth::SqlPasskeyStore`]（默认表名 `kxed_auth_passkeys`，仅在启用时幂等建表）。
     pub fn with_passkeys(mut self, config: crate::auth::PasskeyConfig) -> Self {
         self.passkey_config = Some(config);
@@ -261,7 +240,7 @@ impl FlyDatabaseAccountPlugin {
     }
 
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
-    fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
+    pub(super) fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);
         *accounts = change(accounts.clone());
         self.assemble();
