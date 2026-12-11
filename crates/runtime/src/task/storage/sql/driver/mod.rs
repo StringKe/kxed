@@ -13,6 +13,8 @@ use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
 pub(in crate::task::storage::sql) mod mysql;
+#[cfg(any(feature = "task-mysql", test))]
+mod mysql_release;
 pub(in crate::task::storage::sql) mod pgsql;
 pub(in crate::task::storage::sql) mod read_only;
 #[cfg(any(feature = "task-postgres", feature = "task-mysql"))]

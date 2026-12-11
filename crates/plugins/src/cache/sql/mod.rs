@@ -6,13 +6,16 @@ mod lock;
 mod ops;
 mod schema;
 mod sorted;
+mod sorted_indexes;
 
 pub(crate) use schema::cache_migrations_unchecked;
 pub use schema::{cache_migrations, cache_migrations_for};
 
 use crate::cache::{CacheError, CacheTables};
-use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr};
+use sea_orm::sea_query::{
+    Alias, Condition, Expr, ExprTrait, Func, Query, QueryStatementBuilder, SimpleExpr,
+};
+use sea_orm::{DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -166,21 +169,16 @@ impl SqlCacheStore {
         format!("{}:{key}", self.inner.namespace)
     }
 
-    pub(super) async fn current_generation(&self) -> Result<i64, CacheError> {
-        let select = Query::select()
-            .column(Alias::new("generation"))
+    pub(super) fn generation_expr(&self) -> SimpleExpr {
+        let mut sub = Query::select();
+        sub.column(Alias::new("generation"))
             .from(Alias::new(&self.inner.tables.meta))
-            .and_where(Expr::col(Alias::new("namespace")).eq(self.inner.namespace.clone()))
-            .to_owned();
-        let row = self
-            .database()
-            .query_one(&select)
-            .await
-            .map_err(unavailable)?;
-        match row {
-            Some(row) => row.try_get::<i64>("", "generation").map_err(unavailable),
-            None => Ok(0),
-        }
+            .and_where(Expr::col(Alias::new("namespace")).eq(self.inner.namespace.clone()));
+        Func::coalesce([
+            SimpleExpr::SubQuery(None, Box::new(sub.into_sub_query_statement())),
+            Expr::val(0_i64),
+        ])
+        .into()
     }
 
     pub(super) fn compute_expiry(
@@ -224,7 +222,7 @@ pub(super) fn active_condition(now: i64) -> Condition {
         .add(Expr::col(Alias::new("expires_at")).gt(now))
 }
 
-pub(super) fn stale_condition(now: i64, generation: i64) -> Condition {
+pub(super) fn stale_condition(now: i64, generation: SimpleExpr) -> Condition {
     Condition::any()
         .add(Expr::col(Alias::new("generation")).ne(generation))
         .add(

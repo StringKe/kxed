@@ -97,11 +97,17 @@ impl CacheTables {
     }
 
     #[cfg(feature = "cache-sql")]
-    pub(crate) fn index_names(&self) -> [String; 3] {
+    pub(crate) fn sorted_expiry_index(&self) -> String {
+        format!("{}_expiry", self.sorted_sets)
+    }
+
+    #[cfg(feature = "cache-sql")]
+    pub(crate) fn index_names(&self) -> [String; 4] {
         [
             self.entries_expiry_index(),
             self.locks_expiry_index(),
             self.sorted_rank_index(),
+            self.sorted_expiry_index(),
         ]
     }
 }

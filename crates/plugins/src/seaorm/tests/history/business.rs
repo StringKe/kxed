@@ -170,6 +170,37 @@ mod sqlite {
     }
 
     #[tokio::test]
+    async fn batch_update_and_soft_delete_chunk_beyond_64_rows_on_sqlite() {
+        let db = memory().await;
+        let total: i64 = 130;
+        for id in 1..=total {
+            seed(&db, id).await;
+        }
+        within_actor(editor("42"), async {
+            let update = <doc::Entity as EntityTrait>::update_many()
+                .col_expr(doc::Column::Title, Expr::val("v2"));
+            let changed =
+                audit::update_many_recorded::<doc::Entity>(&db, update, doc::Column::Id.gt(0))
+                    .await
+                    .unwrap();
+            assert_eq!(changed.rows_affected, total as u64);
+            let deleted = audit::soft_delete::<doc::Entity>(&db, doc::Column::Id.gt(0))
+                .await
+                .unwrap();
+            assert_eq!(deleted.rows_affected, total as u64);
+        })
+        .await;
+        let first_history = audit::history::<doc::Entity>(&db, 1_i64).await.unwrap();
+        assert_eq!(first_history.len(), 2);
+        assert_eq!(first_history[0].action, "delete");
+        assert_eq!(first_history[1].action, "update");
+        let last_history = audit::history::<doc::Entity>(&db, total).await.unwrap();
+        assert_eq!(last_history.len(), 2);
+        assert_eq!(last_history[0].action, "delete");
+        assert_eq!(last_history[1].action, "update");
+    }
+
+    #[tokio::test]
     async fn the_log_rejects_updates_and_deletes_on_sqlite() {
         the_log_rejects_updates_and_deletes(&memory().await).await;
     }

@@ -1,7 +1,7 @@
 use super::{NotifyStore, NotifyTables};
 use crate::notify::{NotifyError, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
 use crate::outbox::sql::{create_index_statements, inline_indexes};
-use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
+use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, Statement};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
@@ -30,7 +30,12 @@ impl NotifyStore {
 }
 
 pub(super) fn migrations_unchecked(tables: NotifyTables) -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(NotifyTablesMigration { tables })]
+    vec![
+        Box::new(NotifyTablesMigration {
+            tables: tables.clone(),
+        }),
+        Box::new(NotifyUnreadIndexMigration { tables }),
+    ]
 }
 
 struct NotifyTablesMigration {
@@ -63,6 +68,106 @@ impl MigrationTrait for NotifyTablesMigration {
         }
         Ok(())
     }
+}
+
+struct NotifyUnreadIndexMigration {
+    tables: NotifyTables,
+}
+
+impl MigrationName for NotifyUnreadIndexMigration {
+    fn name(&self) -> &str {
+        "m20261211_000001_kxed_notify_unread_index"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for NotifyUnreadIndexMigration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::dialect(db).await?;
+        recreate_unread_index(
+            db,
+            dialect,
+            &self.tables,
+            "recipient_kind, recipient_id, read_at, id",
+            true,
+        )
+        .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::dialect(db).await?;
+        recreate_unread_index(
+            db,
+            dialect,
+            &self.tables,
+            "recipient_kind, recipient_id, read_at",
+            false,
+        )
+        .await
+    }
+}
+
+async fn recreate_unread_index(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &NotifyTables,
+    columns: &str,
+    expect_id_column: bool,
+) -> Result<(), DbErr> {
+    let table = &tables.notifications;
+    let index = tables.unread_index_name();
+    if dialect.is_mysql_family() {
+        let (exists, has_id) = mysql_unread_index_state(db, table, &index).await?;
+        if exists && has_id == expect_id_column {
+            return Ok(());
+        }
+        if exists {
+            db.execute_unprepared(&format!("DROP INDEX {index} ON {table}"))
+                .await?;
+        }
+        let sql = format!("CREATE INDEX {index} ON {table} ({columns})");
+        if let Err(error) = db.execute_unprepared(&sql).await {
+            let text = error.to_string().to_ascii_lowercase();
+            if text.contains("duplicate key name") || text.contains("1061") {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        return Ok(());
+    }
+    db.execute_unprepared(&format!("DROP INDEX IF EXISTS {index}"))
+        .await?;
+    db.execute_unprepared(&format!(
+        "CREATE INDEX IF NOT EXISTS {index} ON {table} ({columns})"
+    ))
+    .await?;
+    Ok(())
+}
+
+async fn mysql_unread_index_state(
+    db: &impl ConnectionTrait,
+    table_name: &str,
+    index_name: &str,
+) -> Result<(bool, bool), DbErr> {
+    let sql = format!(
+        "SELECT CAST(COUNT(*) AS SIGNED), \
+         CAST(SUM(CASE WHEN column_name = 'id' THEN 1 ELSE 0 END) AS SIGNED) \
+         FROM information_schema.statistics \
+         WHERE table_schema = DATABASE() AND table_name = '{table_name}' AND index_name = '{index_name}'"
+    );
+    let stmt = Statement::from_string(db.get_database_backend(), sql);
+    let row = db.query_one_raw(stmt).await?;
+    let total = row
+        .as_ref()
+        .and_then(|r| r.try_get_by_index::<i64>(0).ok())
+        .unwrap_or(0);
+    let id_cols = row
+        .as_ref()
+        .and_then(|r| r.try_get_by_index::<Option<i64>>(1).ok().flatten())
+        .unwrap_or(0);
+    Ok((total > 0, id_cols > 0))
 }
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。

@@ -21,7 +21,7 @@ const UNBOUNDED_DDL: UnboundedDdl = UnboundedDdl {
     leave: Some(SESSION_LIMITS),
 };
 
-/// 自建连接池在连接建立时一次性设置会话级超时上限，并仅对空闲满 1 秒的连接执行取用前探活；归还连接时经 `release_mysql` 回滚残留事务并校验回包序号。
+/// 自建连接池在连接建立时一次性设置会话级超时上限，并仅对空闲满 1 秒的连接执行取用前探活；归还连接时经 `release_mysql` 走 0-RTT 快速路径，仅在脏事务或中断/错位风险时回滚并校验回包序号。
 #[cfg_attr(not(feature = "task-mysql"), allow(unused_variables))]
 pub(in crate::task::storage::sql) fn connect_options(
     options: &mut ConnectOptions,
@@ -36,7 +36,9 @@ pub(in crate::task::storage::sql) fn connect_options(
                 if stale {
                     return Ok(false);
                 }
-                release_mysql(connection).await.map(|()| true)
+                super::mysql_release::release_mysql(connection)
+                    .await
+                    .map(|()| true)
             }))
         })
         .after_connect(|connection, _| {
@@ -56,30 +58,6 @@ pub(in crate::task::storage::sql) fn connect_options(
             })
         })
     });
-}
-
-/// 执行 `ROLLBACK` 清理被取消的 `BEGIN` 遗留的未计数事务，并通过递增序号查询校验连接回包未因预处理或探活取消而错位。
-#[cfg(feature = "task-mysql")]
-async fn release_mysql(
-    connection: &mut sea_orm::sqlx::MySqlConnection,
-) -> Result<(), sea_orm::SqlxError> {
-    use sea_orm::sqlx::Row;
-    use std::sync::atomic::{AtomicI64, Ordering};
-    static SEQUENCE: AtomicI64 = AtomicI64::new(1);
-    sea_orm::sqlx::raw_sql("ROLLBACK")
-        .execute(&mut *connection)
-        .await?;
-    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let check = format!("SELECT CAST({sequence} AS SIGNED)");
-    let row = sea_orm::sqlx::raw_sql(sea_orm::sqlx::AssertSqlSafe(check))
-        .fetch_one(connection)
-        .await?;
-    if row.try_get::<i64, _>(0)? != sequence {
-        return Err(sea_orm::SqlxError::Protocol(
-            "connection replies are out of sync".to_owned(),
-        ));
-    }
-    Ok(())
 }
 
 pub(super) const DIALECT: Dialect = Dialect {

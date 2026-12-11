@@ -252,3 +252,65 @@ async fn invalidate_all_is_namespace_scoped_and_sorted_set_works() {
     board.clear().await.unwrap();
     assert!(board.top(5).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn sorted_sets_indexes_avoid_temp_btree_and_upgrade_legacy_schema() {
+    use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, Statement};
+    use crate::seaorm::sea_orm_migration::SchemaManager;
+
+    let (db, cache) = sqlite_store("ns_idx").await;
+    let board = cache.sorted("lb");
+    board.add("alice", 10).await.unwrap();
+    board.add("bob", 20).await.unwrap();
+
+    let explain = |sql: &str| {
+        let db = db.clone();
+        let sql = format!("EXPLAIN QUERY PLAN {sql}");
+        async move {
+            let stmt = Statement::from_string(DbBackend::Sqlite, sql);
+            db.query_all_raw(stmt)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|row| row.try_get::<String>("", "detail").unwrap())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        }
+    };
+
+    let top_sql = "SELECT member, score FROM kxed_cache_sorted_sets \
+                   WHERE set_key = 'ns_idx::z:lb' AND (expires_at IS NULL OR expires_at > 1) \
+                   ORDER BY score DESC, member ASC LIMIT 10";
+    let top_plan = explain(top_sql).await;
+    assert!(
+        top_plan.contains("kxed_cache_sorted_sets_rank") && !top_plan.contains("TEMP B-TREE"),
+        "expected sorted_top to use rank index without TEMP B-TREE, got: {top_plan}"
+    );
+
+    let purge_sql = "DELETE FROM kxed_cache_sorted_sets \
+                     WHERE set_key = 'ns_idx::z:lb' AND expires_at IS NOT NULL AND expires_at <= 10";
+    let purge_plan = explain(purge_sql).await;
+    assert!(
+        purge_plan.contains("kxed_cache_sorted_sets_expiry"),
+        "expected purge to use expiry index, got: {purge_plan}"
+    );
+
+    // 模拟存量库（旧 ASC rank 索引且无 expiry 索引），验证迁移幂等升级
+    let migrations = cache_migrations();
+    let manager = SchemaManager::new(&db);
+    migrations[1].down(&manager).await.unwrap();
+    let legacy_plan = explain(&format!("/* legacy */ {top_sql}")).await;
+    assert!(
+        legacy_plan.contains("TEMP B-TREE"),
+        "expected legacy ASC rank index to trigger TEMP B-TREE, got: {legacy_plan}"
+    );
+
+    SqlCacheStore::migrate(&db).await.unwrap();
+    migrations[1].up(&manager).await.unwrap();
+    let upgraded_plan = explain(&format!("/* upgraded */ {top_sql}")).await;
+    assert!(
+        upgraded_plan.contains("kxed_cache_sorted_sets_rank")
+            && !upgraded_plan.contains("TEMP B-TREE"),
+        "expected upgraded rank index without TEMP B-TREE, got: {upgraded_plan}"
+    );
+}

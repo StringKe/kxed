@@ -6,6 +6,10 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, Iterable,
     ModelTrait, PrimaryKeyToColumn, QueryFilter, QuerySelect, Value,
 };
+use std::collections::HashMap;
+
+/// 单条多行 `INSERT` 最多写入 64 行（10 列/行 = 640 绑定参数，兼容 SQLite/PG/MySQL/TiDB 参数上限）。
+const AUDIT_INSERT_CHUNK_SIZE: usize = 64;
 
 /// 审计日志表的一行写入内容；`tenant_id` 是空串表示不属于租户。
 #[doc(hidden)]
@@ -113,32 +117,112 @@ pub(crate) async fn record_rows<E: Audited>(
     action: &str,
     rows: &[E::Model],
 ) -> Result<(), DbErr> {
-    for row in rows {
-        let changes = if action == "restore" {
-            Changes::default()
-        } else {
-            snapshot::<E>(row)
-        };
-        record::<E>(db, action, row, changes).await?;
+    if rows.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let entries = rows
+        .iter()
+        .map(|row| {
+            let changes = if action == "restore" {
+                Changes::default()
+            } else {
+                snapshot::<E>(row)
+            };
+            pending_entry::<E>(row, changes)
+        })
+        .collect::<Vec<_>>();
+    write_entity_batch::<E>(db, action, &entries).await
 }
 
-/// 批量 update 按主键对上写前与写后的行，有业务列变化的行各写一条 `update`。
+/// 批量 update 按主键对上写前与写后的行，有业务列变化的行分块多行写入 `update`。
 pub(crate) async fn record_changes<E: Audited>(
     db: &impl ConnectionTrait,
     before: &[E::Model],
     after: &[E::Model],
 ) -> Result<(), DbErr> {
+    if before.is_empty() || after.is_empty() {
+        return Ok(());
+    }
+    let mut after_by_key: HashMap<String, &E::Model> = HashMap::with_capacity(after.len());
+    for new in after {
+        after_by_key.entry(row_key::<E>(new)).or_insert(new);
+    }
+    let mut entries = Vec::with_capacity(before.len());
     for old in before {
         let key = row_key::<E>(old);
-        let Some(new) = after.iter().find(|new| row_key::<E>(new) == key) else {
+        let Some(new) = after_by_key.get(&key) else {
             continue;
         };
         let changes = between::<E>(old, new);
         if !changes.is_empty() {
-            record::<E>(db, "update", old, changes).await?;
+            entries.push(pending_entry_with_key::<E>(key, old, changes));
         }
+    }
+    write_entity_batch::<E>(db, "update", &entries).await
+}
+
+struct PendingEntry {
+    subject_id: String,
+    tenant_id: String,
+    changes: String,
+}
+
+fn pending_entry<E: Audited>(row: &E::Model, changes: Changes) -> PendingEntry {
+    pending_entry_with_key::<E>(row_key::<E>(row), row, changes)
+}
+
+fn pending_entry_with_key<E: Audited>(
+    subject_id: String,
+    row: &E::Model,
+    changes: Changes,
+) -> PendingEntry {
+    let tenant_id = E::TENANT_COLUMN
+        .map(|column| value_text(&row.get(column)))
+        .unwrap_or_default();
+    PendingEntry {
+        subject_id,
+        tenant_id,
+        changes: changes.into_json().to_string(),
+    }
+}
+
+async fn write_entity_batch<E: Audited>(
+    db: &impl ConnectionTrait,
+    action: &str,
+    entries: &[PendingEntry],
+) -> Result<(), DbErr> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let tables = AuditTables::default();
+    tables.validate()?;
+    let subject = E::default().table_name();
+    let actor = current_actor();
+    let actor_type = actor.actor_type();
+    let actor_id = actor.id().unwrap_or_default();
+    let timestamp = now();
+    let backend = db.get_database_backend();
+    for chunk in entries.chunks(AUDIT_INSERT_CHUNK_SIZE) {
+        let mut insert = Query::insert();
+        insert
+            .into_table(tables.audit_log_iden())
+            .columns(row::Col::ALL);
+        for entry in chunk {
+            insert.values_panic([
+                Value::from(kxed_utils::id::next_id_i64()).into(),
+                Value::from(KIND_ENTITY.to_owned()).into(),
+                Value::from(subject.to_owned()).into(),
+                Value::from(entry.subject_id.clone()).into(),
+                Value::from(entry.tenant_id.clone()).into(),
+                Value::from(action.to_owned()).into(),
+                Value::from(entry.changes.clone()).into(),
+                Value::from(actor_type.to_owned()).into(),
+                Value::from(actor_id.to_owned()).into(),
+                Value::from(timestamp).into(),
+            ]);
+        }
+        let statement = backend.build(&insert);
+        db.execute_raw(statement).await?;
     }
     Ok(())
 }

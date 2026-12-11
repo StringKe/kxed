@@ -99,12 +99,14 @@ pub async fn create_with(
         .col("subject_id")
         .col("created_at");
     let mut created_at_id = created_at_id_index_statement(tables);
+    let mut actor_created_at_id = actor_created_at_id_index_statement(tables);
     // 四个文本列在 utf8mb4 下合计 2360 字节，低于 InnoDB 索引键的 3072 字节上限。
     // MySQL 与 TiDB 没有 CREATE INDEX IF NOT EXISTS，索引随建表语句一起写，表已存在时整条跳过。
     if dialect.is_mysql_family() {
         create
             .index(&mut index)
             .index(&mut created_at_id)
+            .index(&mut actor_created_at_id)
             .engine("InnoDB")
             .character_set("utf8mb4")
             .collate("utf8mb4_bin");
@@ -114,6 +116,7 @@ pub async fn create_with(
     db.execute(&create).await?;
     db.execute(index.if_not_exists()).await?;
     db.execute(created_at_id.if_not_exists()).await?;
+    db.execute(actor_created_at_id.if_not_exists()).await?;
     Ok(())
 }
 
@@ -131,6 +134,21 @@ fn created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
     index
 }
 
+#[cfg_attr(
+    not(any(feature = "seaorm-migration", feature = "auth-sql", test)),
+    allow(dead_code)
+)]
+fn actor_created_at_id_index_statement(tables: &AuditTables) -> IndexCreateStatement {
+    let mut index = Index::create();
+    index
+        .name(tables.actor_created_at_id_index())
+        .table(tables.audit_log_iden())
+        .col("actor_id")
+        .col("created_at")
+        .col("id");
+    index
+}
+
 /// 为存量或新建审计日志表幂等补建 `(created_at, id)` 联合索引，兼容 SQLite / PostgreSQL / MySQL / TiDB。
 #[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
 pub async fn create_created_at_id_index_with(
@@ -138,11 +156,64 @@ pub async fn create_created_at_id_index_with(
     dialect: SqlDialect,
     tables: &AuditTables,
 ) -> Result<(), DbErr> {
+    create_index_idempotent(
+        db,
+        dialect,
+        tables,
+        &tables.created_at_id_index(),
+        created_at_id_index_statement(tables),
+    )
+    .await
+}
+
+/// 幂等移除 `(created_at, id)` 联合索引，保留审计日志表与数据。
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+pub async fn drop_created_at_id_index_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    drop_index_idempotent(db, dialect, tables, &tables.created_at_id_index()).await
+}
+
+/// 为存量或新建审计日志表幂等补建 `(actor_id, created_at, id)` 联合索引，兼容 SQLite / PostgreSQL / MySQL / TiDB。
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+pub async fn create_actor_created_at_id_index_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    create_index_idempotent(
+        db,
+        dialect,
+        tables,
+        &tables.actor_created_at_id_index(),
+        actor_created_at_id_index_statement(tables),
+    )
+    .await
+}
+
+/// 幂等移除 `(actor_id, created_at, id)` 联合索引，保留审计日志表与数据。
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+pub async fn drop_actor_created_at_id_index_with(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+) -> Result<(), DbErr> {
+    drop_index_idempotent(db, dialect, tables, &tables.actor_created_at_id_index()).await
+}
+
+#[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
+async fn create_index_idempotent(
+    db: &impl ConnectionTrait,
+    dialect: SqlDialect,
+    tables: &AuditTables,
+    index_name: &str,
+    mut index: IndexCreateStatement,
+) -> Result<(), DbErr> {
     tables.validate()?;
-    let index_name = tables.created_at_id_index();
-    let mut index = created_at_id_index_statement(tables);
     if dialect.is_mysql_family() {
-        if mysql_index_exists(db, &tables.audit_log, &index_name).await? {
+        if mysql_index_exists(db, &tables.audit_log, index_name).await? {
             return Ok(());
         }
         if let Err(error) = db.execute(&index).await {
@@ -157,17 +228,16 @@ pub async fn create_created_at_id_index_with(
     Ok(())
 }
 
-/// 幂等移除 `(created_at, id)` 联合索引，保留审计日志表与数据。
 #[cfg_attr(not(any(feature = "seaorm-migration", test)), allow(dead_code))]
-pub async fn drop_created_at_id_index_with(
+async fn drop_index_idempotent(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,
     tables: &AuditTables,
+    index_name: &str,
 ) -> Result<(), DbErr> {
     tables.validate()?;
-    let index_name = tables.created_at_id_index();
     if dialect.is_mysql_family() {
-        if !mysql_index_exists(db, &tables.audit_log, &index_name).await? {
+        if !mysql_index_exists(db, &tables.audit_log, index_name).await? {
             return Ok(());
         }
         db.execute(

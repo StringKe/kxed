@@ -8,7 +8,7 @@ pub fn history_migrations() -> Vec<Box<dyn MigrationTrait>> {
     history_migrations_with(AuditTables::default())
 }
 
-/// 指定 [`AuditTables`] 的审计日志表迁移（含存量库补建 `(created_at, id)` 联合索引的增量幂等迁移）。
+/// 指定 [`AuditTables`] 的审计日志表迁移（含存量库补建 `(created_at, id)` 与 `(actor_id, created_at, id)` 联合索引的增量幂等迁移）。
 pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrait>> {
     let create_name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
         "m20261022_000001_kxed_audit_log".to_owned()
@@ -20,14 +20,23 @@ pub fn history_migrations_with(tables: AuditTables) -> Vec<Box<dyn MigrationTrai
     } else {
         format!("m20261211_000001_{}_created_at_id", tables.audit_log)
     };
+    let actor_index_name = if tables.audit_log == DEFAULT_AUDIT_LOG_TABLE {
+        "m20261211_000002_kxed_audit_log_actor_created_at_id".to_owned()
+    } else {
+        format!("m20261211_000002_{}_actor_created_at_id", tables.audit_log)
+    };
     vec![
         Box::new(AuditLogTable {
             tables: tables.clone(),
             name: create_name,
         }),
         Box::new(AuditLogCreatedAtIdIndex {
-            tables,
+            tables: tables.clone(),
             name: index_name,
+        }),
+        Box::new(AuditLogActorCreatedAtIdIndex {
+            tables,
+            name: actor_index_name,
         }),
     ]
 }
@@ -95,6 +104,32 @@ impl MigrationTrait for AuditLogCreatedAtIdIndex {
         let db = manager.get_connection();
         let dialect = crate::seaorm::connection::dialect::detect(db).await?;
         table::drop_created_at_id_index_with(db, dialect, &self.tables).await
+    }
+}
+
+struct AuditLogActorCreatedAtIdIndex {
+    tables: AuditTables,
+    name: String,
+}
+
+impl MigrationName for AuditLogActorCreatedAtIdIndex {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for AuditLogActorCreatedAtIdIndex {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        table::create_actor_created_at_id_index_with(db, dialect, &self.tables).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::connection::dialect::detect(db).await?;
+        table::drop_actor_created_at_id_index_with(db, dialect, &self.tables).await
     }
 }
 

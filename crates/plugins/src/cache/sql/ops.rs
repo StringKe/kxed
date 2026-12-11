@@ -22,7 +22,6 @@ impl SqlCacheStore {
         }
         self.maybe_sweep().await;
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let storage_key = self.storage_key(key);
         let entries_table = &self.tables().entries;
         let (expires_at, deadline_at) = self.compute_expiry(now, Some(ttl));
@@ -30,27 +29,17 @@ impl SqlCacheStore {
         let cleanup = Query::delete()
             .from_table(Alias::new(entries_table))
             .and_where(Expr::col(Alias::new("key")).eq(storage_key.clone()))
-            .cond_where(stale_condition(now, generation))
+            .cond_where(stale_condition(now, self.generation_expr()))
             .to_owned();
         tx.execute(&cleanup).await.map_err(unavailable)?;
-        let inserted = insert_value_if_absent(
-            &tx,
-            self.backend(),
-            entries_table,
-            &storage_key,
-            value,
-            expires_at,
-            deadline_at,
-            generation,
-        )
-        .await?;
+        let inserted =
+            insert_value_if_absent(&tx, self, &storage_key, value, expires_at, deadline_at).await?;
         tx.commit().await.map_err(unavailable)?;
         Ok(inserted)
     }
 
     pub(crate) async fn touch(&self, key: &str, ttl: Duration) -> Result<bool, CacheError> {
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let storage_key = self.storage_key(key);
         let (expires_at, deadline_at) = self.compute_expiry(now, Some(ttl));
         let update = Query::update()
@@ -59,7 +48,7 @@ impl SqlCacheStore {
             .value(Alias::new("deadline_at"), deadline_at)
             .and_where(Expr::col(Alias::new("key")).eq(storage_key))
             .and_where(Expr::col(Alias::new("kind")).eq(KIND_VALUE))
-            .and_where(Expr::col(Alias::new("generation")).eq(generation))
+            .and_where(Expr::col(Alias::new("generation")).eq(self.generation_expr()))
             .cond_where(active_condition(now))
             .to_owned();
         let result = self
@@ -96,12 +85,11 @@ impl SqlCacheStore {
         expected: &[u8],
     ) -> Result<bool, CacheError> {
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let delete = Query::delete()
             .from_table(Alias::new(&self.tables().entries))
             .and_where(Expr::col(Alias::new("key")).eq(self.storage_key(key)))
             .and_where(Expr::col(Alias::new("kind")).eq(KIND_VALUE))
-            .and_where(Expr::col(Alias::new("generation")).eq(generation))
+            .and_where(Expr::col(Alias::new("generation")).eq(self.generation_expr()))
             .and_where(Expr::col(Alias::new("value")).eq(expected.to_vec()))
             .cond_where(active_condition(now))
             .to_owned();
@@ -124,7 +112,6 @@ impl SqlCacheStore {
             return Err(CacheError::ValueTooLarge);
         }
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let storage_key = self.storage_key(key);
         let entries_table = &self.tables().entries;
         let (expires_at, deadline_at) = self.compute_expiry(now, Some(ttl));
@@ -137,21 +124,13 @@ impl SqlCacheStore {
                     .cond_where(
                         Condition::any()
                             .add(Expr::col(Alias::new("kind")).ne(KIND_VALUE))
-                            .add(stale_condition(now, generation)),
+                            .add(stale_condition(now, self.generation_expr())),
                     )
                     .to_owned();
                 tx.execute(&cleanup).await.map_err(unavailable)?;
-                let written = insert_value_if_absent(
-                    &tx,
-                    self.backend(),
-                    entries_table,
-                    &storage_key,
-                    new,
-                    expires_at,
-                    deadline_at,
-                    generation,
-                )
-                .await?;
+                let written =
+                    insert_value_if_absent(&tx, self, &storage_key, new, expires_at, deadline_at)
+                        .await?;
                 tx.commit().await.map_err(unavailable)?;
                 Ok(written)
             }
@@ -163,7 +142,7 @@ impl SqlCacheStore {
                     .value(Alias::new("deadline_at"), deadline_at)
                     .and_where(Expr::col(Alias::new("key")).eq(storage_key))
                     .and_where(Expr::col(Alias::new("kind")).eq(KIND_VALUE))
-                    .and_where(Expr::col(Alias::new("generation")).eq(generation))
+                    .and_where(Expr::col(Alias::new("generation")).eq(self.generation_expr()))
                     .and_where(Expr::col(Alias::new("value")).eq(expected.to_vec()))
                     .cond_where(active_condition(now))
                     .to_owned();
@@ -240,24 +219,24 @@ impl SqlCacheStore {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn insert_value_if_absent(
     conn: &impl ConnectionTrait,
-    backend: DbBackend,
-    entries_table: &str,
+    store: &SqlCacheStore,
     storage_key: &str,
     value: &[u8],
     expires_at: Option<i64>,
     deadline_at: Option<i64>,
-    generation: i64,
 ) -> Result<bool, CacheError> {
-    let result = if backend == DbBackend::MySql {
+    let entries_table = &store.tables().entries;
+    let meta_table = &store.tables().meta;
+    let result = if store.backend() == DbBackend::MySql {
         let statement = Statement::from_sql_and_values(
             DbBackend::MySql,
             format!(
                 "INSERT IGNORE INTO {entries_table} \
                  (`key`, kind, value, counter, expires_at, deadline_at, generation) \
-                 VALUES (?, ?, ?, NULL, ?, ?, ?)"
+                 VALUES (?, ?, ?, NULL, ?, ?, \
+                 COALESCE((SELECT generation FROM {meta_table} WHERE namespace = ?), 0))"
             ),
             [
                 storage_key.into(),
@@ -265,7 +244,7 @@ async fn insert_value_if_absent(
                 value.to_vec().into(),
                 expires_at.into(),
                 deadline_at.into(),
-                generation.into(),
+                store.namespace().to_owned().into(),
             ],
         );
         conn.execute_raw(statement).await
@@ -288,7 +267,7 @@ async fn insert_value_if_absent(
                 Option::<i64>::None.into(),
                 expires_at.into(),
                 deadline_at.into(),
-                generation.into(),
+                store.generation_expr(),
             ])
             .on_conflict(
                 OnConflict::column(Alias::new("key"))

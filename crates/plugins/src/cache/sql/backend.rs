@@ -7,7 +7,6 @@ use std::time::Duration;
 impl SqlCacheStore {
     pub(crate) async fn get(&self, key: &str) -> Result<Option<CacheValue>, CacheError> {
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let storage_key = self.storage_key(key);
         let entries_table = &self.tables().entries;
         let select = Query::select()
@@ -15,10 +14,11 @@ impl SqlCacheStore {
                 Alias::new("kind"),
                 Alias::new("value"),
                 Alias::new("deadline_at"),
+                Alias::new("generation"),
             ])
             .from(Alias::new(entries_table))
             .and_where(Expr::col(Alias::new("key")).eq(storage_key.clone()))
-            .and_where(Expr::col(Alias::new("generation")).eq(generation))
+            .and_where(Expr::col(Alias::new("generation")).eq(self.generation_expr()))
             .cond_where(active_condition(now))
             .to_owned();
         let Some(row) = self
@@ -39,6 +39,7 @@ impl SqlCacheStore {
         }
         if let Some(idle) = self.idle_timeout() {
             let deadline_at: Option<i64> = row.try_get("", "deadline_at").map_err(unavailable)?;
+            let generation: i64 = row.try_get("", "generation").map_err(unavailable)?;
             let idle_end = now.saturating_add(duration_ms(idle));
             let next_expiry =
                 deadline_at.map_or(idle_end, |deadline| std::cmp::min(deadline, idle_end));
@@ -77,7 +78,6 @@ impl SqlCacheStore {
         }
         self.maybe_sweep().await;
         let now = now_unix_ms();
-        let generation = self.current_generation().await?;
         let (expires_at, deadline_at) = self.compute_expiry(now, ttl);
         let insert = Query::insert()
             .into_table(Alias::new(&self.tables().entries))
@@ -97,7 +97,7 @@ impl SqlCacheStore {
                 Option::<i64>::None.into(),
                 expires_at.into(),
                 deadline_at.into(),
-                generation.into(),
+                self.generation_expr(),
             ])
             .on_conflict(
                 OnConflict::column(Alias::new("key"))

@@ -67,6 +67,10 @@ impl NotifyTables {
         Ok(())
     }
 
+    pub(crate) fn unread_index_name(&self) -> String {
+        format!("{}_unread", self.notifications)
+    }
+
     pub(crate) fn notifications_indexes(&self) -> [(String, &'static str); 3] {
         [
             (
@@ -74,8 +78,8 @@ impl NotifyTables {
                 "recipient_kind, recipient_id, id",
             ),
             (
-                format!("{}_unread", self.notifications),
-                "recipient_kind, recipient_id, read_at",
+                self.unread_index_name(),
+                "recipient_kind, recipient_id, read_at, id",
             ),
             (format!("{}_created", self.notifications), "created_at"),
         ]
@@ -160,5 +164,74 @@ mod tests {
         assert!(NotifyTables::new("dup", "dup", "other").is_err());
         assert!(NotifyTables::new("dup", "other", "dup").is_err());
         assert!(NotifyTables::new("other", "dup", "dup").is_err());
+    }
+
+    #[cfg(feature = "seaorm-sqlite")]
+    #[tokio::test]
+    async fn unread_index_covers_cursor_pagination_and_upgrades_idempotently() {
+        use crate::notify::NotifyStore;
+        use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+        use crate::seaorm::sea_orm_migration::SchemaManager;
+
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        let manager = SchemaManager::new(&db);
+        let migrations = NotifyStore::migrations();
+        assert_eq!(migrations.len(), 2);
+        for migration in &migrations {
+            migration.up(&manager).await.unwrap();
+        }
+        // 幂等重跑
+        migrations[1].up(&manager).await.unwrap();
+
+        let cols = |db: &crate::seaorm::sea_orm::DatabaseConnection| {
+            let db = db.clone();
+            async move {
+                let stmt = Statement::from_string(
+                    DbBackend::Sqlite,
+                    "PRAGMA index_info(kxed_notifications_unread)",
+                );
+                db.query_all_raw(stmt)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|row| row.try_get::<String>("", "name").unwrap())
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(
+            cols(&db).await,
+            vec!["recipient_kind", "recipient_id", "read_at", "id"]
+        );
+
+        let sql = "EXPLAIN QUERY PLAN SELECT id, name, body, read_at, created_at \
+                   FROM kxed_notifications \
+                   WHERE recipient_kind = 'user' AND recipient_id = 'u1' \
+                   AND read_at IS NULL AND id < '9999999999999999999' \
+                   ORDER BY id DESC LIMIT 20";
+        let plan = db
+            .query_all_raw(Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.try_get::<String>("", "detail").unwrap())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert!(
+            plan.contains("kxed_notifications_unread") && !plan.contains("TEMP B-TREE"),
+            "expected unread cursor query to use unread index without TEMP B-TREE, got: {plan}"
+        );
+
+        // 模拟存量库（旧 3 列索引）再幂等升级
+        migrations[1].down(&manager).await.unwrap();
+        assert_eq!(
+            cols(&db).await,
+            vec!["recipient_kind", "recipient_id", "read_at"]
+        );
+        migrations[1].up(&manager).await.unwrap();
+        migrations[1].up(&manager).await.unwrap();
+        assert_eq!(
+            cols(&db).await,
+            vec!["recipient_kind", "recipient_id", "read_at", "id"]
+        );
     }
 }

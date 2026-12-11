@@ -111,6 +111,11 @@ impl AuditTables {
         bounded_derived_name(&self.audit_log, "created_at_id")
     }
 
+    /// 派生的按操作人倒序分页索引名（默认 `kxed_audit_log_actor_created_at_id`）。
+    pub fn actor_created_at_id_index(&self) -> String {
+        bounded_derived_name(&self.audit_log, "actor_created_at_id")
+    }
+
     /// 派生的禁止 UPDATE 触发器名（默认 `kxed_audit_log_no_update`）。
     pub fn no_update_trigger(&self) -> String {
         bounded_derived_name(&self.audit_log, "no_update")
@@ -169,6 +174,10 @@ mod tests {
         assert_eq!(tables.audit_log, "kxed_audit_log");
         assert_eq!(tables.subject_index(), "kxed_audit_log_subject");
         assert_eq!(tables.created_at_id_index(), "kxed_audit_log_created_at_id");
+        assert_eq!(
+            tables.actor_created_at_id_index(),
+            "kxed_audit_log_actor_created_at_id"
+        );
         assert_eq!(tables.no_update_trigger(), "kxed_audit_log_no_update");
         assert_eq!(tables.no_delete_trigger(), "kxed_audit_log_no_delete");
         assert_eq!(tables.no_truncate_trigger(), "kxed_audit_log_no_truncate");
@@ -215,6 +224,7 @@ mod tests {
         for derived in [
             tables.subject_index(),
             tables.created_at_id_index(),
+            tables.actor_created_at_id_index(),
             tables.no_update_trigger(),
             tables.no_delete_trigger(),
             tables.no_truncate_trigger(),

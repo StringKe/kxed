@@ -1,3 +1,4 @@
+use super::sorted_indexes::{ensure_sorted_sets_indexes, CacheSortedSetsIndexesMigration};
 use super::unavailable;
 use crate::cache::{CacheError, CacheTables};
 use crate::seaorm::sql::MYSQL_OPTIONS;
@@ -41,10 +42,11 @@ pub(super) async fn migrate(
         probes[3].as_str(),
     ];
     let indexes = tables.index_names();
-    let index_refs: [&str; 3] = [
+    let index_refs: [&str; 4] = [
         indexes[0].as_str(),
         indexes[1].as_str(),
         indexes[2].as_str(),
+        indexes[3].as_str(),
     ];
     if schema_current(database, &probe_refs, &index_refs)
         .await
@@ -77,6 +79,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
     let entries_expiry_index = tables.entries_expiry_index();
     let locks_expiry_index = tables.locks_expiry_index();
     let sorted_rank_index = tables.sorted_rank_index();
+    let sorted_expiry_index = tables.sorted_expiry_index();
 
     let entries = match sql_dialect {
         SqlDialect::MySql | SqlDialect::TiDb => format!(
@@ -155,7 +158,8 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
                 score BIGINT NOT NULL, \
                 expires_at BIGINT NULL, \
                 PRIMARY KEY (set_key, member), \
-                INDEX {sorted_rank_index} (set_key, score, member)\
+                INDEX {sorted_rank_index} (set_key, score DESC, member ASC), \
+                INDEX {sorted_expiry_index} (set_key, expires_at)\
             ){MYSQL_OPTIONS}"
         )
     } else {
@@ -178,7 +182,10 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect, tables: &CacheTables) -
             "CREATE INDEX IF NOT EXISTS {locks_expiry_index} ON {locks_table} (expires_at)"
         ));
         statements.push(format!(
-            "CREATE INDEX IF NOT EXISTS {sorted_rank_index} ON {sorted_table} (set_key, score, member)"
+            "CREATE INDEX IF NOT EXISTS {sorted_rank_index} ON {sorted_table} (set_key, score DESC, member ASC)"
+        ));
+        statements.push(format!(
+            "CREATE INDEX IF NOT EXISTS {sorted_expiry_index} ON {sorted_table} (set_key, expires_at)"
         ));
     }
     statements
@@ -190,7 +197,8 @@ async fn execute_create(
     tables: &CacheTables,
 ) -> Result<(), DbErr> {
     crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect, tables))
-        .await
+        .await?;
+    ensure_sorted_sets_indexes(connection, sql_dialect, tables).await
 }
 
 /// 返回默认 SQL 缓存表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`）的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()` 统一执行。
@@ -205,7 +213,12 @@ pub fn cache_migrations_for(tables: CacheTables) -> Result<Vec<Box<dyn Migration
 }
 
 pub(crate) fn cache_migrations_unchecked(tables: CacheTables) -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(CacheTablesMigration { tables })]
+    vec![
+        Box::new(CacheTablesMigration {
+            tables: tables.clone(),
+        }),
+        Box::new(CacheSortedSetsIndexesMigration { tables }),
+    ]
 }
 
 struct CacheTablesMigration {
