@@ -116,6 +116,15 @@ export class WebSocketTransport {
     return true
   }
 
+  // 在已打开的 socket 上切回 handshaking，直接发送新页 connect 帧而不断开 TCP/TLS。
+  rebind() {
+    if ((this.state !== 'ready' && this.state !== 'handshaking') || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false
+    this.state = 'handshaking'
+    this.clearDeadline()
+    this.assembler.clear()
+    return true
+  }
+
   send(message: WireMessage) {
     const handshake = this.state === 'handshaking' && message.kind === 'connect'
     // remount 只走 HTTP：需要 Set-Cookie 覆盖当前 session，WS 帧拿不到 Set-Cookie。

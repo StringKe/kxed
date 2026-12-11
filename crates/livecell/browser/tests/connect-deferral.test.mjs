@@ -9,8 +9,10 @@ const conflict = (eventId, revision) => JSON.stringify({ version: 1, page: 'page
 const wireResponse = (request, revision) => ({ ok: true, json: async () => JSON.parse(reply('page-a', request.event_id, revision)) })
 const named = (events, type) => events.filter((event) => event.type === type)
 
-async function connectedSession() {
-  const browser = bootBrowser(makeRoot('{}', []))
+async function connectedSession(commandTransport = 'websocket') {
+  const root = makeRoot('{}', [])
+  if (commandTransport === 'websocket') root.dataset.livecellCommandTransport = 'websocket'
+  const browser = bootBrowser(root)
   const timers = manualTimers()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
@@ -96,15 +98,16 @@ const navResponse = (request, nextPage, revision = 0) => ({
   }),
 })
 
-const navRoot = () => {
+const navRoot = (commandTransport = 'http') => {
   const root = makeRoot('{}', [])
+  if (commandTransport === 'websocket') root.dataset.livecellCommandTransport = 'websocket'
   root.addEventListener = () => {}
   root.removeEventListener = () => {}
   return root
 }
 
 test('navigation while WebSocket is still connecting immediately uses HTTP POST and switches to WebSocket once open', async () => {
-  const { httpRequests, events } = bootBrowser(navRoot())
+  const { httpRequests, events } = bootBrowser(navRoot('websocket'))
   manualTimers()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
@@ -171,26 +174,24 @@ test('navigation via HTTP POST while WebSocket is handshaking cleanly rebinds WS
   assert.equal(httpRequests.length, 1)
   assert.equal(httpRequests[0].request.kind, 'navigate')
 
-  // POST 切页先于旧 connect 返回：立即以新 page-b 无退避重建 WS，不报错、不等 10s 超时。
+  // POST 切页先于旧 connect 返回：优先在同一条已打开的 WS 上发新 connect(page-b) 切绑，免去 TCP/TLS 重连。
   httpRequests[0].resolve(navResponse(httpRequests[0].request, 'page-b', 0))
   await nav
   await flush()
 
-  assert.equal(FakeWebSocket.instances.length, 2, 'WS rebinds cleanly to page-b')
-  const second = FakeWebSocket.instances[1]
-  second.readyState = FakeWebSocket.OPEN
-  second.emit('open')
-  assert.equal(second.sent[0].kind, 'connect')
-  assert.equal(second.sent[0].page, 'page-b')
-  second.emit('message', { data: reply('page-b', second.sent[0].event_id, 0) })
+  assert.equal(FakeWebSocket.instances.length, 1, 'WS rebinds in-place on the existing open socket')
+  assert.equal(first.sent.length, 2)
+  assert.equal(first.sent[1].kind, 'connect')
+  assert.equal(first.sent[1].page, 'page-b')
+  first.emit('message', { data: reply('page-b', first.sent[1].event_id, 0) })
   await flush()
   assert.equal(named(events, 'livecell:connected').length, 1)
 
-  // 就绪后的交互自动走新 WS。
+  // 默认 HTTP 模式下就绪后的交互仍走 POST，WS 专注推送。
   void window.$kxed.send('refresh')
-  assert.equal(httpRequests.length, 1)
-  assert.equal(second.sent[1].kind, 'event')
-  assert.equal(second.sent[1].page, 'page-b')
+  assert.equal(httpRequests.length, 2)
+  assert.equal(httpRequests[1].request.kind, 'event')
+  assert.equal(httpRequests[1].request.page, 'page-b')
 })
 
 test('a stale connect remount signal caused by an in-flight HTTP POST navigation does not abort the navigation', async () => {

@@ -241,3 +241,88 @@ async fn command_ack_arrives_before_slow_150ms_handler_finishes() {
     eprintln!("[ack-timing] livecell::socket slow-150ms: ack={ack_ms}ms response={resp_ms}ms");
     session.abort();
 }
+
+struct TopicPage(&'static str);
+
+impl LiveComponent for TopicPage {
+    async fn mount(&mut self, ctx: &mut kxed_livecell::MountCtx<'_>) -> LiveResult {
+        ctx.subscribe(self.0);
+        Ok(())
+    }
+
+    async fn info(
+        &mut self,
+        _message: &kxed_livecell::TopicMessage,
+        _ctx: &mut EventCtx<'_>,
+    ) -> LiveResult {
+        Ok(())
+    }
+
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::text(self.0)
+    }
+}
+
+/// 同一条已打开的本地 WS 上收到新页的 `connect` 帧时直接切绑订阅，不断开连接且可立即收到新页推送。
+#[tokio::test]
+async fn open_local_websocket_rebinds_to_new_page_on_connect_without_disconnect() {
+    let runtime = Arc::new(LivecellRuntime::default());
+    runtime.page("/page-a", || TopicPage("topic:a")).unwrap();
+    runtime.page("/page-b", || TopicPage("topic:b")).unwrap();
+    let page_a = runtime
+        .mount("/page-a", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let page_b = runtime
+        .mount("/page-b", Some(&page_a.session), Viewer::anonymous())
+        .await
+        .unwrap();
+    let (_open, stop) = watch::channel(false);
+    let (socket, browser, inbound) = browser_socket(stop);
+    let session = tokio::spawn(websocket(
+        socket,
+        runtime.clone(),
+        Arc::new(ForwardSlot::new()),
+    ));
+
+    inbound
+        .send(Message::Text(
+            String::from_utf8(connect_message(&page_a).to_vec())
+                .unwrap()
+                .into(),
+        ))
+        .unwrap();
+    let first = browser.frame(0).await;
+    assert_eq!(first["page"], page_a.page);
+    assert_eq!(first["event_id"], "connect");
+
+    // 模拟用户通过 HTTP POST 切页到 page_b 后，在同一条 WS 上发 connect(page_b) 切绑。
+    let mut rebind: serde_json::Value = serde_json::from_slice(&connect_message(&page_b)).unwrap();
+    rebind["event_id"] = "rebind-b".into();
+    inbound
+        .send(Message::Text(rebind.to_string().into()))
+        .unwrap();
+    let second = browser.frame(1).await;
+    assert_eq!(second["page"], page_b.page, "{second}");
+    assert_eq!(second["event_id"], "rebind-b", "{second}");
+
+    // 切绑后推送到 page_b 订阅 topic 的事件应立即在原连接上送达。
+    runtime
+        .publish("topic:b", "rebound:ping", serde_json::json!({ "ok": true }))
+        .await
+        .unwrap();
+    let pushed = browser.frame(2).await;
+    assert_eq!(pushed["page"], page_b.page, "{pushed}");
+    assert!(
+        pushed["effects"]
+            .as_array()
+            .is_some_and(|effects| !effects.is_empty()),
+        "{pushed}"
+    );
+
+    session.abort();
+}

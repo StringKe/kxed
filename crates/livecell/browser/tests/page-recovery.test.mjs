@@ -177,7 +177,9 @@ test('a websocket connect answered with revision_conflict remounts instead of co
 })
 
 test('a websocket command without an answer is posted again under the same event_id', async () => {
-  const browser = bootBrowser(makeRoot('{}', []))
+  const root = makeRoot('{}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
+  const browser = bootBrowser(root)
   const timers = manualTimers()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]

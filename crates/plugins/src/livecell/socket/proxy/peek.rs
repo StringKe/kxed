@@ -7,7 +7,10 @@ struct ReplyProbe {
 
 #[derive(serde::Deserialize)]
 struct FrameProbe {
+    #[serde(default)]
     event_id: String,
+    #[serde(default)]
+    kind: String,
 }
 
 pub(super) fn frame_event_id(bytes: &[u8]) -> Option<String> {
@@ -15,6 +18,12 @@ pub(super) fn frame_event_id(bytes: &[u8]) -> Option<String> {
         .ok()
         .map(|probe| probe.event_id)
         .filter(|event_id| !event_id.is_empty())
+}
+
+pub(super) fn is_connect_frame(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<FrameProbe>(bytes)
+        .ok()
+        .is_some_and(|probe| probe.kind == "connect")
 }
 
 pub(super) fn reply_probe(body: &[u8]) -> Option<(String, u64)> {

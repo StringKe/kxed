@@ -95,7 +95,7 @@ export function fakeBrowser() {
   }
 
   const outer = new FakeElement()
-  outer.dataset = { livecellEndpoint: '/_livecell', livecellConnection: 'connection-page-a-1', livecellPage: 'page-a-1', livecellCsrf: 'csrf-page-a-1', livecellRevision: '0' }
+  outer.dataset = { livecellEndpoint: '/_livecell', livecellConnection: 'connection-page-a-1', livecellPage: 'page-a-1', livecellCsrf: 'csrf-page-a-1', livecellRevision: '0', livecellCommandTransport: 'websocket' }
   const notifications = new FakeElement('lc-livecell-notifications')
   notifications.morphCount = 0
   elements.set(notifications.id, notifications)

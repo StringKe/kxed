@@ -19,7 +19,7 @@ use crate::livecell::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{is_command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
-use peek::{frame_event_id, reply_probe};
+use peek::{frame_event_id, is_connect_frame, reply_probe};
 use signal::{owner_gone, owner_vacated};
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -195,6 +195,9 @@ async fn proxy_session(deps: ProxyDeps) {
                         if delivered(answered) {
                             continue;
                         }
+                        break;
+                    }
+                    if is_connect_frame(&bytes) {
                         break;
                     }
                     if let Some(event_id) = frame_event_id(&bytes) {

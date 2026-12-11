@@ -117,6 +117,8 @@ impl Plugin for LivecellPlugin {
             .i18n(catalog, default_locale, supported)
             .map_err(i18n_setup_error)?;
         // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进 LivecellForward 与 http::router，晚一步两者都拿不到。
+        self.layout =
+            std::mem::take(&mut self.layout).with_command_transport(section.command_transport());
         assets::install_with_head(ctx, &mut self.layout, &self.endpoint, section.assets())?;
         ctx.provide(http::PageCsp(section.content_security_policy().to_string()))?;
         let mesh = installed_mesh(&ctx.app_state());

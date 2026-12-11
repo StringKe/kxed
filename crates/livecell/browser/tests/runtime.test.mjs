@@ -19,6 +19,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       livecellEndpoint: '/_livecell',
       livecellConnection: 'connection-a',
       livecellPage: 'page-a',
+      livecellCommandTransport: 'websocket',
       livecellCsrf: 'csrf-a',
       livecellRevision: '3',
       livecellGuard: 'admin',

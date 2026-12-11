@@ -6,6 +6,7 @@ import { FakeWebSocket, bootBrowser, flush, makeRoot } from './support/remount-h
 
 test('an unserializable payload rejects only its own command and keeps the WebSocket and queue working', async () => {
   const root = makeRoot('{}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
   const { events, httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
   session.start()

@@ -53,7 +53,7 @@ function bootWindow() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function harness({ socketReady = false, commandTimeoutMs = 20000 } = {}) {
+function harness({ socketReady = false, commandTimeoutMs = 20000, commandTransport = 'http' } = {}) {
   const timers = bootWindow()
   const sent = []
   const transports = {
@@ -69,7 +69,7 @@ function harness({ socketReady = false, commandTimeoutMs = 20000 } = {}) {
     websocketDegraded: () => false,
     capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024, ...(commandTimeoutMs ? { command_timeout_ms: commandTimeoutMs } : {}) } }),
   }
-  const state = { page: 'page-a', revision: 0, read: () => true }
+  const state = { page: 'page-a', revision: 0, commandTransport, read: () => true }
   const pump = new CommandPump(new KxedHooks(), transports, state, (item, id) => ({ ...item, event_id: id || 'e' + sent.length }))
   return { timers, sent, pump }
 }
@@ -118,7 +118,7 @@ test('without a published command timeout the browser keeps the fixed 8s cadence
 })
 
 test('an acknowledged WebSocket command waits for the server instead of abandoning the socket', async () => {
-  const { timers, sent, pump } = harness({ socketReady: true })
+  const { timers, sent, pump } = harness({ socketReady: true, commandTransport: 'websocket' })
   void pump.enqueue(command('auto')).catch(() => undefined)
   await flush()
   const eventId = sent[0].message.event_id
@@ -139,7 +139,7 @@ test('an acknowledged WebSocket command waits for the server instead of abandoni
 })
 
 test('an unacknowledged WebSocket command is treated as a half-open socket after 8s', async () => {
-  const { timers, sent, pump } = harness({ socketReady: true })
+  const { timers, sent, pump } = harness({ socketReady: true, commandTransport: 'websocket' })
   void pump.enqueue(command('auto')).catch(() => undefined)
   await flush()
   const first = timers.latest()
@@ -152,7 +152,7 @@ test('an unacknowledged WebSocket command is treated as a half-open socket after
 })
 
 test('a WebSocket command that disconnects at 7.9s still gets a full first POST segment and one replay', async () => {
-  const { timers, sent, pump } = harness({ socketReady: true, commandTimeoutMs: 0 })
+  const { timers, sent, pump } = harness({ socketReady: true, commandTimeoutMs: 0, commandTransport: 'websocket' })
   const failure = assert.rejects(pump.enqueue(command('auto')), /timed out/)
   await flush()
   const [websocketSegment] = timers.ids()

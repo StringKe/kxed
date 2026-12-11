@@ -11,6 +11,7 @@ function wireResponse(request, revision, extra = {}) {
 // `prepare` 在 session 启动之前运行：runtime 在首屏就取 capability，GET 的替身要先装好。
 async function connectedSession(prepare = () => ({})) {
   const root = makeRoot('{"name":"alice"}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
   const browser = bootBrowser(root)
   const prepared = prepare()
   new PageSession(new KxedHooks()).start()

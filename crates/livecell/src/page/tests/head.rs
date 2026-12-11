@@ -169,3 +169,22 @@ async fn layout_injects_default_favicon_and_title_suffix_with_override_support()
     );
     assert_eq!(custom_html.matches(r#"rel="icon""#).count(), 1);
 }
+
+#[test]
+fn document_emits_command_transport_attribute_only_for_websocket() {
+    let page = super::mounted();
+    let default_html = Layout::new().document("t", &page).to_html().unwrap();
+    assert!(
+        !default_html.contains("data-livecell-command-transport"),
+        "{default_html}"
+    );
+    let ws_html = Layout::new()
+        .with_command_transport(crate::CommandTransport::Websocket)
+        .document("t", &page)
+        .to_html()
+        .unwrap();
+    assert!(
+        ws_html.contains(r#"data-livecell-command-transport="websocket""#),
+        "{ws_html}"
+    );
+}

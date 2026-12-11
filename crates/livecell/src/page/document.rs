@@ -3,6 +3,15 @@ use crate::{
     Document, DocumentHookMeta, DocumentHooks, HeadTag, Html, HtmlHtml, Locale, MountedPage, Slot,
 };
 
+/// 浏览器端用户主动命令（导航、事件、表单提交）的默认传输通道；WS 始终用于服务端推送与订阅。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CommandTransport {
+    #[default]
+    Http,
+    Websocket,
+}
+
 impl Layout {
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
         self.document_with_hooks(title, mounted, None)
@@ -22,6 +31,9 @@ impl Layout {
             .attribute("data-livecell-endpoint", &self.endpoint);
         if let Some(base) = &self.base_path {
             main = main.attribute("data-livecell-base", base);
+        }
+        if self.command_transport == CommandTransport::Websocket {
+            main = main.attribute("data-livecell-command-transport", "websocket");
         }
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);

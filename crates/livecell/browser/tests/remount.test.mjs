@@ -11,6 +11,7 @@ test('remount carries the store snapshot with dirty overrides and adopts the new
   const dirty = new FakeInput()
   const proof = '1'.repeat(64)
   const root = makeRoot('{"name":"alice","wizard":{"step":2}}', [dirty], proof)
+  root.dataset.livecellCommandTransport = 'websocket'
   const { events, morphs, scrolled, httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
   session.start()

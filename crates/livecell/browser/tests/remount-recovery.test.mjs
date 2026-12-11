@@ -60,6 +60,7 @@ test('request() settles true through the real command pump instead of hanging', 
 
 test('a remount requested outside a response fails the in-flight WebSocket command and sends the remount at once', async () => {
   const root = makeRoot('{"name":"alice"}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
   const { httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
   session.start()

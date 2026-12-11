@@ -232,7 +232,7 @@ test('graceful degradation & information scent: offline notice backs up draft wi
       draftSaved: Boolean(window.sessionStorage.getItem('kxed:form-draft:/')),
     }))
     assert.equal(offlineState.connection, 'offline')
-    assert.equal(offlineState.scent, '只读浏览可用，编辑草稿已本地暂存')
+    assert.equal(offlineState.scent, '实时推送已暂停，页面操作仍可正常使用，编辑草稿已本地暂存')
     assert.equal(offlineState.draftSaved, true)
 
     // Simulate reconnect -> offline notice hides and smooth reconnected toast appears

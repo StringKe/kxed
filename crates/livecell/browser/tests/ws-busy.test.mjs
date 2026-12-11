@@ -16,7 +16,9 @@ function busy(eventId) {
 
 // runtime 在首屏取 capability：要改下发的 limits，必须在 session 启动之前换掉 GET 的应答。
 async function attached(limits) {
-  const browser = bootBrowser(makeRoot('{}', []))
+  const root = makeRoot('{}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
+  const browser = bootBrowser(root)
   const timers = manualTimers()
   if (limits) {
     const base = globalThis.fetch

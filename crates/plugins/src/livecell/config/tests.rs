@@ -174,3 +174,18 @@ fn forward_fails_closed_only_when_forced_on_without_public_connections() {
     assert!(error.contains("PUBLIC_CONNECTIONS"), "{error}");
     assert!(error.contains("livecell.forward.enabled"), "{error}");
 }
+
+#[test]
+fn command_transport_defaults_to_http_and_accepts_websocket() {
+    assert_eq!(
+        section(&[], &[]).expect("defaults").command_transport(),
+        kxed_livecell::CommandTransport::Http
+    );
+    assert_eq!(
+        section(&[], &[("livecell.command_transport", json!("websocket"))])
+            .expect("websocket")
+            .command_transport(),
+        kxed_livecell::CommandTransport::Websocket
+    );
+    assert!(section(&[], &[("livecell.command_transport", json!("invalid"))]).is_err());
+}

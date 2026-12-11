@@ -7,7 +7,9 @@ import { LivecellResponseFormatError } from '../transports/http.ts'
 import { FakeWebSocket, bootBrowser, flush, makeRoot } from './support/remount-harness.mjs'
 
 function startSession() {
-  const browser = bootBrowser(makeRoot('{}', []))
+  const root = makeRoot('{}', [])
+  root.dataset.livecellCommandTransport = 'websocket'
+  const browser = bootBrowser(root)
   new PageSession(new KxedHooks()).start()
   return browser
 }

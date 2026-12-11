@@ -105,6 +105,9 @@ pub struct LivecellConfig {
     assets: AssetConfig,
     #[serde(default)]
     session_cookie: LivecellCookieConfig,
+    /// 用户主动命令（站内导航、事件、表单）的默认传输通道；默认 `"http"`，WS 专注服务端推送。
+    #[serde(default)]
+    command_transport: kxed_livecell::CommandTransport,
     /// Livecell 路由（页面、端点与 Fly 账户页）自带的 CSP；全站 CSP 不覆盖它。
     #[serde(default = "required_csp")]
     content_security_policy: String,
@@ -125,6 +128,7 @@ impl Default for LivecellConfig {
             forward: ForwardConfig::default(),
             assets: AssetConfig::default(),
             session_cookie: LivecellCookieConfig::default(),
+            command_transport: kxed_livecell::CommandTransport::default(),
             content_security_policy: required_csp(),
             #[cfg(feature = "livecell-object-store")]
             _uploads: serde_json::Value::Null,
@@ -139,6 +143,10 @@ impl LivecellConfig {
 
     pub fn session_cookie(&self) -> LivecellCookieConfig {
         self.session_cookie
+    }
+
+    pub fn command_transport(&self) -> kxed_livecell::CommandTransport {
+        self.command_transport
     }
 
     pub fn recovery(&self) -> RecoveryConfig {
@@ -232,6 +240,7 @@ impl ConfigSection for LivecellConfig {
             "session_cookie": {
                 "secure": true
             },
+            "command_transport": "http",
             "content_security_policy": kxed_livecell::REQUIRED_CSP
         })
     }

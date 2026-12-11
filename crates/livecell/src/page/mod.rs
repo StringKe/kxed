@@ -8,6 +8,7 @@ mod notices;
 mod static_doc;
 mod theme;
 
+pub use document::CommandTransport;
 pub use notices::NoticeCopy;
 pub use static_doc::StaticDocumentOptions;
 #[allow(unused_imports)]
@@ -59,6 +60,7 @@ pub type DocumentLayout = Layout;
 pub struct Layout {
     endpoint: String,
     base_path: Option<String>,
+    command_transport: CommandTransport,
     favicon: Option<String>,
     title_suffix: Option<String>,
     theme: Option<PanelTheme>,
@@ -76,6 +78,7 @@ impl Layout {
         Self {
             endpoint: "/_livecell".to_owned(),
             base_path: None,
+            command_transport: CommandTransport::default(),
             favicon: None,
             title_suffix: None,
             theme: None,
@@ -110,6 +113,11 @@ impl Layout {
 
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
+        self
+    }
+
+    pub fn with_command_transport(mut self, transport: CommandTransport) -> Self {
+        self.command_transport = transport;
         self
     }
 

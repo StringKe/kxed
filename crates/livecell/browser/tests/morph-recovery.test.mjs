@@ -77,6 +77,7 @@ class FakeElement {
       livecellEndpoint: '/_livecell',
       livecellConnection: 'connection-a',
       livecellPage: 'page-a',
+      livecellCommandTransport: 'websocket',
       livecellCsrf: 'csrf-a',
       livecellRevision: '0',
     }

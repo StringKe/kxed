@@ -6,8 +6,9 @@ import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from './sup
 
 const connectResponse = (socket, revision) => ({ data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision, assets: [], effects: [] }) })
 
-async function connectedSession() {
+async function connectedSession(commandTransport = 'websocket') {
   const root = makeRoot('{}', [])
+  if (commandTransport === 'websocket') root.dataset.livecellCommandTransport = 'websocket'
   const browser = bootBrowser(root)
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]

@@ -86,6 +86,10 @@ export class TransportManager {
     return this.websocket.markReady()
   }
 
+  websocketRebind() {
+    return this.websocket.rebind()
+  }
+
   websocketSend(message: WireMessage) {
     return this.websocket.send(message)
   }

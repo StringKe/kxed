@@ -68,7 +68,15 @@ export function connectionNoticeText(from: Element | null = null): ConnectionNot
   const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
   const zh = isZhDocument()
   const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
-  const offlineScent = read('data-livecell-offline-scent', 'livecellOfflineScent') || (zh ? '只读浏览可用，编辑草稿已本地暂存' : 'Read-only browsing is available; unsaved edits are backed up locally.')
+  const wsCommands = root?.dataset?.livecellCommandTransport === 'websocket'
+  const defaultOfflineScent = wsCommands
+    ? zh
+      ? '只读浏览可用，编辑草稿已本地暂存'
+      : 'Read-only browsing is available; unsaved edits are backed up locally.'
+    : zh
+      ? '实时推送已暂停，页面操作仍可正常使用，编辑草稿已本地暂存'
+      : 'Realtime updates are paused; page actions still work via HTTP and unsaved edits are backed up locally.'
+  const offlineScent = read('data-livecell-offline-scent', 'livecellOfflineScent') || defaultOfflineScent
   const reconnected = read('data-livecell-reconnected-message', 'livecellReconnectedMessage') || (zh ? '连接已恢复，页面已同步' : 'Connection restored. Page is back in sync.')
   const dismiss = read('data-livecell-command-failed-dismiss', 'livecellCommandFailedDismiss') || (zh ? '关闭' : 'Dismiss')
   return { offlineScent, reconnected, dismiss }

@@ -42,6 +42,7 @@ export class ResponseApply {
     const connecting = response.event_id === this.pump.connectEventId
     const code = response.error?.code
     if (!response.event_id && response.page !== this.state.page) {
+      if (this.pump.isSwitchingFrom(response.page)) return
       reportError(new Error('Livecell push belongs to a different page'))
       return
     }
@@ -74,7 +75,7 @@ export class ResponseApply {
       return
     }
     if (response.event_id && !connecting && !command) {
-      if (this.pump.finished(response.event_id)) return
+      if (this.pump.finished(response.event_id) || this.pump.isSupersededConnect(response.event_id)) return
       reportError(new Error('Unexpected Livecell response event'))
       return
     }
@@ -140,12 +141,18 @@ export class ResponseApply {
       delete element.dataset.livecellDetached
     }
     if (previousPage !== this.state.page) {
-      if (command?.transport !== 'websocket') this.pump.syncSocketPage()
+      if (command?.transport !== 'websocket') this.pump.syncSocketPage(previousPage)
       this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
     }
     // 回执就是这条命令的服务端结论：它的乐观写入不再在本次 morph 后重放，被取代的命令不 morph，不算。
     if (!command?.superseded) command?.optimistic?.forEach((tag) => tag.respond())
-    const effects = command?.superseded ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'validation') : response.effects
+    // 低 revision 推送绝不覆盖更新的 POST 命令结果：只放行不会回退主页面的通知与非覆盖型事件。
+    const effects = command?.superseded
+      ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'validation')
+      : latePush
+        ? response.effects.filter((effect: any) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'navigate' && effect.kind !== 'redirect'))
+        : response.effects
+    if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     try {
       await this.effects.applyAll(effects)
       element = this.state.root()

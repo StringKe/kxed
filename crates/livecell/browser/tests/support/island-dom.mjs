@@ -125,7 +125,7 @@ export function setupIslandHarness(initialIslands = []) {
 
   const root = new FakeEl('main', { id: 'lc-page-a' })
   root.rootDoc = true
-  root.dataset = { livecellEndpoint: '/_livecell', livecellConnection: 'conn-1', livecellPage: 'page-a', livecellCsrf: 'csrf-1', livecellRevision: '0' }
+  root.dataset = { livecellEndpoint: '/_livecell', livecellConnection: 'conn-1', livecellPage: 'page-a', livecellCsrf: 'csrf-1', livecellRevision: '0', livecellCommandTransport: 'websocket' }
   root.addEventListener = () => {}
   root.removeEventListener = () => {}
   root.dispatchEvent = () => true

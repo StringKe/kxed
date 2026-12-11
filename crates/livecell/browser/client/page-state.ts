@@ -6,6 +6,7 @@ export class LivecellPageState {
   guard = ''
   csrf = ''
   revision = 0
+  commandTransport: 'http' | 'websocket' = 'http'
 
   root() {
     if (!this.element || !this.element.isConnected) this.element = document.querySelector<HTMLElement>('[data-livecell-page]')
@@ -26,6 +27,7 @@ export class LivecellPageState {
     this.guard = element.dataset.livecellGuard || ''
     this.csrf = element.dataset.livecellCsrf || ''
     this.revision = Number(element.dataset.livecellRevision || 0)
+    this.commandTransport = element.dataset.livecellCommandTransport === 'websocket' ? 'websocket' : 'http'
     return Boolean(this.endpoint && this.connection && this.page && this.csrf)
   }
 }

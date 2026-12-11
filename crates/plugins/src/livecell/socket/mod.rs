@@ -1,13 +1,10 @@
 use super::{
-    as_checked_viewer,
-    forward::{expired_response_body, gone_response_body},
-    guard_viewer,
-    placement::Locality,
+    as_checked_viewer, forward::gone_response_body, guard_viewer, placement::Locality,
     runtime_app_error, with_turn_auth_caches, CommandTasks,
 };
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, LivecellRuntime, RuntimeError, Viewer,
+    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, LivecellRuntime, Viewer,
 };
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -21,6 +18,7 @@ mod forward_slot;
 mod frames;
 mod lease;
 mod proxy;
+mod rebind;
 mod rejection;
 #[cfg(test)]
 mod tests;
@@ -90,7 +88,8 @@ pub(super) async fn websocket(
     let scoped = runtime.clone();
     as_checked_viewer(&scoped, &scope, checked.as_deref(), async move {
         let Some(forward) = forward_slot.get() else {
-            return local_websocket(socket, runtime, &commands, viewer, message).await;
+            return local_websocket(socket, runtime, forward_slot, &commands, viewer, message)
+                .await;
         };
         match forward.locate(&message.page) {
             Locality::Foreign(owner) => {
@@ -114,7 +113,7 @@ pub(super) async fn websocket(
                 );
                 Ok(())
             }
-            _ => local_websocket(socket, runtime, &commands, viewer, message).await,
+            _ => local_websocket(socket, runtime, forward_slot, &commands, viewer, message).await,
         }
     })
     .await
@@ -124,6 +123,7 @@ pub(super) async fn websocket(
 async fn local_websocket(
     socket: Ws,
     runtime: Arc<LivecellRuntime>,
+    forward_slot: Arc<ForwardSlot>,
     commands: &CommandTasks,
     viewer: Viewer,
     message: ClientMessage,
@@ -136,41 +136,16 @@ async fn local_websocket(
     );
     let ack = kxed_livecell::is_command_ack_requested(&message);
     let outcome = match with_turn_auth_caches(runtime.connect(message, &viewer)).await {
-        Err(RuntimeError::PageNotFound) => {
-            tracing::warn!(
-                target: "kxed::livecell",
-                page = %page,
-                reason = "page_not_found",
-                "livecell websocket connect rejected: page not found"
-            );
-            let body = expired_response_body(&page, revision, &event_id);
-            return chunks::send_body(&socket, runtime.as_ref(), &body)
-                .await
-                .map(drop);
-        }
-        // revision 分叉回一条冲突回执：裸关闭只会让浏览器带着同一个失配 revision 反复重连。
         Err(error) => {
-            let reason = match &error {
-                RuntimeError::Unauthorized => "unauthorized",
-                RuntimeError::Forbidden => "forbidden",
-                RuntimeError::Busy { .. } => "busy",
-                RuntimeError::Revision { .. } => "revision_conflict",
-                _ => "connect_rejected",
-            };
-            tracing::warn!(
-                target: "kxed::livecell",
-                page = %page,
-                reason,
-                error = %error,
-                "livecell websocket connect rejected"
-            );
-            let echo = Echo::new(&page, revision, &event_id);
-            let Some(body) = echo.rejection(ClientKind::Connect, &error) else {
-                return Err(runtime_app_error(error));
-            };
-            return chunks::send_body(&socket, runtime.as_ref(), &body)
-                .await
-                .map(drop);
+            return rebind::send_connect_error(
+                &socket,
+                runtime.as_ref(),
+                &page,
+                revision,
+                &event_id,
+                error,
+            )
+            .await;
         }
         Ok(outcome) => outcome,
     };
@@ -181,40 +156,37 @@ async fn local_websocket(
         ConnectOutcome::Attached(connected) => connected,
         _ => return Ok(()),
     };
-    let mut lease = ConnectionLease {
+    let mut lease = rebind::ConnectionLease {
         runtime: runtime.clone(),
         session: connected.session.clone(),
         page: connected.page.clone(),
     };
     connected_loop(
-        socket, runtime, commands, viewer, connected, &mut lease, ack,
+        socket,
+        runtime,
+        forward_slot,
+        commands,
+        viewer,
+        connected,
+        &mut lease,
+        ack,
     )
     .await
 }
 
-struct ConnectionLease {
-    runtime: Arc<LivecellRuntime>,
-    session: String,
-    page: String,
-}
-
-impl Drop for ConnectionLease {
-    fn drop(&mut self) {
-        self.runtime.disconnect(&self.session, &self.page);
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 async fn connected_loop(
     mut socket: Ws,
     runtime: Arc<LivecellRuntime>,
+    forward_slot: Arc<ForwardSlot>,
     commands: &CommandTasks,
     viewer: Viewer,
     connected: ConnectedPage,
-    lease: &mut ConnectionLease,
+    lease: &mut rebind::ConnectionLease,
     ack: bool,
 ) -> Result<(), AppErr> {
     let mut page = connected.page;
-    let session = connected.session;
+    let mut session = connected.session;
     let mut receiver = connected.receiver;
     // 认证失效回执回显的是最近一条出站帧的 revision 与最近一条入站命令的 event_id。
     let mut revision = connected.response.revision;
@@ -253,6 +225,24 @@ async fn connected_loop(
                     continue;
                 }
                 let message = decode_frame_bytes(runtime.as_ref(), bytes)?;
+                if message.kind == ClientKind::Connect {
+                    event_id.clone_from(&message.event_id);
+                    let state = rebind::RebindState {
+                        access: &mut access,
+                        page: &mut page,
+                        session: &mut session,
+                        receiver: &mut receiver,
+                        revision: &mut revision,
+                        lease,
+                    };
+                    if rebind::handle(&socket, &runtime, &forward_slot, &viewer, message.into_message(), state)
+                        .await?
+                        .is_break()
+                    {
+                        return Ok(());
+                    }
+                    continue;
+                }
                 if ack && chunks::send_ack(&socket, &message.event_id).await?.is_break() {
                     return Ok(());
                 }

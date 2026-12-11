@@ -4,12 +4,12 @@ import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } fr
 import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
+import { ConnectTracker } from './connect-tracker'
 import { LivecellDisconnectedError, reportError, serializationError } from './errors'
 import { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。
 const CONNECT_PAYLOAD = Object.freeze({ ack: true })
-const MAX_CONNECT_RETRIES = 3
 
 type Envelope = (command: Command, id?: string) => WireMessage
 
@@ -21,11 +21,11 @@ export class CommandPump {
   private readonly deadline = new CommandDeadline(() => this.transports.capabilities())
   private paused: false | 'remount' | 'fatal' = false
   private closed = false
-  private connectDeferred = false
-  private connectPage = ''
-  private connectRevision = 0
-  private connectRetries = 0
-  connectEventId = ''
+  private readonly connect = new ConnectTracker()
+
+  get connectEventId() {
+    return this.connect.eventId
+  }
 
   constructor(
     private readonly hooks: KxedHooks,
@@ -83,7 +83,8 @@ export class CommandPump {
         ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livecell WebSocket is unavailable')))
         continue
       }
-      const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
+      const preferWs = command.preferredTransport === 'websocket' || (command.preferredTransport !== 'post' && this.state.commandTransport === 'websocket')
+      const transport = command.preferredTransport === 'query' ? 'query' : preferWs && socketReady ? 'websocket' : 'http'
       const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started(), busyRetries: 0 }
       this.deadline.prepare()
       this.commands.activate(active)
@@ -216,27 +217,24 @@ export class CommandPump {
 
   transportOpened() {
     if (this.closed || !this.state.read()) return
-    this.connectRetries = 0
+    this.connect.resetRetries()
     this.sendConnect()
   }
 
   // 断线时改走 POST 的在途命令会推进服务端 revision：此刻握手必然 revision_conflict，等它结算后再带最新 revision 握手，已执行的命令不被误判为需要重挂。
   private sendConnect() {
-    this.connectEventId = ''
-    this.connectPage = ''
-    this.connectDeferred = this.inFlightOverHttp()
-    if (this.connectDeferred) return
-    this.connectPage = this.state.page
-    this.connectRevision = this.state.revision
-    this.connectEventId = this.hooks.eventId()
-    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: CONNECT_PAYLOAD, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
+    if (this.inFlightOverHttp()) {
+      this.connect.beginDeferred()
+      return
+    }
+    const eventId = this.hooks.eventId()
+    this.connect.begin(this.state.page, this.state.revision, eventId)
+    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: CONNECT_PAYLOAD, kind: 'connect', loading: null, replace: false, operation: 'none' }, eventId))
   }
 
   // connect 回 revision_conflict：分叉来自握手期间经 HTTP 结算的命令时重新握手，只有真正的分叉才重挂。
   retryConnect() {
-    if (this.closed || this.connectRetries >= MAX_CONNECT_RETRIES) return false
-    if (!this.inFlightOverHttp() && this.state.revision === this.connectRevision) return false
-    this.connectRetries += 1
+    if (this.closed || !this.connect.canRetry(this.inFlightOverHttp(), this.state.revision)) return false
     this.sendConnect()
     return true
   }
@@ -246,32 +244,38 @@ export class CommandPump {
     return Boolean(active && active.transport !== 'websocket' && active.kind !== 'query')
   }
 
-  staleConnect(page: string) {
-    return Boolean(this.connectPage && page === this.connectPage && page !== this.state.page)
-  }
+  staleConnect = (page: string) => this.connect.stale(page, this.state.page)
+  isSwitchingFrom = (page: string) => this.connect.isSwitchingFrom(page)
+  isSupersededConnect = (eventId: string) => this.connect.consumeSuperseded(eventId)
 
-  // HTTP POST 切页后若 WS 仍绑定旧 page，无退避重建以附着新 page；仍在 connecting 或 connectDeferred 则直接沿用。
-  syncSocketPage() {
+  // POST 切页后优先在同一条已打开的 WS 上重发 connect 切换绑定，避免 TCP/TLS 重连；无法复用时再无退避重建。
+  syncSocketPage(previousPage = '') {
+    this.connect.markSwitchingFrom(previousPage)
     const state = this.transports.websocketState()
-    if (state === 'ready' || ((state === 'handshaking' || state === 'backoff') && this.connectEventId !== '')) this.reconnectForCurrentPage()
+    if (state === 'ready' || (state === 'handshaking' && this.connect.eventId !== '')) {
+      if (this.transports.websocketRebind?.()) {
+        this.connect.resetRetries()
+        this.sendConnect()
+        return
+      }
+      this.reconnectForCurrentPage()
+    } else if (state === 'backoff') this.reconnectForCurrentPage()
   }
 
   reconnectForCurrentPage() {
     if (this.closed || this.state.detached) return
-    this.connectEventId = ''
-    this.connectPage = ''
-    this.connectDeferred = false
+    this.connect.resetAll()
     this.transports.stop()
     this.transports.start()
   }
 
   private resumeConnect() {
-    if (this.connectDeferred && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
+    if (this.connect.isDeferred() && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
   }
 
   transportDisconnected(detail?: import('../transports/websocket').DisconnectDetail) {
     if (this.closed) return
-    this.connectDeferred = false
+    this.connect.resetAll()
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {
       if (active.preferredTransport === 'websocket') this.failActive(active.eventId, new LivecellDisconnectedError())
@@ -283,24 +287,15 @@ export class CommandPump {
   completeHandshake() {
     if (!this.transports.websocketMarkReady()) return reportError(new Error('Livecell WebSocket handshake completed in an invalid state'))
     this.paused = false
-    this.connectEventId = ''
-    this.connectPage = ''
+    this.connect.clearActive()
     window.dispatchEvent(new CustomEvent('livecell:connected'))
     this.pump()
   }
 
-  pending(eventId: string) {
-    return this.commands.pending(eventId)
-  }
-  activeEventId() {
-    return this.commands.active()?.eventId || ''
-  }
-  finished(eventId: string) {
-    return this.commands.finished(eventId)
-  }
-  has(eventId: string) {
-    return this.commands.has(eventId)
-  }
+  pending = (eventId: string) => this.commands.pending(eventId)
+  activeEventId = () => this.commands.active()?.eventId || ''
+  finished = (eventId: string) => this.commands.finished(eventId)
+  has = (eventId: string) => this.commands.has(eventId)
 
   abortForRecovery(command: ActiveCommand, error: Error) {
     this.paused = 'fatal'
@@ -325,8 +320,6 @@ export class CommandPump {
   resumeFromRemount() {
     if (this.paused !== 'remount') return
     this.paused = false
-    // 重挂后的 page 按服务端当前状态新挂载，重挂前连接的推送缺口无需告知。
-    this.pushGap = false
     this.transports.stop()
     // 挂载失败时仍是占位 page：连接它只会换来一条重挂信号，等下一次挂载成功再连。
     if (!this.state.detached) this.transports.start()
@@ -336,7 +329,6 @@ export class CommandPump {
   transitionCommands(from: string, to: string) {
     this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livecell page changed')))
   }
-
   drain(error: Error) {
     this.commands.drain((command) => this.rejectCommand(command, error))
   }
