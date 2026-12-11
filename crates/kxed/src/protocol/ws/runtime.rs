@@ -276,6 +276,14 @@ fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
             .set_identities(identities.clone())
             .expect("a fresh request context has no identity yet");
     }
+    if let Some(principal) = upgrade.principal() {
+        connection
+            .set_principal(principal)
+            .expect("a fresh request context has no principal yet");
+    }
+    connection
+        .set_auth_context(upgrade.auth_context())
+        .expect("a fresh request context has no auth context yet");
     connection
 }
 

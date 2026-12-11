@@ -1,4 +1,8 @@
-use super::{alongside, handshake_trace};
+use super::{alongside, connection_request_context, handshake_trace};
+use kxed_core::auth::{AttrValue, AuthContext, PrincipalUid};
+use kxed_core::plugin::AppState;
+use kxed_core::{GuardName, Identity, RequestContext};
+use std::sync::Arc;
 
 #[test]
 fn handshake_trace_extracts_valid_w3c_traceparent_header() {
@@ -30,4 +34,33 @@ async fn a_read_pump_flooded_with_control_frames_does_not_starve_the_handler() {
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, alongside(handler, flooded))
         .await
         .expect("the handler finishes while the pump always has work");
+}
+
+#[test]
+fn connection_request_context_preserves_explicit_principal_and_auth_context() {
+    let upgrade = RequestContext::cancellable("req-ws-upgrade", AppState::default());
+    let identity =
+        Arc::new(Identity::new(GuardName::new("user").unwrap(), "aping", "session").unwrap());
+    let expected_principal = PrincipalUid::new("Employee", "aping").unwrap();
+    let expected_auth = AuthContext::new()
+        .with_tenant("acme")
+        .with_metadata("department", AttrValue::from("ops"));
+
+    upgrade.set_identity(Arc::clone(&identity)).unwrap();
+    upgrade.set_principal(expected_principal.clone()).unwrap();
+    upgrade.set_auth_context(expected_auth).unwrap();
+
+    let connection = connection_request_context(&upgrade);
+
+    assert_eq!(connection.request_id(), "req-ws-upgrade");
+    assert_eq!(connection.identity().as_deref(), Some(identity.as_ref()));
+    assert_eq!(connection.principal(), Some(expected_principal));
+    let auth = connection.auth_context();
+    assert_eq!(auth.tenant.as_deref(), Some("acme"));
+    assert_eq!(
+        auth.metadata.get("department"),
+        Some(&AttrValue::from("ops"))
+    );
+    assert_eq!(auth.request_id.as_deref(), Some("req-ws-upgrade"));
+    assert_eq!(auth, upgrade.auth_context());
 }
