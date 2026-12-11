@@ -125,4 +125,12 @@ impl AuthzTables {
         let base = &self.entities[..self.entities.len().min(max_prefix)];
         format!("{base}_sync_state")
     }
+
+    /// 返回 `edges` 表按 `(child_type, child_id, deleted_at)` 加速 `load_closure` 查询的联合索引名。
+    pub fn edges_child_index(&self) -> String {
+        const SUFFIX: &str = "_child_deleted";
+        let max_prefix = MAX_SQL_IDENTIFIER_LEN - SUFFIX.len();
+        let base = &self.edges[..self.edges.len().min(max_prefix)];
+        format!("{base}{SUFFIX}")
+    }
 }

@@ -217,3 +217,100 @@ async fn sql_entity_store_reverse_lookups_metadata_isolation_and_ttl_filtering()
     let decision = authorizer.inspect(&req).await.unwrap();
     assert!(decision.is_allowed());
 }
+
+#[tokio::test]
+async fn edges_child_deleted_index_created_idempotently_and_used_by_load_closure() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    // 1. 模拟存量库已有未建索引的 kxed_auth_edges 表
+    let legacy_ddl = SqlEntityStore::edges_table_ddl(
+        DbBackend::Sqlite,
+        AUTH_EDGES_TABLE,
+        "kxed_auth_edges_child_deleted",
+    );
+    db.execute_raw(Statement::from_string(DbBackend::Sqlite, legacy_ddl))
+        .await
+        .unwrap();
+
+    // 2. 存量库重复执行 ensure_schema 幂等补齐 (child_type, child_id, deleted_at) 索引
+    let store = SqlEntityStore::new(db.clone());
+    store.ensure_schema().await.unwrap();
+    store.ensure_schema().await.unwrap();
+
+    let expected_idx = store.tables().edges_child_index();
+    assert_eq!(expected_idx, "kxed_auth_edges_child_deleted");
+
+    let idx_rows = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            format!("PRAGMA index_info('{expected_idx}')"),
+        ))
+        .await
+        .unwrap();
+    let cols: Vec<String> = idx_rows
+        .into_iter()
+        .map(|row| row.try_get::<String>("", "name").unwrap())
+        .collect();
+    assert_eq!(
+        cols,
+        vec![
+            "child_type".to_owned(),
+            "child_id".to_owned(),
+            "deleted_at".to_owned()
+        ]
+    );
+
+    // 3. 验证 MySQL/TiDB 建表 DDL 内联联合索引
+    let mysql_ddl =
+        SqlEntityStore::edges_table_ddl(DbBackend::MySql, AUTH_EDGES_TABLE, &expected_idx);
+    assert!(
+        mysql_ddl.contains(&format!(
+            "INDEX {expected_idx} (child_type, child_id, deleted_at)"
+        )),
+        "MySQL/TiDB DDL must inline edges child index: {mysql_ddl}"
+    );
+
+    // 4. 验证 load_closure 单根与多根 OR 查询在 SQLite 下均命中新索引而非全表扫描
+    let single_plan_rows = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            format!(
+                "EXPLAIN QUERY PLAN SELECT child_type, child_id, parent_type, parent_id \
+                 FROM {AUTH_EDGES_TABLE} \
+                 WHERE deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > 100) \
+                 AND ((child_type = 'User' AND child_id = 'u1'))"
+            ),
+        ))
+        .await
+        .unwrap();
+    let single_plan: Vec<String> = single_plan_rows
+        .into_iter()
+        .map(|row| row.try_get::<String>("", "detail").unwrap())
+        .collect();
+    let single_joined = single_plan.join(" | ");
+    assert!(
+        single_joined.contains(&expected_idx) && !single_joined.contains("SCAN "),
+        "single-root load_closure query must use {expected_idx}: {single_joined}"
+    );
+
+    let multi_plan_rows = db
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            format!(
+                "EXPLAIN QUERY PLAN SELECT child_type, child_id, parent_type, parent_id \
+                 FROM {AUTH_EDGES_TABLE} \
+                 WHERE deleted_at IS NULL AND (expires_at_us IS NULL OR expires_at_us > 100) \
+                 AND ((child_type = 'User' AND child_id = 'u1') OR (child_type = 'Group' AND child_id = 'g1'))"
+            ),
+        ))
+        .await
+        .unwrap();
+    let multi_plan: Vec<String> = multi_plan_rows
+        .into_iter()
+        .map(|row| row.try_get::<String>("", "detail").unwrap())
+        .collect();
+    let multi_joined = multi_plan.join(" | ");
+    assert!(
+        multi_joined.contains(&expected_idx) && !multi_joined.contains("SCAN "),
+        "multi-root load_closure query must use {expected_idx}: {multi_joined}"
+    );
+}

@@ -4,7 +4,7 @@ mod eval;
 
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use crate::auth::engine::builtin_policies::builtin_guardrail_policies;
-use crate::auth::engine::schema::build_cedar_schema;
+use crate::auth::engine::schema::{build_cedar_schema_json, EntitySchemaProjection};
 use crate::auth::engine::store::{EntityStore, MemoryEntityStore};
 use cedar_policy::{
     Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema, ValidationMode, Validator,
@@ -26,6 +26,7 @@ pub(crate) struct CompiledPolicies {
 /// 基于 Cedar（`cedar-policy` 4.15）的唯一进程内授权引擎。
 pub struct CedarAuthorizer {
     pub(super) schema: Schema,
+    pub(super) entity_projection: Option<EntitySchemaProjection>,
     pub(super) compiled: RwLock<CompiledPolicies>,
     pub(super) snapshot_gate: tokio::sync::RwLock<()>,
     pub(super) cedar: CedarCoreAuthorizer,
@@ -43,8 +44,12 @@ impl CedarAuthorizer {
         policy_src: &str,
         store: Arc<dyn EntityStore>,
     ) -> Result<Self, AuthzError> {
-        let schema = build_cedar_schema(registry)?;
+        let schema_json = build_cedar_schema_json(registry);
+        let projection = EntitySchemaProjection::from_schema_json(&schema_json);
+        let schema = Schema::from_json_value(schema_json)
+            .map_err(|err| AuthzError::Schema(format!("failed to compile Cedar schema: {err}")))?;
         let mut authorizer = Self::from_schema(schema, policy_src, store, true)?;
+        authorizer.entity_projection = Some(projection);
         authorizer.schema_principals = registry
             .entities()
             .filter(|e| e.table.is_none() && e.columns.is_empty())
@@ -63,6 +68,7 @@ impl CedarAuthorizer {
         let compiled = compile_and_validate(&schema, policy_src, include_builtin_guardrails, 0)?;
         Ok(Self {
             schema,
+            entity_projection: None,
             compiled: RwLock::new(compiled),
             snapshot_gate: tokio::sync::RwLock::new(()),
             cedar: CedarCoreAuthorizer::new(),

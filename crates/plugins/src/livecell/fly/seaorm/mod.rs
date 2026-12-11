@@ -193,14 +193,22 @@ pub(super) async fn install_service(
     }
     if let Some(cedar) = context.app_state().get::<Arc<CedarAuthorizer>>() {
         let guards = context.require_state::<AuthGuards>()?;
+        let auth_cfg = context.config::<crate::auth::AuthConfig>()?;
         let guard = accounts
             .guard()
             .unwrap_or_else(|| guards.default_guard())
             .as_str()
             .to_owned();
+        let principal_type = accounts
+            .configured_principal_type()
+            .map(str::to_owned)
+            .or_else(|| config.sso.principal_type.clone())
+            .or_else(|| auth_cfg.principal_type.clone())
+            .or_else(|| cedar.inferred_principal_type(&guard).map(str::to_owned))
+            .unwrap_or(guard);
         let tenancy = accounts.resolve_tenancy(config.tenancy);
         let hook = Arc::new(EntityStoreMembershipHook::new(
-            guard,
+            principal_type,
             tenancy,
             cedar.store().clone(),
         ));

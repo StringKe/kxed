@@ -8,6 +8,7 @@ mod translate;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"), test))]
 pub use sea_query::{filter_plan_to_sea_query, SqlFilterPlan};
 
+use crate::auth::engine::schema::EntitySchemaProjection;
 use crate::auth::engine::store::{
     build_cedar_context, build_cedar_entities, parse_action_uid, to_cedar_uid, StoredEntity,
 };
@@ -23,6 +24,7 @@ use translate::translate_residual_policy;
 /// 执行 Cedar TPE 部分求值并将残差翻译为 [`FilterPlan`]。
 pub(crate) fn compile_filter_plan(
     schema: &Schema,
+    entity_projection: Option<&EntitySchemaProjection>,
     policy_set: &PolicySet,
     policy_names: &HashMap<PolicyId, String>,
     request: &FilterRequest,
@@ -53,7 +55,7 @@ pub(crate) fn compile_filter_plan(
         AuthzError::FilterTranslation(format!("failed to build PartialRequest: {err}"))
     })?;
 
-    let concrete_entities = build_cedar_entities(stored_entities, Some(schema))?;
+    let concrete_entities = build_cedar_entities(stored_entities, Some(schema), entity_projection)?;
     let partial_entities =
         PartialEntities::from_concrete(concrete_entities, schema).map_err(|err| {
             AuthzError::FilterTranslation(format!("failed to build PartialEntities: {err}"))

@@ -4,6 +4,7 @@ mod entity_store;
 mod entity_store_sql;
 mod filter_sqlite;
 mod guardrails;
+mod schema_projection;
 mod support;
 mod sync;
 mod sync_atomic_policy;

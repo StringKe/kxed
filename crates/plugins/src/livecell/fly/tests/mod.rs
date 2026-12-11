@@ -13,6 +13,12 @@ mod audit;
     feature = "seaorm-migration"
 ))]
 mod cedar_bridge;
+#[cfg(all(
+    feature = "livecell-fly-seaorm",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration"
+))]
+mod cedar_sessions_schema;
 mod challenge;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod commands;

@@ -1,4 +1,5 @@
 use super::StoredEntity;
+use crate::auth::engine::schema::EntitySchemaProjection;
 use cedar_policy::{
     Context, Entities, Entity, EntityId, EntityTypeName, EntityUid as CedarEntityUid,
     RestrictedExpression, Schema,
@@ -74,25 +75,77 @@ pub(crate) fn attr_to_restricted_expr(
     }
 }
 
-/// 将加载出的 `StoredEntity` 列表构造为 `cedar_policy::Entities`。
+/// 将加载出的 `StoredEntity` 列表按当前 Schema 投影后构造为 `cedar_policy::Entities`：
+/// 仅保留声明的实体类型、合法父级关系与已声明属性，并执行完整的 Cedar Schema 严格校验。
 pub(crate) fn build_cedar_entities(
     stored: &[StoredEntity],
     schema: Option<&Schema>,
+    projection: Option<&EntitySchemaProjection>,
 ) -> Result<Entities, AuthzError> {
+    let fallback_types: Option<HashSet<&EntityTypeName>> = match (projection, schema) {
+        (None, Some(s)) => Some(s.entity_types().collect()),
+        _ => None,
+    };
     let mut cedar_entities = Vec::with_capacity(stored.len());
     for item in stored {
         let uid = to_cedar_uid(&item.uid)?;
+        let ty = uid.type_name();
+        let spec = if let Some(proj) = projection {
+            let Some(spec) = proj.get(ty) else {
+                continue;
+            };
+            Some(spec)
+        } else {
+            if let Some(known) = fallback_types.as_ref() {
+                if !known.contains(ty) {
+                    continue;
+                }
+            }
+            None
+        };
         // 仅将参与 Cedar 求值的强类型 `attrs` 传入 Cedar 实体；
         // `metadata_json` 专用于展示/辅助信息，绝不进入 Cedar 实体属性或策略求值。
         let mut attrs = HashMap::with_capacity(item.attrs.len());
         for (k, v) in &item.attrs {
+            if let Some(spec) = spec {
+                if !spec.declared_attrs.contains(k) {
+                    continue;
+                }
+            }
             if let Some(expr) = attr_to_restricted_expr(v)? {
                 attrs.insert(k.clone(), expr);
             }
         }
+        let fallback_ancestors: Option<HashSet<&EntityTypeName>> = match (spec, schema) {
+            (None, Some(s)) => s.ancestors(ty).map(Iterator::collect),
+            _ => None,
+        };
         let mut parents = HashSet::with_capacity(item.parents.len());
         for p in &item.parents {
-            parents.insert(to_cedar_uid(p)?);
+            let parent_uid = to_cedar_uid(p)?;
+            let parent_ty = parent_uid.type_name();
+            if let Some(proj) = projection {
+                if !proj.contains_type(parent_ty) {
+                    continue;
+                }
+            }
+            if let Some(spec) = spec {
+                if !spec.allowed_parents.contains(parent_ty) {
+                    continue;
+                }
+            } else {
+                if let Some(known) = fallback_types.as_ref() {
+                    if !known.contains(parent_ty) {
+                        continue;
+                    }
+                }
+                if let Some(allowed) = fallback_ancestors.as_ref() {
+                    if !allowed.contains(parent_ty) {
+                        continue;
+                    }
+                }
+            }
+            parents.insert(parent_uid);
         }
         let entity = Entity::new(uid, attrs, parents).map_err(|err| {
             AuthzError::Internal(format!("failed to construct Cedar entity: {err}"))

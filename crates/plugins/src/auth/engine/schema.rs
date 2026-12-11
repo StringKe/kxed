@@ -1,12 +1,83 @@
 //! `kxed_core::auth::SchemaRegistry` 到 `cedar_policy::Schema` 的合成器。
 //! 合并实体、资源、动作并自动注入内置类型与标准 `AuthContext` 字段。
 
-use cedar_policy::Schema;
+use cedar_policy::{EntityTypeName, Schema};
 use kxed_core::auth::{
     ActionSchema, AttrSchema, AttrType, AuthzError, EntityTypeSchema, SchemaRegistry,
 };
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::str::FromStr;
+
+/// 从 Cedar JSON Schema 提取的实体投影表：用于将共享 `EntityStore` 中的闭包安全投影到当前服务的 Schema 边界内。
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EntitySchemaProjection {
+    entities: HashMap<EntityTypeName, EntityTypeSpec>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EntityTypeSpec {
+    pub(crate) allowed_parents: HashSet<EntityTypeName>,
+    pub(crate) declared_attrs: HashSet<String>,
+}
+
+impl EntitySchemaProjection {
+    pub(crate) fn from_schema_json(root: &Value) -> Self {
+        let mut entities = HashMap::new();
+        let Some(namespaces) = root.as_object() else {
+            return Self { entities };
+        };
+        for (ns, ns_val) in namespaces {
+            let Some(entity_types) = ns_val.get("entityTypes").and_then(Value::as_object) else {
+                continue;
+            };
+            for (short_name, entity_val) in entity_types {
+                let full_name = if ns.is_empty() {
+                    short_name.clone()
+                } else {
+                    format!("{ns}::{short_name}")
+                };
+                let Ok(type_name) = EntityTypeName::from_str(&full_name) else {
+                    continue;
+                };
+                let mut spec = EntityTypeSpec::default();
+                if let Some(parents) = entity_val.get("memberOfTypes").and_then(Value::as_array) {
+                    for parent in parents.iter().filter_map(Value::as_str) {
+                        let resolved = if parent.contains("::") || ns.is_empty() {
+                            parent.to_owned()
+                        } else if entity_types.contains_key(parent) {
+                            format!("{ns}::{parent}")
+                        } else {
+                            parent.to_owned()
+                        };
+                        if let Ok(parent_ty) = EntityTypeName::from_str(&resolved) {
+                            spec.allowed_parents.insert(parent_ty);
+                        }
+                    }
+                }
+                if let Some(attrs) = entity_val
+                    .get("shape")
+                    .and_then(|shape| shape.get("attributes"))
+                    .and_then(Value::as_object)
+                {
+                    for attr_name in attrs.keys() {
+                        spec.declared_attrs.insert(attr_name.clone());
+                    }
+                }
+                entities.insert(type_name, spec);
+            }
+        }
+        Self { entities }
+    }
+
+    pub(crate) fn get(&self, ty: &EntityTypeName) -> Option<&EntityTypeSpec> {
+        self.entities.get(ty)
+    }
+
+    pub(crate) fn contains_type(&self, ty: &EntityTypeName) -> bool {
+        self.entities.contains_key(ty)
+    }
+}
 
 /// 构造 Cedar JSON Schema 所需的命名空间与标准上下文定义。
 pub fn build_cedar_schema(registry: &SchemaRegistry) -> Result<Schema, AuthzError> {
@@ -41,11 +112,16 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         }
     }
 
-    // 2. 自动补齐内置实体类型：Group、Role、System、Resource（兜底空资源类型）。
-    for builtin in ["Group", "Role", "System", "Resource"] {
+    // 2. 自动补齐内置实体类型：Group（允许嵌套 Group/Role）、Role（允许继承 Role）、System、Resource（兜底空资源类型）。
+    for (builtin, default_def) in [
+        ("Group", json!({ "memberOfTypes": ["Group", "Role"] })),
+        ("Role", json!({ "memberOfTypes": ["Role"] })),
+        ("System", json!({})),
+        ("Resource", json!({})),
+    ] {
         if !all_entity_names.contains(builtin) {
             let entry = namespaces.entry(String::new()).or_default();
-            entry.0.insert(builtin.to_owned(), json!({}));
+            entry.0.insert(builtin.to_owned(), default_def);
             all_entity_names.insert(builtin.to_owned());
         }
     }

@@ -81,7 +81,8 @@ impl Authorizer for CedarAuthorizer {
                 }
             }
 
-            let entities = build_cedar_entities(&stored, Some(&self.schema))?;
+            let entities =
+                build_cedar_entities(&stored, Some(&self.schema), self.entity_projection.as_ref())?;
 
             let (decision_raw, matched_policies, errors) = {
                 let compiled = self.compiled.read();
@@ -164,6 +165,7 @@ impl Authorizer for CedarAuthorizer {
             let compiled = self.compiled.read();
             compile_filter_plan(
                 &self.schema,
+                self.entity_projection.as_ref(),
                 &compiled.policy_set,
                 &compiled.policy_names,
                 request,

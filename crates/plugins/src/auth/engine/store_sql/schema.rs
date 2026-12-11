@@ -7,11 +7,107 @@ use std::collections::{BTreeMap, BTreeSet};
 const AUTHZ_SYNC_STATE_KEY: &str = "hub";
 
 impl SqlEntityStore {
+    pub(crate) fn edges_table_ddl(
+        backend: DbBackend,
+        edges: &str,
+        edges_child_idx: &str,
+    ) -> String {
+        let inline_index = if backend == DbBackend::MySql {
+            format!(
+                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at)"
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            r#"CREATE TABLE IF NOT EXISTS {edges} (
+                    child_type VARCHAR(128) NOT NULL,
+                    child_id VARCHAR(256) NOT NULL,
+                    parent_type VARCHAR(128) NOT NULL,
+                    parent_id VARCHAR(256) NOT NULL,
+                    expires_at_us BIGINT NULL,
+                    granted_by_type VARCHAR(64) NOT NULL,
+                    granted_by_id VARCHAR(256) NOT NULL,
+                    reason TEXT NOT NULL,
+                    revision BIGINT NOT NULL DEFAULT 0,
+                    created_at BIGINT NOT NULL,
+                    created_by_id VARCHAR(256) NULL,
+                    created_by_type VARCHAR(64) NULL,
+                    updated_at BIGINT NOT NULL,
+                    updated_by_id VARCHAR(256) NULL,
+                    updated_by_type VARCHAR(64) NULL,
+                    deleted_at BIGINT NULL,
+                    deleted_by_id VARCHAR(256) NULL,
+                    deleted_by_type VARCHAR(64) NULL,
+                    PRIMARY KEY (child_type, child_id, parent_type, parent_id){inline_index}
+                )"#
+        )
+    }
+
+    async fn ensure_edges_child_index(
+        &self,
+        backend: DbBackend,
+        edges: &str,
+        edges_child_idx: &str,
+    ) -> Result<(), AuthzError> {
+        if backend == DbBackend::MySql {
+            let exists_sql = "SELECT COUNT(*) AS cnt FROM information_schema.statistics \
+                              WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?";
+            let row = self
+                .db
+                .query_one_raw(Statement::from_sql_and_values(
+                    backend,
+                    exists_sql,
+                    vec![
+                        SeaValue::from(edges.to_owned()),
+                        SeaValue::from(edges_child_idx.to_owned()),
+                    ],
+                ))
+                .await
+                .map_err(|err| {
+                    AuthzError::Unavailable(format!("check authz edges index failed: {err}"))
+                })?;
+            let count: i64 = row.and_then(|r| r.try_get("", "cnt").ok()).unwrap_or(0);
+            if count > 0 {
+                return Ok(());
+            }
+            let create_sql = format!(
+                "CREATE INDEX {edges_child_idx} ON {edges} (child_type, child_id, deleted_at)"
+            );
+            if let Err(err) = self
+                .db
+                .execute_raw(Statement::from_string(backend, create_sql))
+                .await
+            {
+                let msg = err.to_string();
+                if msg.contains("Duplicate key name") || msg.contains("1061") {
+                    return Ok(());
+                }
+                return Err(AuthzError::Unavailable(format!(
+                    "failed to create authz edges index: {err}"
+                )));
+            }
+            return Ok(());
+        }
+
+        let create_sql = format!(
+            "CREATE INDEX IF NOT EXISTS {edges_child_idx} ON {edges} (child_type, child_id, deleted_at)"
+        );
+        self.db
+            .execute_raw(Statement::from_string(backend, create_sql))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("failed to create authz edges index: {err}"))
+            })?;
+        Ok(())
+    }
+
     /// 幂等建表（含 9 列审计字段、独立 `metadata_json` 列与单调递增 `revision` 列）。
     pub async fn ensure_schema(&self) -> Result<(), AuthzError> {
         let backend = self.db.get_database_backend();
         let entities = &self.tables.entities;
         let edges = &self.tables.edges;
+        let edges_child_idx = self.tables.edges_child_index();
         let policies = &self.tables.policies;
         let sync_state = self.tables.sync_state_table();
         let stmts = [
@@ -37,29 +133,7 @@ impl SqlEntityStore {
                     PRIMARY KEY (entity_type, entity_id)
                 )"#
             ),
-            format!(
-                r#"CREATE TABLE IF NOT EXISTS {edges} (
-                    child_type VARCHAR(128) NOT NULL,
-                    child_id VARCHAR(256) NOT NULL,
-                    parent_type VARCHAR(128) NOT NULL,
-                    parent_id VARCHAR(256) NOT NULL,
-                    expires_at_us BIGINT NULL,
-                    granted_by_type VARCHAR(64) NOT NULL,
-                    granted_by_id VARCHAR(256) NOT NULL,
-                    reason TEXT NOT NULL,
-                    revision BIGINT NOT NULL DEFAULT 0,
-                    created_at BIGINT NOT NULL,
-                    created_by_id VARCHAR(256) NULL,
-                    created_by_type VARCHAR(64) NULL,
-                    updated_at BIGINT NOT NULL,
-                    updated_by_id VARCHAR(256) NULL,
-                    updated_by_type VARCHAR(64) NULL,
-                    deleted_at BIGINT NULL,
-                    deleted_by_id VARCHAR(256) NULL,
-                    deleted_by_type VARCHAR(64) NULL,
-                    PRIMARY KEY (child_type, child_id, parent_type, parent_id)
-                )"#
-            ),
+            Self::edges_table_ddl(backend, edges, &edges_child_idx),
             format!(
                 r#"CREATE TABLE IF NOT EXISTS {policies} (
                     policy_id VARCHAR(191) NOT NULL PRIMARY KEY,
@@ -94,6 +168,8 @@ impl SqlEntityStore {
                     AuthzError::Unavailable(format!("failed to create authz tables: {err}"))
                 })?;
         }
+        self.ensure_edges_child_index(backend, edges, &edges_child_idx)
+            .await?;
         Ok(())
     }
 

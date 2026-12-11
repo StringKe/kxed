@@ -29,7 +29,15 @@ impl AuthPlugin {
                 .register_fragment(fragment.clone())
                 .map_err(|err| PluginError::config(err.to_string()))?;
         }
-        if registry.entities().next().is_none() {
+        let has_explicit_principal = registry.entities().any(|entity| {
+            entity.table.is_none()
+                && entity.columns.is_empty()
+                && !matches!(
+                    entity.name.as_str(),
+                    "Group" | "Role" | "System" | "Resource"
+                )
+        });
+        if !has_explicit_principal {
             for guard_name in self
                 .guards
                 .iter()
