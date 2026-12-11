@@ -21,6 +21,26 @@ pub(in crate::livecell::fly::http) async fn render_workspace_with_csrf(
     extra_styles: &[kxed_livecell::Style],
     impersonated_user: Option<&str>,
 ) -> Response {
+    let kind = match section {
+        status::AccountSection::Profile => crate::livecell::fly::AccountPageKind::Profile,
+        status::AccountSection::Sessions => crate::livecell::fly::AccountPageKind::Sessions,
+        status::AccountSection::Tokens => crate::livecell::fly::AccountPageKind::Tokens,
+        status::AccountSection::Passkeys => crate::livecell::fly::AccountPageKind::Passkeys,
+    };
+    let page = match accounts
+        .customize_page(
+            kind,
+            Some(viewer.clone()),
+            words.locale().as_str(),
+            csrf,
+            return_to,
+            page,
+        )
+        .await
+    {
+        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
+        crate::livecell::fly::AccountPageOutcome::Response(response) => return protected(response),
+    };
     let sub_nav = status::account_sub_navigation(accounts, words, section, return_to);
     let body = page.render_panel_body(csrf);
     let mut styles = Vec::with_capacity(extra_styles.len() + 1);

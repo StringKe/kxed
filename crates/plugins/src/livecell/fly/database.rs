@@ -133,33 +133,25 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_mcp_guide(guide))
     }
 
-    /// 同 [`FlyAccountPlugin::with_tokens_card`]：在 `{base}/tokens` 个人令牌页底部追加自定义扩展卡片。
-    pub fn with_tokens_card(self, title: impl Into<String>, html: kxed_livecell::Html) -> Self {
-        let title = title.into();
-        self.with_accounts(|accounts| accounts.with_tokens_card(title, html))
+    /// 同 [`FlyAccountPlugin::with_render_hook`]：在账户与认证页标准插槽位置注册异步渲染 Hook。
+    pub fn with_render_hook<F, Fut>(self, hook: super::AccountRenderHook, renderer: F) -> Self
+    where
+        F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+    {
+        self.with_accounts(|accounts| accounts.with_render_hook(hook, renderer))
     }
 
-    /// 同 [`FlyAccountPlugin::with_external_login_link`]：在 `{base}/login` 表单下方追加外部登录入口链接。
-    pub fn with_external_login_link(
-        self,
-        label: impl Into<String>,
-        href: impl Into<String>,
-    ) -> Self {
-        let (label, href) = (label.into(), href.into());
-        self.with_accounts(|accounts| accounts.with_external_login_link(label, href))
-    }
-
-    /// 同 [`FlyAccountPlugin::with_profile_link`]：在 `{base}/profile` 页面追加外部身份绑定入口卡片。
-    pub fn with_profile_link(
-        self,
-        title: impl Into<String>,
-        description: impl Into<String>,
-        label: impl Into<String>,
-        href: impl Into<String>,
-    ) -> Self {
-        let (title, description, label, href) =
-            (title.into(), description.into(), label.into(), href.into());
-        self.with_accounts(|accounts| accounts.with_profile_link(title, description, label, href))
+    /// 同 [`FlyAccountPlugin::with_page_override`]：覆写指定账户/认证页（可基于默认 `AccountPage` 扩展或返回完整 `Response`）。
+    pub fn with_page_override<F, Fut>(self, kind: super::AccountPageKind, handler: F) -> Self
+    where
+        F: Fn(super::AccountPageCtx, kxed_livecell::fly::account::AccountPage) -> Fut
+            + Send
+            + Sync
+            + 'static,
+        Fut: std::future::Future<Output = super::AccountPageOutcome> + Send + 'static,
+    {
+        self.with_accounts(|accounts| accounts.with_page_override(kind, handler))
     }
 
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 管理页，默认复用 `SeaOrmPlugin` 连接与 [`crate::auth::SqlPasskeyStore`]（默认表名 `kxed_auth_passkeys`，仅在启用时幂等建表）。

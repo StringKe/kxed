@@ -88,9 +88,7 @@ pub struct FlyAccounts {
     pub(in crate::livecell::fly) token_issuance_paused: Option<Arc<str>>,
     pub(in crate::livecell::fly) installed_token_pause: Arc<OnceLock<Arc<str>>>,
     pub(in crate::livecell::fly) mcp_guide: Option<Arc<McpGuideConfig>>,
-    pub(in crate::livecell::fly) tokens_extra_cards: Vec<(String, Html)>,
-    pub(in crate::livecell::fly) external_login_links: Vec<(String, String)>,
-    pub(in crate::livecell::fly) profile_links: Vec<(String, String, String, String)>,
+    pub(in crate::livecell::fly) customizations: super::customize::AccountCustomizations,
     passkeys_configured: bool,
     passkeys: Arc<RwLock<Option<Arc<PasskeyRuntime>>>>,
     login_field: LoginFieldConfig,
@@ -136,9 +134,7 @@ impl FlyAccounts {
             token_issuance_paused: None,
             installed_token_pause: Arc::new(OnceLock::new()),
             mcp_guide: None,
-            tokens_extra_cards: Vec::new(),
-            external_login_links: Vec::new(),
-            profile_links: Vec::new(),
+            customizations: super::customize::AccountCustomizations::default(),
             passkeys_configured: false,
             passkeys: Arc::new(RwLock::new(None)),
             login_field: LoginFieldConfig::default(),
@@ -151,6 +147,10 @@ impl FlyAccounts {
             registered_apps: Arc::new(RwLock::new(Vec::new())),
             panel_shells: Arc::new(RwLock::new(Vec::new())),
         })
+    }
+
+    pub(in crate::livecell::fly) fn base_arc(&self) -> Arc<str> {
+        self.base.clone()
     }
 
     pub(in crate::livecell::fly) fn mark_stateless_spoke(mut self) -> Self {

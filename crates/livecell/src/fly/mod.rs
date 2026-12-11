@@ -29,17 +29,18 @@ pub use dashboard::{
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
 pub use panel::{
     collect_shells, AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel,
-    Label, Layout, Panel, PanelAccess, PanelFrame, PanelFramer, PanelNotification,
-    PanelNotificationPage, PanelNotificationSource, PanelShellHandle, PanelShellLayout, PanelTheme,
-    Radius, TimezoneConfig, TimezoneError, TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone,
-    NAVIGATION_DECISION_TIMEOUT,
+    Label, Layout, Panel, PanelAccess, PanelFrame, PanelFramer, PanelHookCtx, PanelNotification,
+    PanelNotificationPage, PanelNotificationSource, PanelRenderHook, PanelRenderHookFn,
+    PanelShellHandle, PanelShellLayout, PanelTheme, Radius, TimezoneConfig, TimezoneError,
+    TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone, NAVIGATION_DECISION_TIMEOUT,
 };
 pub use relation::RelationPages;
 pub use resource::{
     authorize_bounded, plan_list_filter, ActionScope, ActionTarget, AfterCreate, BulkItemFailure,
     BulkReport, CreatePage, EditPage, ExportAction, FormData, ImportAction, ListPage,
     OneTimeSecret, RecordTarget, ResourceAccess, ResourceAction, ResourceActionMap,
-    ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourceProcedures,
-    ResourceRoutes, SecretReveal, SecretRevealStore, ViewPage, ACTION_DELETE,
-    ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY, DEFAULT_SECRET_TTL,
+    ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourcePageKind,
+    ResourceProcedures, ResourceRenderHook, ResourceRoutes, SecretReveal, SecretRevealStore,
+    ViewPage, ACTION_DELETE, ACTION_DISMISS_SECRET, ACTION_SAVE, AUTHORIZE_CONCURRENCY,
+    DEFAULT_SECRET_TTL,
 };

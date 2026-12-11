@@ -136,6 +136,11 @@ impl AccountPage {
         self
     }
 
+    pub fn prepend_child(mut self, html: Html) -> Self {
+        self.blocks.insert(0, AccountBlock::Content(html));
+        self
+    }
+
     /// 自成一张卡片的内容。单表单页里它与 `child` 一样直接写进正文。
     pub fn card(mut self, label: impl Into<String>, html: Html) -> Self {
         self.blocks.push(AccountBlock::Card(label.into(), html));

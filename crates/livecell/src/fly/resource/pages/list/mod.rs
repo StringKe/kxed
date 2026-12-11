@@ -233,6 +233,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = self.render_with_header_widgets(ctx, ctx.render(self.body()));
+        let body = crate::fly::resource::wrap_resource_hooks(
+            self.resource.as_ref(),
+            &ctx,
+            crate::fly::ResourceRenderHook::ListBefore,
+            crate::fly::ResourceRenderHook::ListAfter,
+            body,
+        );
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }

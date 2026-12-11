@@ -330,6 +330,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 submit_any_step: false,
             },
         );
+        let body = crate::fly::resource::wrap_create_hooks(&self.resource, &ctx, body);
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.actions
             .page(self.page.clone(), None, PageHeader::default())

@@ -12,7 +12,7 @@ use kxed_livecell::fly::account::{
     McpGuideConfig,
 };
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{Html, Viewer};
+use kxed_livecell::Viewer;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -36,7 +36,6 @@ async fn boot_paused(
     let fly = FlyAccountPlugin::new(accounts.clone())
         .with_api_tokens(abilities)
         .with_mcp_guide(guide)
-        .with_tokens_card("Extra Guide", Html::text("custom-extra-card-text"))
         .with_token_issuance_paused(reason);
     assert_eq!(fly.token_issuance_paused_reason(), Some(reason.trim()));
 
@@ -136,7 +135,6 @@ async fn paused_mode_with_empty_catalog_blocks_issuance_and_keeps_list_and_revok
         !zh_body.contains("https://hub.example.com/mcp"),
         "{zh_body}"
     );
-    assert!(!zh_body.contains("custom-extra-card-text"), "{zh_body}");
     assert!(zh_body.contains("有效 API 令牌"), "{zh_body}");
     assert!(zh_body.contains("Legacy Bot"), "{zh_body}");
     assert!(zh_body.contains("/account/tokens/revoke"), "{zh_body}");
@@ -225,7 +223,6 @@ async fn paused_mode_with_non_empty_catalog_and_blank_reason_blocks_all_issuance
         !en_body.contains("https://hub.example.com/mcp"),
         "{en_body}"
     );
-    assert!(!en_body.contains("custom-extra-card-text"), "{en_body}");
     assert!(
         en_page.html.contains("Old Service Token"),
         "{}",

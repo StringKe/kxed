@@ -154,6 +154,23 @@ async fn form(
         None => (None, None),
     };
     let page = build_register_page(accounts, words, username, return_to, error, issue);
+    let csrf = forms::csrf(session).await?;
+    let page = match accounts
+        .customize_page(
+            crate::livecell::fly::AccountPageKind::Register,
+            None,
+            words.locale().as_str(),
+            &csrf,
+            return_to,
+            page,
+        )
+        .await
+    {
+        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
+        crate::livecell::fly::AccountPageOutcome::Response(response) => {
+            return Ok(super::super::protected(response));
+        }
+    };
     let mut reply = match error {
         Some(error) => pages::render_error(page, words, session, error).await?,
         None => pages::render(page, words, session).await?,

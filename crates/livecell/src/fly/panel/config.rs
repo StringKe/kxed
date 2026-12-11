@@ -32,6 +32,15 @@ impl Panel {
         self
     }
 
+    /// 在 Panel 壳层标准插槽位置注册只读渲染 Hook（对标 Filament `PanelsRenderHook`），按注册顺序渲染。
+    pub fn with_render_hook<F>(mut self, hook: super::PanelRenderHook, renderer: F) -> Self
+    where
+        F: Fn(&super::PanelHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
+    {
+        self.shared.render_hooks.push(hook, Arc::new(renderer));
+        self
+    }
+
     /// 在顶栏末端追加一项，排在缺省账户菜单之前，可多次调用。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
     /// 要换掉缺省菜单时先 `without_account_menu()`，再在这里用 [`TopbarCtx::account_menu`] 取它的槽位与自己的条目组合，链接同样带回本页地址。
     pub fn topbar_item(

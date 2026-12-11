@@ -93,9 +93,6 @@ pub(super) fn build_page(
             let lang = words.locale().to_string();
             page = page.card(guide.resolved_title(&lang), render_mcp_guide(guide, &lang));
         }
-        for (title, html) in accounts.tokens_extra_cards() {
-            page = page.card(title.clone(), html.clone());
-        }
     }
     page
 }

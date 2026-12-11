@@ -38,6 +38,22 @@ pub(in crate::livecell::fly::http) async fn challenge_response(
     };
     let csrf = forms::csrf(session).await?;
     let page = build_challenge_page(accounts, words, &csrf, verified, error, issue);
+    let page = match accounts
+        .customize_page(
+            crate::livecell::fly::AccountPageKind::Challenge,
+            None,
+            words.locale().as_str(),
+            &csrf,
+            None,
+            page,
+        )
+        .await
+    {
+        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
+        crate::livecell::fly::AccountPageOutcome::Response(response) => {
+            return Ok(protected(response));
+        }
+    };
     let mut reply = protected(Html(words.render_account_page(page, &csrf)).into_response());
     if let Some(err) = error {
         Failure(err).apply(&mut reply);

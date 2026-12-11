@@ -250,19 +250,56 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
             FlyAccountPlugin::new(accounts.clone())
                 .with_api_tokens(abilities)
                 .with_mcp_guide(guide)
-                .with_tokens_card(
-                    "自定义接入卡片",
-                    kxed_livecell::Html::text("custom-tokens-slot-content"),
+                .with_render_hook(
+                    crate::livecell::fly::AccountRenderHook::LoginFormAfter,
+                    |_ctx| async {
+                        use kxed_livecell::elements::ToHtml;
+                        Some(
+                            kxed_livecell::elements::HtmlA::new()
+                                .class("kxed-button kxed-color-default")
+                                .href("/auth/telegram")
+                                .child(kxed_livecell::Html::text("使用 Telegram 登录"))
+                                .to_html(),
+                        )
+                    },
                 )
-                .with_external_login_link("使用 Telegram 登录", "/auth/telegram")
-                .with_external_login_link("恶意链接", "javascript:alert(1)")
-                .with_profile_link(
-                    "Telegram 绑定",
-                    "绑定后支持 Telegram 登录与通知",
-                    "前往绑定",
-                    "/account/telegram",
+                .with_render_hook(
+                    crate::livecell::fly::AccountRenderHook::TokensAfter,
+                    |_ctx| async { Some(kxed_livecell::Html::text("custom-tokens-slot-content")) },
                 )
-                .with_profile_link("恶意卡片", "描述", "点我", "//evil.example/x"),
+                .with_page_override(
+                    crate::livecell::fly::AccountPageKind::Profile,
+                    |ctx, page| async move {
+                        use kxed_livecell::elements::ToHtml;
+                        let subject = ctx
+                            .viewer()
+                            .and_then(|v| v.subject())
+                            .unwrap_or_default()
+                            .to_owned();
+                        let card = kxed_livecell::elements::HtmlSection::new()
+                            .class("kxed-account-group")
+                            .child(
+                                kxed_livecell::elements::HtmlH2::new()
+                                    .class("kxed-account-group-title")
+                                    .child(kxed_livecell::Html::text("Telegram 绑定")),
+                            )
+                            .child(kxed_livecell::elements::HtmlP::new().child(
+                                kxed_livecell::Html::text(&format!(
+                                    "当前用户 {subject} 可前往绑定"
+                                )),
+                            ))
+                            .child(
+                                kxed_livecell::elements::HtmlA::new()
+                                    .class("kxed-button kxed-color-default")
+                                    .href("/account/telegram")
+                                    .child(kxed_livecell::Html::text("前往绑定")),
+                            )
+                            .to_html();
+                        crate::livecell::fly::AccountPageOutcome::page(
+                            page.card("Telegram 绑定", card),
+                        )
+                    },
+                ),
         )
         .plugin(livecell)
         .boot_http(Router::new(), None)
@@ -277,8 +314,6 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
     assert_eq!(login.status, StatusCode::OK);
     assert!(login.html.contains("href=\"/auth/telegram\""));
     assert!(login.html.contains("使用 Telegram 登录"));
-    assert!(!login.html.contains("javascript:alert(1)"));
-    assert!(!login.html.contains("恶意链接"));
 
     browser.login().await;
 
@@ -291,10 +326,9 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
     assert!(profile.html.contains("个人资料"));
     assert!(profile.html.contains("基本信息"));
     assert!(profile.html.contains("Telegram 绑定"));
-    assert!(profile.html.contains("绑定后支持 Telegram 登录与通知"));
+    assert!(profile.html.contains("可前往绑定"));
     assert!(profile.html.contains("href=\"/account/telegram\""));
     assert!(profile.html.contains("前往绑定"));
-    assert!(!profile.html.contains("恶意卡片"));
 
     let sessions = browser.get_in("/account/sessions", "zh-CN").await;
     assert_eq!(sessions.status, StatusCode::OK);

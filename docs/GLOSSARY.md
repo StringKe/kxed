@@ -509,6 +509,7 @@
 | degraded | 集群在线节点不足多数派或超出 32 节点上限时，选主层暂停分配新 Resident 负责人的安全保护态 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |
 | doctor | 生产环境连通性一键自检命令 `./app doctor`：实际连接数据库、Redis 等全部插件并跑一遍所有 `App::health_check`，逐项打印 `PASS` / `FAIL`（附脱敏根因与修复建议，插件阶段失败时同步附带 `config_check` 摘要，有失败退出 69） | [内建命令](guide/04-commands.md#内建命令) |
 | expected_nodes | 配置项 `fabric.placement.expected_nodes`，告知集群一共部署了几台节点，框架据此按 `expected_nodes / 2 + 1` 自动计算防脑裂多数派门槛 | [RESIDENT 第 5.2 节](../crates/runtime/docs/RESIDENT.md#52-视图一致性-quorum) |
+| Fly 页面扩展（`AccountRenderHook` / `AccountPageKind` / `PanelRenderHook` / `ResourceRenderHook`） | 账户 7 页、Panel 壳层与 Resource 四页统一的双层自定义机制：轻量插槽走 Render Hook（`AccountRenderHook`、`AccountPageCtx`、`PanelRenderHook`、`ResourceRenderHook`），深度覆盖或复用默认页走页面覆写（`AccountPageKind`、`AccountPageOutcome`、`ResourcePageKind`） | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | Hello version | 节点间底层通信握手协议版本号（`kxed_runtime::fabric::HELLO_VERSION`）；极少数大版本升级改变了它时，新旧节点无法组网，需停机整批替换而不能逐台滚动 | [回退与升级](../deploy/README.md#回退到上一版-binary) |
 | InspectPlugin、InspectConfig、InspectedRequests | 近期请求与 SQL 诊断插件：开启后通过日志 `Layer` 收集最近 `inspect.max_entries` 条请求的 `InspectedRequest`（含去重 SQL `InspectedStatement` 与告警日志 `InspectedLog`）存入环形缓冲 `InspectedRequests`（配置 `InspectConfig`），在运维端口暴露 `/inspect/requests` | [inspect README](../crates/plugins/docs/INSPECT.md) |
 | lease | 节点存活与任务占有的自动过期租约：节点假死卡住超过租期后租约自动失效，其他健康节点即可安全接手 Resident 或未完任务 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |

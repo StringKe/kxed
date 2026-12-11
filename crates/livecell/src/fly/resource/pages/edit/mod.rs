@@ -295,6 +295,13 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 submit_any_step: true,
             },
         );
+        let body = crate::fly::resource::wrap_resource_hooks(
+            &self.resource,
+            &ctx,
+            crate::fly::ResourceRenderHook::EditFormBefore,
+            crate::fly::ResourceRenderHook::EditFormAfter,
+            body,
+        );
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }

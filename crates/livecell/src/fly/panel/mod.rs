@@ -6,6 +6,7 @@ mod config;
 mod dashboard;
 mod defaults;
 mod frame;
+mod hooks;
 mod label;
 mod layout;
 mod locale;
@@ -15,6 +16,7 @@ mod notifications;
 mod page;
 mod relation;
 mod resource;
+mod resource_override;
 mod routes;
 mod search;
 #[cfg(test)]
@@ -28,6 +30,7 @@ pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub use frame::{collect_shells, FrameVisit, PanelFrame, PanelFramer, PanelShellHandle};
+pub use hooks::{PanelHookCtx, PanelRenderHook, PanelRenderHookFn};
 pub use label::{IntoLabel, Label};
 pub use layout::{Layout, PanelShellLayout};
 pub use locale::LocaleSwitcher;
@@ -102,6 +105,7 @@ struct Shared {
     apps: Vec<AppLink>,
     app_switcher_mode: AppSwitcherMode,
     app_launcher_url: Option<String>,
+    render_hooks: hooks::PanelRenderHooks,
 }
 
 impl Shared {
@@ -187,6 +191,7 @@ impl Panel {
                 apps: Vec::new(),
                 app_switcher_mode: AppSwitcherMode::Auto,
                 app_launcher_url: None,
+                render_hooks: hooks::PanelRenderHooks::default(),
             },
             default_api_tokens,
             transfers: Vec::new(),

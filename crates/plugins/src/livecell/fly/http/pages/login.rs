@@ -1,4 +1,4 @@
-use super::{invalid_redirect_response, link, render_external_login_links, Back};
+use super::{invalid_redirect_response, link, Back};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{actions, forms, passkeys, protected, session, status, Failure};
 use crate::livecell::fly::FlyAccounts;
@@ -92,6 +92,22 @@ pub(in crate::livecell::fly::http) async fn login(
     };
     let csrf = forms::csrf(&session).await?;
     let page = login_form(page, &accounts, &words, &csrf, "", false, true);
+    let page = match accounts
+        .customize_page(
+            crate::livecell::fly::AccountPageKind::Login,
+            None,
+            words.locale().as_str(),
+            &csrf,
+            return_to,
+            page,
+        )
+        .await
+    {
+        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
+        crate::livecell::fly::AccountPageOutcome::Response(response) => {
+            return Ok(protected(response));
+        }
+    };
     Ok(protected(
         Html(words.render_account_page(page, &csrf)).into_response(),
     ))
@@ -108,6 +124,22 @@ pub(in crate::livecell::fly::http) async fn login_response(
     let csrf = forms::csrf(session).await?;
     let page = status::page(words, "fly-account-sign-in", error);
     let page = login_form(page, accounts, words, &csrf, username, remember, false);
+    let page = match accounts
+        .customize_page(
+            crate::livecell::fly::AccountPageKind::Login,
+            None,
+            words.locale().as_str(),
+            &csrf,
+            None,
+            page,
+        )
+        .await
+    {
+        crate::livecell::fly::AccountPageOutcome::Page(page) => *page,
+        crate::livecell::fly::AccountPageOutcome::Response(response) => {
+            return Ok(protected(response));
+        }
+    };
     let mut reply = protected(Html(words.render_account_page(page, &csrf)).into_response());
     if let Some(err) = error {
         Failure(err).apply(&mut reply);
@@ -184,10 +216,6 @@ fn login_form(
         page.child(passkeys::render::login_passkey_block(accounts, words, csrf))
     } else {
         page
-    };
-    let page = match render_external_login_links(accounts.external_login_links()) {
-        Some(block) => page.child(block),
-        None => page,
     };
     // 登录页 GET 时认证层已存下原地址，注册完成后同样取出，链接不必再带 `return_to`。
     if accounts.signup_open() {

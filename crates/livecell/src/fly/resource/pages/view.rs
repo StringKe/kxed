@@ -335,6 +335,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         }
         let detail = ctx.render(R::detail(&self.record));
         let body = combine_detail_and_relations(detail, self.relations.render(ctx));
+        let body = crate::fly::resource::wrap_view_hooks(&self.resource, &ctx, body);
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }

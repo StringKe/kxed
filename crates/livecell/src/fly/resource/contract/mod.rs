@@ -118,6 +118,9 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
         Vec::new()
     }
+    fn render_hook(&self, _: super::ResourceRenderHook, _: &Viewer) -> Option<crate::sdui::Html> {
+        None
+    }
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
         Infolist::from_schema(record.clone(), Self::form())

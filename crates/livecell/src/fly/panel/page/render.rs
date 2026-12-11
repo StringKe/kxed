@@ -152,7 +152,14 @@ impl Shell<'_> {
             timezone: self.timezone,
             access: &*self.shared.access,
         });
+        let hook_ctx = crate::fly::panel::PanelHookCtx::new(
+            ctx.viewer(),
+            &self.shared.id,
+            ctx.locale().as_str(),
+            self.return_to,
+        );
         let content = wrap_impersonation_banner(ctx, topbar.as_ref(), content);
+        let content = self.shared.render_hooks.wrap_content(&hook_ctx, content);
         let base = match (
             &self.shared.tenant_parameter,
             ctx.viewer().and_then(|v| v.tenant()),
@@ -178,6 +185,13 @@ impl Shell<'_> {
         }
         for footer in &self.shared.sidebar_footers {
             layout = layout.sidebar_footer(footer.clone());
+        }
+        for item in self
+            .shared
+            .render_hooks
+            .render_list(crate::fly::panel::PanelRenderHook::SidebarEnd, &hook_ctx)
+        {
+            layout = layout.sidebar_footer(item);
         }
         let apps = if self.apps.is_empty() {
             &self.shared.apps
@@ -213,6 +227,13 @@ impl Shell<'_> {
         }
         if self.breadcrumb.len() > 1 {
             layout = layout.breadcrumb(self.breadcrumb);
+        }
+        for item in self
+            .shared
+            .render_hooks
+            .render_list(crate::fly::panel::PanelRenderHook::TopbarEnd, &hook_ctx)
+        {
+            layout = layout.topbar_end(item);
         }
         let offline_notice = self.live.is_some();
         if let Some(topbar) = topbar {

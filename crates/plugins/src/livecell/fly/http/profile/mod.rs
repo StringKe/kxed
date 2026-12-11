@@ -234,12 +234,6 @@ async fn profile_page(
                 .input(password("current_password", current, "totp-start", false))
         });
     }
-    for (title, description, label, href) in accounts.profile_links() {
-        if let Some(body) = super::pages::render_profile_link_card(title, description, label, href)
-        {
-            page = page.card(title.clone(), body);
-        }
-    }
     page = tenants::tenant_group(accounts, words, &viewer, query, page).await?;
     let csrf = forms::csrf(session).await?;
     let mut reply = render_workspace_with_csrf(
