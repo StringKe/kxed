@@ -186,6 +186,29 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_tokens_card(title, html))
     }
 
+    /// 在 `{base}/login` 登录表单下方追加外部登录入口纯链接按钮（无内联脚本）。
+    pub fn with_external_login_link(
+        self,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        let (label, href) = (label.into(), href.into());
+        self.map_accounts(|a| a.with_external_login_link(label, href))
+    }
+
+    /// 在 `{base}/profile` 个人资料页追加外部身份绑定/关联入口卡片（无内联脚本）。
+    pub fn with_profile_link(
+        self,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        let (title, description, label, href) =
+            (title.into(), description.into(), label.into(), href.into());
+        self.map_accounts(|a| a.with_profile_link(title, description, label, href))
+    }
+
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 通行密钥管理页；默认关闭。
     pub fn with_passkeys(
         mut self,

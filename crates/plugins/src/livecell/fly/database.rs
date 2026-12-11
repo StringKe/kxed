@@ -139,6 +139,29 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_tokens_card(title, html))
     }
 
+    /// 同 [`FlyAccountPlugin::with_external_login_link`]：在 `{base}/login` 表单下方追加外部登录入口链接。
+    pub fn with_external_login_link(
+        self,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        let (label, href) = (label.into(), href.into());
+        self.with_accounts(|accounts| accounts.with_external_login_link(label, href))
+    }
+
+    /// 同 [`FlyAccountPlugin::with_profile_link`]：在 `{base}/profile` 页面追加外部身份绑定入口卡片。
+    pub fn with_profile_link(
+        self,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        let (title, description, label, href) =
+            (title.into(), description.into(), label.into(), href.into());
+        self.with_accounts(|accounts| accounts.with_profile_link(title, description, label, href))
+    }
+
     /// 启用 Passkey（WebAuthn / FIDO2）登录与账户中心 `{base}/passkeys` 管理页，默认复用 `SeaOrmPlugin` 连接与 [`crate::auth::SqlPasskeyStore`]（默认表名 `kxed_auth_passkeys`，仅在启用时幂等建表）。
     pub fn with_passkeys(mut self, config: crate::auth::PasskeyConfig) -> Self {
         self.passkey_config = Some(config);

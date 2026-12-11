@@ -1,4 +1,4 @@
-use super::{invalid_redirect_response, link, Back};
+use super::{invalid_redirect_response, link, render_external_login_links, Back};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{actions, forms, passkeys, protected, session, status, Failure};
 use crate::livecell::fly::FlyAccounts;
@@ -184,6 +184,10 @@ fn login_form(
         page.child(passkeys::render::login_passkey_block(accounts, words, csrf))
     } else {
         page
+    };
+    let page = match render_external_login_links(accounts.external_login_links()) {
+        Some(block) => page.child(block),
+        None => page,
     };
     // 登录页 GET 时认证层已存下原地址，注册完成后同样取出，链接不必再带 `return_to`。
     if accounts.signup_open() {

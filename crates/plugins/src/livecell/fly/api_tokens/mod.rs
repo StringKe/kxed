@@ -50,6 +50,29 @@ impl FlyAccounts {
         self
     }
 
+    /// 在 `{base}/login` 登录表单下方追加外部登录入口纯链接按钮（无内联脚本，按注册顺序渲染）。
+    pub fn with_external_login_link(
+        mut self,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        self.external_login_links.push((label.into(), href.into()));
+        self
+    }
+
+    /// 在 `{base}/profile` 个人资料页追加外部身份绑定/关联入口卡片（无内联脚本，按注册顺序渲染）。
+    pub fn with_profile_link(
+        mut self,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        label: impl Into<String>,
+        href: impl Into<String>,
+    ) -> Self {
+        self.profile_links
+            .push((title.into(), description.into(), label.into(), href.into()));
+        self
+    }
+
     pub(in crate::livecell::fly) fn mcp_guide(
         &self,
     ) -> Option<&kxed_livecell::fly::account::McpGuideConfig> {
@@ -58,6 +81,14 @@ impl FlyAccounts {
 
     pub(in crate::livecell::fly) fn tokens_extra_cards(&self) -> &[(String, kxed_livecell::Html)] {
         &self.tokens_extra_cards
+    }
+
+    pub(in crate::livecell::fly) fn external_login_links(&self) -> &[(String, String)] {
+        &self.external_login_links
+    }
+
+    pub(in crate::livecell::fly) fn profile_links(&self) -> &[(String, String, String, String)] {
+        &self.profile_links
     }
 
     pub(in crate::livecell::fly) fn api_tokens_catalog(&self) -> Option<&[AbilityOption]> {

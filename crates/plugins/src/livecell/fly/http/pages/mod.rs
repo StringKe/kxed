@@ -15,7 +15,7 @@ use axum::{
 pub(super) use challenge::{challenge, challenge_response};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountPage};
 use kxed_livecell::{
-    elements::{HtmlA, HtmlDiv, ToHtml},
+    elements::{HtmlA, HtmlDiv, HtmlH2, HtmlP, HtmlSection, ToHtml},
     Html as Content,
 };
 pub(super) use login::{login, login_response};
@@ -33,6 +33,71 @@ pub(super) fn link(href: String, label: &str) -> Content {
                 .child(Content::text(label)),
         )
         .to_html()
+}
+
+pub(in crate::livecell::fly::http) fn is_safe_extension_href(href: &str) -> bool {
+    let trimmed = href.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    (trimmed.starts_with('/') && !trimmed.starts_with("//"))
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("http://")
+}
+
+pub(super) fn render_external_login_links(links: &[(String, String)]) -> Option<Content> {
+    let items: Vec<Content> = links
+        .iter()
+        .filter(|(label, href)| !label.trim().is_empty() && is_safe_extension_href(href))
+        .map(|(label, href)| {
+            HtmlA::new()
+                .class("kxed-button kxed-color-default kxed-passkey-login-btn")
+                .href(href.trim())
+                .child(Content::text(label.trim()))
+                .to_html()
+        })
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    let mut container = HtmlDiv::new().class("kxed-account-external-logins");
+    for item in items {
+        container = container.child(item);
+    }
+    Some(container.to_html())
+}
+
+pub(in crate::livecell::fly::http) fn render_profile_link_card(
+    title: &str,
+    description: &str,
+    label: &str,
+    href: &str,
+) -> Option<Content> {
+    if label.trim().is_empty() || !is_safe_extension_href(href) {
+        return None;
+    }
+    let mut section = HtmlSection::new().class("kxed-account-group kxed-account-external-link");
+    if !title.trim().is_empty() {
+        section = section.child(
+            HtmlH2::new()
+                .class("kxed-account-group-title")
+                .child(Content::text(title.trim())),
+        );
+    }
+    if !description.trim().is_empty() {
+        section = section.child(
+            HtmlP::new()
+                .class("kxed-helper-text")
+                .child(Content::text(description.trim())),
+        );
+    }
+    section = section.child(
+        HtmlA::new()
+            .class("kxed-button kxed-color-default")
+            .href(href.trim())
+            .child(Content::text(label.trim())),
+    );
+    Some(section.to_html())
 }
 
 #[derive(Deserialize)]

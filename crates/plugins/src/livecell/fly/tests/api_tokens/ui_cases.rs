@@ -253,7 +253,16 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                 .with_tokens_card(
                     "自定义接入卡片",
                     kxed_livecell::Html::text("custom-tokens-slot-content"),
-                ),
+                )
+                .with_external_login_link("使用 Telegram 登录", "/auth/telegram")
+                .with_external_login_link("恶意链接", "javascript:alert(1)")
+                .with_profile_link(
+                    "Telegram 绑定",
+                    "绑定后支持 Telegram 登录与通知",
+                    "前往绑定",
+                    "/account/telegram",
+                )
+                .with_profile_link("恶意卡片", "描述", "点我", "//evil.example/x"),
         )
         .plugin(livecell)
         .boot_http(Router::new(), None)
@@ -264,6 +273,13 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
         router: app.http().unwrap(),
         cookie: None,
     };
+    let login = browser.get_in("/account/login", "zh-CN").await;
+    assert_eq!(login.status, StatusCode::OK);
+    assert!(login.html.contains("href=\"/auth/telegram\""));
+    assert!(login.html.contains("使用 Telegram 登录"));
+    assert!(!login.html.contains("javascript:alert(1)"));
+    assert!(!login.html.contains("恶意链接"));
+
     browser.login().await;
 
     let profile = browser.get_in("/account/profile", "zh-CN").await;
@@ -274,6 +290,11 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
     );
     assert!(profile.html.contains("个人资料"));
     assert!(profile.html.contains("基本信息"));
+    assert!(profile.html.contains("Telegram 绑定"));
+    assert!(profile.html.contains("绑定后支持 Telegram 登录与通知"));
+    assert!(profile.html.contains("href=\"/account/telegram\""));
+    assert!(profile.html.contains("前往绑定"));
+    assert!(!profile.html.contains("恶意卡片"));
 
     let sessions = browser.get_in("/account/sessions", "zh-CN").await;
     assert_eq!(sessions.status, StatusCode::OK);
