@@ -1,0 +1,211 @@
+//! 被吊销会话携带旧 Cookie 访问受保护页面（HTML GET）的端到端回归测试，
+//! 同时覆盖 JSON/AJAX 保持 403、有效会话无权访问保持 403，以及登录设备页时区与悬停偏移提示一致。
+
+use super::support::Fixture;
+use crate::auth::{AppCtxAuth, RevokeScope};
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use tower::ServiceExt;
+
+#[tokio::test]
+async fn revoked_session_html_get_clears_cookie_and_redirects_303_to_login() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+
+    let ok = fixture.browser.open("/t/alpha/work?tab=2").await;
+    assert_eq!(ok.status, StatusCode::OK, "{}", ok.html);
+
+    let viewer = fixture.viewer().await;
+    let subject = viewer.subject().expect("subject").to_owned();
+    let session_id = viewer.auth_session().expect("session id").to_owned();
+    let stale_cookie = fixture.browser.cookie.clone().expect("session cookie");
+
+    // 吊销当前登录会话（模拟在另一设备点击下线或强制登出）
+    let auth = fixture.running.app().auth_sessions().unwrap();
+    let revoked = auth
+        .revoke(&subject, RevokeScope::Session(session_id))
+        .await
+        .unwrap();
+    assert_eq!(revoked, 1);
+
+    // 1) AJAX / JSON 请求仍保持 403，不跳转 HTML 登录页
+    let json_req = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work?tab=2")
+        .header(header::ACCEPT, "application/json")
+        .header(header::COOKIE, &stale_cookie)
+        .body(Body::empty())
+        .unwrap();
+    let json_resp = fixture
+        .browser
+        .router
+        .clone()
+        .oneshot(json_req)
+        .await
+        .unwrap();
+    assert_eq!(json_resp.status(), StatusCode::FORBIDDEN);
+
+    // 2) XHR / fetch(cors) 请求同样保持 403
+    let xhr_req = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work?tab=2")
+        .header(header::ACCEPT, "text/html")
+        .header("x-requested-with", "XMLHttpRequest")
+        .header(header::COOKIE, &stale_cookie)
+        .body(Body::empty())
+        .unwrap();
+    let xhr_resp = fixture
+        .browser
+        .router
+        .clone()
+        .oneshot(xhr_req)
+        .await
+        .unwrap();
+    assert_eq!(xhr_resp.status(), StatusCode::FORBIDDEN);
+
+    // 3) 浏览器 HTML GET 导航：必须返回 303 + Location=/account/login?return_to=... + 过期 Set-Cookie
+    let nav_req = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work?tab=2")
+        .header(header::ACCEPT, "text/html,application/xhtml+xml")
+        .header("sec-fetch-mode", "navigate")
+        .header(header::COOKIE, &stale_cookie)
+        .body(Body::empty())
+        .unwrap();
+    let nav_resp = fixture
+        .browser
+        .router
+        .clone()
+        .oneshot(nav_req)
+        .await
+        .unwrap();
+    assert_eq!(nav_resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        nav_resp
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Ftab%3D2")
+    );
+    let set_cookies: Vec<&str> = nav_resp
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.contains("Max-Age=0") || c.contains("1970")),
+        "expected expired Set-Cookie to clear revoked session cookie, got: {set_cookies:?}"
+    );
+
+    // 4) 即使旧会话 Cookie 在存储中已被彻底删净，再次携带该旧 Cookie 访问仍下发过期 Set-Cookie 并 303 跳登录页
+    let repeat_req = Request::builder()
+        .method("GET")
+        .uri("/t/alpha/work")
+        .header(header::ACCEPT, "text/html")
+        .header(header::COOKIE, &stale_cookie)
+        .body(Body::empty())
+        .unwrap();
+    let repeat_resp = fixture
+        .browser
+        .router
+        .clone()
+        .oneshot(repeat_req)
+        .await
+        .unwrap();
+    assert_eq!(repeat_resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        repeat_resp
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/account/login?return_to=%2Ft%2Falpha%2Fwork")
+    );
+    let repeat_cookies: Vec<&str> = repeat_resp
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    assert!(
+        repeat_cookies
+            .iter()
+            .any(|c| c.contains("Max-Age=0") || c.contains("1970")),
+        "expected explicit removal Set-Cookie when session is missing from store, got: {repeat_cookies:?}"
+    );
+
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn valid_session_without_permission_still_returns_403_without_clearing_cookie() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+    let cookie = fixture.browser.cookie.clone().expect("session cookie");
+
+    // 已登录但无权访问 beta 租户：保留真实 403，不重定向也不清 Cookie
+    let req = Request::builder()
+        .method("GET")
+        .uri("/t/beta/work")
+        .header(header::ACCEPT, "text/html")
+        .header("sec-fetch-mode", "navigate")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .unwrap();
+    let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    assert!(resp.headers().get(header::LOCATION).is_none());
+
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_tooltip() {
+    let mut fixture = Fixture::new_localized().await;
+    fixture.browser.login().await;
+    let cookie = fixture.browser.cookie.clone().expect("session cookie");
+    let cookie_with_tz = format!(
+        "{cookie}; {}=Asia%2FDubai",
+        kxed_livecell::fly::panel::TIMEZONE_COOKIE
+    );
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/account/sessions")
+        .header(header::ACCEPT, "text/html")
+        .header(header::COOKIE, &cookie_with_tz)
+        .body(Body::empty())
+        .unwrap();
+    let resp = fixture.browser.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let html = String::from_utf8(body.to_vec()).unwrap();
+
+    // 当前会话行的 登录时间、最近活跃、到期时间 3 个 <time> 均统一带 Asia/Dubai 与 UTC+04:00 悬停提示
+    assert_eq!(
+        html.matches(r#"data-livecell-tz="Asia/Dubai""#).count(),
+        3,
+        "{html}"
+    );
+    assert_eq!(
+        html.matches("UTC+04:00\"").count(),
+        3,
+        "all 3 session timestamps (created_at, last_seen_at, expires_at) must show UTC+04:00 in title: {html}"
+    );
+
+    fixture.running.shutdown().await.unwrap();
+}

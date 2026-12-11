@@ -2,8 +2,10 @@ use super::super::Failure;
 use crate::auth::{AuthError, AuthKind, AuthSessionInfo};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
+use kxed_livecell::elements::{HtmlTime, ToHtml};
 use kxed_livecell::fly::account::AccountError;
-use kxed_livecell::Viewer;
+use kxed_livecell::fly::ViewerTimezone;
+use kxed_livecell::{Html, Viewer};
 
 pub(super) async fn list_active_sessions(
     accounts: &FlyAccounts,
@@ -72,4 +74,91 @@ pub(super) async fn verify_csrf(session: &Session, csrf: &str) -> Result<(), Fai
                 CsrfError::Unavailable => AccountError::Unavailable,
             })
         })
+}
+
+/// 统一按用户时区格式化登录设备页的时间戳（登录时间、最近活跃、到期时间共用）：
+/// 服务端按选定时区渲染墙钟文本并在悬停 `title` 中展示时区偏移（如 `UTC+04:00`），同时保留
+/// `datetime` 与 `data-livecell-local-time`/`data-livecell-tz` 供前端 `localTimePlugin` 对齐。
+pub(super) fn format_session_timestamp(unix_secs: i64, tz: Option<&str>) -> Html {
+    let utc = ViewerTimezone::utc();
+    let iso = utc
+        .format_strftime(unix_secs, "%Y-%m-%dT%H:%M:%SZ")
+        .unwrap_or_else(|_| unix_secs.to_string());
+    let viewer_tz = tz
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .and_then(|value| ViewerTimezone::new(value).ok());
+    let effective = viewer_tz.as_ref().unwrap_or(&utc);
+    let shown = effective.format_datetime(unix_secs);
+    let title = effective
+        .format_strftime(unix_secs, "%Y-%m-%d %H:%M:%S UTC%:z")
+        .unwrap_or_else(|_| format!("{shown} UTC+00:00"));
+    let mut el = HtmlTime::new()
+        .attr("datetime", &iso)
+        .attr("data-livecell-local-time", "datetime")
+        .attr("title", &title)
+        .child(Html::text(&shown));
+    if let Some(tz) = viewer_tz.as_ref() {
+        el = el.attr("data-livecell-tz", tz.as_str());
+    }
+    el.to_html()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_session_timestamp;
+
+    #[test]
+    fn formats_timestamps_consistently_in_user_timezone_with_offset_tooltip() {
+        // 2026-12-11T20:12:09Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 00:12:09
+        let created = 1_797_019_929_i64;
+        // 2026-12-11T20:22:01Z -> Asia/Dubai (UTC+04:00) 为 2026-12-12 00:22:01
+        let last_seen = 1_797_020_521_i64;
+
+        let created_node = format_session_timestamp(created, Some("Asia/Dubai"));
+        let created_html = created_node.__rendered();
+        let last_seen_node = format_session_timestamp(last_seen, Some("Asia/Dubai"));
+        let last_seen_html = last_seen_node.__rendered();
+
+        assert!(
+            created_html.contains(r#"datetime="2026-12-11T20:12:09Z""#),
+            "{created_html}"
+        );
+        assert!(
+            created_html.contains(r#"data-livecell-tz="Asia/Dubai""#),
+            "{created_html}"
+        );
+        assert!(
+            created_html.contains(r#"title="2026-12-12 00:12:09 UTC+04:00""#),
+            "{created_html}"
+        );
+        assert!(
+            created_html.contains(">2026-12-12 00:12:09</time>"),
+            "{created_html}"
+        );
+        assert!(
+            last_seen_html.contains(r#"title="2026-12-12 00:22:01 UTC+04:00""#),
+            "{last_seen_html}"
+        );
+        assert!(
+            last_seen_html.contains(">2026-12-12 00:22:01</time>"),
+            "{last_seen_html}"
+        );
+    }
+
+    #[test]
+    fn formats_without_configured_timezone_with_utc_offset_tooltip() {
+        let node = format_session_timestamp(1_797_019_929, None);
+        let html = node.__rendered();
+        assert!(
+            html.contains(r#"data-livecell-local-time="datetime""#),
+            "{html}"
+        );
+        assert!(!html.contains("data-livecell-tz="), "{html}");
+        assert!(
+            html.contains(r#"title="2026-12-11 20:12:09 UTC+00:00""#),
+            "{html}"
+        );
+        assert!(html.contains(">2026-12-11 20:12:09</time>"), "{html}");
+    }
 }

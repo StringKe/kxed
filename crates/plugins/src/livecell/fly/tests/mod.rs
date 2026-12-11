@@ -58,6 +58,7 @@ mod public_paths;
 mod register;
 mod remember;
 mod revocation;
+mod revoked_session_redirect;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod roster;
 #[cfg(feature = "livecell-fly-seaorm")]

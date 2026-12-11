@@ -140,6 +140,18 @@ impl Plugin for FlyAccountPlugin {
             return Err(error);
         }
         let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
+        let session_cfg = context.config::<crate::session::SessionConfig>()?;
+        let app_cfg = context.config::<kxed_core::crypto::AppConfig>()?;
+        let explicit_secure = context
+            .process_local_probe()?
+            .configured("session.cookie.secure")?;
+        let cookie_clear = http::session_redirect::SessionCookieClearSpec::from_config(
+            &session_cfg.cookie,
+            session_cfg
+                .cookie
+                .effective_secure(explicit_secure, &app_cfg),
+        );
+        let accounts_for_redirect = self.accounts.clone();
         let transfers = self.transfers.clone();
         let result = context
             .http_transform(HttpStage::ApplicationHooks, move |graphs| {
@@ -150,6 +162,9 @@ impl Plugin for FlyAccountPlugin {
                 graphs
                     .merge_main(merged)
                     .map_main(|m| sso_csp::apply_form_action_middleware(m, form_action_origins))
+                    .map_main(move |m| {
+                        http::session_redirect::apply(m, accounts_for_redirect, cookie_clear)
+                    })
             })
             .and_then(|()| {
                 service.set_guard(guard.as_str()).then_some(()).ok_or_else(|| {

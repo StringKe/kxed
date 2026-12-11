@@ -5,6 +5,7 @@ mod impersonate;
 mod pages;
 mod passkeys;
 mod profile;
+pub(in crate::livecell::fly) mod session_redirect;
 mod sessions;
 mod source;
 mod status;

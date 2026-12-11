@@ -207,3 +207,58 @@ async fn the_config_check_and_startup_reject_the_same_cidrs() {
     assert!(error.to_string().contains(&checked), "{error}");
     assert!(!error.to_string().contains("proxy-secret"), "{error}");
 }
+
+/// CloudFront(15.158.218.104) -> nginx(127.0.0.1) -> kxed：配置 `client_ip_header = "CloudFront-Viewer-Address"` 后，
+/// 授信回环对端精准还原 `ip:port` / `[ipv6]:port` 中的访客真实 IP，非授信对端伪造头被严格忽略。
+#[tokio::test]
+async fn cloudfront_viewer_address_with_port_restores_real_client_ip_only_from_trusted_peer() {
+    let repo = repository(&[
+        ("security.trusted_proxy.policy", json!("forwarded_headers")),
+        ("security.trusted_proxy.cidrs", json!(["127.0.0.1/32"])),
+        (
+            "security.trusted_proxy.client_ip_header",
+            json!("CloudFront-Viewer-Address"),
+        ),
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+    ]);
+    let mut app = secured(repo, echo(), None).await;
+
+    let trusted_v4 = from_peer(
+        Request::get("/")
+            .header("x-forwarded-for", "87.200.63.144, 15.158.218.104")
+            .header("cloudfront-viewer-address", "87.200.63.144:54321")
+            .body(Body::empty())
+            .unwrap(),
+        IpAddr::from([127, 0, 0, 1]),
+    );
+    assert_eq!(
+        call(&app.http, trusted_v4).await,
+        (StatusCode::OK, "87.200.63.144".into())
+    );
+
+    let trusted_v6 = from_peer(
+        Request::get("/")
+            .header("cloudfront-viewer-address", "[2001:db8::9]:54321")
+            .body(Body::empty())
+            .unwrap(),
+        IpAddr::from([127, 0, 0, 1]),
+    );
+    assert_eq!(
+        call(&app.http, trusted_v6).await,
+        (StatusCode::OK, "2001:db8::9".into())
+    );
+
+    let spoofed = from_peer(
+        Request::get("/")
+            .header("x-forwarded-for", "87.200.63.144, 15.158.218.104")
+            .header("cloudfront-viewer-address", "87.200.63.144:54321")
+            .body(Body::empty())
+            .unwrap(),
+        IpAddr::from([198, 51, 100, 77]),
+    );
+    assert_eq!(
+        call(&app.http, spoofed).await,
+        (StatusCode::OK, "198.51.100.77".into())
+    );
+    app.manager.shutdown().await.unwrap();
+}

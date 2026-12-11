@@ -1,0 +1,209 @@
+//! 被吊销或已失效会话的浏览器 HTML GET 导航重定向中间件：携带旧会话/SSO Cookie 访问受保护页面收到 403/401 且会话失效时，
+//! 清空失效 Cookie 并 303 重定向回登录页；已认证但无权限或 AJAX/JSON/API 请求保留原 401/403。
+
+use super::pages::sign_in_again;
+use crate::livecell::fly::FlyAccounts;
+use crate::session::{SameSiteConfig, Session, SessionCookieConfig};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::Next;
+use axum::response::Response;
+use axum::Router;
+use kxed_core::RequestContext;
+use std::sync::Arc;
+use tower_cookies::cookie::SameSite;
+use tower_cookies::Cookie;
+
+/// 清除失效会话 Cookie 所需的属性快照（与 `SessionPlugin` 下发属性保持一致）。
+#[derive(Clone)]
+pub(in crate::livecell::fly) struct SessionCookieClearSpec {
+    name: String,
+    path: String,
+    domain: Option<String>,
+    http_only: bool,
+    same_site: SameSite,
+    secure: bool,
+}
+
+impl SessionCookieClearSpec {
+    pub(in crate::livecell::fly) fn from_config(
+        cookie: &SessionCookieConfig,
+        effective_secure: bool,
+    ) -> Self {
+        let same_site = match cookie.same_site {
+            SameSiteConfig::Strict => SameSite::Strict,
+            SameSiteConfig::Lax => SameSite::Lax,
+            SameSiteConfig::None => SameSite::None,
+        };
+        Self {
+            name: cookie.name.clone(),
+            path: cookie.path.clone(),
+            domain: cookie.domain.clone(),
+            http_only: cookie.http_only,
+            same_site,
+            secure: effective_secure,
+        }
+    }
+
+    fn clear_header(&self) -> Option<HeaderValue> {
+        let mut cookie = Cookie::build((self.name.clone(), ""))
+            .path(self.path.clone())
+            .http_only(self.http_only)
+            .same_site(self.same_site)
+            .secure(self.secure)
+            .build();
+        cookie.make_removal();
+        if let Some(domain) = self.domain.as_deref() {
+            cookie.set_domain(domain.to_owned());
+        }
+        HeaderValue::from_str(&cookie.to_string()).ok()
+    }
+}
+
+struct RedirectState {
+    accounts: Arc<FlyAccounts>,
+    cookie_spec: SessionCookieClearSpec,
+}
+
+pub(in crate::livecell::fly) fn apply(
+    router: Router,
+    accounts: Arc<FlyAccounts>,
+    cookie_spec: SessionCookieClearSpec,
+) -> Router {
+    let state = Arc::new(RedirectState {
+        accounts,
+        cookie_spec,
+    });
+    router.layer(axum::middleware::from_fn_with_state(
+        state,
+        redirect_revoked_session_html_get,
+    ))
+}
+
+async fn redirect_revoked_session_html_get(
+    State(state): State<Arc<RedirectState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.method() != Method::GET || !is_browser_html_get(request.headers()) {
+        return next.run(request).await;
+    }
+    if is_account_route(&state.accounts, request.uri().path()) {
+        return next.run(request).await;
+    }
+
+    let session = request
+        .extensions()
+        .get::<crate::session::tower_sessions::Session>()
+        .cloned()
+        .map(Session::from);
+    let has_session_cookie = has_cookie(request.headers(), &state.cookie_spec.name);
+    let sso = state.accounts.effective_sso();
+    let has_sso_cookie = sso.enabled && has_cookie(request.headers(), sso.effective_cookie_name());
+    let carried_auth_cookie =
+        has_session_cookie || has_sso_cookie || session.as_ref().is_some_and(|s| s.id().is_some());
+    if !carried_auth_cookie {
+        return next.run(request).await;
+    }
+
+    let identity = request
+        .extensions()
+        .get::<RequestContext>()
+        .and_then(|ctx| ctx.identity());
+    let target = request
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_owned());
+    let req_headers = request.headers().clone();
+
+    let response = next.run(request).await;
+    if !matches!(
+        response.status(),
+        StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED
+    ) {
+        return response;
+    }
+
+    let viewer = identity
+        .as_deref()
+        .map(|id| crate::livecell::assembly::viewer(Some(id)));
+    if let Some(ref viewer) = viewer {
+        match state.accounts.is_session_valid(viewer).await {
+            // 会话仍有效：已认证但无权限，保留真实 403。
+            Ok(true) => return response,
+            // 认证存储暂不可用时不误判为登出。
+            Err(_) => return response,
+            Ok(false) => {}
+        }
+    }
+
+    let mut flushed_session = false;
+    if let Some(ref sess) = session {
+        if sess.id().is_some() && sess.flush().await.is_ok() {
+            flushed_session = true;
+        }
+    }
+
+    let mut redirect_resp = sign_in_again(&state.accounts, target.as_deref(), &req_headers);
+    if has_session_cookie && !flushed_session {
+        if let Some(clear) = state.cookie_spec.clear_header() {
+            redirect_resp
+                .headers_mut()
+                .append(header::SET_COOKIE, clear);
+        }
+    }
+    if has_sso_cookie {
+        if let Some(clear_sso) = state.accounts.clear_stateless_cookie(viewer.as_ref()) {
+            redirect_resp
+                .headers_mut()
+                .append(header::SET_COOKIE, clear_sso);
+        }
+    }
+    redirect_resp
+}
+
+fn is_browser_html_get(headers: &HeaderMap) -> bool {
+    if headers.contains_key(header::AUTHORIZATION) {
+        return false;
+    }
+    if headers
+        .get("x-requested-with")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("xmlhttprequest"))
+    {
+        return false;
+    }
+    if headers
+        .get("sec-fetch-mode")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !v.eq_ignore_ascii_case("navigate"))
+    {
+        return false;
+    }
+    kxed_core::accepts_html(headers)
+}
+
+fn is_account_route(accounts: &FlyAccounts, path: &str) -> bool {
+    let base = accounts.base();
+    path == base
+        || path
+            .strip_prefix(base)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn has_cookie(headers: &HeaderMap, name: &str) -> bool {
+    for value in headers.get_all(header::COOKIE) {
+        let Ok(raw) = value.to_str() else {
+            continue;
+        };
+        for pair in raw.split(';') {
+            let Some((k, v)) = pair.split_once('=') else {
+                continue;
+            };
+            if k.trim() == name && !v.trim().is_empty() {
+                return true;
+            }
+        }
+    }
+    false
+}

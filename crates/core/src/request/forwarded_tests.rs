@@ -210,3 +210,91 @@ fn resolve_forwarded_client_prefers_custom_header_and_blocks_invalid_fallback() 
         ip("198.51.100.9")
     );
 }
+
+#[test]
+fn resolve_forwarded_client_parses_ip_port_and_ipv6_port_in_custom_header() {
+    let cf_viewer = HeaderName::from_static("cloudfront-viewer-address");
+    let x_real_ip = HeaderName::from_static("x-real-ip");
+    let loopback = |addr: IpAddr| addr.is_loopback();
+
+    // CloudFront(15.158.218.104) -> nginx(127.0.0.1) -> kxed：支持 ip:port 格式，精准还原访客 IP。
+    let mut cf_v4 = HeaderMap::new();
+    cf_v4.append(
+        "x-forwarded-for",
+        "87.200.63.144, 15.158.218.104".parse().unwrap(),
+    );
+    cf_v4.append(&cf_viewer, "87.200.63.144:54321".parse().unwrap());
+    assert_eq!(
+        resolve_forwarded_client(
+            &cf_v4,
+            Some("127.0.0.1".parse().unwrap()),
+            true,
+            loopback,
+            Some(&cf_viewer),
+        ),
+        ip("87.200.63.144")
+    );
+    // 非授信对端伪造 CloudFront-Viewer-Address 与 X-Forwarded-For 时一律忽略，返回真实对端 IP。
+    assert_eq!(
+        resolve_forwarded_client(
+            &cf_v4,
+            Some("198.51.100.88".parse().unwrap()),
+            true,
+            loopback,
+            Some(&cf_viewer),
+        ),
+        ip("198.51.100.88")
+    );
+
+    // IPv6 [ipv6]:port 与 X-Real-IP 均正常解析。
+    let mut cf_v6 = HeaderMap::new();
+    cf_v6.append(&cf_viewer, "[2001:db8::42]:54321".parse().unwrap());
+    assert_eq!(
+        resolve_forwarded_client(
+            &cf_v6,
+            Some("127.0.0.1".parse().unwrap()),
+            true,
+            loopback,
+            Some(&cf_viewer),
+        ),
+        ip("2001:db8::42")
+    );
+    let mut real_ip = HeaderMap::new();
+    real_ip.append(
+        "x-forwarded-for",
+        "87.200.63.144, 15.158.218.104".parse().unwrap(),
+    );
+    real_ip.append(&x_real_ip, "87.200.63.144".parse().unwrap());
+    assert_eq!(
+        resolve_forwarded_client(
+            &real_ip,
+            Some("127.0.0.1".parse().unwrap()),
+            true,
+            loopback,
+            Some(&x_real_ip),
+        ),
+        ip("87.200.63.144")
+    );
+
+    // 畸形端口严格拒绝，不回退至 X-Forwarded-For。
+    for bad in [
+        "87.200.63.144:99999",
+        "87.200.63.144:abc",
+        "[2001:db8::42]:",
+    ] {
+        let mut malformed = HeaderMap::new();
+        malformed.append("x-forwarded-for", "87.200.63.144".parse().unwrap());
+        malformed.append(&cf_viewer, bad.parse().unwrap());
+        assert_eq!(
+            resolve_forwarded_client(
+                &malformed,
+                Some("127.0.0.1".parse().unwrap()),
+                true,
+                loopback,
+                Some(&cf_viewer),
+            ),
+            None,
+            "malformed value `{bad}` must not fall back"
+        );
+    }
+}

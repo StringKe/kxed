@@ -1,3 +1,4 @@
+use super::format::format_session_timestamp;
 use super::ua::{parse_user_agent, truncate_user_agent};
 use crate::auth::AuthSessionInfo;
 use crate::livecell::fly::http::words::Words;
@@ -6,7 +7,6 @@ use kxed_livecell::elements::{
     HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
     HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
-use kxed_livecell::fly::account::format_timestamp_in_tz;
 use kxed_livecell::sdui::{Badge, Color, EmptyState, Size};
 use kxed_livecell::Html as Content;
 
@@ -131,17 +131,17 @@ fn session_row(
         .child(
             HtmlTd::new()
                 .class("kxed-fly-sessions-meta")
-                .child(format_timestamp_in_tz(info.created_at, tz)),
+                .child(format_session_timestamp(info.created_at, tz)),
         )
         .child(
             HtmlTd::new()
                 .class("kxed-fly-sessions-meta")
-                .child(format_timestamp_in_tz(info.last_seen_at, tz)),
+                .child(format_session_timestamp(info.last_seen_at, tz)),
         )
         .child(
             HtmlTd::new()
                 .class("kxed-fly-sessions-meta")
-                .child(format_timestamp_in_tz(info.expires_at, tz)),
+                .child(format_session_timestamp(info.expires_at, tz)),
         )
         .child(
             HtmlTd::new()

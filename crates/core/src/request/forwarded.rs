@@ -110,6 +110,9 @@ fn parse_single_ip(raw: &str) -> Option<IpAddr> {
     if let Ok(ip) = raw.parse::<IpAddr>() {
         return Some(ip);
     }
+    if let Ok(addr) = raw.parse::<SocketAddr>() {
+        return Some(addr.ip());
+    }
     raw.strip_prefix('[')
         .and_then(|inner| inner.strip_suffix(']'))
         .and_then(|inner| inner.parse::<Ipv6Addr>().ok())

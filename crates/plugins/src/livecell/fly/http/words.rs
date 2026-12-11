@@ -32,7 +32,13 @@ impl Words {
             None => Language::default(),
         };
         let brand = accounts.effective_brand_html(None, &language);
-        let timezone = requested_timezone(headers);
+        let timezone = requested_timezone(headers).or_else(|| {
+            accounts
+                .fly_config()
+                .filter(|cfg| cfg.default_timezone.is_some())
+                .and_then(|cfg| cfg.normalized_default_timezone().ok())
+                .map(|tz| tz.as_str().to_owned())
+        });
         Self {
             language,
             layout: installed.and_then(|installed| installed.layout.clone()),
@@ -202,8 +208,8 @@ fn requested_timezone(headers: &HeaderMap) -> Option<String> {
                     .decode_utf8_lossy()
                     .trim()
                     .to_owned();
-                if kxed_livecell::fly::ViewerTimezone::new(&candidate).is_ok() {
-                    return Some(candidate);
+                if let Ok(tz) = kxed_livecell::fly::ViewerTimezone::new(&candidate) {
+                    return Some(tz.as_str().to_owned());
                 }
             }
         }
