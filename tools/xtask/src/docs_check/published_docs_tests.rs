@@ -1,4 +1,7 @@
-use super::published_docs::{ascii_diagrams, borrowed_names, is_example_readme, nav_pages};
+use super::published_docs::{
+    ascii_diagrams, borrowed_names, collect_pages, is_example_readme, is_published_doc,
+};
+use super::Tracked;
 
 const DOCUMENT: &str = "docs/guide/01-start.md";
 
@@ -105,10 +108,47 @@ fn only_direct_example_readmes_are_published_pages() {
 }
 
 #[test]
-fn nav_pages_lists_every_group_page_in_order() {
-    let nav = "[[section]]\nkey = \"a\"\n[[section.group]]\npages = [{ path = \"docs/A.md\" }, { path = \"docs/B.md\" }]\n[[section]]\nkey = \"b\"\n[[section.group]]\npages = [{ path = \"docs/C.md\" }]\n";
+fn published_doc_discovery_does_not_depend_on_site_nav() {
+    let tracked = Tracked::new([
+        "README.md".to_owned(),
+        "SECURITY.md".to_owned(),
+        "CHANGELOG.md".to_owned(),
+        "CLAUDE.md".to_owned(),
+        ".claude/skills/add-plugin/SKILL.md".to_owned(),
+        "docs/GUIDE.md".to_owned(),
+        "docs/guide/01-start.md".to_owned(),
+        "docs/guide/01-start.rs".to_owned(),
+        "crates/kxed/README.md".to_owned(),
+        "crates/plugins/docs/AUTH.md".to_owned(),
+        "crates/livecell/assets/vendor/README.md".to_owned(),
+        "crates/plugins/tests/ip/data/README.md".to_owned(),
+        "deploy/k8s/README.md".to_owned(),
+        "desktop/README.md".to_owned(),
+        "packages/game-framework-core/README.md".to_owned(),
+        "examples/README.md".to_owned(),
+        "examples/hello/README.md".to_owned(),
+        "examples/hello/docs/README.md".to_owned(),
+        "third_party/foo/README.md".to_owned(),
+    ]);
     assert_eq!(
-        nav_pages(nav).unwrap(),
-        ["docs/A.md", "docs/B.md", "docs/C.md"]
+        collect_pages(&tracked),
+        [
+            "README.md",
+            "SECURITY.md",
+            "crates/kxed/README.md",
+            "crates/plugins/docs/AUTH.md",
+            "deploy/k8s/README.md",
+            "desktop/README.md",
+            "docs/GUIDE.md",
+            "docs/guide/01-start.md",
+            "examples/README.md",
+            "examples/hello/README.md",
+            "packages/game-framework-core/README.md",
+        ]
     );
+    assert!(!is_published_doc("CHANGELOG.md"));
+    assert!(!is_published_doc("docs/guide/01-start.rs"));
+    assert!(!is_published_doc(
+        "crates/plugins/assets/openapi/vendor/README.md"
+    ));
 }

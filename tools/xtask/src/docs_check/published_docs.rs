@@ -1,13 +1,13 @@
-//! 官网发布的文档（nav.toml 收录的页面、根 README 与各示例 README）面向读者直述 kxed 自己的能力，不借别的框架作对照；
-//! 图用 mermaid，不手画 ASCII 连线，因为官网与 GitHub 都能渲染 mermaid，等宽字体下的字符画换字体就错位。
+//! 面向读者发布的文档（根 README、SECURITY、docs、crates、deploy、desktop、packages 与各示例 README）直述 kxed 自己的能力，不借别的框架作对照；
+//! 图用 mermaid，不手画 ASCII 连线，因为 GitHub 能直接渲染 mermaid，等宽字体下的字符画换字体就错位。
 
 use super::markdown::outline;
 use super::{read, Tracked};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::path::Path;
 
-const NAV: &str = "examples/site/config/nav.toml";
-const ROOT_README: &str = "README.md";
+const EXACT_DOCS: &[&str] = &["README.md", "SECURITY.md", "examples/README.md"];
+const DOC_PREFIXES: &[&str] = &["docs/", "deploy/", "desktop/", "packages/"];
 /// 借鉴对照用的外部框架名，按词边界、大小写不敏感匹配。
 const FRAMEWORKS: &[&str] = &[
     "Laravel",
@@ -38,40 +38,29 @@ const BOX_PARTS: &[&str] = &["+->", "--+"];
 /// 用 ASCII 字符画的树枝，Unicode 目录树（├ └ │）不在此列。
 const TREE_BRANCHES: &[&str] = &["|-- ", "`-- ", "+-- "];
 
-/// nav.toml 里全部页面的 `path`，按出现顺序。
-pub(super) fn nav_pages(source: &str) -> Result<Vec<String>> {
-    let table: toml::Table = source.parse().context("nav.toml does not parse")?;
-    let mut pages = Vec::new();
-    for section in table
-        .get("section")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        for group in section
-            .get("group")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            for page in group
-                .get("pages")
-                .and_then(toml::Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                pages.extend(
-                    page.get("path")
-                        .and_then(toml::Value::as_str)
-                        .map(str::to_owned),
-                );
-            }
-        }
+/// 仓库内面向读者发布的文档集合，不依赖已计划退役的 `examples/site/config/nav.toml`。
+pub(super) fn is_published_doc(path: &str) -> bool {
+    if !path.ends_with(".md") {
+        return false;
     }
-    Ok(pages)
+    if EXACT_DOCS.contains(&path) || DOC_PREFIXES.iter().any(|prefix| path.starts_with(prefix)) {
+        return true;
+    }
+    if path.starts_with("crates/") {
+        return !path.contains("/vendor/") && !path.contains("/tests/");
+    }
+    is_example_readme(path)
 }
 
-/// 官网把 `examples/<name>/README.md` 逐个发布成示例页，与 nav.toml 里的页面同受检查。
+/// 按仓库文件自动发现全部已发布文档，避免删除 `examples/site` 后扫描范围静默缩水。
+pub(super) fn collect_pages(tracked: &Tracked) -> Vec<&str> {
+    tracked
+        .markdown()
+        .filter(|path| is_published_doc(path))
+        .collect()
+}
+
+/// 每个直接子示例的 `examples/<name>/README.md` 同属面向读者的发布文档。
 pub(super) fn is_example_readme(path: &str) -> bool {
     path.strip_prefix("examples/")
         .and_then(|rest| rest.strip_suffix("/README.md"))
@@ -154,21 +143,8 @@ pub(super) fn ascii_diagrams(document: &str, source: &str) -> Vec<String> {
 }
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
-    let mut pages = Vec::new();
-    if tracked.is_file(NAV) {
-        pages = nav_pages(&read(root, NAV)?)?;
-    }
-    if tracked.is_file(ROOT_README) {
-        pages.push(ROOT_README.to_owned());
-    }
-    pages.extend(
-        tracked
-            .files()
-            .filter(|path| is_example_readme(path))
-            .map(str::to_owned),
-    );
     let mut failures = Vec::new();
-    for page in pages.iter().filter(|page| tracked.is_file(page)) {
+    for page in collect_pages(tracked) {
         let source = read(root, page)?;
         failures.extend(borrowed_names(page, &source));
         failures.extend(ascii_diagrams(page, &source));
