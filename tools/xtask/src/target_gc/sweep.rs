@@ -10,36 +10,54 @@ pub(crate) struct Report {
     pub entries: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Policy {
+    pub keep: usize,
+    pub keep_bins: usize,
+    pub dry_run: bool,
+}
+
 pub(crate) fn clean_target(
     target_dir: &Path,
     live_hashes: &HashSet<String>,
-    keep: usize,
-    dry_run: bool,
+    policy: Policy,
 ) -> Result<Report> {
     let mut report = Report::default();
     for profile_dir in discover_profile_dirs(target_dir)? {
         clean_hex_dir(
             &profile_dir.join("deps"),
             live_hashes,
-            keep,
-            dry_run,
+            policy,
+            true,
+            &mut report,
+        )?;
+        clean_hex_dir(
+            &profile_dir.join("examples"),
+            live_hashes,
+            policy,
+            true,
             &mut report,
         )?;
         clean_hex_dir(
             &profile_dir.join("build"),
             live_hashes,
-            keep,
-            dry_run,
+            policy,
+            false,
             &mut report,
         )?;
         clean_hex_dir(
             &profile_dir.join(".fingerprint"),
             live_hashes,
-            keep,
-            dry_run,
+            policy,
+            false,
             &mut report,
         )?;
-        clean_incremental_dir(&profile_dir.join("incremental"), keep, dry_run, &mut report)?;
+        clean_incremental_dir(
+            &profile_dir.join("incremental"),
+            policy.keep,
+            policy.dry_run,
+            &mut report,
+        )?;
     }
     Ok(report)
 }
@@ -80,8 +98,8 @@ fn is_profile_dir(dir: &Path) -> bool {
 fn clean_hex_dir(
     dir: &Path,
     live_hashes: &HashSet<String>,
-    keep: usize,
-    dry_run: bool,
+    policy: Policy,
+    apply_bin_limit: bool,
     report: &mut Report,
 ) -> Result<()> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -93,6 +111,10 @@ fn clean_hex_dir(
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
+        if apply_bin_limit && is_temp_stream_artifact(name) {
+            remove_entry(&path, policy.dry_run, report)?;
+            continue;
+        }
         let Some((stem, hash)) = split_hex_hash(name) else {
             continue;
         };
@@ -104,23 +126,45 @@ fn clean_hex_dir(
             .push(path);
     }
 
-    for (_, generations) in by_stem {
+    for (stem, generations) in by_stem {
         let mut stale: Vec<(SystemTime, Vec<PathBuf>)> = Vec::new();
+        let mut is_exec_stem = false;
         for (hash, paths) in generations {
+            if apply_bin_limit && !stem.starts_with("lib") && has_executable_artifact(&paths) {
+                is_exec_stem = true;
+            }
             if live_hashes.contains(&hash) {
                 continue;
             }
             let mtime = max_mtime(&paths);
             stale.push((mtime, paths));
         }
+        let limit = if is_exec_stem {
+            policy.keep_bins
+        } else {
+            policy.keep
+        };
         stale.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-        for (_, paths) in stale.into_iter().skip(keep) {
+        for (_, paths) in stale.into_iter().skip(limit) {
             for path in paths {
-                remove_entry(&path, dry_run, report)?;
+                remove_entry(&path, policy.dry_run, report)?;
             }
         }
     }
     Ok(())
+}
+
+fn is_temp_stream_artifact(name: &str) -> bool {
+    name.contains(".temp-stream-")
+}
+
+fn has_executable_artifact(paths: &[PathBuf]) -> bool {
+    paths.iter().any(|path| {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        !name.contains('.') || name.ends_with(".exe")
+    })
 }
 
 fn clean_incremental_dir(
@@ -160,7 +204,7 @@ fn clean_incremental_dir(
     Ok(())
 }
 
-/// 从文件路径或文件名提取 `(<stem>, <16位hex>)`，兼容 `.rlib`、`.rmeta`、`.dSYM` 与无后缀可执行文件。
+/// 从文件路径或文件名提取 `(<stem>, <16位hex>)`，兼容 `.rlib`、`.rmeta`、`.rcgu.o`、`.dSYM` 与无后缀可执行文件。
 pub(crate) fn split_hex_hash(path_or_name: &str) -> Option<(&str, &str)> {
     let name = Path::new(path_or_name).file_name()?.to_str()?;
     let base = strip_known_suffixes(name);
@@ -172,8 +216,12 @@ pub(crate) fn split_hex_hash(path_or_name: &str) -> Option<(&str, &str)> {
 }
 
 fn strip_known_suffixes(mut name: &str) -> &str {
+    if name.ends_with(".rcgu.o") {
+        return name.split('.').next().unwrap_or(name);
+    }
     for suffix in [
-        ".dSYM", ".rlib", ".rmeta", ".dylib", ".so", ".dll", ".exe", ".pdb", ".dwp", ".d",
+        ".dSYM", ".rlib", ".rmeta", ".dylib", ".so", ".dll", ".exe", ".pdb", ".dwp", ".d", ".o",
+        ".a",
     ] {
         if let Some(stripped) = name.strip_suffix(suffix) {
             name = stripped;

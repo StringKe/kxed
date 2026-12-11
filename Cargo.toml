@@ -234,7 +234,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kxed_loom)"] }
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 
-# 门禁在 --all-targets --all-features 下链接约一百个测试二进制：关掉外部依赖 debug info 并为工作区保留行号表，unpacked 省掉 macOS dsymutil 与大体积 .dSYM。
+# 门禁在 --all-targets --all-features 下链接 180+ 个测试二进制：关掉外部依赖与构建脚本/过程宏 debug info，
+# 工作区 dev 保留行号表（保证 panic backtrace）并用 unpacked 省掉 macOS dsymutil 与大体积 .dSYM。
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
@@ -242,6 +243,16 @@ split-debuginfo = "unpacked"
 [profile.dev.package."*"]
 debug = false
 
-# 测试二进制不带 debug info，断言与 panic 的 file:line 来自 Location，不受影响。
+[profile.dev.build-override]
+debug = false
+
+# 测试二进制不带 debug info 与符号表，且关闭 test 增量缓存（避免多特性组合下 incremental 膨胀至数百 GiB）；
+# 断言与 panic 的 file:line 来自 core::panic::Location，不受影响；本地如需增量测试可用 CARGO_INCREMENTAL=1 覆盖。
 [profile.test]
+debug = false
+split-debuginfo = "off"
+strip = "symbols"
+incremental = false
+
+[profile.test.build-override]
 debug = false

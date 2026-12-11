@@ -1,2 +1,5 @@
 [alias]
 xtask = "run --locked --quiet -p xtask --"
+
+[net]
+retry = 3

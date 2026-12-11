@@ -1,4 +1,4 @@
-use super::sweep::{clean_target, split_hex_hash, split_incremental_name};
+use super::sweep::{clean_target, split_hex_hash, split_incremental_name, Policy};
 use super::{format_bytes, parse_artifact_hashes, Options};
 use std::collections::HashSet;
 use std::fs;
@@ -12,17 +12,27 @@ fn options_parse_defaults_and_flags() {
         Options::parse(&[]).unwrap(),
         Options {
             dry_run: false,
-            keep: 2
+            keep: 2,
+            keep_bins: 1,
         }
     );
     assert_eq!(
-        Options::parse(&["--dry-run".into(), "--keep".into(), "1".into()]).unwrap(),
+        Options::parse(&[
+            "--dry-run".into(),
+            "--keep".into(),
+            "1".into(),
+            "--keep-bins".into(),
+            "0".into(),
+        ])
+        .unwrap(),
         Options {
             dry_run: true,
-            keep: 1
+            keep: 1,
+            keep_bins: 0,
         }
     );
     assert!(Options::parse(&["--keep".into()]).is_err());
+    assert!(Options::parse(&["--keep-bins".into()]).is_err());
     assert!(Options::parse(&["--unknown".into()]).is_err());
 }
 
@@ -39,6 +49,14 @@ fn splits_artifact_hex_hashes_and_incremental_names() {
     assert_eq!(
         split_hex_hash("ipc-0123456789abcdef"),
         Some(("ipc", "0123456789abcdef"))
+    );
+    assert_eq!(
+        split_hex_hash("xtask-1cd906886076ff23.1rp9qgnbymyvujav3yez116f3.0ek21ho.rcgu.o"),
+        Some(("xtask", "1cd906886076ff23"))
+    );
+    assert_eq!(
+        split_hex_hash("libfoo-0123456789abcdef.o"),
+        Some(("libfoo", "0123456789abcdef"))
     );
     assert_eq!(split_hex_hash("plain-file.txt"), None);
     assert_eq!(
@@ -83,12 +101,30 @@ fn preserves_live_hashes_and_newest_generations_while_pruning_stale_ones() {
     fs::write(inc.join("foo-3cccccccccccc/session"), vec![0u8; 50]).unwrap();
 
     let live = HashSet::from(["1111111111111111".to_owned()]);
-    let dry = clean_target(temp.path(), &live, 1, true).unwrap();
+    let dry = clean_target(
+        temp.path(),
+        &live,
+        Policy {
+            keep: 1,
+            keep_bins: 1,
+            dry_run: true,
+        },
+    )
+    .unwrap();
     assert_eq!(dry.entries, 3);
     assert_eq!(dry.bytes, 200);
     assert!(deps.join("libfoo-2222222222222222.rlib").exists());
 
-    let applied = clean_target(temp.path(), &live, 1, false).unwrap();
+    let applied = clean_target(
+        temp.path(),
+        &live,
+        Policy {
+            keep: 1,
+            keep_bins: 1,
+            dry_run: false,
+        },
+    )
+    .unwrap();
     assert_eq!(applied, dry);
     assert!(deps.join("libfoo-1111111111111111.rlib").exists());
     assert!(!deps.join("libfoo-2222222222222222.rlib").exists());
@@ -96,6 +132,62 @@ fn preserves_live_hashes_and_newest_generations_while_pruning_stale_ones() {
     assert!(!inc.join("foo-1aaaaaaaaaaaa").exists());
     assert!(!inc.join("foo-2bbbbbbbbbbbb").exists());
     assert!(inc.join("foo-3cccccccccccc").exists());
+}
+
+#[test]
+fn prunes_stale_test_binaries_rcgu_objects_and_temp_streams() {
+    let temp = tempdir().unwrap();
+    let deps = temp.path().join("debug/deps");
+    let examples = temp.path().join("debug/examples");
+    fs::create_dir_all(&deps).unwrap();
+    fs::create_dir_all(&examples).unwrap();
+
+    fs::write(deps.join("integration-1111111111111111"), vec![0u8; 500]).unwrap();
+    fs::write(
+        deps.join("integration-1111111111111111.abc123.001.rcgu.o"),
+        vec![0u8; 200],
+    )
+    .unwrap();
+    fs::write(deps.join("libbar-1111111111111111.rlib"), vec![0u8; 100]).unwrap();
+    fs::write(examples.join("demo-1111111111111111"), vec![0u8; 300]).unwrap();
+    fs::write(deps.join("xtask-aaaa.temp-stream-123456"), vec![0u8; 50]).unwrap();
+    thread::sleep(Duration::from_millis(20));
+
+    fs::write(deps.join("integration-2222222222222222"), vec![0u8; 500]).unwrap();
+    fs::write(
+        deps.join("integration-2222222222222222.def456.002.rcgu.o"),
+        vec![0u8; 200],
+    )
+    .unwrap();
+    fs::write(deps.join("libbar-2222222222222222.rlib"), vec![0u8; 100]).unwrap();
+    fs::write(examples.join("demo-2222222222222222"), vec![0u8; 300]).unwrap();
+
+    let live = HashSet::new();
+    let report = clean_target(
+        temp.path(),
+        &live,
+        Policy {
+            keep: 2,
+            keep_bins: 1,
+            dry_run: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(report.entries, 4);
+    assert_eq!(report.bytes, 500 + 200 + 300 + 50);
+    assert!(!deps.join("integration-1111111111111111").exists());
+    assert!(!deps
+        .join("integration-1111111111111111.abc123.001.rcgu.o")
+        .exists());
+    assert!(deps.join("integration-2222222222222222").exists());
+    assert!(deps
+        .join("integration-2222222222222222.def456.002.rcgu.o")
+        .exists());
+    assert!(deps.join("libbar-1111111111111111.rlib").exists());
+    assert!(deps.join("libbar-2222222222222222.rlib").exists());
+    assert!(!examples.join("demo-1111111111111111").exists());
+    assert!(examples.join("demo-2222222222222222").exists());
+    assert!(!deps.join("xtask-aaaa.temp-stream-123456").exists());
 }
 
 #[test]

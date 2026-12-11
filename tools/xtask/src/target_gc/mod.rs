@@ -11,19 +11,22 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub const USAGE: &str = "target-gc [--dry-run] [--keep <n>]";
+pub const USAGE: &str = "target-gc [--dry-run] [--keep <n>] [--keep-bins <n>]";
 const DEFAULT_KEEP: usize = 2;
+const DEFAULT_KEEP_BINS: usize = 1;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     pub dry_run: bool,
     pub keep: usize,
+    pub keep_bins: usize,
 }
 
 impl Options {
     pub(crate) fn parse(args: &[String]) -> Result<Self> {
         let mut dry_run = false;
         let mut keep = DEFAULT_KEEP;
+        let mut keep_bins = DEFAULT_KEEP_BINS;
         let mut iter = args.iter();
         while let Some(arg) = iter.next() {
             match arg.as_str() {
@@ -38,10 +41,24 @@ impl Options {
                         )
                     })?;
                 }
+                "--keep-bins" => {
+                    let Some(value) = iter.next() else {
+                        bail!("--keep-bins requires a non-negative integer; usage: cargo xtask {USAGE}");
+                    };
+                    keep_bins = value.parse::<usize>().map_err(|_| {
+                        anyhow::anyhow!(
+                            "invalid --keep-bins value `{value}`; usage: cargo xtask {USAGE}"
+                        )
+                    })?;
+                }
                 other => bail!("unknown option `{other}`; usage: cargo xtask {USAGE}"),
             }
         }
-        Ok(Self { dry_run, keep })
+        Ok(Self {
+            dry_run,
+            keep,
+            keep_bins,
+        })
     }
 }
 
@@ -56,7 +73,12 @@ pub fn run(args: Vec<String>) -> Result<()> {
             continue;
         }
         let live_hashes = collect_live_hashes(&root, &target);
-        let report = sweep::clean_target(&target.dir, &live_hashes, options.keep, options.dry_run)?;
+        let policy = sweep::Policy {
+            keep: options.keep,
+            keep_bins: options.keep_bins,
+            dry_run: options.dry_run,
+        };
+        let report = sweep::clean_target(&target.dir, &live_hashes, policy)?;
         let label = target.dir.strip_prefix(&root).unwrap_or(&target.dir);
         let verb = if options.dry_run {
             "would free"
