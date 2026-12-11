@@ -1235,6 +1235,11 @@ path = "tests/templates/integration/main.rs"
 required-features = ["templates-autoreload", "security"]
 
 [[test]]
+name = "bugfix_properties"
+path = "tests/bugfix_properties.rs"
+required-features = ["auth-sync", "domain-events", "livecell-fly", "rpc-mcp"]
+
+[[test]]
 name = "vite_integration"
 path = "tests/vite/integration/main.rs"
 required-features = ["vite"]
