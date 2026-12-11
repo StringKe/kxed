@@ -113,7 +113,7 @@
   animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
 }
 
-/* 跨页导航在途超过 --kxed-delay-progress 后 runtime 在 body 末尾放这条视口顶端的主色进度条。它是真实元素而不是页面根的伪元素：页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */
+/* 跨页导航或普通同源全页跳转触发后 runtime 立即在 body 末尾放这条视口顶端的主色进度条；页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */
 .kxed-route-progress {
   position: fixed;
   z-index: var(--kxed-z-notification);
@@ -130,6 +130,58 @@
   transform: scaleX(1);
   opacity: 0;
   transition: transform var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in) var(--kxed-duration-fast);
+}
+
+/* 导航链接点击后 0ms 加载态：给被点链接标记进度光标与轻柔主色指示，行尾呈现克制的微型加载环，不撑高行高、不抢焦点。 */
+a[data-kxed-nav-loading="true"] {
+  cursor: progress;
+}
+
+:is(a.kxed-nav-item, a.kxed-topnav-link)[data-kxed-nav-loading="true"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+:is(a.kxed-nav-item, a.kxed-topnav-link)[data-kxed-nav-loading="true"]::after {
+  content: '';
+  box-sizing: border-box;
+  flex: none;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  border: var(--kxed-icon-stroke) solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: var(--kxed-radius-pill);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
+  margin-inline-start: auto;
+}
+
+/* 桌面折叠侧栏仅保留图标列，改以轻柔脉冲提示加载中，避免行尾指示环挤偏图标。 */
+@media (width > 48rem) {
+  .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
+    display: none;
+  }
+
+  .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar a.kxed-nav-item[data-kxed-nav-loading="true"] :is(.kxed-nav-item-icon, .kxed-nav-initial) {
+    animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-route-progress {
+    animation: none;
+    transform: scaleX(0.9);
+  }
+
+  .kxed-route-progress[data-done] {
+    transition: none;
+  }
+
+  :is(a.kxed-nav-item, a.kxed-topnav-link)[data-kxed-nav-loading="true"]::after {
+    animation: none;
+  }
 }
 
 /* 导航的 morph 提交后 runtime 写一次 data-kxed-entering：只淡入 main 内容区，侧栏与顶栏不动；页面里没有 main 地标时淡入整页。 */

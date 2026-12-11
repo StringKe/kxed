@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'vite-plus/test'
-import { playLeave } from '../dom/entrance.ts'
+import { clearLeaveFeedback, playLeave } from '../dom/entrance.ts'
 import { previewCurrent } from '../dom/nav-preview.ts'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -55,27 +55,63 @@ function pageRoot() {
   return root
 }
 
-test('a cross-page navigation shows the declared skeleton and the top progress bar only after the progress delay and settles both with the response', async () => {
+test('a cross-page navigation shows the top progress bar and link loading state immediately, delays the skeleton, and settles everything with the response', async () => {
   install('0.02s')
   const root = pageRoot()
+  const source = new Node({ 'data-kxed-skeleton': 'dashboard' })
   let finish
-  playLeave(root, new Promise((resolve) => (finish = resolve)), new Node({ 'data-kxed-skeleton': 'dashboard' }))
-  assert.equal(root.main.children.length + document.body.children.length, 0, 'nothing is shown before the delay')
+  playLeave(root, new Promise((resolve) => (finish = resolve)), source)
+  assert.equal(root.main.children.length, 0, 'the skeleton waits for the progress delay')
+  assert.equal(document.body.children.length, 1, 'the top progress bar appears at once')
+  const [bar] = document.body.children
+  assert.equal(bar.className, 'kxed-route-progress')
+  assert.equal(bar.getAttribute('data-done'), null, 'the bar keeps creeping while the request is in flight')
+  assert.equal(source.getAttribute('data-kxed-nav-loading'), 'true')
+  assert.equal(source.getAttribute('aria-busy'), 'true')
   await sleep(60)
   assert.equal(root.main.children.length, 1)
   assert.match(root.main.children[0].innerHTML, /kxed-sk-stat/, 'the dashboard preset has stat cards')
   assert.equal(root.main.children[0].getAttribute('aria-hidden'), 'true')
-  const [bar] = document.body.children
-  assert.equal(bar.className, 'kxed-route-progress')
-  assert.equal(bar.getAttribute('data-done'), null, 'the bar keeps creeping while the request is in flight')
   finish()
   await sleep(5)
   assert.equal(root.main.children.length, 0)
   assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
+  assert.equal(source.getAttribute('data-kxed-nav-loading'), null)
+  assert.equal(source.getAttribute('aria-busy'), null)
   assert.equal(bar.getAttribute('data-done'), '', 'the response completes the bar')
   assert.equal(bar.style.transform, 'matrix(0.5, 0, 0, 1, 0, 0)', 'it completes from where it had got to')
   await sleep(80)
   assert.equal(document.body.children.length, 0, 'and it is gone once the fade has played')
+})
+
+test('a failed cross-page navigation or forced bfcache reset clears progress bar, leaving state and link loading attributes', async () => {
+  install('0.02s')
+  const root = pageRoot()
+  const source = new Node()
+  let rejectNav
+  playLeave(
+    root,
+    new Promise((_, reject) => (rejectNav = reject)).catch(() => {}),
+    source,
+  )
+  assert.equal(document.body.children.length, 1)
+  assert.equal(source.getAttribute('data-kxed-nav-loading'), 'true')
+  rejectNav(new Error('network'))
+  await sleep(80)
+  assert.equal(document.body.children.length, 0)
+  assert.equal(source.getAttribute('data-kxed-nav-loading'), null)
+  assert.equal(source.getAttribute('aria-busy'), null)
+  assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
+
+  const stuckSource = new Node()
+  playLeave(root, new Promise(() => {}), stuckSource)
+  assert.equal(document.body.children.length, 1)
+  assert.equal(stuckSource.getAttribute('data-kxed-nav-loading'), 'true')
+  clearLeaveFeedback(root, true)
+  assert.equal(document.body.children.length, 0)
+  assert.equal(stuckSource.getAttribute('data-kxed-nav-loading'), null)
+  assert.equal(stuckSource.getAttribute('aria-busy'), null)
+  assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
 })
 
 test('each declared shape gets its own skeleton layout', async () => {

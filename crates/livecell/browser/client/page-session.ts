@@ -1,9 +1,10 @@
 import { registerComponents } from '../components'
 import { KxedClient, type KxedClientHost } from './kxed-client'
-import { playLeave } from '../dom/entrance'
+import { clearLeaveFeedback, playLeave } from '../dom/entrance'
 import { ClientValidation } from '../dom/client-validation'
 import { KxedFieldStore } from '../dom/field-store'
 import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
+import { FullPageNavFeedback } from '../dom/nav-feedback'
 import { OptimisticFields } from '../dom/optimistic'
 import { previewCurrent } from '../dom/nav-preview'
 import { KxedTheme, type KxedThemeControl } from '../dom/theme'
@@ -43,6 +44,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
   private readonly failureNotice: FailureNotice
+  private readonly navFeedback: FullPageNavFeedback
+  private transportStarted = false
   private dropped = false
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
@@ -50,10 +53,16 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   constructor(private readonly hooks: KxedHooks) {
     this.themeState = new KxedTheme(hooks)
     this.theme = this.themeState.control
+    this.navFeedback = new FullPageNavFeedback(hooks)
     this.fields = new KxedFieldStore(hooks, () => this.state.root())
     this.validation = new ClientValidation()
     this.optimistic = new OptimisticFields(this.fields, (path) => this.validation.changed(path))
-    this.interactions = new KxedInteractions(this, (keep) => this.fields.flushStaged(keep), { optimistic: this.optimistic, validation: this.validation })
+    this.interactions = new KxedInteractions(
+      this,
+      (keep) => this.fields.flushStaged(keep),
+      { optimistic: this.optimistic, validation: this.validation },
+      (event) => this.navFeedback.handleClick(event),
+    )
     this.effects = new KxedEffects(hooks)
     this.transports = new TransportManager(
       () => this.state.endpoint,
@@ -127,6 +136,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 主题先于交互接管：属性写在 <html> 上，越早写越不会被后续 morph 的重排看见。
     this.themeState.start()
     this.interactions.start()
+    this.navFeedback.start()
     this.fields.start()
     this.optimistic.start(this.hooks)
     this.validation.start(this.hooks)
@@ -143,9 +153,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 从 bfcache 恢复时服务端 page 已 drop，只能按当前 URL 整页重新加载。
     window.addEventListener('pagehide', () => this.drop())
     window.addEventListener('pageshow', (event) => {
-      if (this.dropped && (event as PageTransitionEvent).persisted) window.location.assign(window.location.href)
+      if (this.dropped && (event as PageTransitionEvent).persisted) return void window.location.assign(window.location.href)
+      clearLeaveFeedback(this.state.root(), true)
     })
     document.addEventListener('alpine:init', () => this.initializeAlpine(), { once: true })
+    // runtime.js 作为 defer 脚本执行时 HTML 已解析完毕：立即启动 WS 建连与 capabilities 预取，与 Alpine 初始化并行。
+    this.startTransport()
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => restoreFormDraft(), { once: true })
     } else {
@@ -213,6 +226,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.origin !== window.location.origin) {
         return Promise.reject(new Error('Unsafe Livecell navigation URL'))
       }
+      this.navFeedback.begin(source)
       window.location.assign(target.href)
       return new Promise<KxedResult>(() => {})
     }
@@ -248,7 +262,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     registerComponents(alpine, this.api)
     window.$kxed = this.api
     this.effects.ready()
-    if (!this.state.read()) return
+    this.startTransport()
+  }
+
+  private startTransport() {
+    if (this.transportStarted || this.dropped || !this.state.read()) return
+    this.transportStarted = true
     // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
     this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
     if (!this.state.detached) this.transports.start()
@@ -271,6 +290,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private drop() {
     if (this.dropped) return
     this.dropped = true
+    this.navFeedback.reset(true)
+    clearLeaveFeedback(this.state.root(), true)
     this.themeState.stop()
     this.pump.setClosed()
     this.remountController.stop()

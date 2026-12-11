@@ -1,3 +1,4 @@
+import { markNavLoading } from './nav-feedback'
 import { showRouteProgress } from './route-progress'
 import { showRouteSkeleton } from './route-skeleton'
 
@@ -5,48 +6,58 @@ const ENTERING = 'kxedEntering'
 const LEAVING = 'kxedLeaving'
 const listeners = new WeakMap<HTMLElement, (event: AnimationEvent) => void>()
 const leaving = new WeakMap<HTMLElement, number>()
-const feedback = new WeakMap<HTMLElement, { timer: number; remove: (() => void)[] }>()
+const feedback = new WeakMap<HTMLElement, { timer: number; remove: Array<(immediate?: boolean) => void> }>()
 
-// 取 CSS 时长 token 的毫秒数；取不到（没有样式引擎）返回 NaN，调用方据此不出反馈。
+// 取 CSS 时长 token 的毫秒数；取不到（没有样式引擎）返回 NaN，调用方据此不出骨架屏。
 function tokenMs(root: HTMLElement, name: string) {
   const value = window.getComputedStyle?.(root).getPropertyValue(name).trim() ?? ''
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
 }
 
-// 在途超过 --kxed-delay-progress 才出进度条与占位：短往返不闪；响应到达或失败时一并撤掉。
-function scheduleFeedback(root: HTMLElement, shape: string | undefined) {
-  if (feedback.has(root)) return
-  const delay = tokenMs(root, '--kxed-delay-progress')
-  if (!(delay >= 0)) return
-  const entry: { timer: number; remove: (() => void)[] } = {
-    timer: window.setTimeout(() => {
-      if (root.isConnected && leaving.has(root)) entry.remove.push(showRouteProgress(), showRouteSkeleton(root, shape))
-    }, delay),
-    remove: [],
+// 顶部进度条与链接加载态 0ms 立即呈现；骨架屏延迟 --kxed-delay-progress 后再出，避免快切页时主内容区闪白。
+function startFeedback(root: HTMLElement, shape: string | undefined, source?: Element | null) {
+  let entry = feedback.get(root)
+  if (!entry) {
+    entry = { timer: 0, remove: [showRouteProgress()] }
+    const delay = tokenMs(root, '--kxed-delay-progress')
+    if (delay >= 0) {
+      entry.timer = window.setTimeout(() => {
+        if (root.isConnected && leaving.has(root)) entry!.remove.push(showRouteSkeleton(root, shape))
+      }, delay)
+    }
+    feedback.set(root, entry)
   }
-  feedback.set(root, entry)
+  if (source) entry.remove.push(markNavLoading(source))
 }
 
-function clearFeedback(root: HTMLElement) {
+function clearFeedback(root: HTMLElement, immediate = false) {
   const entry = feedback.get(root)
   if (!entry) return
-  window.clearTimeout(entry.timer)
-  for (const remove of entry.remove) remove()
+  if (entry.timer) window.clearTimeout(entry.timer)
+  for (const remove of entry.remove) remove(immediate)
   feedback.delete(root)
 }
 
-// 跨页导航在途时写 data-kxed-leaving，并按 data-kxed-skeleton 声明的形状（list、list-select、list-media、list-media-select、list-search、form、form-tabs、detail、dashboard，缺省通用页）出占位与顶部进度条；
+/** 强制清理页面根上的导航离开态与进度/骨架反馈（用于 pageshow bfcache 返回或 runtime 销毁）。 */
+export function clearLeaveFeedback(root: HTMLElement | null | undefined, immediate = true) {
+  if (!root) return
+  leaving.delete(root)
+  delete root.dataset[LEAVING]
+  clearFeedback(root, immediate)
+}
+
+// 跨页导航在途时立即写 data-kxed-leaving、顶部进度条与被点链接加载态，延迟后再按 data-kxed-skeleton 出占位；
 // 几次导航重叠时按计数，最后一次结束才摘掉。
 export function playLeave(root: HTMLElement, pending: Promise<unknown>, source?: Element | null) {
   leaving.set(root, (leaving.get(root) || 0) + 1)
   root.dataset[LEAVING] = ''
-  scheduleFeedback(root, source?.closest('[data-kxed-skeleton]')?.getAttribute('data-kxed-skeleton') ?? undefined)
+  startFeedback(root, source?.closest?.('[data-kxed-skeleton]')?.getAttribute('data-kxed-skeleton') ?? undefined, source)
   const done = () => {
     const left = (leaving.get(root) || 1) - 1
     if (left > 0) return void leaving.set(root, left)
     leaving.delete(root)
     delete root.dataset[LEAVING]
-    clearFeedback(root)
+    clearFeedback(root, false)
   }
   pending.then(done, done)
 }

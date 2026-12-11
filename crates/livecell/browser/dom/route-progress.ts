@@ -5,17 +5,29 @@ function durationMs(name: string) {
   return ms > 0 ? ms : 0
 }
 
-/** 在 body 末尾放视口顶端的进度条；返回的函数先把它冻在当前进度，再补满整行、淡出并撤掉。 */
-export function showRouteProgress(): () => void {
+/** 在 body 末尾放视口顶端的进度条；返回的函数先把它冻在当前进度，再补满整行、淡出并撤掉；immediate 为真时立刻移除。 */
+export function showRouteProgress(): (immediate?: boolean) => void {
+  if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return () => {}
+  if (typeof document.body.querySelectorAll === 'function') {
+    for (const stale of document.body.querySelectorAll('.kxed-route-progress:not([data-done])')) stale.remove()
+  }
   const bar = document.createElement('div')
   bar.className = 'kxed-route-progress'
   bar.setAttribute('aria-hidden', 'true')
   document.body.appendChild(bar)
-  return () => {
-    bar.style.transform = window.getComputedStyle(bar).transform
+  let finished = false
+  return (immediate = false) => {
+    if (finished) return
+    finished = true
+    if (!bar.isConnected) return
+    if (immediate) return void bar.remove()
+    const transform = window.getComputedStyle?.(bar).transform
+    if (transform && transform !== 'none') bar.style.transform = transform
     bar.setAttribute('data-done', '')
     void bar.offsetWidth
     bar.style.removeProperty('transform')
-    window.setTimeout(() => bar.remove(), durationMs('--kxed-duration-fast') + durationMs('--kxed-duration-mid'))
+    const wait = durationMs('--kxed-duration-fast') + durationMs('--kxed-duration-mid')
+    if (wait > 0) window.setTimeout(() => bar.remove(), wait)
+    else bar.remove()
   }
 }

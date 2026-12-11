@@ -97,18 +97,18 @@ test('a sidebar click moves the current item at once, shows the skeleton only af
   })
 })
 
-test('a response inside the delay shows neither a skeleton nor a progress bar', async () => {
+test('a response inside the delay never flashes a skeleton and settles the immediate progress bar', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     await page.evaluate(() => {
-      window.__feedbackSeen = false
+      window.__skeletonSeen = false
       new MutationObserver(() => {
-        if (document.querySelector('.kxed-route-skeleton, .kxed-route-progress')) window.__feedbackSeen = true
+        if (document.querySelector('.kxed-route-skeleton')) window.__skeletonSeen = true
       }).observe(document.body, { childList: true, subtree: true })
     })
     await page.locator('.kxed-panel-sidebar a[href="/overlays"]').click()
     await page.waitForURL((url) => url.pathname === '/overlays')
-    await page.waitForTimeout(300)
-    assert.equal(await page.evaluate(() => window.__feedbackSeen), false)
+    await page.locator('.kxed-route-progress').waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => window.__skeletonSeen), false)
   })
 })
 
