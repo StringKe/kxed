@@ -5,15 +5,13 @@ use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
     PluginStop,
 };
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugins::client_meta::{ClientMetaPlugin, IpDatabase};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use tokio::sync::Notify;
 
 type Seen = Arc<Mutex<Vec<String>>>;
-
-const BOOT_WINDOW: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy)]
 enum Outcome {
@@ -25,6 +23,7 @@ enum Outcome {
 struct Dependent {
     seen: Seen,
     outcome: Outcome,
+    hanging: Option<Arc<Notify>>,
 }
 
 impl Dependent {
@@ -32,7 +31,13 @@ impl Dependent {
         Self {
             seen: seen.clone(),
             outcome,
+            hanging: None,
         }
+    }
+
+    fn with_hanging_signal(mut self, hanging: Arc<Notify>) -> Self {
+        self.hanging = Some(hanging);
+        self
     }
 
     fn look(&self, database: &IpDatabase, round: &str) -> PluginResult {
@@ -55,7 +60,12 @@ impl Plugin for Dependent {
         match self.outcome {
             Outcome::Succeed => Ok(()),
             Outcome::Fail => Err(PluginError::message("dependent startup failed")),
-            Outcome::Hang => std::future::pending().await,
+            Outcome::Hang => {
+                if let Some(hanging) = &self.hanging {
+                    hanging.notify_one();
+                }
+                std::future::pending().await
+            }
         }
     }
 
@@ -139,12 +149,20 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     manager
         .provide_framework_state(ProcessTopology::default())
         .unwrap();
+    let hanging = Arc::new(Notify::new());
     manager
-        .register(Dependent::new(&seen, Outcome::Hang))
+        .register(Dependent::new(&seen, Outcome::Hang).with_hanging_signal(hanging.clone()))
         .unwrap();
     manager.register(ClientMetaPlugin::new()).unwrap();
-    let boot = tokio::time::timeout(BOOT_WINDOW, manager.boot()).await;
-    assert!(boot.is_err(), "the hanging dependent never finishes start");
+    let cancelled = tokio::time::timeout(EVENT_LIMIT, async {
+        tokio::select! {
+            result = manager.boot() => panic!("the hanging dependent never finishes start: {result:?}"),
+            () = hanging.notified() => true,
+        }
+    })
+    .await
+    .expect("dependent should reach Hang within EVENT_LIMIT");
+    assert!(cancelled);
     manager.shutdown().await.unwrap();
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
     assert_eq!(*seen.lock().unwrap(), EVERY_ROUND);

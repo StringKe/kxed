@@ -23,6 +23,7 @@ const PINNED: &[(u8, Pinned, Pinned, Pinned)] = &[
     (16, APP_ERR_13, OTHERS_11, &[]),
     (17, APP_ERR_13, OTHERS_11, &[]),
     (18, APP_ERR_13, OTHERS_11, IDENTITY_18),
+    (19, APP_ERR_13, OTHERS_11, IDENTITY_18),
 ];
 
 const IDENTITY_18: Pinned = &[(
