@@ -132,13 +132,16 @@ pub async fn run_relay_loop<Cancel, Tick, TickFut, Surrender, SurrenderFut>(
             () = &mut cancel => return,
             () = async {} => {}
         }
-        let tick = on_tick();
-        tokio::select! {
-            () = &mut cancel => {
-                on_cancel_in_flight().await;
-                return;
+        let cancelled = {
+            let tick = on_tick();
+            tokio::select! {
+                () = &mut cancel => true,
+                () = tick => false,
             }
-            () = tick => {}
+        };
+        if cancelled {
+            on_cancel_in_flight().await;
+            return;
         }
         tokio::select! {
             () = &mut cancel => return,

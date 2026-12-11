@@ -370,6 +370,8 @@ proptest! {
             issued: Arc::new(Mutex::new(Vec::new())),
         };
         let paused_issued = Arc::clone(&paused_svc.issued);
+        let paused_builder_svc = RecordingTokenService::default();
+        let paused_builder_issued = Arc::clone(&paused_builder_svc.issued);
         let paused_abilities: Arc<[AbilityOption]> = abilities.clone().into();
         rt.block_on(async {
             let runtime = LivecellRuntime::default();
@@ -379,14 +381,15 @@ proptest! {
                     ApiTokensPage::new(SharedApiTokenService::new(s1.clone()), Arc::clone(&a1))
                 })
                 .unwrap();
-            let (a2, reason) = (Arc::clone(&paused_abilities), pause_reason.clone());
+            let (s2, a2, reason) = (
+                paused_builder_svc.clone(),
+                Arc::clone(&paused_abilities),
+                pause_reason.clone(),
+            );
             runtime
                 .page("/tokens-paused-builder", move || {
-                    ApiTokensPage::new(
-                        SharedApiTokenService::new(RecordingTokenService::default()),
-                        Arc::clone(&a2),
-                    )
-                    .with_token_issuance_paused(reason.clone())
+                    ApiTokensPage::new(SharedApiTokenService::new(s2.clone()), Arc::clone(&a2))
+                        .with_token_issuance_paused(reason.clone())
                 })
                 .unwrap();
             for path in ["/tokens-paused-svc", "/tokens-paused-builder"] {
@@ -400,6 +403,7 @@ proptest! {
             }
         });
         prop_assert!(paused_issued.lock().expect("lock").is_empty());
+        prop_assert!(paused_builder_issued.lock().expect("lock").is_empty());
 
         let active_svc = RecordingTokenService::default();
         let active_issued = Arc::clone(&active_svc.issued);
@@ -417,9 +421,7 @@ proptest! {
                 .set("field:expires_in_days", "30");
             page.submit(ACTION_ISSUE).await.unwrap();
         });
-        let recorded = active_issued.lock().expect("lock");
-        prop_assert!(recorded.is_empty());
-        prop_assert!(recorded.iter().all(|r| !r.abilities.iter().any(|a| a == "*")));
+        prop_assert!(active_issued.lock().expect("lock").is_empty());
     }
 
     #[test]
