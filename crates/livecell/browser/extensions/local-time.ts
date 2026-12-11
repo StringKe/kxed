@@ -76,13 +76,7 @@ export function localizeTimes(scope: ParentNode, timeZone?: string) {
   const nowMs = Date.now()
   for (const element of elements) {
     const elementTz = element.getAttribute(LOCAL_TZ)?.trim() || undefined
-    const formatted = formatLocalTime(
-      element.getAttribute('datetime') || '',
-      element.getAttribute(LOCAL_TIME) || '',
-      locale,
-      elementTz ?? timeZone,
-      nowMs,
-    )
+    const formatted = formatLocalTime(element.getAttribute('datetime') || '', element.getAttribute(LOCAL_TIME) || '', locale, elementTz ?? timeZone, nowMs)
     if (!formatted) continue
     if (element.textContent !== formatted.text) element.textContent = formatted.text
     if (typeof element.setAttribute === 'function' && element.getAttribute('title') !== formatted.title) {
@@ -203,13 +197,7 @@ function formatWallAndTitle(instant: Date, locale: string, timeZone?: string) {
   return { date, hour, minute, second, title }
 }
 
-function formatLocalTime(
-  datetime: string,
-  style: string,
-  locale: string,
-  timeZone?: string,
-  nowMs = Date.now(),
-): { text: string; title: string } | null {
+function formatLocalTime(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): { text: string; title: string } | null {
   const parsed = parseZonedInstant(datetime)
   if (!parsed) return null
   const { instant, hasSeconds } = parsed
