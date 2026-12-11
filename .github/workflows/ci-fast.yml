@@ -17,9 +17,10 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  CARGO_BUILD_JOBS: "2"
+  CARGO_BUILD_JOBS: "4"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
 
 jobs:
   fast-gates:
@@ -53,7 +54,9 @@ jobs:
         run: cargo xtask docs-check
 
       - name: Run critical REST contract tests (procedure_integration)
-        run: cargo nextest run --locked -p kxed-runtime --features procedure,procedure-host,testing --test procedure_integration
+        run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true' EXIT
+          cargo nextest run --locked -p kxed-runtime --features procedure,procedure-host,testing --test procedure_integration
 
   lint-all-features:
     name: Lint Workspace (All Features)
@@ -140,9 +143,8 @@ jobs:
 
       - name: Run core, runtime & livecell tests
         run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed-core -p kxed-duration -p kxed-i18n -p kxed-macros -p kxed-livecell -p kxed-runtime
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
   test-plugins:
     name: Test Plugins
@@ -162,9 +164,8 @@ jobs:
 
       - name: Run plugins tests
         run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed-plugins
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
   test-facade-smoke:
     name: Test Facade & Smoke
@@ -184,9 +185,8 @@ jobs:
 
       - name: Run facade & smoke tests
         run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed -p kxed-smoke
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
   test-examples-workspace:
     name: Test Examples & Workspace Fixtures
@@ -206,9 +206,8 @@ jobs:
 
       - name: Run examples & workspace fixture tests
         run: |
+          set -euo pipefail; trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --workspace --exclude xtask --exclude kxed-core --exclude kxed-duration --exclude kxed-i18n --exclude kxed-macros --exclude kxed-livecell --exclude kxed-runtime --exclude kxed-plugins --exclude kxed --exclude kxed-smoke --all-targets --all-features
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
   packaging-dry-run:
     name: Packaging Dry-Run
@@ -222,9 +221,10 @@ jobs:
       - name: Setup Rust CI
         uses: ./.github/actions/setup-rust-ci
         with:
-          cache_key: ci-fast-packaging-dry-run
+          cache_key: ci-fast-gates
           free_disk_space: "false"
           install_nextest: "false"
+          save_cache: "false"
 
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run

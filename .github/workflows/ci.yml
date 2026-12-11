@@ -16,9 +16,10 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  CARGO_BUILD_JOBS: "2"
+  CARGO_BUILD_JOBS: "4"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
 
 jobs:
   verify:
@@ -29,24 +30,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/az
-          df -h
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+      - name: Setup Rust CI
+        uses: ./.github/actions/setup-rust-ci
         with:
-          toolchain: 1.98.1
-          components: clippy, rustfmt
-
-      - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
+          cache_key: ci-verify
+          free_disk_space: "true"
+          min_free_disk_gb: "45"
+          install_nextest: "true"
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -74,27 +64,27 @@ jobs:
 
       - name: Run core, runtime & livecell tests
         run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed-core -p kxed-duration -p kxed-i18n -p kxed-macros -p kxed-livecell -p kxed-runtime
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
       - name: Run plugins tests
         run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed-plugins
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
       - name: Run facade & smoke tests
         run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --all-targets --all-features -p kxed -p kxed-smoke
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
       - name: Run examples & workspace fixture tests
         run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
           cargo nextest run --locked --workspace --exclude xtask --exclude kxed-core --exclude kxed-duration --exclude kxed-i18n --exclude kxed-macros --exclude kxed-livecell --exclude kxed-runtime --exclude kxed-plugins --exclude kxed --exclude kxed-smoke --all-targets --all-features
-          find target/debug target/debug/deps -maxdepth 1 -type f -executable ! -name '*.so' ! -name '*.so.*' -delete
-          df -h /
 
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run

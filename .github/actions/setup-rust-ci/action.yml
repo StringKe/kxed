@@ -1,28 +1,73 @@
 name: Setup Rust CI environment
-description: Optionally free runner disk space, install Rust 1.98.1, restore Cargo cache, and optionally install cargo-nextest.
+description: Conditionally free runner disk space, configure lld fast linker on Linux, install Rust 1.98.1, restore Cargo cache, and optionally install cargo-nextest.
 
 inputs:
   cache_key:
     description: Shared cache key segment for Swatinem/rust-cache
     required: true
   free_disk_space:
-    description: Whether to reclaim runner disk space before compiling heavy targets
+    description: Whether to reclaim runner disk space when free space is below min_free_disk_gb
+    required: false
+    default: "true"
+  min_free_disk_gb:
+    description: Minimum free root disk space in GiB before running runner cleanup
+    required: false
+    default: "35"
+  use_lld:
+    description: Whether to install lld and inject -C link-arg=-fuse-ld=lld on Linux runners
     required: false
     default: "true"
   install_nextest:
     description: Whether to install cargo-nextest
     required: false
     default: "false"
+  cache_targets:
+    description: Whether Swatinem/rust-cache caches target/ artifacts (false caches only Cargo registry)
+    required: false
+    default: "true"
+  cache_on_failure:
+    description: Whether Swatinem/rust-cache saves compiled dependencies even if a job fails
+    required: false
+    default: "true"
+  save_cache:
+    description: Whether Swatinem/rust-cache saves updated cache entries at job end
+    required: false
+    default: "true"
 
 runs:
   using: composite
   steps:
     - name: Free runner disk space
-      if: ${{ inputs.free_disk_space == 'true' }}
+      if: ${{ inputs.free_disk_space == 'true' && runner.os == 'Linux' }}
+      shell: bash
+      env:
+        MIN_FREE_DISK_GB: ${{ inputs.min_free_disk_gb }}
+      run: |
+        set -euo pipefail
+        avail_gb="$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')"
+        echo "Available root disk space before cleanup: ${avail_gb} GiB (threshold: ${MIN_FREE_DISK_GB} GiB)"
+        if [[ "${avail_gb}" -lt "${MIN_FREE_DISK_GB}" ]]; then
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/az
+        else
+          echo "Skipping runner disk cleanup: sufficient free space available."
+        fi
+        df -h /
+
+    - name: Configure lld fast linker
+      if: ${{ inputs.use_lld == 'true' && runner.os == 'Linux' }}
       shell: bash
       run: |
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/az
-        df -h
+        set -euo pipefail
+        if ! command -v ld.lld >/dev/null 2>&1; then
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends lld
+        fi
+        ld.lld --version
+        if [[ -n "${RUSTFLAGS:-}" ]]; then
+          echo "RUSTFLAGS=${RUSTFLAGS} -C link-arg=-fuse-ld=lld" >> "${GITHUB_ENV}"
+        else
+          echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "${GITHUB_ENV}"
+        fi
 
     - name: Install Rust toolchain
       uses: dtolnay/rust-toolchain@master
@@ -34,6 +79,11 @@ runs:
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: ${{ inputs.cache_key }}
+        cache-targets: ${{ inputs.cache_targets }}
+        cache-on-failure: ${{ inputs.cache_on_failure }}
+        cache-bin: "false"
+        save-if: ${{ inputs.save_cache }}
+        env-vars: RUSTFLAGS CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG
 
     - name: Install cargo-nextest
       if: ${{ inputs.install_nextest == 'true' }}
