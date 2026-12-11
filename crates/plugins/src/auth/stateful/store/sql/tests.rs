@@ -67,8 +67,11 @@ async fn custom_prefix_tables_support_full_lifecycle_without_default_tables() {
         .await
         .unwrap();
 
-    let loaded = store.load("sess-1", 1_005, true).await.unwrap().unwrap();
-    assert_eq!(loaded.info.last_seen_at, 1_005);
+    // idle_secs = 600 -> 节流间隔 60s：5s 内读取跳过续期写库，满 60s 后推进 last_seen_at。
+    let throttled = store.load("sess-1", 1_005, true).await.unwrap().unwrap();
+    assert_eq!(throttled.info.last_seen_at, 1_000);
+    let loaded = store.load("sess-1", 1_060, true).await.unwrap().unwrap();
+    assert_eq!(loaded.info.last_seen_at, 1_060);
 
     assert!(store
         .rebind("sess-1", "cookie-a", "cookie-b", 1_006)

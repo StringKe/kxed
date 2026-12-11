@@ -1,5 +1,5 @@
 use super::SqlEntityStore;
-use crate::auth::engine::store::{EntityStatus, StoredEdge, StoredEntity};
+use crate::auth::engine::store::{EntityStatus, StoredEntity};
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value as SeaValue};
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,8 +13,12 @@ impl SqlEntityStore {
         edges_child_idx: &str,
     ) -> String {
         let inline_index = if backend == DbBackend::MySql {
+            let max_parent = 63 - "_parent_deleted".len();
+            let parent_idx = format!("{}_parent_deleted", &edges[..edges.len().min(max_parent)]);
+            let max_rev = 63 - "_revision".len();
+            let rev_idx = format!("{}_revision", &edges[..edges.len().min(max_rev)]);
             format!(
-                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at)"
+                ",\n                    INDEX {edges_child_idx} (child_type, child_id, deleted_at),\n                    INDEX {parent_idx} (parent_type, parent_id, deleted_at, child_type, child_id),\n                    INDEX {rev_idx} (revision)"
             )
         } else {
             String::new()
@@ -44,11 +48,12 @@ impl SqlEntityStore {
         )
     }
 
-    async fn ensure_edges_child_index(
+    async fn ensure_index(
         &self,
         backend: DbBackend,
-        edges: &str,
-        edges_child_idx: &str,
+        table: &str,
+        index_name: &str,
+        columns: &str,
     ) -> Result<(), AuthzError> {
         if backend == DbBackend::MySql {
             let exists_sql = "SELECT COUNT(*) AS cnt FROM information_schema.statistics \
@@ -59,21 +64,19 @@ impl SqlEntityStore {
                     backend,
                     exists_sql,
                     vec![
-                        SeaValue::from(edges.to_owned()),
-                        SeaValue::from(edges_child_idx.to_owned()),
+                        SeaValue::from(table.to_owned()),
+                        SeaValue::from(index_name.to_owned()),
                     ],
                 ))
                 .await
                 .map_err(|err| {
-                    AuthzError::Unavailable(format!("check authz edges index failed: {err}"))
+                    AuthzError::Unavailable(format!("check authz index {index_name} failed: {err}"))
                 })?;
             let count: i64 = row.and_then(|r| r.try_get("", "cnt").ok()).unwrap_or(0);
             if count > 0 {
                 return Ok(());
             }
-            let create_sql = format!(
-                "CREATE INDEX {edges_child_idx} ON {edges} (child_type, child_id, deleted_at)"
-            );
+            let create_sql = format!("CREATE INDEX {index_name} ON {table} ({columns})");
             if let Err(err) = self
                 .db
                 .execute_raw(Statement::from_string(backend, create_sql))
@@ -84,20 +87,18 @@ impl SqlEntityStore {
                     return Ok(());
                 }
                 return Err(AuthzError::Unavailable(format!(
-                    "failed to create authz edges index: {err}"
+                    "failed to create authz index {index_name}: {err}"
                 )));
             }
             return Ok(());
         }
 
-        let create_sql = format!(
-            "CREATE INDEX IF NOT EXISTS {edges_child_idx} ON {edges} (child_type, child_id, deleted_at)"
-        );
+        let create_sql = format!("CREATE INDEX IF NOT EXISTS {index_name} ON {table} ({columns})");
         self.db
             .execute_raw(Statement::from_string(backend, create_sql))
             .await
             .map_err(|err| {
-                AuthzError::Unavailable(format!("failed to create authz edges index: {err}"))
+                AuthzError::Unavailable(format!("failed to create authz index {index_name}: {err}"))
             })?;
         Ok(())
     }
@@ -107,9 +108,23 @@ impl SqlEntityStore {
         let backend = self.db.get_database_backend();
         let entities = &self.tables.entities;
         let edges = &self.tables.edges;
+        let entities_rev_idx = self.tables.entities_revision_index();
         let edges_child_idx = self.tables.edges_child_index();
+        let edges_parent_idx = self.tables.edges_parent_index();
+        let edges_rev_idx = self.tables.edges_revision_index();
+        let policies_rev_idx = self.tables.policies_revision_index();
         let policies = &self.tables.policies;
         let sync_state = self.tables.sync_state_table();
+        let ent_mysql_idx = if backend == DbBackend::MySql {
+            format!(",\n                    INDEX {entities_rev_idx} (revision)")
+        } else {
+            String::new()
+        };
+        let pol_mysql_idx = if backend == DbBackend::MySql {
+            format!(",\n                    INDEX {policies_rev_idx} (revision)")
+        } else {
+            String::new()
+        };
         let stmts = [
             format!(
                 r#"CREATE TABLE IF NOT EXISTS {entities} (
@@ -130,7 +145,7 @@ impl SqlEntityStore {
                     deleted_at BIGINT NULL,
                     deleted_by_id VARCHAR(256) NULL,
                     deleted_by_type VARCHAR(64) NULL,
-                    PRIMARY KEY (entity_type, entity_id)
+                    PRIMARY KEY (entity_type, entity_id){ent_mysql_idx}
                 )"#
             ),
             Self::edges_table_ddl(backend, edges, &edges_child_idx),
@@ -148,7 +163,7 @@ impl SqlEntityStore {
                     updated_by_type VARCHAR(64) NULL,
                     deleted_at BIGINT NULL,
                     deleted_by_id VARCHAR(256) NULL,
-                    deleted_by_type VARCHAR(64) NULL
+                    deleted_by_type VARCHAR(64) NULL{pol_mysql_idx}
                 )"#
             ),
             format!(
@@ -168,8 +183,23 @@ impl SqlEntityStore {
                     AuthzError::Unavailable(format!("failed to create authz tables: {err}"))
                 })?;
         }
-        self.ensure_edges_child_index(backend, edges, &edges_child_idx)
-            .await?;
+        for (table, idx, cols) in [
+            (entities.as_str(), entities_rev_idx.as_str(), "revision"),
+            (
+                edges.as_str(),
+                edges_child_idx.as_str(),
+                "child_type, child_id, deleted_at",
+            ),
+            (
+                edges.as_str(),
+                edges_parent_idx.as_str(),
+                "parent_type, parent_id, deleted_at, child_type, child_id",
+            ),
+            (edges.as_str(), edges_rev_idx.as_str(), "revision"),
+            (policies.as_str(), policies_rev_idx.as_str(), "revision"),
+        ] {
+            self.ensure_index(backend, table, idx, cols).await?;
+        }
         Ok(())
     }
 
@@ -306,33 +336,6 @@ impl SqlEntityStore {
             metadata_json,
             parents: BTreeSet::new(),
             status,
-        })
-    }
-
-    pub(super) fn parse_edge_row(row: &QueryResult) -> Result<StoredEdge, AuthzError> {
-        let c_ty: String = row
-            .try_get("", "child_type")
-            .map_err(|e| AuthzError::Internal(format!("invalid edge child_type column: {e}")))?;
-        let c_id: String = row
-            .try_get("", "child_id")
-            .map_err(|e| AuthzError::Internal(format!("invalid edge child_id column: {e}")))?;
-        let p_ty: String = row
-            .try_get("", "parent_type")
-            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_type column: {e}")))?;
-        let p_id: String = row
-            .try_get("", "parent_id")
-            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_id column: {e}")))?;
-        let expires_at_us: Option<i64> = row.try_get("", "expires_at_us").ok().flatten();
-        let granted_by_type: String = row.try_get("", "granted_by_type").unwrap_or_default();
-        let granted_by_id: String = row.try_get("", "granted_by_id").unwrap_or_default();
-        let reason: String = row.try_get("", "reason").unwrap_or_default();
-        Ok(StoredEdge {
-            child: EntityUid::new(c_ty, c_id)?,
-            parent: EntityUid::new(p_ty, p_id)?,
-            expires_at_us,
-            granted_by_type,
-            granted_by_id,
-            reason,
         })
     }
 }

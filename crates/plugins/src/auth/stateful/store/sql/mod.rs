@@ -148,8 +148,8 @@ impl SqlAuthStore {
             return Ok(None);
         };
         let mut record = decode(row)?;
-        // 活动时间按整秒记录，同一秒内重复认证不写库；更新条件仅命中现存活跃行，并发撤销后不会被复活。
-        if touch && record.info.last_seen_at < now {
+        // 活动时间按节流间隔写回，避免高频请求每秒写库；更新条件仅命中现存活跃行，并发撤销后不会被复活。
+        if touch && super::should_touch(&record.info, now) {
             let query = Query::update()
                 .table(self.tables.records_iden())
                 .value("last_seen_at", now)

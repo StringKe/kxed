@@ -126,11 +126,34 @@ impl AuthzTables {
         format!("{base}_sync_state")
     }
 
+    fn derived_index(table: &str, suffix: &str) -> String {
+        let max_prefix = MAX_SQL_IDENTIFIER_LEN - suffix.len();
+        let base = &table[..table.len().min(max_prefix)];
+        format!("{base}{suffix}")
+    }
+
     /// 返回 `edges` 表按 `(child_type, child_id, deleted_at)` 加速 `load_closure` 查询的联合索引名。
     pub fn edges_child_index(&self) -> String {
-        const SUFFIX: &str = "_child_deleted";
-        let max_prefix = MAX_SQL_IDENTIFIER_LEN - SUFFIX.len();
-        let base = &self.edges[..self.edges.len().min(max_prefix)];
-        format!("{base}{SUFFIX}")
+        Self::derived_index(&self.edges, "_child_deleted")
+    }
+
+    /// 返回 `edges` 表按 `(parent_type, parent_id, deleted_at, child_type, child_id)` 加速按父查边与级联删边的反向联合索引名。
+    pub fn edges_parent_index(&self) -> String {
+        Self::derived_index(&self.edges, "_parent_deleted")
+    }
+
+    /// 返回 `entities` 表按 `(revision)` 加速 `MAX(revision)` 与增量同步查询的索引名。
+    pub fn entities_revision_index(&self) -> String {
+        Self::derived_index(&self.entities, "_revision")
+    }
+
+    /// 返回 `edges` 表按 `(revision)` 加速 `MAX(revision)` 与增量同步查询的索引名。
+    pub fn edges_revision_index(&self) -> String {
+        Self::derived_index(&self.edges, "_revision")
+    }
+
+    /// 返回 `policies` 表按 `(revision)` 加速 `MAX(revision)` 与增量同步查询的索引名。
+    pub fn policies_revision_index(&self) -> String {
+        Self::derived_index(&self.policies, "_revision")
     }
 }

@@ -53,6 +53,7 @@ impl MemoryEntityStore {
         let rev = guard.revision;
         guard.deleted_entities.remove(&entity.uid);
         guard.entities.insert(entity.uid.clone(), (entity, rev));
+        crate::auth::engine::closure_cache::invalidate();
     }
 
     /// 便捷同步插入边（供测试夹具使用）。
@@ -61,6 +62,7 @@ impl MemoryEntityStore {
         guard.revision += 1;
         let rev = guard.revision;
         guard.upsert_edge_entry(edge, rev);
+        crate::auth::engine::closure_cache::invalidate();
     }
 }
 
@@ -147,6 +149,7 @@ impl EntityStore for MemoryEntityStore {
                 }
                 self.audit.record_change(event);
             }
+            crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
     }
@@ -185,6 +188,7 @@ impl EntityStore for MemoryEntityStore {
                 }
                 self.audit.record_change(event);
             }
+            crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
     }
@@ -214,6 +218,7 @@ impl EntityStore for MemoryEntityStore {
                 }
                 self.audit.record_change(event);
             }
+            crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
     }
@@ -248,6 +253,7 @@ impl EntityStore for MemoryEntityStore {
                 }
                 self.audit.record_change(event);
             }
+            crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
     }
@@ -262,7 +268,11 @@ impl EntityStore for MemoryEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<u64, AuthzError>> {
-        Box::pin(async move { self.put_policy_sync(policy, actor, reason) })
+        Box::pin(async move {
+            let rev = self.put_policy_sync(policy, actor, reason)?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
     }
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
@@ -307,6 +317,7 @@ impl EntityStore for MemoryEntityStore {
     fn apply_delta<'a>(&'a self, delta: &'a StoreDelta) -> BoxFuture<'a, Result<(), AuthzError>> {
         Box::pin(async move {
             self.apply_delta_sync(delta);
+            crate::auth::engine::closure_cache::invalidate();
             Ok(())
         })
     }

@@ -227,7 +227,15 @@ impl StatelessSsoRuntime {
     }
 
     fn remember(&self, claims: &StatelessSsoClaims, now_unix: i64) {
+        if let Ok(guard) = self.verified.read() {
+            if guard.get(&claims.user_id) == Some(claims) {
+                return;
+            }
+        }
         if let Ok(mut guard) = self.verified.write() {
+            if guard.get(&claims.user_id) == Some(claims) {
+                return;
+            }
             if guard.len() >= MAX_CACHED_CLAIMS {
                 guard.retain(|_, c| c.exp > now_unix);
                 if guard.len() >= MAX_CACHED_CLAIMS {

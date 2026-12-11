@@ -1,9 +1,10 @@
 use super::RedisEntityStore;
 use crate::auth::engine::store::{validate_edge_mutation, StoredEdge, StoredEntity};
 use fred::prelude::{HashesInterface, KeysInterface};
+use futures_util::future::try_join_all;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 
 impl RedisEntityStore {
     pub(super) async fn load_closure_impl(
@@ -11,48 +12,68 @@ impl RedisEntityStore {
         roots: &[EntityUid],
         now_us: i64,
     ) -> Result<Vec<StoredEntity>, AuthzError> {
-        let mut visited: HashSet<EntityUid> = HashSet::new();
-        let mut queue: VecDeque<EntityUid> = roots.iter().cloned().collect();
-        let mut result = Vec::new();
+        let mut visited: HashSet<EntityUid> = HashSet::with_capacity(roots.len().saturating_mul(4));
+        let mut frontier: Vec<EntityUid> = Vec::with_capacity(roots.len());
+        for root in roots {
+            if visited.insert(root.clone()) {
+                frontier.push(root.clone());
+            }
+        }
+        let mut result = Vec::with_capacity(frontier.len().saturating_mul(2));
         let entities_key = self.entities_key();
 
-        while let Some(uid) = queue.pop_front() {
-            if !visited.insert(uid.clone()) {
-                continue;
-            }
-            let raw: Option<String> = self
-                .client
-                .hget(&entities_key, uid.to_string())
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hget entity failed: {err}"))
-                })?;
-            let mut entity = match raw {
-                Some(json_str) => serde_json::from_str::<StoredEntity>(&json_str)
-                    .map_err(|err| AuthzError::Internal(format!("corrupt entity json: {err}")))?,
-                None => StoredEntity::new(uid.clone()),
-            };
+        while !frontier.is_empty() {
+            let fields: Vec<String> = frontier.iter().map(ToString::to_string).collect();
+            let (raw_entities, edges_per_uid) = tokio::try_join!(
+                async {
+                    self.client
+                        .hmget::<Vec<Option<String>>, _, _>(&entities_key, fields)
+                        .await
+                        .map_err(|err| {
+                            AuthzError::Unavailable(format!("redis hmget entities failed: {err}"))
+                        })
+                },
+                try_join_all(frontier.iter().map(|uid| {
+                    let key = self.edges_key(uid);
+                    async move {
+                        self.client
+                            .hgetall::<Vec<(String, String)>, _>(key)
+                            .await
+                            .map_err(|err| {
+                                AuthzError::Unavailable(format!(
+                                    "redis hgetall edges failed: {err}"
+                                ))
+                            })
+                    }
+                })),
+            )?;
 
-            let edges_raw: Vec<(String, String)> = self
-                .client
-                .hgetall(self.edges_key(&uid))
-                .await
-                .map_err(|err| {
-                    AuthzError::Unavailable(format!("redis hgetall edges failed: {err}"))
-                })?;
-            for (_, edge_json) in edges_raw {
-                if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
-                    if !edge.is_expired(now_us) {
-                        entity.parents.insert(edge.parent);
+            let mut next_frontier = Vec::new();
+            for ((uid, raw), edges_raw) in frontier.into_iter().zip(raw_entities).zip(edges_per_uid)
+            {
+                let mut entity = match raw {
+                    Some(json_str) => {
+                        serde_json::from_str::<StoredEntity>(&json_str).map_err(|err| {
+                            AuthzError::Internal(format!("corrupt entity json: {err}"))
+                        })?
+                    }
+                    None => StoredEntity::new(uid),
+                };
+                for (_, edge_json) in edges_raw {
+                    if let Ok(edge) = serde_json::from_str::<StoredEdge>(&edge_json) {
+                        if !edge.is_expired(now_us) {
+                            entity.parents.insert(edge.parent);
+                        }
                     }
                 }
-            }
-            for parent in &entity.parents {
-                if !visited.contains(parent) {
-                    queue.push_back(parent.clone());
+                for parent in &entity.parents {
+                    if visited.insert(parent.clone()) {
+                        next_frontier.push(parent.clone());
+                    }
                 }
+                result.push(entity);
             }
-            result.push(entity);
+            frontier = next_frontier;
         }
         Ok(result)
     }

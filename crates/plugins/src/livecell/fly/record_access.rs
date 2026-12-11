@@ -30,23 +30,44 @@ impl LivecellAppCtx {
         let attrs = record.resource_attrs();
         let auth_ctx = AuthContext::from_identity(&who);
 
+        let view_req = AuthzRequest::new(principal.clone(), view_action)
+            .with_resource(resource_uid.clone(), attrs.clone())
+            .with_context(auth_ctx.clone());
+        let update_req = AuthzRequest::new(principal.clone(), update_action)
+            .with_resource(resource_uid.clone(), attrs.clone())
+            .with_context(auth_ctx.clone());
+        let delete_req = AuthzRequest::new(principal, delete_action)
+            .with_resource(resource_uid, attrs)
+            .with_context(auth_ctx);
+
+        let auth = app.auth();
+        let (view_decision, update_decision, delete_decision) = tokio::try_join!(
+            async {
+                auth.inspect_request(&view_req)
+                    .await
+                    .map_err(into_resource_error)
+            },
+            async {
+                auth.inspect_request(&update_req)
+                    .await
+                    .map_err(into_resource_error)
+            },
+            async {
+                auth.inspect_request(&delete_req)
+                    .await
+                    .map_err(into_resource_error)
+            },
+        )?;
+
         let mut access = ResourceAccess::none();
-        for (action, operation) in [
-            (view_action, ResourceOperation::View),
-            (update_action, ResourceOperation::Update),
-            (delete_action, ResourceOperation::Delete),
-        ] {
-            let req = AuthzRequest::new(principal.clone(), action)
-                .with_resource(resource_uid.clone(), attrs.clone())
-                .with_context(auth_ctx.clone());
-            let decision = app
-                .auth()
-                .inspect_request(&req)
-                .await
-                .map_err(into_resource_error)?;
-            if decision.is_allowed() {
-                access = access.allow(operation);
-            }
+        if view_decision.is_allowed() {
+            access = access.allow(ResourceOperation::View);
+        }
+        if update_decision.is_allowed() {
+            access = access.allow(ResourceOperation::Update);
+        }
+        if delete_decision.is_allowed() {
+            access = access.allow(ResourceOperation::Delete);
         }
         Ok(access)
     }

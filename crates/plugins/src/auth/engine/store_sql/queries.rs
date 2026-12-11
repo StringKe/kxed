@@ -273,4 +273,31 @@ impl SqlEntityStore {
             deleted_edges,
         })
     }
+
+    pub(super) fn parse_edge_row(row: &sea_orm::QueryResult) -> Result<StoredEdge, AuthzError> {
+        let c_ty: String = row
+            .try_get("", "child_type")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge child_type column: {e}")))?;
+        let c_id: String = row
+            .try_get("", "child_id")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge child_id column: {e}")))?;
+        let p_ty: String = row
+            .try_get("", "parent_type")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_type column: {e}")))?;
+        let p_id: String = row
+            .try_get("", "parent_id")
+            .map_err(|e| AuthzError::Internal(format!("invalid edge parent_id column: {e}")))?;
+        let expires_at_us: Option<i64> = row.try_get("", "expires_at_us").ok().flatten();
+        let granted_by_type: String = row.try_get("", "granted_by_type").unwrap_or_default();
+        let granted_by_id: String = row.try_get("", "granted_by_id").unwrap_or_default();
+        let reason: String = row.try_get("", "reason").unwrap_or_default();
+        Ok(StoredEdge {
+            child: EntityUid::new(c_ty, c_id)?,
+            parent: EntityUid::new(p_ty, p_id)?,
+            expires_at_us,
+            granted_by_type,
+            granted_by_id,
+            reason,
+        })
+    }
 }

@@ -190,8 +190,26 @@ pub(crate) async fn get_raw(pool: &RedisPool, key: &str) -> Result<Option<String
     pool.get(key).await.map_err(unavailable)
 }
 
+pub(crate) async fn mget_raw(
+    pool: &RedisPool,
+    keys: &[String],
+) -> Result<Vec<Option<String>>, AuthError> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    pool.mget(keys.to_vec()).await.map_err(unavailable)
+}
+
 pub(crate) async fn del_key(pool: &RedisPool, key: &str) -> Result<(), AuthError> {
     let _: i64 = pool.del(key).await.map_err(unavailable)?;
+    Ok(())
+}
+
+pub(crate) async fn del_keys(pool: &RedisPool, keys: &[String]) -> Result<(), AuthError> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let _: i64 = pool.del(keys.to_vec()).await.map_err(unavailable)?;
     Ok(())
 }
 

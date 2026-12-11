@@ -48,17 +48,7 @@ impl SqlEntityStore {
                      FROM {entities} WHERE deleted_at IS NULL AND ({})",
                     ent_conds.join(" OR ")
                 );
-                let ent_rows = self
-                    .db
-                    .query_all_raw(Statement::from_sql_and_values(
-                        backend, entity_sql, ent_vals,
-                    ))
-                    .await
-                    .map_err(|err| AuthzError::Unavailable(format!("load entity failed: {err}")))?;
-                for row in &ent_rows {
-                    let parsed = Self::parse_entity_row(row)?;
-                    loaded_entities.insert(parsed.uid.clone(), parsed);
-                }
+                let entity_stmt = Statement::from_sql_and_values(backend, entity_sql, ent_vals);
 
                 let mut edge_conds = Vec::with_capacity(chunk.len());
                 let mut edge_vals = Vec::with_capacity(chunk.len() * 2 + 1);
@@ -77,11 +67,24 @@ impl SqlEntityStore {
                      AND ({})",
                     edge_conds.join(" OR ")
                 );
-                let edge_rows = self
-                    .db
-                    .query_all_raw(Statement::from_sql_and_values(backend, edge_sql, edge_vals))
-                    .await
-                    .map_err(|err| AuthzError::Unavailable(format!("load edges failed: {err}")))?;
+                let edge_stmt = Statement::from_sql_and_values(backend, edge_sql, edge_vals);
+
+                let (ent_rows, edge_rows) = tokio::try_join!(
+                    async {
+                        self.db.query_all_raw(entity_stmt).await.map_err(|err| {
+                            AuthzError::Unavailable(format!("load entity failed: {err}"))
+                        })
+                    },
+                    async {
+                        self.db.query_all_raw(edge_stmt).await.map_err(|err| {
+                            AuthzError::Unavailable(format!("load edges failed: {err}"))
+                        })
+                    },
+                )?;
+                for row in &ent_rows {
+                    let parsed = Self::parse_entity_row(row)?;
+                    loaded_entities.insert(parsed.uid.clone(), parsed);
+                }
                 for erow in edge_rows {
                     let c_ty: String = erow.try_get("", "child_type").map_err(|e| {
                         AuthzError::Internal(format!("invalid edge child_type column: {e}"))
@@ -287,38 +290,36 @@ impl SqlEntityStore {
         .await
         .map_err(|err| AuthzError::Unavailable(format!("soft delete entity failed: {err}")))?;
 
-        let edge_sql = format!(
-            "UPDATE {edges} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
-             WHERE ((child_type = {} AND child_id = {}) OR (parent_type = {} AND parent_id = {})) AND deleted_at IS NULL",
-            Self::placeholder(backend, 1),
-            Self::placeholder(backend, 2),
-            Self::placeholder(backend, 3),
-            Self::placeholder(backend, 4),
-            Self::placeholder(backend, 5),
-            Self::placeholder(backend, 6),
-            Self::placeholder(backend, 7),
-            Self::placeholder(backend, 8),
-            Self::placeholder(backend, 9),
-        );
-        tx.execute_raw(Statement::from_sql_and_values(
-            backend,
-            edge_sql,
-            vec![
-                SeaValue::from(now),
-                SeaValue::from(actor_id),
-                SeaValue::from(Some(actor_ty)),
-                SeaValue::from(now),
-                SeaValue::from(rev as i64),
-                SeaValue::from(uid.entity_type().to_owned()),
-                SeaValue::from(uid.id().to_owned()),
-                SeaValue::from(uid.entity_type().to_owned()),
-                SeaValue::from(uid.id().to_owned()),
-            ],
-        ))
-        .await
-        .map_err(|err| {
-            AuthzError::Unavailable(format!("soft delete entity edges failed: {err}"))
-        })?;
+        for (ty_col, id_col) in [("child_type", "child_id"), ("parent_type", "parent_id")] {
+            let edge_sql = format!(
+                "UPDATE {edges} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
+                 WHERE {ty_col} = {} AND {id_col} = {} AND deleted_at IS NULL",
+                Self::placeholder(backend, 1),
+                Self::placeholder(backend, 2),
+                Self::placeholder(backend, 3),
+                Self::placeholder(backend, 4),
+                Self::placeholder(backend, 5),
+                Self::placeholder(backend, 6),
+                Self::placeholder(backend, 7),
+            );
+            tx.execute_raw(Statement::from_sql_and_values(
+                backend,
+                edge_sql,
+                vec![
+                    SeaValue::from(now),
+                    SeaValue::from(actor_id.clone()),
+                    SeaValue::from(Some(actor_ty.clone())),
+                    SeaValue::from(now),
+                    SeaValue::from(rev as i64),
+                    SeaValue::from(uid.entity_type().to_owned()),
+                    SeaValue::from(uid.id().to_owned()),
+                ],
+            ))
+            .await
+            .map_err(|err| {
+                AuthzError::Unavailable(format!("soft delete entity edges failed: {err}"))
+            })?;
+        }
 
         let change_event =
             AuthzChangeEvent::new(AuthzChangeKind::EntityDeleted, actor, uid.clone(), reason).ok();

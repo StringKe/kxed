@@ -1,5 +1,6 @@
 use super::{now_unix, StatelessSsoClaims, StatelessSsoRuntime, MAX_CACHED_CLAIMS};
 use crate::auth::StoredEdge;
+use futures_util::future::join_all;
 use kxed_core::audit::Actor;
 use kxed_core::auth::EntityUid;
 use std::collections::BTreeSet;
@@ -38,32 +39,41 @@ impl StatelessSsoRuntime {
             } else {
                 prev_roles.iter().collect()
             };
-            for removed in stale {
-                if let Err(error) = store.revoke_edge(prev_child, removed, &actor, reason).await {
+            join_all(stale.into_iter().map(|removed| {
+                let actor = &actor;
+                async move {
+                    if let Err(error) = store.revoke_edge(prev_child, removed, actor, reason).await
+                    {
+                        tracing::warn!(
+                            target: "kxed::livecell",
+                            user_id = %claims.user_id,
+                            role = %removed,
+                            %error,
+                            "failed to revoke stale stateless SSO role from Cedar EntityStore"
+                        );
+                    }
+                }
+            }))
+            .await;
+        }
+        let exp_us = claims.exp.saturating_mul(1_000_000);
+        join_all(next_roles.iter().map(|parent| {
+            let edge = StoredEdge::new(child.clone(), parent.clone(), &actor, reason)
+                .with_expires_at_us(exp_us);
+            let actor = &actor;
+            async move {
+                if let Err(error) = store.grant_edge(edge, actor, reason).await {
                     tracing::warn!(
                         target: "kxed::livecell",
                         user_id = %claims.user_id,
-                        role = %removed,
+                        role = %parent,
                         %error,
-                        "failed to revoke stale stateless SSO role from Cedar EntityStore"
+                        "failed to sync stateless SSO role into Cedar EntityStore"
                     );
                 }
             }
-        }
-        let exp_us = claims.exp.saturating_mul(1_000_000);
-        for parent in &next_roles {
-            let edge = StoredEdge::new(child.clone(), parent.clone(), &actor, reason)
-                .with_expires_at_us(exp_us);
-            if let Err(error) = store.grant_edge(edge, &actor, reason).await {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    user_id = %claims.user_id,
-                    role = %parent,
-                    %error,
-                    "failed to sync stateless SSO role into Cedar EntityStore"
-                );
-            }
-        }
+        }))
+        .await;
         if let Ok(mut guard) = self.synced_roles.write() {
             if guard.len() >= MAX_CACHED_CLAIMS {
                 let now = now_unix().unwrap_or(claims.issued_at);
@@ -94,17 +104,22 @@ impl StatelessSsoRuntime {
         };
         let actor = Actor::system();
         let reason = "fly.sso.stateless.revoke";
-        for parent in roles {
-            if let Err(error) = store.revoke_edge(&child, &parent, &actor, reason).await {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    user_id,
-                    role = %parent,
-                    %error,
-                    "failed to revoke stateless SSO role on eviction"
-                );
+        join_all(roles.into_iter().map(|parent| {
+            let child = &child;
+            let actor = &actor;
+            async move {
+                if let Err(error) = store.revoke_edge(child, &parent, actor, reason).await {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        user_id,
+                        role = %parent,
+                        %error,
+                        "failed to revoke stateless SSO role on eviction"
+                    );
+                }
             }
-        }
+        }))
+        .await;
     }
 }
 

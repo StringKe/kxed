@@ -1,9 +1,10 @@
 use crate::auth::config::is_valid_redis_key_prefix;
 use crate::auth::stateful::store::redis_ops::{
-    self, absolute_ttl_secs, del_key, encode_record, get_raw, is_valid_namespace, sadd_id,
-    smembers, srem_ids, unavailable, DEFAULT_KEY_PREFIX, MAX_SESSIONS_PER_SUBJECT,
+    self, absolute_ttl_secs, del_key, del_keys, encode_record, get_raw, is_valid_namespace,
+    mget_raw, sadd_id, smembers, srem_ids, unavailable, DEFAULT_KEY_PREFIX,
+    MAX_SESSIONS_PER_SUBJECT,
 };
-use crate::auth::stateful::store::replaced;
+use crate::auth::stateful::store::{replaced, should_touch};
 use crate::auth::{
     AuthAudit, AuthError, AuthStore, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
 };
@@ -87,17 +88,19 @@ impl RedisAuthStore {
     ) -> Result<(), AuthError> {
         let sub_key = self.subject_key(&session.principal.subject);
         let members = smembers(&self.pool, &sub_key).await?;
-        let (mut stale, mut superseded, mut active_count) = (Vec::new(), Vec::new(), 0_usize);
+        let keys: Vec<String> = members.iter().map(|id| self.record_key(id)).collect();
+        let raws = mget_raw(&self.pool, &keys).await?;
+        let (mut stale, mut expired_keys, mut superseded, mut active_count) =
+            (Vec::new(), Vec::new(), Vec::new(), 0_usize);
         let mut max_index_ttl = absolute_ttl_secs(&session.info, now).unwrap_or(ttl_secs);
-        for id in members {
-            let rec_key = self.record_key(&id);
-            let Some(raw) = get_raw(&self.pool, &rec_key).await? else {
+        for ((id, rec_key), raw_opt) in members.into_iter().zip(keys).zip(raws) {
+            let Some(raw) = raw_opt else {
                 stale.push(id);
                 continue;
             };
             let existing = StoredAuthSession::decode_body(&raw, &id)?;
             if !existing.is_active(now) {
-                del_key(&self.pool, &rec_key).await?;
+                expired_keys.push(rec_key);
                 stale.push(id);
             } else if replaced(policy, &existing, &session) {
                 superseded.push(id);
@@ -108,23 +111,18 @@ impl RedisAuthStore {
                 }
             }
         }
+        del_keys(&self.pool, &expired_keys).await?;
         srem_ids(&self.pool, &sub_key, &stale).await?;
         if active_count >= limit {
             return Err(AuthError::Capacity);
         }
-        if !redis_ops::set_nx(
-            &self.pool,
-            self.record_key(&session.info.id),
-            body,
-            ttl_secs,
-        )
-        .await?
-        {
+        let rec_key = self.record_key(&session.info.id);
+        if !redis_ops::set_nx(&self.pool, rec_key, body, ttl_secs).await? {
             return Err(AuthError::Capacity);
         }
-        for id in &superseded {
-            del_key(&self.pool, &self.record_key(id)).await?;
-        }
+        let superseded_keys: Vec<String> =
+            superseded.iter().map(|id| self.record_key(id)).collect();
+        del_keys(&self.pool, &superseded_keys).await?;
         srem_ids(&self.pool, &sub_key, &superseded).await?;
         sadd_id(&self.pool, &sub_key, &session.info.id).await?;
         redis_ops::refresh_subject_ttl(&self.pool, &sub_key, max_index_ttl).await
@@ -146,14 +144,8 @@ impl RedisAuthStore {
         if !existing.is_active(now) || existing.principal.subject != session.principal.subject {
             return Ok(false);
         }
-        if !redis_ops::set_nx(
-            &self.pool,
-            self.record_key(&session.info.id),
-            body,
-            ttl_secs,
-        )
-        .await?
-        {
+        let rec_key = self.record_key(&session.info.id);
+        if !redis_ops::set_nx(&self.pool, rec_key, body, ttl_secs).await? {
             return Err(AuthError::Capacity);
         }
         del_key(&self.pool, &cur_key).await?;
@@ -176,23 +168,25 @@ impl RedisAuthStore {
         if members.is_empty() {
             return Ok(0);
         }
-        let (mut drop_ids, mut revoked) = (Vec::new(), 0_u64);
-        for id in members {
-            let rec_key = self.record_key(&id);
-            let Some(raw) = get_raw(&self.pool, &rec_key).await? else {
+        let keys: Vec<String> = members.iter().map(|id| self.record_key(id)).collect();
+        let raws = mget_raw(&self.pool, &keys).await?;
+        let (mut drop_ids, mut del_rec_keys, mut revoked) = (Vec::new(), Vec::new(), 0_u64);
+        for ((id, rec_key), raw_opt) in members.into_iter().zip(keys).zip(raws) {
+            let Some(raw) = raw_opt else {
                 drop_ids.push(id);
                 continue;
             };
             let record = StoredAuthSession::decode_body(&raw, &id)?;
             if !record.is_active(now) {
-                del_key(&self.pool, &rec_key).await?;
+                del_rec_keys.push(rec_key);
                 drop_ids.push(id);
             } else if scope.matches(&record.info) {
-                del_key(&self.pool, &rec_key).await?;
+                del_rec_keys.push(rec_key);
                 drop_ids.push(id);
                 revoked += 1;
             }
         }
+        del_keys(&self.pool, &del_rec_keys).await?;
         srem_ids(&self.pool, &sub_key, &drop_ids).await?;
         Ok(revoked)
     }
@@ -276,7 +270,7 @@ impl AuthStore for RedisAuthStore {
         if !record.is_active(now) {
             return Ok(None);
         }
-        if touch && record.info.last_seen_at < now {
+        if touch && should_touch(&record.info, now) {
             let mut touched = record.clone();
             touched.info.last_seen_at = now;
             if let Ok((updated, ttl_secs)) = encode_record(&touched, now) {
@@ -304,9 +298,11 @@ impl AuthStore for RedisAuthStore {
         if members.is_empty() {
             return Ok(Vec::new());
         }
+        let keys: Vec<String> = members.iter().map(|id| self.record_key(id)).collect();
+        let raws = mget_raw(&self.pool, &keys).await?;
         let (mut active, mut stale) = (Vec::new(), Vec::new());
-        for id in members {
-            let Some(raw) = get_raw(&self.pool, &self.record_key(&id)).await? else {
+        for (id, raw_opt) in members.into_iter().zip(raws) {
+            let Some(raw) = raw_opt else {
                 stale.push(id);
                 continue;
             };

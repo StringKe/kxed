@@ -172,6 +172,7 @@ impl CedarAuthorizer {
     /// 原子发布已通过校验的预编译策略集。
     pub(crate) fn publish_prepared_policies(&self, prepared: CompiledPolicies) {
         *self.compiled.write() = prepared;
+        crate::auth::engine::closure_cache::invalidate();
     }
 
     /// 获取快照写入独占门闩，确保落库与策略切换对并发求值呈现同一版本视图。
@@ -185,6 +186,7 @@ impl CedarAuthorizer {
         if revision > guard.revision {
             guard.revision = revision;
         }
+        crate::auth::engine::closure_cache::invalidate();
     }
 
     pub(super) fn record_decision(&self, request: &AuthzRequest, decision: &AuthzDecision) {

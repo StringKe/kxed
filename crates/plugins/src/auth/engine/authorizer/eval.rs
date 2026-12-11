@@ -66,7 +66,9 @@ impl Authorizer for CedarAuthorizer {
             }
 
             let _snapshot_guard = self.snapshot_gate.read().await;
-            let mut stored = self.store.load_closure(&roots, now_utc_us()).await?;
+            let mut stored =
+                crate::auth::engine::closure_cache::load_closure(&self.store, &roots, now_utc_us())
+                    .await?;
 
             // 将请求附带的资源属性叠加到目标资源实体上（调用方最新内存快照优先）。
             if !request.resource_attrs.is_empty() {
@@ -161,7 +163,9 @@ impl Authorizer for CedarAuthorizer {
                 }
             }
             let _snapshot_guard = self.snapshot_gate.read().await;
-            let stored = self.store.load_closure(&roots, now_utc_us()).await?;
+            let stored =
+                crate::auth::engine::closure_cache::load_closure(&self.store, &roots, now_utc_us())
+                    .await?;
             let compiled = self.compiled.read();
             compile_filter_plan(
                 &self.schema,

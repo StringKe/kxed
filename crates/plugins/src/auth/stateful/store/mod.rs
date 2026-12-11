@@ -159,3 +159,12 @@ pub(crate) fn replaced(
             LoginPolicy::ReplaceAll => true,
         }
 }
+
+/// 计算 `last_seen_at` 写回的最小节流间隔（秒）：`min(60, (idle_secs / 10).max(1))`。
+pub(crate) fn touch_interval_secs(idle_secs: u64) -> i64 {
+    (idle_secs / 10).clamp(1, 60) as i64
+}
+
+pub(crate) fn should_touch(info: &super::AuthSessionInfo, now: i64) -> bool {
+    now.saturating_sub(info.last_seen_at) >= touch_interval_secs(info.idle_secs)
+}

@@ -1,6 +1,7 @@
 //! SQL `EntityStore` 后端（基于 SeaORM，全表接入标准 9 列审计字段与独立 `metadata_json` 列）。
 
 mod delta_apply;
+mod delta_sql;
 mod edges_policies;
 mod entities;
 mod queries;
@@ -105,7 +106,11 @@ impl EntityStore for SqlEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(self.upsert_entity_impl(entity, actor, reason))
+        Box::pin(async move {
+            self.upsert_entity_impl(entity, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 
     fn delete_entity<'a>(
@@ -114,7 +119,11 @@ impl EntityStore for SqlEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(self.delete_entity_impl(uid, actor, reason))
+        Box::pin(async move {
+            self.delete_entity_impl(uid, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 
     fn grant_edge<'a>(
@@ -123,7 +132,11 @@ impl EntityStore for SqlEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(self.grant_edge_impl(edge, actor, reason))
+        Box::pin(async move {
+            self.grant_edge_impl(edge, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 
     fn revoke_edge<'a>(
@@ -133,7 +146,11 @@ impl EntityStore for SqlEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(self.revoke_edge_impl(child, parent, actor, reason))
+        Box::pin(async move {
+            self.revoke_edge_impl(child, parent, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 
     fn list_policies<'a>(&'a self) -> BoxFuture<'a, Result<Vec<StoredPolicy>, AuthzError>> {
@@ -146,7 +163,11 @@ impl EntityStore for SqlEntityStore {
         actor: &'a Actor,
         reason: &'a str,
     ) -> BoxFuture<'a, Result<u64, AuthzError>> {
-        Box::pin(self.put_policy_impl(policy, actor, reason))
+        Box::pin(async move {
+            let rev = self.put_policy_impl(policy, actor, reason).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(rev)
+        })
     }
 
     fn current_revision<'a>(&'a self) -> BoxFuture<'a, Result<u64, AuthzError>> {
@@ -195,6 +216,10 @@ impl EntityStore for SqlEntityStore {
     }
 
     fn apply_delta<'a>(&'a self, delta: &'a StoreDelta) -> BoxFuture<'a, Result<(), AuthzError>> {
-        Box::pin(self.apply_delta_impl(delta))
+        Box::pin(async move {
+            self.apply_delta_impl(delta).await?;
+            crate::auth::engine::closure_cache::invalidate();
+            Ok(())
+        })
     }
 }

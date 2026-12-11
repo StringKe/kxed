@@ -250,3 +250,64 @@ async fn custom_tables_and_invalid_table_names_are_validated() {
         .expect_err("must reject invalid prefix");
     assert!(error.contains("invalid character"), "{error}");
 }
+
+/// `SqlSessionStore::create` 按每 32 次写入节流触发一次过期清理，避免每次建会话都同步扫表删除。
+#[tokio::test]
+async fn sql_session_store_create_throttles_expired_sweep_every_32_writes() {
+    use crate::session::{SessionBackend, SessionClass, SessionKey, StoredRecord};
+    use sea_orm::{DbBackend, Statement};
+    use time::{Duration, OffsetDateTime};
+    use tower_sessions::session::Id;
+
+    let mut running = harness().boot().await.unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    let store = crate::session::SqlSessionStore::new((*database).clone())
+        .await
+        .unwrap();
+
+    database
+        .execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "INSERT INTO kxed_session_records (id, bytes, expires_at) VALUES ('expired-seed', X'01', 1)".to_owned(),
+        ))
+        .await
+        .unwrap();
+
+    let live = StoredRecord {
+        bytes: vec![1, 2, 3],
+        expiry: OffsetDateTime::now_utc() + Duration::hours(1),
+        class: SessionClass::Anonymous,
+    };
+    for i in 1..=31_i128 {
+        assert!(store.create(SessionKey::of(&Id(i)), &live).await.unwrap());
+    }
+    let row = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT COUNT(*) AS cnt FROM kxed_session_records WHERE id = 'expired-seed'".to_owned(),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        row.try_get::<i64>("", "cnt").unwrap(),
+        1,
+        "expired row must not be swept before the 32nd create"
+    );
+
+    assert!(store.create(SessionKey::of(&Id(32)), &live).await.unwrap());
+    let row = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT COUNT(*) AS cnt FROM kxed_session_records WHERE id = 'expired-seed'".to_owned(),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        row.try_get::<i64>("", "cnt").unwrap(),
+        0,
+        "expired row must be swept on the 32nd create"
+    );
+    running.shutdown().await.unwrap();
+}

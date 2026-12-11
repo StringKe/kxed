@@ -7,6 +7,8 @@ use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
 };
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(not(kxed_loom))]
 use std::sync::OnceLock;
 #[cfg(not(kxed_loom))]
@@ -19,15 +21,18 @@ mod schema;
 
 /// 每次新建会话顺带清理的过期行批次上限，避免独立后台任务或一次性锁住整张表。
 const EXPIRED_SWEEP_BATCH: u64 = 64;
+/// 每累计新建 32 条会话触发一次过期行清理，避免匿名突发流量下每次 `create` 都同步执行双表 `DELETE`。
+const SWEEP_EVERY_WRITES: u64 = 32;
 
 /// 基于 SQL 数据库（SQLite、PostgreSQL、MySQL）的会话存储后端。
-/// 表结构由 [`SqlSessionStore::migrate`] 或 [`SqlSessionStore::migrate_with_tables`] 初始化，到期判定基于应用时钟，过期行在新建会话时分批回收。
+/// 表结构由 [`SqlSessionStore::migrate`] 或 [`SqlSessionStore::migrate_with_tables`] 初始化，到期判定基于应用时钟，过期行在新建会话时按写入次数节流分批回收。
 #[derive(Clone)]
 pub struct SqlSessionStore {
     database: DatabaseConnection,
     process_local: bool,
     namespace: Option<String>,
     tables: SessionTables,
+    writes: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for SqlSessionStore {
@@ -59,6 +64,7 @@ impl SqlSessionStore {
             process_local,
             namespace: None,
             tables: SessionTables::default(),
+            writes: Arc::new(AtomicU64::new(0)),
         })
     }
 
@@ -214,7 +220,8 @@ fn sweep_failed() {
 
 impl SessionBackend for SqlSessionStore {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
-        if self.sweep().await.is_err() {
+        let count = self.writes.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        if count.is_multiple_of(SWEEP_EVERY_WRITES) && self.sweep().await.is_err() {
             sweep_failed();
         }
         let values = [

@@ -9,6 +9,7 @@ pub mod audit;
 pub mod audit_sql;
 pub mod authorizer;
 pub mod builtin_policies;
+pub(crate) mod closure_cache;
 pub mod filter;
 pub mod schema;
 pub mod store;
