@@ -31,6 +31,7 @@ testing = [
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-acme = ["tls", "kxed-runtime/http-client", "dep:instant-acme", "dep:rcgen", "dep:reqwest", "reqwest/rustls"]
+tls-acme-route53 = ["tls-acme", "kxed-utils/crypto"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:kxed-plugins", "kxed-plugins/grpc"]

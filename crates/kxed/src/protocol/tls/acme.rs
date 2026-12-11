@@ -1,16 +1,16 @@
 use super::acme_cache::{
-    atomic_write, now_unix, resolve_directory_url, CachedCert, ACCOUNT_FILE, CERT_FILE, KEY_FILE,
+    acquire_cache_lock, atomic_write, load_cached_cert, now_unix, resolve_directory_url,
+    CachedCert, ACCOUNT_FILE, CERT_FILE, KEY_FILE,
 };
-use super::acme_challenge::{authz_needs_challenge, poll_order_ready, ChallengeGuard};
-use super::acme_dns::{Dns01Client, Dns01Config, DnsChallengeRecord};
+use super::acme_challenge::{complete_dns01_authorizations, complete_http01_authorizations};
+use super::acme_dns::Dns01Config;
 use super::record_not_after;
 use super::redirect::AcmeChallengeStore;
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
 use crate::plugin::{PluginResult, PluginStopToken};
 use instant_acme::{
-    Account, AccountCredentials, ChallengeType, Identifier, NewAccount, NewOrder, Order,
-    OrderStatus, RetryPolicy,
+    Account, AccountCredentials, Identifier, NewAccount, NewOrder, OrderStatus, RetryPolicy,
 };
 use rcgen::{CertificateParams, KeyPair};
 use rustls::crypto::CryptoProvider;
@@ -47,6 +47,8 @@ pub(super) struct AcmeRunner {
     challenges: AcmeChallengeStore,
     current_not_after: Option<i64>,
     force_initial_renew: bool,
+    #[cfg(test)]
+    test_http_factory: Option<Arc<dyn Fn() -> Box<dyn instant_acme::HttpClient> + Send + Sync>>,
 }
 
 impl AcmeRunner {
@@ -64,7 +66,26 @@ impl AcmeRunner {
             challenges,
             current_not_after: cached.map(|c| c.not_after),
             force_initial_renew: cached.is_none_or(|c| c.needs_renewal),
+            #[cfg(test)]
+            test_http_factory: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_test_http(
+        mut self,
+        factory: Arc<dyn Fn() -> Box<dyn instant_acme::HttpClient> + Send + Sync>,
+    ) -> Self {
+        self.test_http_factory = Some(factory);
+        self
+    }
+
+    fn account_builder(&self) -> Result<instant_acme::AccountBuilder, String> {
+        #[cfg(test)]
+        if let Some(ref factory) = self.test_http_factory {
+            return Ok(Account::builder_with_http(factory()));
+        }
+        Account::builder().map_err(|error| format!("ACME account builder failed: {error}"))
     }
 
     pub(super) async fn run(mut self, stop: PluginStopToken) -> PluginResult {
@@ -135,7 +156,7 @@ impl AcmeRunner {
         Duration::from_secs(remaining).min(MAX_CHECK_INTERVAL)
     }
 
-    async fn provision(&self) -> Result<(CertifiedKey, i64), String> {
+    pub(super) async fn provision(&self) -> Result<(CertifiedKey, i64), String> {
         tokio::fs::create_dir_all(&self.config.cache_dir)
             .await
             .map_err(|error| {
@@ -144,6 +165,10 @@ impl AcmeRunner {
                     self.config.cache_dir.display()
                 )
             })?;
+        let _lock = acquire_cache_lock(&self.config.cache_dir).await?;
+        if let Some(cached) = self.reload_fresh_cache_under_lock().await {
+            return Ok(cached);
+        }
         let account = self.load_or_create_account().await?;
         let identifiers: Vec<Identifier> = self
             .config
@@ -158,8 +183,12 @@ impl AcmeRunner {
             .map_err(|error| format!("ACME new_order failed: {error}"))?;
 
         let status = match self.config.challenge {
-            AcmeChallengeMode::Http01 => self.complete_http01_authorizations(&mut order).await?,
-            AcmeChallengeMode::Dns01 => self.complete_dns01_authorizations(&mut order).await?,
+            AcmeChallengeMode::Http01 => {
+                complete_http01_authorizations(&self.challenges, &mut order).await?
+            }
+            AcmeChallengeMode::Dns01 => {
+                complete_dns01_authorizations(self.config.dns.clone(), &mut order).await?
+            }
         };
         if status != OrderStatus::Ready {
             return Err(format!("ACME order did not become ready: {status:?}"));
@@ -205,12 +234,25 @@ impl AcmeRunner {
         Ok((certified, not_after))
     }
 
+    async fn reload_fresh_cache_under_lock(&self) -> Option<(CertifiedKey, i64)> {
+        let cache_dir = self.config.cache_dir.clone();
+        let domains = self.config.domains.clone();
+        let renew_before = self.config.renew_before;
+        let provider = self.provider.clone();
+        let cached = tokio::task::spawn_blocking(move || {
+            load_cached_cert(&cache_dir, &domains, renew_before, &provider)
+        })
+        .await
+        .ok()
+        .flatten()?;
+        (!cached.needs_renewal).then_some((cached.key, cached.not_after))
+    }
+
     async fn load_or_create_account(&self) -> Result<Account, String> {
         let account_path = self.config.cache_dir.join(ACCOUNT_FILE);
         if let Ok(bytes) = tokio::fs::read(&account_path).await {
             if let Ok(credentials) = serde_json::from_slice::<AccountCredentials>(&bytes) {
-                let builder = Account::builder()
-                    .map_err(|error| format!("ACME account builder failed: {error}"))?;
+                let builder = self.account_builder()?;
                 return builder
                     .from_credentials(credentials)
                     .await
@@ -220,8 +262,7 @@ impl AcmeRunner {
         let contact_string = self.config.email.as_deref().map(|e| format!("mailto:{e}"));
         let contacts: Vec<&str> = contact_string.iter().map(String::as_str).collect();
         let directory_url = resolve_directory_url(&self.config.directory).to_owned();
-        let builder =
-            Account::builder().map_err(|error| format!("ACME account builder failed: {error}"))?;
+        let builder = self.account_builder()?;
         let (account, credentials) = builder
             .create(
                 &NewAccount {
@@ -241,82 +282,4 @@ impl AcmeRunner {
             .map_err(|error| format!("ACME account cache write task failed: {error}"))??;
         Ok(account)
     }
-
-    async fn complete_http01_authorizations(
-        &self,
-        order: &mut Order,
-    ) -> Result<OrderStatus, String> {
-        let mut challenge_guard = ChallengeGuard {
-            store: self.challenges.clone(),
-            tokens: Vec::new(),
-        };
-        let mut authorizations = order.authorizations();
-        while let Some(result) = authorizations.next().await {
-            let mut authz =
-                result.map_err(|error| format!("ACME authorization fetch failed: {error}"))?;
-            if !authz_needs_challenge(authz.status)? {
-                continue;
-            }
-            let mut challenge = authz
-                .challenge(ChallengeType::Http01)
-                .ok_or_else(|| "ACME server did not offer an http-01 challenge".to_owned())?;
-            challenge_guard.register(
-                challenge.token.clone(),
-                challenge.key_authorization().as_str().to_owned(),
-            );
-            challenge
-                .set_ready()
-                .await
-                .map_err(|error| format!("ACME challenge set_ready failed: {error}"))?;
-        }
-        poll_order_ready(order).await
-    }
-
-    async fn complete_dns01_authorizations(
-        &self,
-        order: &mut Order,
-    ) -> Result<OrderStatus, String> {
-        let dns_config = self
-            .config
-            .dns
-            .clone()
-            .ok_or_else(|| "server.tls.acme.dns is required for dns-01".to_owned())?;
-        let dns_client = Dns01Client::new(dns_config)?;
-        let mut presented = Vec::new();
-        let outcome = drive_dns01_authorizations(order, &dns_client, &mut presented).await;
-        if !presented.is_empty() {
-            dns_client.cleanup_all(&presented).await;
-        }
-        outcome
-    }
-}
-
-async fn drive_dns01_authorizations(
-    order: &mut Order,
-    dns_client: &Dns01Client,
-    presented: &mut Vec<DnsChallengeRecord>,
-) -> Result<OrderStatus, String> {
-    let mut authorizations = order.authorizations();
-    while let Some(result) = authorizations.next().await {
-        let mut authz =
-            result.map_err(|error| format!("ACME authorization fetch failed: {error}"))?;
-        if !authz_needs_challenge(authz.status)? {
-            continue;
-        }
-        let domain = authz.identifier().to_string();
-        let mut challenge = authz
-            .challenge(ChallengeType::Dns01)
-            .ok_or_else(|| "ACME server did not offer a dns-01 challenge".to_owned())?;
-        let value = challenge.key_authorization().dns_value();
-        presented.push(dns_client.present(&domain, &value).await?);
-        let wait = dns_client.propagation_wait();
-        if !wait.is_zero() {
-            tokio::time::sleep(wait).await;
-        }
-        challenge
-            .set_ready()
-            .await
-            .map_err(|error| format!("ACME DNS-01 challenge set_ready failed: {error}"))?;
-    }
-    poll_order_ready(order).await
 }

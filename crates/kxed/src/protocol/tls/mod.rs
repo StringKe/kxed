@@ -10,12 +10,16 @@ mod acme_challenge;
 mod acme_dns;
 #[cfg(all(test, feature = "tls-acme"))]
 mod acme_dns_tests;
+#[cfg(all(test, feature = "tls-acme"))]
+mod acme_tests;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod handshake;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod redirect;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod reload;
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+mod reloader;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod sni;
 pub(crate) mod tcp_io;
@@ -46,7 +50,7 @@ pub(crate) struct TlsAcceptors {
     pub(crate) websocket: Option<TlsHandshake>,
     pub(crate) tcp: Option<TlsHandshake>,
     #[cfg(any(feature = "tls", feature = "tls-ring"))]
-    reloader: Option<reload::Reloader>,
+    reloader: Option<reloader::Reloader>,
     #[cfg(any(feature = "tls", feature = "tls-ring"))]
     challenges: AcmeChallengeStore,
     #[cfg(feature = "tls-acme")]

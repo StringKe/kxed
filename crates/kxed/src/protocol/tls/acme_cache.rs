@@ -11,6 +11,53 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub(super) const ACCOUNT_FILE: &str = "account.json";
 pub(super) const CERT_FILE: &str = "cert.pem";
 pub(super) const KEY_FILE: &str = "key.pem";
+pub(super) const LOCK_FILE: &str = "acme.lock";
+
+/// `acme.cache_dir` 跨进程排他锁，防止多进程并发下单撞限流或写坏 `account.json`。
+pub(super) struct AcmeCacheLock {
+    file: std::fs::File,
+}
+
+impl Drop for AcmeCacheLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
+pub(super) async fn acquire_cache_lock(cache_dir: &Path) -> Result<AcmeCacheLock, String> {
+    let lock_path = cache_dir.join(LOCK_FILE);
+    tokio::task::spawn_blocking(move || {
+        let file = open_lock_file(&lock_path)?;
+        file.lock()
+            .map_err(|error| format!("cannot lock {}: {error}", lock_path.display()))?;
+        Ok(AcmeCacheLock { file })
+    })
+    .await
+    .map_err(|error| format!("ACME cache lock task failed: {error}"))?
+}
+
+#[cfg(test)]
+pub(super) fn try_acquire_cache_lock(cache_dir: &Path) -> Result<Option<AcmeCacheLock>, String> {
+    let lock_path = cache_dir.join(LOCK_FILE);
+    let file = open_lock_file(&lock_path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(AcmeCacheLock { file })),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => {
+            Err(format!("cannot try_lock {}: {error}", lock_path.display()))
+        }
+    }
+}
+
+fn open_lock_file(lock_path: &Path) -> Result<std::fs::File, String> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(lock_path)
+        .map_err(|error| format!("cannot open {}: {error}", lock_path.display()))
+}
 
 pub(super) struct CachedCert {
     pub(super) key: CertifiedKey,

@@ -27,6 +27,10 @@ struct AcmeDnsSection {
     zone_id: Option<String>,
     api_base_url: Option<String>,
     webhook_url: Option<String>,
+    aws_access_key_id: Option<String>,
+    aws_secret_access_key: Option<String>,
+    aws_session_token: Option<String>,
+    aws_region: Option<String>,
     #[serde(with = "kxed_duration")]
     propagation_wait: Duration,
 }
@@ -53,12 +57,17 @@ impl AcmeChallenge {
 pub(crate) enum AcmeDnsProvider {
     Cloudflare,
     Webhook,
+    Route53,
 }
 
 #[cfg_attr(not(feature = "tls-acme"), allow(dead_code))]
 impl AcmeDnsProvider {
     pub(crate) fn is_cloudflare(self) -> bool {
         matches!(self, Self::Cloudflare)
+    }
+
+    pub(crate) fn is_route53(self) -> bool {
+        matches!(self, Self::Route53)
     }
 }
 
@@ -70,6 +79,10 @@ pub(crate) struct AcmeDnsSettings {
     pub(crate) zone_id: Option<String>,
     pub(crate) api_base_url: Option<String>,
     pub(crate) webhook_url: Option<String>,
+    pub(crate) aws_access_key_id: Option<String>,
+    pub(crate) aws_secret_access_key: Option<String>,
+    pub(crate) aws_session_token: Option<String>,
+    pub(crate) aws_region: Option<String>,
     pub(crate) propagation_wait: Duration,
 }
 
@@ -81,6 +94,19 @@ impl fmt::Debug for AcmeDnsSettings {
             .field("zone_id", &self.zone_id)
             .field("api_base_url", &self.api_base_url)
             .field("webhook_url", &self.webhook_url)
+            .field(
+                "aws_access_key_id",
+                &self.aws_access_key_id.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "aws_secret_access_key",
+                &self.aws_secret_access_key.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "aws_session_token",
+                &self.aws_session_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("aws_region", &self.aws_region)
             .field("propagation_wait", &self.propagation_wait)
             .finish()
     }
@@ -113,6 +139,10 @@ pub(super) fn defaults() -> serde_json::Value {
             "zone_id": null,
             "api_base_url": null,
             "webhook_url": null,
+            "aws_access_key_id": null,
+            "aws_secret_access_key": null,
+            "aws_session_token": null,
+            "aws_region": null,
             "propagation_wait": "10s"
         }
     })
@@ -194,9 +224,10 @@ impl AcmeDnsSection {
         let provider = match provider_raw.to_ascii_lowercase().as_str() {
             "cloudflare" => AcmeDnsProvider::Cloudflare,
             "webhook" => AcmeDnsProvider::Webhook,
+            "route53" => AcmeDnsProvider::Route53,
             _ => {
                 return Err(tls_err(
-                    "tls.acme.dns.provider must be \"cloudflare\" or \"webhook\"",
+                    "tls.acme.dns.provider must be \"cloudflare\", \"webhook\", or \"route53\"",
                 ))
             }
         };
@@ -214,6 +245,13 @@ impl AcmeDnsSection {
                     .map_err(|reason| tls_err(format!("tls.acme.dns.webhook_url {reason}")))
             })
             .transpose()?;
+        let aws_access_key_id =
+            trimmed_non_empty(self.aws_access_key_id.as_deref()).map(str::to_owned);
+        let aws_secret_access_key =
+            trimmed_non_empty(self.aws_secret_access_key.as_deref()).map(str::to_owned);
+        let aws_session_token =
+            trimmed_non_empty(self.aws_session_token.as_deref()).map(str::to_owned);
+        let aws_region = trimmed_non_empty(self.aws_region.as_deref()).map(str::to_owned);
 
         match provider {
             AcmeDnsProvider::Cloudflare => {
@@ -227,6 +265,18 @@ impl AcmeDnsSection {
                 if webhook_url.is_none() {
                     return Err(tls_err(
                         "tls.acme.dns.webhook_url is required when tls.acme.dns.provider = \"webhook\"",
+                    ));
+                }
+            }
+            AcmeDnsProvider::Route53 => {
+                if !cfg!(feature = "tls-acme-route53") {
+                    return Err(tls_err(
+                        "tls.acme.dns.provider = \"route53\" requires kxed built with feature tls-acme-route53",
+                    ));
+                }
+                if aws_access_key_id.is_some() != aws_secret_access_key.is_some() {
+                    return Err(tls_err(
+                        "tls.acme.dns.aws_access_key_id and aws_secret_access_key must be set together",
                     ));
                 }
             }
@@ -245,6 +295,10 @@ impl AcmeDnsSection {
             zone_id,
             api_base_url,
             webhook_url,
+            aws_access_key_id,
+            aws_secret_access_key,
+            aws_session_token,
+            aws_region,
             propagation_wait,
         })
     }

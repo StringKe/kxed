@@ -1,4 +1,6 @@
-use super::acme_dns::{candidate_zones, challenge_fqdn, Dns01Client, Dns01Config, DnsProvider};
+use super::acme_dns::{
+    candidate_zones, challenge_fqdn, group_dns01_challenges, Dns01Client, Dns01Config, DnsProvider,
+};
 use crate::server::RuntimeConfig;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -141,6 +143,16 @@ async fn cloudflare_dns01_auto_zone_present_and_cleanup() {
         zone_id: None,
         api_base_url: Some(format!("http://{addr}")),
         webhook_url: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_access_key_id: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_secret_access_key: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_session_token: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_region: None,
+        #[cfg(feature = "tls-acme-route53")]
+        change_poll_interval: None,
         propagation_wait: Duration::ZERO,
     };
     let debug_str = format!("{config:?}");
@@ -208,6 +220,16 @@ async fn webhook_dns01_present_cleanup_and_bearer_auth() {
         zone_id: None,
         api_base_url: None,
         webhook_url: Some(format!("http://{addr}/hook")),
+        #[cfg(feature = "tls-acme-route53")]
+        aws_access_key_id: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_secret_access_key: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_session_token: None,
+        #[cfg(feature = "tls-acme-route53")]
+        aws_region: None,
+        #[cfg(feature = "tls-acme-route53")]
+        change_poll_interval: None,
         propagation_wait: Duration::ZERO,
     })
     .expect("client");
@@ -265,6 +287,19 @@ fn fqdn_and_candidate_zones_strip_wildcard() {
         vec!["a.b.example.com", "b.example.com", "example.com"]
     );
     assert_eq!(candidate_zones("*.example.com"), vec!["example.com"]);
+
+    let groups = group_dns01_challenges(&[
+        ("example.com".into(), "val-apex".into()),
+        ("*.example.com".into(), "val-wild".into()),
+        ("api.example.com".into(), "val-api".into()),
+        ("EXAMPLE.COM.".into(), "val-apex".into()),
+    ]);
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].fqdn, "_acme-challenge.api.example.com");
+    assert_eq!(groups[0].values, vec!["val-api"]);
+    assert_eq!(groups[1].fqdn, "_acme-challenge.example.com");
+    assert_eq!(groups[1].domains, vec!["example.com", "*.example.com"]);
+    assert_eq!(groups[1].values, vec!["val-apex", "val-wild"]);
 }
 
 #[test]
