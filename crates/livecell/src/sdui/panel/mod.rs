@@ -4,6 +4,7 @@
 mod app_layout;
 mod brand;
 mod breadcrumb;
+pub(crate) mod hook_slots;
 mod layout;
 mod locale_switch;
 mod mode;

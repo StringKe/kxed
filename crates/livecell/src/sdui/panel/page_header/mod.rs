@@ -4,9 +4,8 @@ mod blocks;
 
 pub use blocks::{HelpCallout, HelpCalloutTone, HelpContent, HelpVideo};
 
-use crate::sdui::elements::{
-    HtmlButton, HtmlDiv, HtmlH1, HtmlH2, HtmlHeader, HtmlP, HtmlSpan, ToHtml,
-};
+use crate::sdui::elements::{HtmlButton, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSpan, ToHtml};
+use crate::sdui::panel::hook_slots::render_page_header_with_hooks;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{Html, PageLanguage};
 
@@ -217,21 +216,11 @@ impl PageHeader {
                     .child(Html::text(&subheading.get(ctx))),
             );
         }
-        let mut header = HtmlHeader::new()
-            .class(ElementKind::PANEL_HEADER.default_classes())
-            .child(titles);
         let mut action_nodes: Vec<Html> = self.actions.iter().map(|a| a.get(ctx)).collect();
         if let Some(help) = &self.help {
             action_nodes.push(help.render_with_context(ctx));
         }
-        if !action_nodes.is_empty() {
-            header = header.child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_HEADER_ACTIONS.default_classes())
-                    .children(action_nodes),
-            );
-        }
-        header.to_html()
+        render_page_header_with_hooks(ctx, titles.to_html(), Html::fragment(action_nodes))
     }
 }
 

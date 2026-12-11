@@ -6,7 +6,7 @@ mod config;
 mod dashboard;
 mod defaults;
 mod frame;
-mod hooks;
+mod hook_runtime;
 mod label;
 mod layout;
 mod locale;
@@ -30,7 +30,6 @@ pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub use frame::{collect_shells, FrameVisit, PanelFrame, PanelFramer, PanelShellHandle};
-pub use hooks::{PanelHookCtx, PanelRenderHook, PanelRenderHookFn};
 pub use label::{IntoLabel, Label};
 pub use layout::{Layout, PanelShellLayout};
 pub use locale::LocaleSwitcher;
@@ -75,6 +74,8 @@ struct Entry {
     cluster: Option<usize>,
     /// Cluster 侧栏根入口的前缀匹配路径。
     cluster_root: Option<String>,
+    /// 内层页面是否自带 `ResourcePage` 壳（为 `true` 时由内层独占 `PageHook::PageStart/PageEnd`）。
+    has_inner_page: bool,
 }
 
 struct Shared {
@@ -105,7 +106,7 @@ struct Shared {
     apps: Vec<AppLink>,
     app_switcher_mode: AppSwitcherMode,
     app_launcher_url: Option<String>,
-    render_hooks: hooks::PanelRenderHooks,
+    render_hooks: Arc<crate::hooks::RenderHookRegistry>,
 }
 
 impl Shared {
@@ -191,7 +192,7 @@ impl Panel {
                 apps: Vec::new(),
                 app_switcher_mode: AppSwitcherMode::Auto,
                 app_launcher_url: None,
-                render_hooks: hooks::PanelRenderHooks::default(),
+                render_hooks: Arc::new(crate::hooks::RenderHookRegistry::new()),
             },
             default_api_tokens,
             transfers: Vec::new(),

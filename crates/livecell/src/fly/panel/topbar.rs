@@ -2,7 +2,9 @@
 //! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
 
 use super::access::ErasedPanelAccess;
+use super::hook_runtime::wrap_shell_slot;
 use super::{AccountLinks, PanelDefaults, ViewerTimezone};
+use crate::hooks::ShellHook;
 use crate::sdui::{
     Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
     Viewer, ViewerProfile, ViewerTenant,
@@ -119,7 +121,12 @@ impl AccountLinks {
             .key("fly-account")
             .align_end();
         if profile.menu_tenants.len() > 1 {
-            slots.push(ctx.render(self.tenant_switcher(profile, &back)));
+            slots.push(wrap_shell_slot(
+                ctx,
+                ShellHook::TenantMenuBefore,
+                ctx.render(self.tenant_switcher(profile, &back)),
+                ShellHook::TenantMenuAfter,
+            ));
         } else if let Some(tenant) = profile.current_tenant() {
             menu = menu.subtitle(tenant.name.clone());
         }
@@ -145,7 +152,12 @@ impl AccountLinks {
             "fly-account-sign-out",
             format!("{}?{back}", self.logout),
         ));
-        slots.push(ctx.render(menu));
+        slots.push(wrap_shell_slot(
+            ctx,
+            ShellHook::UserMenuBefore,
+            ctx.render(menu),
+            ShellHook::UserMenuAfter,
+        ));
         slots
     }
 

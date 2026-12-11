@@ -1,6 +1,7 @@
 //! Panel 下没有登记的地址：外壳与导航照常渲染，主体是「页面不存在」结果页，返回入口指向 Panel 首页。
 //! 兜底页与其他页面走同一套准入，未登录或无权的访客先被拒，不会借它探测地址。
 
+use super::hook_runtime::wrap_error_page;
 use super::{Entry, Factory, Shared};
 use crate::fly::i18n::{builtin, msg, text};
 use crate::fly::ResourceRoutes;
@@ -53,6 +54,7 @@ pub(super) fn entry(base: &str, entries: &[Entry]) -> Option<Entry> {
         skeleton: None,
         cluster: None,
         cluster_root: None,
+        has_inner_page: false,
     })
 }
 
@@ -112,11 +114,14 @@ impl LiveComponent for Missing {
                 .color(Color::Primary)
                 .skeleton(RouteSkeleton::List),
         );
-        ctx.render(
-            ResultView::not_found()
-                .title(self.title.clone())
-                .subtitle(self.message.clone())
-                .extra(back),
+        wrap_error_page(
+            &ctx,
+            ctx.render(
+                ResultView::not_found()
+                    .title(self.title.clone())
+                    .subtitle(self.message.clone())
+                    .extra(back),
+            ),
         )
     }
 }
@@ -142,10 +147,13 @@ impl LiveComponent for NotFound {
                 .color(Color::Primary),
         );
         // 结果页自己就是页面主体，不再叠一层页面标题。
-        ctx.render(
-            ResultView::not_found()
-                .subtitle(msg("fly-page-not-found-description"))
-                .extra(back),
+        wrap_error_page(
+            &ctx,
+            ctx.render(
+                ResultView::not_found()
+                    .subtitle(msg("fly-page-not-found-description"))
+                    .extra(back),
+            ),
         )
     }
 }

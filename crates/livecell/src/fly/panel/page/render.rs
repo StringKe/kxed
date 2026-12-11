@@ -1,6 +1,7 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
 use super::{context, PanelPage, ACCESS_DENIED};
+use crate::fly::panel::hook_runtime::{attach_panel_hooks, panel_ambient, wrap_error_page};
 use crate::fly::panel::{search, AppLink, Shared, TopbarCtx, ViewerTimezone};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::SubNavigation;
@@ -75,12 +76,27 @@ impl PanelPage {
     }
 
     pub(super) fn render_shell(&self, ctx: RenderCtx<'_>) -> Html {
-        let ctx = ctx.with_viewer_profile(&self.profile);
+        let ambient = panel_ambient(
+            &self.shared,
+            &self.path,
+            &self.return_to,
+            self.timezone.as_str(),
+            self.status(),
+            self.has_inner_page && !self.missing && self.inner.is_some(),
+        );
+        let ctx = attach_panel_hooks(
+            ctx.with_viewer_profile(&self.profile),
+            &self.shared,
+            ambient,
+        );
         let content = context::scope_sync(&self.shared.defaults, &self.timezone, || {
             self.inner.as_ref().map_or_else(
                 || {
-                    ctx.render(
-                        ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                    wrap_error_page(
+                        &ctx,
+                        ctx.render(
+                            ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                        ),
                     )
                 },
                 |inner| inner.render(ctx),
@@ -152,14 +168,7 @@ impl Shell<'_> {
             timezone: self.timezone,
             access: &*self.shared.access,
         });
-        let hook_ctx = crate::fly::panel::PanelHookCtx::new(
-            ctx.viewer(),
-            &self.shared.id,
-            ctx.locale().as_str(),
-            self.return_to,
-        );
         let content = wrap_impersonation_banner(ctx, topbar.as_ref(), content);
-        let content = self.shared.render_hooks.wrap_content(&hook_ctx, content);
         let base = match (
             &self.shared.tenant_parameter,
             ctx.viewer().and_then(|v| v.tenant()),
@@ -185,13 +194,6 @@ impl Shell<'_> {
         }
         for footer in &self.shared.sidebar_footers {
             layout = layout.sidebar_footer(footer.clone());
-        }
-        for item in self
-            .shared
-            .render_hooks
-            .render_list(crate::fly::panel::PanelRenderHook::SidebarEnd, &hook_ctx)
-        {
-            layout = layout.sidebar_footer(item);
         }
         let apps = if self.apps.is_empty() {
             &self.shared.apps
@@ -227,13 +229,6 @@ impl Shell<'_> {
         }
         if self.breadcrumb.len() > 1 {
             layout = layout.breadcrumb(self.breadcrumb);
-        }
-        for item in self
-            .shared
-            .render_hooks
-            .render_list(crate::fly::panel::PanelRenderHook::TopbarEnd, &hook_ctx)
-        {
-            layout = layout.topbar_end(item);
         }
         let offline_notice = self.live.is_some();
         if let Some(topbar) = topbar {

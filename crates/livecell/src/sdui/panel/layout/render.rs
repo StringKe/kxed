@@ -3,6 +3,8 @@
 //! runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
 
 use super::PanelLayout;
+use crate::hooks::ShellHook;
+use crate::sdui::panel::hook_slots::{shell_hook, wrap_brand_in_sidebar, wrap_shell};
 use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNavigation};
 use crate::sdui::panel::page_layout::{slots, PageLayout};
 use crate::sdui::panel::NavigationMode;
@@ -45,6 +47,9 @@ impl PanelLayout {
             .data("kxed-content", self.app.page.width.name())
             .attr("style", self.app.page.width.style())
             .child(PageLayout::skip_link(ctx));
+        if let Some(start) = shell_hook(ctx, ShellHook::LayoutStart) {
+            root = root.child(start);
+        }
         if let Some(base) = &self.app.page.base_path {
             root = root.data("livecell-base", base);
         }
@@ -96,9 +101,11 @@ impl PanelLayout {
         if let Some(panes) = &side {
             root = root.child(self.aside(ctx, panes, drawer));
         }
-        root.child(self.main_column(ctx, drawer))
-            .to_html()
-            .with_assets(&self.app.page.assets)
+        root = root.child(self.main_column(ctx, drawer));
+        if let Some(end) = shell_hook(ctx, ShellHook::LayoutEnd) {
+            root = root.child(end);
+        }
+        root.to_html().with_assets(&self.app.page.assets)
     }
 
     /// 侧栏里放哪些树：Side 是整棵导航；Top 只有窄屏抽屉，放整棵导航；Mix 每个有条目的一级入口各放一段，当前入口没有条目就不出侧栏。
@@ -170,13 +177,16 @@ impl PanelLayout {
                 .attr("x-ref", "sidebar")
                 .attr("x-on:click", "closeOnLink($event)");
         }
+        if let Some(start) = shell_hook(ctx, ShellHook::SidebarStart) {
+            aside = aside.child(start);
+        }
         let brand = self
             .app
             .page
             .brand
             .as_ref()
             .filter(|_| self.mode != NavigationMode::Mix)
-            .map(|brand| brand.render_with_context(ctx));
+            .map(|brand| wrap_brand_in_sidebar(ctx, brand.render_with_context(ctx)));
         // Mix 的侧栏顶上写出当前一级入口的名称，与顶栏高亮的那一项对应。
         let section = (self.mode == NavigationMode::Mix && !label.is_empty()).then(|| {
             HtmlDiv::new()
@@ -216,7 +226,12 @@ impl PanelLayout {
                     .to_html(),
             );
         }
-        let navigation = Html::fragment(panes.iter().map(|pane| pane_html(pane, ctx)));
+        let navigation = wrap_shell(
+            ctx,
+            ShellHook::SidebarNavStart,
+            Html::fragment(panes.iter().map(|pane| pane_html(pane, ctx))),
+            ShellHook::SidebarNavEnd,
+        );
         aside = aside.child(
             HtmlDiv::new()
                 .class(ElementKind::PANEL_SIDEBAR_BODY.default_classes())
@@ -225,11 +240,17 @@ impl PanelLayout {
         );
         let launcher_link = self.sidebar_launcher_link(ctx);
         let footer = slots(&self.sidebar_footer, ctx);
-        if launcher_link.is_some() || !footer.__rendered().is_empty() {
+        let hook_footer = shell_hook(ctx, ShellHook::SidebarFooter);
+        if launcher_link.is_some() || !footer.__rendered().is_empty() || hook_footer.is_some() {
             aside = aside.child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_SIDEBAR_FOOTER.default_classes())
-                    .children(launcher_link.into_iter().chain(std::iter::once(footer)))
+                    .children(
+                        launcher_link
+                            .into_iter()
+                            .chain(std::iter::once(footer))
+                            .chain(hook_footer),
+                    )
                     .to_html(),
             );
         }
@@ -284,9 +305,11 @@ impl PanelLayout {
         } else {
             Html::default()
         };
-        column
-            .child(self.app.render_content(ctx, before_subnav))
-            .to_html()
+        column = column.child(self.app.render_content(ctx, before_subnav));
+        if let Some(footer) = self.app.page.footer_html(ctx) {
+            column = column.child(footer);
+        }
+        column.to_html()
     }
 }
 

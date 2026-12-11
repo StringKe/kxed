@@ -62,6 +62,10 @@ impl Layout {
         self
     }
 
+    pub(super) const fn mode(self) -> NavigationMode {
+        self.mode
+    }
+
     /// `tracked` 为 `false` 时本页不放多标签页栏，不被记成一个标签。
     pub(super) fn apply(self, layout: PanelLayout, panel: &str, tracked: bool) -> PanelLayout {
         let mut layout = layout

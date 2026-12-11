@@ -1,7 +1,9 @@
 //! 二级导航：一条页面内的横向导航，渲染在内容区顶部。
 //! 它复用 `NavigationItem` 的激活判定，但不参与侧栏的分组、嵌套与授权裁剪，因为它出现时用户已经进到某一页，可达性在路由那一层判过了。
 
+use super::hook_slots::wrap_page;
 use super::navigation::NavigationItem;
+use crate::hooks::PageHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{Html, HtmlA, HtmlNav, HtmlSpan, ToHtml};
 
@@ -82,8 +84,15 @@ impl SubNavigation {
             .aria("label", label)
             .data("kxed-subnav-position", self.position.as_str());
         nav = nav.children(self.items.iter().map(|item| self.entry(item, ctx)));
-        nav.to_html()
-            .style(crate::sdui::style!(file: "assets/panel-page-nav.css"))
+        let nav = nav
+            .to_html()
+            .style(crate::sdui::style!(file: "assets/panel-page-nav.css"));
+        wrap_page(
+            ctx,
+            PageHook::SubNavigationBefore,
+            nav,
+            PageHook::SubNavigationAfter,
+        )
     }
 
     fn entry(&self, item: &NavigationItem, ctx: &ClosureCtx<'_>) -> Html {

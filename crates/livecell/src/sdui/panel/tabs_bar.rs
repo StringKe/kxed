@@ -1,6 +1,8 @@
 //! 多标签页栏：只记录打开过的地址并在它们之间切换，不保活页面实例，页面状态仍只在当前 page 里。
 //! 标签列表存在浏览器 localStorage，由 runtime 的 `kxedTabsBar` 生成；服务端只写当前页的路径与标题，换页 morph 之后组件按新值并入列表再重排。
 
+use crate::hooks::ShellHook;
+use crate::sdui::panel::hook_slots::wrap_shell;
 use crate::sdui::panel::scroll_edges;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
@@ -59,6 +61,7 @@ impl TabsBar<'_> {
             .child(close_others)
             .to_html()
             .style(crate::sdui::style!(file: "assets/panel-tabs.css"));
-        scroll_edges::style(bar)
+        let bar = scroll_edges::style(bar);
+        wrap_shell(ctx, ShellHook::TabsBarBefore, bar, ShellHook::TabsBarAfter)
     }
 }

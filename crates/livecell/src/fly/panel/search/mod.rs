@@ -5,9 +5,11 @@ mod group;
 
 pub(super) use group::searcher;
 
+use super::hook_runtime::wrap_shell_slot;
 use super::resource::tenant_admits;
 use super::Shared;
 use crate::fly::AUTHORIZE_CONCURRENCY;
+use crate::hooks::ShellHook;
 use crate::sdui::{
     Closure, ComponentFuture, GlobalSearch, GlobalSearchError, GlobalSearchSource,
     GlobalSearchState, Html, Language, MountCtx, RenderCtx, ResolvedNavigation, SchemaRender,
@@ -110,10 +112,16 @@ pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> Html {
             builtin.text_with(ctx, "fly-search-placeholder-scope", &[("scope", scope)])
         })
     };
-    ctx.render(
+    let rendered = ctx.render(
         GlobalSearch::make(state)
             .label(crate::fly::i18n::msg("fly-search-label"))
             .placeholder(placeholder),
+    );
+    wrap_shell_slot(
+        ctx,
+        ShellHook::GlobalSearchBefore,
+        rendered,
+        ShellHook::GlobalSearchAfter,
     )
 }
 

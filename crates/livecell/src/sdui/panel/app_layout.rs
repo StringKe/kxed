@@ -2,10 +2,12 @@
 //! 顶栏承载品牌、返回入口与右侧工具条，正文居中并支持 `SubNavigation`；`PanelLayout` 直接组合本结构复用顶栏与主内容区。
 
 use super::brand::Brand;
+use super::hook_slots::{shell_hook, wrap_brand_in_topbar, wrap_shell};
 use super::page_layout::{slots, PageLayout};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
+use crate::hooks::ShellHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema};
 use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlHeader, HtmlSpan, Script, Style, ToHtml};
 
@@ -159,21 +161,28 @@ impl AppLayout {
             .data("kxed-content", self.page.width.name())
             .attr("style", self.page.width.style())
             .child(PageLayout::skip_link(ctx));
+        if let Some(start) = shell_hook(ctx, ShellHook::LayoutStart) {
+            root = root.child(start);
+        }
         if let Some(base) = &self.page.base_path {
             root = root.data("livecell-base", base);
         }
         if let Some(doc_title) = self.page.document_title(ctx, None) {
             root = root.data("kxed-title", doc_title);
         }
-        root.child(self.render_topbar(ctx, Html::default(), None, Html::default(), None, true))
-            .child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_MAIN.default_classes())
-                    .child(self.render_content(ctx, Html::default()))
-                    .to_html(),
-            )
-            .to_html()
-            .with_assets(&self.page.assets)
+        let mut main_col = HtmlDiv::new()
+            .class(ElementKind::PANEL_MAIN.default_classes())
+            .child(self.render_content(ctx, Html::default()));
+        if let Some(footer) = self.page.footer_html(ctx) {
+            main_col = main_col.child(footer);
+        }
+        root = root
+            .child(self.render_topbar(ctx, Html::default(), None, Html::default(), None, true))
+            .child(main_col.to_html());
+        if let Some(end) = shell_hook(ctx, ShellHook::LayoutEnd) {
+            root = root.child(end);
+        }
+        root.to_html().with_assets(&self.page.assets)
     }
 
     /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：左侧排布启动器、返回、应用切换器、品牌与前置槽，中间放主导航，右侧复用 `PageLayout::render_topbar_end`。
@@ -190,11 +199,19 @@ impl AppLayout {
         if !start_leading.__rendered().is_empty() {
             start = start.child(start_leading);
         }
+        if let Some(hook_start) = shell_hook(ctx, ShellHook::TopbarStart) {
+            start = start.child(hook_start);
+        }
         let launcher = self.app_launcher_html(ctx);
         let back = self.back_link_html(ctx);
         let switcher = app_switcher.filter(|html| !html.__rendered().is_empty());
         let brand = (include_brand && switcher.is_none())
-            .then(|| self.page.brand.as_ref().map(|b| b.render_with_context(ctx)))
+            .then(|| {
+                self.page
+                    .brand
+                    .as_ref()
+                    .map(|b| wrap_brand_in_topbar(ctx, b.render_with_context(ctx)))
+            })
             .flatten();
         let extra_start = slots(&self.page.header_start, ctx);
         let has_trailing =
@@ -238,7 +255,12 @@ impl AppLayout {
         let end = self
             .page
             .render_topbar_end(ctx, ElementKind::PANEL_TOPBAR_END.default_classes());
-        header.child(end).to_html()
+        wrap_shell(
+            ctx,
+            ShellHook::TopbarBefore,
+            header.child(end).to_html(),
+            ShellHook::TopbarAfter,
+        )
     }
 
     /// 供 `AppLayout` 与 `PanelLayout` 共用的主内容区渲染（前置面包屑 + `SubNavigation` + `PageLayout::render_main`）。

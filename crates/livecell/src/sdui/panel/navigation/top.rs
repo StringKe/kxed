@@ -4,7 +4,9 @@
 use super::render::{marking, Marking};
 use super::resolved::{ResolvedItem, ResolvedNavigation};
 use super::split::{top_entries, TopEntry};
+use crate::hooks::ShellHook;
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
+use crate::sdui::panel::hook_slots::wrap_shell;
 use crate::sdui::panel::{declare_skeleton, scroll_edges, NavigationMode};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
 use crate::sdui::{Html, HtmlA, HtmlButton, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
@@ -44,6 +46,12 @@ pub(crate) fn render_top_navigation(
                 .chain(std::iter::once(more)),
         );
     let [start, end] = scroll_edges::arrows();
+    let list = wrap_shell(
+        ctx,
+        ShellHook::TopNavStart,
+        list.to_html(),
+        ShellHook::TopNavEnd,
+    );
     let nav = HtmlNav::new()
         .class(ElementKind::TOPNAV.default_classes())
         .class(ElementKind::PANEL_SCROLL_EDGES.default_classes())

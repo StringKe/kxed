@@ -2,6 +2,7 @@
 
 use super::render::SIDEBAR_ID;
 use super::PanelLayout;
+use crate::sdui::panel::hook_slots::wrap_brand_in_topbar;
 use crate::sdui::panel::navigation::render_top_navigation;
 use crate::sdui::panel::tabs_bar::TabsBar;
 use crate::sdui::panel::NavigationMode;
@@ -22,7 +23,10 @@ impl PanelLayout {
                 trailing.push(
                     HtmlDiv::new()
                         .class(ElementKind::PANEL_TOPBAR_BRAND.default_classes())
-                        .child(brand.clone().hidden_name().render_with_context(ctx))
+                        .child(wrap_brand_in_topbar(
+                            ctx,
+                            brand.clone().hidden_name().render_with_context(ctx),
+                        ))
                         .to_html(),
                 );
             }

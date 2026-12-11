@@ -2,6 +2,7 @@ use super::{
     access, routes, AppLink, AppSwitcherMode, Entry, IntoLabel, Panel, PanelNotificationSource,
     PanelTheme, TopbarCtx, Visibility,
 };
+use crate::hooks::{RenderHookCtx, RenderHookRegistration, RenderHookRegistry, RenderHookSlot};
 use crate::sdui::{
     ComponentBox, Html, IntoClosure, LiveComponent, RenderCtx, RouteSkeleton, Viewer,
 };
@@ -32,13 +33,24 @@ impl Panel {
         self
     }
 
-    /// 在 Panel 壳层标准插槽位置注册只读渲染 Hook（对标 Filament `PanelsRenderHook`），按注册顺序渲染。
-    pub fn with_render_hook<F>(mut self, hook: super::PanelRenderHook, renderer: F) -> Self
+    /// 在统一 RenderHook 注册表中注册渲染钩子（支持 `DocumentHook` / `ShellHook` / `PageHook` 等全部槽位）。
+    pub fn with_render_hook<F>(mut self, slot: impl Into<RenderHookSlot>, handler: F) -> Self
     where
-        F: Fn(&super::PanelHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
+        F: Fn(&RenderHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
     {
-        self.shared.render_hooks.push(hook, Arc::new(renderer));
+        Arc::make_mut(&mut self.shared.render_hooks).register(slot, handler);
         self
+    }
+
+    /// 注册带作用域、权重或谓词的完整 [`RenderHookRegistration`]。
+    pub fn with_render_hook_registration(mut self, registration: RenderHookRegistration) -> Self {
+        Arc::make_mut(&mut self.shared.render_hooks).add(registration);
+        self
+    }
+
+    /// 返回 Panel 共享的统一渲染钩子注册表，可直接传给 `DocumentLayout::with_render_hooks` 贯通到文档层。
+    pub fn render_hooks(&self) -> Arc<RenderHookRegistry> {
+        self.shared.render_hooks.clone()
     }
 
     /// 在顶栏末端追加一项，排在缺省账户菜单之前，可多次调用。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
@@ -187,6 +199,7 @@ impl Panel {
             skeleton,
             cluster: None,
             cluster_root: None,
+            has_inner_page: false,
         });
         self
     }
@@ -209,6 +222,7 @@ impl Panel {
             skeleton: None,
             cluster: None,
             cluster_root: None,
+            has_inner_page: false,
         });
         self
     }

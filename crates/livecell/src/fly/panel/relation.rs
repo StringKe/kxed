@@ -26,6 +26,7 @@ impl Panel {
                         skeleton: None,
                         cluster: None,
                         cluster_root: None,
+                        has_inner_page: true,
                         factory: Arc::new(move |_, _| Ok(ComponentBox::new(page()))),
                     });
                 }

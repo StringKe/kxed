@@ -9,6 +9,7 @@ mod deadlines;
 mod decisions;
 mod defaults_and_tz;
 mod global_search;
+mod hooks;
 mod i18n;
 mod import;
 mod layout;

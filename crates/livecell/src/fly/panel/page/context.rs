@@ -128,9 +128,11 @@ impl super::PanelPage {
         crumb: Option<super::Crumb>,
         cluster: Option<usize>,
         catch_all: bool,
+        has_inner_page: bool,
     ) -> Self {
         Self {
             catch_all,
+            has_inner_page,
             shared,
             factory,
             crumb,

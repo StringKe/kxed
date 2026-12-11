@@ -1,20 +1,21 @@
 //! 原生 HTTP 页面（导入页、导入结果页、登录后账户中心）复用 Panel 静态外壳：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
 //! 配合 `Layout::static_document` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠、租户切换与配色切换照常可用。
 
+use super::hook_runtime::{matches_panel_path, panel_layout_kind, with_frame_ctx};
 use super::page::{
     host_topbar_end_items, resolve_app_launcher_url, viewer_apps, viewer_profile,
     wrap_impersonation_banner, Shell,
 };
 use super::resource::tenant_admits;
 use super::{navigation, AppLink, PanelTheme, Shared, TopbarCtx};
+use crate::hooks::{HookLayoutKind, RenderHookRegistry};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{
-    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, Locale, RenderCtx,
-    RenderOperation, ResolvedNavigation, SchemaRender, Viewer, ViewerProfile,
+    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, ResolvedNavigation, SchemaRender,
+    Viewer, ViewerProfile,
 };
 use crate::LivecellRuntime;
-use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -35,12 +36,18 @@ pub struct PanelShellHandle {
     pub brand: Brand,
     pub framer: PanelFramer,
     theme: Option<PanelTheme>,
+    render_hooks: Arc<RenderHookRegistry>,
 }
 
 impl PanelShellHandle {
     /// 宿主 Panel 声明的主题配置（若存在）。
     pub fn theme(&self) -> Option<&PanelTheme> {
         self.theme.as_ref()
+    }
+
+    /// 宿主 Panel 共享的统一渲染钩子注册表，可传给 `DocumentLayout::with_render_hooks`。
+    pub fn render_hooks(&self) -> &Arc<RenderHookRegistry> {
+        &self.render_hooks
     }
     /// 按给定 `viewer` 的租户构造路由参数表（多租户 Panel 需要 `viewer.tenant()` 存在）。
     pub fn bound_params(&self, viewer: &Viewer) -> Option<BTreeMap<String, String>> {
@@ -62,32 +69,7 @@ impl PanelShellHandle {
 
     /// 判断站内路径是否落在本 Panel 前缀下（支持 `{tenant}` 占位段）。
     pub fn matches_path(&self, path: &str) -> bool {
-        let base_segments: Vec<&str> = self
-            .base
-            .trim_matches('/')
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .collect();
-        let path_segments: Vec<&str> = path
-            .split('?')
-            .next()
-            .unwrap_or(path)
-            .trim_matches('/')
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .collect();
-        if base_segments.is_empty() {
-            return true;
-        }
-        if path_segments.len() < base_segments.len() {
-            return false;
-        }
-        base_segments
-            .iter()
-            .zip(path_segments.iter())
-            .all(|(base_seg, path_seg)| {
-                (base_seg.starts_with('{') && base_seg.ends_with('}')) || base_seg == path_seg
-            })
+        matches_panel_path(&self.base, path)
     }
 }
 
@@ -113,6 +95,7 @@ pub(super) fn offer_shell(shared: &Arc<Shared>, runtime: &LivecellRuntime) {
                 brand: shared.brand.clone(),
                 framer: framer(shared.clone(), runtime.clone()),
                 theme: shared.theme.clone(),
+                render_hooks: shared.render_hooks.clone(),
             });
         }
     });
@@ -224,15 +207,6 @@ impl PanelFrame {
         sub_navigation: Option<&SubNavigation>,
         content: Html,
     ) -> Html {
-        let state = Value::Null;
-        let resolved_locale = normalize_builtin_locale(language.locale());
-        let effective_locale = resolved_locale
-            .as_ref()
-            .unwrap_or_else(|| language.locale());
-        let base =
-            RenderCtx::new("kxed-fly-frame", 0).with_locale(effective_locale, language.catalog());
-        let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
-        let ctx = ctx.with_viewer_profile(&self.profile);
         let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
             .unwrap_or_else(|_| super::ViewerTimezone::utc());
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
@@ -241,22 +215,34 @@ impl PanelFrame {
                 breadcrumb = breadcrumb.text(title.to_owned());
             }
         }
-        Shell {
-            shared: &self.shared,
-            navigation: &self.navigation,
-            sub_navigation,
-            profile: &self.profile,
-            apps: &self.apps,
-            timezone: &timezone,
-            return_to: &self.return_to,
-            api_tokens_url: self.api_tokens_url.as_deref(),
-            breadcrumb,
-            heading: heading.map(str::to_owned),
-            tab_title: None,
-            tracked: true,
-            live: None,
-        }
-        .render(&ctx, content)
+        with_frame_ctx(
+            "kxed-fly-frame",
+            language,
+            &self.viewer,
+            &self.profile,
+            &self.shared,
+            panel_layout_kind(self.shared.layout.mode()),
+            &self.return_to,
+            timezone.as_str(),
+            |ctx| {
+                Shell {
+                    shared: &self.shared,
+                    navigation: &self.navigation,
+                    sub_navigation,
+                    profile: &self.profile,
+                    apps: &self.apps,
+                    timezone: &timezone,
+                    return_to: &self.return_to,
+                    api_tokens_url: self.api_tokens_url.as_deref(),
+                    breadcrumb,
+                    heading: heading.map(str::to_owned),
+                    tab_title: None,
+                    tracked: true,
+                    live: None,
+                }
+                .render(ctx, content)
+            },
+        )
     }
 
     /// 以 `AppLayout` 渲染无左侧业务侧栏的应用页（供 `/account/*` 个人账号中心等独立页使用）：
@@ -270,81 +256,73 @@ impl PanelFrame {
         requested_timezone: Option<&str>,
         content: Html,
     ) -> Html {
-        let state = Value::Null;
-        let resolved_locale = normalize_builtin_locale(language.locale());
-        let effective_locale = resolved_locale
-            .as_ref()
-            .unwrap_or_else(|| language.locale());
-        let base = RenderCtx::new("kxed-fly-app-frame", 0)
-            .with_locale(effective_locale, language.catalog());
-        let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
-        let ctx = ctx.with_viewer_profile(&self.profile);
         let timezone = requested_timezone
             .and_then(|tz| super::ViewerTimezone::new(tz).ok())
             .or_else(|| super::ViewerTimezone::new(self.shared.defaults.current_timezone()).ok())
             .unwrap_or_else(super::ViewerTimezone::utc);
-        let topbar = TopbarCtx {
-            viewer: &self.viewer,
-            profile: &self.profile,
-            return_to: &self.return_to,
-            links: self.shared.account_links.as_ref(),
-            api_tokens_url: self.api_tokens_url.as_deref(),
-            defaults: &self.shared.defaults,
-            timezone: &timezone,
-            access: &*self.shared.access,
-        };
-        let content = wrap_impersonation_banner(&ctx, Some(&topbar), content);
-        let base_path = match (&self.shared.tenant_parameter, self.viewer.tenant()) {
-            (Some(param), Some(tenant)) => {
-                self.shared.base.replace(&format!("{{{param}}}"), tenant)
-            }
-            _ => self.shared.base.clone(),
-        };
-        let mut layout = AppLayout::make()
-            .brand(self.shared.brand.clone())
-            .child(content);
-        if !self.shared.theme_switch {
-            layout = layout.without_theme_switch();
-        }
-        if !base_path.contains('{') {
-            layout = layout.base_path(base_path);
-        }
-        if let Some((label, href)) = back {
-            layout = layout.back_link(label.to_owned(), href.to_owned());
-        }
-        if let Some(launcher_url) = self
-            .shared
-            .effective_app_launcher_url()
-            .and_then(|raw| resolve_app_launcher_url(&raw, Some(&self.viewer)))
-        {
-            layout = layout.app_launcher(
-                launcher_url,
-                crate::fly::i18n::text(&ctx, "fly-app-launcher", &[]),
-            );
-        }
-        if let Some(sub_navigation) = sub_navigation {
-            layout = layout.sub_navigation(sub_navigation.clone());
-        }
-        if let Some(heading) = heading {
-            layout = layout.heading(heading.to_owned());
-        }
-        for item in host_topbar_end_items(&self.shared, &ctx, &topbar, true) {
-            layout = layout.topbar_end(item);
-        }
-        HtmlDiv::new()
-            .class("kxed-fly")
-            .child(ctx.render(layout))
-            .to_html()
+        with_frame_ctx(
+            "kxed-fly-app-frame",
+            language,
+            &self.viewer,
+            &self.profile,
+            &self.shared,
+            HookLayoutKind::App,
+            &self.return_to,
+            timezone.as_str(),
+            |ctx| {
+                let topbar = TopbarCtx {
+                    viewer: &self.viewer,
+                    profile: &self.profile,
+                    return_to: &self.return_to,
+                    links: self.shared.account_links.as_ref(),
+                    api_tokens_url: self.api_tokens_url.as_deref(),
+                    defaults: &self.shared.defaults,
+                    timezone: &timezone,
+                    access: &*self.shared.access,
+                };
+                let content = wrap_impersonation_banner(ctx, Some(&topbar), content);
+                let base_path = match (&self.shared.tenant_parameter, self.viewer.tenant()) {
+                    (Some(param), Some(tenant)) => {
+                        self.shared.base.replace(&format!("{{{param}}}"), tenant)
+                    }
+                    _ => self.shared.base.clone(),
+                };
+                let mut layout = AppLayout::make()
+                    .brand(self.shared.brand.clone())
+                    .child(content);
+                if !self.shared.theme_switch {
+                    layout = layout.without_theme_switch();
+                }
+                if !base_path.contains('{') {
+                    layout = layout.base_path(base_path);
+                }
+                if let Some((label, href)) = back {
+                    layout = layout.back_link(label.to_owned(), href.to_owned());
+                }
+                if let Some(launcher_url) = self
+                    .shared
+                    .effective_app_launcher_url()
+                    .and_then(|raw| resolve_app_launcher_url(&raw, Some(&self.viewer)))
+                {
+                    layout = layout.app_launcher(
+                        launcher_url,
+                        crate::fly::i18n::text(ctx, "fly-app-launcher", &[]),
+                    );
+                }
+                if let Some(sub_navigation) = sub_navigation {
+                    layout = layout.sub_navigation(sub_navigation.clone());
+                }
+                if let Some(heading) = heading {
+                    layout = layout.heading(heading.to_owned());
+                }
+                for item in host_topbar_end_items(&self.shared, ctx, &topbar, true) {
+                    layout = layout.topbar_end(item);
+                }
+                HtmlDiv::new()
+                    .class("kxed-fly")
+                    .child(ctx.render(layout))
+                    .to_html()
+            },
+        )
     }
-}
-
-/// 将不带地区后缀的简体中文 tag（如 `zh`、`zh-Hans`）归一到内置目录存在的 `zh-CN`，
-/// 避免 `AppLayout` / `PanelLayout` 内的 `ThemeSwitch` 等 SDUI 内置文案意外回退英文。
-fn normalize_builtin_locale(locale: &Locale) -> Option<Locale> {
-    matches!(
-        locale.as_str().to_ascii_lowercase().as_str(),
-        "zh" | "zh-hans" | "zh-hans-cn" | "zh-sg"
-    )
-    .then(|| Locale::parse("zh-CN").ok())
-    .flatten()
 }

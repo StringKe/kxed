@@ -1,6 +1,11 @@
 use super::PageLayout;
+use crate::hooks::{PageHook, ShellHook};
+use crate::sdui::panel::hook_slots::{
+    has_inner_page, page_hook, render_footer_with_hooks, render_page_header_with_hooks, shell_hook,
+    wrap_brand_in_topbar, wrap_shell,
+};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlFooter, HtmlH1, HtmlHeader, HtmlMain, HtmlP, ToHtml};
+use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlH1, HtmlHeader, HtmlMain, HtmlP, ToHtml};
 
 impl PageLayout {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -14,6 +19,9 @@ impl PageLayout {
             .data("kxed-content", self.width.name())
             .attr("style", self.width.style())
             .child(Self::skip_link(ctx));
+        if let Some(start) = shell_hook(ctx, ShellHook::LayoutStart) {
+            root = root.child(start);
+        }
         if let Some(base) = &self.base_path {
             root = root.data("livecell-base", base);
         }
@@ -31,6 +39,9 @@ impl PageLayout {
         ));
         if let Some(footer) = self.footer_html(ctx) {
             root = root.child(footer);
+        }
+        if let Some(end) = shell_hook(ctx, ShellHook::LayoutEnd) {
+            root = root.child(end);
         }
         root.to_html().with_assets(&self.assets)
     }
@@ -60,17 +71,22 @@ impl PageLayout {
         crate::page::format_document_title(page_title, brand_name.as_deref())
     }
 
-    /// 供 `AppLayout` / `PanelLayout` 共用的顶栏右侧工具区（自定义 `topbar_end`/`header_end` + 暗色切换）。
+    /// 供 `AppLayout` / `PanelLayout` 共用的顶栏右侧工具区（`TopbarEndStart` + 自定义 `topbar_end`/`header_end` + 暗色切换 + `TopbarEnd`）。
     pub(in crate::sdui::panel) fn render_topbar_end(
         &self,
         ctx: &ClosureCtx<'_>,
         class: &str,
     ) -> Html {
-        let mut end = HtmlDiv::new()
-            .class(class)
-            .child(slots(&self.header_end, ctx));
+        let mut end = HtmlDiv::new().class(class);
+        if let Some(hook_start) = shell_hook(ctx, ShellHook::TopbarEndStart) {
+            end = end.child(hook_start);
+        }
+        end = end.child(slots(&self.header_end, ctx));
         if let Some(switch) = &self.theme_switch {
             end = end.child(switch.render_with_context(ctx));
+        }
+        if let Some(hook_end) = shell_hook(ctx, ShellHook::TopbarEnd) {
+            end = end.child(hook_end);
         }
         end.to_html()
     }
@@ -89,12 +105,29 @@ impl PageLayout {
         if !leading.__rendered().is_empty() {
             inner = inner.child(leading);
         }
+        if let Some(before) = page_hook(ctx, PageHook::ContentBefore) {
+            inner = inner.child(before);
+        }
+        let own_page = !has_inner_page(ctx);
+        if own_page {
+            if let Some(start) = page_hook(ctx, PageHook::PageStart) {
+                inner = inner.child(start);
+            }
+        }
         if let Some(header) = self.page_heading_html(ctx) {
             inner = inner.child(header);
         }
         inner = inner
             .child(self.schema.get(ctx).render(ctx))
             .children(self.children.clone());
+        if own_page {
+            if let Some(end) = page_hook(ctx, PageHook::PageEnd) {
+                inner = inner.child(end);
+            }
+        }
+        if let Some(after) = page_hook(ctx, PageHook::ContentAfter) {
+            inner = inner.child(after);
+        }
         HtmlMain::new()
             .id("kxed-main-content")
             .tabindex(-1)
@@ -123,37 +156,35 @@ impl PageLayout {
         let titles = HtmlDiv::new()
             .children(heading.into_iter().chain(subheading))
             .to_html();
-        let mut header = HtmlHeader::new()
-            .class(ElementKind::PANEL_HEADER.default_classes())
-            .child(titles);
-        if !actions.__rendered().is_empty() {
-            header = header.child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_HEADER_ACTIONS.default_classes())
-                    .child(actions)
-                    .to_html(),
-            );
-        }
-        Some(header.to_html())
+        Some(render_page_header_with_hooks(ctx, titles, actions))
     }
 
     fn header_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
         if !self.header {
             return None;
         }
+        let hook_start = shell_hook(ctx, ShellHook::TopbarStart);
         let start_slots = slots(&self.header_start, ctx);
         let center_slots = slots(&self.header_center, ctx);
         let end_slots = slots(&self.header_end, ctx);
-        let has_start = self.brand.is_some() || !start_slots.__rendered().is_empty();
+        let has_start =
+            self.brand.is_some() || hook_start.is_some() || !start_slots.__rendered().is_empty();
         let has_center = !center_slots.__rendered().is_empty();
-        let has_end = !end_slots.__rendered().is_empty() || self.theme_switch.is_some();
+        let has_end = !end_slots.__rendered().is_empty()
+            || self.theme_switch.is_some()
+            || ctx.render_ctx().is_some_and(|r| {
+                r.has_hook(ShellHook::TopbarEndStart) || r.has_hook(ShellHook::TopbarEnd)
+            });
         if !has_start && !has_center && !has_end {
             return None;
         }
         let mut inner = HtmlDiv::new().class("kxed-page-header-inner");
         let mut start = HtmlDiv::new().class("kxed-page-header-start");
+        if let Some(hook_start) = hook_start {
+            start = start.child(hook_start);
+        }
         if let Some(brand) = &self.brand {
-            start = start.child(brand.render_with_context(ctx));
+            start = start.child(wrap_brand_in_topbar(ctx, brand.render_with_context(ctx)));
         }
         start = start.child(start_slots);
         inner = inner.child(start.to_html());
@@ -166,30 +197,20 @@ impl PageLayout {
             );
         }
         inner = inner.child(self.render_topbar_end(ctx, "kxed-page-header-end"));
-        Some(
-            HtmlHeader::new()
-                .class("kxed-page-header")
-                .child(inner.to_html())
-                .to_html(),
-        )
+        let header = HtmlHeader::new()
+            .class("kxed-page-header")
+            .child(inner.to_html())
+            .to_html();
+        Some(wrap_shell(
+            ctx,
+            ShellHook::TopbarBefore,
+            header,
+            ShellHook::TopbarAfter,
+        ))
     }
 
-    fn footer_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let content = slots(&self.footer, ctx);
-        if content.__rendered().is_empty() {
-            return None;
-        }
-        Some(
-            HtmlFooter::new()
-                .class("kxed-page-footer")
-                .child(
-                    HtmlDiv::new()
-                        .class("kxed-page-footer-inner")
-                        .child(content)
-                        .to_html(),
-                )
-                .to_html(),
-        )
+    pub(in crate::sdui::panel) fn footer_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        render_footer_with_hooks(ctx, slots(&self.footer, ctx))
     }
 }
 

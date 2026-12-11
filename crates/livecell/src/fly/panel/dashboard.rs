@@ -26,6 +26,7 @@ impl Panel {
             skeleton: Some(RouteSkeleton::Dashboard),
             cluster: None,
             cluster_root: None,
+            has_inner_page: false,
         });
         self
     }

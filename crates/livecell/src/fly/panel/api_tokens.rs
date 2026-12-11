@@ -130,6 +130,7 @@ impl Panel {
             skeleton: Some(RouteSkeleton::Detail),
             cluster: None,
             cluster_root: None,
+            has_inner_page: false,
         });
         Ok(())
     }

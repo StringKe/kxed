@@ -47,6 +47,7 @@ pub(super) struct PanelPage {
     api_tokens_url: Option<String>,
     missing: bool,
     catch_all: bool,
+    has_inner_page: bool,
 }
 
 impl LiveComponent for PanelPage {
