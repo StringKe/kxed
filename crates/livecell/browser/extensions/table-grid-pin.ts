@@ -1,5 +1,7 @@
 import { buildLogicalGrid } from './table-grid-helpers'
 
+const tablesWithPinOffset = new WeakSet<HTMLTableElement>()
+
 function cellWidth(cell: HTMLElement): number {
   return cell.getBoundingClientRect().width || cell.offsetWidth || 0
 }
@@ -14,38 +16,53 @@ export function syncScrollShadows(scroll: HTMLElement) {
   const left = Math.abs(scroll.scrollLeft)
   const hasStart = left > 1.5
   const hasEnd = left + scroll.clientWidth < scroll.scrollWidth - 2
-  if (hasStart) scroll.setAttribute('data-shadow-start', 'true')
-  else scroll.removeAttribute('data-shadow-start')
-  if (hasEnd) scroll.setAttribute('data-shadow-end', 'true')
-  else scroll.removeAttribute('data-shadow-end')
+  if (hasStart) {
+    if (scroll.getAttribute('data-shadow-start') !== 'true') scroll.setAttribute('data-shadow-start', 'true')
+  } else if (scroll.hasAttribute('data-shadow-start')) {
+    scroll.removeAttribute('data-shadow-start')
+  }
+  if (hasEnd) {
+    if (scroll.getAttribute('data-shadow-end') !== 'true') scroll.setAttribute('data-shadow-end', 'true')
+  } else if (scroll.hasAttribute('data-shadow-end')) {
+    scroll.removeAttribute('data-shadow-end')
+  }
 }
 
 function syncStickyHeadOffset(table: HTMLTableElement) {
   const headRows = table.tHead?.rows
   if (!headRows || headRows.length < 2) return
   const firstHeight = Math.round(headRows[0].getBoundingClientRect().height || 0)
-  if (firstHeight > 0) table.style.setProperty('--kxed-head-row-1-height', `${firstHeight}px`)
+  if (firstHeight > 0) {
+    const value = `${firstHeight}px`
+    if (table.style.getPropertyValue('--kxed-head-row-1-height') !== value) {
+      table.style.setProperty('--kxed-head-row-1-height', value)
+    }
+  }
 }
 
 export function syncPinnedColumns(table: HTMLTableElement) {
   const scroll = table.closest<HTMLElement>('.kxed-table-scroll')
   if (scroll) syncScrollShadows(scroll)
   syncStickyHeadOffset(table)
+  if (!tablesWithPinOffset.has(table) && typeof table.querySelector === 'function' && !table.querySelector('[data-pin]')) return
   const sections = [...(table.tHead ? [table.tHead] : []), ...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
-  // 先读后写：基于逻辑列网格测出每个固定逻辑列的宽度，避免多级表头叶列偏移归零与逐行强制回流。
+  // 先读后写：读阶段一次性测出固定列宽度与单元格可见性，写阶段禁止触发布局回流。
   const colWidths = new Map<number, number>()
   const colPins = new Map<number, 'start' | 'end'>()
+  const visibleCells = new WeakSet<HTMLElement>()
   const sectionGrids = sections.map((section) => buildLogicalGrid(Array.from(section.rows)))
   for (const grid of sectionGrids) {
     for (const [cell, span] of grid.entries()) {
-      if (span.colEnd - span.colStart !== 1) continue
       const pin = cell.getAttribute('data-pin')
-      if ((pin === 'start' || pin === 'end') && isVisibleCell(cell)) {
-        if (!colPins.has(span.colStart)) colPins.set(span.colStart, pin)
-        if (!colWidths.has(span.colStart)) colWidths.set(span.colStart, cellWidth(cell))
-      }
+      if (pin !== 'start' && pin !== 'end') continue
+      if (!isVisibleCell(cell)) continue
+      visibleCells.add(cell)
+      if (span.colEnd - span.colStart !== 1) continue
+      if (!colPins.has(span.colStart)) colPins.set(span.colStart, pin)
+      if (!colWidths.has(span.colStart)) colWidths.set(span.colStart, cellWidth(cell))
     }
   }
+  if (colPins.size === 0 && !tablesWithPinOffset.has(table)) return
   const startCols = Array.from(colPins.entries())
     .filter(([, p]) => p === 'start')
     .map(([c]) => c)
@@ -68,20 +85,30 @@ export function syncPinnedColumns(table: HTMLTableElement) {
   }
   const startEdgeCol = startCols[startCols.length - 1] ?? -1
   const endEdgeCol = endCols[0] ?? -1
+  let wrotePinOffset = false
   for (const grid of sectionGrids) {
     for (const [cell, span] of grid.entries()) {
       const pin = cell.getAttribute('data-pin')
-      if ((pin !== 'start' && pin !== 'end') || !isVisibleCell(cell)) {
-        cell.removeAttribute('data-pin-edge')
-        cell.style.removeProperty('--kxed-pin-offset')
+      if ((pin !== 'start' && pin !== 'end') || !visibleCells.has(cell)) {
+        if (cell.hasAttribute('data-pin-edge')) cell.removeAttribute('data-pin-edge')
+        if (cell.style.getPropertyValue('--kxed-pin-offset')) cell.style.removeProperty('--kxed-pin-offset')
         continue
       }
       const isStart = pin === 'start'
       const offset = (isStart ? startOffsets.get(span.colStart) : endOffsets.get(span.colEnd - 1)) ?? 0
-      cell.style.setProperty('--kxed-pin-offset', `${offset}px`)
+      const nextOffset = `${offset}px`
+      if (cell.style.getPropertyValue('--kxed-pin-offset') !== nextOffset) {
+        cell.style.setProperty('--kxed-pin-offset', nextOffset)
+      }
+      wrotePinOffset = true
       const isEdge = isStart ? span.colEnd - 1 === startEdgeCol : span.colStart === endEdgeCol
-      if (isEdge) cell.setAttribute('data-pin-edge', pin)
-      else cell.removeAttribute('data-pin-edge')
+      if (isEdge) {
+        if (cell.getAttribute('data-pin-edge') !== pin) cell.setAttribute('data-pin-edge', pin)
+      } else if (cell.hasAttribute('data-pin-edge')) {
+        cell.removeAttribute('data-pin-edge')
+      }
     }
   }
+  if (wrotePinOffset) tablesWithPinOffset.add(table)
+  else tablesWithPinOffset.delete(table)
 }

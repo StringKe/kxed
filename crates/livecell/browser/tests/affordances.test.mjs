@@ -374,3 +374,41 @@ test('table scroll container syncs data-kxed-scroll-end based on horizontal over
   })
   assert.deepEqual(failures, [])
 })
+
+test('shortcut handler caches parsed bindings and skips visibility/modal queries on non-matching keys', async () => {
+  const body = `
+    <button id="save" type="button" data-livecell-shortcut='["mod+s"]'>save</button>
+    <div id="modal" role="dialog" aria-modal="true" hidden></div>`
+  const failures = await within(body, async (page) => {
+    const counts = await page.evaluate(() => {
+      let parseCalls = 0
+      let styleCalls = 0
+      const origParse = JSON.parse
+      const origStyle = window.getComputedStyle
+      JSON.parse = (...args) => {
+        parseCalls += 1
+        return origParse(...args)
+      }
+      window.getComputedStyle = (...args) => {
+        styleCalls += 1
+        return origStyle(...args)
+      }
+      for (let i = 0; i < 5; i += 1) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
+      }
+      const afterMisses = { parseCalls, styleCalls }
+      document.getElementById('save').dataset.livecellShortcut = '["a"]'
+      let clicked = 0
+      document.getElementById('save').addEventListener('click', () => (clicked += 1))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
+      JSON.parse = origParse
+      window.getComputedStyle = origStyle
+      return { afterMisses, parseCalls, clicked }
+    })
+    assert.equal(counts.afterMisses.parseCalls, 1, 'bindings should be parsed once and cached in WeakMap')
+    assert.equal(counts.afterMisses.styleCalls, 0, 'non-matching keydowns must not trigger getComputedStyle')
+    assert.equal(counts.parseCalls, 2, 'mutating data-livecell-shortcut should invalidate cache')
+    assert.equal(counts.clicked, 1)
+  })
+  assert.deepEqual(failures, [])
+})

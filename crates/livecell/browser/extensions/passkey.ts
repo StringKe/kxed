@@ -251,7 +251,6 @@ export const passkeyPlugin: KxedPlugin = {
     const disposeMorph = kxed.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
     const disposePage = kxed.hook('page.changed', () => {
       abortConditionalPasskey()
-      syncScope(document)
     })
     syncScope(document)
     return () => {

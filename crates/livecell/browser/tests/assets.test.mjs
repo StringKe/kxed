@@ -125,3 +125,71 @@ test('an external asset that never fires load or error fails at the deadline ins
     vi.useRealTimers()
   }
 })
+
+test('scripts in the same order group are inserted in parallel with async=false and awaited together', async () => {
+  const appended = []
+  globalThis.window = { location: { href: 'https://example.test/page' } }
+  globalThis.document = {
+    createElement: (name) => new FakeAssetElement(name),
+    head: {
+      querySelectorAll: () => [],
+      appendChild(element) {
+        appended.push(element)
+      },
+    },
+  }
+
+  const registry = new KxedAssetRegistry()
+  let settled = false
+  const installing = registry
+    .install(
+      [
+        { kind: 'script', key: 'script:file:pre1', source: { kind: 'file', url: 'assets/0123456789abcdef/js/pre1.js' }, defer: false, module: false, order: 'before_alpine' },
+        { kind: 'script', key: 'script:file:pre2', source: { kind: 'file', url: 'assets/0123456789abcdef/js/pre2.js' }, defer: false, module: false, order: 'before_alpine' },
+        { kind: 'script', key: 'script:file:app1', source: { kind: 'file', url: 'assets/0123456789abcdef/js/app1.js' }, defer: true, module: false, order: 'application' },
+        { kind: 'script', key: 'script:file:app2', source: { kind: 'file', url: 'assets/0123456789abcdef/js/app2.js' }, defer: true, module: false, order: 'application' },
+        { kind: 'script', key: 'script:file:app1', source: { kind: 'file', url: 'assets/0123456789abcdef/js/app1.js' }, defer: true, module: false, order: 'application' },
+      ],
+      '/_livecell',
+    )
+    .then(() => {
+      settled = true
+    })
+
+  // First order group (before_alpine) inserts both scripts immediately in parallel before either loads.
+  assert.deepEqual(
+    appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async]),
+    [
+      ['script:file:pre1', false],
+      ['script:file:pre2', false],
+    ],
+  )
+  assert.equal(settled, false)
+
+  // Finishing only pre1 must not start the next order group yet.
+  appended[0].listeners.get('load')()
+  await Promise.resolve()
+  assert.equal(appended.length, 2)
+
+  // Finishing pre2 releases the application order group, which inserts app1 and app2 in parallel (deduping app1).
+  appended[1].listeners.get('load')()
+  await vi.waitFor(() => assert.equal(appended.length, 4))
+  assert.deepEqual(
+    appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async]),
+    [
+      ['script:file:pre1', false],
+      ['script:file:pre2', false],
+      ['script:file:app1', false],
+      ['script:file:app2', false],
+    ],
+  )
+  assert.equal(settled, false)
+
+  // Load out-of-order (app2 then app1); install resolves once all in batch finish.
+  appended[3].listeners.get('load')()
+  await Promise.resolve()
+  assert.equal(settled, false)
+  appended[2].listeners.get('load')()
+  await installing
+  assert.equal(settled, true)
+})

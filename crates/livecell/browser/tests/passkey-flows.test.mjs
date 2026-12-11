@@ -243,7 +243,7 @@ test('passkey errors localize InvalidStateError, network failure, and non-JSON 5
   assert.match(errorBox.textContent, /Service temporarily unavailable \(502\)/)
 })
 
-test('page.changed aborts in-flight conditional passkey request and re-syncs new document scope', async () => {
+test('page.changed aborts in-flight conditional passkey request without scanning old DOM and morph.updated syncs new scope', async () => {
   const loginTrigger = new FakeElement('div', {
     'data-kxed-passkey-conditional': '',
     'data-kxed-passkey-start': '/auth/passkey/start',
@@ -266,16 +266,18 @@ test('page.changed aborts in-flight conditional passkey request and re-syncs new
   await vi.waitFor(() => assert.equal(signals.length, 1))
   assert.equal(signals[0].aborted, false)
 
-  activeTrigger = null
   hooks.emit('page.changed', {})
   assert.equal(signals[0].aborted, true)
+  // page.changed must not re-scan the old DOM even when a trigger still exists before morph.
+  await Promise.resolve()
+  assert.equal(signals.length, 1)
 
   activeTrigger = new FakeElement('div', {
     'data-kxed-passkey-conditional': '',
     'data-kxed-passkey-start': '/auth/passkey/start',
     'data-kxed-passkey-finish': '/auth/passkey/finish',
   })
-  hooks.emit('page.changed', {})
+  hooks.emit('morph.updated', {})
   await vi.waitFor(() => assert.equal(signals.length, 2))
   assert.equal(signals[1].aborted, false)
 

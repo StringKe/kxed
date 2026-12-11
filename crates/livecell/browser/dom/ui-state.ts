@@ -141,12 +141,22 @@ export class KxedUiState {
     const input = event.target.closest<HTMLElement>(FIELD)
     if (!input) return
     const model = input.dataset.livecellModel || input.dataset.livecellBind || ''
-    this.dirty.add(model)
-    if (input.closest(CONFIRM_LEAVE)) {
-      this.unconfirmed.add(model)
-      this.leaveConfirmed = false
+    let changed = false
+    if (!this.dirty.has(model)) {
+      this.dirty.add(model)
+      changed = true
     }
-    this.render()
+    if (input.closest(CONFIRM_LEAVE)) {
+      if (!this.unconfirmed.has(model)) {
+        this.unconfirmed.add(model)
+        changed = true
+      }
+      if (this.leaveConfirmed) {
+        this.leaveConfirmed = false
+        changed = true
+      }
+    }
+    if (changed) this.render()
   }
 
   private connection(offline: boolean, detail?: DisconnectDetail) {

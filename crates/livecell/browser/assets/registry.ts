@@ -13,19 +13,22 @@ export class KxedAssetRegistry {
     const seenStyles = new Set<string>()
     const pendingStyles: Promise<void>[] = []
     for (const asset of assets) {
-      if (asset.kind !== 'style' || this.known.has(asset.key) || !seenStyles.add(asset.key)) continue
+      if (asset.kind !== 'style' || this.known.has(asset.key) || seenStyles.has(asset.key)) continue
+      seenStyles.add(asset.key)
       pendingStyles.push(this.installOne(asset, endpoint))
     }
     if (pendingStyles.length > 0) await Promise.all(pendingStyles)
     for (const order of ['before_alpine', 'alpine', 'application'] as const) {
-      for (const asset of assets) if (asset.kind === 'script' && asset.order === order) await this.installMissing(asset, endpoint)
+      const seenScripts = new Set<string>()
+      const batch: Extract<WireAsset, { kind: 'script' }>[] = []
+      for (const asset of assets) {
+        if (asset.kind !== 'script' || asset.order !== order || this.known.has(asset.key) || seenScripts.has(asset.key)) continue
+        seenScripts.add(asset.key)
+        if (asset.order !== 'application' && window.Alpine) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
+        batch.push(asset)
+      }
+      if (batch.length > 0) await Promise.all(batch.map((asset) => this.installOne(asset, endpoint)))
     }
-  }
-
-  private async installMissing(asset: WireAsset, endpoint: string) {
-    if (this.known.has(asset.key)) return
-    if (asset.kind === 'script' && asset.order !== 'application' && window.Alpine) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
-    await this.installOne(asset, endpoint)
   }
 
   private seed() {

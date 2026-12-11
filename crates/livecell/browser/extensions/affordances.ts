@@ -27,7 +27,6 @@ export const affordancesPlugin: KxedPlugin = {
         performCopy(element, text)
       }),
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
-      kxed.hook('page.changed', () => settle(document)),
     ]
     if (typeof ResizeObserver === 'function') {
       observedTableScrolls = new WeakSet<Element>()
@@ -257,26 +256,46 @@ function activeModal(): Element | null {
   return modals.length > 0 ? modals[modals.length - 1] : null
 }
 
+const shortcutBindingsCache = new WeakMap<HTMLElement, string[]>()
+const shortcutRawCache = new WeakMap<HTMLElement, string>()
+
+function parseShortcutBindings(element: HTMLElement): string[] {
+  const raw = element.dataset.livecellShortcut || '[]'
+  if (shortcutRawCache.get(element) === raw) {
+    const cached = shortcutBindingsCache.get(element)
+    if (cached) return cached
+  }
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) throw new Error('Invalid Livecell shortcut bindings')
+  const bindings = parsed.filter((binding): binding is string => typeof binding === 'string')
+  shortcutRawCache.set(element, raw)
+  shortcutBindingsCache.set(element, bindings)
+  return bindings
+}
+
 // 每个带 data-livecell-shortcut 的元素声明一组按键绑定（JSON 字符串数组），命中任一条时阻止默认行为并点击它。
 function shortcut(event: KeyboardEvent) {
   if (isEditableTarget(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) return
-  const modal = activeModal()
   const elements = document.querySelectorAll<HTMLElement>(SHORTCUT)
+  if (elements.length === 0) return
+  let modal: Element | null | undefined
   for (let index = 0; index < elements.length; index += 1) {
     const element = elements[index]
-    if (modal && !modal.contains(element)) continue
-    if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') continue
-    if (!isVisibleElement(element)) continue
+    let bindings: string[]
     try {
-      const bindings = JSON.parse(element.dataset.livecellShortcut || '[]')
-      if (!Array.isArray(bindings)) throw new Error('Invalid Livecell shortcut bindings')
-      if (!bindings.some((binding) => typeof binding === 'string' && matchesShortcut(binding, event))) continue
-      event.preventDefault()
-      element.click()
-      return
+      bindings = parseShortcutBindings(element)
     } catch (error) {
       reportError(error)
+      continue
     }
+    if (!bindings.some((binding) => matchesShortcut(binding, event))) continue
+    if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') continue
+    if (modal === undefined) modal = activeModal()
+    if (modal && !modal.contains(element)) continue
+    if (!isVisibleElement(element)) continue
+    event.preventDefault()
+    element.click()
+    return
   }
 }
 

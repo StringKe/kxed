@@ -145,20 +145,32 @@ export const tableGridPlugin: KxedPlugin = {
       const dir = window.getComputedStyle(table).direction === 'rtl' ? -1 : 1
       const colKey = handle.getAttribute('data-kxed-col-resize') || ''
       let lastWidth = Math.max(MIN_COL_WIDTH, Math.round(startWidth))
+      let resizeRaf = 0
       handle.setAttribute(RESIZING_ATTR, 'true')
       suppressClickHandle = handle
+
+      const flushResize = () => {
+        resizeRaf = 0
+        applyColumnWidth(table, th, lastWidth)
+        syncPinnedColumns(table)
+      }
 
       const onMove = (moveEvent: PointerEvent) => {
         const delta = (moveEvent.clientX - startX) * dir
         lastWidth = Math.max(MIN_COL_WIDTH, Math.round(startWidth + delta))
-        applyColumnWidth(table, th, lastWidth)
-        syncPinnedColumns(table)
+        if (resizeRaf) return
+        resizeRaf = window.requestAnimationFrame(flushResize)
       }
       const onUp = () => {
+        if (resizeRaf) {
+          window.cancelAnimationFrame(resizeRaf)
+          resizeRaf = 0
+        }
         handle.removeAttribute(RESIZING_ATTR)
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
+        applyColumnWidth(table, th, lastWidth)
         saveColumnWidth(table, colKey, lastWidth)
         syncPinnedColumns(table)
         window.setTimeout(() => {
@@ -270,7 +282,6 @@ export const tableGridPlugin: KxedPlugin = {
       kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document)),
       kxed.hook('page.changed', () => {
         setFocusedCell(null)
-        refreshScope(document)
       }),
     ]
 

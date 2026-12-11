@@ -96,6 +96,16 @@ test('UI state coalesces DOM writes into animation frames', () => {
   frames.shift()(0)
   assert.equal(dirty.hidden, false)
 
+  // Repeated inputs on an already-dirty field must not schedule redundant animation frames.
+  documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:name' }) })
+  documentListeners.get('change')({ target: new FakeElement({ livecellModel: 'field:name' }) })
+  assert.equal(frames.length, 0)
+
+  // Input on a distinct field schedules a frame.
+  documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:email' }) })
+  assert.equal(frames.length, 1)
+  frames.shift()(0)
+
   emitHook('message.received', { event_id: 'one' })
   emitHook('message.received', { event_id: 'two' })
   assert.equal(frames.length, 1)
