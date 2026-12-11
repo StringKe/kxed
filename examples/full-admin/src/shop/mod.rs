@@ -15,6 +15,7 @@ use kxed::plugins::livecell::fly::{into_resource_error, ResourceError};
 use kxed::plugins::livecell::{FlyAccounts, Viewer};
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
 pub type Db = DatabaseConnection;
@@ -31,15 +32,27 @@ pub const DEMO_PASSWORD: &str = "kxed-demo-2026";
 #[derive(Clone)]
 pub struct Shop {
     db: Db,
+    low_stock_default: Arc<AtomicI64>,
 }
 
 impl Shop {
     pub fn new(db: Db) -> Self {
-        Self { db }
+        Self {
+            db,
+            low_stock_default: Arc::new(AtomicI64::new(settings::defaults().low_stock_default)),
+        }
     }
 
     pub fn db(&self) -> &Db {
         &self.db
+    }
+
+    pub fn low_stock_default(&self) -> i64 {
+        self.low_stock_default.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn remember_low_stock_default(&self, value: i64) {
+        self.low_stock_default.store(value, Ordering::Relaxed);
     }
 }
 

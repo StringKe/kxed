@@ -78,12 +78,12 @@ async fn probe_ready_exits_unavailable_on_503_and_wait_recovers() {
 
     let mut args = ParsedArgs::new();
     args.push("addr", addr.to_string());
-    let err = match (READY.run)(App::new().config(ConfigLoader::testing()), args).await {
-        Ok(_) => panic!("503 must fail"),
-        Err(error) => error,
-    };
-    assert_eq!(code_of(&err), UNAVAILABLE);
-    assert!(err.to_string().contains("database warming up"), "{err}");
+    let outcome = call(&READY, App::new().config(ConfigLoader::testing()), args).await;
+    assert_eq!(outcome.code, UNAVAILABLE);
+    let json = outcome.output.to_json();
+    assert_eq!(json["ready"], false);
+    assert_eq!(json["status"], 503);
+    assert_eq!(json["reasons"], serde_json::json!(["database warming up"]));
 
     let flipper = healthy.clone();
     tokio::spawn(async move {
@@ -103,6 +103,48 @@ async fn probe_ready_exits_unavailable_on_503_and_wait_recovers() {
     )
     .await;
     assert_eq!(recovered.code, 0);
+    let recovered_json = recovered.output.to_json();
+    assert_eq!(recovered_json["ready"], true);
+    assert_eq!(recovered_json["status"], 200);
+}
+
+#[tokio::test]
+async fn probe_requires_exact_http_200_and_reports_structured_failure_on_204_and_503() {
+    let cases = [
+        (StatusCode::OK, "ready", 0, true, 200),
+        (StatusCode::NO_CONTENT, "", UNAVAILABLE, false, 204),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "not ready\nreason: dependency down\n",
+            UNAVAILABLE,
+            false,
+            503,
+        ),
+    ];
+    for (status, body, expected_code, expected_ready, expected_status) in cases {
+        let router = Router::new().route("/readyz", get(move || async move { (status, body) }));
+        let (addr, _server) = spawn_mock_ops(router).await;
+        let mut args = ParsedArgs::new();
+        args.push("addr", addr.to_string());
+        let outcome = call(&READY, App::new().config(ConfigLoader::testing()), args).await;
+        assert_eq!(outcome.code, expected_code, "status={status}");
+        let json = outcome.output.to_json();
+        assert_eq!(json["ready"], expected_ready, "{json}");
+        assert_eq!(json["status"], expected_status, "{json}");
+        if expected_status == 204 {
+            assert!(
+                json["reasons"][0]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("204"),
+                "{json}"
+            );
+        } else if expected_status == 503 {
+            assert_eq!(json["reasons"], serde_json::json!(["dependency down"]));
+        } else {
+            assert_eq!(json["reasons"], serde_json::json!([]));
+        }
+    }
 }
 
 #[tokio::test]

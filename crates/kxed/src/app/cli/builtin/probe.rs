@@ -21,7 +21,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 pub(super) const READY: Builtin = Builtin {
     path: &["probe", "ready"],
-    about: "Probe /readyz on the running process; exits 0 when ready and 69 when unavailable",
+    about: "Probe /readyz on the running process; exits 0 on HTTP 200 and 69 otherwise",
     args: PROBE_ARGS,
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -30,7 +30,7 @@ pub(super) const READY: Builtin = Builtin {
 
 pub(super) const LIVE: Builtin = Builtin {
     path: &["probe", "live"],
-    about: "Probe /healthz on the running process; exits 0 when alive and 69 when unavailable",
+    about: "Probe /healthz on the running process; exits 0 on HTTP 200 and 69 otherwise",
     args: PROBE_ARGS,
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -44,7 +44,7 @@ const PROBE_ARGS: &[kxed_core::command::ArgSpec] = &[
         "Target address HOST:PORT; defaults to server.addr_file, server.management.bind or server.http.bind",
         "HOST:PORT",
     ),
-    flag(WAIT, "Keep polling until the probe returns 200 or --timeout elapses"),
+    flag(WAIT, "Keep polling until the probe returns HTTP 200 or --timeout elapses"),
     optional(
         TIMEOUT,
         ArgKind::Value,
@@ -116,7 +116,27 @@ async fn probe(app: App, args: ParsedArgs, path: &'static str) -> Result<Builtin
                     .then(|| deadline.checked_duration_since(Instant::now()))
                     .flatten()
                 else {
-                    return Err(probe_error(addr, path, other));
+                    return match other {
+                        Ok(attempt) => {
+                            let reasons = if attempt.reasons.is_empty() {
+                                vec![format!("expected HTTP 200, got {}", attempt.status)]
+                            } else {
+                                attempt.reasons
+                            };
+                            let record = Record::new()
+                                .field("addr", addr.to_string())
+                                .field("path", path)
+                                .field("ready", false)
+                                .field("status", attempt.status.as_u16() as u64)
+                                .field("reasons", reasons)
+                                .field("elapsed_ms", started.elapsed().as_millis() as u64);
+                            Ok(BuiltinOutcome::with_code(
+                                Output::from(record),
+                                crate::app::cli::exit::UNAVAILABLE,
+                            ))
+                        }
+                        Err(error) => Err(probe_error(addr, path, error)),
+                    };
                 };
                 tokio::time::sleep(interval.min(remaining)).await;
             }
@@ -136,7 +156,7 @@ async fn probe_once(
     timeout: Duration,
 ) -> Result<ProbeAttempt, String> {
     let reply = local_http::request(Method::GET, addr, path, timeout, BODY_LIMIT).await?;
-    if reply.status.is_success() {
+    if reply.status == StatusCode::OK {
         return Ok(ProbeAttempt {
             ok: true,
             status: reply.status,
@@ -170,22 +190,9 @@ fn parse_reasons(body: &str) -> Vec<String> {
     }
 }
 
-fn probe_error(addr: SocketAddr, path: &str, result: Result<ProbeAttempt, String>) -> AppErr {
-    match result {
-        Ok(attempt) => {
-            let detail = if attempt.reasons.is_empty() {
-                String::new()
-            } else {
-                format!(": {}", attempt.reasons.join("; "))
-            };
-            AppErr::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                format!("{path} on {addr} returned HTTP {}{detail}", attempt.status),
-            )
-        }
-        Err(error) => AppErr::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("{path} on {addr} failed: {error}"),
-        ),
-    }
+fn probe_error(addr: SocketAddr, path: &str, error: String) -> AppErr {
+    AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        format!("{path} on {addr} failed: {error}"),
+    )
 }

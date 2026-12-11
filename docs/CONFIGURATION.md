@@ -186,7 +186,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 - `SeaOrmPlugin`：检查 `database.url` 必填，并核对编译期注册的 `#[audit]` 实体主键类型与 `audit.actor_id_type` 一致。
 - `SessionPlugin`：使用内存后端时，校验 `(session.memory.max_entries + session.memory.max_anonymous_entries) × session.max_record_bytes` 总上限不超过 256 MiB（默认值 `(12288 + 4096) × 16384` 刚好占满，调大一项需调小另一项，见 [Session 配置](../crates/plugins/docs/SESSION.md#config)）。
-- `AuthPlugin` 与 `FlyAccountPlugin`：启用会话认证时要求 Session Cookie 开启 HTTP-only 且 `path=/`；校验登录页与账户路由未被 `auth.required_paths` 锁死，启用 `AuthorizationPlugin` 时核对账户公开路由已列入 `authorization.public_paths`。
+- `AuthPlugin` 与 `FlyAccountPlugin`：启用会话认证时要求 Session Cookie 开启 HTTP-only 且 `path=/`；校验登录页、插件登记的匿名路径与账户公开路由未被 `auth.required_paths` 锁死，并在挂接内置 Cedar 授权时核对策略与存储配置。
 - `CachePlugin` 与 `SearchPlugin`：Cache 选 `redis` 后端时要求至少配置 `cache.time_to_live` 或 `cache.time_to_idle` 之一；`search.sync.enabled = true` 时要求注册 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin`：校验默认存储（`object_store.local` 与 `object_store.s3` 二选一）及具名 `object_store.disks.<name>.*` 的名称、前缀、读写缓冲区范围与 `mirror_to` 镜像目标合法性。
 - `LivecellPlugin`、`TemplatesPlugin` 与 `I18nPlugin`：检查模板目录、多语言 FTL 目录与静态覆盖目录存在且合法；校验 CSP 安全头、多语言列表以及 `server.http.max_body_bytes` / `security.max_body_bytes` 不小于上传体积上限 `max_upload_bytes`；开启对象存储上传时校验 `livecell.uploads` 与密钥。

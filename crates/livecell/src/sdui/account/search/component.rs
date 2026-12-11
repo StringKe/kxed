@@ -96,7 +96,6 @@ impl GlobalSearch {
             wrapper = wrapper.class(class.get(ctx));
         }
         const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
-        const PLATFORM_SHORTCUT_TEXT: &str = "($el.ownerDocument.defaultView && $el.ownerDocument.defaultView.clientInformation && /Mac|iPhone|iPad|iPod/i.test($el.ownerDocument.defaultView.clientInformation.platform || $el.ownerDocument.defaultView.clientInformation.userAgent)) ? '⌘K' : 'Ctrl K'";
 
         wrapper
             .attr("x-data", self.scope(&body))
@@ -113,7 +112,7 @@ impl GlobalSearch {
                 HtmlSpan::new()
                     .class(ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes())
                     .aria("hidden", "true")
-                    .attr("x-text", PLATFORM_SHORTCUT_TEXT)
+                    .attr("x-text", "shortcutLabel('⌘K', 'Ctrl K')")
                     .child(Html::text("⌘K"))
                     .to_html(),
             )

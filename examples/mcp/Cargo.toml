@@ -1,5 +1,6 @@
 [package]
 name = "kxed-example-mcp"
+default-run = "kxed-example-mcp"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

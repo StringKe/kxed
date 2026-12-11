@@ -28,10 +28,12 @@ pub fn defaults() -> setting::Model {
 
 impl Shop {
     pub async fn settings(&self) -> Result<setting::Model, ResourceError> {
-        Ok(setting::Entity::find_by_id(SETTINGS_ID)
+        let model = setting::Entity::find_by_id(SETTINGS_ID)
             .one(self.db())
             .await?
-            .unwrap_or_else(defaults))
+            .unwrap_or_else(defaults);
+        self.remember_low_stock_default(model.low_stock_default);
+        Ok(model)
     }
 
     pub async fn save_settings(
@@ -65,6 +67,7 @@ impl Shop {
             .insert(self.db())
             .await?
         };
+        self.remember_low_stock_default(saved.low_stock_default);
         Ok(saved)
     }
 }

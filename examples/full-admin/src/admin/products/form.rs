@@ -161,8 +161,8 @@ pub fn schema() -> Schema {
     )
 }
 
-pub fn blank() -> Value {
-    kxed::serde_json::json!({"status": "draft", "low_stock": 20, "skus": [{"spec": "标准版", "stock": 0}], "image": media::url(1)})
+pub fn blank(low_stock: i64) -> Value {
+    kxed::serde_json::json!({"status": "draft", "low_stock": low_stock, "skus": [{"spec": "标准版", "stock": 0}], "image": media::url(1)})
 }
 
 /// KeyValue 的取值可能是对象，也可能是 `{key, value}` 数组，两种都收。

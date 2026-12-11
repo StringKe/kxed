@@ -137,3 +137,85 @@ async fn main() -> kxed::Result<()> {
 - `expected_version` 与 `hint`：回显本次提交的期望版本，并指引模型先重新读取目标资源的最新版本号，再用更新后的 `expected_version` 重新发起 `execute_tools`。
 
 `McpGovernanceConfig` 默认值：`default_search_limit = 10`（`DEFAULT_SEARCH_LIMIT`）、`max_search_limit = 50`（`DEFAULT_MAX_SEARCH_LIMIT`）、`max_execute_calls = 16`（`DEFAULT_MAX_EXECUTE_CALLS`）、`advise_dry_run_on_high_risk = true`。
+
+## 受限只读模式（PAT + Scope + Cedar）
+
+对外开放 AI 代理查询敏感业务数据时，使用 `McpPlugin::restricted(...)` 开启显式白名单只读模式（无平铺回退，且与治理模式互斥）。在 `Cargo.toml` 启用公开 feature `auth` 与 `rpc-mcp`：
+
+```toml
+[dependencies]
+kxed = { version = "0.0.19-alpha", features = ["auth", "rpc-mcp"] }
+```
+
+### 核心约束
+
+- **显式注册只读内部查询**：仅经 `.with_query::<P>(product_scope, cedar_action)` 注册的本地、非流式、非 `public`、未挂 REST 路由的 `#[query(..., internal)]` 会进入目录，启动期硬校验 `product_scope` 非空且不得为 `*`。
+- **强制 Bearer PAT 认证**：`initialize` 与 `ping` 保持协议握手可达且不暴露工具；`tools/list` 与 `tools/call` 必须携带合法 Bearer PAT 并由应用实现的 `RestrictedMcpAuthenticator` 校验（忽略 Cookie 会话，缺失/过期/已撤销返回 HTTP 401，认证源故障 fail-closed 返回 HTTP 503）。
+- **双重裁决与行级隔离**：单个请求先核对 PAT 的精确 `product_scope`（拒绝通配符 `*`），再构造仅含该次 `cedar_action` 且标记 `context.is_restricted_token = true` 的隔离 `RequestContext` 交由 `CedarAuthorizer` 裁决；业务查询函数通过 `ctx.require_identity().await?` 读取调用者主体并施加行级数据范围过滤。
+- **单请求预算**：通过 `.with_timeout(...)`（默认 4s，`DEFAULT_RESTRICTED_TIMEOUT`）与 `.with_max_response_bytes(...)`（默认 64 KiB，`DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES`）限制单次调用时长与响应体积。
+
+### 接入示例
+
+<!-- 不编译：应用侧启用受限只读 MCP（PAT + Scope + Cedar + 行级隔离）示例 -->
+```rust,ignore
+use kxed::auth::{ActionSchema, BoxFuture, EntityTypeSchema, PrincipalUid, SchemaRegistry};
+use kxed::plugins::auth::{AuthError, AuthGuard, AuthGuards, AuthPlugin, CedarAuthorizer};
+use kxed::plugins::rpc::mcp::{
+    McpPlugin, RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpIdentity,
+    RestrictedMcpRequest,
+};
+use kxed::prelude::*;
+use std::sync::Arc;
+use std::time::Duration;
+
+#[query(name = "restricted_order_status", internal)]
+pub async fn restricted_order_status(ctx: &AppCtx, input: OrderLookup) -> Result<Order, AppErr> {
+    let caller = ctx.require_identity().await?;
+    ctx.require_state::<Orders>()?.find(caller.subject(), input.order)
+}
+
+struct PatAuthenticator;
+
+impl RestrictedMcpAuthenticator for PatAuthenticator {
+    fn authenticate<'a>(
+        &'a self,
+        ctx: &'a AppCtx,
+        token: &'a str,
+        _request: &'a RestrictedMcpRequest,
+    ) -> BoxFuture<'a, Result<RestrictedMcpIdentity, RestrictedMcpAuthError>> {
+        Box::pin(async move {
+            let sessions = ctx
+                .require_state::<AuthGuards>()
+                .ok()
+                .and_then(|guards| guards.get("pat"))
+                .ok_or(RestrictedMcpAuthError::Unavailable)?;
+            let verified = sessions.authenticate_token(token).await.map_err(|err| match err {
+                AuthError::Unavailable => RestrictedMcpAuthError::Unavailable,
+                _ => RestrictedMcpAuthError::Unauthenticated,
+            })?;
+            let principal = PrincipalUid::new("Shop::Customer", verified.subject())
+                .map_err(|_| RestrictedMcpAuthError::Forbidden)?;
+            let scopes = verified
+                .abilities()
+                .into_iter()
+                .flatten()
+                .map(|scope| scope.as_ref().to_owned());
+            Ok(RestrictedMcpIdentity::new(principal, verified.credential_id().unwrap_or_default())
+                .with_scopes(scopes))
+        })
+    }
+}
+
+// 装配 AuthPlugin（PAT 守卫 + CedarAuthorizer）与 McpPlugin::restricted(...)
+let guard = AuthGuard::personal_access_token("pat")?;
+let app = App::new()
+    .plugin(AuthPlugin::new().guard(guard).with_authorizer(cedar_authorizer))
+    .plugin(
+        McpPlugin::restricted(PatAuthenticator)
+            .with_query::<restricted_order_status>("orders:mcp.read", r#"Shop::Action::"OrderRead""#)
+            .with_timeout(Duration::from_secs(4))
+            .with_max_response_bytes(64 * 1024),
+    );
+```
+
+完整可运行与自动化测试样板见 [examples/mcp](../../../examples/mcp/README.md#受限只读模式pat--scope--cedar)。

@@ -18,7 +18,10 @@ interface SearchState {
   activeId(): string | null
   activate(): void
   escape(event: KeyboardEvent): void
+  shortcutLabel(apple?: string, other?: string): string
 }
+
+const APPLE_PLATFORM = /Mac|iPhone|iPad|iPod/i
 
 // 本地收起记在元素上：结果到达时 morph 改写 x-data 会重建组件，服务端算出的 open 不能把用户刚关掉的面板再打开。
 const dismissed = new WeakSet<Element>()
@@ -102,6 +105,12 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
       event.stopPropagation()
       self.open = false
       self.active = -1
+    },
+    shortcutLabel(apple = '⌘K', other = 'Ctrl K') {
+      const view = (self ?? this).$el?.ownerDocument?.defaultView
+      const nav = view?.navigator ?? (view as (Window & { clientInformation?: Navigator }) | null)?.clientInformation
+      const platform = nav?.platform || nav?.userAgent || ''
+      return APPLE_PLATFORM.test(platform) ? apple : other
     },
   }
 }

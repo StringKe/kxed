@@ -1,9 +1,13 @@
 //! 商品的增删改查：经店铺 service 写入，再从登录后的列表与详情页读回；有库存流水的商品只能下架。
 
 use super::{runtime, Demo};
+use crate::admin::page::PageCtx;
+use crate::admin::products::Products;
 use crate::shop::catalog::{ProductDraft, SkuDraft};
-use crate::shop::Shop;
-use kxed::plugins::livecell::fly::ResourceErrorKind;
+use crate::shop::{Members, Shop};
+use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind};
+use kxed::plugins::livecell::sdui::{MountReason, Viewer};
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::seaorm::AppCtxDatabase;
 use kxed::serde_json::{json, Map};
 
@@ -92,6 +96,54 @@ fn a_product_is_created_listed_updated_and_deleted() {
         assert!(shop.product(id).await.unwrap().is_none());
         let seeded = shop.delete_product(1).await.unwrap_err();
         assert_eq!(seeded.kind(), ResourceErrorKind::Conflict);
+        demo.shutdown().await;
+    });
+}
+
+#[test]
+fn new_product_form_prefills_saved_default_low_stock_while_edit_keeps_record_value() {
+    runtime().block_on(async {
+        let demo = Demo::start().await;
+        let shop = Shop::new(demo.app.app().db().unwrap().as_ref().clone());
+        let client = demo.signed_in().await;
+
+        let mut settings = shop.settings().await.unwrap();
+        assert_eq!(settings.low_stock_default, 20);
+        settings.low_stock_default = 45;
+        shop.save_settings(settings).await.unwrap();
+
+        let created_id = shop
+            .create_product(&draft("保留原预警线商品", 8_800), "测试")
+            .await
+            .unwrap();
+        let stored = shop.product(created_id).await.unwrap().unwrap();
+        assert_eq!(stored["low_stock"], 5);
+
+        // 另一布局使用独立 Shop 实例也能从数据库读回已保存的默认预警线 45。
+        let accounts = demo.app.app().require_state::<FlyAccounts>().unwrap();
+        let other_shop = Shop::new(demo.app.app().db().unwrap().as_ref().clone());
+        let products = Products::new(PageCtx::new(other_shop, Members::new(accounts), "/top"));
+        let viewer = Viewer::anonymous();
+
+        let create_form = products
+            .mount_form(&viewer, MountReason::Initial, products.blank_form())
+            .await
+            .unwrap();
+        assert_eq!(create_form["low_stock"], 45);
+        assert_eq!(products.blank_form()["low_stock"], 45);
+
+        let edit_form = products
+            .mount_form(&viewer, MountReason::Initial, stored)
+            .await
+            .unwrap();
+        assert_eq!(edit_form["low_stock"], 5);
+
+        client.get("/top/products/create").await.assert_status(200);
+        client
+            .get(&format!("/admin/products/{created_id}/edit"))
+            .await
+            .assert_status(200);
+
         demo.shutdown().await;
     });
 }

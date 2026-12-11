@@ -4,17 +4,17 @@ use kxed::prelude::*;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
-pub(crate) struct Order {
-    pub(crate) id: u64,
-    pub(crate) customer: String,
-    pub(crate) status: String,
-    pub(crate) total_cents: u64,
+pub struct Order {
+    pub id: u64,
+    pub customer: String,
+    pub status: String,
+    pub total_cents: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
-pub(crate) struct OrderLookup {
+pub struct OrderLookup {
     /// Order number
-    pub(crate) order: u64,
+    pub order: u64,
 }
 
 pub(crate) struct Orders {

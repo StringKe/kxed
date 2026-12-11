@@ -14,9 +14,9 @@ use kxed::plugins::livecell::fly::{
 use kxed::plugins::livecell::sdui::{
     cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterOption, FiltersLayout, Html,
     IconColumn, IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry, ListEntry,
-    NumberColumn, NumberEntry, PageLanguage, RecordPage, RepeatableEntry, Schema, SearchQuery,
-    Section, SelectFilter, Split, Surface, Table, TableQuery, TableState, TernaryFilter,
-    TextColumn, TextEntry, Viewer,
+    MountReason, NumberColumn, NumberEntry, PageLanguage, RecordPage, RepeatableEntry, Schema,
+    SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery, TableState,
+    TernaryFilter, TextColumn, TextEntry, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -131,7 +131,20 @@ impl ResourceContract for Products {
     }
 
     fn blank_form(&self) -> Value {
-        form::blank()
+        form::blank(self.ctx.shop.low_stock_default())
+    }
+
+    async fn mount_form(
+        &self,
+        _viewer: &Viewer,
+        _reason: MountReason,
+        mut data: Value,
+    ) -> Result<Value, ResourceError> {
+        if data.get("id").is_none_or(Value::is_null) {
+            let settings = self.ctx.shop.settings().await?;
+            data["low_stock"] = Value::from(settings.low_stock_default);
+        }
+        Ok(data)
     }
 
     fn detail(record: &Value) -> Schema {

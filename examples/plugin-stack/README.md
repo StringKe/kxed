@@ -1,12 +1,12 @@
 # plugin-stack
 
-围绕团队笔记服务演示直接依赖七个独立官方插件 crate（Security、Session、Auth、Authz、Cache、Redis、SeaORM）的工程组织方式，涵盖多环境配置切换、审计乐观锁业务表、按账户限流与自定义运维命令。
+围绕团队笔记服务演示直接依赖六个独立官方插件（Security、Session、Auth、Cache、Redis、SeaORM）的工程组织方式，涵盖多环境配置切换、审计乐观锁业务表、按账户限流与自定义运维命令。
 
 ## 核心看点
 
-- 不经全量 facade，直接按需启用 `kxed-plugins` 的 `security`、`session`、`auth`、`authz`、`cache`、`seaorm` 与 `http-client` 等 feature 组合。
+- 不经全量 facade，直接按需启用 `kxed-plugins` 的 `security`、`session-redis`、`auth`、`cache`、`redis`、`seaorm-sqlite`、`seaorm-postgres` 与 `seaorm-migration` 等 feature 组合。
 - 多环境零代码分叉：`local` 环境默认使用进程内有界 Moka 会话/缓存与内存 SQLite；切到 `KXED_ENV=external` 即改走共享 Redis 与主从 PostgreSQL。
-- `AuthPlugin` 核验 HS256 JWT 并经 `ClaimRoles` 提取角色，配合 `AuthorizationPlugin` 实施域感知 RBAC 权限拦截。
+- `AuthPlugin` 核验 HS256 JWT 并把声明映射为请求 `Identity`（示例按 `metadata("role")` 拦截管理接口，多租户或细粒度 RBAC/ABAC 可直接在 `AuthPlugin` 上挂接内置 Cedar 策略，见 [认证与授权](../../crates/plugins/docs/AUTH.md)）。
 - `notes` 表同时启用九列审计与 `lock_version` 乐观锁（见 [审计实体](../../crates/plugins/docs/SEAORM.md#审计实体)、[业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移) 与 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)），导出接口挂载声明式账户级限流（见 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)）。
 - `#[derive(Command)]` 定义离线运维命令 `notes touch <id>`，将后台任务写入共享存储后交由在线服务进程执行，见 [运维命令教程](../../docs/guide/04-commands.md)。
 
@@ -81,7 +81,7 @@ cargo xtask services rounds --sql pg --only plugin-stack
 
 | 文件 | 职责 |
 | --- | --- |
-| [src/lib.rs](src/lib.rs)、[src/main.rs](src/main.rs) | 组装七个官方 plugin、基础路由与多环境配置加载 |
+| [src/lib.rs](src/lib.rs)、[src/main.rs](src/main.rs) | 组装六个官方 plugin、基础路由与多环境配置加载 |
 | [src/settings.rs](src/settings.rs) | 应用配置段 `StackConfig` |
 | [src/handlers.rs](src/handlers.rs)、[src/cache_usage.rs](src/cache_usage.rs) | 会话计数、缓存读写、双库探针、演示签发接口与固定窗口限额 |
 | [src/notes/mod.rs](src/notes/mod.rs)、[src/notes/edit.rs](src/notes/edit.rs) | 审计实体定义、增查改 procedure、乐观锁检查与事务批量导入 |
