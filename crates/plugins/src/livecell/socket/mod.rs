@@ -3,7 +3,7 @@ use super::{
     forward::{expired_response_body, gone_response_body},
     guard_viewer,
     placement::Locality,
-    runtime_app_error, CommandTasks,
+    runtime_app_error, with_turn_auth_caches, CommandTasks,
 };
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{
@@ -70,16 +70,21 @@ pub(super) async fn websocket(
         }
     };
     let echo = Echo::new(&message.page, message.revision, &message.event_id);
-    access::Access::new(&socket, &viewer)
-        .authorize(&socket, runtime.as_ref(), echo)
-        .await?;
-    let checked = access::identity(&socket, &viewer);
-    let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&runtime) {
-        Some(state) => {
-            crate::livecell::viewer_grants::enrich_viewer(&state, viewer, checked.as_deref()).await
-        }
-        None => viewer,
-    };
+    let (viewer, checked) = with_turn_auth_caches(async {
+        access::Access::new(&socket, &viewer)
+            .authorize(&socket, runtime.as_ref(), echo)
+            .await?;
+        let checked = access::identity(&socket, &viewer);
+        let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&runtime) {
+            Some(state) => {
+                crate::livecell::viewer_grants::enrich_viewer(&state, viewer, checked.as_deref())
+                    .await
+            }
+            None => viewer,
+        };
+        Ok::<_, AppErr>((viewer, checked))
+    })
+    .await?;
     let scope = viewer.clone();
     let commands = forward_slot.commands.clone();
     let scoped = runtime.clone();
@@ -130,7 +135,7 @@ async fn local_websocket(
         message.event_id.clone(),
     );
     let ack = kxed_livecell::is_command_ack_requested(&message);
-    let outcome = match runtime.connect(message, &viewer).await {
+    let outcome = match with_turn_auth_caches(runtime.connect(message, &viewer)).await {
         Err(RuntimeError::PageNotFound) => {
             tracing::warn!(
                 target: "kxed::livecell",
@@ -253,12 +258,16 @@ async fn connected_loop(
                 }
                 event_id.clone_from(&message.event_id);
                 let echo = Echo::new(&page, revision, &event_id);
-                access.activity(&socket, runtime.as_ref(), echo).await?;
-                runtime
-                    .touch_connection(&session, &page)
-                    .map_err(runtime_app_error)?;
                 let kind = message.kind;
-                let handled = appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer).await?;
+                let handled = with_turn_auth_caches(async {
+                    access.activity(&socket, runtime.as_ref(), echo).await?;
+                    runtime
+                        .touch_connection(&session, &page)
+                        .map_err(runtime_app_error)?;
+                    appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer)
+                        .await
+                })
+                .await?;
                 let ControlFlow::Continue(handled) = handled else {
                     return Ok(());
                 };
@@ -291,14 +300,17 @@ async fn connected_loop(
                 Ok(push) if !push.applies_to(&page) => {}
                 Ok(push) if !push.is_lagged() => {
                     let echo = Echo::new(&page, revision, &event_id);
-                    access.authorize(&socket, runtime.as_ref(), echo).await?;
-                    runtime
-                        .touch_connection(&session, &page)
-                        .map_err(runtime_app_error)?;
-                    let response = runtime
-                        .push_response(&session, &page, &viewer, &push)
-                        .await
-                        .map_err(runtime_app_error)?;
+                    let response = with_turn_auth_caches(async {
+                        access.authorize(&socket, runtime.as_ref(), echo).await?;
+                        runtime
+                            .touch_connection(&session, &page)
+                            .map_err(runtime_app_error)?;
+                        runtime
+                            .push_response(&session, &page, &viewer, &push)
+                            .await
+                            .map_err(runtime_app_error)
+                    })
+                    .await?;
                     revision = response.revision;
                     if send(&socket, runtime.as_ref(), &response).await?.is_break() {
                         return Ok(());
@@ -306,11 +318,14 @@ async fn connected_loop(
                 }
                 Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     let echo = Echo::new(&page, revision, &event_id);
-                    access.authorize(&socket, runtime.as_ref(), echo).await?;
-                    let response = runtime
-                        .lagged_response(&session, &page, &viewer, &event_id)
-                        .await
-                        .map_err(runtime_app_error)?;
+                    let response = with_turn_auth_caches(async {
+                        access.authorize(&socket, runtime.as_ref(), echo).await?;
+                        runtime
+                            .lagged_response(&session, &page, &viewer, &event_id)
+                            .await
+                            .map_err(runtime_app_error)
+                    })
+                    .await?;
                     revision = response.revision;
                     if send(&socket, runtime.as_ref(), &response).await?.is_break() {
                         return Ok(());

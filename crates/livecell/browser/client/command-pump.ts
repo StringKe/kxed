@@ -22,6 +22,7 @@ export class CommandPump {
   private paused: false | 'remount' | 'fatal' = false
   private closed = false
   private connectDeferred = false
+  private connectPage = ''
   private connectRevision = 0
   private connectRetries = 0
   connectEventId = ''
@@ -222,8 +223,10 @@ export class CommandPump {
   // 断线时改走 POST 的在途命令会推进服务端 revision：此刻握手必然 revision_conflict，等它结算后再带最新 revision 握手，已执行的命令不被误判为需要重挂。
   private sendConnect() {
     this.connectEventId = ''
+    this.connectPage = ''
     this.connectDeferred = this.inFlightOverHttp()
     if (this.connectDeferred) return
+    this.connectPage = this.state.page
     this.connectRevision = this.state.revision
     this.connectEventId = this.hooks.eventId()
     this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: CONNECT_PAYLOAD, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
@@ -238,9 +241,28 @@ export class CommandPump {
     return true
   }
 
-  private inFlightOverHttp() {
+  inFlightOverHttp() {
     const active = this.commands.active()
     return Boolean(active && active.transport !== 'websocket' && active.kind !== 'query')
+  }
+
+  staleConnect(page: string) {
+    return Boolean(this.connectPage && page === this.connectPage && page !== this.state.page)
+  }
+
+  // HTTP POST 切页后若 WS 仍绑定旧 page，无退避重建以附着新 page；仍在 connecting 或 connectDeferred 则直接沿用。
+  syncSocketPage() {
+    const state = this.transports.websocketState()
+    if (state === 'ready' || ((state === 'handshaking' || state === 'backoff') && this.connectEventId !== '')) this.reconnectForCurrentPage()
+  }
+
+  reconnectForCurrentPage() {
+    if (this.closed || this.state.detached) return
+    this.connectEventId = ''
+    this.connectPage = ''
+    this.connectDeferred = false
+    this.transports.stop()
+    this.transports.start()
   }
 
   private resumeConnect() {
@@ -252,39 +274,30 @@ export class CommandPump {
     this.connectDeferred = false
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {
-      if (active.preferredTransport === 'websocket') {
-        this.failActive(active.eventId, new LivecellDisconnectedError())
-      } else {
-        this.postInstead(active)
-      }
+      if (active.preferredTransport === 'websocket') this.failActive(active.eventId, new LivecellDisconnectedError())
+      else this.postInstead(active)
     }
     window.dispatchEvent(new CustomEvent('livecell:disconnected', detail ? { detail } : undefined))
   }
 
   completeHandshake() {
-    if (!this.transports.websocketMarkReady()) {
-      reportError(new Error('Livecell WebSocket handshake completed in an invalid state'))
-      return
-    }
+    if (!this.transports.websocketMarkReady()) return reportError(new Error('Livecell WebSocket handshake completed in an invalid state'))
     this.paused = false
     this.connectEventId = ''
+    this.connectPage = ''
     window.dispatchEvent(new CustomEvent('livecell:connected'))
-    // 断线期间漏掉的推送由重连回执里的整页 HTML 追平，不再单独通知落后。
     this.pump()
   }
 
   pending(eventId: string) {
     return this.commands.pending(eventId)
   }
-
   activeEventId() {
     return this.commands.active()?.eventId || ''
   }
-
   finished(eventId: string) {
     return this.commands.finished(eventId)
   }
-
   has(eventId: string) {
     return this.commands.has(eventId)
   }

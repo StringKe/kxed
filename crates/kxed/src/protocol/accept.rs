@@ -28,6 +28,14 @@ pub(crate) fn peer_failed(stream: &TcpStream) -> bool {
 }
 
 pub(crate) fn enable_liveness_bounds(stream: &TcpStream, protocol: &'static str) {
+    if let Err(error) = stream.set_nodelay(true) {
+        tracing::warn!(
+            category = "io",
+            protocol,
+            error = %error,
+            "TCP_NODELAY could not be enabled; small frames may suffer Nagle latency"
+        );
+    }
     let socket = SockRef::from(stream);
     #[cfg(any(target_os = "linux", target_os = "android"))]
     if let Err(error) = socket.set_tcp_user_timeout(Some(PEER_UNRESPONSIVE_TIMEOUT)) {
@@ -198,6 +206,7 @@ mod tests {
         let (stream, _) = accepted.unwrap();
         enable_liveness_bounds(&stream, "test");
         let socket = SockRef::from(&stream);
+        let nodelay = stream.nodelay().unwrap();
         let probes = (
             socket.keepalive().unwrap(),
             socket.tcp_keepalive_time().unwrap(),
@@ -207,6 +216,7 @@ mod tests {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         let user_timeout = socket.tcp_user_timeout().unwrap();
         drop(client);
+        assert!(nodelay, "accepted sockets must enable TCP_NODELAY");
         assert_eq!(
             probes,
             (true, Duration::from_secs(30), Duration::from_secs(10), 3)

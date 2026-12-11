@@ -18,3 +18,5 @@ mod support;
 pub(crate) mod theme_script;
 mod trailing_slash;
 mod uploads;
+#[cfg(all(feature = "livecell", feature = "auth"))]
+mod ws_latency;

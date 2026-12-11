@@ -10,7 +10,7 @@ use futures_util::{Sink, Stream};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
 use tungstenite::error::{CapacityError, ProtocolError};
 
@@ -29,7 +29,10 @@ where
     };
     let stream = DeflateStream {
         state: Some(Box::new(ReaderState {
-            reader: Box::new(reader),
+            reader: Box::new(BufReader::with_capacity(
+                super::super::WEBSOCKET_READ_BUFFER,
+                reader,
+            )),
             writer,
             max_payload,
             closed: false,

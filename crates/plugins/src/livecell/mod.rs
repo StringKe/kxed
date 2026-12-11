@@ -133,6 +133,17 @@ pub(crate) use assembly::{
 pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
 use error_response::{reject_app_error, runtime_app_error, runtime_error_response};
 
+/// 为脱离 HTTP `AuthLayer` 的单次 Livecell 回合（WS 命令/首帧/推送、跨节点转发命令）开启与 HTTP POST 一致的回合级认证与授权闭包缓存，回合结束即释放。
+#[cfg(feature = "auth")]
+pub(crate) async fn with_turn_auth_caches<F: std::future::Future>(future: F) -> F::Output {
+    crate::auth::request_cache::scope(crate::auth::engine::closure_cache::scope(future)).await
+}
+
+#[cfg(not(feature = "auth"))]
+pub(crate) async fn with_turn_auth_caches<F: std::future::Future>(future: F) -> F::Output {
+    future.await
+}
+
 pub struct LivecellPlugin {
     endpoint: String,
     host: Option<String>,

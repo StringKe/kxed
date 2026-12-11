@@ -222,13 +222,15 @@ impl LivecellInbound {
             let locale =
                 crate::livecell::locale::from_wire(&self.runtime, request.locale.as_deref());
             let message = message.into_message();
-            let remounted = crate::livecell::remount_detached(
-                &self.runtime,
-                commands,
-                message,
-                &viewer,
-                session,
-                locale,
+            let remounted = crate::livecell::with_turn_auth_caches(
+                crate::livecell::remount_detached(
+                    &self.runtime,
+                    commands,
+                    message,
+                    &viewer,
+                    session,
+                    locale,
+                ),
             )
             .await
             .inspect_err(|error| self.metrics.record_remount(RemountOutcome::of_error(error)))?;
@@ -236,9 +238,14 @@ impl LivecellInbound {
         }
         let query = message.kind == ClientKind::Query;
         let commands = self.attach.commands();
-        let body = crate::livecell::handle_detached(&self.runtime, commands, message, &viewer)
-            .await?
-            .bytes;
+        let body = crate::livecell::with_turn_auth_caches(crate::livecell::handle_detached(
+            &self.runtime,
+            commands,
+            message,
+            &viewer,
+        ))
+        .await?
+        .bytes;
         // 写命令已执行并记入去重：Busy 会被当成执行前被拒而重发到同样满的暂存表，Undelivered 让浏览器重挂取回已生效的状态。
         inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(|error| match query {
             true => InboundFailure::from(error),

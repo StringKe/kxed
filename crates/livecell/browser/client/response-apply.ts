@@ -46,6 +46,10 @@ export class ResponseApply {
       return
     }
     if (connecting && response.page !== this.state.page) {
+      if (this.pump.staleConnect(response.page)) {
+        this.pump.reconnectForCurrentPage()
+        return
+      }
       this.rejectResponse(response, new Error('Livecell connect response changed page'))
       return
     }
@@ -82,6 +86,8 @@ export class ResponseApply {
     }
     // Remount 信号先于凭据/revision 守卫消费：合成响应回显 page 与 revision，本身即无需绕过守卫。
     if (response.effects.some((effect: any) => effect?.kind === 'remount')) {
+      // 握手期间本页正通过 HTTP POST 切页：旧 page 已被自己的导航回收，不能把旧 connect 的 remount 信号当成故障打断在途导航。
+      if (connecting && this.pump.inFlightOverHttp()) return
       void this.remount.request()
       // 信号可能不带 event_id（推送帧或宿主合成的 gone body），request() 提前返回时也不会结算在途命令：它永远完成不了，不在这里失败就会让 active 守卫把后续命令永久卡在队列里。
       this.pump.failActive(command?.eventId || this.pump.activeEventId(), new Error('Livecell page is remounting'))
@@ -89,6 +95,7 @@ export class ResponseApply {
     }
     // recovery 关闭时服务端对死 page 的 connect 或转发命令回 page_gone：不能完成握手，也没有重挂可走。
     if (code === PAGE_GONE) {
+      if (connecting && this.pump.inFlightOverHttp()) return
       if (command) this.pump.failActive(command.eventId, new KxedCommandError(response.error, response.returns, response.revision), false)
       this.recover('expired')
       return
@@ -132,7 +139,10 @@ export class ResponseApply {
       // 带真实凭据的响应就是可缓存首屏的挂载结果：此后与普通页面一致。
       delete element.dataset.livecellDetached
     }
-    if (previousPage !== this.state.page) this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
+    if (previousPage !== this.state.page) {
+      if (command?.transport !== 'websocket') this.pump.syncSocketPage()
+      this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
+    }
     // 回执就是这条命令的服务端结论：它的乐观写入不再在本次 morph 后重放，被取代的命令不 morph，不算。
     if (!command?.superseded) command?.optimistic?.forEach((tag) => tag.respond())
     const effects = command?.superseded ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'validation') : response.effects

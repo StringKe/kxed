@@ -178,8 +178,12 @@ impl LivecellAttachments {
             .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         let echo = Echoed::of(&message);
         let command = state.current_page.begin_command().await;
-        let detached =
-            crate::livecell::handle_detached(&self.runtime, &self.commands, message, &state.viewer);
+        let detached = crate::livecell::with_turn_auth_caches(crate::livecell::handle_detached(
+            &self.runtime,
+            &self.commands,
+            message,
+            &state.viewer,
+        ));
         let encoded = match detached.await {
             Ok(encoded) => encoded,
             Err(error) => return self.reject(&echo, error),
