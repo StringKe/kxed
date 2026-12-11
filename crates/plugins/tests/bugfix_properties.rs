@@ -8,8 +8,7 @@ use kxed_plugins::auth::*;
 use kxed_plugins::domain_events::*;
 use kxed_plugins::livecell::{FlyAccountPlugin, FlySsoConfig, LivecellPlugin, Tenancy};
 use kxed_plugins::rpc::mcp::*;
-use kxed_runtime::event::Event;
-use kxed_runtime::procedure::*;
+use kxed_runtime::{event::Event, procedure::*};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -65,29 +64,32 @@ async fn auth_sync_authoritative_watermark_never_masked_by_local_writes() {
     let actor = Actor::system();
     let viewer = EntityUid::new("Role", "viewer").unwrap();
     let doc = EntityUid::new("Doc", "d1").unwrap();
-
     for case in 0..128usize {
         let hub_s = Arc::new(MemoryEntityStore::new());
         let sp_s = Arc::new(MemoryEntityStore::new());
         let hub_a = Arc::new(CedarAuthorizer::build(&reg, policy, hub_s.clone()).unwrap());
         let sp_a = Arc::new(CedarAuthorizer::build(&reg, policy, sp_s.clone()).unwrap());
         let hub = AuthSyncHub::new(hub_a);
-        let spoke = AuthSyncSpoke::new(
-            AppAuthzManifest {
-                app_slug: format!("s-{case}"),
-                build_version: "1.0.0".into(),
-                schema_fragment: SchemaFragment::new(None),
-                action_ids: vec!["Doc::Read".into()],
-                display_name: None,
-                admin_url: None,
-                role_templates: Vec::new(),
-            },
-            sp_a.clone(),
-        );
-        let entity = StoredEntity::new(viewer.clone());
-        hub_s.upsert_entity(entity, &actor, "init").await.unwrap();
+        let manifest = AppAuthzManifest {
+            app_slug: format!("s-{case}"),
+            build_version: "1.0.0".into(),
+            schema_fragment: SchemaFragment::new(None),
+            action_ids: vec!["Doc::Read".into()],
+            display_name: None,
+            admin_url: None,
+            role_templates: Vec::new(),
+        };
+        let spoke = AuthSyncSpoke::new(manifest, sp_a.clone());
+        let p = StoredPolicy {
+            id: "p".into(),
+            source: policy.into(),
+            revision: 0,
+            enabled: true,
+        };
+        let e = StoredEntity::new(viewer.clone());
+        hub_s.upsert_entity(e, &actor, "i").await.unwrap();
+        hub_s.put_policy(p, &actor, "i").await.unwrap();
         let (mut granted, mut last_rev) = ([false; 4], 0u64);
-
         for step in 0..10 {
             for k in 0..(1 + rng.idx(4)) {
                 let u = EntityUid::new("AdminUser", format!("l-{step}-{k}")).unwrap();
@@ -165,7 +167,6 @@ fn order_env(id: &str, group: Option<&str>, ord: &str, ver: i64) -> DomainEventE
 async fn domain_events_explicit_target_group_and_out_of_order_version_convergence() {
     const SEED: u64 = 0xD0A1_E001_0000_0002;
     let mut rng = Rng(SEED);
-
     for case in 0..128usize {
         let store: Arc<dyn DomainEventStore> = Arc::new(MemoryDomainEventStore::new());
         let applied = Arc::new(Mutex::new(Vec::<i64>::new()));

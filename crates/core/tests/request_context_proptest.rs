@@ -326,15 +326,26 @@ proptest! {
         prop_assert_eq!(same_child.request_id(), spec.request_id.as_str());
         prop_assert_eq!(same_child.deadline(), deadline);
         prop_assert_eq!(same_child.cancellation().is_some(), spec.cancellable);
-        prop_assert_eq!(same_child.principal(), parent.principal());
-        let expected_same_ctx = spec
-            .auth_ctx
-            .clone()
-            .unwrap_or_else(|| AuthContext::from_identity(&same_target));
-        prop_assert_eq!(
-            same_child.auth_context(),
-            with_default_request_id(expected_same_ctx, &spec.request_id)
-        );
+        if alt_scheme == spec.scheme {
+            prop_assert_eq!(same_child.principal(), parent.principal());
+            let expected_same_ctx = spec
+                .auth_ctx
+                .clone()
+                .unwrap_or_else(|| AuthContext::from_identity(&same_target));
+            prop_assert_eq!(
+                same_child.auth_context(),
+                with_default_request_id(expected_same_ctx, &spec.request_id)
+            );
+        } else {
+            prop_assert_eq!(
+                same_child.principal(),
+                Some(PrincipalUid::new(spec.guard.as_str(), spec.subject.as_str()).unwrap())
+            );
+            prop_assert_eq!(
+                same_child.auth_context(),
+                with_default_request_id(AuthContext::from_identity(&same_target), &spec.request_id)
+            );
+        }
         assert_authorizer_preserved(&authorizer, same_child.authorizer());
         assert_attachments_preserved(&spec, &same_child);
 

@@ -237,7 +237,7 @@ fn unsafe_url_strategy() -> impl Strategy<Value = String> {
 
 fn safe_url_strategy() -> impl Strategy<Value = String> {
     prop_oneof![
-        "[a-z0-9/_-]{1,14}".prop_map(|path| format!("/{path}")),
+        "[a-z0-9_-][a-z0-9/_-]{0,13}".prop_map(|path| format!("/{path}")),
         "[a-z0-9-]{2,10}".prop_map(|host| format!("https://{host}.example.com/apps")),
         "[a-z0-9-]{2,10}".prop_map(|host| format!("http://{host}.example.com/apps")),
     ]
