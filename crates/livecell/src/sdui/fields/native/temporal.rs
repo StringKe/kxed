@@ -8,9 +8,7 @@ use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
 };
-use crate::sdui::{
-    push_style, render_with_assets, write_void_el, AttrBagExt, Lazy, RenderSink,
-};
+use crate::sdui::{push_style, render_with_assets, view, AttrBagExt, Lazy, RenderSink};
 
 /// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {
@@ -108,8 +106,9 @@ pub(super) fn render(
         if prepared.field().placeholder.is_none() {
             input = input.attr("placeholder", ctx.sdui(kind.placeholder_key(temporal.level)));
         }
+        let input_ref = &input;
         let render_input = |s: &mut RenderSink<'_>| {
-            write_void_el(s.buf, "input", &input);
+            s.render(view! { <input ..input_ref> });
         };
         match kind {
             TemporalKind::Time => {

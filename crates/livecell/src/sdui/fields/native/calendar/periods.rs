@@ -7,7 +7,7 @@ use super::{
 };
 use crate::sdui::fields::native::level::{decade_start, PanelView};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt};
 use serde_json::Value;
 
 /// 月、年格沿用日格的外观，另带一个 class 放宽格高。
@@ -33,11 +33,11 @@ impl Calendar {
                 Value::from(PanelView::years_value(year)),
             )
             .aria("live", "polite");
-        let title_html = render_to_string(|s| {
-            write_el(s, "button", &title_attrs, |s| {
-                s.buf.push_escaped(&format!("{year:04}"));
-            });
-        });
+        let title_text = format!("{year:04}");
+        let title_html = view! {
+            <button ..title_attrs>{&title_text}</button>
+        }
+        .render_to_string();
         let switch_purpose = options.year_view_label.get(ctx);
         render_header(
             sink,
@@ -49,7 +49,7 @@ impl Calendar {
                     s,
                 );
             },
-            |s| self.render_switch_title(ctx, switch_purpose, title_html, s),
+            |s| self.render_switch_title(ctx, &switch_purpose, &title_html, s),
             |s| {
                 self.render_step_button(
                     false,
@@ -89,11 +89,10 @@ impl Calendar {
         } else {
             self.drill_attrs(Value::from(ordinal), selected, blocked)
         };
-        let td_attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-        write_el(sink, "td", &td_attrs, |s| {
-            write_el(s, "button", &attrs, |s| {
-                s.buf.push_escaped(content);
-            });
+        sink.render(view! {
+            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+                <button ..attrs>{content}</button>
+            </td>
         });
     }
 
@@ -161,11 +160,10 @@ impl Calendar {
         if outside {
             attrs = attrs.data("kxed-outside", "true");
         }
-        let td_attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-        write_el(sink, "td", &td_attrs, |s| {
-            write_el(s, "button", &attrs, |s| {
-                s.buf.push_escaped(&content);
-            });
+        sink.render(view! {
+            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+                <button ..attrs>{&content}</button>
+            </td>
         });
     }
 
@@ -193,18 +191,18 @@ fn decade_label(start: i32) -> String {
 
 /// 月、年面板都是 4 行 3 列。
 fn render_grid(label: &str, cells: &[String], sink: &mut RenderSink<'_>) {
-    let table_attrs = AttrBag::new()
-        .class(ElementKind::CALENDAR_GRID.default_classes())
-        .aria("label", label);
-    write_el(sink, "table", &table_attrs, |s| {
-        write_el(s, "tbody", &AttrBag::new(), |s| {
-            for row in cells.chunks(3) {
-                write_el(s, "tr", &AttrBag::new(), |s| {
-                    for cell in row {
-                        s.buf.push_raw(cell);
-                    }
-                });
-            }
-        });
+    let rows: Vec<(usize, &[String])> = cells.chunks(3).enumerate().collect();
+    sink.render(view! {
+        <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={label}>
+            <tbody>
+                @for (row_idx, row) in &rows key=*row_idx {
+                    <tr>
+                        @for (cell_idx, cell) in row.iter().enumerate() key=cell_idx {
+                            {PreEscaped(cell.as_str())}
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
     });
 }

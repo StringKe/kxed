@@ -3,9 +3,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{
-    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink, RenderSsrExt};
 
 pub struct TextInput {
     pub(super) field: Field,
@@ -178,19 +176,19 @@ impl TextInput {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
+        let list_id_ref = list_id.as_str();
+        let datalist_ref = &datalist;
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_void_el(s.buf, "input", &input);
-                if !datalist.is_empty() {
-                    let list_attrs = AttrBag::new().id(&list_id);
-                    write_el(s, "datalist", &list_attrs, |s| {
-                        for option in &datalist {
-                            let opt_attrs = AttrBag::new().attr("value", option);
-                            write_el(s, "option", &opt_attrs, |_| {});
+            view! {
+                <input ..input>
+                @if !datalist_ref.is_empty() {
+                    <datalist id={list_id_ref}>
+                        @for option in datalist_ref key=option.as_str() {
+                            <option value={option}></option>
                         }
-                    });
+                    </datalist>
                 }
-            }),
+            },
             FieldChrome::Input,
             None,
             sink,
@@ -215,12 +213,13 @@ pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
         .attr(":aria-label", &toggle_label)
         .attr("title", &show)
         .attr(":title", &toggle_label);
-    render_to_string(|s| {
-        write_el(s, "button", &attrs, |s| {
-            crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(s);
-            crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(s);
-        });
-    })
+    view! {
+        <button ..attrs>
+            {crate::sdui::icons::eye_with_class("kxed-icon-eye")}
+            {crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off")}
+        </button>
+    }
+    .render_to_string()
 }
 
 field_builders!(TextInput);

@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
 
 #[cfg(test)]
 mod tests;
@@ -109,28 +109,33 @@ impl Rating {
         if let Some(color) = self.color {
             group = group.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
         }
+        let steps_list: Vec<u32> = (1..=steps).rev().collect();
+        let base_attrs_ref = &base_attrs;
+        let field_name_ref = field_name.as_str();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &group, |s| {
-                    for step in (1..=steps).rev() {
-                        let star_value = f64::from(step) / if allow_half { 2.0 } else { 1.0 };
-                        let text = format_rating(star_value);
-                        let half = allow_half && step % 2 == 1;
-                        render_star(
-                            &base_attrs,
-                            &field_name,
-                            &text,
-                            count,
-                            half,
-                            (selected - star_value).abs() < f64::EPSILON,
-                            s,
-                        );
+            view! {
+                <div ..group>
+                    @for step in &steps_list key=*step {
+                        {Lazy::new(|s| {
+                            let star_value = f64::from(*step) / if allow_half { 2.0 } else { 1.0 };
+                            let text = format_rating(star_value);
+                            let half = allow_half && *step % 2 == 1;
+                            render_star(
+                                base_attrs_ref,
+                                field_name_ref,
+                                &text,
+                                count,
+                                half,
+                                (selected - star_value).abs() < f64::EPSILON,
+                                s,
+                            );
+                        })}
                     }
-                    if let Some(clear_label) = &clear_label {
-                        render_clear(&base_attrs, &field_name, clear_label, selected <= 0.0, s);
-                    }
-                });
-            }),
+                    {clear_label.as_deref().map(|clear_label| Lazy::new(move |s| {
+                        render_clear(base_attrs_ref, field_name_ref, clear_label, selected <= 0.0, s);
+                    }))}
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -166,12 +171,12 @@ fn render_star(
     if half {
         label = label.class(RATING_STAR_HALF.default_classes());
     }
-    let sr_attrs = AttrBag::new().class("kxed-sr-only");
-    write_void_el(sink.buf, "input", &input);
-    write_el(sink, "label", &label, |s| {
-        write_el(s, "span", &sr_attrs, |s| {
-            s.buf.push_escaped(&format!("{text} / {count}"));
-        });
+    let sr_text = format!("{text} / {count}");
+    sink.render(view! {
+        <input ..input>
+        <label ..label>
+            <span class="kxed-sr-only">{&sr_text}</span>
+        </label>
     });
 }
 
@@ -198,12 +203,11 @@ fn render_clear(
         .class(RATING_CLEAR.default_classes())
         .attr("for", &id)
         .data("livecell-key", format!("option:{field_name}:0"));
-    let sr_attrs = AttrBag::new().class("kxed-sr-only");
-    write_void_el(sink.buf, "input", &input);
-    write_el(sink, "label", &label, |s| {
-        write_el(s, "span", &sr_attrs, |s| {
-            s.buf.push_escaped(clear_label);
-        });
+    sink.render(view! {
+        <input ..input>
+        <label ..label>
+            <span class="kxed-sr-only">{clear_label}</span>
+        </label>
     });
 }
 
@@ -216,8 +220,8 @@ fn render_display(count: u16, selected: f64, color: Option<Color>, sink: &mut Re
     if let Some(color) = color {
         wrapper = wrapper.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
     }
-    write_el(sink, "span", &wrapper, |s| {
-        for index in 1..=count {
+    let items: Vec<(u16, AttrBag)> = (1..=count)
+        .map(|index| {
             let mut item = AttrBag::new().class(RATING_DISPLAY_STAR.default_classes());
             let filled = f64::from(index) - selected;
             if filled <= 0.0 {
@@ -227,8 +231,15 @@ fn render_display(count: u16, selected: f64, color: Option<Color>, sink: &mut Re
                     .class(RATING_STAR_HALF.default_classes())
                     .data("filled", "");
             }
-            write_el(s, "span", &item, |_| {});
-        }
+            (index, item)
+        })
+        .collect();
+    sink.render(view! {
+        <span ..wrapper>
+            @for (index, item) in &items key=*index {
+                <span ..item></span>
+            }
+        </span>
     });
 }
 

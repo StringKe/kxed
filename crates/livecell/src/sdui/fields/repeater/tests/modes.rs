@@ -82,7 +82,10 @@ fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
     );
     // 数据列的 <th> 只带 scope，动作列那一列另有 class，因此这条计数只落在声明的列上。
     assert_eq!(html.matches("<th scope=\"col\">").count(), 2, "{html}");
-    assert!(html.contains("kxed-sr-only\">Actions<"), "{html}");
+    assert!(
+        html.contains("kxed-sr-only\"><!--kx:t-->Actions<!--/kx:t--></span>"),
+        "{html}"
+    );
     assert_eq!(
         html.matches("class=\"kxed-repeater-row\"").count(),
         2,

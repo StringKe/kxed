@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBagExt, RenderSink};
 use serde_json::Value;
 
 /// 标记编辑态「该记录已配置密钥」的标准哨兵字符串。
@@ -148,14 +148,7 @@ impl SecretInput {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
-        prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_void_el(s.buf, "input", &input);
-            }),
-            FieldChrome::Input,
-            None,
-            sink,
-        );
+        prepared.wrap(view! { <input ..input> }, FieldChrome::Input, None, sink);
     }
 }
 

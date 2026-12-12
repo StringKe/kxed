@@ -17,7 +17,7 @@ use crate::sdui::tree::{
     render_tree, tree_style, ShowChecked, TreeIndex, TreeMarkup, TreeState, TreeView, ValueBinding,
     ValueMode,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 pub struct TreeSelect {
     pub(super) field: Field,
@@ -137,16 +137,40 @@ impl TreeSelect {
                 .attr("x-data", "kxedPicker()")
                 .attr("x-on:keydown.escape", "escape($event)")
                 .attr("x-on:click.outside", "open=false");
-            write_el(s, "div", &root_attrs, |s| {
-                write_void_el(s.buf, "input", &hidden);
-                if binding.mode != ValueMode::Single {
-                    self.render_tag_list(&shown, &ctx, s);
-                }
-                self.render_trigger(&shown, &ctx, s);
-                if editable {
-                    let search_label = prepared.search_label();
-                    self.render_panel(&panel_id, view, binding.mode, &search_label, &ctx, s);
-                }
+            let panel_data = editable.then(|| {
+                let search_label = prepared.search_label();
+                let placeholder = self.search_placeholder.get(&ctx);
+                let searchable = self.searchable.get(&ctx);
+                let search_text = view.search.clone();
+                let markup = TreeMarkup {
+                    state: &self.state,
+                    view,
+                    label: Some(self.field.attribute_name(&ctx)),
+                    show_line: self.show_line.get(&ctx),
+                    show_icon: true,
+                    interactive: true,
+                    close_on_select: binding.mode == ValueMode::Single,
+                    empty_message: self.empty_message.get(&ctx),
+                    no_match_message: self.no_match_message.get(&ctx),
+                };
+                (search_label, placeholder, searchable, search_text, markup)
+            });
+            let panel_id_ref = panel_id.as_str();
+            let ctx_ref = &ctx;
+            let shown_ref = &shown;
+            s.render(view! {
+                <div ..root_attrs>
+                    <input ..hidden>
+                    @if binding.mode != ValueMode::Single {
+                        {Lazy::new(|s| self.render_tag_list(shown_ref, ctx_ref, s))}
+                    }
+                    {Lazy::new(|s| self.render_trigger(shown_ref, ctx_ref, s))}
+                    {panel_data.as_ref().map(|(search_label, placeholder, searchable, search_text, markup)| {
+                        Lazy::new(|s| {
+                            self.render_panel(panel_id_ref, markup, *searchable, search_text, placeholder, search_label, ctx_ref, s);
+                        })
+                    })}
+                </div>
             });
         });
         prepared.wrap(
@@ -200,21 +224,27 @@ impl TreeSelect {
         if mode != ValueMode::Single && editable {
             trigger = trigger.data("livecell-tag-remove", tag_list_id(name));
         }
-        write_el(sink, "div", &trigger, |s| {
-            if let Some(value) = values.first().filter(|_| mode == ValueMode::Single) {
-                s.buf.push_escaped(index.label(value).unwrap_or(value));
-                return;
-            }
-            let placeholder = self
-                .field
-                .placeholder
-                .as_ref()
-                .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx));
-            let ph_attrs =
-                AttrBag::new().class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes());
-            write_el(s, "span", &ph_attrs, |s| {
-                s.buf.push_escaped(&placeholder);
-            });
+        let single_label = values
+            .first()
+            .filter(|_| mode == ValueMode::Single)
+            .map(|value| index.label(value).unwrap_or(value));
+        let placeholder = if single_label.is_none() {
+            Some(
+                self.field
+                    .placeholder
+                    .as_ref()
+                    .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx)),
+            )
+        } else {
+            None
+        };
+        sink.render(view! {
+            <div ..trigger>
+                {single_label}
+                {placeholder.as_deref().map(|placeholder| view! {
+                    <span class={ElementKind::TREE_SELECT_PLACEHOLDER.default_classes()}>{placeholder}</span>
+                })}
+            </div>
         });
     }
 
@@ -224,66 +254,56 @@ impl TreeSelect {
             ValueMode::Checked(_) => "check",
             _ => "select",
         };
-        let list_attrs = AttrBag::new()
-            .id(tag_list_id(shown.name))
-            .class(TAG_LIST.default_classes());
-        write_el(sink, "div", &list_attrs, |s| {
-            for value in shown.values {
-                let label = shown.index.label(value).unwrap_or(value);
-                let tag_attrs = AttrBag::new()
-                    .class(ElementKind::TAG.default_classes())
-                    .data(
-                        "livecell-key",
-                        format!("tree-select-tag:{}:{value}", shown.name),
-                    );
-                write_el(s, "span", &tag_attrs, |s| {
-                    s.buf.push_escaped(label);
-                    if shown.editable
-                        && shown.index.contains(value)
-                        && !shown.index.is_disabled(value)
-                    {
-                        let params = serde_json::to_string(&[value.as_str()])
-                            .expect("tree select value serializes");
-                        let extra = AttrBag::new()
-                            .data("livecell-click", self.state.action(operation))
-                            .data("livecell-params", params);
-                        remove_key(
-                            ctx.sdui_with(
-                                "sdui-remove-item",
-                                &[("item", label.to_string().into())],
-                            ),
-                            extra,
-                            s,
-                        );
-                    }
-                });
-            }
+        let list_id = tag_list_id(shown.name);
+        sink.render(view! {
+            <div id={&list_id} class={TAG_LIST.default_classes()}>
+                @for value in shown.values key=value.as_str() {
+                    {Lazy::new(|s| {
+                        let label = shown.index.label(value).unwrap_or(value);
+                        let key = format!("tree-select-tag:{}:{value}", shown.name);
+                        let can_remove = shown.editable
+                            && shown.index.contains(value)
+                            && !shown.index.is_disabled(value);
+                        s.render(view! {
+                            <span class={ElementKind::TAG.default_classes()} data-livecell-key={&key}>
+                                {label}
+                                @if can_remove {
+                                    {Lazy::new(|s| {
+                                        let params = serde_json::to_string(&[value.as_str()])
+                                            .expect("tree select value serializes");
+                                        let extra = AttrBag::new()
+                                            .data("livecell-click", self.state.action(operation))
+                                            .data("livecell-params", params);
+                                        remove_key(
+                                            ctx.sdui_with(
+                                                "sdui-remove-item",
+                                                &[("item", label.to_string().into())],
+                                            ),
+                                            extra,
+                                            s,
+                                        );
+                                    })}
+                                }
+                            </span>
+                        });
+                    })}
+                }
+            </div>
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_panel(
         &self,
         panel_id: &str,
-        view: TreeView,
-        mode: ValueMode,
+        markup: &TreeMarkup<'_>,
+        searchable: bool,
+        search_text: &str,
+        placeholder: &str,
         search_label: &str,
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let placeholder = self.search_placeholder.get(ctx);
-        let searchable = self.searchable.get(ctx);
-        let search_text = view.search.clone();
-        let markup = TreeMarkup {
-            state: &self.state,
-            view,
-            label: Some(self.field.attribute_name(ctx)),
-            show_line: self.show_line.get(ctx),
-            show_icon: true,
-            interactive: true,
-            close_on_select: mode == ValueMode::Single,
-            empty_message: self.empty_message.get(ctx),
-            no_match_message: self.no_match_message.get(ctx),
-        };
         let mut tree_attrs = AttrBag::new().class(ElementKind::TREE.default_classes());
         if markup.show_line {
             tree_attrs = tree_attrs.class(ElementKind::TREE_SHOW_LINE.default_classes());
@@ -293,20 +313,24 @@ impl TreeSelect {
             .class(ElementKind::TREE_SELECT_PANEL.default_classes())
             .attr("x-show", "open")
             .attr("x-cloak", "");
-        write_el(sink, "div", &panel_attrs, |s| {
-            write_el(s, "div", &tree_attrs, |s| {
-                if searchable {
-                    crate::sdui::tree::search_input(
-                        &self.state,
-                        &search_text,
-                        &placeholder,
-                        search_label,
-                        ctx,
-                        s,
-                    );
-                }
-                render_tree(&markup, s);
-            });
+        sink.render(view! {
+            <div ..panel_attrs>
+                <div ..tree_attrs>
+                    @if searchable {
+                        {Lazy::new(|s| {
+                            crate::sdui::tree::search_input(
+                                &self.state,
+                                search_text,
+                                placeholder,
+                                search_label,
+                                ctx,
+                                s,
+                            );
+                        })}
+                    }
+                    {Lazy::new(|s| render_tree(markup, s))}
+                </div>
+            </div>
         });
     }
 }

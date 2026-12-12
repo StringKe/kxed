@@ -5,7 +5,7 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::range_value::DateRange;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
@@ -58,7 +58,7 @@ pub(super) fn render_panel(
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-    presets: impl FnOnce(&mut RenderSink<'_>),
+    presets: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
     let months = month_names(ctx);
@@ -71,18 +71,14 @@ pub(super) fn render_panel(
         .data("kxed-calendar-view", "day")
         .attr("x-show", "open")
         .attr("x-cloak", "");
-    let header_attrs = AttrBag::new().class(ElementKind::CALENDAR_HEADER.default_classes());
-    let title_attrs = AttrBag::new()
-        .class(ElementKind::CALENDAR_TITLE.default_classes())
-        .data("kxed-range-title", "")
-        .aria("live", "polite");
-    let grid_attrs = AttrBag::new()
-        .class(ElementKind::CALENDAR_GRID.default_classes())
-        .aria("label", &title);
-    let th_attrs = AttrBag::new()
-        .attr("scope", "col")
-        .class(ElementKind::CALENDAR_WEEKDAY.default_classes());
-    let tbody_attrs = AttrBag::new().data("kxed-range-body", "");
+    let prev_label = ctx.sdui("sdui-calendar-previous-month");
+    let next_label = ctx.sdui("sdui-calendar-next-month");
+    let columns: Vec<(u32, &str)> = (0..7)
+        .map(|column| {
+            let index = ((1 + column) % 7) as usize;
+            (column, weekdays[index].as_str())
+        })
+        .collect();
 
     let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
     let lead = (first + 7 - 1) % 7;
@@ -92,53 +88,63 @@ pub(super) fn render_panel(
         slots.push(None);
     }
 
-    write_el(sink, "div", &panel_attrs, |s| {
-        presets(s);
-        write_el(s, "div", &header_attrs, |s| {
-            render_nav_button(-1, &ctx.sdui("sdui-calendar-previous-month"), interactive, s);
-            write_el(s, "span", &title_attrs, |s| {
-                s.buf.push_escaped(&title);
-            });
-            render_nav_button(1, &ctx.sdui("sdui-calendar-next-month"), interactive, s);
-        });
-        write_el(s, "table", &grid_attrs, |s| {
-            write_el(s, "thead", &AttrBag::new(), |s| {
-                write_el(s, "tr", &AttrBag::new(), |s| {
-                    for column in 0..7 {
-                        let index = ((1 + column) % 7) as usize;
-                        write_el(s, "th", &th_attrs, |s| {
-                            s.buf.push_escaped(&weekdays[index]);
-                        });
-                    }
-                });
-            });
-            write_el(s, "tbody", &tbody_attrs, |s| {
-                for week in slots.chunks(7) {
-                    write_el(s, "tr", &AttrBag::new(), |s| {
-                        for slot in week {
-                            match slot {
-                                Some(day) => render_cell(month, *day, range, min, max, interactive, s),
-                                None => render_blank(s),
-                            }
+    sink.render(view! {
+        <div ..panel_attrs>
+            {Lazy::new(|s| presets(s))}
+            <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
+                {Lazy::new(|s| render_nav_button(-1, &prev_label, interactive, s))}
+                <span
+                    class={ElementKind::CALENDAR_TITLE.default_classes()}
+                    data-kxed-range-title=""
+                    aria-live="polite"
+                >
+                    {&title}
+                </span>
+                {Lazy::new(|s| render_nav_button(1, &next_label, interactive, s))}
+            </div>
+            <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
+                <thead>
+                    <tr>
+                        @for (col, weekday) in &columns key=*col {
+                            <th scope="col" class={ElementKind::CALENDAR_WEEKDAY.default_classes()}>{*weekday}</th>
                         }
-                    });
-                }
-            });
-        });
+                    </tr>
+                </thead>
+                <tbody data-kxed-range-body="">
+                    {Lazy::new(|s| {
+                        for week in slots.chunks(7) {
+                            s.render(view! {
+                                <tr>
+                                    {Lazy::new(|s| {
+                                        for slot in week {
+                                            match slot {
+                                                Some(day) => render_cell(month, *day, range, min, max, interactive, s),
+                                                None => render_blank(s),
+                                            }
+                                        }
+                                    })}
+                                </tr>
+                            });
+                        }
+                    })}
+                </tbody>
+            </table>
+        </div>
     });
 }
 
 fn render_nav_button(delta: i32, label: &str, interactive: bool, sink: &mut RenderSink<'_>) {
-    let mut button = AttrBag::new()
-        .attr("type", "button")
-        .class(ElementKind::CALENDAR_NAV.default_classes())
-        .aria("label", label)
-        .data("kxed-range-nav", delta.to_string());
-    if !interactive {
-        button = button.boolean("disabled", true);
-    }
-    write_el(sink, "button", &button, |s| {
-        icons::step(delta < 0).render_to(s);
+    let delta_str = delta.to_string();
+    sink.render(view! {
+        <button
+            type="button"
+            class={ElementKind::CALENDAR_NAV.default_classes()}
+            aria-label={label}
+            data-kxed-range-nav={&delta_str}
+            disabled={!interactive}
+        >
+            {icons::step(delta < 0)}
+        </button>
     });
 }
 
@@ -184,17 +190,18 @@ fn render_cell(
     if !interactive || blocked {
         button = button.boolean("disabled", true);
     }
-    let td_attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-    write_el(sink, "td", &td_attrs, |s| {
-        write_el(s, "button", &button, |s| {
-            s.buf.push_escaped(&day.to_string());
-        });
+    let day_text = day.to_string();
+    sink.render(view! {
+        <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+            <button ..button>{&day_text}</button>
+        </td>
     });
 }
 
 fn render_blank(sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-    write_el(sink, "td", &attrs, |_| {});
+    sink.render(view! {
+        <td class={ElementKind::CALENDAR_CELL.default_classes()}></td>
+    });
 }
 
 /// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
@@ -209,15 +216,15 @@ pub(super) struct Part {
 }
 
 impl Part {
-    pub(super) fn render(self, attributes: AttrBag, sink: &mut RenderSink<'_>) {
+    pub(super) fn render(&self, attributes: AttrBag, sink: &mut RenderSink<'_>) {
         let mut input = attributes
-            .id(self.id)
+            .id(&self.id)
             .attr("type", "text")
             .attr("autocomplete", "off")
             .attr("pattern", ISO_DATE_PATTERN)
-            .attr("value", self.value.unwrap_or_default())
-            .attr("placeholder", self.placeholder)
-            .aria("label", self.label)
+            .attr("value", self.value.as_deref().unwrap_or_default())
+            .attr("placeholder", &self.placeholder)
+            .aria("label", &self.label)
             .data("kxed-range-part", self.role);
         if self.opens_panel {
             input = input
@@ -227,6 +234,6 @@ impl Part {
         if self.disabled {
             input = input.boolean("disabled", true);
         }
-        write_void_el(sink.buf, "input", &input);
+        sink.render(view! { <input ..input> });
     }
 }

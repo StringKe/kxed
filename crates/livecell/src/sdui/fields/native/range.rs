@@ -13,7 +13,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::{
-    push_style, render_with_assets, write_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+    push_style, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
 };
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
@@ -237,70 +237,82 @@ impl RangePicker {
                 root = root.data("kxed-range-max", max);
             }
 
-            let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
-            let inner_attrs = AttrBag::new().class(DATE_RANGE.default_classes());
-            let sep_attrs = AttrBag::new()
-                .class(RANGE_SEPARATOR.default_classes())
-                .aria("hidden", "true");
             let separator_text = self.separator.get(&ctx);
             let show_clear = editable && !range.is_empty() && self.clearable.get(&ctx);
+            let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
+            let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
+            let clear_btn = show_clear.then(|| {
+                let params = serde_json::json!([target, ""]).to_string();
+                let label = self.clear_label.get(&ctx);
+                (label, params)
+            });
 
-            write_el(s, "div", &root, |s| {
-                write_el(s, "div", &wrap_attrs, |s| {
-                    if let Some(prefix) = &prepared.field().prefix {
-                        render_affix(&prefix.get(&ctx), s);
-                    }
-                    write_el(s, "div", &inner_attrs, |s| {
-                        start.render(visible.clone(), s);
-                        write_el(s, "span", &sep_attrs, |s| {
-                            s.buf.push_escaped(&separator_text);
-                        });
-                        end.render(visible, s);
-                        if show_clear {
-                            let params = serde_json::json!([target, ""]);
-                            let clear_attrs = AttrBag::new()
-                                .attr("type", "button")
-                                .class(RANGE_CLEAR.default_classes())
-                                .aria("label", self.clear_label.get(&ctx))
-                                .data("kxed-range-clear", "")
-                                .data("livecell-click", crate::sdui::FIELD_SELECT)
-                                .data("livecell-params", params.to_string())
-                                .data("livecell-label", "");
-                            write_el(s, "button", &clear_attrs, |s| {
-                                crate::sdui::close_icon().render_to(s);
-                            });
-                        }
-                    });
-                    write_el(s, "button", &trigger, |s| {
-                        icons::open().render_to(s);
-                    });
-                    if let Some(suffix) = &prepared.field().suffix {
-                        render_affix(&suffix.get(&ctx), s);
-                    }
-                });
-                carrier::carrier(&prepared, &range.to_value(), s);
-                range_calendar::render_panel(
-                    &ctx,
-                    &panel_id,
-                    month,
-                    &range,
-                    min.as_deref(),
-                    max.as_deref(),
-                    can_pick,
-                    |s| {
-                        range_presets::render_bar(
-                            self,
-                            &ctx,
-                            &target,
-                            &range,
-                            min.as_deref(),
-                            max.as_deref(),
+            let prepared_ref = &prepared;
+            let visible_ref = &visible;
+            let start_ref = &start;
+            let end_ref = &end;
+            let range_ref = &range;
+            let min_ref = min.as_deref();
+            let max_ref = max.as_deref();
+            let target_ref = target.as_str();
+            let panel_id_ref = panel_id.as_str();
+            let ctx_ref = &ctx;
+
+            s.render(view! {
+                <div ..root>
+                    <div class={ElementKind::INPUT_WRAP.default_classes()}>
+                        {prefix.as_deref().map(|p| view! {
+                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                        })}
+                        <div class={DATE_RANGE.default_classes()}>
+                            {Lazy::new(|s| start_ref.render(visible_ref.clone(), s))}
+                            <span class={RANGE_SEPARATOR.default_classes()} aria-hidden="true">{&separator_text}</span>
+                            {Lazy::new(|s| end_ref.render(visible_ref.clone(), s))}
+                            {clear_btn.as_ref().map(|(label, params)| view! {
+                                <button
+                                    type="button"
+                                    class={RANGE_CLEAR.default_classes()}
+                                    aria-label={label}
+                                    data-kxed-range-clear=""
+                                    data-livecell-click={crate::sdui::FIELD_SELECT}
+                                    data-livecell-params={params}
+                                    data-livecell-label=""
+                                >
+                                    {crate::sdui::close_icon()}
+                                </button>
+                            })}
+                        </div>
+                        <button ..trigger>{icons::open()}</button>
+                        {suffix.as_deref().map(|s| view! {
+                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                        })}
+                    </div>
+                    {Lazy::new(|s| carrier::carrier(prepared_ref, &range_ref.to_value(), s))}
+                    {Lazy::new(|s| {
+                        range_calendar::render_panel(
+                            ctx_ref,
+                            panel_id_ref,
+                            month,
+                            range_ref,
+                            min_ref,
+                            max_ref,
                             can_pick,
+                            |s| {
+                                range_presets::render_bar(
+                                    self,
+                                    ctx_ref,
+                                    target_ref,
+                                    range_ref,
+                                    min_ref,
+                                    max_ref,
+                                    can_pick,
+                                    s,
+                                );
+                            },
                             s,
                         );
-                    },
-                    s,
-                );
+                    })}
+                </div>
             });
         });
         prepared.wrap(
@@ -321,13 +333,6 @@ fn resolved(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<Str
         .as_ref()
         .map(|closure| closure.get(ctx))
         .filter(|text| !text.is_empty())
-}
-
-fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_raw(content);
-    });
 }
 
 field_builders!(RangePicker);

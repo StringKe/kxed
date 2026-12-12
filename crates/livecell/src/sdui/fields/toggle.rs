@@ -4,9 +4,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
-use crate::sdui::{
-    write_el, write_void_el, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
-};
+use crate::sdui::{view, AttrBagExt, PreEscaped, RenderSink};
 
 pub struct Toggle {
     pub(super) field: Field,
@@ -75,17 +73,12 @@ impl Toggle {
         }
         let icons = self.resolve_state_icons(&ctx);
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_void_el(s.buf, "input", &input);
-                for (kind, icon) in &icons {
-                    let span_attrs = AttrBag::new()
-                        .class(kind.default_classes())
-                        .aria("hidden", "true");
-                    write_el(s, "span", &span_attrs, |s| {
-                        icon.render_to(s);
-                    });
+            view! {
+                <input ..input>
+                @for (kind, icon) in &icons key=kind.default_classes() {
+                    <span class={kind.default_classes()} aria-hidden="true">{icon}</span>
                 }
-            }),
+            },
             FieldChrome::Boolean,
             Some(ElementKind::TOGGLE_FIELD.default_classes()),
             sink,

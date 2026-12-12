@@ -2,7 +2,7 @@
 
 use super::{ItemPlan, RepeaterLayout};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::{json, Value};
 
 pub(super) fn action_name(
@@ -36,20 +36,23 @@ impl ItemActions<'_> {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let attrs = AttrBag::new().class(kind.default_classes());
-        write_el(sink, "div", &attrs, |s| {
-            if plan.reorderable && self.index > 0 {
-                self.render_step(-1, &ctx.sdui("sdui-move-up"), s);
-            }
-            if plan.reorderable && self.index + 1 < plan.count {
-                self.render_step(1, &ctx.sdui("sdui-move-down"), s);
-            }
-            if plan.cloneable {
-                self.render_clone_button(&ctx.sdui("sdui-clone"), s);
-            }
-            if plan.deletable {
-                self.render_remove(&ctx.sdui("sdui-remove"), s);
-            }
+        let can_up = plan.reorderable && self.index > 0;
+        let can_down = plan.reorderable && self.index + 1 < plan.count;
+        sink.render(view! {
+            <div class={kind.default_classes()}>
+                @if can_up {
+                    {Lazy::new(|s| self.render_step(-1, &ctx.sdui("sdui-move-up"), s))}
+                }
+                @if can_down {
+                    {Lazy::new(|s| self.render_step(1, &ctx.sdui("sdui-move-down"), s))}
+                }
+                @if plan.cloneable {
+                    {Lazy::new(|s| self.render_clone_button(&ctx.sdui("sdui-clone"), s))}
+                }
+                @if plan.deletable {
+                    {Lazy::new(|s| self.render_remove(&ctx.sdui("sdui-remove"), s))}
+                }
+            </div>
         });
     }
 
@@ -111,26 +114,33 @@ pub(super) fn render_add_button(
         (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
-    let attrs = AttrBag::new()
-        .class(ElementKind::REPEATER_ADD.default_classes())
-        .attr("type", "button")
-        .data("livecell-click", action)
-        .data("livecell-params", encode(&params));
-    write_el(sink, "button", &attrs, |s| {
-        s.buf.push_escaped(label);
+    let params_str = encode(&params);
+    sink.render(view! {
+        <button
+            class={ElementKind::REPEATER_ADD.default_classes()}
+            type="button"
+            data-livecell-click={action}
+            data-livecell-params={&params_str}
+        >
+            {label}
+        </button>
     });
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
 pub(super) fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .class(ElementKind::REPEATER_TOGGLE.default_classes())
-        .attr("x-on:click", "open=!open")
-        .attr(":aria-expanded", "open")
-        .aria("label", ctx.sdui("sdui-repeater-toggle-item"));
-    write_el(sink, "button", &attrs, |s| {
-        s.buf.push_escaped(&ctx.sdui("sdui-toggle"));
+    let aria_label = ctx.sdui("sdui-repeater-toggle-item");
+    let text = ctx.sdui("sdui-toggle");
+    sink.render(view! {
+        <button
+            type="button"
+            class={ElementKind::REPEATER_TOGGLE.default_classes()}
+            x-on:click="open=!open"
+            :aria-expanded="open"
+            aria-label={&aria_label}
+        >
+            {&text}
+        </button>
     });
 }
 
@@ -149,8 +159,8 @@ fn render_button(
     if let Some(class) = extra_class {
         attrs = attrs.class(class);
     }
-    write_el(sink, "button", &attrs, |s| {
-        s.buf.push_escaped(label);
+    sink.render(view! {
+        <button ..attrs>{label}</button>
     });
 }
 

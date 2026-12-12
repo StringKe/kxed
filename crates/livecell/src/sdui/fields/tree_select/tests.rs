@@ -65,7 +65,10 @@ fn single_select_shows_the_stored_label_and_a_tree_panel() {
         "{html}"
     );
     assert!(html.contains("aria-controls=\"region-tree\""), "{html}");
-    assert!(html.contains(">Japan</div>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Japan<!--/kx:t--><!--kx:t--><!--/kx:t--></div>"),
+        "{html}"
+    );
     assert!(
         html.contains("type=\"hidden\"") && html.contains("value=\"jp\""),
         "{html}"
@@ -90,7 +93,7 @@ fn an_empty_value_shows_the_placeholder() {
         TreeSelect::make("region", &state()).placeholder("Pick a region"),
     );
     assert!(
-        html.contains("kxed-tree-select-placeholder\">Pick a region</span>"),
+        html.contains("kxed-tree-select-placeholder\"><!--kx:t-->Pick a region<!--/kx:t--></span>"),
         "{html}"
     );
 }
@@ -161,7 +164,8 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
     let china = &html[html.find("tree-select-tag:region:cn").expect("china tag")..];
     let china = &china[..china.find("</button>").expect("china remove key")];
     for part in [
-        ">China<button",
+        "><!--kx:t-->China<!--/kx:t-->",
+        "<button",
         "type=\"button\"",
         "class=\"kxed-tag-close\"",
         "aria-label=\"Remove China\"",
@@ -171,7 +175,12 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
         assert!(china.contains(part), "{part} in {china}");
     }
     assert!(
-        html.contains("tree-select-tag:region:fr\">France</span>"),
+        html.contains("tree-select-tag:region:fr\"><!--kx:t-->France<!--/kx:t-->")
+            && !html[html.find("tree-select-tag:region:fr").expect("fr tag")..]
+                .split("</span>")
+                .next()
+                .unwrap_or("")
+                .contains("<button"),
         "禁用节点的已选项没有移除键：{html}"
     );
     assert!(
@@ -185,7 +194,10 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
         BTreeMap::new(),
         TreeSelect::make("region", &state().multiple()).readonly(),
     );
-    assert!(readonly.contains(">China</span>"), "{readonly}");
+    assert!(
+        readonly.contains("><!--kx:t-->China<!--/kx:t-->"),
+        "{readonly}"
+    );
     assert!(!readonly.contains("kxed-tag-close"), "{readonly}");
     assert!(!readonly.contains("data-livecell-tag-remove"), "{readonly}");
 }
@@ -199,7 +211,10 @@ fn disabled_and_readonly_fields_render_no_actions_and_no_panel() {
         let html = render(json!({"region": "cn"}), BTreeMap::new(), select);
         assert!(!html.contains("data-livecell-click"), "{html}");
         assert!(!html.contains("role=\"tree\""), "{html}");
-        assert!(html.contains(">China</div>"), "{html}");
+        assert!(
+            html.contains("<!--kx:t-->China<!--/kx:t--><!--kx:t--><!--/kx:t--></div>"),
+            "{html}"
+        );
     }
     let html = render(
         json!({}),

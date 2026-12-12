@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const SLIDER_ROOT: ElementKind = ElementKind::new("kxed-slider-root");
 const SLIDER_TRACK: ElementKind = ElementKind::new("kxed-slider-track");
@@ -204,41 +204,42 @@ impl Slider {
             root_attrs = root_attrs.data("readonly", "true");
         }
 
-        let track_attrs = AttrBag::new().class(SLIDER_TRACK.default_classes());
-        let bar_attrs = AttrBag::new().class(SLIDER_BAR.default_classes());
-        let tooltip_attrs = AttrBag::new()
-            .class(SLIDER_TOOLTIP.default_classes())
-            .aria("hidden", "true");
+        let mark_attrs_list: Vec<(usize, AttrBag)> = marks
+            .iter()
+            .enumerate()
+            .map(|(idx, (mark_val, _))| {
+                let pos = fill(mark_val, &min, &max);
+                let filled = current_num
+                    .zip(mark_val.trim().parse::<f64>().ok())
+                    .is_some_and(|(cur, mk)| mk <= cur);
+                let mark_attrs = AttrBag::new()
+                    .class(SLIDER_MARK.default_classes())
+                    .data("kxed-mark-value", mark_val)
+                    .data("kxed-filled", if filled { "true" } else { "false" })
+                    .attr("style", format!("--kxed-mark-pos:{pos}%"));
+                (idx, mark_attrs)
+            })
+            .collect();
 
+        let marks_ref = &marks;
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &root_attrs, |s| {
-                    write_void_el(s.buf, "input", &carrier);
-                    write_el(s, "div", &track_attrs, |s| {
-                        write_el(s, "div", &bar_attrs, |_| {});
-                        for (mark_val, _) in &marks {
-                            let pos = fill(mark_val, &min, &max);
-                            let filled = current_num
-                                .zip(mark_val.trim().parse::<f64>().ok())
-                                .is_some_and(|(cur, mk)| mk <= cur);
-                            let mark_attrs = AttrBag::new()
-                                .class(SLIDER_MARK.default_classes())
-                                .data("kxed-mark-value", mark_val)
-                                .data("kxed-filled", if filled { "true" } else { "false" })
-                                .attr("style", format!("--kxed-mark-pos:{pos}%"));
-                            write_el(s, "span", &mark_attrs, |_| {});
+            view! {
+                <div ..root_attrs>
+                    <input ..carrier>
+                    <div class={SLIDER_TRACK.default_classes()}>
+                        <div class={SLIDER_BAR.default_classes()}></div>
+                        @for (idx, mark_attrs) in &mark_attrs_list key=*idx {
+                            <span ..mark_attrs></span>
                         }
-                        write_el(s, "div", &thumb_attrs, |s| {
-                            write_el(s, "span", &tooltip_attrs, |s| {
-                                s.buf.push_escaped(&value);
-                            });
-                        });
-                    });
-                    if !marks.is_empty() {
-                        render_labels(&marks, s);
+                        <div ..thumb_attrs>
+                            <span class={SLIDER_TOOLTIP.default_classes()} aria-hidden="true">{&value}</span>
+                        </div>
+                    </div>
+                    @if !marks_ref.is_empty() {
+                        {Lazy::new(|s| render_labels(marks_ref, s))}
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -270,18 +271,12 @@ impl Slider {
 }
 
 fn render_labels(marks: &[(String, String)], sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::SLIDER_PIPS.default_classes())
-        .aria("hidden", "true");
-    write_el(sink, "div", &attrs, |s| {
-        for (value, label) in marks {
-            let pip_attrs = AttrBag::new()
-                .class(ElementKind::SLIDER_PIP.default_classes())
-                .data("kxed-pip-value", value);
-            write_el(s, "span", &pip_attrs, |s| {
-                s.buf.push_escaped(label);
-            });
-        }
+    sink.render(view! {
+        <div class={ElementKind::SLIDER_PIPS.default_classes()} aria-hidden="true">
+            @for (value, label) in marks key=value.as_str() {
+                <span class={ElementKind::SLIDER_PIP.default_classes()} data-kxed-pip-value={value}>{label}</span>
+            }
+        </div>
     });
 }
 

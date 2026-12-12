@@ -8,9 +8,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{
-    push_style, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
-};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");
@@ -195,28 +193,28 @@ impl TagsInput {
         let clear_label = (editable && !tags.is_empty() && self.clearable.get(&ctx))
             .then(|| self.clear_label.get(&ctx));
         let field_name = prepared.name.clone();
-        let control_attrs = AttrBag::new().class(ElementKind::TAGS_INPUT.default_classes());
+        let field_name_ref = field_name.as_str();
+        let target_ref = target.as_str();
+        let remove_label_ref = remove_label.as_deref();
+        let list_id_ref = list_id.as_str();
+        let suggestions_ref = &suggestions;
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &control_attrs, |s| {
-                    for (index, value) in &tags {
-                        render_tag(&field_name, &target, *index, value, remove_label.as_deref(), s);
+            view! {
+                <div class={ElementKind::TAGS_INPUT.default_classes()}>
+                    @for (index, value) in &tags key=*index {
+                        {Lazy::new(|s| render_tag(field_name_ref, target_ref, *index, value, remove_label_ref, s))}
                     }
-                    write_void_el(s.buf, "input", &input);
-                    if let Some(label) = &clear_label {
-                        render_clear_button(&target, label, s);
-                    }
-                    if !suggestions.is_empty() {
-                        let list_attrs = AttrBag::new().id(&list_id);
-                        write_el(s, "datalist", &list_attrs, |s| {
-                            for text in &suggestions {
-                                let opt_attrs = AttrBag::new().attr("value", text);
-                                write_el(s, "option", &opt_attrs, |_| {});
+                    <input ..input>
+                    {clear_label.as_deref().map(|label| Lazy::new(move |s| render_clear_button(target_ref, label, s)))}
+                    @if !suggestions_ref.is_empty() {
+                        <datalist id={list_id_ref}>
+                            @for text in suggestions_ref key=text.as_str() {
+                                <option value={text}></option>
                             }
-                        });
+                        </datalist>
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -240,14 +238,17 @@ impl TagsInput {
 
 fn render_clear_button(target: &str, label: &str, sink: &mut RenderSink<'_>) {
     let params = serde_json::json!([target, []]);
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .class(TAGS_CLEAR.default_classes())
-        .aria("label", label)
-        .data("livecell-click", crate::sdui::FIELD_SELECT)
-        .data("livecell-params", params.to_string());
-    write_el(sink, "button", &attrs, |s| {
-        crate::sdui::close_icon().render_to(s);
+    let params_str = params.to_string();
+    sink.render(view! {
+        <button
+            type="button"
+            class={TAGS_CLEAR.default_classes()}
+            aria-label={label}
+            data-livecell-click={crate::sdui::FIELD_SELECT}
+            data-livecell-params={&params_str}
+        >
+            {crate::sdui::close_icon()}
+        </button>
     });
 }
 
@@ -261,23 +262,23 @@ fn render_tag(
     remove_label: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::TAG.default_classes())
-        .data("livecell-key", format!("tag:{name}:{index}"));
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_escaped(value);
-        if let Some(remove_label) = remove_label {
-            let params = serde_json::to_string(&[
-                Value::from(target),
-                Value::from(index),
-                Value::from(value),
-            ])
-            .expect("tag remove params serialize");
-            let extra = AttrBag::new()
-                .data("livecell-click", crate::sdui::FIELD_REMOVE)
-                .data("livecell-params", params);
-            remove_key(remove_label, extra, s);
-        }
+    let key = format!("tag:{name}:{index}");
+    sink.render(view! {
+        <span class={ElementKind::TAG.default_classes()} data-livecell-key={&key}>
+            {value}
+            {remove_label.map(|remove_label| Lazy::new(move |s| {
+                let params = serde_json::to_string(&[
+                    Value::from(target),
+                    Value::from(index),
+                    Value::from(value),
+                ])
+                .expect("tag remove params serialize");
+                let extra = AttrBag::new()
+                    .data("livecell-click", crate::sdui::FIELD_REMOVE)
+                    .data("livecell-params", params);
+                remove_key(remove_label, extra, s);
+            }))}
+        </span>
     });
 }
 

@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBagExt, RenderSink};
 
 pub struct Textarea {
     pub(super) field: Field,
@@ -84,11 +84,7 @@ impl Textarea {
                 .data("enable-grammarly", "false");
         }
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "textarea", &textarea, |s| {
-                    s.buf.push_escaped(&value);
-                });
-            }),
+            view! { <textarea ..textarea>{&value}</textarea> },
             FieldChrome::Input,
             None,
             sink,

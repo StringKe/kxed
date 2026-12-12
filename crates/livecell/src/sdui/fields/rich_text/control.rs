@@ -2,7 +2,7 @@
 
 use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{ClosureCtx, PreparedField};
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 /// hidden input 的 ref 名，与 runtime `kxedRichtext` 读的 `$refs.richTextValue` 一致。ref 注册在字段外壳那一层 `x-data` 上，每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
 pub(super) const VALUE_REF: &str = "richTextValue";
@@ -45,7 +45,7 @@ pub(super) fn render_value_input(
         .attr("type", "hidden")
         .attr("value", value)
         .attr("x-ref", VALUE_REF);
-    write_void_el(sink.buf, "input", &attrs);
+    sink.render(view! { <input ..attrs> });
 }
 
 /// 编辑区。它不带任何子节点：内容由 Trix 从 hidden input 的 value 载入，服务端一侧永远不把这段 HTML 写成标记。
@@ -86,5 +86,5 @@ pub(super) fn render_editor(
         .data("livecell-invalid-for", &prepared.name)
         .attr("input", &ids.value)
         .attr("toolbar", &ids.toolbar);
-    write_el(sink, "trix-editor", &attributes, |_| {});
+    sink.render(view! { <trix-editor ..attributes></trix-editor> });
 }

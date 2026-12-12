@@ -8,8 +8,8 @@ use crate::sdui::schema::{
     ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
 };
 use crate::sdui::{
-    render_to_string, render_with_assets, write_el, write_void_el, AttrBag, AttrBagExt, Lazy,
-    PreEscaped, RenderSink, RenderSsr, Tooltip,
+    render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsrExt,
+    Tooltip,
 };
 use std::collections::BTreeMap;
 
@@ -213,65 +213,76 @@ impl ToggleButtons {
                 group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
             }
             group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
-            write_el(s, "div", &group, |s| {
-                for (index, option) in self.options.iter().enumerate() {
-                    let value = option.value.get(&ctx);
-                    let id = format!("{}-{index}", prepared.name);
-                    let mut input = base_attrs
-                        .clone()
-                        .id(&id)
-                        .attr("type", if multiple { "checkbox" } else { "radio" })
-                        .name(&prepared.name)
-                        .attr("value", &value);
-                    if multiple {
-                        input = input.data("livecell-value", "array");
-                    } else if self.boolean {
-                        input = input.data("livecell-value", "boolean");
-                    }
-                    if selected.iter().any(|item| item == &value) {
-                        input = input.boolean("checked", true);
-                    }
-                    if option.disabled.get(&ctx) {
-                        input = input.boolean("disabled", true);
-                    }
-                    let tooltip_key = format!("{id}-tooltip");
-                    let tooltip = self
-                        .tooltips
-                        .get(&value)
-                        .map(|tooltip| tooltip.get(&ctx))
-                        .filter(|tooltip| !tooltip.is_empty());
-                    if tooltip.is_some() {
-                        let mut described = prepared.described_by(&ctx);
-                        described.push(tooltip_id(&tooltip_key));
-                        input = input.aria("describedby", described.join(" "));
-                    }
-                    let mut item_attrs = AttrBag::new()
-                        .class(ElementKind::TOGGLE_BUTTON.default_classes())
-                        .attr("for", &id)
-                        .data("livecell-key", format!("option:{}:{value}", prepared.name));
-                    if let Some(color) = self.colors.get(&value) {
-                        item_attrs = item_attrs.class(color.class());
-                    }
-                    let label = option.label.get(&ctx);
-                    // 说明包在 label 外：面板若进了 label，按钮样式的 span 选择器会把它画成按钮。
-                    if let Some(tooltip) = tooltip {
-                        let item_html = render_to_string(|s| {
-                            write_el(s, "label", &item_attrs, |s| {
-                                write_void_el(s.buf, "input", &input);
-                                self.render_content(&value, &label, hidden_labels, &ctx, s);
-                            });
-                        });
-                        Tooltip::raw_html(tooltip, item_html)
-                            .key(tooltip_key)
-                            .described_inside()
-                            .render_schema(&ctx, s);
-                    } else {
-                        write_el(s, "label", &item_attrs, |s| {
-                            write_void_el(s.buf, "input", &input);
-                            self.render_content(&value, &label, hidden_labels, &ctx, s);
-                        });
-                    }
-                }
+            let prepared_ref = &prepared;
+            let ctx_ref = &ctx;
+            let base_attrs_ref = &base_attrs;
+            let selected_ref = &selected;
+            s.render(view! {
+                <div ..group>
+                    {Lazy::new(|s| {
+                        for (index, option) in self.options.iter().enumerate() {
+                            let value = option.value.get(ctx_ref);
+                            let id = format!("{}-{index}", prepared_ref.name);
+                            let mut input = base_attrs_ref
+                                .clone()
+                                .id(&id)
+                                .attr("type", if multiple { "checkbox" } else { "radio" })
+                                .name(&prepared_ref.name)
+                                .attr("value", &value);
+                            if multiple {
+                                input = input.data("livecell-value", "array");
+                            } else if self.boolean {
+                                input = input.data("livecell-value", "boolean");
+                            }
+                            if selected_ref.iter().any(|item| item == &value) {
+                                input = input.boolean("checked", true);
+                            }
+                            if option.disabled.get(ctx_ref) {
+                                input = input.boolean("disabled", true);
+                            }
+                            let tooltip_key = format!("{id}-tooltip");
+                            let tooltip = self
+                                .tooltips
+                                .get(&value)
+                                .map(|tooltip| tooltip.get(ctx_ref))
+                                .filter(|tooltip| !tooltip.is_empty());
+                            if tooltip.is_some() {
+                                let mut described = prepared_ref.described_by(ctx_ref);
+                                described.push(tooltip_id(&tooltip_key));
+                                input = input.aria("describedby", described.join(" "));
+                            }
+                            let mut item_attrs = AttrBag::new()
+                                .class(ElementKind::TOGGLE_BUTTON.default_classes())
+                                .attr("for", &id)
+                                .data("livecell-key", format!("option:{}:{value}", prepared_ref.name));
+                            if let Some(color) = self.colors.get(&value) {
+                                item_attrs = item_attrs.class(color.class());
+                            }
+                            let label = option.label.get(ctx_ref);
+                            // 说明包在 label 外：面板若进了 label，按钮样式的 span 选择器会把它画成按钮。
+                            if let Some(tooltip) = tooltip {
+                                let item_html = view! {
+                                    <label ..item_attrs>
+                                        <input ..input>
+                                        {Lazy::new(|s| self.render_content(&value, &label, hidden_labels, ctx_ref, s))}
+                                    </label>
+                                }
+                                .render_to_string();
+                                Tooltip::raw_html(tooltip, item_html)
+                                    .key(tooltip_key)
+                                    .described_inside()
+                                    .render_schema(ctx_ref, s);
+                            } else {
+                                s.render(view! {
+                                    <label ..item_attrs>
+                                        <input ..input>
+                                        {Lazy::new(|s| self.render_content(&value, &label, hidden_labels, ctx_ref, s))}
+                                    </label>
+                                });
+                            }
+                        }
+                    })}
+                </div>
             });
         });
         prepared.wrap(
@@ -316,23 +327,18 @@ impl ToggleButtons {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        write_el(sink, "span", &AttrBag::new(), |s| {
-            if let Some(icon) = self.icons.get(value) {
-                let icon_attrs = AttrBag::new()
-                    .class(ElementKind::TOGGLE_BUTTON_ICON.default_classes())
-                    .aria("hidden", "true");
-                write_el(s, "span", &icon_attrs, |s| {
-                    icon.get(ctx).render_to(s);
-                });
-            }
-            if hidden_labels {
-                let sr_attrs = AttrBag::new().class("kxed-sr-only");
-                write_el(s, "span", &sr_attrs, |s| {
-                    s.buf.push_escaped(label);
-                });
-            } else {
-                s.buf.push_escaped(label);
-            }
+        let icon = self.icons.get(value).map(|icon| icon.get(ctx));
+        sink.render(view! {
+            <span>
+                {icon.as_ref().map(|icon| view! {
+                    <span class={ElementKind::TOGGLE_BUTTON_ICON.default_classes()} aria-hidden="true">{icon}</span>
+                })}
+                @if hidden_labels {
+                    <span class="kxed-sr-only">{label}</span>
+                } else {
+                    {label}
+                }
+            </span>
         });
     }
 }

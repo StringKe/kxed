@@ -6,9 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{
-    write_el, write_void_el, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, Style,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, Style};
 
 #[cfg(test)]
 mod tests;
@@ -120,41 +118,33 @@ impl SegmentedControl {
                 }
                 let icon = option.icon.as_ref().map(|icon| icon.get(&ctx));
                 let label_text = option.label.get(&ctx);
+                let key = format!("option:{}:{opt_value}", prepared.name);
                 let label_attrs = AttrBag::new()
                     .attr("for", &id)
-                    .data(
-                        "livecell-key",
-                        format!("option:{}:{opt_value}", prepared.name),
-                    );
-                (label_attrs, input, icon, label_text)
+                    .data("livecell-key", &key);
+                (key, label_attrs, input, icon, label_text)
             })
             .collect();
         let mut group = AttrBag::new().class(SEGMENTED.default_classes());
         if self.full_width.get(&ctx) {
             group = group.class(SEGMENTED_FULL_WIDTH.default_classes());
         }
-        let item_attrs = AttrBag::new().class(SEGMENTED_ITEM.default_classes());
-        let icon_attrs = AttrBag::new()
-            .class(SEGMENTED_ICON.default_classes())
-            .aria("hidden", "true");
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &group, |s| {
-                    for (label_attrs, input, icon, label_text) in &resolved {
-                        write_el(s, "label", label_attrs, |s| {
-                            write_void_el(s.buf, "input", input);
-                            write_el(s, "span", &item_attrs, |s| {
-                                if let Some(icon) = icon {
-                                    write_el(s, "span", &icon_attrs, |s| {
-                                        icon.render_to(s);
-                                    });
-                                }
-                                s.buf.push_escaped(label_text);
-                            });
-                        });
+            view! {
+                <div ..group>
+                    @for (key, label_attrs, input, icon, label_text) in &resolved key=key.as_str() {
+                        <label ..label_attrs>
+                            <input ..input>
+                            <span class={SEGMENTED_ITEM.default_classes()}>
+                                {icon.as_ref().map(|icon| view! {
+                                    <span class={SEGMENTED_ICON.default_classes()} aria-hidden="true">{icon}</span>
+                                })}
+                                {label_text}
+                            </span>
+                        </label>
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,

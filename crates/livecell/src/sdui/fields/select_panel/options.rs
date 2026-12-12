@@ -4,7 +4,7 @@ use super::ComboboxState;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsrExt};
 
 struct PanelOption {
     group: Option<String>,
@@ -70,8 +70,8 @@ fn render_empty_option(
     if !state.interactive {
         button = button.boolean("disabled", true);
     }
-    write_el(sink, "button", &button, |s| {
-        s.buf.push_escaped(&state.placeholder);
+    sink.render(view! {
+        <button ..button>{&state.placeholder}</button>
     });
 }
 
@@ -89,14 +89,13 @@ fn render_group_section(
         let labels: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
         section = section.attr("x-show", filter_expression(&labels));
     }
-    let label_attrs = AttrBag::new().class(ElementKind::SELECT_GROUP_LABEL.default_classes());
-    write_el(sink, "div", &section, |s| {
-        write_el(s, "p", &label_attrs, |s| {
-            s.buf.push_escaped(name);
-        });
-        for option in options {
-            s.buf.push_raw(&option.html);
-        }
+    sink.render(view! {
+        <div ..section>
+            <p class={ElementKind::SELECT_GROUP_LABEL.default_classes()}>{name}</p>
+            @for (idx, option) in options.iter().enumerate() key=idx {
+                {PreEscaped(option.html.as_str())}
+            }
+        </div>
     });
 }
 
@@ -142,22 +141,23 @@ fn panel_option(
     if option.disabled.get(ctx) || !state.interactive {
         button = button.boolean("disabled", true);
     }
-    let html = render_to_string(|s| {
-        write_el(s, "button", &button, |s| {
-            if state.multiple {
-                let indicator = AttrBag::new()
-                    .class("kxed-select-option-check")
-                    .aria("hidden", "true")
-                    .data("checked", if selected { "true" } else { "false" });
-                write_el(s, "span", &indicator, |s| {
-                    if selected {
-                        crate::sdui::icons::check().render_to(s);
+    let html = view! {
+        <button ..button>
+            @if state.multiple {
+                <span
+                    class="kxed-select-option-check"
+                    aria-hidden="true"
+                    data-checked={if selected { "true" } else { "false" }}
+                >
+                    @if selected {
+                        {crate::sdui::icons::check()}
                     }
-                });
+                </span>
             }
-            text.render(s);
-        });
-    });
+            {Lazy::new(|s| text.render(s))}
+        </button>
+    }
+    .render_to_string();
     PanelOption {
         group: option.group_name(ctx),
         label,

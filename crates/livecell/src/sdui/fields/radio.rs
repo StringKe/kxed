@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 define_choice_option!(RadioOption);
 
@@ -85,7 +85,7 @@ impl Radio {
         } else {
             bound
         };
-        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
+        let (group, items) = {
             let ctx = prepared.ctx();
             let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
             let mut group = AttrBag::new()
@@ -95,8 +95,11 @@ impl Radio {
                 group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
             }
             group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
-            write_el(s, "div", &group, |s| {
-                for (index, option) in self.options.iter().enumerate() {
+            let items: Vec<(String, AttrBag, AttrBag, String, Option<String>)> = self
+                .options
+                .iter()
+                .enumerate()
+                .map(|(index, option)| {
                     let id = format!("{}-{index}", prepared.name);
                     let value = option.value.get(&ctx);
                     let label = option.label.get(&ctx);
@@ -117,24 +120,29 @@ impl Radio {
                         input = input.boolean("disabled", true);
                     }
                     let text = OptionText::plain(&label).describe(description.as_deref());
+                    let key = format!("option:{}:{value}", prepared.name);
                     let mut item = AttrBag::new()
                         .attr("for", &id)
-                        .data("livecell-key", format!("option:{}:{value}", prepared.name));
+                        .data("livecell-key", &key);
                     if text.is_stacked() {
                         item = item.class(ElementKind::OPTION_STACKED.default_classes());
                     }
-                    write_el(s, "label", &item, |s| {
-                        write_void_el(s.buf, "input", &input);
-                        text.render(s);
-                    });
-                }
-            });
-        });
+                    (key, item, input, label, description)
+                })
+                .collect();
+            (group, items)
+        };
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                s.buf.push_raw(&control_html);
-                s.merge_assets(&control_assets);
-            }),
+            view! {
+                <div ..group>
+                    @for (key, item, input, label, description) in &items key=key.as_str() {
+                        <label ..item>
+                            <input ..input>
+                            {Lazy::new(|s| OptionText::plain(label).describe(description.as_deref()).render(s))}
+                        </label>
+                    }
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,

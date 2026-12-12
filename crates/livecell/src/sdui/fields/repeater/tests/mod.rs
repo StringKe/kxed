@@ -237,11 +237,11 @@ fn item_label_falls_back_to_content_and_stays_per_item() {
         },
     );
     assert!(
-        html.contains("class=\"kxed-repeater-label\">a@b.c<"),
+        html.contains("class=\"kxed-repeater-label\"><!--kx:t-->a@b.c<!--/kx:t--></span>"),
         "{html}"
     );
     assert!(
-        html.contains("class=\"kxed-repeater-label\">d@e.f<"),
+        html.contains("class=\"kxed-repeater-label\"><!--kx:t-->d@e.f<!--/kx:t--></span>"),
         "{html}"
     );
 }

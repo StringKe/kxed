@@ -4,7 +4,7 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::range::RangePicker;
 use super::range_value::DateRange;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 const RANGE_PRESETS: ElementKind = ElementKind::new("kxed-range-presets");
 const RANGE_PRESET: ElementKind = ElementKind::new("kxed-range-preset");
@@ -129,11 +129,10 @@ pub(super) fn render_bar(
         .and_then(|text| CivilDate::parse(&text))
         .unwrap_or_else(civil::today_utc);
 
-    let bar_attrs = AttrBag::new()
-        .class(RANGE_PRESETS.default_classes())
-        .data("kxed-range-presets", "");
-    write_el(sink, "div", &bar_attrs, |s| {
-        for preset in &picker.presets {
+    let buttons: Vec<(&'static str, AttrBag, String)> = picker
+        .presets
+        .iter()
+        .map(|preset| {
             let resolved = preset.resolve(today);
             let value = resolved.to_value();
             let params = serde_json::json!([target, value]);
@@ -157,10 +156,16 @@ pub(super) fn render_bar(
             if !interactive || out_of_bounds {
                 button = button.boolean("disabled", true);
             }
-            write_el(s, "button", &button, |s| {
-                s.buf.push_escaped(&preset.label(ctx));
-            });
-        }
+            (preset.key(), button, preset.label(ctx))
+        })
+        .collect();
+
+    sink.render(view! {
+        <div class={RANGE_PRESETS.default_classes()} data-kxed-range-presets="">
+            @for (key, button, label) in &buttons key=*key {
+                <button ..button>{label}</button>
+            }
+        </div>
     });
 }
 
@@ -210,7 +215,7 @@ mod tests {
             let html = picker.render_schema_to_string(&ctx);
             for label in expected {
                 assert!(
-                    html.contains(&format!(">{label}</button>")),
+                    html.contains(&format!("><!--kx:t-->{label}<!--/kx:t--></button>")),
                     "missing {locale_tag} label {label} in {html}"
                 );
             }

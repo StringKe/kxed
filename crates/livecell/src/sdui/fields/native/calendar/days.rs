@@ -3,7 +3,7 @@
 use super::{render_header, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsrExt};
 use serde_json::{json, Value};
 
 impl Calendar {
@@ -26,18 +26,17 @@ impl Calendar {
                 Value::from(PanelView::months_value(month.year)),
             )
             .aria("live", "polite");
-        let title_html = render_to_string(|s| {
-            write_el(s, "button", &title_attrs, |s| {
-                s.buf.push_escaped(&title_label);
-            });
-        });
+        let title_html = view! {
+            <button ..title_attrs>{&title_label}</button>
+        }
+        .render_to_string();
         let prev_label = options.previous_label.get(ctx);
         let next_label = options.next_label.get(ctx);
         let switch_purpose = options.month_view_label.get(ctx);
         render_header(
             sink,
             |s| self.render_nav(-1, &prev_label, s),
-            |s| self.render_switch_title(ctx, switch_purpose, title_html, s),
+            |s| self.render_switch_title(ctx, &switch_purpose, &title_html, s),
             |s| self.render_nav(1, &next_label, s),
         );
     }
@@ -51,38 +50,40 @@ impl Calendar {
         };
         let params = serde_json::to_string(&[format!("{}:month", self.target)])
             .expect("calendar params serialize");
-        let attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::CALENDAR_NAV.default_classes())
-            .aria("label", label)
-            .data("livecell-click", action)
-            .data("livecell-params", params);
-        write_el(sink, "button", &attrs, |s| {
-            super::icons::step(delta < 0).render_to(s);
+        sink.render(view! {
+            <button
+                type="button"
+                class={ElementKind::CALENDAR_NAV.default_classes()}
+                aria-label={label}
+                data-livecell-click={action}
+                data-livecell-params={&params}
+            >
+                {super::icons::step(delta < 0)}
+            </button>
         });
     }
 
     pub(super) fn render_days_grid(&self, month: CivilMonth, sink: &mut RenderSink<'_>) {
-        let table_attrs = AttrBag::new()
-            .class(ElementKind::CALENDAR_GRID.default_classes())
-            .aria("label", self.title(month));
-        let th_attrs = AttrBag::new()
-            .attr("scope", "col")
-            .class(ElementKind::CALENDAR_WEEKDAY.default_classes());
-        write_el(sink, "table", &table_attrs, |s| {
-            write_el(s, "thead", &AttrBag::new(), |s| {
-                write_el(s, "tr", &AttrBag::new(), |s| {
-                    for column in 0..7 {
-                        let index = ((self.first_column + column) % 7) as usize;
-                        write_el(s, "th", &th_attrs, |s| {
-                            s.buf.push_escaped(&self.weekdays[index]);
-                        });
-                    }
-                });
-            });
-            write_el(s, "tbody", &AttrBag::new(), |s| {
-                self.render_weeks(month, s);
-            });
+        let title = self.title(month);
+        let columns: Vec<(u32, &str)> = (0..7)
+            .map(|column| {
+                let index = ((self.first_column + column) % 7) as usize;
+                (column, self.weekdays[index].as_str())
+            })
+            .collect();
+        sink.render(view! {
+            <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
+                <thead>
+                    <tr>
+                        @for (col, weekday) in &columns key=*col {
+                            <th scope="col" class={ElementKind::CALENDAR_WEEKDAY.default_classes()}>{*weekday}</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    {Lazy::new(|s| self.render_weeks(month, s))}
+                </tbody>
+            </table>
         });
     }
 
@@ -95,13 +96,17 @@ impl Calendar {
             slots.push(None);
         }
         for week in slots.chunks(7) {
-            write_el(sink, "tr", &AttrBag::new(), |s| {
-                for slot in week {
-                    match slot {
-                        Some(day) => self.render_cell(month, *day, s),
-                        None => render_blank(s),
-                    }
-                }
+            sink.render(view! {
+                <tr>
+                    {Lazy::new(|s| {
+                        for slot in week {
+                            match slot {
+                                Some(day) => self.render_cell(month, *day, s),
+                                None => render_blank(s),
+                            }
+                        }
+                    })}
+                </tr>
             });
         }
     }
@@ -145,16 +150,17 @@ impl Calendar {
                 button = button.attr("x-on:click", "open = false");
             }
         }
-        let td_attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-        write_el(sink, "td", &td_attrs, |s| {
-            write_el(s, "button", &button, |s| {
-                s.buf.push_escaped(&day.to_string());
-            });
+        let day_text = day.to_string();
+        sink.render(view! {
+            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+                <button ..button>{&day_text}</button>
+            </td>
         });
     }
 }
 
 pub(super) fn render_blank(sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
-    write_el(sink, "td", &attrs, |_| {});
+    sink.render(view! {
+        <td class={ElementKind::CALENDAR_CELL.default_classes()}></td>
+    });
 }

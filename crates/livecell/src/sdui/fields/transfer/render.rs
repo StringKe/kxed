@@ -5,9 +5,7 @@ use super::source::Resolved;
 use super::Transfer;
 use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{
-    write_el, write_void_el, AttrBag, AttrBagExt, PreparedField, RenderSink, RenderSsr,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr};
 use serde_json::Value;
 
 const PANEL: ElementKind = ElementKind::new("kxed-transfer-panel");
@@ -82,71 +80,97 @@ pub(super) fn render(
     let remove_label = |label: &str| ctx.sdui_with("sdui-remove-item", &[("item", label.into())]);
     let removal = (one_way && interactive).then_some((target.as_str(), values));
     let move_to = |title: &str| ctx.sdui_with("sdui-transfer-move-to", &[("title", title.into())]);
-    let actions_attrs = AttrBag::new().class(ACTIONS.default_classes());
 
-    write_el(sink, "div", &control, |s| {
-        render_panel(
-            name,
-            Panel {
-                side: Side::Source,
-                title: titles[0].clone(),
-                items: &source_items,
-                interactive,
-                ctx: &ctx,
-            },
-            s,
-            |s| {
-                if transfer.searchable.get(&ctx) {
-                    render_search_input(transfer, &ctx, &target, &search, &titles[0], s);
-                }
-                render_list(
+    let titles_ref = &titles;
+    let target_ref = target.as_str();
+    let search_ref = search.as_str();
+    let source_items_ref = &source_items;
+    let target_items_ref = &target_items;
+    let remove_label_ref = &remove_label;
+    let move_to_ref = &move_to;
+    let ctx_ref = &ctx;
+
+    sink.render(view! {
+        <div ..control>
+            {Lazy::new(|s| {
+                render_panel(
                     name,
-                    Side::Source,
-                    &source_items,
-                    interactive,
-                    None,
-                    &remove_label,
+                    Panel {
+                        side: Side::Source,
+                        title: titles_ref[0].clone(),
+                        items: source_items_ref,
+                        interactive,
+                        ctx: ctx_ref,
+                    },
                     s,
+                    Lazy::new(|s| {
+                        if transfer.searchable.get(ctx_ref) {
+                            render_search_input(
+                                transfer,
+                                ctx_ref,
+                                target_ref,
+                                search_ref,
+                                &titles_ref[0],
+                                s,
+                            );
+                        }
+                        render_list(
+                            name,
+                            Side::Source,
+                            source_items_ref,
+                            interactive,
+                            None,
+                            remove_label_ref,
+                            s,
+                        );
+                        if source_items_ref.is_empty() {
+                            render_empty(&transfer.labels.empty.get(ctx_ref), s);
+                        }
+                        if has_more {
+                            render_load_more(
+                                &transfer.labels.load_more.get(ctx_ref),
+                                target_ref,
+                                search_ref,
+                                s,
+                            );
+                        }
+                    }),
                 );
-                if source_items.is_empty() {
-                    render_empty(&transfer.labels.empty.get(&ctx), s);
+            })}
+            <div class={ACTIONS.default_classes()}>
+                {Lazy::new(|s| render_move_button(Side::Target, &move_to_ref(&titles_ref[1]), interactive, s))}
+                @if !one_way {
+                    {Lazy::new(|s| render_move_button(Side::Source, &move_to_ref(&titles_ref[0]), interactive, s))}
                 }
-                if has_more {
-                    render_load_more(&transfer.labels.load_more.get(&ctx), &target, &search, s);
-                }
-            },
-        );
-        write_el(s, "div", &actions_attrs, |s| {
-            render_move_button(Side::Target, &move_to(&titles[1]), interactive, s);
-            if !one_way {
-                render_move_button(Side::Source, &move_to(&titles[0]), interactive, s);
-            }
-        });
-        render_panel(
-            name,
-            Panel {
-                side: Side::Target,
-                title: titles[1].clone(),
-                items: &target_items,
-                interactive: interactive && !one_way,
-                ctx: &ctx,
-            },
-            s,
-            |s| {
-                render_list(
+            </div>
+            {Lazy::new(|s| {
+                render_panel(
                     name,
-                    Side::Target,
-                    &target_items,
-                    interactive,
-                    removal,
-                    &remove_label,
+                    Panel {
+                        side: Side::Target,
+                        title: titles_ref[1].clone(),
+                        items: target_items_ref,
+                        interactive: interactive && !one_way,
+                        ctx: ctx_ref,
+                    },
                     s,
+                    Lazy::new(|s| {
+                        render_list(
+                            name,
+                            Side::Target,
+                            target_items_ref,
+                            interactive,
+                            removal,
+                            remove_label_ref,
+                            s,
+                        );
+                        if target_items_ref.is_empty() {
+                            render_empty(&transfer.labels.empty.get(ctx_ref), s);
+                        }
+                    }),
                 );
-                if target_items.is_empty() {
-                    render_empty(&transfer.labels.empty.get(&ctx), s);
-                }
-            },
-        );
+            })}
+        </div>
     });
 }
 
@@ -215,48 +239,39 @@ fn render_panel(
     name: &str,
     panel: Panel<'_>,
     sink: &mut RenderSink<'_>,
-    body: impl FnOnce(&mut RenderSink<'_>),
+    body: impl RenderSsr,
 ) {
     let side = panel.side.token();
     let title_id = format!("{name}-{side}-title");
     let selectable = panel.items.iter().filter(|item| !item.disabled).count();
-    let section_attrs = AttrBag::new()
-        .class(PANEL.default_classes())
-        .data("kxed-side", side)
-        .aria("labelledby", &title_id);
-    let header_attrs = AttrBag::new().class(HEADER.default_classes());
-    let title_attrs = AttrBag::new().id(&title_id);
     let count_str = panel.items.len().to_string();
-    let count_attrs = AttrBag::new()
-        .class(COUNT.default_classes())
-        .data("kxed-transfer-count", &count_str);
-    write_el(sink, "section", &section_attrs, |s| {
-        write_el(s, "div", &header_attrs, |s| {
-            if panel.interactive {
-                let mut all = AttrBag::new()
-                    .attr("type", "checkbox")
-                    .class(ElementKind::CHECKBOX.default_classes())
-                    .aria(
-                        "label",
-                        panel.ctx.sdui_with(
-                            "sdui-transfer-select-all",
-                            &[("title", panel.title.as_str().into())],
-                        ),
-                    )
-                    .data("kxed-transfer-all", "");
-                if selectable == 0 {
-                    all = all.boolean("disabled", true);
-                }
-                write_void_el(s.buf, "input", &all);
-            }
-            write_el(s, "span", &title_attrs, |s| {
-                s.buf.push_escaped(&panel.title);
-            });
-            write_el(s, "span", &count_attrs, |s| {
-                s.buf.push_escaped(&count_str);
-            });
-        });
-        body(s);
+    let select_all_label = panel.interactive.then(|| {
+        panel.ctx.sdui_with(
+            "sdui-transfer-select-all",
+            &[("title", panel.title.as_str().into())],
+        )
+    });
+    sink.render(view! {
+        <section
+            class={PANEL.default_classes()}
+            data-kxed-side={side}
+            aria-labelledby={&title_id}
+        >
+            <div class={HEADER.default_classes()}>
+                {select_all_label.as_deref().map(|label| view! {
+                    <input
+                        type="checkbox"
+                        class={ElementKind::CHECKBOX.default_classes()}
+                        aria-label={label}
+                        data-kxed-transfer-all=""
+                        disabled={selectable == 0}
+                    >
+                })}
+                <span id={&title_id}>{&panel.title}</span>
+                <span class={COUNT.default_classes()} data-kxed-transfer-count={&count_str}>{&count_str}</span>
+            </div>
+            {body}
+        </section>
     });
 }
 
@@ -268,22 +283,22 @@ fn render_search_input(
     title: &str,
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::OPTIONS_SEARCH.default_classes())
-        .attr("type", "search")
-        .attr("value", search)
-        .attr("placeholder", transfer.search_placeholder.get(ctx))
-        .aria(
-            "label",
-            ctx.sdui_with("sdui-transfer-search", &[("title", title.into())]),
-        )
-        .data("livecell-model", format!("field:{target}:search"))
-        .data("livecell-events", "input")
-        .data(
-            "livecell-debounce",
-            transfer.field.debounce.get(ctx).as_millis().to_string(),
-        );
-    write_void_el(sink.buf, "input", &attrs);
+    let placeholder = transfer.search_placeholder.get(ctx);
+    let aria_label = ctx.sdui_with("sdui-transfer-search", &[("title", title.into())]);
+    let model = format!("field:{target}:search");
+    let debounce = transfer.field.debounce.get(ctx).as_millis().to_string();
+    sink.render(view! {
+        <input
+            class={ElementKind::OPTIONS_SEARCH.default_classes()}
+            type="search"
+            value={search}
+            placeholder={&placeholder}
+            aria-label={&aria_label}
+            data-livecell-model={&model}
+            data-livecell-events="input"
+            data-livecell-debounce={&debounce}
+        >
+    });
 }
 
 /// 移动按钮默认禁用，插件在对侧栏有勾选项时才放开，没有脚本时不会发出空移动。
@@ -299,30 +314,28 @@ fn render_move_button(to: Side, label: &str, interactive: bool, sink: &mut Rende
     if interactive {
         attrs = attrs.data("kxed-transfer-move", to.token());
     }
-    write_el(sink, "button", &attrs, |s| {
-        icon.render_to(s);
+    sink.render(view! {
+        <button ..attrs>{icon}</button>
     });
 }
 
 fn render_load_more(label: &str, target: &str, search: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::SELECT_MORE.default_classes())
-        .attr("type", "button")
-        .data("livecell-click", crate::sdui::FIELD_LOAD_MORE)
-        .data(
-            "livecell-params",
-            serde_json::to_string(&[target, search]).expect("transfer load more params serialize"),
-        );
-    write_el(sink, "button", &attrs, |s| {
-        s.buf.push_escaped(label);
+    let params =
+        serde_json::to_string(&[target, search]).expect("transfer load more params serialize");
+    sink.render(view! {
+        <button
+            class={ElementKind::SELECT_MORE.default_classes()}
+            type="button"
+            data-livecell-click={crate::sdui::FIELD_LOAD_MORE}
+            data-livecell-params={&params}
+        >
+            {label}
+        </button>
     });
 }
 
 fn render_empty(text: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::SELECT_STATUS.default_classes())
-        .role("status");
-    write_el(sink, "p", &attrs, |s| {
-        s.buf.push_escaped(text);
+    sink.render(view! {
+        <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{text}</p>
     });
 }

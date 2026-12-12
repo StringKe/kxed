@@ -6,9 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{
-    write_el, write_void_el, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
 const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
@@ -152,28 +150,23 @@ impl NumberInput {
         }
         let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
         let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
-        let controls_attrs = AttrBag::new().class(NUMBER_CONTROLS.default_classes());
 
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &wrap_attrs, |s| {
-                    if let Some(prefix) = &prefix {
-                        render_affix(prefix, s);
-                    }
-                    write_void_el(s.buf, "input", &input);
-                    write_el(s, "div", &controls_attrs, |s| {
-                        write_el(s, "button", &up_attrs, |s| {
-                            chevron(true).render_to(s);
-                        });
-                        write_el(s, "button", &down_attrs, |s| {
-                            chevron(false).render_to(s);
-                        });
-                    });
-                    if let Some(suffix) = &suffix {
-                        render_affix(suffix, s);
-                    }
-                });
-            }),
+            view! {
+                <div ..wrap_attrs>
+                    {prefix.as_deref().map(|p| view! {
+                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                    })}
+                    <input ..input>
+                    <div class={NUMBER_CONTROLS.default_classes()}>
+                        <button ..up_attrs>{chevron(true)}</button>
+                        <button ..down_attrs>{chevron(false)}</button>
+                    </div>
+                    {suffix.as_deref().map(|s| view! {
+                        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                    })}
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -200,13 +193,6 @@ fn chevron(up: bool) -> PreEscaped<String> {
     } else {
         crate::sdui::icons::chevron_down()
     }
-}
-
-fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_raw(content);
-    });
 }
 
 /// 金额类字段声明 step="0.01" 就是在说小数位固定为两位：`8.0` 与 `8` 都显示成 `8.00`，与列表里的 `¥8.00` 同一写法。

@@ -17,7 +17,7 @@ use crate::sdui::schema::{
     nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr, Tooltip};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, Tooltip};
 use options::{labels, MONTHS, WEEKDAYS};
 use serde_json::{json, Value};
 
@@ -44,7 +44,7 @@ struct Calendar {
 pub(super) fn render_picker(
     prepared: &PreparedField<'_>,
     ctx: &ClosureCtx<'_>,
-    input: impl FnOnce(&mut RenderSink<'_>),
+    input: impl Fn(&mut RenderSink<'_>),
     temporal: &Temporal,
     kind: TemporalKind,
     display: &str,
@@ -95,21 +95,22 @@ pub(super) fn render_picker(
             root = root.data("kxed-time-seconds", "true");
         }
     }
-    let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
-    write_el(sink, "div", &root, |s| {
-        write_el(s, "div", &wrap_attrs, |s| {
-            if let Some(prefix) = &prepared.field().prefix {
-                render_affix(&prefix.get(ctx), s);
-            }
-            input(s);
-            if let Some(suffix) = &prepared.field().suffix {
-                render_affix(&suffix.get(ctx), s);
-            }
-            write_el(s, "button", &trigger, |s| {
-                icons::open().render_to(s);
-            });
-        });
-        calendar.render_panel(ctx, temporal, kind, display, interactive, &panel_id, s);
+    let prefix = prepared.field().prefix.as_ref().map(|p| p.get(ctx));
+    let suffix = prepared.field().suffix.as_ref().map(|s| s.get(ctx));
+    sink.render(view! {
+        <div ..root>
+            <div class={ElementKind::INPUT_WRAP.default_classes()}>
+                {prefix.as_deref().map(|p| view! {
+                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                })}
+                {Lazy::new(|s| input(s))}
+                {suffix.as_deref().map(|s| view! {
+                    <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                })}
+                <button ..trigger>{icons::open()}</button>
+            </div>
+            {Lazy::new(|s| calendar.render_panel(ctx, temporal, kind, display, interactive, &panel_id, s))}
+        </div>
     });
 }
 
@@ -193,27 +194,33 @@ impl Calendar {
             .data("kxed-calendar-view", view)
             .attr("x-show", "open")
             .attr("x-cloak", "");
-        write_el(sink, "div", &panel_attrs, |s| {
-            if let Some(items) = temporal.datalist.as_ref().map(|list| list.get(ctx)) {
-                time_panel::render_presets(&items, display, None, None, interactive, s);
-            }
-            match self.view {
-                PanelView::Days(month) => {
-                    self.render_days_header(ctx, options, month, s);
-                    self.render_days_grid(month, s);
+        let presets = temporal.datalist.as_ref().map(|list| list.get(ctx));
+        let step_ref = step.as_deref();
+        sink.render(view! {
+            <div ..panel_attrs>
+                {presets.as_deref().map(|items| Lazy::new(move |s| {
+                    time_panel::render_presets(items, display, None, None, interactive, s);
+                }))}
+                {Lazy::new(|s| match self.view {
+                    PanelView::Days(month) => {
+                        self.render_days_header(ctx, options, month, s);
+                        self.render_days_grid(month, s);
+                    }
+                    PanelView::Months(year) => {
+                        self.render_months_header(ctx, options, year, s);
+                        self.render_months_grid(year, s);
+                    }
+                    PanelView::Years(year) => {
+                        self.render_years_header(ctx, options, year, s);
+                        self.render_years_grid(year, s);
+                    }
+                })}
+                @if kind == TemporalKind::DateTime {
+                    {Lazy::new(|s| {
+                        time_panel::render_datetime_section(display, step_ref, interactive, s);
+                    })}
                 }
-                PanelView::Months(year) => {
-                    self.render_months_header(ctx, options, year, s);
-                    self.render_months_grid(year, s);
-                }
-                PanelView::Years(year) => {
-                    self.render_years_header(ctx, options, year, s);
-                    self.render_years_grid(year, s);
-                }
-            }
-            if kind == TemporalKind::DateTime {
-                time_panel::render_datetime_section(display, step.as_deref(), interactive, s);
-            }
+            </div>
         });
     }
 
@@ -234,16 +241,18 @@ impl Calendar {
         label: &str,
         sink: &mut RenderSink<'_>,
     ) {
-        let params = json!([format!("{}:month", self.target), value]);
-        let attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::CALENDAR_NAV.default_classes())
-            .data("livecell-click", crate::sdui::FIELD_SELECT)
-            .data("livecell-params", params.to_string())
-            .data("livecell-optimistic", "false")
-            .aria("label", label);
-        write_el(sink, "button", &attrs, |s| {
-            icons::step(backward).render_to(s);
+        let params = json!([format!("{}:month", self.target), value]).to_string();
+        sink.render(view! {
+            <button
+                type="button"
+                class={ElementKind::CALENDAR_NAV.default_classes()}
+                data-livecell-click={crate::sdui::FIELD_SELECT}
+                data-livecell-params={&params}
+                data-livecell-optimistic="false"
+                aria-label={label}
+            >
+                {icons::step(backward)}
+            </button>
         });
     }
 
@@ -275,8 +284,8 @@ impl Calendar {
     fn render_switch_title(
         &self,
         ctx: &ClosureCtx<'_>,
-        purpose: String,
-        title_html: String,
+        purpose: &str,
+        title_html: &str,
         sink: &mut RenderSink<'_>,
     ) {
         Tooltip::raw_html(purpose, title_html)
@@ -288,24 +297,22 @@ impl Calendar {
 
 fn render_header(
     sink: &mut RenderSink<'_>,
-    previous: impl FnOnce(&mut RenderSink<'_>),
-    title: impl FnOnce(&mut RenderSink<'_>),
-    next: impl FnOnce(&mut RenderSink<'_>),
+    previous: impl Fn(&mut RenderSink<'_>),
+    title: impl Fn(&mut RenderSink<'_>),
+    next: impl Fn(&mut RenderSink<'_>),
 ) {
-    let attrs = AttrBag::new().class(ElementKind::CALENDAR_HEADER.default_classes());
-    write_el(sink, "div", &attrs, |s| {
-        previous(s);
-        title(s);
-        next(s);
+    sink.render(view! {
+        <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
+            {Lazy::new(|s| previous(s))}
+            {Lazy::new(|s| title(s))}
+            {Lazy::new(|s| next(s))}
+        </div>
     });
 }
 
 fn render_static_title(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::CALENDAR_TITLE.default_classes())
-        .aria("live", "polite");
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_escaped(content);
+    sink.render(view! {
+        <span class={ElementKind::CALENDAR_TITLE.default_classes()} aria-live="polite">{content}</span>
     });
 }
 
@@ -322,9 +329,4 @@ fn clock(display: &str) -> String {
         .to_string()
 }
 
-fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_raw(content);
-    });
-}
+

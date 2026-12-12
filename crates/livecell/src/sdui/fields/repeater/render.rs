@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -41,17 +41,24 @@ impl Repeater {
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
             plan.target = ctx.item_path(&prepared.name);
             let layout = self.layout();
-            self.render_shell(layout, &plan, &prepared, &ctx, s, |s| match layout {
-                RepeaterLayout::Table => {
-                    self.render_table_body(&prepared, &ctx, &items, &keys, &plan, s);
-                }
-                RepeaterLayout::Simple => {
-                    self.render_simple_body(&prepared, &ctx, &keys, &plan, s);
-                }
-                RepeaterLayout::Stacked => {
-                    self.render_stacked_body(&prepared, &ctx, &items, &keys, &plan, s);
-                }
-            });
+            self.render_shell(
+                layout,
+                &plan,
+                &prepared,
+                &ctx,
+                s,
+                Lazy::new(|s| match layout {
+                    RepeaterLayout::Table => {
+                        self.render_table_body(&prepared, &ctx, &items, &keys, &plan, s);
+                    }
+                    RepeaterLayout::Simple => {
+                        self.render_simple_body(&prepared, &ctx, &keys, &plan, s);
+                    }
+                    RepeaterLayout::Stacked => {
+                        self.render_stacked_body(&prepared, &ctx, &items, &keys, &plan, s);
+                    }
+                }),
+            );
         });
         prepared.wrap(
             Lazy(|s: &mut crate::RenderSink<'_>| {
@@ -113,7 +120,7 @@ impl Repeater {
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
-        body: impl FnOnce(&mut RenderSink<'_>),
+        body: impl RenderSsr,
     ) {
         let mut attrs = AttrBag::new().class(ElementKind::REPEATER.default_classes());
         attrs = match layout {
@@ -131,18 +138,22 @@ impl Repeater {
             RepeaterLayout::Simple => attrs.class(ElementKind::REPEATER_SIMPLE.default_classes()),
             RepeaterLayout::Stacked => attrs,
         };
-        write_el(sink, "div", &attrs, |s| {
-            body(s);
-            if plan.addable {
-                render_add_button(
-                    &self.add_name(ctx),
-                    &prepared.name,
-                    plan,
-                    &self.add_text(ctx),
-                    layout,
-                    s,
-                );
-            }
+        sink.render(view! {
+            <div ..attrs>
+                {body}
+                @if plan.addable {
+                    {Lazy::new(|s| {
+                        render_add_button(
+                            &self.add_name(ctx),
+                            &prepared.name,
+                            plan,
+                            &self.add_text(ctx),
+                            layout,
+                            s,
+                        );
+                    })}
+                }
+            </div>
         });
     }
 
@@ -204,14 +215,30 @@ impl Repeater {
                 });
             let shell_attrs = item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, plan);
             let actions = self.item_actions(prepared, ctx, index, key, rendered, plan);
-            write_el(sink, "div", &shell_attrs, |s| {
-                self.render_item_header(item, &item_ctx, plan, s, |s| {
-                    actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
-                });
-                render_collapsible_body(plan, s, |s| {
-                    s.buf.push_raw(&content_html);
-                    s.merge_assets(&content_assets);
-                });
+            sink.render(view! {
+                <div ..shell_attrs>
+                    {Lazy::new(|s| {
+                        self.render_item_header(
+                            item,
+                            &item_ctx,
+                            plan,
+                            s,
+                            Lazy::new(|s| {
+                                actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
+                            }),
+                        );
+                    })}
+                    {Lazy::new(|s| {
+                        render_collapsible_body(
+                            plan,
+                            s,
+                            Lazy::new(|s| {
+                                s.buf.push_raw(&content_html);
+                                s.merge_assets(&content_assets);
+                            }),
+                        );
+                    })}
+                </div>
             });
         }
     }
@@ -222,21 +249,19 @@ impl Repeater {
         item_ctx: &ClosureCtx<'_>,
         plan: &ItemPlan,
         sink: &mut RenderSink<'_>,
-        trailing: impl FnOnce(&mut RenderSink<'_>),
+        trailing: impl RenderSsr,
     ) {
-        let header_attrs = AttrBag::new().class(ElementKind::REPEATER_HEADER.default_classes());
-        write_el(sink, "div", &header_attrs, |s| {
-            if plan.collapsible {
-                render_toggle_button(item_ctx, s);
-            }
-            if let Some(label) = self.item_label_for(item, item_ctx) {
-                let label_attrs =
-                    AttrBag::new().class(ElementKind::REPEATER_LABEL.default_classes());
-                write_el(s, "span", &label_attrs, |s| {
-                    s.buf.push_escaped(&label);
-                });
-            }
-            trailing(s);
+        let label = self.item_label_for(item, item_ctx);
+        sink.render(view! {
+            <div class={ElementKind::REPEATER_HEADER.default_classes()}>
+                @if plan.collapsible {
+                    {Lazy::new(|s| render_toggle_button(item_ctx, s))}
+                }
+                {label.as_deref().map(|label| view! {
+                    <span class={ElementKind::REPEATER_LABEL.default_classes()}>{label}</span>
+                })}
+                {trailing}
+            </div>
         });
     }
 
@@ -260,9 +285,11 @@ impl Repeater {
                 item_shell_attrs(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan);
             let actions =
                 self.item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
-            write_el(sink, "div", &shell_attrs, |s| {
-                build(&item_name).render_schema(&item_ctx, s);
-                actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
+            sink.render(view! {
+                <div ..shell_attrs>
+                    {Lazy::new(|s| build(&item_name).render_schema(&item_ctx, s))}
+                    {Lazy::new(|s| actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s))}
+                </div>
             });
         }
     }
@@ -289,10 +316,10 @@ fn item_shell_attrs(
 fn render_collapsible_body(
     plan: &ItemPlan,
     sink: &mut RenderSink<'_>,
-    content: impl FnOnce(&mut RenderSink<'_>),
+    content: impl RenderSsr,
 ) {
     if !plan.collapsible {
-        content(sink);
+        content.render_to(sink);
         return;
     }
     let attrs = super::ITEM_BODY_TRANSITION.into_iter().fold(
@@ -301,5 +328,5 @@ fn render_collapsible_body(
             .attr("x-show", "open"),
         |body, (name, value)| body.attr(name, value),
     );
-    write_el(sink, "div", &attrs, content);
+    sink.render(view! { <div ..attrs>{content}</div> });
 }

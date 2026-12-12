@@ -161,13 +161,15 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
             let viewer = Viewer::anonymous();
             let cctx =
                 ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-            sink.buf.push_static("<div data-saved=\"");
-            sink.buf.push_attr_escaped(&self.saved_utc);
-            sink.buf.push_static("\">");
-            DateTimePicker::make("at")
-                .viewer_time_zone()
-                .render_schema(&cctx, sink);
-            sink.buf.push_static("</div>");
+            sink.render(crate::sdui::view! {
+                <div data-saved={&self.saved_utc}>
+                    {crate::sdui::Lazy::new(|s| {
+                        DateTimePicker::make("at")
+                            .viewer_time_zone()
+                            .render_schema(&cctx, s);
+                    })}
+                </div>
+            });
         }
     }
 

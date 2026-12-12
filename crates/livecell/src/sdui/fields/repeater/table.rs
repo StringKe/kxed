@@ -5,7 +5,7 @@ use super::{ItemPlan, Repeater, RepeaterColumn, RepeaterItem};
 use crate::sdui::schema::{
     nested::RenderedPaths, prepared::PreparedField, ClosureCtx, ElementKind,
 };
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 impl Repeater {
     /// 紧凑表格模式：表头列定义 + 行内紧凑编辑网格，适配阶梯奖励表、费率表与明细录入。
@@ -31,46 +31,50 @@ impl Repeater {
                 .data("density", "compact")
                 .data("kxed-compact-table", "true");
         }
-        write_el(sink, "table", &table, |s| {
-            self.render_table_head(ctx, s);
-            write_el(s, "tbody", &AttrBag::new(), |s| {
-                for (index, (item, key)) in items.iter().zip(keys).enumerate() {
-                    self.render_table_row(prepared, ctx, item, key, index, plan, s);
-                }
-            });
+        sink.render(view! {
+            <table ..table>
+                {Lazy::new(|s| self.render_table_head(ctx, s))}
+                <tbody>
+                    {Lazy::new(|s| {
+                        for (index, (item, key)) in items.iter().zip(keys).enumerate() {
+                            self.render_table_row(prepared, ctx, item, key, index, plan, s);
+                        }
+                    })}
+                </tbody>
+            </table>
         });
     }
 
     fn render_table_head(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let req_attrs = AttrBag::new()
-            .class(ElementKind::REQUIRED.default_classes())
-            .attr("aria-hidden", "true");
-        let actions_th = AttrBag::new()
-            .attr("scope", "col")
-            .class(ElementKind::REPEATER_TABLE_HEAD.default_classes());
-        let sr_attrs = AttrBag::new().class("kxed-sr-only");
-        write_el(sink, "thead", &AttrBag::new(), |s| {
-            write_el(s, "tr", &AttrBag::new(), |s| {
-                for column in self.columns() {
-                    let mut cell = AttrBag::new().attr("scope", "col");
-                    if let Some(style) = column.header_style() {
-                        cell = cell.attr("style", style);
-                    }
-                    write_el(s, "th", &cell, |s| {
-                        s.buf.push_escaped(&column.label.get(ctx));
-                        if column.is_required() {
-                            write_el(s, "span", &req_attrs, |s| {
-                                s.buf.push_static(" *");
-                            });
-                        }
-                    });
+        let cols: Vec<(usize, AttrBag, String, bool)> = self
+            .columns()
+            .iter()
+            .enumerate()
+            .map(|(idx, column)| {
+                let mut cell = AttrBag::new().attr("scope", "col");
+                if let Some(style) = column.header_style() {
+                    cell = cell.attr("style", style);
                 }
-                write_el(s, "th", &actions_th, |s| {
-                    write_el(s, "span", &sr_attrs, |s| {
-                        s.buf.push_escaped(&ctx.sdui("sdui-actions"));
-                    });
-                });
-            });
+                (idx, cell, column.label.get(ctx), column.is_required())
+            })
+            .collect();
+        let actions_label = ctx.sdui("sdui-actions");
+        sink.render(view! {
+            <thead>
+                <tr>
+                    @for (idx, cell, label, required) in &cols key=*idx {
+                        <th ..cell>
+                            {label}
+                            @if *required {
+                                <span class={ElementKind::REQUIRED.default_classes()} aria-hidden="true">" *"</span>
+                            }
+                        </th>
+                    }
+                    <th scope="col" class={ElementKind::REPEATER_TABLE_HEAD.default_classes()}>
+                        <span class="kxed-sr-only">{&actions_label}</span>
+                    </th>
+                </tr>
+            </thead>
         });
     }
 
@@ -107,19 +111,25 @@ impl Repeater {
                                 cell = cell.attr("style", style);
                             }
                         }
-                        write_el(s, "td", &cell, |s| {
-                            column.schema.get(item_ctx).render(item_ctx, s);
+                        s.render(view! {
+                            <td ..cell>
+                                {Lazy::new(|s| column.schema.get(item_ctx).render(item_ctx, s))}
+                            </td>
                         });
                     }
                 })
             });
         let actions = self.item_actions(prepared, ctx, index, key, rendered, plan);
-        write_el(sink, "tr", &row, |s| {
-            s.buf.push_raw(&cells_html);
-            s.merge_assets(&cells_assets);
-            write_el(s, "td", &AttrBag::new(), |s| {
-                actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
-            });
+        sink.render(view! {
+            <tr ..row>
+                {Lazy::new(|s| {
+                    s.buf.push_raw(&cells_html);
+                    s.merge_assets(&cells_assets);
+                })}
+                <td>
+                    {Lazy::new(|s| actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s))}
+                </td>
+            </tr>
         });
     }
 }

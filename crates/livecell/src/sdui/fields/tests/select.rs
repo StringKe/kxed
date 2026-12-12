@@ -70,7 +70,7 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
     assert!(plain.contains("role=\"listbox\""), "{plain}");
     assert!(
         plain.contains("aria-selected=\"true\" data-kxed-value=\"\"")
-            && plain.contains(">Not selected</button>"),
+            && plain.contains("><!--kx:t-->Not selected<!--/kx:t--></button>"),
         "{plain}"
     );
     let custom = Select::make("plan")
@@ -79,7 +79,7 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
         .render_to_string();
     assert!(
         custom.contains("aria-selected=\"true\" data-kxed-value=\"\"")
-            && custom.contains(">Pick a plan</button>"),
+            && custom.contains("><!--kx:t-->Pick a plan<!--/kx:t--></button>"),
         "{custom}"
     );
     assert!(!custom.contains("Not selected"), "{custom}");
@@ -113,13 +113,14 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
     assert!(!empty.contains("kxed-select-option-empty"), "{empty}");
     assert!(!empty.contains("data-kxed-value=\"\""), "{empty}");
     assert!(
-        empty.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
+        empty.contains("kxed-tree-select-placeholder\"><!--kx:t-->Pick a role<!--/kx:t--></span>"),
         "{empty}"
     );
     let chosen = select().required().value("admin").render_to_string();
     assert!(!chosen.contains("kxed-select-option-empty"), "{chosen}");
     assert!(
-        chosen.contains("data-livecell-selected-label=\"role\">Admin</span>"),
+        chosen.contains("data-livecell-selected-label=\"role\"")
+            && chosen.contains("<!--kx:t-->Admin<!--/kx:t-->"),
         "{chosen}"
     );
     assert!(
@@ -129,13 +130,13 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
     let stale = select().required().value("gone").render_to_string();
     assert!(!stale.contains("kxed-select-option-empty"), "{stale}");
     assert!(
-        stale.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
+        stale.contains("kxed-tree-select-placeholder\"><!--kx:t-->Pick a role<!--/kx:t--></span>"),
         "{stale}"
     );
     let optional = select().value("admin").render_to_string();
     assert!(
         optional.contains("aria-selected=\"false\" data-kxed-value=\"\"")
-            && optional.contains(">Pick a role</button>"),
+            && optional.contains("><!--kx:t-->Pick a role<!--/kx:t--></button>"),
         "{optional}"
     );
     assert!(

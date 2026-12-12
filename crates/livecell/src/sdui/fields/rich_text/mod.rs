@@ -15,7 +15,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 /// 富文本字段。Trix 产出的 HTML 来自浏览器，是不可信输入：提交面先经 `sanitize_html` 白名单清洗，白名单取自 Trix 工具栏实际产出的元素；展示时用 `TextEntry::html`，它按同一白名单再清洗一次。
 pub struct RichText {
@@ -102,10 +102,17 @@ impl RichText {
                 .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
                 .data("livecell-key", format!("rich-text:{}", prepared.name))
                 .attr("x-on:trix-change", "sync()");
-            write_el(s, "div", &attrs, |s| {
-                control::render_value_input(&prepared, &ids, &value, s);
-                toolbar::render(&toolbar, s);
-                control::render_editor(&prepared, &ctx, &ids, s);
+            let prepared_ref = &prepared;
+            let ids_ref = &ids;
+            let toolbar_ref = &toolbar;
+            let ctx_ref = &ctx;
+            let value_ref = value.as_str();
+            s.render(view! {
+                <div ..attrs>
+                    {Lazy::new(|s| control::render_value_input(prepared_ref, ids_ref, value_ref, s))}
+                    {Lazy::new(|s| toolbar::render(toolbar_ref, s))}
+                    {Lazy::new(|s| control::render_editor(prepared_ref, ctx_ref, ids_ref, s))}
+                </div>
             });
         });
         prepared.wrap(

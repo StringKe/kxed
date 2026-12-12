@@ -94,7 +94,7 @@ fn buttons_carry_the_trix_attribute_action_and_key_contract() {
     let html = RichText::make("body").render_to_string();
     assert!(html.contains("data-kxed-tooltip-text=\"Bold\""));
     assert!(html.contains(
-        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><svg viewBox=\"0 0 24 24\""
+        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><!--kx:t--><svg viewBox=\"0 0 24 24\""
     ));
     assert!(!html.contains("title=\"Bold\""), "{html}");
     assert!(html.contains("aria-label=\"Strike through\" data-trix-attribute=\"strike\""));

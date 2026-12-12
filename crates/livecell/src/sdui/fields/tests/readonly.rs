@@ -2,11 +2,11 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    write_void_el, AttrBagExt, Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
-    ChoiceControlKind, Closure, ColorPicker, ElementKind, Field, FieldChrome, Lazy, Radio,
-    RadioOption, RenderOperation, RenderSink, SchemaComponent, SchemaComponentExt,
-    SegmentedControl, SegmentedOption, Select, SelectOption, Slider, Toggle, ToggleButtonOption,
-    ToggleButtons, Viewer,
+    view, AttrBagExt, Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
+    ChoiceControlKind, Closure, ColorPicker, ElementKind, Field, FieldChrome, Radio, RadioOption,
+    RenderOperation, RenderSink, SchemaComponent, SchemaComponentExt, SegmentedControl,
+    SegmentedOption, Select, SelectOption, Slider, Toggle, ToggleButtonOption, ToggleButtons,
+    Viewer,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -122,7 +122,7 @@ impl SchemaComponent for PlanCard {
             .name(&prepared.name)
             .attr("value", "a");
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &control)),
+            view! { <input ..control> },
             FieldChrome::Group,
             None,
             sink,
@@ -156,11 +156,11 @@ impl SchemaComponent for PermissionMatrix {
             })
             .collect();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                for row in &rows {
-                    write_void_el(s.buf, "input", row);
+            view! {
+                @for (idx, row) in rows.iter().enumerate() key=idx {
+                    <input ..row>
                 }
-            }),
+            },
             FieldChrome::Group,
             None,
             sink,

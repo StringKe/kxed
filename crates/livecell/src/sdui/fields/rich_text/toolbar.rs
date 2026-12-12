@@ -2,9 +2,7 @@
 
 use super::tool::{RichTextTool, RichTextToolGroup};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{
-    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, RenderSink, RenderSsr, Tooltip,
-};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsrExt, Tooltip};
 
 /// 渲染工具栏需要的已求值配置，闭包求值留在 `RichText::render_with_context`。
 pub(super) struct Toolbar<'a> {
@@ -19,37 +17,42 @@ pub(super) struct Toolbar<'a> {
 }
 
 pub(super) fn render(toolbar: &Toolbar<'_>, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .id(toolbar.id)
-        .class(ElementKind::RICH_TEXT_TOOLBAR.default_classes());
-    write_el(sink, "trix-toolbar", &attrs, |s| {
-        render_button_row(toolbar, s);
-        if toolbar.tools.contains(&RichTextTool::Link) {
-            render_dialogs(toolbar, s);
-        }
+    let has_link = toolbar.tools.contains(&RichTextTool::Link);
+    sink.render(view! {
+        <trix-toolbar id={toolbar.id} class={ElementKind::RICH_TEXT_TOOLBAR.default_classes()}>
+            {Lazy::new(|s| render_button_row(toolbar, s))}
+            @if has_link {
+                {Lazy::new(|s| render_dialogs(toolbar, s))}
+            }
+        </trix-toolbar>
     });
 }
 
 fn render_button_row(toolbar: &Toolbar<'_>, sink: &mut RenderSink<'_>) {
-    let row_attrs = AttrBag::new().class("trix-button-row");
-    let spacer_attrs = AttrBag::new().class("trix-button-group-spacer");
-    write_el(sink, "div", &row_attrs, |s| {
-        let mut index = 0;
-        let mut rendered = 0;
-        while index < toolbar.tools.len() {
-            let group = toolbar.tools[index].group();
-            let mut end = index;
-            while end < toolbar.tools.len() && toolbar.tools[end].group() == group {
-                end += 1;
-            }
-            // 撤销重做靠一段弹性留白推到工具栏右端，与 Trix 默认工具栏的排布一致。
-            if group == RichTextToolGroup::History && rendered > 0 {
-                write_el(s, "span", &spacer_attrs, |_| {});
-            }
-            render_button_group(group, &toolbar.tools[index..end], toolbar, s);
-            rendered += 1;
-            index = end;
+    let mut groups: Vec<(usize, RichTextToolGroup, &[RichTextTool], bool)> = Vec::new();
+    let mut index = 0;
+    let mut rendered = 0;
+    while index < toolbar.tools.len() {
+        let group = toolbar.tools[index].group();
+        let mut end = index;
+        while end < toolbar.tools.len() && toolbar.tools[end].group() == group {
+            end += 1;
         }
+        // 撤销重做靠一段弹性留白推到工具栏右端，与 Trix 默认工具栏的排布一致。
+        let needs_spacer = group == RichTextToolGroup::History && rendered > 0;
+        groups.push((rendered, group, &toolbar.tools[index..end], needs_spacer));
+        rendered += 1;
+        index = end;
+    }
+    sink.render(view! {
+        <div class="trix-button-row">
+            @for (idx, group, tools, needs_spacer) in &groups key=*idx {
+                @if *needs_spacer {
+                    <span class="trix-button-group-spacer"></span>
+                }
+                {Lazy::new(|s| render_button_group(*group, tools, toolbar, s))}
+            }
+        </div>
     });
 }
 
@@ -59,13 +62,14 @@ fn render_button_group(
     toolbar: &Toolbar<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = AttrBag::new()
-        .class("trix-button-group")
-        .data("trix-button-group", group.slug());
-    write_el(sink, "span", &attrs, |s| {
-        for tool in tools {
-            render_button(*tool, toolbar, s);
-        }
+    sink.render(view! {
+        <span class="trix-button-group" data-trix-button-group={group.slug()}>
+            {Lazy::new(|s| {
+                for tool in tools {
+                    render_button(*tool, toolbar, s);
+                }
+            })}
+        </span>
     });
 }
 
@@ -91,11 +95,10 @@ fn render_button(tool: RichTextTool, toolbar: &Toolbar<'_>, sink: &mut RenderSin
         attrs = attrs.boolean("disabled", true);
     }
     attrs = attrs.attr("type", "button");
-    let button_html = render_to_string(|s| {
-        write_el(s, "button", &attrs, |s| {
-            (spec.icon)().render_to(s);
-        });
-    });
+    let button_html = view! {
+        <button ..attrs>{(spec.icon)()}</button>
+    }
+    .render_to_string();
     // 图标按钮的名称与其他纯图标控件一样走 SDUI Tooltip，不用原生 title；id 带工具栏 id，同页两个编辑器不撞名。
     Tooltip::raw_html(label, button_html)
         .key(format!("{}-{}", toolbar.id, tool.label_key()))
@@ -104,50 +107,35 @@ fn render_button(tool: RichTextTool, toolbar: &Toolbar<'_>, sink: &mut RenderSin
 
 /// Trix 按 `data-trix-dialog` 找对话框、按 `data-trix-input` 找输入框，显隐由它自己加的 `data-trix-active` 与 `<trix-toolbar>` 作用域内的默认样式驱动。
 fn render_dialogs(toolbar: &Toolbar<'_>, sink: &mut RenderSink<'_>) {
-    let dialogs_attrs = AttrBag::new()
-        .class("trix-dialogs")
-        .data("trix-dialogs", "");
-    let link_dialog_attrs = AttrBag::new()
-        .class("trix-dialog trix-dialog--link")
-        .data("trix-dialog", "href")
-        .data("trix-dialog-attribute", "href");
-    write_el(sink, "div", &dialogs_attrs, |s| {
-        write_el(s, "div", &link_dialog_attrs, |s| {
-            render_link_fields(toolbar, s);
-        });
+    sink.render(view! {
+        <div class="trix-dialogs" data-trix-dialogs="">
+            <div class="trix-dialog trix-dialog--link" data-trix-dialog="href" data-trix-dialog-attribute="href">
+                <div class="trix-dialog__link-fields">
+                    <input
+                        class="trix-input trix-input--dialog"
+                        aria-label={&toolbar.url_label}
+                        data-trix-input=""
+                        data-trix-validate-href=""
+                        name="href"
+                        placeholder={&toolbar.url_placeholder}
+                        type="url"
+                    >
+                    <div class="trix-button-group">
+                        <input
+                            class="trix-button trix-button--dialog"
+                            type="button"
+                            value={&toolbar.link_label}
+                            data-trix-method="setAttribute"
+                        >
+                        <input
+                            class="trix-button trix-button--dialog"
+                            type="button"
+                            value={&toolbar.unlink_label}
+                            data-trix-method="removeAttribute"
+                        >
+                    </div>
+                </div>
+            </div>
+        </div>
     });
-}
-
-fn render_link_fields(toolbar: &Toolbar<'_>, sink: &mut RenderSink<'_>) {
-    let fields_attrs = AttrBag::new().class("trix-dialog__link-fields");
-    let group_attrs = AttrBag::new().class("trix-button-group");
-    write_el(sink, "div", &fields_attrs, |s| {
-        render_url_input(toolbar, s);
-        write_el(s, "div", &group_attrs, |s| {
-            render_dialog_button(&toolbar.link_label, "setAttribute", s);
-            render_dialog_button(&toolbar.unlink_label, "removeAttribute", s);
-        });
-    });
-}
-
-/// 不写 `required`：对话框输入框是表单里的普通控件，空值 required 会让浏览器在提交时拦下整个表单并报「不可聚焦」。合法性由 `data-trix-validate-href` 判定。
-fn render_url_input(toolbar: &Toolbar<'_>, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class("trix-input trix-input--dialog")
-        .aria("label", &toolbar.url_label)
-        .data("trix-input", "")
-        .data("trix-validate-href", "")
-        .name("href")
-        .attr("placeholder", &toolbar.url_placeholder)
-        .attr("type", "url");
-    write_void_el(sink.buf, "input", &attrs);
-}
-
-fn render_dialog_button(label: &str, method: &'static str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class("trix-button trix-button--dialog")
-        .attr("type", "button")
-        .attr("value", label)
-        .data("trix-method", method);
-    write_void_el(sink.buf, "input", &attrs);
 }

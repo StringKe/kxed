@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, MessageArg, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, MessageArg, PreEscaped, RenderSink};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -207,14 +207,14 @@ impl PinInput {
             carrier::carrier(carrier_prepared, &value, s);
         });
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &group, |s| {
-                    for attrs in &cell_attrs {
-                        write_void_el(s.buf, "input", attrs);
+            view! {
+                <div ..group>
+                    @for (index, attrs) in cell_attrs.iter().enumerate() key=index {
+                        <input ..attrs>
                     }
-                    s.buf.push_raw(&carrier_html);
-                });
-            }),
+                    {PreEscaped(carrier_html.as_str())}
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,

@@ -148,8 +148,8 @@ fn first_day_of_week_moves_the_leading_blanks_and_the_header_order() {
     let blank = "<td class=\"kxed-calendar-cell\"></td>";
     assert_eq!(monday.matches(blank).count(), 7);
     assert_eq!(sunday.matches(blank).count(), 0);
-    assert!(monday.contains(">Mon</th>"));
-    assert!(sunday.contains(">Sun</th>"));
+    assert!(monday.contains("><!--kx:t-->Mon<!--/kx:t--></th>"));
+    assert!(sunday.contains("><!--kx:t-->Sun<!--/kx:t--></th>"));
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn month_and_weekday_labels_are_replaceable() {
             .first_day_of_week(7_u8),
     );
     assert!(html.contains("M2 2026"));
-    assert!(html.contains(">D0</th>"));
+    assert!(html.contains("><!--kx:t-->D0<!--/kx:t--></th>"));
     assert!(!html.contains("February"));
 }
 
@@ -244,7 +244,7 @@ fn short_label_lists_fall_back_to_the_builtin_names() {
             .weekday_labels(strings(["Sun", "Mon"])),
     );
     assert!(html.contains("February 2026"));
-    assert!(html.contains(">Mon</th>"));
+    assert!(html.contains("><!--kx:t-->Mon<!--/kx:t--></th>"));
 }
 
 #[test]

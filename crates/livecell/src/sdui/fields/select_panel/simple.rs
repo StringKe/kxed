@@ -4,7 +4,7 @@
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
 use crate::sdui::schema::{ElementKind, Size};
-use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, RenderSink};
 
 pub(crate) struct SimpleOption {
     pub value: String,
@@ -157,15 +157,6 @@ impl SimpleSelect {
                 .attr("x-on:keydown.arrow-down.prevent", "open = true")
         };
 
-        let label_span = AttrBag::new()
-            .class("kxed-select-trigger-text")
-            .data("kxed-select-label", "");
-
-        let list_attrs = AttrBag::new()
-            .class(ElementKind::SELECT_LIST.default_classes())
-            .role("listbox")
-            .aria("label", &self.aria_label);
-
         let dropdown_attrs = slide_motion(AttrBag::new())
             .class(SELECT_DROPDOWN.default_classes())
             .attr("x-show", "open")
@@ -186,37 +177,48 @@ impl SimpleSelect {
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "open = false");
 
-        write_el(sink, "div", &root, |s| {
-            write_void_el(s.buf, "input", &hidden);
-            write_el(s, "button", &trigger, |s| {
-                write_el(s, "span", &label_span, |s| {
-                    s.buf.push_escaped(current_label);
-                });
-            });
-            write_el(s, "div", &dropdown_attrs, |s| {
-                write_el(s, "div", &list_attrs, |s| {
-                    for option in &self.options {
-                        let selected = option.value == self.selected;
-                        let mut button = AttrBag::new()
-                            .class(ElementKind::SELECT_OPTION.default_classes())
-                            .attr("type", "button")
-                            .role("option")
-                            .aria("selected", selected.to_string())
-                            .data("kxed-label", &option.label)
-                            .data("kxed-value", &option.value)
-                            .attr("x-on:click", "open = false");
-                        if let Some(key) = &option.key {
-                            button = button.data("livecell-key", key);
+        let option_buttons: Vec<(usize, AttrBag, &str)> = self
+            .options
+            .iter()
+            .enumerate()
+            .map(|(idx, option)| {
+                let selected = option.value == self.selected;
+                let mut button = AttrBag::new()
+                    .class(ElementKind::SELECT_OPTION.default_classes())
+                    .attr("type", "button")
+                    .role("option")
+                    .aria("selected", selected.to_string())
+                    .data("kxed-label", &option.label)
+                    .data("kxed-value", &option.value)
+                    .attr("x-on:click", "open = false");
+                if let Some(key) = &option.key {
+                    button = button.data("livecell-key", key);
+                }
+                if self.disabled {
+                    button = button.boolean("disabled", true);
+                }
+                (idx, button, option.label.as_str())
+            })
+            .collect();
+
+        sink.render(view! {
+            <div ..root>
+                <input ..hidden>
+                <button ..trigger>
+                    <span class="kxed-select-trigger-text" data-kxed-select-label="">{current_label}</span>
+                </button>
+                <div ..dropdown_attrs>
+                    <div
+                        class={ElementKind::SELECT_LIST.default_classes()}
+                        role="listbox"
+                        aria-label={&self.aria_label}
+                    >
+                        @for (idx, button, label) in &option_buttons key=*idx {
+                            <button ..button>{*label}</button>
                         }
-                        if self.disabled {
-                            button = button.boolean("disabled", true);
-                        }
-                        write_el(s, "button", &button, |s| {
-                            s.buf.push_escaped(&option.label);
-                        });
-                    }
-                });
-            });
+                    </div>
+                </div>
+            </div>
         });
         push_style(sink, picker_style());
         push_style(

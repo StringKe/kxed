@@ -10,7 +10,7 @@ use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
 use super::select::{Select, SelectOption};
 use crate::sdui::schema::{nested::register_rendered, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 /// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。
@@ -82,40 +82,47 @@ pub(super) fn render_combobox(
         .class(SELECT_DROPDOWN.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
+    let local_empty = (state.searchable && !state.remote_search).then(|| {
+        (
+            no_match_expression(ctx, &state),
+            ctx.sdui("sdui-no-matching-options"),
+        )
+    });
+    let loading_msg = field
+        .loading
+        .get(ctx)
+        .then(|| field.loading_message.get(ctx));
+    let state_ref = &state;
     // 收起时只占一个输入框高，点开后在浮层里搜索或勾选，避免撑破表单布局。
-    write_el(sink, "div", &panel_attrs, |s| {
-        write_void_el(s.buf, "input", &hidden_control);
-        render_trigger(field, ctx, &state, s);
-        write_el(s, "div", &dropdown_attrs, |s| {
-            if state.searchable {
-                render_search_input(field, ctx, &state, s);
-            }
-            write_el(s, "div", &list_attrs, |s| {
-                render_options(ctx, &state, s);
-            });
-            if state.searchable && !state.remote_search {
-                let empty_attrs = AttrBag::new()
-                    .class(ElementKind::SELECT_STATUS.default_classes())
-                    .class("kxed-select-empty")
-                    .role("status")
-                    .attr("x-show", no_match_expression(ctx, &state))
-                    .attr("x-cloak", "");
-                write_el(s, "p", &empty_attrs, |s| {
-                    s.buf.push_escaped(&ctx.sdui("sdui-no-matching-options"));
-                });
-            }
-            if field.loading.get(ctx) {
-                let loading_attrs = AttrBag::new()
-                    .class(ElementKind::SELECT_STATUS.default_classes())
-                    .role("status");
-                write_el(s, "p", &loading_attrs, |s| {
-                    s.buf.push_escaped(&field.loading_message.get(ctx));
-                });
-            }
-            if state.has_more {
-                render_load_more_button(field, ctx, state.name, state.search_value, s);
-            }
-        });
+    sink.render(view! {
+        <div ..panel_attrs>
+            <input ..hidden_control>
+            {Lazy::new(|s| render_trigger(field, ctx, state_ref, s))}
+            <div ..dropdown_attrs>
+                @if state_ref.searchable {
+                    {Lazy::new(|s| render_search_input(field, ctx, state_ref, s))}
+                }
+                <div ..list_attrs>
+                    {Lazy::new(|s| render_options(ctx, state_ref, s))}
+                </div>
+                {local_empty.as_ref().map(|(expr, msg)| view! {
+                    <p
+                        class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())}
+                        role="status"
+                        x-show={expr}
+                        x-cloak=""
+                    >
+                        {msg}
+                    </p>
+                })}
+                {loading_msg.as_deref().map(|msg| view! {
+                    <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{msg}</p>
+                })}
+                @if state_ref.has_more {
+                    {Lazy::new(|s| render_load_more_button(field, ctx, state_ref.name, state_ref.search_value, s))}
+                }
+            </div>
+        </div>
     });
     push_style(sink, picker_style());
     push_style(
@@ -170,7 +177,7 @@ fn render_search_input(
                 field.field.debounce.get(ctx).as_millis().to_string(),
             );
     }
-    write_void_el(sink.buf, "input", &search);
+    sink.render(view! { <input ..search> });
 }
 
 fn render_load_more_button(
@@ -190,17 +197,18 @@ fn render_load_more_button(
     } else {
         name.to_string()
     };
-    let attrs = AttrBag::new()
-        .class(ElementKind::SELECT_MORE.default_classes())
-        .attr("type", "button")
-        .data("livecell-click", action)
-        .data(
-            "livecell-params",
-            serde_json::to_string(&[name.as_str(), search_value])
-                .expect("select load more params serialize"),
-        );
-    write_el(sink, "button", &attrs, |s| {
-        s.buf.push_escaped(&field.load_more_label.get(ctx));
+    let params = serde_json::to_string(&[name.as_str(), search_value])
+        .expect("select load more params serialize");
+    let label = field.load_more_label.get(ctx);
+    sink.render(view! {
+        <button
+            class={ElementKind::SELECT_MORE.default_classes()}
+            type="button"
+            data-livecell-click={&action}
+            data-livecell-params={&params}
+        >
+            {&label}
+        </button>
     });
 }
 

@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 const COLOR_PICKER: ElementKind = ElementKind::new("kxed-color-picker");
 const COLOR_TRIGGER: ElementKind = ElementKind::new("kxed-color-swatch-trigger");
@@ -144,57 +144,56 @@ impl ColorPicker {
             .attr("x-on:click.outside", "open = false")
             .attr("x-on:keydown.escape", "escape($event)");
 
-        let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
-        let sat_white = AttrBag::new().class(COLOR_SAT_WHITE.default_classes());
-        let sat_black = AttrBag::new().class(COLOR_SAT_BLACK.default_classes());
-        let thumb_attrs = AttrBag::new().class(COLOR_THUMB.default_classes());
-        let hue_thumb = AttrBag::new().class(COLOR_HUE_THUMB.default_classes());
-        let swatches_attrs = AttrBag::new().class(COLOR_SWATCHES.default_classes());
+        let swatch_items: Vec<(&'static str, AttrBag)> = PRESET_SWATCHES
+            .iter()
+            .map(|&hex| {
+                let pressed = normalized.is_some_and(|current| current.eq_ignore_ascii_case(hex));
+                let mut item = AttrBag::new()
+                    .attr("type", "button")
+                    .class(COLOR_SWATCH_ITEM.default_classes())
+                    .data("kxed-color-swatch", hex)
+                    .aria("label", hex)
+                    .aria("pressed", if pressed { "true" } else { "false" })
+                    .attr("style", format!("background-color:{hex}"));
+                if !interactive {
+                    item = item.boolean("disabled", true);
+                }
+                (hex, item)
+            })
+            .collect();
 
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &root, |s| {
-                    write_el(s, "div", &wrap_attrs, |s| {
-                        if let Some(prefix) = &prefix {
-                            render_affix(prefix, s);
-                        }
-                        write_el(s, "button", &trigger, |s| {
-                            write_el(s, "span", &swatch, |_| {});
-                        });
-                        write_void_el(s.buf, "input", &input);
-                        if let Some(suffix) = &suffix {
-                            render_affix(suffix, s);
-                        }
-                    });
-                    write_el(s, "div", &popover, |s| {
-                        write_el(s, "div", &saturation, |s| {
-                            write_el(s, "div", &sat_white, |_| {});
-                            write_el(s, "div", &sat_black, |_| {});
-                            write_el(s, "div", &thumb_attrs, |_| {});
-                        });
-                        write_el(s, "div", &hue_slider, |s| {
-                            write_el(s, "div", &hue_thumb, |_| {});
-                        });
-                        write_el(s, "div", &swatches_attrs, |s| {
-                            for hex in PRESET_SWATCHES {
-                                let pressed = normalized
-                                    .is_some_and(|current| current.eq_ignore_ascii_case(hex));
-                                let mut item = AttrBag::new()
-                                    .attr("type", "button")
-                                    .class(COLOR_SWATCH_ITEM.default_classes())
-                                    .data("kxed-color-swatch", hex)
-                                    .aria("label", hex)
-                                    .aria("pressed", if pressed { "true" } else { "false" })
-                                    .attr("style", format!("background-color:{hex}"));
-                                if !interactive {
-                                    item = item.boolean("disabled", true);
-                                }
-                                write_el(s, "button", &item, |_| {});
+            view! {
+                <div ..root>
+                    <div class={ElementKind::INPUT_WRAP.default_classes()}>
+                        {prefix.as_deref().map(|p| view! {
+                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
+                        })}
+                        <button ..trigger>
+                            <span ..swatch></span>
+                        </button>
+                        <input ..input>
+                        {suffix.as_deref().map(|s| view! {
+                            <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
+                        })}
+                    </div>
+                    <div ..popover>
+                        <div ..saturation>
+                            <div class={COLOR_SAT_WHITE.default_classes()}></div>
+                            <div class={COLOR_SAT_BLACK.default_classes()}></div>
+                            <div class={COLOR_THUMB.default_classes()}></div>
+                        </div>
+                        <div ..hue_slider>
+                            <div class={COLOR_HUE_THUMB.default_classes()}></div>
+                        </div>
+                        <div class={COLOR_SWATCHES.default_classes()}>
+                            @for (hex, item) in &swatch_items key=*hex {
+                                <button ..item></button>
                             }
-                        });
-                    });
-                });
-            }),
+                        </div>
+                    </div>
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -241,13 +240,6 @@ fn parse_hex_hsv(raw: &str) -> Option<(String, f64, f64, f64)> {
     let sat = if max == 0.0 { 0.0 } else { delta / max * 100.0 };
     let val = max * 100.0;
     Some((format!("#{r:02x}{g:02x}{b:02x}"), hue, sat, val))
-}
-
-fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    write_el(sink, "span", &attrs, |s| {
-        s.buf.push_raw(content);
-    });
 }
 
 field_builders!(ColorPicker);

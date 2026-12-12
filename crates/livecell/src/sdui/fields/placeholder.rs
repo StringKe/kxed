@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     },
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{escape_text_into, write_el, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{escape_text_into, view, PreEscaped, RenderSink};
 
 pub struct Placeholder {
     pub(super) field: Field,
@@ -86,11 +86,7 @@ impl Placeholder {
         let content = self.content.get(&prepared.ctx());
         let attributes = prepared.control_attributes();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "p", &attributes, |s| {
-                    s.buf.push_raw(content.as_str());
-                });
-            }),
+            view! { <p ..attributes>{content}</p> },
             FieldChrome::Group,
             None,
             sink,
