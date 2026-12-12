@@ -1,8 +1,8 @@
 use super::connection::connect_attached;
 use super::*;
 use crate::{
-    AssetDescriptor, AssetDescriptorSource, ComponentCall, Lazy, NotificationRenderer,
-    RenderSink, ScriptOrder, ViewAsset,
+    AssetDescriptor, AssetDescriptorSource, ComponentCall, Lazy, NotificationRenderer, RenderSink,
+    ScriptOrder, ViewAsset,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -324,8 +324,8 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
 }
 
 #[tokio::test]
-async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change()
-{
+async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change(
+) {
     use crate::{view, PatchOp, RenderSsr};
 
     struct AutoNoteForm {
@@ -342,7 +342,10 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         ) -> crate::LiveResult {
             match event.target.as_str() {
                 "set_title" => {
-                    self.title = event.payload["value"].as_str().unwrap_or_default().to_owned();
+                    self.title = event.payload["value"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned();
                 }
                 "toggle_banner" => {
                     self.show_banner = !self.show_banner;
@@ -388,8 +391,8 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         mounted
             .hydrate
             .as_ref()
-            .is_some_and(|manifest| manifest.slot_count == 2),
-        "expected automatic hydrate manifest with 2 text slots, got {:?}",
+            .is_some_and(|manifest| manifest.slot_count == 4),
+        "expected automatic hydrate manifest with 4 auto-patchable slots (element + 2 text + block), got {:?}",
         mounted.hydrate
     );
 
@@ -420,27 +423,34 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         other => panic!("expected Effect::Patch, got {other:?}"),
     }
 
-    // 2. Structural change (toggle @if banner) -> smoothly falls back to Effect::Morph
+    // 2. Conditional branch toggle (@if banner) -> emits targeted ReplaceBlock patch instead of 20KB Morph
     let toggle = command(&mounted, "toggle_banner", "toggle-1", 1);
-    let morph_resp = runtime.handle(toggle, &viewer).await.unwrap();
-    match &morph_resp.effects[0] {
-        Effect::Morph { target, html } => {
+    let block_resp = runtime.handle(toggle, &viewer).await.unwrap();
+    match &block_resp.effects[0] {
+        Effect::Patch { target, frame } => {
             assert_eq!(target, &mounted.page);
-            assert!(html.contains("class=\"banner\""));
-            assert!(html.contains("Q4 &lt;Roadmap&gt; &amp; \"Notes\""));
+            assert_eq!(frame.base_seq, 1);
+            assert_eq!(frame.next_seq, 2);
+            assert_eq!(
+                frame.ops,
+                vec![PatchOp::ReplaceBlock {
+                    slot: 3,
+                    html: "<aside class=\"banner\">Saved</aside>".into(),
+                }]
+            );
         }
-        other => panic!("expected Effect::Morph fallback on structural change, got {other:?}"),
+        other => panic!("expected Effect::Patch with ReplaceBlock on @if toggle, got {other:?}"),
     }
 
-    // 3. Subsequent single-field update after morph -> resumes Effect::Patch seamlessly (base_seq=1 -> next_seq=2)
+    // 3. Subsequent single-field update -> resumes Effect::Patch seamlessly (base_seq=2 -> next_seq=3)
     let mut rename2 = command(&mounted, "set_title", "rename-2", 2);
     rename2.calls[0].params = vec![serde_json::json!({"value": "Final Title"})];
     let patch_resp2 = runtime.handle(rename2, &viewer).await.unwrap();
     match &patch_resp2.effects[0] {
         Effect::Patch { target, frame } => {
             assert_eq!(target, &mounted.page);
-            assert_eq!(frame.base_seq, 1);
-            assert_eq!(frame.next_seq, 2);
+            assert_eq!(frame.base_seq, 2);
+            assert_eq!(frame.next_seq, 3);
             assert_eq!(
                 frame.ops,
                 vec![PatchOp::SetText {
@@ -449,6 +459,6 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
                 }]
             );
         }
-        other => panic!("expected Effect::Patch after morph, got {other:?}"),
+        other => panic!("expected Effect::Patch after ReplaceBlock, got {other:?}"),
     }
 }

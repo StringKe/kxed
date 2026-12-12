@@ -3,6 +3,7 @@ mod failure;
 mod field_writes;
 mod notification;
 mod query;
+mod render_effect;
 
 use super::{
     unwind, FrameSink, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError,

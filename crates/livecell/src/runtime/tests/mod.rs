@@ -4,6 +4,7 @@ use crate::LiveComponent;
 mod address;
 mod append;
 mod authorize;
+mod auto_patch;
 mod batch;
 mod busy;
 mod cacheable;

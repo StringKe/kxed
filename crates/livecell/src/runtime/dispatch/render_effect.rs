@@ -1,0 +1,103 @@
+//! 事件渲染与增量 Patch 帧组装：优先走显式 `BlockSnapshot` Diff，其次走自动锚点 Diff，拦截空 `FullSync` 并在结构变更时平滑回退 `Effect::Morph`。
+
+use crate::runtime::{render_page, LivecellRuntime, PageState};
+use crate::{AssetCollector, Effect, JsonPatchFrame, PatchOp, RenderCtx, Viewer};
+use std::collections::BTreeMap;
+
+impl LivecellRuntime {
+    pub(super) fn render_event_page_effect(
+        &self,
+        page: &str,
+        state: &mut PageState,
+        viewer: &Viewer,
+        validation_errors: &BTreeMap<String, Vec<String>>,
+        view_assets: &mut AssetCollector,
+    ) -> Effect {
+        let mut known_sensitive = std::mem::take(&mut state.sensitive);
+        let mut collections = Default::default();
+        let language = self.inner.language(state.locale.clone());
+        let rendered = render_page(
+            &state.component,
+            &mut state.reactive,
+            RenderCtx::with_validation(page, state.revision, validation_errors),
+            viewer,
+            crate::RenderOperation::Event,
+            &state.field_store,
+            crate::runtime::page_render::Snapshot {
+                restore: self.inner.is_recovery_enabled(),
+                max_store_bytes: self.inner.max_store_bytes(),
+                known_sensitive: &mut known_sensitive,
+                collections: &mut collections,
+                language: &language,
+            },
+        );
+        state.sensitive = known_sensitive;
+        if !collections.is_empty() || !state.collections.is_empty() {
+            state.collections = std::sync::Arc::new(collections);
+        }
+        view_assets.extend_assets(&rendered.view_assets);
+
+        if let Some(next_snap) = rendered.snapshot {
+            state.block_arena.begin_frame();
+            let idx = state.block_arena.push_current(next_snap);
+            if let (Some(prev), Some(curr)) = (
+                state.block_arena.previous(idx),
+                state.block_arena.current(idx),
+            ) {
+                let mut ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
+                if ops.iter().any(|op| matches!(op, PatchOp::FullSync { .. })) {
+                    if rendered.html.is_empty() {
+                        return fallback_morph(page, state, rendered.html);
+                    }
+                    ops = vec![PatchOp::FullSync {
+                        html: rendered.html.clone(),
+                    }];
+                }
+                return commit_patch_frame(page, state, ops, rendered.html);
+            }
+            return fallback_morph(page, state, rendered.html);
+        }
+
+        if let Some(ops) = state
+            .last_html
+            .as_deref()
+            .and_then(|prev| crate::runtime::page_render::diff_auto_slots(prev, &rendered.html))
+        {
+            return commit_patch_frame(page, state, ops, rendered.html);
+        }
+
+        fallback_morph(page, state, rendered.html)
+    }
+}
+
+fn commit_patch_frame(
+    page: &str,
+    state: &mut PageState,
+    ops: Vec<PatchOp>,
+    html: String,
+) -> Effect {
+    let base_seq = state.patch_seq;
+    let next_seq = base_seq.wrapping_add(1);
+    state.patch_seq = next_seq;
+    let frame = JsonPatchFrame {
+        base_seq,
+        next_seq,
+        templates: Vec::new(),
+        ops,
+    };
+    state.patch_history.push(frame.clone());
+    state.last_html = Some(html);
+    Effect::Patch {
+        target: page.to_owned(),
+        frame,
+    }
+}
+
+fn fallback_morph(page: &str, state: &mut PageState, html: String) -> Effect {
+    state.patch_history.reset_evicted(state.patch_seq);
+    state.last_html = Some(html.clone());
+    Effect::Morph {
+        target: page.to_owned(),
+        html,
+    }
+}

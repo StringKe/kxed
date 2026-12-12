@@ -3,9 +3,9 @@ use super::failure::{
 };
 use super::{remember_processed, write_fields, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
-use crate::runtime::{render_page, FrameSink, LivecellRuntime, PageState, RuntimeError};
+use crate::runtime::{FrameSink, LivecellRuntime, PageState, RuntimeError};
 use crate::{
-    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventCtx, RenderCtx,
+    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventCtx,
     ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 
@@ -283,92 +283,13 @@ impl LivecellRuntime {
         assets.extend(&output.retained_assets);
         view_assets.extend_assets(&output.retained_view_assets);
         if force_full_render || output.render_page {
-            let mut known_sensitive = std::mem::take(&mut state.sensitive);
-            let mut collections = Default::default();
-            let language = self.inner.language(state.locale.clone());
-            let rendered = render_page(
-                &state.component,
-                &mut state.reactive,
-                RenderCtx::with_validation(
-                    &message.page,
-                    state.revision,
-                    &output.validation_errors,
-                ),
+            let page_effect = self.render_event_page_effect(
+                &message.page,
+                state,
                 viewer,
-                crate::RenderOperation::Event,
-                &state.field_store,
-                crate::runtime::page_render::Snapshot {
-                    restore: self.inner.is_recovery_enabled(),
-                    max_store_bytes: self.inner.max_store_bytes(),
-                    known_sensitive: &mut known_sensitive,
-                    collections: &mut collections,
-                    language: &language,
-                },
+                &output.validation_errors,
+                &mut view_assets,
             );
-            state.sensitive = known_sensitive;
-            if !collections.is_empty() || !state.collections.is_empty() {
-                state.collections = std::sync::Arc::new(collections);
-            }
-            view_assets.extend_assets(&rendered.view_assets);
-            let page_effect = if let Some(next_snap) = rendered.snapshot {
-                state.block_arena.begin_frame();
-                let idx = state.block_arena.push_current(next_snap);
-                if let (Some(prev), Some(curr)) = (
-                    state.block_arena.previous(idx),
-                    state.block_arena.current(idx),
-                ) {
-                    let ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
-                    let base_seq = state.patch_seq;
-                    let next_seq = base_seq.wrapping_add(1);
-                    state.patch_seq = next_seq;
-                    let frame = crate::JsonPatchFrame {
-                        base_seq,
-                        next_seq,
-                        templates: Vec::new(),
-                        ops,
-                    };
-                    state.patch_history.push(frame.clone());
-                    state.last_html = Some(rendered.html);
-                    Effect::Patch {
-                        target: message.page.clone(),
-                        frame,
-                    }
-                } else {
-                    state.patch_history.reset_evicted(state.patch_seq);
-                    state.last_html = Some(rendered.html.clone());
-                    Effect::Morph {
-                        target: message.page.clone(),
-                        html: rendered.html,
-                    }
-                }
-            } else if let Some(ops) = state
-                .last_html
-                .as_deref()
-                .and_then(|prev| crate::runtime::page_render::diff_text_slots(prev, &rendered.html))
-            {
-                let base_seq = state.patch_seq;
-                let next_seq = base_seq.wrapping_add(1);
-                state.patch_seq = next_seq;
-                let frame = crate::JsonPatchFrame {
-                    base_seq,
-                    next_seq,
-                    templates: Vec::new(),
-                    ops,
-                };
-                state.patch_history.push(frame.clone());
-                state.last_html = Some(rendered.html);
-                Effect::Patch {
-                    target: message.page.clone(),
-                    frame,
-                }
-            } else {
-                state.patch_history.reset_evicted(state.patch_seq);
-                state.last_html = Some(rendered.html.clone());
-                Effect::Morph {
-                    target: message.page.clone(),
-                    html: rendered.html,
-                }
-            };
             effects.insert(0, page_effect);
         }
         effects.splice(0..0, output.appended);
