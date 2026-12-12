@@ -120,12 +120,16 @@ impl JsonRpcPlugin {
         Ok(())
     }
 
-    fn build_state(&self) -> Arc<JsonRpcState> {
+    fn build_state(
+        &self,
+        error_formatter: Option<kxed_core::SharedErrorFormatter>,
+    ) -> Arc<JsonRpcState> {
         let mut prefix_mappings = self.prefix_mappings.clone();
         prefix_mappings.sort_by_key(|entry| std::cmp::Reverse(entry.0.len()));
         Arc::new(JsonRpcState {
             max_batch_size: self.max_batch_size,
             max_body_bytes: self.max_body_bytes,
+            error_formatter,
             aliases: self.aliases.clone(),
             prefix_mappings,
         })
@@ -136,6 +140,7 @@ impl JsonRpcPlugin {
 pub(crate) struct JsonRpcState {
     pub(crate) max_batch_size: usize,
     pub(crate) max_body_bytes: usize,
+    pub(crate) error_formatter: Option<kxed_core::SharedErrorFormatter>,
     aliases: BTreeMap<String, String>,
     prefix_mappings: Vec<(String, String)>,
 }
@@ -171,7 +176,11 @@ impl Plugin for JsonRpcPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         self.validate()?;
         let path = self.path.clone();
-        let state = self.build_state();
+        let error_formatter = ctx
+            .app_state()
+            .get::<kxed_core::SharedErrorFormatter>()
+            .map(|f| (*f).clone());
+        let state = self.build_state(error_formatter);
         let mounted = Router::new()
             .route(&path, post(protocol::handle))
             .with_state(state);

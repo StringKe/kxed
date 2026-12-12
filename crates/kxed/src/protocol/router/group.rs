@@ -79,6 +79,7 @@ pub(super) struct FinalizedGroup {
     pub(super) inner: AxumRouter,
     pub(super) ws: Vec<crate::server::WsRoute>,
     pub(super) table: Vec<kxed_core::command::RouteInfo>,
+    pub(super) error_formatters: Vec<(Option<String>, kxed_core::SharedErrorFormatter)>,
     pub(super) site_policies: SitePolicyScope,
     #[cfg(feature = "openapi")]
     pub(super) api_docs: kxed_plugins::openapi::RouteDocs,
@@ -97,6 +98,7 @@ impl<Scope> Router<Scope> {
             startup_errors,
             table,
             mut layers,
+            error_formatters,
             deprecation,
             site_policies,
             #[cfg(feature = "openapi")]
@@ -172,6 +174,7 @@ impl<Scope> Router<Scope> {
             inner: wrapped,
             ws,
             table,
+            error_formatters,
             site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
@@ -190,10 +193,12 @@ impl<Scope> Router<Scope> {
             inner,
             ws,
             mut table,
+            error_formatters,
             site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         } = finalized;
+        self.error_formatters.extend(error_formatters);
         for route in ws {
             if self.ws.iter().any(|known| known.path == route.path) {
                 self.startup_errors

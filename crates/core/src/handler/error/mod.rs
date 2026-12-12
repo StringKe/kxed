@@ -2,6 +2,7 @@ mod body;
 mod command;
 #[cfg(feature = "sea-orm")]
 pub mod database;
+mod format;
 mod internal;
 mod openapi;
 mod response;
@@ -13,6 +14,10 @@ mod wire;
 
 pub use body::{ErrorBody, FailureBody, ViolationBody};
 pub use command::{AppErrOrigin, CommandExit};
+pub use format::{
+    apply_http_error_formatter, apply_scoped_http_error_formatter, resolve_operation_id,
+    ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId, SharedErrorFormatter,
+};
 #[doc(hidden)]
 pub use response::error_body;
 pub use response::AppErrCode;

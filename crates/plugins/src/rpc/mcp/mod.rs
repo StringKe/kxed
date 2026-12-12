@@ -2,6 +2,8 @@
 
 mod governance;
 mod protocol;
+#[cfg(test)]
+mod protocol_tests;
 mod restricted;
 mod schema;
 

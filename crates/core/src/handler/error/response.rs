@@ -1,10 +1,11 @@
-use super::AppErr;
+use super::{AppErr, ErrorBody};
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 const BEARER_CHALLENGE: &str = "Bearer realm=\"kxed\"";
 
@@ -26,7 +27,10 @@ impl IntoResponse for AppErr {
         }
         let code = self.code.clone().map(AppErrCode);
         let origin = self.origin();
-        let mut response = Response::new(Body::from(error_body(&self).to_string()));
+        let structured = Arc::new(build_error_body(&self));
+        let json_text =
+            serde_json::to_string(structured.as_ref()).unwrap_or_else(|_| "null".into());
+        let mut response = Response::new(Body::from(json_text));
         *response.status_mut() = self.status;
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -37,6 +41,7 @@ impl IntoResponse for AppErr {
         if let Some(secs) = self.retry_after_secs {
             headers.insert(RETRY_AFTER, HeaderValue::from(secs));
         }
+        response.extensions_mut().insert(structured);
         if let Some(code) = code {
             response.extensions_mut().insert(code);
         }
@@ -47,11 +52,15 @@ impl IntoResponse for AppErr {
     }
 }
 
-#[doc(hidden)]
-pub fn error_body(error: &AppErr) -> Value {
+fn build_error_body(error: &AppErr) -> ErrorBody {
     let mut body = error.body();
     if body.request_id.is_none() {
         body.request_id = crate::audit::current_request_id();
     }
-    serde_json::to_value(body).unwrap_or(Value::Null)
+    body
+}
+
+#[doc(hidden)]
+pub fn error_body(error: &AppErr) -> Value {
+    serde_json::to_value(build_error_body(error)).unwrap_or(Value::Null)
 }

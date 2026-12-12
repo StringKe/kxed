@@ -14,6 +14,11 @@
 - **SPA 不可变缓存改为 glob 列表（`kxed`：`static-files`）**：
   - `static_files.spa.assets_prefix` / `spas[].assets_prefix` 替换为 `immutable`（默认 `["assets/**"]`，与原默认行为一致），可为根目录带内容哈希的产物（如 `*.*.js`、`chunk.*/**`）发 `public, max-age=31536000, immutable`；规则命中 `index` 入口时 `config check` 与启动均失败。原先设置过 `assets_prefix` 的应用改写为 `immutable = ["<prefix>/**"]`。
 
+### 修复
+
+- **依赖安全通告升级（`kxed-plugins`、全仓）**：
+  - 升级 `lettre` 至 `0.11.26`（修复 `RUSTSEC-2026-0665` 至 `RUSTSEC-2026-0669`）、`serde_json` 至 `1.0.157`（修复 `RUSTSEC-2026-0649`、`RUSTSEC-2026-0650`、`RUSTSEC-2026-0659`）及 `serde` 至 `1.0.230`（替换已撤回版本），同步更新根与 `fuzz/` 锁文件。
+
 ## [0.0.19-alpha]
 
 本次 `0.0.19-alpha` 预发布版本更新内容待补充。

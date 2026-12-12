@@ -3,16 +3,45 @@
 use super::types::{
     JsonRpcError, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR,
 };
-use kxed_core::{AppErr, StatusCode};
+use axum::http::HeaderMap;
+use kxed_core::{
+    resolve_operation_id, AppErr, ErrorFormatCtx, ErrorSurface, SharedErrorFormatter, StatusCode,
+};
 use serde_json::{Map, Value};
 
 #[cfg(feature = "http-client")]
 use crate::http_client::HttpClientError;
 
 /// 将框架 `AppErr` 映射为标准 JSON-RPC 2.0 错误对象：
-/// 参数解码与校验错误映射到 `-32602`，无业务码的 500 映射到 `-32603`，其余业务错误映射到 `-32000..-32099`。
-pub(crate) fn into_jsonrpc_error(error: &AppErr) -> JsonRpcError {
-    let body = error.body();
+/// 若已注册 [`SharedErrorFormatter`]，优先使用其 `format_error` 作为 `error.data` 与可选 `jsonrpc_code`；
+/// 否则参数解码与校验错误映射到 `-32602`，无业务码的 500 映射到 `-32603`，其余业务错误映射到 `-32000..-32099`。
+pub(crate) fn into_jsonrpc_error_with(
+    error: &AppErr,
+    formatter: Option<&SharedErrorFormatter>,
+    headers: Option<&HeaderMap>,
+) -> JsonRpcError {
+    let mut body = error.body();
+    if body.request_id.is_none() {
+        body.request_id = kxed_core::audit::current_request_id();
+    }
+    if let Some(formatter) = formatter {
+        let ctx = ErrorFormatCtx {
+            surface: ErrorSurface::JsonRpc,
+            status: error.status(),
+            request_id: body.request_id.as_deref(),
+            operation_id: resolve_operation_id(&body, None, None),
+            request_headers: headers,
+            response_headers: None,
+            request_extensions: None,
+        };
+        if let Some(custom_data) = formatter.format_error(&body, &ctx) {
+            let code = formatter
+                .jsonrpc_code(&body, &ctx)
+                .map(i64::from)
+                .unwrap_or_else(|| jsonrpc_code(error.status(), &body.error));
+            return JsonRpcError::new(code, body.message).with_data(custom_data);
+        }
+    }
     let code = jsonrpc_code(error.status(), &body.error);
     let mut data = Map::new();
     data.insert("code".to_owned(), Value::String(body.error));
@@ -172,5 +201,46 @@ impl From<JsonRpcClientError> for AppErr {
                 .with_code("rpc_invalid")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod error_formatter_tests {
+    use super::into_jsonrpc_error_with;
+    use kxed_core::{
+        AppErr, ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, SharedErrorFormatter,
+        StatusCode,
+    };
+    use serde_json::{json, Value};
+
+    struct TestFormatter;
+    impl ErrorFormatter for TestFormatter {
+        fn format_error(&self, body: &ErrorBody, ctx: &ErrorFormatCtx<'_>) -> Option<Value> {
+            assert_eq!(ctx.surface, ErrorSurface::JsonRpc);
+            Some(json!({
+                "class": "permission_denied",
+                "reason": body.error,
+                "message": body.message,
+                "retryable": false,
+                "operation_id": ctx.operation_id,
+            }))
+        }
+        fn jsonrpc_code(&self, _body: &ErrorBody, _ctx: &ErrorFormatCtx<'_>) -> Option<i32> {
+            Some(-32043)
+        }
+    }
+
+    #[test]
+    fn jsonrpc_uses_shared_error_formatter_for_data_and_code() {
+        let err = AppErr::new(StatusCode::FORBIDDEN, "禁止停用超管")
+            .with_code("admin_employee_last_super_admin")
+            .with_detail("operation_id", "op-77");
+        let fmt = SharedErrorFormatter::new(TestFormatter);
+        let rpc = into_jsonrpc_error_with(&err, Some(&fmt), None);
+        assert_eq!(rpc.code, -32043);
+        let data = rpc.data.expect("error.data");
+        assert_eq!(data["class"], "permission_denied");
+        assert_eq!(data["reason"], "admin_employee_last_super_admin");
+        assert_eq!(data["operation_id"], "op-77");
     }
 }

@@ -58,6 +58,8 @@ pub struct Router<Scope = TopLevel> {
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
     layers: Vec<GroupLayer>,
+    /// 作用域级 HTTP 错误信封格式化器（前缀为空表示整张路由表），在传输最外层套上以覆盖 404/405、认证 401/403 与限流 429。
+    pub(crate) error_formatters: Vec<(Option<String>, kxed_core::SharedErrorFormatter)>,
     /// 只有组能设，见 `RouteGroup::deprecated`。
     deprecation: Deprecation,
     site_policies: SitePolicyScope,
@@ -96,6 +98,7 @@ impl<Scope> Router<Scope> {
             host_redirects: Vec::new(),
             prefix,
             layers: Vec::new(),
+            error_formatters: Vec::new(),
             deprecation: Deprecation::default(),
             site_policies: SitePolicyScope::default(),
             trailing_slash: crate::protocol::http::TrailingSlashPolicy::Strict,
@@ -106,6 +109,15 @@ impl<Scope> Router<Scope> {
     }
 
     method_shortcuts!(get, post, put, patch, delete);
+
+    /// 为当前路由表或 `group("/api", ..)` 作用域注册统一 HTTP 错误信封格式化器，
+    /// 覆盖该前缀下的 `AppErr`、extractor 400/422、认证 401/403、限流 429 与 404/405，跳过 HTML 响应。
+    pub fn error_formatter(&mut self, formatter: impl kxed_core::ErrorFormatter) -> &mut Self {
+        let prefix = (!self.prefix.is_empty()).then(|| self.prefix.clone());
+        self.error_formatters
+            .push((prefix, kxed_core::SharedErrorFormatter::new(formatter)));
+        self
+    }
 
     /// 任何方法都交给同一个 handler，例如第三方回调；`routes` 命令把 METHOD 列成 `*`。
     /// 它也接收 GET，而 CSRF 不检查 GET 等安全方法：读 cookie 且有副作用的 handler 用 `post` 或 `on` 限定方法。

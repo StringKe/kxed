@@ -188,7 +188,10 @@ pub mod identity {
 /// 失败分类与重试：[`CallFailure`](trait@crate::CallFailure) 的实现者按 [`FailureClass`](crate::error::FailureClass) 决定能否重试。
 pub mod error {
     pub use kxed_core::{
-        call_failure_error_of, AfterSideEffect, CallRetry, FailureClass, Retried, SideEffectFailure,
+        apply_http_error_formatter, apply_scoped_http_error_formatter, call_failure_error_of,
+        resolve_operation_id, AfterSideEffect, CallRetry, ErrorBody, ErrorFormatCtx,
+        ErrorFormatter, ErrorSurface, FailureClass, OperationId, Retried, SharedErrorFormatter,
+        SideEffectFailure,
     };
     pub use kxed_runtime::fabric::Reject;
 }

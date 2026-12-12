@@ -72,10 +72,12 @@ pub use garde as __garde;
 #[doc(hidden)]
 pub use handler::AfterWork;
 pub use handler::{
-    call_failure_error_of, call_failure_status, validation_message_key, Accepts, AfterSideEffect,
+    apply_http_error_formatter, apply_scoped_http_error_formatter, call_failure_error_of,
+    call_failure_status, resolve_operation_id, validation_message_key, Accepts, AfterSideEffect,
     AppCtx, AppCtxAccess, AppErr, AppErrCode, AppErrOrigin, Authenticated, CallFailure, CallRetry,
-    ErrorBody, FailureBody, FailureClass, FieldViolation, Form, Guard, IdempotencyKeyHeader, Json,
-    Path, Query, Retried, SideEffectFailure, ValidationMessages, ViolationBody, CUSTOM_RULE,
+    ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, FailureBody, FailureClass,
+    FieldViolation, Form, Guard, IdempotencyKeyHeader, Json, OperationId, Path, Query, Retried,
+    SharedErrorFormatter, SideEffectFailure, ValidationMessages, ViolationBody, CUSTOM_RULE,
     VALIDATION_FAILED,
 };
 pub use handler::{detect_mime, FilePart, FileRule, FormPart, Multipart};

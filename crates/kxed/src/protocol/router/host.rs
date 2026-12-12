@@ -129,10 +129,12 @@ impl Router {
             inner,
             ws,
             table,
+            error_formatters,
             site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         } = finalized;
+        let inner = Router::apply_error_formatters(inner, error_formatters);
         #[cfg(feature = "openapi")]
         self.api_docs.merge(api_docs);
 
@@ -210,10 +212,12 @@ impl Router {
             inner,
             ws,
             table,
+            error_formatters,
             site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         } = finalized;
+        let inner = Router::apply_error_formatters(inner, error_formatters);
         match binding {
             HostBinding::Static(host) => {
                 if self.attach_static_host(host, inner, ws, table, site_policies) {

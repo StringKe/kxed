@@ -140,6 +140,9 @@ where
     let idempotency_key =
         IdempotencyKey::new(raw_key, scoped.as_str().to_owned(), operation_id.clone());
     request.extensions_mut().insert(idempotency_key);
+    request
+        .extensions_mut()
+        .insert(kxed_core::OperationId::new(operation_id.clone()));
     let marker = encode_in_flight(&fingerprint, &operation_id);
 
     for attempt in 0..2 {

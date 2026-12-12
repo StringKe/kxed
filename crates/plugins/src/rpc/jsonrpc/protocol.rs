@@ -1,7 +1,7 @@
 //! JSON-RPC 2.0 HTTP 协议处理器：支持单条与批量调用、Notification、方法映射并复用 `Session::call` 8 步流水线。
 
 use super::error::{
-    internal_error, into_jsonrpc_error, invalid_request, method_not_found, parse_error,
+    internal_error, into_jsonrpc_error_with, invalid_request, method_not_found, parse_error,
 };
 use super::idempotency::derive_batch_key;
 use super::plugin::JsonRpcState;
@@ -70,12 +70,15 @@ async fn handle_single(
         Ok(prepared) => prepared,
         Err(error) => {
             return match parsed.id {
-                Some(id) => single_error(id, into_jsonrpc_error(&error)),
+                Some(id) => single_error(
+                    id,
+                    into_jsonrpc_error_with(&error, state.error_formatter.as_ref(), Some(headers)),
+                ),
                 None => StatusCode::NO_CONTENT.into_response(),
             };
         }
     };
-    let response = dispatch_call(state, &prepared.session, prepared.meta, parsed).await;
+    let response = dispatch_call(state, &prepared.session, prepared.meta, parsed, headers).await;
     if is_notification {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -121,13 +124,22 @@ async fn handle_batch(
         match &prepared {
             Ok(prepared) => {
                 let meta = prepared.batch_meta(index);
-                if let Some(reply) = dispatch_call(state, &prepared.session, meta, parsed).await {
+                if let Some(reply) =
+                    dispatch_call(state, &prepared.session, meta, parsed, headers).await
+                {
                     responses.push(reply);
                 }
             }
             Err(error) => {
                 if let Some(id) = parsed.id {
-                    responses.push(JsonRpcResponse::err(id, into_jsonrpc_error(error)));
+                    responses.push(JsonRpcResponse::err(
+                        id,
+                        into_jsonrpc_error_with(
+                            error,
+                            state.error_formatter.as_ref(),
+                            Some(headers),
+                        ),
+                    ));
                 }
             }
         }
@@ -179,13 +191,15 @@ async fn dispatch_call(
     session: &Session,
     meta: CallMeta,
     parsed: ParsedCall,
+    headers: &HeaderMap,
 ) -> Option<JsonRpcResponse> {
+    let fmt = state.error_formatter.as_ref();
     let resolved = state.resolve_method(&parsed.method);
     let registration = find(&resolved).filter(|registration| !registration.descriptor.internal);
     let Some(registration) = registration else {
         return parsed.id.map(|id| {
             let error = Session::check_api_version(session.ctx(), meta.api_version).map_or_else(
-                |error| into_jsonrpc_error(&error),
+                |error| into_jsonrpc_error_with(&error, fmt, Some(headers)),
                 |()| method_not_found(&parsed.method),
             );
             JsonRpcResponse::err(id, error)
@@ -202,11 +216,13 @@ async fn dispatch_call(
         Ok(WireOutput::Value(value)) => JsonRpcResponse::ok(id, value),
         Ok(WireOutput::Stream(_)) => JsonRpcResponse::err(
             id,
-            into_jsonrpc_error(
+            into_jsonrpc_error_with(
                 &TRANSPORT_UNSUPPORTED.err("subscriptions are not supported over JSON-RPC"),
+                fmt,
+                Some(headers),
             ),
         ),
-        Err(error) => JsonRpcResponse::err(id, into_jsonrpc_error(&error)),
+        Err(error) => JsonRpcResponse::err(id, into_jsonrpc_error_with(&error, fmt, Some(headers))),
     };
     Some(response)
 }
