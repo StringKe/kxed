@@ -98,7 +98,20 @@ fn escape_attr_from(out: &mut String, input: &str, first: usize) {
     }
 }
 
-/// 可逆 HTML 注释键编码（percent-encoding `%`、`-`、`>`、`<`），防止 `-->` 闭合注入并与浏览器 `decodeURIComponent` 精确互逆。
+const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+
+#[inline]
+const fn is_comment_key_escaped_byte(b: u8) -> bool {
+    b < 0x20 || b == 0x7F || matches!(b, b'%' | b'-' | b'>' | b'<')
+}
+
+/// 判断注释键字符串是否包含需要百分号编码的字节（控制字符、DEL、`%`、`-`、`<`、`>`）。
+#[inline]
+pub fn needs_comment_key_encoding(input: &str) -> bool {
+    input.bytes().any(is_comment_key_escaped_byte)
+}
+
+/// 可逆 HTML 注释键编码（覆盖 C0/DEL 控制字符含 CR/LF/NUL 与 `%` `-` `<` `>`），防止注释闭合与 HTML 解析归一化碰撞。
 #[inline]
 pub fn encode_comment_key_into(out: &mut String, input: &str) {
     if input.is_empty() {
@@ -107,7 +120,7 @@ pub fn encode_comment_key_into(out: &mut String, input: &str) {
     let bytes = input.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
-        if matches!(bytes[i], b'%' | b'-' | b'>' | b'<') {
+        if is_comment_key_escaped_byte(bytes[i]) {
             encode_comment_key_from(out, input, i);
             return;
         }
@@ -127,20 +140,17 @@ fn encode_comment_key_from(out: &mut String, input: &str, first: usize) {
     let mut last = first;
     let mut i = first;
     while i < bytes.len() {
-        let esc = match bytes[i] {
-            b'%' => "%25",
-            b'-' => "%2D",
-            b'>' => "%3E",
-            b'<' => "%3C",
-            _ => {
-                i += 1;
-                continue;
-            }
-        };
+        let b = bytes[i];
+        if !is_comment_key_escaped_byte(b) {
+            i += 1;
+            continue;
+        }
         if last < i {
             out.push_str(&input[last..i]);
         }
-        out.push_str(esc);
+        out.push('%');
+        out.push(HEX_UPPER[(b >> 4) as usize] as char);
+        out.push(HEX_UPPER[(b & 0x0F) as usize] as char);
         i += 1;
         last = i;
     }

@@ -3,6 +3,7 @@ use crate::block::ListKey;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
 
 /// 客户端回传的 DOM 交互事件载荷。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,12 +39,13 @@ pub enum DispatchOutcome {
     Ambiguous,
 }
 
-/// 精确事件路径段（用于无碰撞页级 `EventRegistry` 登记与路径剪枝派发）。
+/// 精确事件路径段（用于无碰撞事件路径登记与路径剪枝派发）。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum EventPathSegment {
     Branch { slot_id: u32, branch_id: u32 },
     Component { slot_id: u32 },
     Keyed { slot_id: u32, key: ListKey },
+    Dynamic { slot_id: u32 },
 }
 
 /// 完整事件处理器实例路径（分支、组件、行键、本地处理器 ID 全部纳入）。
@@ -95,6 +97,73 @@ impl EventRegistry {
         let idx = handler_id.checked_sub(1)? as usize;
         self.id_to_path.get(idx)
     }
+}
+
+/// 进程级无碰撞事件路径驻留 ID 标志位（最高位为 1，与根局部 ID 和 `EventRegistry` 顺序 ID 互斥）。
+pub const INTERNED_EVENT_ID_BIT: u32 = 0x8000_0000;
+
+#[derive(Default)]
+struct GlobalEventTable {
+    path_to_id: HashMap<EventPath, u32>,
+    id_to_path: Vec<EventPath>,
+}
+
+fn global_event_table() -> &'static RwLock<GlobalEventTable> {
+    static TABLE: OnceLock<RwLock<GlobalEventTable>> = OnceLock::new();
+    TABLE.get_or_init(|| RwLock::new(GlobalEventTable::default()))
+}
+
+/// 为完整 `EventPath` 分配全局双射唯一的 `u32` ID（消除 31 位哈希碰撞）。
+pub fn intern_event_path(path: EventPath) -> u32 {
+    let table = global_event_table();
+    if let Ok(guard) = table.read() {
+        if let Some(&id) = guard.path_to_id.get(&path) {
+            return id;
+        }
+    }
+    let mut guard = table.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(&id) = guard.path_to_id.get(&path) {
+        return id;
+    }
+    let seq = (guard.id_to_path.len() as u32) + 1;
+    let id = INTERNED_EVENT_ID_BIT | seq;
+    guard.path_to_id.insert(path.clone(), id);
+    guard.id_to_path.push(path);
+    id
+}
+
+/// 将驻留事件 ID 还原为精确 `EventPath`。
+pub fn resolve_interned_event_path(handler_id: u32) -> Option<EventPath> {
+    if handler_id < INTERNED_EVENT_ID_BIT {
+        return None;
+    }
+    let idx = (handler_id & !INTERNED_EVENT_ID_BIT).checked_sub(1)? as usize;
+    let guard = global_event_table()
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
+    guard.id_to_path.get(idx).cloned()
+}
+
+/// 统一按完整路径产出事件 ID：有显式 `EventRegistry` 时优先登记，否则根路径返回局部 ID，嵌套路径走无碰撞驻留表。
+#[inline]
+pub fn emit_event_id_for_path(
+    segments: &[EventPathSegment],
+    local_id: u32,
+    registry: Option<&mut EventRegistry>,
+) -> u32 {
+    if let Some(reg) = registry {
+        return reg.register(EventPath {
+            segments: segments.iter().cloned().collect(),
+            local_id,
+        });
+    }
+    if segments.is_empty() {
+        return local_id;
+    }
+    intern_event_path(EventPath {
+        segments: segments.iter().cloned().collect(),
+        local_id,
+    })
 }
 
 /// 零分配事件作用域哈希构造器（64 位强雪崩混合）。
@@ -218,6 +287,16 @@ impl EventScope {
     pub fn enter_component(self, slot_id: u32) -> Self {
         let mut h = ScopeHasher::new(self.hash);
         h.mix_u64(0x4343_0006 ^ u64::from(slot_id));
+        Self {
+            hash: h.finish(),
+            scoped: true,
+        }
+    }
+
+    #[inline]
+    pub fn enter_dynamic(self, slot_id: u32) -> Self {
+        let mut h = ScopeHasher::new(self.hash);
+        h.mix_u64(0x4444_0007 ^ u64::from(slot_id));
         Self {
             hash: h.finish(),
             scoped: true,

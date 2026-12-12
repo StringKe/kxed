@@ -1,7 +1,8 @@
-use super::diff::{diff_blocks_into, is_full_sync_ops, DiffScope};
+use super::diff::{diff_blocks_into, is_full_sync_ops};
 use super::{DiffScratch, KeyedItemSnapshot, ListKey};
-use crate::render::EventScope;
+use crate::render::EventPathSegment;
 use crate::wire::KeyedPatchOp;
+use smallvec::SmallVec;
 use std::collections::HashMap;
 
 /// O(k log k) 最长递增子序列（跳过 0），返回严格递增的输入下标序列（与 Vue 3 `getSequence` 一致）。
@@ -67,14 +68,15 @@ pub fn diff_keyed_list(
     new: &[KeyedItemSnapshot],
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
-    diff_keyed_list_scoped(old, new, 0, EventScope::ROOT, scratch)
+    let mut event_path = SmallVec::new();
+    diff_keyed_list_scoped(old, new, 0, &mut event_path, scratch)
 }
 
 pub(super) fn diff_keyed_list_scoped(
     old: &[KeyedItemSnapshot],
     new: &[KeyedItemSnapshot],
     list_slot_id: u32,
-    parent_scope: EventScope,
+    event_path: &mut SmallVec<[EventPathSegment; 4]>,
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
     let mut ops = Vec::new();
@@ -88,17 +90,7 @@ pub(super) fn diff_keyed_list_scoped(
         let o = &old[i];
         let n = &new[i];
         if o.key == n.key {
-            patch_keyed_item(
-                o,
-                n,
-                DiffScope::Keyed {
-                    parent: parent_scope,
-                    slot_id: list_slot_id,
-                    key: &n.key,
-                },
-                scratch,
-                &mut ops,
-            );
+            patch_keyed_item(o, n, list_slot_id, event_path, scratch, &mut ops);
             i += 1;
         } else {
             break;
@@ -110,17 +102,7 @@ pub(super) fn diff_keyed_list_scoped(
         let o = &old[e1 as usize];
         let n = &new[e2 as usize];
         if o.key == n.key {
-            patch_keyed_item(
-                o,
-                n,
-                DiffScope::Keyed {
-                    parent: parent_scope,
-                    slot_id: list_slot_id,
-                    key: &n.key,
-                },
-                scratch,
-                &mut ops,
-            );
+            patch_keyed_item(o, n, list_slot_id, event_path, scratch, &mut ops);
             e1 -= 1;
             e2 -= 1;
         } else {
@@ -133,11 +115,16 @@ pub(super) fn diff_keyed_list_scoped(
         if i as isize <= e2 {
             let anchor = new.get((e2 + 1) as usize).map(|it| it.key.clone());
             for n in &new[i..=e2 as usize] {
-                let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &n.key);
+                event_path.push(EventPathSegment::Keyed {
+                    slot_id: list_slot_id,
+                    key: n.key.clone(),
+                });
+                let html = n.resolve_html_at_path(event_path);
+                event_path.pop();
                 ops.push(KeyedPatchOp::InsertBefore {
                     before_key: anchor.clone(),
                     key: n.key.clone(),
-                    html: n.resolve_html_in_scope(item_scope),
+                    html,
                 });
             }
         }
@@ -177,11 +164,8 @@ pub(super) fn diff_keyed_list_scoped(
             patch_keyed_item(
                 o,
                 &new[new_idx],
-                DiffScope::Keyed {
-                    parent: parent_scope,
-                    slot_id: list_slot_id,
-                    key: &new[new_idx].key,
-                },
+                list_slot_id,
+                event_path,
                 scratch,
                 &mut ops,
             );
@@ -207,11 +191,16 @@ pub(super) fn diff_keyed_list_scoped(
         let anchor = new.get(next_idx + 1).map(|it| it.key.clone());
         if new_to_old[rel] == 0 {
             let item = &new[next_idx];
-            let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &item.key);
+            event_path.push(EventPathSegment::Keyed {
+                slot_id: list_slot_id,
+                key: item.key.clone(),
+            });
+            let html = item.resolve_html_at_path(event_path);
+            event_path.pop();
             ops.push(KeyedPatchOp::InsertBefore {
                 before_key: anchor,
                 key: item.key.clone(),
-                html: item.resolve_html_in_scope(item_scope),
+                html,
             });
         } else if moved {
             if j < 0 || rel != increasing_seq[j as usize] {
@@ -232,28 +221,44 @@ pub(super) fn diff_keyed_list_scoped(
 fn patch_keyed_item(
     old: &KeyedItemSnapshot,
     new: &KeyedItemSnapshot,
-    item_scope: DiffScope<'_>,
+    list_slot_id: u32,
+    event_path: &mut SmallVec<[EventPathSegment; 4]>,
     scratch: &mut DiffScratch,
     ops: &mut Vec<KeyedPatchOp>,
 ) {
-    if old.snapshot.template_id != new.snapshot.template_id {
+    if !old.snapshot.has_same_layout(&new.snapshot) {
+        event_path.push(EventPathSegment::Keyed {
+            slot_id: list_slot_id,
+            key: new.key.clone(),
+        });
+        let html = new.resolve_html_at_path(event_path);
+        event_path.pop();
         ops.push(KeyedPatchOp::Replace {
             key: new.key.clone(),
-            html: new.resolve_html_in_scope(item_scope.resolve()),
+            html,
         });
     } else if old.snapshot.slots != new.snapshot.slots {
+        event_path.push(EventPathSegment::Keyed {
+            slot_id: list_slot_id,
+            key: new.key.clone(),
+        });
         let mut sub = Vec::new();
-        diff_blocks_into(&old.snapshot, &new.snapshot, item_scope, scratch, &mut sub);
+        diff_blocks_into(&old.snapshot, &new.snapshot, event_path, scratch, &mut sub);
         if is_full_sync_ops(&sub) {
+            let html = new.resolve_html_at_path(event_path);
+            event_path.pop();
             ops.push(KeyedPatchOp::Replace {
                 key: new.key.clone(),
-                html: new.resolve_html_in_scope(item_scope.resolve()),
+                html,
             });
-        } else if !sub.is_empty() {
-            ops.push(KeyedPatchOp::Patch {
-                key: new.key.clone(),
-                ops: sub,
-            });
+        } else {
+            event_path.pop();
+            if !sub.is_empty() {
+                ops.push(KeyedPatchOp::Patch {
+                    key: new.key.clone(),
+                    ops: sub,
+                });
+            }
         }
     }
 }

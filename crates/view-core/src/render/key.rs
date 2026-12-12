@@ -1,6 +1,6 @@
 use super::event::ScopeHasher;
 use crate::block::ListKey;
-use crate::buffer::{encode_comment_key_into, HtmlBuffer};
+use crate::buffer::{encode_comment_key_into, needs_comment_key_encoding, HtmlBuffer};
 use std::borrow::Cow;
 
 /// 零堆分配 `@for ... key=expr` 列表键写入器（整数走 `itoa` 栈缓冲与 `ListKey::UInt/Int`，0 次堆分配）。
@@ -136,7 +136,7 @@ impl_render_key_int!(i8, i16, i32, i64, isize);
 
 #[inline]
 fn with_encoded_str_key<R>(s: &str, f: impl FnOnce(&str) -> R) -> R {
-    if !s.bytes().any(|b| matches!(b, b'%' | b'-' | b'>' | b'<')) {
+    if !needs_comment_key_encoding(s) {
         f(s)
     } else {
         let mut encoded = String::with_capacity(s.len() + 8);

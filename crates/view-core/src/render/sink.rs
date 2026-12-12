@@ -1,4 +1,4 @@
-use super::event::{EventPath, EventPathSegment, EventRegistry, EventScope};
+use super::event::{emit_event_id_for_path, EventPathSegment, EventRegistry, EventScope};
 use super::key::RenderKey;
 use super::ssr::RenderSsr;
 use crate::assets::{Asset, AssetCollector, Assets};
@@ -51,16 +51,14 @@ impl<'a> RenderSink<'a> {
         self
     }
 
-    /// 产出当前作用域下事件处理器的确定性 ID（若绑定 `EventRegistry` 则登记完整路径返回无碰撞 ID）。
+    /// 产出当前完整路径下事件处理器的唯一 ID（绑定 `EventRegistry` 优先登记，否则走无碰撞路径驻留表）。
     #[inline]
     pub fn emit_event_handler_id(&mut self, local_id: u32) -> u32 {
-        if let Some(reg) = self.event_registry.as_deref_mut() {
-            return reg.register(EventPath {
-                segments: self.event_path.clone(),
-                local_id,
-            });
-        }
-        self.event_scope.handler_id(local_id)
+        emit_event_id_for_path(
+            &self.event_path,
+            local_id,
+            self.event_registry.as_deref_mut(),
+        )
     }
 
     /// 当前事件作用域指纹。
@@ -89,40 +87,17 @@ impl<'a> RenderSink<'a> {
     }
 
     #[inline]
-    fn with_path_scope<R>(
-        &mut self,
-        scope: EventScope,
-        seg: Option<EventPathSegment>,
-        f: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        struct PathScopeGuard<'s, 'a> {
-            sink: &'s mut RenderSink<'a>,
-            prev: EventScope,
-            pushed: bool,
-        }
-        impl Drop for PathScopeGuard<'_, '_> {
+    fn with_path_segment<R>(&mut self, seg: EventPathSegment, f: impl FnOnce(&mut Self) -> R) -> R {
+        struct PathGuard<'s, 'a>(&'s mut RenderSink<'a>);
+        impl Drop for PathGuard<'_, '_> {
             #[inline]
             fn drop(&mut self) {
-                self.sink.event_scope = self.prev;
-                if self.pushed {
-                    self.sink.event_path.pop();
-                }
+                self.0.event_path.pop();
             }
         }
-        let prev = self.event_scope;
-        self.event_scope = scope;
-        let pushed = if let Some(s) = seg {
-            self.event_path.push(s);
-            true
-        } else {
-            false
-        };
-        let guard = PathScopeGuard {
-            sink: self,
-            prev,
-            pushed,
-        };
-        f(guard.sink)
+        self.event_path.push(seg);
+        let guard = PathGuard(self);
+        f(guard.0)
     }
 
     #[inline]
@@ -132,22 +107,17 @@ impl<'a> RenderSink<'a> {
         branch_id: u32,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let scope = self.event_scope.enter_branch(slot_id, branch_id);
-        let seg = self
-            .event_registry
-            .is_some()
-            .then_some(EventPathSegment::Branch { slot_id, branch_id });
-        self.with_path_scope(scope, seg, f)
+        self.with_path_segment(EventPathSegment::Branch { slot_id, branch_id }, f)
     }
 
     #[inline]
     pub fn with_component_scope<R>(&mut self, slot_id: u32, f: impl FnOnce(&mut Self) -> R) -> R {
-        let scope = self.event_scope.enter_component(slot_id);
-        let seg = self
-            .event_registry
-            .is_some()
-            .then_some(EventPathSegment::Component { slot_id });
-        self.with_path_scope(scope, seg, f)
+        self.with_path_segment(EventPathSegment::Component { slot_id }, f)
+    }
+
+    #[inline]
+    pub fn with_dynamic_scope<R>(&mut self, slot_id: u32, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_path_segment(EventPathSegment::Dynamic { slot_id }, f)
     }
 
     #[inline]
@@ -157,15 +127,11 @@ impl<'a> RenderSink<'a> {
         key: &K,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let scope = self.event_scope.enter_keyed(slot_id, key);
-        let seg = self
-            .event_registry
-            .is_some()
-            .then(|| EventPathSegment::Keyed {
-                slot_id,
-                key: key.to_list_key(),
-            });
-        self.with_path_scope(scope, seg, f)
+        let seg = EventPathSegment::Keyed {
+            slot_id,
+            key: key.to_list_key(),
+        };
+        self.with_path_segment(seg, f)
     }
 
     /// 当前是否位于 RCDATA / RawText 元素（`<textarea>`/`<title>`/`<style>`/`<script>`）上下文内。

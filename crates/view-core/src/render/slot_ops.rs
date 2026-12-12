@@ -33,6 +33,12 @@ pub enum SlotOp<'a, 'b> {
         scope: EventScope,
         dispatched: &'a mut bool,
     },
+    CountByPath {
+        target_segments: &'a [EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &'a mut u32,
+    },
     DispatchByPath {
         target_segments: &'a [EventPathSegment],
         depth: usize,
@@ -105,6 +111,26 @@ pub fn apply_branch_op<V: View>(
                 });
             }
         }
+        SlotOp::CountByPath {
+            target_segments,
+            depth,
+            target_local_id,
+            matches,
+        } => {
+            if *matches <= 1
+                && target_segments.get(depth)
+                    == Some(&EventPathSegment::Branch { slot_id, branch_id })
+            {
+                let mut child_supported = false;
+                view.eval(EvalMode::CountByPath {
+                    target_segments,
+                    depth: depth + 1,
+                    target_local_id,
+                    matches,
+                    supported: &mut child_supported,
+                });
+            }
+        }
         SlotOp::DispatchByPath {
             target_segments,
             depth,
@@ -135,6 +161,7 @@ pub fn apply_empty_branch_op(op: SlotOp<'_, '_>) {
         SlotOp::Ssr(_)
         | SlotOp::CountEventMatches { .. }
         | SlotOp::DispatchEvent { .. }
+        | SlotOp::CountByPath { .. }
         | SlotOp::DispatchByPath { .. } => {}
         SlotOp::Snapshot(snap) => {
             snap.push_slot(DynamicSlot::Branch {
@@ -201,6 +228,25 @@ pub fn apply_component_op<V: View>(comp: &V, slot_id: u32, op: SlotOp<'_, '_>) {
                     event,
                     scope: child_scope,
                     dispatched,
+                });
+            }
+        }
+        SlotOp::CountByPath {
+            target_segments,
+            depth,
+            target_local_id,
+            matches,
+        } => {
+            if *matches <= 1
+                && target_segments.get(depth) == Some(&EventPathSegment::Component { slot_id })
+            {
+                let mut child_supported = false;
+                comp.eval(EvalMode::CountByPath {
+                    target_segments,
+                    depth: depth + 1,
+                    target_local_id,
+                    matches,
+                    supported: &mut child_supported,
                 });
             }
         }

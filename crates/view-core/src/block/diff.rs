@@ -1,32 +1,8 @@
 use super::keyed::diff_keyed_list_scoped;
-use super::{BlockSnapshot, DiffScratch, DynamicSlot, ListKey};
-use crate::render::EventScope;
+use super::{BlockSnapshot, DiffScratch, DynamicSlot};
+use crate::render::EventPathSegment;
 use crate::wire::PatchOp;
-
-/// 惰性事件作用域引用：仅在实际物化 HTML 或下钻嵌套容器时计算哈希，避免对无变化列表行重复哈希。
-#[derive(Clone, Copy)]
-pub(super) enum DiffScope<'a> {
-    Resolved(EventScope),
-    Keyed {
-        parent: EventScope,
-        slot_id: u32,
-        key: &'a ListKey,
-    },
-}
-
-impl DiffScope<'_> {
-    #[inline]
-    pub(super) fn resolve(self) -> EventScope {
-        match self {
-            Self::Resolved(s) => s,
-            Self::Keyed {
-                parent,
-                slot_id,
-                key,
-            } => parent.enter_keyed_list_key(slot_id, key),
-        }
-    }
-}
+use smallvec::SmallVec;
 
 #[inline]
 pub(super) fn is_full_sync_ops(ops: &[PatchOp]) -> bool {
@@ -40,27 +16,22 @@ pub fn diff_blocks(
     scratch: &mut DiffScratch,
 ) -> Vec<PatchOp> {
     let mut ops = Vec::new();
-    diff_blocks_into(
-        old,
-        new,
-        DiffScope::Resolved(EventScope::ROOT),
-        scratch,
-        &mut ops,
-    );
+    let mut event_path = SmallVec::new();
+    diff_blocks_into(old, new, &mut event_path, scratch, &mut ops);
     ops
 }
 
 pub(super) fn diff_blocks_into(
     old: &BlockSnapshot,
     new: &BlockSnapshot,
-    event_scope: DiffScope<'_>,
+    event_path: &mut SmallVec<[EventPathSegment; 4]>,
     scratch: &mut DiffScratch,
     out: &mut Vec<PatchOp>,
 ) {
-    if old.template_id != new.template_id || old.slots.len() != new.slots.len() {
+    if !old.has_same_layout(new) || old.slots.len() != new.slots.len() {
         out.clear();
         out.push(PatchOp::FullSync {
-            html: new.materialize_html_in_scope(event_scope.resolve()),
+            html: new.materialize_html_at_path(event_path),
         });
         return;
     }
@@ -124,7 +95,7 @@ pub(super) fn diff_blocks_into(
                 if oh != nh {
                     out.clear();
                     out.push(PatchOp::FullSync {
-                        html: new.materialize_html_in_scope(event_scope.resolve()),
+                        html: new.materialize_html_at_path(event_path),
                     });
                     return;
                 }
@@ -254,33 +225,37 @@ pub(super) fn diff_blocks_into(
                     inner: ni,
                 },
             ) => {
-                let branch_scope = event_scope.resolve().enter_branch(slot, *nb);
+                event_path.push(EventPathSegment::Branch {
+                    slot_id: slot,
+                    branch_id: *nb,
+                });
                 if ob != nb {
                     let html = if !nh.is_empty() {
                         nh.clone()
                     } else if let Some(ns) = ni {
-                        ns.materialize_html_in_scope(branch_scope)
+                        ns.materialize_html_at_path(event_path)
                     } else {
                         String::new()
                     };
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else if let (Some(os), Some(ns)) = (oi, ni) {
                     let mut sub = Vec::new();
-                    diff_blocks_into(os, ns, DiffScope::Resolved(branch_scope), scratch, &mut sub);
+                    diff_blocks_into(os, ns, event_path, scratch, &mut sub);
                     if is_full_sync_ops(&sub) {
                         let html = if !nh.is_empty() {
                             nh.clone()
                         } else {
-                            ns.materialize_html_in_scope(branch_scope)
+                            ns.materialize_html_at_path(event_path)
                         };
                         out.push(PatchOp::ReplaceBlock { slot, html });
                     } else if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
                     }
                 }
+                event_path.pop();
             }
             (DynamicSlot::KeyedList(ol), DynamicSlot::KeyedList(nl)) => {
-                let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_scope.resolve(), scratch);
+                let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_path, scratch);
                 if !list_ops.is_empty() {
                     out.push(PatchOp::KeyedList {
                         slot,
@@ -295,33 +270,34 @@ pub(super) fn diff_blocks_into(
                     inner: ni,
                 },
             ) => {
-                let comp_scope = event_scope.resolve().enter_component(slot);
-                if oi.template_id != ni.template_id {
+                event_path.push(EventPathSegment::Component { slot_id: slot });
+                if !oi.has_same_layout(ni) {
                     let html = if !nh.is_empty() {
                         nh.clone()
                     } else {
-                        ni.materialize_html_in_scope(comp_scope)
+                        ni.materialize_html_at_path(event_path)
                     };
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else {
                     let mut sub = Vec::new();
-                    diff_blocks_into(oi, ni, DiffScope::Resolved(comp_scope), scratch, &mut sub);
+                    diff_blocks_into(oi, ni, event_path, scratch, &mut sub);
                     if is_full_sync_ops(&sub) {
                         let html = if !nh.is_empty() {
                             nh.clone()
                         } else {
-                            ni.materialize_html_in_scope(comp_scope)
+                            ni.materialize_html_at_path(event_path)
                         };
                         out.push(PatchOp::ReplaceBlock { slot, html });
                     } else if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
                     }
                 }
+                event_path.pop();
             }
             _ => {
                 out.clear();
                 out.push(PatchOp::FullSync {
-                    html: new.materialize_html_in_scope(event_scope.resolve()),
+                    html: new.materialize_html_at_path(event_path),
                 });
                 return;
             }

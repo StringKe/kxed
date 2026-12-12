@@ -1,3 +1,4 @@
+use super::event::{Event, EventPathSegment};
 use super::sink::RenderSink;
 use super::ssr::RenderSsr;
 use crate::block::DynamicSlot;
@@ -6,29 +7,25 @@ use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::Arc;
 
-impl RenderSsr for f32 {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        sink.buf.push_display_escaped(self);
-    }
+macro_rules! impl_display_ssr {
+    ($($ty:ty),*) => {
+        $(
+            impl RenderSsr for $ty {
+                #[inline]
+                fn render_to(&self, sink: &mut RenderSink<'_>) {
+                    sink.buf.push_display_escaped(self);
+                }
 
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        DynamicSlot::Text(self.to_string())
-    }
+                #[inline]
+                fn to_dynamic_slot(&self) -> DynamicSlot {
+                    DynamicSlot::Text(self.to_string())
+                }
+            }
+        )*
+    };
 }
 
-impl RenderSsr for f64 {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        sink.buf.push_display_escaped(self);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        DynamicSlot::Text(self.to_string())
-    }
-}
+impl_display_ssr!(f32, f64, u128, i128);
 
 impl RenderSsr for char {
     #[inline]
@@ -50,30 +47,6 @@ impl RenderSsr for () {
     #[inline]
     fn to_dynamic_slot(&self) -> DynamicSlot {
         DynamicSlot::Text(String::new())
-    }
-}
-
-impl RenderSsr for u128 {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        sink.buf.push_display_escaped(self);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        DynamicSlot::Text(self.to_string())
-    }
-}
-
-impl RenderSsr for i128 {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        sink.buf.push_display_escaped(self);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        DynamicSlot::Text(self.to_string())
     }
 }
 
@@ -101,59 +74,137 @@ impl<T: AsRef<str>> RenderSsr for PreEscaped<T> {
     }
 }
 
-impl<T: RenderSsr + ?Sized> RenderSsr for &T {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        (**self).render_to(sink);
-    }
+macro_rules! impl_deref_ssr {
+    ($($ty:ty),*) => {
+        $(
+            impl<T: RenderSsr + ?Sized> RenderSsr for $ty {
+                #[inline]
+                fn render_to(&self, sink: &mut RenderSink<'_>) {
+                    (**self).render_to(sink);
+                }
 
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        (**self).to_dynamic_slot()
-    }
+                #[inline]
+                fn to_dynamic_slot(&self) -> DynamicSlot {
+                    (**self).to_dynamic_slot()
+                }
+
+                #[inline]
+                fn may_have_events(&self) -> bool {
+                    (**self).may_have_events()
+                }
+
+                #[inline]
+                fn render_in_dynamic_slot(&self, slot_id: u32, sink: &mut RenderSink<'_>) {
+                    (**self).render_in_dynamic_slot(slot_id, sink);
+                }
+
+                #[inline]
+                fn count_event_matches_by_path(
+                    &self,
+                    target_segments: &[EventPathSegment],
+                    depth: usize,
+                    target_local_id: u32,
+                    matches: &mut u32,
+                ) {
+                    (**self).count_event_matches_by_path(
+                        target_segments,
+                        depth,
+                        target_local_id,
+                        matches,
+                    );
+                }
+
+                #[inline]
+                fn dispatch_event_by_path(
+                    &self,
+                    target_segments: &[EventPathSegment],
+                    depth: usize,
+                    target_local_id: u32,
+                    event: &Event,
+                    dispatched: &mut bool,
+                ) {
+                    (**self).dispatch_event_by_path(
+                        target_segments,
+                        depth,
+                        target_local_id,
+                        event,
+                        dispatched,
+                    );
+                }
+            }
+        )*
+    };
 }
 
-impl<T: RenderSsr + ?Sized> RenderSsr for Box<T> {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        (**self).render_to(sink);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        (**self).to_dynamic_slot()
-    }
-}
-
-impl<T: RenderSsr + ?Sized> RenderSsr for Arc<T> {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        (**self).render_to(sink);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        (**self).to_dynamic_slot()
-    }
-}
-
-impl<T: RenderSsr + ?Sized> RenderSsr for Rc<T> {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        (**self).render_to(sink);
-    }
-
-    #[inline]
-    fn to_dynamic_slot(&self) -> DynamicSlot {
-        (**self).to_dynamic_slot()
-    }
-}
+impl_deref_ssr!(&T, Box<T>, Arc<T>, Rc<T>);
 
 impl<T: RenderSsr> RenderSsr for [T] {
     #[inline]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
-        for item in self {
-            item.render_to(sink);
+        for (idx, item) in self.iter().enumerate() {
+            if item.may_have_events() {
+                sink.with_dynamic_scope(idx as u32, |sink| item.render_to(sink));
+            } else {
+                item.render_to(sink);
+            }
+        }
+    }
+
+    #[inline]
+    fn may_have_events(&self) -> bool {
+        self.iter().any(RenderSsr::may_have_events)
+    }
+
+    #[inline]
+    fn render_in_dynamic_slot(&self, slot_id: u32, sink: &mut RenderSink<'_>) {
+        if self.may_have_events() {
+            sink.with_dynamic_scope(slot_id, |sink| self.render_to(sink));
+        } else {
+            self.render_to(sink);
+        }
+    }
+
+    #[inline]
+    fn count_event_matches_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &mut u32,
+    ) {
+        if let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth) {
+            if let Some(item) = self.get(slot_id as usize) {
+                item.count_event_matches_by_path(
+                    target_segments,
+                    depth + 1,
+                    target_local_id,
+                    matches,
+                );
+            }
+        }
+    }
+
+    #[inline]
+    fn dispatch_event_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        event: &Event,
+        dispatched: &mut bool,
+    ) {
+        if !*dispatched {
+            if let Some(&EventPathSegment::Dynamic { slot_id }) = target_segments.get(depth) {
+                if let Some(item) = self.get(slot_id as usize) {
+                    item.dispatch_event_by_path(
+                        target_segments,
+                        depth + 1,
+                        target_local_id,
+                        event,
+                        dispatched,
+                    );
+                }
+            }
         }
     }
 }
@@ -173,14 +224,86 @@ impl<T: RenderSsr> RenderSsr for Option<T> {
             None => DynamicSlot::Text(String::new()),
         }
     }
+
+    #[inline]
+    fn may_have_events(&self) -> bool {
+        self.as_ref().is_some_and(RenderSsr::may_have_events)
+    }
+
+    #[inline]
+    fn render_in_dynamic_slot(&self, slot_id: u32, sink: &mut RenderSink<'_>) {
+        if let Some(inner) = self {
+            inner.render_in_dynamic_slot(slot_id, sink);
+        }
+    }
+
+    #[inline]
+    fn count_event_matches_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &mut u32,
+    ) {
+        if let Some(inner) = self {
+            inner.count_event_matches_by_path(target_segments, depth, target_local_id, matches);
+        }
+    }
+
+    #[inline]
+    fn dispatch_event_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        event: &Event,
+        dispatched: &mut bool,
+    ) {
+        if let Some(inner) = self {
+            inner.dispatch_event_by_path(target_segments, depth, target_local_id, event, dispatched);
+        }
+    }
 }
 
 impl<T: RenderSsr> RenderSsr for Vec<T> {
     #[inline]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
-        for item in self {
-            item.render_to(sink);
-        }
+        self.as_slice().render_to(sink);
+    }
+
+    #[inline]
+    fn may_have_events(&self) -> bool {
+        self.as_slice().may_have_events()
+    }
+
+    #[inline]
+    fn render_in_dynamic_slot(&self, slot_id: u32, sink: &mut RenderSink<'_>) {
+        self.as_slice().render_in_dynamic_slot(slot_id, sink);
+    }
+
+    #[inline]
+    fn count_event_matches_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &mut u32,
+    ) {
+        self.as_slice()
+            .count_event_matches_by_path(target_segments, depth, target_local_id, matches);
+    }
+
+    #[inline]
+    fn dispatch_event_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        event: &Event,
+        dispatched: &mut bool,
+    ) {
+        self.as_slice()
+            .dispatch_event_by_path(target_segments, depth, target_local_id, event, dispatched);
     }
 }
 

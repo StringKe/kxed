@@ -8,7 +8,7 @@ use quote::quote;
 use syn::ExprPath;
 
 use crate::ir::{AttrCheck, IrTemplate};
-use events::collect_nested_event_stmts;
+use events::{NestedEventStmts, collect_nested_event_stmts};
 use slots::{collect_child_slot_helpers, collect_render_ops, collect_slot_stmts, slot_fn_ident};
 use ssr::{generate_ssr_stmts_coalesced, nodes_have_ssr_anchors};
 
@@ -202,6 +202,19 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
         })
         .collect();
 
+    let count_by_path_checks: Vec<TokenStream> = tpl
+        .events
+        .iter()
+        .map(|ev| {
+            let id = ev.handler_id;
+            quote! {
+                if __kx_depth == __kx_target_segments.len() && __kx_target_local_id == #id {
+                    *__kx_matches = __kx_matches.saturating_add(1);
+                }
+            }
+        })
+        .collect();
+
     let path_checks: Vec<TokenStream> = tpl
         .events
         .iter()
@@ -217,16 +230,19 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
         })
         .collect();
 
-    let mut nested_count_stmts = Vec::new();
-    let mut nested_dispatch_stmts = Vec::new();
-    let mut nested_path_stmts = Vec::new();
-    collect_nested_event_stmts(
-        &tpl.nodes,
-        core,
-        &mut nested_count_stmts,
-        &mut nested_dispatch_stmts,
-        &mut nested_path_stmts,
-    );
+    let mut nested = NestedEventStmts {
+        count: Vec::new(),
+        dispatch: Vec::new(),
+        count_by_path: Vec::new(),
+        path: Vec::new(),
+    };
+    collect_nested_event_stmts(&tpl.nodes, core, &mut nested);
+    let NestedEventStmts {
+        count: nested_count_stmts,
+        dispatch: nested_dispatch_stmts,
+        count_by_path: nested_count_by_path_stmts,
+        path: nested_path_stmts,
+    } = nested;
 
     let closure_kw = if move_closure { quote!(move) } else { quote!() };
 
@@ -283,6 +299,19 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
                             #(#event_checks)*
                             if !*__kx_dispatched {
                                 #(#nested_dispatch_stmts)*
+                            }
+                        }
+                        #core::render::EvalMode::CountByPath {
+                            target_segments: __kx_target_segments,
+                            depth: __kx_depth,
+                            target_local_id: __kx_target_local_id,
+                            matches: __kx_matches,
+                            supported: __kx_supported,
+                        } => {
+                            *__kx_supported = true;
+                            #(#count_by_path_checks)*
+                            if *__kx_matches <= 1 && __kx_depth < __kx_target_segments.len() {
+                                #(#nested_count_by_path_stmts)*
                             }
                         }
                         #core::render::EvalMode::DispatchByPath {

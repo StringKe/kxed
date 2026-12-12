@@ -33,9 +33,10 @@ impl DepEpoch {
     }
 }
 
-/// 依赖版本仓库（全局/应用级共享），含 `global_version` 快路径。
+/// 依赖版本仓库（全局/应用级共享），含 `global_version` 快路径与独立内部失效代次。
 pub struct DepStore {
     global_version: AtomicU64,
+    invalidation_gen: AtomicU64,
     epochs: Vec<DepEpoch>,
 }
 
@@ -47,6 +48,7 @@ impl DepStore {
         }
         Self {
             global_version: AtomicU64::new(1),
+            invalidation_gen: AtomicU64::new(1),
             epochs,
         }
     }
@@ -54,6 +56,11 @@ impl DepStore {
     #[inline]
     pub fn global_version(&self) -> u64 {
         self.global_version.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    fn reset_epoch(&self) -> u64 {
+        self.invalidation_gen.load(Ordering::Acquire)
     }
 
     #[inline]
@@ -74,10 +81,12 @@ impl DepStore {
 
     #[inline]
     pub fn reset_all(&self, version: u64) {
+        self.invalidation_gen.fetch_add(1, Ordering::AcqRel);
         for ep in &self.epochs {
             ep.reset(version);
         }
         self.global_version.store(version, Ordering::Release);
+        self.invalidation_gen.fetch_add(1, Ordering::Release);
     }
 }
 
@@ -131,6 +140,7 @@ impl CacheKey {
 
 struct CacheEntry<P, V> {
     props: P,
+    seen_gen: u64,
     seen_global: u64,
     deps: SmallVec<[(u32, u64); 4]>,
     value: V,
@@ -193,9 +203,10 @@ impl<P, V> ComponentCache<P, V> {
         P: PartialEq,
         F: FnOnce(&mut DepTracker<'_>) -> V,
     {
+        let current_gen = store.reset_epoch();
         let current_global = store.global_version();
         let hit = self.entries.get(&key).is_some_and(|entry| {
-            if entry.props != props {
+            if entry.props != props || entry.seen_gen != current_gen {
                 return false;
             }
             if entry.seen_global == current_global {
@@ -225,6 +236,7 @@ impl<P, V> ComponentCache<P, V> {
             key.clone(),
             CacheEntry {
                 props,
+                seen_gen: current_gen,
                 seen_global: current_global,
                 deps,
                 value,

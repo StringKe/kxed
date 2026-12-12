@@ -1,7 +1,8 @@
 use super::{BlockSnapshot, KeyedItemSnapshot, ListKey};
 use crate::buffer::{AttrBag, AttrStr, HtmlBuffer};
-use crate::render::EventScope;
+use crate::render::EventPathSegment;
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 
 #[inline]
 pub(super) fn write_list_key_anchor(key: &ListKey, buf: &mut HtmlBuffer) {
@@ -70,7 +71,7 @@ impl DynamicSlot {
         slot_id: u32,
         emit_anchors: bool,
         rcdata_depth: &mut u16,
-        event_scope: EventScope,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
         buf: &mut HtmlBuffer,
     ) {
         let emit = emit_anchors && *rcdata_depth == 0;
@@ -156,8 +157,12 @@ impl DynamicSlot {
                 if !html.is_empty() {
                     buf.push_raw(html);
                 } else if let Some(sub) = inner {
-                    let branch_scope = event_scope.enter_branch(slot_id, *branch_id);
-                    sub.write_materialized_with_ctx(buf, rcdata_depth, branch_scope);
+                    event_path.push(EventPathSegment::Branch {
+                        slot_id,
+                        branch_id: *branch_id,
+                    });
+                    sub.write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                    event_path.pop();
                 }
                 if emit {
                     buf.push_static("<!--/kx:b:");
@@ -180,9 +185,13 @@ impl DynamicSlot {
                     if !item.html.is_empty() {
                         buf.push_raw(&item.html);
                     } else {
-                        let item_scope = event_scope.enter_keyed_list_key(slot_id, &item.key);
+                        event_path.push(EventPathSegment::Keyed {
+                            slot_id,
+                            key: item.key.clone(),
+                        });
                         item.snapshot
-                            .write_materialized_with_ctx(buf, rcdata_depth, item_scope);
+                            .write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                        event_path.pop();
                     }
                     if emit {
                         buf.push_static("<!--/kx:k:");
@@ -205,8 +214,9 @@ impl DynamicSlot {
                 if !html.is_empty() {
                     buf.push_raw(html);
                 } else {
-                    let comp_scope = event_scope.enter_component(slot_id);
-                    inner.write_materialized_with_ctx(buf, rcdata_depth, comp_scope);
+                    event_path.push(EventPathSegment::Component { slot_id });
+                    inner.write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                    event_path.pop();
                 }
                 if emit {
                     buf.push_static("<!--/kx:b:");

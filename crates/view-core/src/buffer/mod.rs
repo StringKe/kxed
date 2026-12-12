@@ -6,7 +6,7 @@ mod escape;
 pub use attr::{AttrBag, AttrStr};
 pub use escape::{
     encode_comment_key_into, escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url,
-    is_url_attr,
+    is_url_attr, needs_comment_key_encoding,
 };
 
 use std::fmt::{self, Display, Write as _};

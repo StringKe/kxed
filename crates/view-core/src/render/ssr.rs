@@ -1,3 +1,4 @@
+use super::event::{Event, EventPathSegment};
 use super::sink::RenderSink;
 use crate::assets::{AssetCollector, Assets};
 use crate::block::DynamicSlot;
@@ -14,6 +15,41 @@ pub trait RenderSsr {
         let mut sink = RenderSink::new(&mut buf, &mut assets);
         self.render_to(&mut sink);
         DynamicSlot::RawHtml(buf.into_string())
+    }
+
+    /// 指示当前节点是否可能包含事件处理器（原始文本/数字恒为 `false`，零开销跳过作用域进入）。
+    #[inline(always)]
+    fn may_have_events(&self) -> bool {
+        false
+    }
+
+    /// 在动态表达式槽位中渲染（默认直写，含事件视图覆写以进入 `Dynamic(slot_id)` 路径段）。
+    #[inline(always)]
+    fn render_in_dynamic_slot(&self, _slot_id: u32, sink: &mut RenderSink<'_>) {
+        self.render_to(sink);
+    }
+
+    /// 按完整事件路径统计当前子树内匹配的目标处理器数量。
+    #[inline(always)]
+    fn count_event_matches_by_path(
+        &self,
+        _target_segments: &[EventPathSegment],
+        _depth: usize,
+        _target_local_id: u32,
+        _matches: &mut u32,
+    ) {
+    }
+
+    /// 按完整事件路径在当前子树内派发事件。
+    #[inline(always)]
+    fn dispatch_event_by_path(
+        &self,
+        _target_segments: &[EventPathSegment],
+        _depth: usize,
+        _target_local_id: u32,
+        _event: &Event,
+        _dispatched: &mut bool,
+    ) {
     }
 }
 

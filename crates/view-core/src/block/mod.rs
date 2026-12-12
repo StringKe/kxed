@@ -10,9 +10,10 @@ pub use keyed::{diff_keyed_list, longest_increasing_subsequence};
 pub use slot::DynamicSlot;
 pub use snapshot::{BlockArena, BlockSnapshot, DiffScratch};
 
-use crate::render::EventScope;
+use crate::render::EventPathSegment;
 use bitflags::bitflags;
 use serde::{Deserialize, Serialize, Serializer};
+use smallvec::SmallVec;
 
 pub const JS_MAX_SAFE_INTEGER: u64 = (1u64 << 53) - 1;
 
@@ -157,16 +158,17 @@ impl KeyedItemSnapshot {
     /// 获取该项的完整 HTML：若已预渲染则直接返回，否则从 `snapshot` 按需物化。
     #[inline]
     pub fn resolve_html(&self) -> String {
-        self.resolve_html_in_scope(EventScope::ROOT)
+        let mut path = SmallVec::new();
+        self.resolve_html_at_path(&mut path)
     }
 
-    /// 在给定事件作用域下获取该项的完整 HTML。
+    /// 在给定完整事件路径下获取该项的完整 HTML。
     #[inline]
-    pub fn resolve_html_in_scope(&self, event_scope: EventScope) -> String {
+    pub fn resolve_html_at_path(&self, event_path: &mut SmallVec<[EventPathSegment; 4]>) -> String {
         if !self.html.is_empty() {
             self.html.clone()
         } else {
-            self.snapshot.materialize_html_in_scope(event_scope)
+            self.snapshot.materialize_html_at_path(event_path)
         }
     }
 }

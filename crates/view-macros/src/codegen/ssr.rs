@@ -99,14 +99,17 @@ pub(super) fn generate_ssr_stmts_coalesced(
                 });
             }
             IrNode::DynamicText {
-                expr, emit_anchors, ..
+                slot_id,
+                expr,
+                emit_anchors,
+                ..
             } => {
                 if anchored && *emit_anchors {
                     pending.push_str("<!--kx:t-->", static_chunks);
                 }
                 pending.flush(&mut out);
                 out.push(quote! {
-                    #core::render::RenderSsr::render_to(&(#expr), __kx_sink);
+                    #core::render::RenderSsr::render_in_dynamic_slot(&(#expr), #slot_id, __kx_sink);
                 });
                 if anchored && *emit_anchors {
                     pending.push_str("<!--/kx:t-->", static_chunks);

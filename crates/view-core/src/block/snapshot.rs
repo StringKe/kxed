@@ -1,6 +1,6 @@
 use super::{DynamicSlot, ListKey, PatchFlags, SnapshotRenderOp, WireTemplateId};
 use crate::buffer::HtmlBuffer;
-use crate::render::EventScope;
+use crate::render::{emit_event_id_for_path, EventPathSegment};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::SmallVec;
 use std::collections::HashMap;
@@ -16,9 +16,7 @@ pub struct BlockSnapshot {
 
 impl PartialEq for BlockSnapshot {
     fn eq(&self, other: &Self) -> bool {
-        self.template_id == other.template_id
-            && self.flags == other.flags
-            && self.slots == other.slots
+        self.has_same_layout(other) && self.flags == other.flags && self.slots == other.slots
     }
 }
 
@@ -115,13 +113,28 @@ impl BlockSnapshot {
         self.render_ops = render_ops;
     }
 
-    /// 按需从静态片段与动态槽位物化完整 HTML（仅在新增/替换分支或列表项时调用）。
-    pub fn materialize_html(&self) -> String {
-        self.materialize_html_in_scope(EventScope::ROOT)
+    /// 核对模板布局身份：先比 `template_id`，再比静态布局指针快路径与静态片段内容，彻底防止 32 位指纹碰撞漏更新。
+    #[inline]
+    pub fn has_same_layout(&self, other: &Self) -> bool {
+        if self.template_id != other.template_id {
+            return false;
+        }
+        if core::ptr::eq(self.statics, other.statics)
+            && core::ptr::eq(self.render_ops, other.render_ops)
+        {
+            return true;
+        }
+        self.statics == other.statics && self.render_ops == other.render_ops
     }
 
-    /// 在指定事件作用域下按需物化完整 HTML。
-    pub fn materialize_html_in_scope(&self, event_scope: EventScope) -> String {
+    /// 按需从静态片段与动态槽位物化完整 HTML（仅在新增/替换分支或列表项时调用）。
+    pub fn materialize_html(&self) -> String {
+        let mut path = SmallVec::new();
+        self.materialize_html_at_path(&mut path)
+    }
+
+    /// 在指定完整事件路径下按需物化完整 HTML（与直接 SSR 走同一无碰撞事件路径）。
+    pub fn materialize_html_at_path(&self, event_path: &mut SmallVec<[EventPathSegment; 4]>) -> String {
         if self.render_ops.is_empty() && self.statics.is_empty() {
             return String::new();
         }
@@ -129,20 +142,21 @@ impl BlockSnapshot {
             self.statics.iter().map(|s| s.len()).sum::<usize>() + self.slots.len() * 16;
         let mut buf = HtmlBuffer::with_capacity(est);
         let mut rcdata_depth = 0u16;
-        self.write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_scope);
+        self.write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_path);
         buf.into_string()
     }
 
     pub fn write_materialized_to(&self, buf: &mut HtmlBuffer) {
         let mut rcdata_depth = 0u16;
-        self.write_materialized_with_ctx(buf, &mut rcdata_depth, EventScope::ROOT);
+        let mut path = SmallVec::new();
+        self.write_materialized_with_ctx(buf, &mut rcdata_depth, &mut path);
     }
 
     pub(super) fn write_materialized_with_ctx(
         &self,
         buf: &mut HtmlBuffer,
         rcdata_depth: &mut u16,
-        event_scope: EventScope,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
     ) {
         for &op in self.render_ops {
             match op {
@@ -156,7 +170,7 @@ impl BlockSnapshot {
                     emit_anchors,
                 } => {
                     if let Some(slot) = self.slots.get(slot_id as usize) {
-                        slot.write_to_buf(slot_id, emit_anchors, rcdata_depth, event_scope, buf);
+                        slot.write_to_buf(slot_id, emit_anchors, rcdata_depth, event_path, buf);
                     }
                 }
                 SnapshotRenderOp::EnterRcdata => {
@@ -177,7 +191,8 @@ impl BlockSnapshot {
                     buf.push_static(" data-kx-on-");
                     buf.push_static(event_name);
                     buf.push_static("=\"");
-                    buf.push_u64(u64::from(event_scope.handler_id(handler_id)));
+                    let ev_id = emit_event_id_for_path(event_path, handler_id, None);
+                    buf.push_u64(u64::from(ev_id));
                     buf.push_static("\"");
                 }
             }

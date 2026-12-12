@@ -11,6 +11,7 @@ pub(super) fn finalize_raw_nodes(
         match raw {
             RawIrNode::Static(s) => {
                 hasher.update(b"S:");
+                hasher.update(&(s.len() as u64).to_le_bytes());
                 hasher.update(s.as_bytes());
                 let idx = static_chunks.len();
                 static_chunks.push(s);
@@ -211,21 +212,26 @@ pub(super) fn escape_html_attr(input: &str) -> String {
     out
 }
 
-pub(super) struct Fnv1a32(u32);
+pub(super) struct Fnv1a32(u64);
 
 impl Fnv1a32 {
     pub(super) fn new() -> Self {
-        Self(0x811c_9dc5)
+        Self(0xcbf2_9ce4_8422_2325)
     }
 
     pub(super) fn update(&mut self, bytes: &[u8]) {
         for &b in bytes {
-            self.0 ^= b as u32;
-            self.0 = self.0.wrapping_mul(0x0100_0193);
+            self.0 ^= u64::from(b);
+            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
 
     pub(super) fn finish(self) -> u32 {
-        if self.0 == 0 { 1 } else { self.0 }
+        let mut x = self.0;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        let folded = (x as u32) ^ ((x >> 32) as u32);
+        if folded == 0 { 1 } else { folded }
     }
 }

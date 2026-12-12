@@ -1,7 +1,11 @@
-use super::event::{DispatchOutcome, Event, EventPathSegment, EventRegistry, EventScope};
+use super::event::{
+    resolve_interned_event_path, DispatchOutcome, Event, EventPath, EventPathSegment,
+    EventRegistry, EventScope, INTERNED_EVENT_ID_BIT,
+};
 use super::sink::RenderSink;
 use super::ssr::RenderSsr;
 use crate::block::{BlockSnapshot, DynamicSlot, WireTemplateId};
+use smallvec::SmallVec;
 
 /// 统一 `view!` 宏生成代码的执行模式（覆盖 SSR、BlockSnapshot、按槽求值与事件派发）。
 pub enum EvalMode<'a, 'b> {
@@ -22,6 +26,13 @@ pub enum EvalMode<'a, 'b> {
         event: &'a Event,
         scope: EventScope,
         dispatched: &'a mut bool,
+    },
+    CountByPath {
+        target_segments: &'a [EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &'a mut u32,
+        supported: &'a mut bool,
     },
     DispatchByPath {
         target_segments: &'a [EventPathSegment],
@@ -63,9 +74,49 @@ pub trait View: RenderSsr {
         self.dispatch_event_checked(handler_id, event) == DispatchOutcome::Handled
     }
 
-    /// 带冲突检测的事件派发：先统计匹配数，仅唯一命中时调用处理器，命中 > 1 返回 `Ambiguous` 拒绝歧义。
+    /// 带完整路径校验的事件派发：无哈希碰撞，仅唯一命中当前视图实例时调用处理器，失效返回 `NotFound`，重复键返回 `Ambiguous`。
     fn dispatch_event_checked(&self, handler_id: u32, event: &Event) -> DispatchOutcome {
+        let path = if handler_id >= INTERNED_EVENT_ID_BIT {
+            let Some(p) = resolve_interned_event_path(handler_id) else {
+                return DispatchOutcome::NotFound;
+            };
+            p
+        } else {
+            EventPath {
+                segments: SmallVec::new(),
+                local_id: handler_id,
+            }
+        };
         let mut matches = 0u32;
+        let mut path_supported = false;
+        self.eval(EvalMode::CountByPath {
+            target_segments: &path.segments,
+            depth: 0,
+            target_local_id: path.local_id,
+            matches: &mut matches,
+            supported: &mut path_supported,
+        });
+        if path_supported {
+            if matches == 0 {
+                return DispatchOutcome::NotFound;
+            }
+            if matches > 1 {
+                return DispatchOutcome::Ambiguous;
+            }
+            let mut dispatched = false;
+            self.eval(EvalMode::DispatchByPath {
+                target_segments: &path.segments,
+                depth: 0,
+                target_local_id: path.local_id,
+                event,
+                dispatched: &mut dispatched,
+            });
+            return if dispatched {
+                DispatchOutcome::Handled
+            } else {
+                DispatchOutcome::NotFound
+            };
+        }
         let mut supported = false;
         self.eval(EvalMode::CountEventMatches {
             handler_id,
@@ -95,16 +146,37 @@ pub trait View: RenderSsr {
         }
     }
 
-    /// 基于页级 `EventRegistry` 的无碰撞精确路径派发（零哈希碰撞，按完整路径 O(depth) 剪枝）。
+    /// 基于页级 `EventRegistry` 的无碰撞精确路径派发（同时兼容快照物化产出的路径驻留 ID）。
     fn dispatch_event_in_registry(
         &self,
         handler_id: u32,
         event: &Event,
         registry: &EventRegistry,
     ) -> DispatchOutcome {
-        let Some(path) = registry.resolve(handler_id) else {
+        let path = if let Some(p) = registry.resolve(handler_id) {
+            p.clone()
+        } else if let Some(p) = resolve_interned_event_path(handler_id) {
+            p
+        } else {
             return DispatchOutcome::NotFound;
         };
+        let mut matches = 0u32;
+        let mut path_supported = false;
+        self.eval(EvalMode::CountByPath {
+            target_segments: &path.segments,
+            depth: 0,
+            target_local_id: path.local_id,
+            matches: &mut matches,
+            supported: &mut path_supported,
+        });
+        if path_supported {
+            if matches == 0 {
+                return DispatchOutcome::NotFound;
+            }
+            if matches > 1 {
+                return DispatchOutcome::Ambiguous;
+            }
+        }
         let mut dispatched = false;
         self.eval(EvalMode::DispatchByPath {
             target_segments: &path.segments,
@@ -156,6 +228,52 @@ where
     #[inline(always)]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         (self.runner)(EvalMode::Ssr(sink));
+    }
+
+    #[inline(always)]
+    fn may_have_events(&self) -> bool {
+        true
+    }
+
+    #[inline]
+    fn render_in_dynamic_slot(&self, slot_id: u32, sink: &mut RenderSink<'_>) {
+        sink.with_dynamic_scope(slot_id, |sink| self.render_to(sink));
+    }
+
+    #[inline]
+    fn count_event_matches_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &mut u32,
+    ) {
+        let mut supported = false;
+        (self.runner)(EvalMode::CountByPath {
+            target_segments,
+            depth,
+            target_local_id,
+            matches,
+            supported: &mut supported,
+        });
+    }
+
+    #[inline]
+    fn dispatch_event_by_path(
+        &self,
+        target_segments: &[EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        event: &Event,
+        dispatched: &mut bool,
+    ) {
+        (self.runner)(EvalMode::DispatchByPath {
+            target_segments,
+            depth,
+            target_local_id,
+            event,
+            dispatched,
+        });
     }
 }
 

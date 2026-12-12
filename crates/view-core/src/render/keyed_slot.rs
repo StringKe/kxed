@@ -35,6 +35,13 @@ pub enum KeyedSlotState<'a, 'b> {
         dispatched: &'a mut bool,
         slot_id: u32,
     },
+    CountByPath {
+        target_segments: &'a [EventPathSegment],
+        depth: usize,
+        target_local_id: u32,
+        matches: &'a mut u32,
+        slot_id: u32,
+    },
     DispatchByPath {
         target_segments: &'a [EventPathSegment],
         depth: usize,
@@ -92,6 +99,18 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                 event,
                 scope,
                 dispatched,
+                slot_id,
+            },
+            SlotOp::CountByPath {
+                target_segments,
+                depth,
+                target_local_id,
+                matches,
+            } => Self::CountByPath {
+                target_segments,
+                depth,
+                target_local_id,
+                matches,
                 slot_id,
             },
             SlotOp::DispatchByPath {
@@ -192,6 +211,32 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                     });
                 }
             }
+            Self::CountByPath {
+                target_segments,
+                depth,
+                target_local_id,
+                matches,
+                slot_id,
+            } => {
+                if **matches <= 1 {
+                    if let Some(EventPathSegment::Keyed {
+                        slot_id: target_slot,
+                        key: target_key,
+                    }) = target_segments.get(*depth)
+                    {
+                        if *target_slot == *slot_id && key.matches_list_key(target_key) {
+                            let mut child_supported = false;
+                            item.eval(EvalMode::CountByPath {
+                                target_segments,
+                                depth: *depth + 1,
+                                target_local_id: *target_local_id,
+                                matches,
+                                supported: &mut child_supported,
+                            });
+                        }
+                    }
+                }
+            }
             Self::DispatchByPath {
                 target_segments,
                 depth,
@@ -227,6 +272,7 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
             Self::Ssr { .. }
             | Self::CountEventMatches { .. }
             | Self::DispatchEvent { .. }
+            | Self::CountByPath { .. }
             | Self::DispatchByPath { .. } => {}
             Self::Snapshot { target, items } => {
                 target.push_slot(DynamicSlot::KeyedList(items));

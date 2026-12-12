@@ -111,6 +111,39 @@ fn dep_store_post_bump_read_always_sees_latest_epoch_across_threads() {
 }
 
 #[test]
+fn dep_store_reset_all_same_and_rollback_version_never_hits_stale() {
+    let store = DepStore::new(2);
+    store.bump(0);
+    let mut cache = ComponentCache::<u32, u64>::default();
+    let key = CacheKey::new(1, 1, 1);
+    let first = *cache.get_or_render(key.clone(), 1, &store, |tr| tr.track(0));
+    assert_eq!(first, 2);
+
+    // 同版本 reset_all(global_version) 必须使缓存失效
+    let global = store.global_version();
+    assert_eq!(global, 3);
+    store.reset_all(global);
+    let after_same = *cache.get_or_render(key.clone(), 1, &store, |tr| tr.track(0));
+    assert_eq!(after_same, store.epoch(0));
+    assert_eq!(after_same, 3);
+
+    // 回退版本 reset_all(2) 同样必须失效并重算
+    store.reset_all(2);
+    let after_rollback = *cache.get_or_render(key.clone(), 1, &store, |tr| tr.track(0));
+    assert_eq!(after_rollback, 2);
+
+    // 跨租户隔离在 reset_all 后依然严格生效
+    let tenant_b = CacheKey::new(1, 2, 1);
+    let b_val = *cache.get_or_render(tenant_b.clone(), 1, &store, |tr| tr.track(0) + 100);
+    assert_eq!(b_val, 102);
+    store.reset_all(2);
+    let a_val = *cache.get_or_render(key, 1, &store, |tr| tr.track(0) + 10);
+    let b_val2 = *cache.get_or_render(tenant_b, 1, &store, |tr| tr.track(0) + 200);
+    assert_eq!(a_val, 12);
+    assert_eq!(b_val2, 202);
+}
+
+#[test]
 fn comment_key_encoding_is_reversible_and_comment_safe() {
     let samples = [
         "",
@@ -124,25 +157,43 @@ fn comment_key_encoding_is_reversible_and_comment_safe() {
         "-42",
         "<script>alert(1)</script>",
         "中文-键%25-->结束",
+        "x\ny",
+        "x\ry",
+        "x\r\ny",
+        "x\0y",
+        "x\u{fffd}y",
+        "ctrl\x01\x1f\x7fend",
+        "emoji🚀-key",
     ];
+    let mut encoded_set = std::collections::HashSet::new();
     for sample in samples {
         let mut encoded = String::new();
         encode_comment_key_into(&mut encoded, sample);
         assert!(!encoded.contains("--"), "double dash leaked: {encoded}");
         assert!(!encoded.contains('>'), "gt leaked: {encoded}");
         assert!(!encoded.contains('<'), "lt leaked: {encoded}");
+        assert!(!encoded.contains('\r'), "CR leaked: {encoded}");
+        assert!(!encoded.contains('\n'), "LF leaked: {encoded}");
+        assert!(!encoded.contains('\0'), "NUL leaked: {encoded}");
         assert_eq!(decode_percent_key(&encoded), sample);
+        assert!(
+            encoded_set.insert(encoded.clone()),
+            "collision for {sample:?}: {encoded}"
+        );
     }
 }
 
 proptest! {
     #[test]
-    fn prop_comment_key_encoding_round_trip_and_safe(raw in ".*") {
+    fn prop_comment_key_encoding_round_trip_and_safe(raw in "[\\x00-\\x7f\\u{fffd}中文🚀]{0,32}") {
         let mut encoded = String::new();
         encode_comment_key_into(&mut encoded, &raw);
         prop_assert!(!encoded.contains("--"));
         prop_assert!(!encoded.contains('>'));
         prop_assert!(!encoded.contains('<'));
+        prop_assert!(!encoded.contains('\r'));
+        prop_assert!(!encoded.contains('\n'));
+        prop_assert!(!encoded.contains('\0'));
         prop_assert_eq!(decode_percent_key(&encoded), raw);
     }
 }
