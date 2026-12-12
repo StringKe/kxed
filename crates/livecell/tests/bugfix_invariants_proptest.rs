@@ -347,8 +347,23 @@ proptest! {
         });
         let mut escaped = String::new();
         kxed_livecell::escape_text_into(&mut escaped, &label);
+        let stripped = {
+            let mut out = String::with_capacity(html.len());
+            let mut rest = html.as_str();
+            while let Some(start) = rest.find("<!--") {
+                out.push_str(&rest[..start]);
+                if let Some(end) = rest[start + 4..].find("-->") {
+                    rest = &rest[start + 4 + end + 3..];
+                } else {
+                    rest = "";
+                    break;
+                }
+            }
+            out.push_str(rest);
+            out
+        };
         let needle = format!(">{escaped}</");
-        prop_assert_eq!(html.matches(&needle).count(), 1, "html={}", html);
+        prop_assert_eq!(stripped.matches(&needle).count(), 1, "html={}", html);
     }
 
     #[test]

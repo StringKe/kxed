@@ -205,7 +205,7 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
     for name in ["rename", "archive"] {
         notes.allow_action(name, Some(2), true);
     }
-    let html = mount(&notes, "/notes", None).await;
+    let html = crate::fly::strip_kx_anchors(&mount(&notes, "/notes", None).await);
     // 「查看」加两个以上的动作时删除收进「更多」：第 1 行平铺「查看」与第一个动作，其余两个动作与删除在菜单里；
     // 第 2 行同样把第二个动作与删除收进菜单。
     assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 2, "{html}");

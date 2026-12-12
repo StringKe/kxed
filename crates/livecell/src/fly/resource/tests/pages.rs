@@ -186,7 +186,7 @@ async fn every_resource_page_declares_its_own_title_and_heading() {
             .test(path, viewer.clone())
             .await
             .expect("mount resource page");
-        let html = page.html();
+        let html = crate::fly::strip_kx_anchors(page.html());
         assert!(
             html.contains(&format!("data-kxed-title=\"{title}\"")),
             "{path} 没有写出 {title}: {html}"

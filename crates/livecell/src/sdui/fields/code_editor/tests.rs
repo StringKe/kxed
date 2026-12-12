@@ -39,7 +39,7 @@ fn the_hidden_highlight_layer_stays_out_of_the_tab_order() {
 fn the_textarea_is_named_by_a_label_even_without_an_explicit_one() {
     let markup = CodeEditor::make("snippet").render_to_string();
     assert!(
-        markup.contains("<label id=\"snippet-label\" class=\"kxed-label kxed-sr-only\" for=\"snippet\">Snippet</label>"),
+        markup.contains("<label id=\"snippet-label\" class=\"kxed-label kxed-sr-only\" for=\"snippet\"><!--kx:t-->Snippet<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>"),
         "{markup}"
     );
     assert!(markup.contains("<textarea"), "{markup}");

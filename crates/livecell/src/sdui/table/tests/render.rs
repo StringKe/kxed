@@ -162,7 +162,7 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     let last = Table::make(&located(Some("users_page=4")).await)
         .column(TextColumn::make("name"))
         .render_schema_to_string(&context.ctx());
-    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"), "{last}");
+    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><!--kx:t--><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span><!--/kx:t--></button>"), "{last}");
     assert!(last.contains("rel=\"prev\""));
 }
 
@@ -187,7 +187,12 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
                 if chunk.starts_with("ellipsis") {
                     return Some("...".to_string());
                 }
-                let text = chunk.split('>').nth(1)?.split('<').next()?;
+                let after = chunk.split_once('>')?.1;
+                let text = after
+                    .strip_prefix("<!--kx:t-->")
+                    .unwrap_or(after)
+                    .split('<')
+                    .next()?;
                 text.parse::<u32>().ok().map(|page| page.to_string())
             })
             .collect()
@@ -214,7 +219,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
     );
     assert!(
         middle.contains(
-            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
+            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\"><!--kx:t-->5<!--/kx:t--></a>"
         ),
         "{middle}"
     );

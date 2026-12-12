@@ -156,9 +156,38 @@ fn has_matching_inner_label(control_html: &str, label: &str) -> bool {
     if trimmed.is_empty() || !control_html.contains("<label") {
         return false;
     }
-    let mut needle = String::with_capacity(trimmed.len() + 9);
-    needle.push('>');
-    escape_text_into(&mut needle, trimmed);
-    needle.push_str("</label>");
-    control_html.contains(&needle)
+    let mut escaped = String::with_capacity(trimmed.len());
+    escape_text_into(&mut escaped, trimmed);
+    let mut rest = control_html;
+    while let Some(pos) = rest.find("<label") {
+        rest = &rest[pos + "<label".len()..];
+        let Some(open_end) = rest.find('>') else {
+            break;
+        };
+        rest = &rest[open_end + 1..];
+        let Some(close_start) = rest.find("</label>") else {
+            break;
+        };
+        let inner = strip_html_comments(&rest[..close_start]);
+        if inner == escaped {
+            return true;
+        }
+        rest = &rest[close_start + "</label>".len()..];
+    }
+    false
+}
+
+fn strip_html_comments(mut s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    while let Some(start) = s.find("<!--") {
+        out.push_str(&s[..start]);
+        s = &s[start + 4..];
+        if let Some(end) = s.find("-->") {
+            s = &s[end + 3..];
+        } else {
+            return out;
+        }
+    }
+    out.push_str(s);
+    out
 }

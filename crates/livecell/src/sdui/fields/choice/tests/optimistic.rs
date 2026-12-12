@@ -21,7 +21,7 @@ fn single_select_options_carry_their_label_and_the_trigger_text_is_replaceable()
     assert!(html.contains("data-livecell-label=\"Done\""), "{html}");
     assert!(html.contains("data-livecell-label=\"Open\""), "{html}");
     assert!(
-        html.contains("data-livecell-selected-label=\"status\">Open</span>"),
+        html.contains("data-livecell-selected-label=\"status\"><!--kx:b:2--><!--kx:t-->Open<!--/kx:t--><!--/kx:b:2--></span>"),
         "{html}"
     );
     assert!(
@@ -38,7 +38,9 @@ fn an_empty_single_select_keeps_the_placeholder_inside_the_replaceable_label() {
         .nth(1)
         .expect("selected label element");
     assert!(
-        label.starts_with("<span class=\"kxed-tree-select-placeholder\">Pick one</span></span>"),
+        label.starts_with(
+            "<!--kx:b:2--><!--kx:t--><span class=\"kxed-tree-select-placeholder\"><!--kx:t-->Pick one<!--/kx:t--></span><!--/kx:t--><!--/kx:b:2--></span>"
+        ),
         "{html}"
     );
 }

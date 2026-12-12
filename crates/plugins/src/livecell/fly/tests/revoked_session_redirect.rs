@@ -223,7 +223,7 @@ async fn sessions_page_renders_all_timestamps_in_requested_timezone_with_offset_
             "missing UTC+04:00 title {expected_title}: {html}"
         );
         assert!(
-            html.contains(&format!(">{expected_wall}</time>")),
+            html.contains(&format!("><!--kx:t-->{expected_wall}<!--/kx:t--></time>")),
             "missing Asia/Dubai wall text {expected_wall}: {html}"
         );
     }

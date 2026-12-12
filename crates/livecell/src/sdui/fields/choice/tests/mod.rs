@@ -103,7 +103,7 @@ fn searchable_select_names_its_listbox_after_the_field_label() {
             .options(options())
             .searchable(),
     );
-    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\">Status</label>";
+    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\"><!--kx:t-->Status<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>";
     assert!(labelled.contains(label), "{labelled}");
     let list = "class=\"kxed-select-list\" role=\"listbox\" aria-labelledby=\"status-label\"";
     assert!(labelled.contains(list), "{labelled}");

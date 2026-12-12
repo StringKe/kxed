@@ -90,7 +90,10 @@ fn a_day_calendar_climbs_to_months_and_years_and_drills_back() {
         days.contains(&params(&["born:month", "month:2026"])),
         "{days}"
     );
-    assert!(days.contains(">Choose month</span>"), "{days}");
+    assert!(
+        days.contains("<!--kx:b:3--><!--kx:t-->Choose month<!--/kx:t--><!--/kx:b:3--></span>"),
+        "{days}"
+    );
     assert!(days.contains("kxed-calendar-title-tooltip"), "{days}");
     assert!(!days.contains(" title="), "{days}");
 
@@ -197,7 +200,10 @@ fn period_navigation_labels_are_replaceable() {
     );
     assert!(html.contains("aria-label=\"Earlier year\""), "{html}");
     assert!(html.contains("aria-label=\"Later year\""), "{html}");
-    assert!(html.contains(">Pick a year</span>"), "{html}");
+    assert!(
+        html.contains("<!--kx:b:3--><!--kx:t-->Pick a year<!--/kx:t--><!--/kx:b:3--></span>"),
+        "{html}"
+    );
     assert!(!html.contains(" title="), "{html}");
 }
 

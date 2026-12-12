@@ -138,7 +138,10 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
         initial.contains("title=\"2026-09-05 16:52:33 UTC+05:30\""),
         "{initial}"
     );
-    assert!(initial.contains(">2026-09-05 16:52:33</time>"), "{initial}");
+    assert!(
+        initial.contains("><!--kx:t-->2026-09-05 16:52:33<!--/kx:t--></time>"),
+        "{initial}"
+    );
 
     test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Dubai")])
         .await
@@ -153,7 +156,10 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
         dubai.contains("title=\"2026-09-05 15:22:33 UTC+04:00\""),
         "{dubai}"
     );
-    assert!(dubai.contains(">2026-09-05 15:22:33</time>"), "{dubai}");
+    assert!(
+        dubai.contains("><!--kx:t-->2026-09-05 15:22:33<!--/kx:t--></time>"),
+        "{dubai}"
+    );
 
     test.call(ACTION_SET_TIMEZONE, vec![json!("America/New_York")])
         .await

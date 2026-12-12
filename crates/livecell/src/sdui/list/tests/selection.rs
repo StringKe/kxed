@@ -24,7 +24,7 @@ async fn checkboxes_bind_to_the_list_namespace_and_reflect_the_store() {
     let store = json!({"$list": {"people": {"selected": ["2", "99", "2"]}}});
     let picked = render_with(&list, &store);
     assert_eq!(picked.matches(" checked").count(), 1);
-    assert!(picked.contains(">1 selected</span>"));
+    assert!(picked.contains("><!--kx:t-->1 selected<!--/kx:t--></span>"));
     assert!(picked.contains("Archive 1"));
 }
 

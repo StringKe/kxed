@@ -184,10 +184,10 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     let page = http(running.http, "GET", "/counter?tab=one", None).await;
     assert_eq!(page.status, 200);
     assert!(!page.body.contains("cdn.jsdelivr.net"));
-    let morph_at = page.body.find("alpine-morph.min.js").unwrap();
+    assert!(!page.body.contains("alpine-morph.min.js"));
     let runtime_at = page.body.find("/runtime.js").unwrap();
     let alpine_at = page.body.find("alpine-csp.min.js").unwrap();
-    assert!(morph_at < runtime_at && runtime_at < alpine_at);
+    assert!(runtime_at < alpine_at);
     assert!(page.body.contains("data-livecell-model=\"field:name\""));
     let mounted = Mounted::parse(&page.body);
 

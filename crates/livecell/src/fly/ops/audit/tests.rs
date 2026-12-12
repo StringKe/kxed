@@ -55,7 +55,7 @@ fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
         let mut assets = crate::AssetCollector::new();
         let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
         summary_infolist(&record).render_schema(&ctx, &mut sink);
-        buf.into_string()
+        crate::fly::strip_kx_anchors(&buf.into_string())
     };
     assert!(html.contains("2026-04-01 08:30:15.456"), "{html}");
     assert!(html.contains("datetime-ms"), "{html}");
@@ -171,7 +171,7 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
         AuditLogResource::new()
             .table_for(&state)
             .render_schema(&ctx, &mut sink);
-        buf.into_string()
+        crate::fly::strip_kx_anchors(&buf.into_string())
     });
     assert!(
         table_html.contains(r#"datetime="2026-12-11T23:03:55.142Z""#),
@@ -206,7 +206,7 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
         let mut assets = crate::AssetCollector::new();
         let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
         summary_infolist(&record).render_schema(&detail_ctx, &mut sink);
-        buf.into_string()
+        crate::fly::strip_kx_anchors(&buf.into_string())
     });
     assert!(
         detail_html.contains(r#"datetime="2026-12-11T23:03:55.142Z""#),

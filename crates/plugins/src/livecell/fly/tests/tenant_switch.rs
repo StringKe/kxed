@@ -222,7 +222,7 @@ async fn the_account_page_searches_the_tenant_group() {
         assert!(none.html.contains(expected), "{expected}: {}", none.html);
     }
     let heading = none.html.find("kxed-account-tenants-heading").unwrap();
-    let session = none.html.find(">Session</h2>").unwrap();
+    let session = none.html.find("><!--kx:t-->Session<!--/kx:t--></h2>").unwrap();
     assert!(heading < session, "{}", none.html);
     fixture.running.shutdown().await.unwrap();
 }

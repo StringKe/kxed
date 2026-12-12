@@ -22,7 +22,7 @@ fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
     let html = RichText::make("body").render_to_string();
     assert!(
         html.contains(
-            "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\">Body</label>"
+            "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\"><!--kx:t-->Body<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>"
         ),
         "{html}"
     );

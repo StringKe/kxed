@@ -38,7 +38,7 @@ async fn relation_pages_inside_a_panel_have_the_shell_and_a_way_back_to_the_owne
         .register(&runtime)
         .unwrap();
     for path in ["/admin/notes/1/comments", "/admin/notes/1/comments/2/edit"] {
-        let html = page(&runtime, path).await;
+        let html = crate::fly::strip_kx_anchors(&page(&runtime, path).await);
         assert!(html.contains("kxed-panel-sidebar"), "{path}: {html}");
         assert!(html.contains("kxed-panel-topbar"), "{path}: {html}");
         let trail = breadcrumb(&html);

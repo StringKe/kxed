@@ -298,7 +298,7 @@ mod tests {
         let target = navigation_badge_name_target(navigation.groups()[0].items[0].item_key());
         assert!(
             html.contains(&format!(
-                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\">Orders</span>"
+                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\"><!--kx:t-->Orders<!--/kx:t--></span>"
             )),
             "{html}"
         );

@@ -41,7 +41,7 @@ async fn the_bar_announces_the_count_and_offers_select_all_until_complete() {
     );
     let count = tag_around(&html, "kxed-action-bar-count");
     assert!(count.contains("aria-live=\"polite\""));
-    assert!(html.contains(">2 selected</span>"));
+    assert!(html.contains("><!--kx:t-->2 selected<!--/kx:t--></span>"));
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
     assert!(html.contains("aria-label=\"Bulk actions\""));
     let target = "data-livecell-update=\"field:$list.people.selected\"";

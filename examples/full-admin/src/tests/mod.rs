@@ -23,6 +23,8 @@ fn loader(directory: &Path) -> ConfigLoader {
     kxed::testing::ephemeral(loader)
         .with_override("database.url", url)
         .unwrap()
+        .with_override("livecell.forward.source_requests_per_second", 1000)
+        .unwrap()
 }
 
 fn runtime() -> kxed::tokio::runtime::Runtime {

@@ -130,13 +130,14 @@ fn open() -> Arc<Open> {
     Arc::new(Open(AtomicBool::new(true)))
 }
 
-fn card<'a>(markup: &'a str, heading: &str) -> &'a str {
-    let at = markup
+fn card(markup: &str, heading: &str) -> String {
+    let clean = crate::fly::strip_kx_anchors(markup);
+    let at = clean
         .find(&format!(">{heading}</h2>"))
         .expect("card heading");
-    let start = markup[..at].rfind("<section").expect("card start");
-    let end = at + markup[at..].find("</section>").expect("card end");
-    &markup[start..end]
+    let start = clean[..at].rfind("<section").expect("card start");
+    let end = at + clean[at..].find("</section>").expect("card end");
+    clean[start..end].to_owned()
 }
 
 fn morphed(reply: &ServerMessage) -> String {

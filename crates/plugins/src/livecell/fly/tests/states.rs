@@ -34,7 +34,7 @@ fn assert_alert(reply: &Reply, kind: &str, role: &str, message: &str) {
     assert!(
         reply
             .html
-            .contains(&format!("<p class=\"kxed-alert-title\">{message}</p>")),
+            .contains(&format!("<p class=\"kxed-alert-title\"><!--kx:t-->{message}<!--/kx:t--></p>")),
         "{}",
         reply.html
     );
@@ -208,7 +208,7 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
         assert!(
             reply
                 .html
-                .contains(&format!("<h2 class=\"kxed-result-title\">{title}</h2>")),
+                .contains(&format!("<h2 class=\"kxed-result-title\"><!--kx:t-->{title}<!--/kx:t--></h2>")),
             "{}",
             reply.html
         );

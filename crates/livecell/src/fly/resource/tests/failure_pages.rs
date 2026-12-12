@@ -22,11 +22,11 @@ fn morphs(reply: &ServerMessage) -> String {
         .collect()
 }
 
-fn heading(html: &str) -> &str {
+fn heading(html: &str) -> String {
     let open = "<h1 class=\"kxed-resource-page-heading\">";
     let start = html.find(open).expect("page heading") + open.len();
     let end = start + html[start..].find("</h1>").expect("heading end");
-    &html[start..end]
+    crate::fly::strip_kx_anchors(&html[start..end])
 }
 
 #[tokio::test]
@@ -109,11 +109,12 @@ async fn a_malformed_owner_offers_the_owner_list() {
     );
 }
 
-fn text_of<'a>(html: &'a str, class: &str) -> &'a str {
-    let at = html.find(&format!("class=\"{class}\"")).expect(class);
-    let start = at + html[at..].find('>').expect("tag end") + 1;
-    let end = start + html[start..].find('<').expect("text end");
-    &html[start..end]
+fn text_of(html: &str, class: &str) -> String {
+    let clean = crate::fly::strip_kx_anchors(html);
+    let at = clean.find(&format!("class=\"{class}\"")).expect(class);
+    let start = at + clean[at..].find('>').expect("tag end") + 1;
+    let end = start + clean[start..].find('<').expect("text end");
+    clean[start..end].to_owned()
 }
 
 /// 资源页终局失败时渲染的结果页，失败种类是请求无效。

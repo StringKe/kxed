@@ -1,4 +1,4 @@
-//! 控件元素的属性装配。规则声明的 HTML 约束、必填状态、无障碍关联、live 绑定与 restore 标记都在这里落到同一个 `HtmlAttributes` 上。
+//! 控件元素的属性装配。规则声明的 HTML 约束、必填状态、无障碍关联、live 绑定与 restore 标记都在这里落到同一个 `AttrBag` 上。
 
 use super::{apply_attrs, resolved, PreparedField};
 use crate::sdui::schema::ClosureCtx;

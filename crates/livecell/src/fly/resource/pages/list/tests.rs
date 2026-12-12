@@ -239,15 +239,17 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
     );
 
     // 激活筛选后无匹配结果：明确提示无匹配并附一键清除筛选按钮。
-    let filtered_empty = runtime
-        .mount(
-            "/reviews",
-            Some("tab=approved&reviews_f_region=eu"),
-            Viewer::anonymous(),
-        )
-        .await
-        .expect("mount filtered empty")
-        .html;
+    let filtered_empty = crate::fly::strip_kx_anchors(
+        &runtime
+            .mount(
+                "/reviews",
+                Some("tab=approved&reviews_f_region=eu"),
+                Viewer::anonymous(),
+            )
+            .await
+            .expect("mount filtered empty")
+            .html,
+    );
     assert!(
         filtered_empty.contains("No matching records"),
         "{filtered_empty}"

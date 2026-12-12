@@ -68,15 +68,24 @@ fn viewer_locale_stats_and_entries_format_in_the_page_language() {
                 .currency("USD")
                 .viewer_locale(),
         );
-        assert!(revenue.contains(&format!(">{usd}</span>")), "{revenue}");
+        assert!(
+            revenue.contains(&format!("><!--kx:t-->{usd}<!--/kx:t--></span>")),
+            "{revenue}"
+        );
         let count = stat(
             Stat::number("Orders", 1_234_567.891)
                 .precision(2)
                 .viewer_locale(),
         );
-        assert!(count.contains(">1,234,567.89</span>"), "{count}");
+        assert!(
+            count.contains("><!--kx:t-->1,234,567.89<!--/kx:t--></span>"),
+            "{count}"
+        );
         let plain = stat(Stat::number("Refund", -1234.5).currency("USD "));
-        assert!(plain.contains(">-USD 1,234.50</span>"), "{plain}");
+        assert!(
+            plain.contains("><!--kx:t-->-USD 1,234.50<!--/kx:t--></span>"),
+            "{plain}"
+        );
 
         let entry = Infolist::make(serde_json::json!({"amount": -1234.5}))
             .entry(
@@ -86,6 +95,9 @@ fn viewer_locale_stats_and_entries_format_in_the_page_language() {
                     .viewer_locale(),
             )
             .render_schema_to_string(&ctx);
-        assert!(entry.contains(&format!(">{usd} net<")), "{entry}");
+        assert!(
+            entry.contains(&format!("><!--kx:t-->{usd} net<!--/kx:t--><")),
+            "{entry}"
+        );
     }
 }

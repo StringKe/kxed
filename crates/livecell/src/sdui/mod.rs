@@ -186,8 +186,8 @@ pub use panel::{
     ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
 };
 pub use render::{
-    push_assets, push_script, push_style, render_to_string, render_with_assets, write_el,
-    write_void_el, AttrBagExt, SchemaRender,
+    push_assets, push_script, push_style, render_to_string, render_with_assets, AttrBagExt,
+    SchemaRender,
 };
 pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
 pub use sanitize::sanitize_html;

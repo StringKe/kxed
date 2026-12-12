@@ -68,7 +68,10 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
         html.contains(r#"title="2023-11-14 22:13:20 UTC+00:00""#),
         "{html}"
     );
-    assert!(html.contains(">2023-11-14 22:13:20</time>"), "{html}");
+    assert!(
+        html.contains("><!--kx:t-->2023-11-14 22:13:20<!--/kx:t--></time>"),
+        "{html}"
+    );
     assert!(
         html.contains(r#"datetime="2023-11-14T22:21:40Z""#),
         "{html}"
@@ -77,9 +80,12 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
         html.contains(r#"title="2023-11-14 22:21:40 UTC+00:00""#),
         "{html}"
     );
-    assert!(html.contains(">2023-11-14 22:21:40</time>"), "{html}");
     assert!(
-        !html.contains(" UTC</time>"),
+        html.contains("><!--kx:t-->2023-11-14 22:21:40<!--/kx:t--></time>"),
+        "{html}"
+    );
+    assert!(
+        !html.contains(" UTC<!--/kx:t--></time>") && !html.contains(" UTC</time>"),
         "must not render UTC suffix in body text: {html}"
     );
 
@@ -102,7 +108,7 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
         "{dubai_html}"
     );
     assert!(
-        dubai_html.contains(">2023-11-15 02:13:20</time>"),
+        dubai_html.contains("><!--kx:t-->2023-11-15 02:13:20<!--/kx:t--></time>"),
         "{dubai_html}"
     );
 

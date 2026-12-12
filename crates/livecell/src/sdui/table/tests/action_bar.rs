@@ -61,7 +61,7 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
     );
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
     assert!(tag_around(&html, "kxed-action-bar-count").contains("aria-live=\"polite\""));
-    assert!(html.contains(">1 of 2 chosen</span>"));
+    assert!(html.contains("><!--kx:t-->1 of 2 chosen<!--/kx:t--></span>"));
     let bar = &html[html.find("class=\"kxed-action-bar").expect("bar")..];
     let target = "data-livecell-update=\"field:$table.users.selected\"";
     assert!(bar.contains(&format!(

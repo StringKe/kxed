@@ -129,7 +129,9 @@ fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
 
     assert!(html.contains("aria-label=\"Meta\""));
     assert!(html.contains("data-livecell-copy=\"$.k\""));
-    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">none</span>"));
+    assert!(html.contains(
+        "<span class=\"kxed-infolist-placeholder\"><!--kx:t-->none<!--/kx:t--></span>"
+    ));
 }
 
 #[tokio::test]

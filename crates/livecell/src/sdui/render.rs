@@ -124,33 +124,6 @@ pub fn push_assets(sink: &mut RenderSink<'_>, assets: &Assets) {
     }
 }
 
-/// 直接向 `RenderSink` 写入带属性的 HTML 元素并执行子节点渲染闭包，零中间分配、不插入 `<!--kx:t-->` 注释。
-#[inline]
-pub fn write_el(
-    sink: &mut RenderSink<'_>,
-    tag: &'static str,
-    attrs: &AttrBag,
-    body: impl FnOnce(&mut RenderSink<'_>),
-) {
-    sink.buf.push_static("<");
-    sink.buf.push_static(tag);
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    body(sink);
-    sink.buf.push_static("</");
-    sink.buf.push_static(tag);
-    sink.buf.push_static(">");
-}
-
-/// 直接向 `HtmlBuffer` 写入带属性的 HTML 空元素（如 `<input>`、`<br>`、`<img>`），零中间分配。
-#[inline]
-pub fn write_void_el(buf: &mut HtmlBuffer, tag: &'static str, attrs: &AttrBag) {
-    buf.push_static("<");
-    buf.push_static(tag);
-    attrs.write_to(buf);
-    buf.push_static(">");
-}
-
 /// 为 `kxed_view::AttrBag` 提供的 SDUI 语义化扩展方法，支持空格合并 `class`、常见 `data-*`/`aria-*` 与属性集合合并。
 pub trait AttrBagExt: Sized {
     fn class(self, classes: impl AsRef<str>) -> Self;

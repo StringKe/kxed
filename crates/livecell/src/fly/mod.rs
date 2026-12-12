@@ -14,6 +14,25 @@ pub mod resource;
 pub mod seaorm;
 
 pub use crate::sdui;
+#[cfg(test)]
+pub(crate) fn strip_kx_anchors(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        out.push_str("<!--");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
 pub use account::{
     AbilityOption, AccountIdentifier, AccountLifecycleEvent, AccountLifecycleSink, ApiTokenError,
     ApiTokenService, ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken,

@@ -176,9 +176,10 @@ fn viewer() -> Viewer {
 
 async fn search(page: &mut LiveTest<'_>, term: &str) -> String {
     let result = page.set(TERM, term).sync().await.unwrap();
-    serde_json::to_string(&result.effects)
+    let raw = serde_json::to_string(&result.effects)
         .unwrap()
-        .replace("\\\"", "\"")
+        .replace("\\\"", "\"");
+    crate::fly::strip_kx_anchors(&raw)
 }
 
 fn group(label: &str) -> String {

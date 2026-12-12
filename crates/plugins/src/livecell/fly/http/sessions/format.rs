@@ -104,7 +104,7 @@ mod tests {
             "{created_html}"
         );
         assert!(
-            created_html.contains(">2026-12-12 00:12:09</time>"),
+            created_html.contains("><!--kx:t-->2026-12-12 00:12:09<!--/kx:t--></time>"),
             "{created_html}"
         );
         assert!(
@@ -112,7 +112,7 @@ mod tests {
             "{last_seen_html}"
         );
         assert!(
-            last_seen_html.contains(">2026-12-12 00:22:01</time>"),
+            last_seen_html.contains("><!--kx:t-->2026-12-12 00:22:01<!--/kx:t--></time>"),
             "{last_seen_html}"
         );
     }
@@ -130,7 +130,10 @@ mod tests {
             html.contains(r#"title="2026-12-11 20:12:09 UTC+00:00""#),
             "{html}"
         );
-        assert!(html.contains(">2026-12-11 20:12:09</time>"), "{html}");
+        assert!(
+            html.contains("><!--kx:t-->2026-12-11 20:12:09<!--/kx:t--></time>"),
+            "{html}"
+        );
     }
 
     #[test]
@@ -231,7 +234,7 @@ mod tests {
                 "missing UTC+04:00 title {title}: {html}"
             );
             assert!(
-                html.contains(&format!(">{wall}</time>")),
+                html.contains(&format!("><!--kx:t-->{wall}<!--/kx:t--></time>")),
                 "missing +04:00 wall text {wall}: {html}"
             );
         }

@@ -237,5 +237,5 @@ async fn panel_layout_deduplicates_matching_custom_filter_label() {
             Schema::new().component(TextInput::make(filter.field_name("entity")).label("对象"))
         }));
     let html = table.render_schema_to_string(&ClosureCtx::empty());
-    assert_eq!(html.matches(">对象</").count(), 1, "{html}");
+    assert_eq!(html.matches("<!--kx:t-->对象<!--/kx:t-->").count(), 1, "{html}");
 }

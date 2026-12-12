@@ -175,7 +175,7 @@ async fn a_failed_load_renders_an_alert_and_keeps_the_node_collapsed() {
         .find("role=\"alert\"")
         .expect("load error is announced");
     assert!(
-        html[alert..].contains(">Folder is unavailable</p>"),
+        html[alert..].contains("><!--kx:t-->Folder is unavailable<!--/kx:t--></p>"),
         "{html}"
     );
 }

@@ -39,7 +39,7 @@ async fn patch<'a>(page: &'a mut LiveTest<'_>, path: &str, value: &str) -> &'a s
 async fn the_markdown_preview_follows_the_value_the_browser_wrote() {
     let runtime = runtime();
     let mut page = runtime.test("/editors", Viewer::anonymous()).await.unwrap();
-    page.assert_see("<div class=\"kxed-markdown-preview\"></div>")
+    page.assert_see("<div class=\"kxed-markdown-preview\"><!--kx:t--><!--/kx:t--></div>")
         .assert_see("data-livecell-model=\"field:body\"")
         .assert_see("data-livecell-debounce=\"400\"");
 

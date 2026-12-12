@@ -53,8 +53,26 @@ fn file(name: &str) -> Value {
     json!({"token": format!("uploads/{name}"), "name": name, "content_type": "text/plain", "size": 1})
 }
 
+fn strip_comments(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        if let Some(end) = rest[start + 4..].find("-->") {
+            rest = &rest[start + 4 + end + 3..];
+        } else {
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// 浏览器点下按钮时发出的调用：锚点所在的 button 标签，或锚点之后的第一个 button 标签。
 fn clicked(html: &str, anchor: &str) -> (String, Vec<Value>) {
+    let clean = strip_comments(html);
+    let html = clean.as_str();
     let at = html
         .find(anchor)
         .unwrap_or_else(|| panic!("{anchor} missing\n{html}"));
@@ -138,15 +156,30 @@ async fn read_then_write_fields_build_on_the_merged_value() {
             assert_eq!(reply.error, None, "{name} {step}");
             html = morph_html(reply).to_owned();
         }
+        let stripped = {
+            let mut out = String::with_capacity(html.len());
+            let mut rest = html.as_str();
+            while let Some(start) = rest.find("<!--") {
+                out.push_str(&rest[..start]);
+                if let Some(end) = rest[start + 4..].find("-->") {
+                    rest = &rest[start + 4 + end + 3..];
+                } else {
+                    rest = "";
+                    break;
+                }
+            }
+            out.push_str(rest);
+            out
+        };
         let mut cursor = 0;
         for expected in row.present {
-            let found = html[cursor..].find(expected);
+            let found = stripped[cursor..].find(expected);
             let found = found.unwrap_or_else(|| panic!("{name}: {expected} missing\n{html}"));
             cursor += found + expected.len();
         }
         for unexpected in row.absent {
             assert!(
-                !html.contains(unexpected),
+                !stripped.contains(unexpected),
                 "{name}: {unexpected} still present\n{html}"
             );
         }

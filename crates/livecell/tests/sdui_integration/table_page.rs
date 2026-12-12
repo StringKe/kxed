@@ -116,13 +116,13 @@ async fn mounting_a_paged_url_renders_that_page() {
     let html = mounted.html.as_str();
 
     assert_eq!(rendered_rows(html), ["row 4", "row 5", "row 6"]);
-    assert!(html.contains("<caption>Users</caption>"));
+    assert!(html.contains("<caption><!--kx:t-->Users<!--/kx:t--></caption>"));
     assert!(html.contains(
-        "aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/users?users_page=2\">2</a>"
+        "aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/users?users_page=2\"><!--kx:t-->2<!--/kx:t--></a>"
     ));
     assert!(
         html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\"")
-            && html.contains(">Name</a>"),
+            && html.contains("><!--kx:t-->Name<!--/kx:t-->"),
         "{html}"
     );
 }
@@ -143,7 +143,7 @@ async fn navigating_to_a_sorted_url_reloads_the_records_behind_it() {
     assert!(html.contains("aria-sort=\"none\""));
     assert!(
         html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\"")
-            && html.contains(">Name</a>"),
+            && html.contains("><!--kx:t-->Name<!--/kx:t-->"),
         "{html}"
     );
     // 驱动跟着换到新的 page token：下一条命令落在导航后的页面上。

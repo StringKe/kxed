@@ -92,7 +92,7 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
         ("/admin/notes/create", "New Note"),
     ] {
         let page = runtime.mount(path, None, alice.clone()).await.unwrap();
-        let html = page.html.as_str();
+        let html = crate::fly::strip_kx_anchors(&page.html);
         let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
         let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
         let owner = trail.find("href=\"/admin/notes\"").expect("list link");
@@ -190,7 +190,7 @@ async fn a_missing_record_names_the_breadcrumb_tail_and_the_tab_title_record_not
         .mount("/admin/widgets/99", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.as_str();
+    let html = crate::fly::strip_kx_anchors(&page.html);
     let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
     let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
     assert_eq!(trail.matches(">Widget<").count(), 1, "{trail}");
@@ -219,7 +219,7 @@ async fn a_resource_icon_reaches_its_sidebar_entry() {
         .mount("/admin/widgets", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.as_str();
+    let html = crate::fly::strip_kx_anchors(&page.html);
     assert!(
         html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\">W</span>"),
         "{html}"

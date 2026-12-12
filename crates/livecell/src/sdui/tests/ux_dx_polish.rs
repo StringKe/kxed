@@ -62,7 +62,7 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
         .render_to_string();
     assert!(bare_html.contains("kxed-empty-icon"), "{bare_html}");
     assert!(
-        bare_html.contains("<p class=\"kxed-label\">No records</p>"),
+        bare_html.contains("<p class=\"kxed-label\"><!--kx:t-->No records<!--/kx:t--></p>"),
         "{bare_html}"
     );
 
@@ -338,13 +338,13 @@ fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pi
 
     assert!(
         html.contains(
-            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">active</span>"
+            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\"><!--kx:t-->active<!--/kx:t--></span>"
         ),
         "{html}"
     );
     assert!(
         html.contains(
-            "<span class=\"kxed-badge kxed-color-danger\" data-variant=\"light\">failed</span>"
+            "<span class=\"kxed-badge kxed-color-danger\" data-variant=\"light\"><!--kx:t-->failed<!--/kx:t--></span>"
         ),
         "{html}"
     );
@@ -352,8 +352,14 @@ fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pi
         html.contains("<span class=\"kxed-badge kxed-infolist-boolean kxed-color-success\" data-variant=\"light\">"),
         "{html}"
     );
-    assert!(html.contains("<span>true</span></span>"), "{html}");
-    assert!(html.contains("<span>Off</span></span>"), "{html}");
+    assert!(
+        html.contains("<span><!--kx:t-->true<!--/kx:t--></span></span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span><!--kx:t-->Off<!--/kx:t--></span></span>"),
+        "{html}"
+    );
 }
 
 #[tokio::test]
