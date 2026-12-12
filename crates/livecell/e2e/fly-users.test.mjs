@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
@@ -44,13 +45,16 @@ function field(dialog, tag, name) {
 }
 
 async function setUpTenant(page, tenant, username) {
-  await page.getByRole('button', { name: 'Set up tenant', exact: true }).click()
-  const setup = page.getByRole('dialog')
-  await field(setup, 'input', 'tenant_id').fill(tenant)
-  await field(setup, 'input', 'tenant_name').fill('E2E Tenant')
-  await field(setup, 'input', 'username').fill(username)
-  await setup.getByRole('button', { name: 'Set up tenant', exact: true }).click()
-  await setup.waitFor({ state: 'hidden' })
+  await page.getByRole('link', { name: 'Tenants', exact: true }).click()
+  await page.getByRole('link', { name: 'New Tenant', exact: true }).click()
+  await page.waitForURL((url) => url.pathname === '/t/ops/tenants/create')
+  await page.locator('#id').fill(tenant)
+  await page.locator('#name').fill('E2E Tenant')
+  await page.locator('#username').fill(username)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.waitForURL((url) => url.pathname !== '/t/ops/tenants/create')
+  await page.goto(`${BASE}/t/ops/tenants/${tenant}`)
+  await page.getByText(tenant, { exact: true }).first().waitFor()
 }
 
 describe('fly-tenant user and member pages', () => {
@@ -103,14 +107,14 @@ describe('fly-tenant user and member pages', () => {
       await disable.getByRole('button', { name: 'Cancel', exact: true }).click()
       const row = page.getByRole('row').filter({ hasText: 'bob' })
       assert.equal(await row.getByText('Disabled', { exact: true }).count(), 0)
-      await setUpTenant(page, `e2e-${Date.now()}`, 'dave')
+      await setUpTenant(page, `e2e-${randomUUID()}`, 'dave')
     } finally {
       await close()
     }
   })
 
   test('deleting a user from the users page signs out the page they have open', async () => {
-    const stamp = Date.now()
+    const stamp = randomUUID()
     const username = `e2e-user-${stamp}`
     const operator = await signIn('olivia', 'ops')
     let victim

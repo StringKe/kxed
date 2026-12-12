@@ -36,7 +36,9 @@ pub use primitives::{
     RECOVERY_CODE_BYTES, RECOVERY_SALT_BYTES, SECURITY_STAMP_BYTES, STEP_SECONDS,
     TOTP_SECRET_BYTES,
 };
-pub use resources::{MembersResource, TenantsResource, UsersResource};
+pub use resources::{
+    MemberRoleOptions, MembersResource, MembersWithRoles, TenantsResource, UsersResource,
+};
 pub use service::{cap_tenants, AccountService};
 pub use shared::SharedAccountService;
 pub use tenancy::{Tenancy, DEFAULT_TENANT, DEFAULT_TENANT_NAME};

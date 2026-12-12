@@ -403,71 +403,42 @@ pass show app/alice | ./app fly user create alice
 
 多租户模式下，账户页只在已经选中唯一租户时隐藏它的切换入口。若会话还没有选中租户，例如刚开始模拟登录，用户仍可进入唯一可用的租户。单组织模式始终隐藏切换入口。
 
-Fly 开箱提供三张账户管理 Resource：面向组织/租户管理员的成员页 `MembersResource<R>`、面向平台运维的全站用户管理页 `UsersResource<R>`，以及仅在 `Tenancy::Multi` 多租户模式下生效的租户管理页 `TenantsResource<R>`。框架默认 `Tenancy::Single`（单组织无租户感），多租户通过 `.with_tenancy(Tenancy::Multi)` 或 `[fly.accounts] tenancy = "multi"` 显式开启。
+Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 `Tenancy::Single`。在账户插件上调用 `.with_tenancy(Tenancy::Multi)` 可启用多租户。应用的 `Authorizer` 根据请求的动作、当前租户和实际成员关系决定能否访问管理页。[fly-tenant 示例](../../../examples/fly-tenant/src/roles.rs)在每次判定时查询当前角色。
 
-接入时先定义实现 `TenantRoles` 的角色枚举（按权限从高到低排列，至少包含一个 `TenantRole::manager`，用 `Text::msg` 或 `Text::literal` 声明显示标签），再在 `FlyAccountPlugin` 上通过 `.with_roles::<Roles>()` 和 `.with_operators(operators)` 登记角色表与运维租户范围：
+| 资源 | 默认动作 | 示例中的操作范围 |
+| --- | --- | --- |
+| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员、添加已有用户、改角色和移除成员 |
+| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户和新建用户。停用、重置密码、重置两步验证和删除需要再次确认操作者本人的密码 |
+| `TenantsResource` | `Account::Action::ManageTenants` | 运维租户的 operator 可以在多租户模式下开通租户并指定首位管理员。初始角色默认为 `admin`，可通过 `with_initial_role` 设置 |
 
-<!-- 不编译：片段在 main 里，runtime 来自 LivecellPlugin::runtime()，完整接线见 examples/fly-tenant -->
+成员页默认使用文本框输入角色。应用可在创建资源时指定可选角色，添加成员和修改角色共用一份清单。服务端拒绝清单之外的值。这个清单只限制角色字段的取值，管理权限仍由应用判定。
+
+<!-- 不编译：在 fly-tenant 的 with_panels 回调中，accounts 来自 ready.accounts() -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::account::{Operators, Tenancy, TenantRole, TenantRoles};
-use kxed::plugins::livecell::fly::Panel;
-use kxed::plugins::livecell::{FlyAccountPlugin, Text};
+use kxed::plugins::livecell::{fly::account::MemberRoleOptions, Text};
 
-struct Roles;
+#[derive(Clone)]
+struct BusinessRoles;
 
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[
-        TenantRole::manager("admin").label(Text::msg("role-admin")),
-        TenantRole::new("member").label(Text::msg("role-member")),
+impl MemberRoleOptions for BusinessRoles {
+    const OPTIONS: &'static [(&'static str, Text)] = &[
+        ("admin", Text::msg("role-admin")),
+        ("member", Text::msg("role-member")),
     ];
 }
 
-// 单组织默认用 Operators::new(["operator"])；多租户显式用 Operators::in_tenant("ops", ["operator"]) + .with_tenancy(Tenancy::Multi)
-let operators = Operators::in_tenant("ops", ["operator"]).label("operator", Text::msg("role-operator"));
-let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
-    .with_tenancy(Tenancy::Multi)
-    .with_roles::<Roles>()
-    .with_operators(operators)
-    .with_panels(move |ready| {
-        let accounts = ready.accounts();
-        let members = accounts.members_resource::<Roles>()?;
-        let users = accounts.users_resource::<Roles>()?;
-        let tenants = accounts.tenants_resource::<Roles>()?;
-        Panel::new("admin", "/t/{tenant}", accounts)
-            .resource(members)
-            .resource(users)
-            .resource(tenants)
-            .register(&runtime)?;
-        Ok(())
-    });
+let members = accounts.members_resource()?.with_role_options::<BusinessRoles>();
+let users = accounts.users_resource()?;
+let tenants = accounts.tenants_resource()?;
 ```
 
-运维租户与角色列表也可以直接从应用配置结构传入（`FlyAccountPlugin::new` 入口则挂在 `FlyAccounts` 同名方法上）：
-
-<!-- 不编译：片段在 main 里，config 是应用的 ConfigSection，ops_tenant 与 ops_roles 是其中的 String 与 Vec<String> -->
-```rust,ignore
-let operators = Operators::in_tenant(&config.ops_tenant, &config.ops_roles);
-let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
-    .with_tenancy(Tenancy::Multi)
-    .with_roles::<Roles>()
-    .with_operators(operators);
-```
-
-通过 CLI 初始化独立运维租户与首个运维账号（切勿复用普通业务租户及其 `admin` 角色，`Operators::check` 会在预检与启动期拦截空角色、非法名称或与业务角色重名的配置；回调内漏登记或类型不一致会返回 `FlyAccountResourceError` 的 `RolesNotRegistered`、`RolesMismatch`、`OperatorsNotRegistered` 或 `Operators` / `OperatorsError::NoRoles` 中止启动）：
+在独立运维租户中初始化首个运维账号。
 
 ```bash
 ./app fly tenant create ops Operations
 ./app fly user create olivia
 ./app fly member add ops olivia --role operator
 ```
-
-两张内置页面的权限与操作范围对比：
-
-| Resource | 路由与准入条件 | 支持的操作与安全护栏 |
-| --- | --- | --- |
-| `MembersResource<R>`（「成员」） | `{panel}/members`；当前租户角色属于 `R` 中的 `manager` | 游标列出本租户成员（本人标「（你）」）；按用户名添加已有账户入租户；弹窗改角色与移出成员（服务端强制校验：不能操作自己、不能操作高于自身或不在 `R` 内的角色、至少保留一名管理员） |
-| `UsersResource<R>`（「用户」） | `{panel}/users`；当前租户为 `Operators::tenant` 且角色属于 `Operators::roles` | 游标列出全站用户并支持前缀搜索；新建账户；行内「启用」及需弹窗复核操作者本人密码的「停用」「重置密码」「重置两步验证」「删除」（外键引用时拒绝删除，由于 Livecell 事件不走 HTTP `require_recent_auth`，每次高危操作均调 `AccountService::confirm_password`，300 秒连错 5 次触发限流） |
-| `TenantsResource<R>`（「租户」） | `{panel}/tenants`；仅 `Tenancy::Multi` 且当前租户为 `Operators::tenant`、角色属于 `Operators::roles`（`Tenancy::Single` 下完全隐藏并拒绝） | 游标列出租户、查看租户与新建开通租户（单事务建租户并把指定已有账户设为 `R` 的首个管理员） |
 
 审计与被操作方会话失效时机（每次权限变更均写一条 `target = "kxed::livecell::admin"` 的 info 审计日志，详见 [SECURITY.md 的 Fly 账户](../../../SECURITY.md#fly-账户)）：
 
@@ -479,35 +450,14 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 ### 模拟登录
 
-当应用在 `App::policy::<AuthPrincipal>(..)` 中注册了模拟策略时，用户管理页会自动对非本人、启用中且非 `Operators` 运维角色的账户显示「以此用户身份」（Act as this user）链接，跳转至 `{base}/impersonate?user=<id>` 确认页（自建 `UsersResource` 可调 `UsersResource::with_impersonation(path)` 接入）。
-
-确认页与提交均在服务端调用 `Policy<AuthPrincipal>` 校验 `"impersonate"` 动作（未注册 Policy 返回 500 `policy_not_registered`，底层服务无管理面返回 500 `fly_admin_unsupported`）。由于运维角色彼此平级，**Policy 必须同时校验操作者身份与目标账户是否具备高权限**，防止借模拟登录横向提权：
-
-<!-- 不编译：片段在 main 里，Staff 是应用自己的账户角色查询，is_privileged 回答目标是否运维或角色不低于操作者 -->
-```rust,ignore
-struct Impersonation(Staff);
-
-impl Policy<AuthPrincipal> for Impersonation {
-    async fn check(&self, who: &Identity, grants: &Grants, action: &str, target: &AuthPrincipal) -> Decision {
-        if action != "impersonate" || who.tenant() != Some("ops") || !grants.has_role("operator") {
-            return Decision::Deny;
-        }
-        match self.0.is_privileged(&target.subject).await {
-            Ok(privileged) => (!privileged).into(),
-            Err(_) => Decision::Unavailable,
-        }
-    }
-}
-
-App::new().policy::<AuthPrincipal>(Impersonation(staff));
-```
+用户管理页的「以此用户身份」链接指向 `{base}/impersonate?user=<id>`。确认页和提交都通过授权器检查 `Auth::Action::"Impersonate"`。应用需要同时检查操作者与目标账户。[示例授权器](../../../examples/fly-tenant/src/roles.rs)只允许运维租户的 operator 发起操作，并[排除自己与同属运维租户的目标](../../../examples/fly-tenant/src/impersonation.rs)。
 
 模拟会话生命周期与审计归属：
 
 | 阶段或条件 | 系统行为 |
 | --- | --- |
-| Policy 放行并提交 | 经 `AuthSessions::impersonate` 切换为目标账户，跳往无租户后台首页供选择目标租户 |
-| Policy 拒绝、已在模拟中或目标是自己 | 统一返回 403 结论页（防借 404 枚举账户）；仅在 Policy 放行后目标不存在或已停用时返回 404 |
+| 授权通过并提交 | 经 `AuthSessions::impersonate` 切换为目标账户，跳往无租户后台首页供选择目标租户 |
+| 授权被拒绝、已在模拟中或目标是自己 | 统一返回 403 结论页（防借 404 枚举账户）；仅在授权通过后目标不存在或已停用时返回 404 |
 | 模拟操作期间 | 所有 Panel 页面与账户页顶部常驻警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，附退出链接 `{base}/stop-impersonating`（`AccountLinks::stop_impersonating`）；权限按目标账户裁决，但审计列、认证事件与资源写入统一记录真实操作者（`Identity::impersonator()` / `Viewer::impersonator()`，管理日志同时记 `actor` 与 `impersonator`） |
 | 退出模拟或凭据变更 | 撤销模拟记录并将原操作者认证记录绑回 Cookie，跳回无租户后台首页；任一方改密、停用或被 `revoke` 时模拟会话立即终止（详见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录)） |
 

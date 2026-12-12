@@ -1,15 +1,27 @@
 //! 业务租户的角色名常量与统一 `Authorizer` 实现。
 
+use crate::seed::OPERATIONS;
 use kxed::auth::{
     AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason,
     FilterPlan, FilterRequest,
 };
-use kxed::plugins::livecell::{FlyAccounts, Viewer};
+use kxed::plugins::livecell::fly::account::MemberRoleOptions;
+use kxed::plugins::livecell::{FlyAccounts, Text, Viewer};
 use std::sync::{Arc, OnceLock};
 
 pub const ADMIN: &str = "admin";
 pub const MEMBER: &str = "member";
 pub const BUSINESS_ROLES: &[&str] = &[ADMIN, MEMBER];
+
+#[derive(Clone)]
+pub struct BusinessRoles;
+
+impl MemberRoleOptions for BusinessRoles {
+    const OPTIONS: &'static [(&'static str, Text)] = &[
+        (ADMIN, Text::msg("role-admin")),
+        (MEMBER, Text::msg("role-member")),
+    ];
+}
 
 /// 全站用户管理页只给运维租户里的这个角色。
 pub const OPERATOR: &str = "operator";
@@ -23,20 +35,53 @@ impl TenantAuthorizer {
         let _ = self.0.set(accounts);
     }
 
-    async fn resolve_role(&self, request: &AuthzRequest) -> Result<Option<String>, AuthzError> {
-        let accounts = self
-            .0
+    fn accounts(&self) -> Result<&FlyAccounts, AuthzError> {
+        self.0
             .get()
-            .ok_or_else(|| AuthzError::Unavailable("fly accounts are not ready yet".to_owned()))?;
+            .map(Arc::as_ref)
+            .ok_or_else(|| AuthzError::Unavailable("fly accounts are not ready yet".to_owned()))
+    }
+
+    async fn resolve_role(&self, request: &AuthzRequest) -> Result<Option<String>, AuthzError> {
         let mut viewer = Viewer::authenticated(request.principal.id().to_owned())
             .with_guard(request.principal.entity_type());
         if let Some(tenant) = request.context.tenant.as_deref() {
             viewer = viewer.with_tenant(tenant.to_owned());
         }
-        accounts
+        self.accounts()?
             .member_role_of(&viewer)
             .await
             .map_err(|error| AuthzError::Unavailable(error.to_string()))
+    }
+
+    async fn allows_management(
+        &self,
+        request: &AuthzRequest,
+        role: &str,
+    ) -> Result<bool, AuthzError> {
+        let Some(tenant) = request.context.tenant.as_deref() else {
+            return Ok(false);
+        };
+        if request.context.is_restricted_token {
+            return Ok(false);
+        }
+        let operator =
+            tenant == OPERATIONS && role == OPERATOR && request.context.impersonator.is_none();
+        match request.action.as_str() {
+            "Account::Action::ManageMembers" => Ok(tenant != OPERATIONS && role == ADMIN),
+            "Account::Action::ManageUsers"
+            | "Account::Action::ManageTenants"
+            | "Ops::Action::ManageQueues"
+            | "Ops::Action::ManageDeadLetters"
+            | "Ops::Action::\"ManageOps\""
+            | "Settings::Action::\"ManageSettings\"" => Ok(operator),
+            "Auth::Action::\"Impersonate\"" if operator => {
+                crate::impersonation::allows_target(self.accounts()?, request)
+                    .await
+                    .map_err(|error| AuthzError::Unavailable(error.to_string()))
+            }
+            _ => Ok(false),
+        }
     }
 }
 
@@ -60,6 +105,9 @@ impl Authorizer for TenantAuthorizer {
                 } else {
                     AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
                 });
+            }
+            if self.allows_management(request, &role).await? {
+                return Ok(AuthzDecision::allow(vec!["tenant-management".into()], 0));
             }
             let is_business_member = BUSINESS_ROLES.contains(&role.as_str());
             let order_tenant = match request.resource_attrs.get("tenant_id") {

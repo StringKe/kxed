@@ -3,12 +3,13 @@
 use super::super::{
     id_column, id_entry, status_column, status_entry, username_column, username_entry,
 };
+use super::MemberRoleOptions;
 use crate::fly::account::{MemberRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::msg;
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    BadgeColumn, Color, Infolist, Modal, Rule, Schema, Table, TableState, Text, TextColumn,
-    TextEntry, TextInput,
+    cell_text, BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Select, SelectOption,
+    Table, TableState, Text, TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -27,18 +28,45 @@ pub(super) fn value(member: &MemberRecord, actor: i64) -> Value {
     })
 }
 
-pub(super) fn role_field() -> TextInput {
-    TextInput::make("role")
-        .label(msg("fly-members-role"))
-        .placeholder(msg("fly-members-role-placeholder"))
-        .helper_text(msg("fly-members-role-hint"))
-        .rule(Rule::required())
-        .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
-        .trim()
+fn role_field<R: MemberRoleOptions>(form: Schema) -> Schema {
+    if !R::OPTIONS.is_empty() {
+        let options = R::OPTIONS
+            .iter()
+            .map(|(name, label)| SelectOption::new(*name, crate::fly::i18n::label_closure(label)));
+        return form.component(
+            Select::make("role")
+                .label(msg("fly-members-role"))
+                .placeholder(msg("fly-members-role-placeholder"))
+                .helper_text(msg("fly-members-role-hint"))
+                .options(options)
+                .rule(Rule::required())
+                .rule(Rule::in_values(R::OPTIONS.iter().map(|(name, _)| *name))),
+        );
+    }
+    form.component(
+        TextInput::make("role")
+            .label(msg("fly-members-role"))
+            .placeholder(msg("fly-members-role-placeholder"))
+            .helper_text(msg("fly-members-role-hint"))
+            .rule(Rule::required())
+            .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
+            .trim(),
+    )
 }
 
-pub(super) fn table(state: &TableState) -> Table {
-    let role = BadgeColumn::make("role").label(msg("fly-members-role"));
+fn role_text<R: MemberRoleOptions>(ctx: &ClosureCtx<'_>) -> String {
+    let role = cell_text(ctx.get("role"));
+    R::OPTIONS
+        .iter()
+        .find(|(name, _)| *name == role)
+        .map(|(_, label)| crate::fly::i18n::label(ctx, label))
+        .unwrap_or(role)
+}
+
+pub(super) fn table<R: MemberRoleOptions>(state: &TableState) -> Table {
+    let role = BadgeColumn::make("role")
+        .label(msg("fly-members-role"))
+        .format_state_using(role_text::<R>);
     Table::make(state)
         .column(id_column())
         .column(username_column())
@@ -48,17 +76,17 @@ pub(super) fn table(state: &TableState) -> Table {
 }
 
 /// 新建就是把已有账户加进本租户，这里只认用户名与角色名。
-pub(super) fn form() -> Schema {
+pub(super) fn form<R: MemberRoleOptions>() -> Schema {
     let username = TextInput::make("username")
         .label(msg("fly-users-username"))
         .helper_text(msg("fly-members-username-hint"))
         .rule(Rule::required())
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
-    Schema::new().component(username).component(role_field())
+    role_field::<R>(Schema::new().component(username))
 }
 
-pub(super) fn infolist(record: &Value) -> Infolist {
+pub(super) fn infolist<R: MemberRoleOptions>(record: &Value) -> Infolist {
     Infolist::make(record.clone())
         .entry(id_entry())
         .entry(username_entry())
@@ -66,15 +94,16 @@ pub(super) fn infolist(record: &Value) -> Infolist {
         .entry(
             TextEntry::make("role")
                 .label(msg("fly-members-role"))
+                .format_state_using(role_text::<R>)
                 .badge(),
         )
         .entry(status_entry())
 }
 
-pub(super) fn actions() -> Vec<ResourceAction> {
+pub(super) fn actions<R: MemberRoleOptions>() -> Vec<ResourceAction> {
     let change = Modal::make(msg("fly-members-change-role-heading"))
         .description(msg("fly-members-change-role-description"))
-        .schema([role_field()])
+        .schema(role_field::<R>(Schema::new()))
         .submit_label(msg("fly-members-change-role"));
     vec![
         ResourceAction::new(CHANGE_ROLE, ActionScope::Record)

@@ -1,8 +1,8 @@
-use super::{admin_log, denied, input_failure, MembersResource, Scope, SOURCE};
+use super::{admin_log, denied, input_failure, MembersWithRoles, Scope, SOURCE};
 use crate::fly::account::{AccountError, AccountLifecycleEvent};
 use crate::fly::ResourceError;
 
-impl MembersResource {
+impl<R> MembersWithRoles<R> {
     pub(super) async fn change(
         &self,
         scope: &Scope,

@@ -17,22 +17,36 @@ use crate::fly::{
 };
 use crate::sdui::{
     cell_text, Infolist, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
-    TableState, Viewer,
+    TableState, Text, Viewer,
 };
 use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 const SOURCE: &str = "members_page";
 pub const ACTION_MANAGE_MEMBERS: &str = "Account::Action::ManageMembers";
 
-/// 本租户成员管理资源（纯 `kxed_core::auth` 调用方）。
+/// 可写入的角色值和本地化标签，按声明顺序显示。成员管理权限仍由 `Authorizer` 判定。
+pub trait MemberRoleOptions: Clone + 'static {
+    const OPTIONS: &'static [(&'static str, Text)];
+}
+
+impl MemberRoleOptions for () {
+    const OPTIONS: &'static [(&'static str, Text)] = &[];
+}
+
+/// 默认允许手填角色名，应用可用 [`MembersResource::with_role_options`] 限定选择范围。
+pub type MembersResource = MembersWithRoles<()>;
+
+/// 新建页与修改角色弹窗共用同一份角色清单。
 #[derive(Clone)]
-pub struct MembersResource {
+pub struct MembersWithRoles<R> {
     accounts: Accounts,
     action: Arc<str>,
     members: Recent<(String, i64), Option<MemberRecord>>,
     lifecycle: Option<AccountLifecycleSink>,
+    roles: PhantomData<fn() -> R>,
 }
 
 /// 本次操作的可信范围：调用者、模拟期间的真实操作者与当前所在租户。
@@ -49,9 +63,33 @@ impl MembersResource {
             action: Arc::from(ACTION_MANAGE_MEMBERS),
             members: Recent::default(),
             lifecycle: None,
+            roles: PhantomData,
         }
     }
 
+    /// 限定创建和修改时接受的角色。配置为空、值重复或角色名无效时拒绝注册。
+    pub fn with_role_options<R: MemberRoleOptions>(self) -> MembersWithRoles<R> {
+        let options = R::OPTIONS;
+        assert!(!options.is_empty(), "member role options must not be empty");
+        for (index, (role, _)) in options.iter().enumerate() {
+            assert!(
+                is_valid_account_name(role)
+                    && role.trim() == *role
+                    && options[..index].iter().all(|(other, _)| other != role),
+                "member role options must have valid, unique names"
+            );
+        }
+        MembersWithRoles {
+            accounts: self.accounts,
+            action: self.action,
+            members: self.members,
+            lifecycle: self.lifecycle,
+            roles: PhantomData,
+        }
+    }
+}
+
+impl<R: MemberRoleOptions> MembersWithRoles<R> {
     pub fn with_action(mut self, action: impl Into<Arc<str>>) -> Self {
         self.action = action.into();
         self
@@ -126,11 +164,18 @@ impl MembersResource {
         if !is_valid_account_name(&role) {
             return Err(input_failure(AccountError::InvalidName, "role"));
         }
+        if !R::OPTIONS.is_empty() && !R::OPTIONS.iter().any(|(name, _)| *name == role) {
+            return Err(ResourceError::builtin(
+                ResourceErrorKind::Invalid,
+                "fly-members-role-unknown",
+            )
+            .on_field("role"));
+        }
         Ok(role)
     }
 }
 
-impl ResourceContract for MembersResource {
+impl<R: MemberRoleOptions> ResourceContract for MembersWithRoles<R> {
     type Record = Value;
     type Id = i64;
 
@@ -159,7 +204,7 @@ impl ResourceContract for MembersResource {
     }
 
     fn table(state: &TableState) -> Table {
-        presentation::table(state)
+        presentation::table::<R>(state)
     }
 
     fn table_defaults() -> TableQuery {
@@ -167,11 +212,11 @@ impl ResourceContract for MembersResource {
     }
 
     fn form() -> Schema {
-        presentation::form()
+        presentation::form::<R>()
     }
 
     fn infolist(record: &Value) -> Infolist {
-        presentation::infolist(record)
+        presentation::infolist::<R>(record)
     }
 
     fn record_value(record: &Value) -> Value {
@@ -256,7 +301,7 @@ impl ResourceContract for MembersResource {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        presentation::actions()
+        presentation::actions::<R>()
     }
 
     async fn authorize_action(

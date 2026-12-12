@@ -7,7 +7,7 @@ mod recent;
 mod tenants;
 mod users;
 
-pub use members::MembersResource;
+pub use members::{MemberRoleOptions, MembersResource, MembersWithRoles};
 pub use tenants::TenantsResource;
 pub use users::UsersResource;
 

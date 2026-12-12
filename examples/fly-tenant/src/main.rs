@@ -47,8 +47,6 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_layout(Layout::new().with_head(brand::head_tags))
         .with_messages(&i18n::MESSAGES)?;
     let runtime = livecell.runtime();
-    let impersonation = impersonation::Impersonation::default();
-    let staff = impersonation.clone();
     let authorizer = roles::TenantAuthorizer::default();
     let authz_install = authorizer.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
@@ -60,13 +58,14 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             .with_authorizer(std::sync::Arc::new(authorizer))
             .with_panels(move |ready| {
                 let accounts = ready.accounts();
-                staff.install(accounts.clone());
                 authz_install.install(accounts.clone());
                 let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
                 // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
                 let lines = orders::lines::pages(&orders, &ready.connection())?;
                 let overview = orders.clone();
-                let members = accounts.members_resource()?;
+                let members = accounts
+                    .members_resource()?
+                    .with_role_options::<roles::BusinessRoles>();
                 let users = accounts.users_resource()?;
                 let tenants = accounts.tenants_resource()?;
                 // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
