@@ -203,6 +203,19 @@ impl FlyAccounts {
         self.principal_type.as_deref()
     }
 
+    pub(crate) fn resolved_principal_type(&self, guard: Option<&str>) -> Option<String> {
+        if let Ok(installed) = self.installed() {
+            if guard.is_none_or(|g| g == installed.auth.guard().as_str()) {
+                return installed.principal_type.clone();
+            }
+            return None;
+        }
+        if guard.is_none_or(|g| self.guard.as_ref().is_none_or(|cfg| cfg.as_str() == g)) {
+            return self.principal_type.as_deref().map(str::to_owned);
+        }
+        None
+    }
+
     /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
     #[must_use]
     pub fn with_tenancy(mut self, tenancy: Tenancy) -> Self {

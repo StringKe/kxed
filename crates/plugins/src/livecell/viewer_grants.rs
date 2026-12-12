@@ -79,6 +79,24 @@ fn parse_request_host(headers: &HeaderMap) -> Option<&str> {
     Some(host)
 }
 
+/// 从 `AppState` 解析指定 `guard` 的已配置 Cedar `principal_type`（优先 `FlyAccounts`，其次 `AuthGuards` 的 `auth.principal_type`）。
+pub(crate) fn configured_principal_type(state: &AppState, guard: Option<&str>) -> Option<String> {
+    #[cfg(feature = "livecell-fly")]
+    if let Some(accounts) = state.get::<crate::livecell::fly::FlyAccounts>() {
+        if let Some(pt) = accounts.resolved_principal_type(guard) {
+            return Some(pt);
+        }
+    }
+    #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
+    if let Some(guards) = state.get::<crate::auth::AuthGuards>() {
+        if let Some(pt) = guards.principal_type() {
+            return Some(pt.to_owned());
+        }
+    }
+    let _ = (state, guard);
+    None
+}
+
 /// 为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。
 pub(crate) async fn enrich_viewer(
     state: &AppState,
@@ -86,7 +104,11 @@ pub(crate) async fn enrich_viewer(
     identity: Option<&Identity>,
 ) -> Viewer {
     let fallback = state.get::<Arc<dyn Authorizer>>().map(|a| Arc::clone(&*a));
-    enrich_viewer_with(viewer, identity, fallback, None)
+    let guard = identity
+        .map(|id| id.guard().as_str())
+        .or_else(|| viewer.guard());
+    let principal_type = configured_principal_type(state, guard);
+    enrich_viewer_with(viewer, identity, fallback, principal_type.as_deref())
 }
 
 /// 统一的 `Viewer` 安全上下文富化入口（Livecell 页面、WS、转发入站与 `FlyAccounts` 共用）：
@@ -116,7 +138,7 @@ pub(crate) fn enrich_viewer_with(
             }
         }
         auth_ctx.fill_missing_from(AuthContext::from_identity(identity));
-    } else if viewer.principal().is_none() {
+    } else if configured_principal_type.is_some() || viewer.principal().is_none() {
         if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
             let entity_type = configured_principal_type.unwrap_or(guard);
             if let Ok(uid) = PrincipalUid::new(entity_type, subject) {

@@ -50,6 +50,7 @@ mod login_events;
 mod panel_access;
 mod panels_ctx;
 mod passkeys;
+mod principal_type;
 mod profile_dedup;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod prompted_commands;
@@ -60,7 +61,6 @@ mod remember;
 mod revocation;
 mod revoked_hub_sso_leak;
 mod revoked_session_redirect;
-#[cfg(feature = "livecell-fly-seaorm")]
 mod roster;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod seaorm;

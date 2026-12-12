@@ -18,6 +18,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
+mod principal_type;
 mod revocation;
 
 /// 只有 `root` 能模拟别人。

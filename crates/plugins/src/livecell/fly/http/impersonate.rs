@@ -213,11 +213,29 @@ async fn admitted(
         _ => AuthPrincipal::new(id.to_string()),
     };
     let identity = ctx.require_identity_of(&guard).await?;
-    let actor_uid =
-        kxed_core::auth::PrincipalUid::new(identity.guard().as_str(), identity.subject())
-            .map_err(|_| account_error_of(AccountError::Denied))?;
-    let target_uid = kxed_core::auth::EntityUid::new(guard.as_str(), target.subject.as_str())
+    let same_primary = ctx
+        .request_context()
+        .and_then(|req| req.identity())
+        .is_some_and(|primary| {
+            primary.guard() == identity.guard() && primary.subject() == identity.subject()
+        });
+    let principal_type = installed
+        .principal_type
+        .clone()
+        .or_else(|| {
+            same_primary.then(|| {
+                ctx.auth()
+                    .principal()
+                    .filter(|p| p.id() == identity.subject())
+                    .map(|p| p.entity_type().to_owned())
+            })?
+        })
+        .unwrap_or_else(|| identity.guard().as_str().to_owned());
+    let actor_uid = kxed_core::auth::PrincipalUid::new(principal_type.as_str(), identity.subject())
         .map_err(|_| account_error_of(AccountError::Denied))?;
+    let target_uid =
+        kxed_core::auth::EntityUid::new(principal_type.as_str(), target.subject.as_str())
+            .map_err(|_| account_error_of(AccountError::Denied))?;
     let req = kxed_core::auth::AuthzRequest::new(actor_uid, "Auth::Action::\"Impersonate\"")
         .with_resource(target_uid, std::collections::BTreeMap::new())
         .with_context(kxed_core::auth::AuthContext::from_identity(&identity));

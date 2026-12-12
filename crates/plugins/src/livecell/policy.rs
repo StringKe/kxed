@@ -23,7 +23,7 @@ impl LivecellAppCtx {
             return Err(failed(AppErr::unauthorized()));
         };
         let principal =
-            PrincipalUid::new(who.guard().as_str(), who.subject()).map_err(|e| failed(e.into()))?;
+            resolve_viewer_principal(&app, viewer, &who).map_err(|e| failed(e.into()))?;
         let uid = resource.resource_uid().map_err(|e| failed(e.into()))?;
         let req = AuthzRequest::new(principal, action)
             .with_resource(uid, resource.resource_attrs())
@@ -50,7 +50,7 @@ impl LivecellAppCtx {
             return Ok(false);
         };
         let principal =
-            PrincipalUid::new(who.guard().as_str(), who.subject()).map_err(|e| failed(e.into()))?;
+            resolve_viewer_principal(&app, viewer, &who).map_err(|e| failed(e.into()))?;
         let uid = resource.resource_uid().map_err(|e| failed(e.into()))?;
         let req = AuthzRequest::new(principal, action)
             .with_resource(uid, resource.resource_attrs())
@@ -72,6 +72,23 @@ impl LivecellAppCtx {
             .map_err(failed)?;
         Ok((app, who))
     }
+}
+
+fn resolve_viewer_principal(
+    app: &AppCtx,
+    viewer: &Viewer,
+    who: &Identity,
+) -> Result<PrincipalUid, kxed_core::auth::AuthzError> {
+    if let Some(pt) = crate::livecell::viewer_grants::configured_principal_type(
+        &app.app_state(),
+        Some(who.guard().as_str()),
+    ) {
+        return PrincipalUid::new(pt, who.subject());
+    }
+    if let Some(principal) = viewer.principal().filter(|p| p.id() == who.subject()) {
+        return Ok(principal);
+    }
+    PrincipalUid::new(who.guard().as_str(), who.subject())
 }
 
 fn failed(error: AppErr) -> PageCallError {

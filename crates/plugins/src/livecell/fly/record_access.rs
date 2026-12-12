@@ -22,7 +22,17 @@ impl LivecellAppCtx {
         let Some(who) = who else {
             return Ok(ResourceAccess::none());
         };
-        let principal = PrincipalUid::new(who.guard().as_str(), who.subject())
+        let principal =
+            if let Some(pt) = crate::livecell::viewer_grants::configured_principal_type(
+                &app.app_state(),
+                Some(who.guard().as_str()),
+            ) {
+                PrincipalUid::new(pt, who.subject())
+            } else if let Some(principal) = viewer.principal().filter(|p| p.id() == who.subject()) {
+                Ok(principal)
+            } else {
+                PrincipalUid::new(who.guard().as_str(), who.subject())
+            }
             .map_err(|err| into_resource_error(kxed_core::AppErr::from(err)))?;
         let resource_uid = record
             .resource_uid()

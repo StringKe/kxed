@@ -151,6 +151,7 @@ pub struct AuthGuards {
     paths: PathPrefixTable<GuardName>,
     policy: PathPolicy,
     login_pages: BTreeMap<GuardName, LoginPage>,
+    principal_type: Option<String>,
 }
 
 impl AuthGuards {
@@ -174,7 +175,13 @@ impl AuthGuards {
             ),
             policy: PathPolicy::compile(config, &registered.rules(), transports),
             login_pages: registered.login_pages.clone(),
+            principal_type: config.principal_type.clone(),
         }
+    }
+
+    /// 返回 `auth.principal_type` 配置的 Cedar 主体实体类型；未配置时返回 `None`。
+    pub fn principal_type(&self) -> Option<&str> {
+        self.principal_type.as_deref()
     }
 
     /// 查询指定 `guard` 登记的登录页路径；未登记时返回 `None`，带回跳参数的完整地址可通过 [`crate::auth::login_url`] 拼接。
