@@ -134,9 +134,9 @@ test('a focused modal panel draws no focus ring of its own', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Save', exact: true }).focus()
     await page.keyboard.press('Enter')
-    await page.getByRole('dialog', { name: 'Save profile' }).waitFor()
-    const style = await page.evaluate(() => {
-      const panel = document.querySelector('.kxed-modal:not([hidden]) .kxed-modal-panel[tabindex]')
+    const dialog = page.getByRole('dialog', { name: 'Save profile' })
+    await dialog.waitFor()
+    const style = await dialog.evaluate((panel) => {
       panel.focus()
       return document.activeElement === panel ? getComputedStyle(panel).outlineStyle : null
     })
@@ -144,8 +144,8 @@ test('a focused modal panel draws no focus ring of its own', async () => {
   })
 })
 
-// 同一行的搜索框、自定义筛选下拉与每页条数下拉在鼠标聚焦后都要按 :focus 换主色边框。
-test('mouse focus turns the toolbar search, the filter select and the page size select primary', async () => {
+// Escape 会把焦点移回筛选器，只在收起分组与每页条数下拉时发送。
+test('mouse focus turns the toolbar search, the group select and the page size select primary', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
     const primary = await page.evaluate(() => {
       const probe = document.createElement('span')
@@ -159,7 +159,7 @@ test('mouse focus turns the toolbar search, the filter select and the page size 
     for (const selector of controls) {
       const control = page.locator(selector).first()
       await control.click()
-      await page.keyboard.press('Escape')
+      if ((await control.getAttribute('role')) === 'combobox') await page.keyboard.press('Escape')
       await control.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
       const border = await control.evaluate((element) => (document.activeElement === element ? getComputedStyle(element).borderTopColor : null))
       assert.equal(border, primary, `${selector} is focused with a primary border`)

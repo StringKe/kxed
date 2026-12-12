@@ -149,25 +149,13 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
     const dialog = page.getByRole('dialog', { name: 'Edit profile' })
     await dialog.waitFor()
     // 打开时面板在可见后的某一帧取得焦点，先等它落下，否则会抢走下面给输入框的焦点和方向键。
-    await page.waitForFunction(() => document.activeElement?.closest('[role=dialog]'))
+    await page.waitForFunction(() => document.activeElement?.closest('[role=dialog]') && !document.querySelector('.kxed-modal-enter'))
     const input = dialog.getByRole('combobox', { name: 'Country' })
     await input.focus()
     await input.press('ArrowDown')
     const popup = dialog.locator('.kxed-picker-popup')
     await popup.getByRole('option', { name: 'Germany' }).waitFor()
-    const seen = await popup.evaluate(async (element) => {
-      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
-      const box = element.getBoundingClientRect()
-      const panel = element.closest('.kxed-modal-panel').getBoundingClientRect()
-      const corners = [
-        [box.left + 2, box.top + 2],
-        [box.right - 2, box.top + 2],
-        [box.left + 2, box.bottom - 2],
-        [box.right - 2, box.bottom - 2],
-      ]
-      return { overflows: box.bottom > panel.bottom, inside: corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y))) }
-    })
-    assert.deepEqual(seen, { overflows: true, inside: true }, 'the popup reaches past the panel edge and every corner is the popup itself')
+    assert.deepEqual(await wholeOutside(popup, '.kxed-modal-panel', 'bottom'), WHOLE, 'the popup reaches past the panel edge and every corner is the popup itself')
   })
 })
 
@@ -187,7 +175,7 @@ function wholeOutside(locator, container, edge) {
       ]
       // Tooltip 面板是 pointer-events: none，命中测试会穿过它；取点时临时放开，判的仍是绘制层叠。
       const pointerEvents = element.style.pointerEvents
-      element.style.pointerEvents = 'auto'
+      if (element.getAttribute('role') === 'tooltip') element.style.pointerEvents = 'auto'
       const inside = corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y)))
       element.style.pointerEvents = pointerEvents
       return { overflows: side === 'top' ? box.top < outer.top : box.bottom > outer.bottom, inside }
@@ -245,8 +233,8 @@ test('a row menu in a scrolling table reaches past the scroll area and shows who
   })
 })
 
-// 树节点展开按钮常驻 aria-expanded="true"，所在固定格留在 z-sticky；只有打开删除确认的固定格抬到 z-dropdown。
-test('an expanded tree node keeps its fixed cell at the sticky layer, an open delete confirmation lifts its cell to the dropdown layer', async () => {
+// 展开的树节点留在 sticky 层，确认浮层使用 dropdown 层，所在固定格须高于同列其他格且低于顶栏。
+test('an expanded tree node stays sticky, the delete confirmation lifts its cell below the topbar and uses the dropdown layer', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     const table = page.locator('table', { has: page.locator('caption', { hasText: 'Warehouses' }) })
     const cellOf = (locator) => locator.locator('xpath=ancestor::td[1]')
@@ -258,9 +246,13 @@ test('an expanded tree node keeps its fixed cell at the sticky layer, an open de
 
     const trigger = table.getByRole('button', { name: 'Delete warehouse' }).first()
     await trigger.click()
-    await page.getByRole('alertdialog').filter({ visible: true }).waitFor()
+    const confirmation = page.getByRole('alertdialog').filter({ visible: true })
+    await confirmation.waitFor()
     assert.match(await cellOf(trigger).getAttribute('class'), /kxed-table-fixed-end/)
-    assert.equal(await zIndex(cellOf(trigger)), await zToken(page, '--kxed-z-dropdown'))
+    assert.equal(await zIndex(confirmation), await zToken(page, '--kxed-z-dropdown'))
+    const lifted = Number(await zIndex(cellOf(trigger)))
+    assert.equal(lifted, Number(await zToken(page, '--kxed-z-topbar')) - 1)
+    assert.ok(lifted > Number(await zToken(page, '--kxed-z-sticky')))
     assert.equal(await zIndex(cellOf(toggle)), await zToken(page, '--kxed-z-sticky'))
   })
 })
@@ -279,7 +271,7 @@ test('confirming a warehouse delete calls its procedure and reports success', as
   })
 })
 
-// 浮层压在吸底操作区上方：面板滚到底之后，浮层的下沿两角仍是浮层，不是 Save shipment 所在的操作区。
+// 矮视口向上避让。增高到恰能向下展开且与吸底操作区相交时，四角仍须命中浮层。
 test('a suggestion popup at the bottom of a drawer is reachable by scrolling and not covered by the footer', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
@@ -293,6 +285,15 @@ test('a suggestion popup at the bottom of a drawer is reachable by scrolling and
     await popup.getByRole('option', { name: 'FedEx' }).waitFor()
     await popup.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
     await dialog.evaluate((panel) => panel.scrollTo({ top: panel.scrollHeight }))
+    await dialog.locator('.kxed-picker-popup[data-kxed-placement="top"]').waitFor()
+    assert.equal((await wholeOutside(popup, '.kxed-drawer-body', 'bottom')).inside, true)
+    const height = await dialog.evaluate((panel) => {
+      const trigger = panel.querySelector('.kxed-autocomplete').getBoundingClientRect()
+      const footer = panel.querySelector('.kxed-drawer-footer').offsetHeight
+      return Math.ceil(trigger.bottom + panel.scrollTop + panel.querySelector('.kxed-picker-popup').offsetHeight + footer / 2)
+    })
+    await page.setViewportSize({ width: LIGHT.viewport.width, height })
+    await dialog.locator('.kxed-picker-popup[data-kxed-placement="bottom"]').waitFor()
     const seen = await wholeOutside(popup, '.kxed-drawer-body', 'bottom')
     assert.deepEqual(seen, WHOLE, 'the popup reaches past the drawer body and every corner is the popup itself')
   })

@@ -50,16 +50,18 @@ test('a collapsed desktop sidebar keeps every entry visible, named and explained
     await tip.waitFor()
     assert.equal((await tip.textContent()).trim(), entries[0].label)
     // end 方向的缩放原点贴着触发器一侧：从左到右在面板左缘，从右到左在面板右缘。
-    const origins = await tip.evaluate((panel) => {
-      const read = () => parseFloat(getComputedStyle(panel).transformOrigin)
-      const ltr = read()
-      document.documentElement.dir = 'rtl'
-      const rtl = read()
-      document.documentElement.removeAttribute('dir')
-      return { ltr, rtl, width: panel.offsetWidth }
-    })
-    assert.equal(origins.ltr, 0)
-    assert.ok(Math.abs(origins.rtl - origins.width) < 1, JSON.stringify(origins))
+    const origin = () => tip.evaluate((panel) => ({ x: parseFloat(getComputedStyle(panel).transformOrigin), width: panel.offsetWidth, direction: getComputedStyle(panel).direction }))
+    const ltr = await origin()
+    assert.equal(ltr.direction, 'ltr')
+    assert.equal(ltr.x, 0)
+    await page.mouse.move(LIGHT.viewport.width / 2, 0)
+    await tip.waitFor({ state: 'hidden' })
+    await page.evaluate(() => (document.documentElement.dir = 'rtl'))
+    await first.locator('.kxed-nav-item').hover()
+    await tip.waitFor()
+    const rtl = await origin()
+    assert.equal(rtl.direction, 'rtl')
+    assert.ok(Math.abs(rtl.x - rtl.width) < 1, JSON.stringify(rtl))
   })
 })
 
