@@ -1,0 +1,237 @@
+import { SseParser } from './sse-parser'
+import { computeBackoffDelay, parseRetryAfterMs, resolveHeaders } from './types'
+import type { ClientState, HeaderMap, HeadersProvider, PushStreamClient, RetryPolicy, SseEvent, Unsubscribe } from './types'
+
+export class SseHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs = 0,
+  ) {
+    super(`SSE HTTP ${status}`)
+    this.name = 'SseHttpError'
+  }
+}
+
+export interface SseClientOptions {
+  url: string
+  headers?: HeadersProvider
+  credentials?: RequestCredentials
+  lastEventId?: string
+  retry?: RetryPolicy
+  fatalStatuses?: number[]
+  fetch?: typeof globalThis.fetch
+  setTimeout?: typeof globalThis.setTimeout
+  clearTimeout?: typeof globalThis.clearTimeout
+}
+
+export class SseClient implements PushStreamClient<SseEvent> {
+  readonly protocol = 'sse'
+  readonly url: string
+  private currentState: ClientState = 'idle'
+  private readonly stateListeners = new Set<(state: ClientState) => void>()
+  private readonly messageListeners = new Set<(event: SseEvent) => void>()
+  private readonly errorListeners = new Set<(error: unknown) => void>()
+  private readonly fatalStatuses: Set<number>
+  private readonly fetchImpl: typeof globalThis.fetch
+  private readonly setTimer: typeof globalThis.setTimeout
+  private readonly clearTimer: typeof globalThis.clearTimeout
+  private headerOverrides: HeaderMap = {}
+  private lastEventId: string
+  private serverRetryMs: number | undefined
+  private controller: AbortController | null = null
+  private reconnectTimer: ReturnType<typeof globalThis.setTimeout> | null = null
+  private attempt = 0
+  private generation = 0
+
+  constructor(private readonly options: SseClientOptions) {
+    this.url = options.url
+    this.lastEventId = options.lastEventId ?? ''
+    this.fatalStatuses = new Set(options.fatalStatuses ?? [401, 403])
+    this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init))
+    this.setTimer = options.setTimeout ?? globalThis.setTimeout.bind(globalThis)
+    this.clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
+  }
+
+  state(): ClientState {
+    return this.currentState
+  }
+
+  getLastEventId(): string {
+    return this.lastEventId
+  }
+
+  onState(listener: (state: ClientState) => void): Unsubscribe {
+    this.stateListeners.add(listener)
+    return () => {
+      this.stateListeners.delete(listener)
+    }
+  }
+
+  onMessage(listener: (event: SseEvent) => void): Unsubscribe {
+    this.messageListeners.add(listener)
+    return () => {
+      this.messageListeners.delete(listener)
+    }
+  }
+
+  onEvent(eventName: string, listener: (event: SseEvent) => void): Unsubscribe {
+    return this.onMessage((event) => {
+      if (event.event === eventName) listener(event)
+    })
+  }
+
+  onError(listener: (error: unknown) => void): Unsubscribe {
+    this.errorListeners.add(listener)
+    return () => {
+      this.errorListeners.delete(listener)
+    }
+  }
+
+  connect(): void {
+    if (this.currentState === 'connecting' || this.currentState === 'open') return
+    this.clearReconnectTimer()
+    this.attempt = 0
+    this.generation += 1
+    void this.openStream(this.generation)
+  }
+
+  rebind(headers: HeaderMap): void {
+    this.headerOverrides = { ...this.headerOverrides, ...headers }
+    if (this.currentState === 'idle' || this.currentState === 'closed') return
+    this.clearReconnectTimer()
+    this.abortCurrent()
+    this.attempt = 0
+    this.generation += 1
+    void this.openStream(this.generation)
+  }
+
+  close(): void {
+    if (this.currentState === 'closed') return
+    this.generation += 1
+    this.clearReconnectTimer()
+    this.abortCurrent()
+    this.setState('closed')
+  }
+
+  private async openStream(gen: number): Promise<void> {
+    if (gen !== this.generation) return
+    this.setState(this.attempt === 0 ? 'connecting' : 'reconnecting')
+    const controller = new AbortController()
+    this.controller = controller
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+
+    try {
+      const baseHeaders = await resolveHeaders(this.options.headers)
+      if (gen !== this.generation) return
+      const headers: HeaderMap = { accept: 'text/event-stream', 'cache-control': 'no-cache', ...baseHeaders, ...this.headerOverrides }
+      if (this.lastEventId) headers['last-event-id'] = this.lastEventId
+
+      const response = await this.fetchImpl(this.url, {
+        method: 'GET',
+        credentials: this.options.credentials ?? 'same-origin',
+        headers,
+        signal: controller.signal,
+      })
+      if (gen !== this.generation) return
+      if (!response.ok) {
+        const retryAfter = parseRetryAfterMs(response.headers?.get('retry-after') ?? null)
+        throw new SseHttpError(response.status, retryAfter)
+      }
+
+      this.attempt = 0
+      this.setState('open')
+      if (!response.body) {
+        this.scheduleReconnect(gen, new Error('SSE response body is empty'))
+        return
+      }
+
+      const parser = new SseParser({
+        onEvent: (event) => {
+          if (gen !== this.generation) return
+          if (event.id !== undefined) this.lastEventId = event.id
+          for (const listener of this.messageListeners) listener(event)
+        },
+        onRetry: (ms) => {
+          this.serverRetryMs = ms
+        },
+      })
+      if (this.lastEventId) parser.setLastEventId(this.lastEventId)
+
+      reader = response.body.getReader()
+      while (gen === this.generation) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value && value.byteLength > 0) parser.feed(value)
+      }
+      if (gen !== this.generation) return
+      parser.flush()
+      this.scheduleReconnect(gen, new Error('SSE stream ended'))
+    } catch (error) {
+      if (gen !== this.generation || controller.signal.aborted) return
+      this.emitError(error)
+      if (error instanceof SseHttpError && this.fatalStatuses.has(error.status)) {
+        this.setState('closed')
+        return
+      }
+      this.scheduleReconnect(gen, error)
+    } finally {
+      if (this.controller === controller) this.controller = null
+      if (reader) {
+        try {
+          await reader.cancel()
+        } catch {
+          // 忽略已取消流的异常
+        }
+      }
+    }
+  }
+
+  private scheduleReconnect(gen: number, error: unknown): void {
+    if (gen !== this.generation || this.currentState === 'closed') return
+    const policy = this.options.retry
+    const maxAttempts = policy?.maxAttempts ?? Number.POSITIVE_INFINITY
+    if (this.attempt >= maxAttempts || (policy?.shouldRetry && !policy.shouldRetry(error, this.attempt))) {
+      this.setState('closed')
+      return
+    }
+    const retryAfter = error instanceof SseHttpError ? error.retryAfterMs : 0
+    const effectivePolicy: RetryPolicy = {
+      ...policy,
+      baseDelayMs: this.serverRetryMs ?? policy?.baseDelayMs ?? 250,
+    }
+    const delay = computeBackoffDelay(this.attempt, effectivePolicy, retryAfter)
+    this.attempt += 1
+    this.setState('reconnecting')
+    this.reconnectTimer = this.setTimer(() => {
+      this.reconnectTimer = null
+      if (gen === this.generation) void this.openStream(gen)
+    }, delay)
+  }
+
+  private abortCurrent(): void {
+    const controller = this.controller
+    this.controller = null
+    controller?.abort(new DOMException('SSE stream aborted', 'AbortError'))
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      this.clearTimer(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+  }
+
+  private setState(next: ClientState): void {
+    if (this.currentState === next) return
+    this.currentState = next
+    for (const listener of this.stateListeners) listener(next)
+  }
+
+  private emitError(error: unknown): void {
+    for (const listener of this.errorListeners) listener(error)
+  }
+}
+
+export function createSseClient(options: SseClientOptions): SseClient {
+  return new SseClient(options)
+}
