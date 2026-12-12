@@ -13,6 +13,10 @@ pub const ADMIN: &str = "admin";
 pub const MEMBER: &str = "member";
 pub const BUSINESS_ROLES: &[&str] = &[ADMIN, MEMBER];
 
+pub fn may_manage_members(tenant: &str, role: Option<&str>) -> bool {
+    tenant != OPERATIONS && role == Some(ADMIN)
+}
+
 #[derive(Clone)]
 pub struct BusinessRoles;
 
@@ -75,7 +79,7 @@ impl TenantAuthorizer {
         let operator =
             tenant == OPERATIONS && role == OPERATOR && request.context.impersonator.is_none();
         match request.action.as_str() {
-            "Account::Action::ManageMembers" => Ok(tenant != OPERATIONS && role == ADMIN),
+            "Account::Action::ManageMembers" => Ok(may_manage_members(tenant, Some(role))),
             "Account::Action::ManageUsers"
             | "Account::Action::ManageTenants"
             | "Ops::Action::ManageQueues"

@@ -19,9 +19,12 @@ pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppE
     let viewer = ctx.viewer()?;
     let accounts = ctx.fly_accounts()?;
     let admin = accounts.admin_of(&viewer).await?;
-    let is_tenant_admin = viewer.tenant() == Some(input.tenant.as_str())
-        && accounts.member_role_of(&viewer).await?.as_deref() == Some(crate::roles::ADMIN);
-    if !is_tenant_admin {
+    if viewer.tenant() != Some(input.tenant.as_str())
+        || !crate::roles::may_manage_members(
+            &input.tenant,
+            accounts.member_role_of(&viewer).await?.as_deref(),
+        )
+    {
         return Err(AppErr::new(
             StatusCode::FORBIDDEN,
             "only a tenant admin may invite members",

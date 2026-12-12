@@ -47,6 +47,43 @@ pub(crate) fn runtime() -> kxed::tokio::runtime::Runtime {
 }
 
 #[test]
+fn the_business_admin_role_does_not_allow_invitations_in_operations() {
+    let directory = tempfile::tempdir().unwrap();
+    runtime().block_on(async {
+        let app = TestApp::start(build_app(loader(directory.path())).unwrap())
+            .await
+            .unwrap();
+        let ctx = app.app().clone();
+        let accounts = ctx.fly_accounts().unwrap();
+        let admin = accounts.admin().unwrap();
+        seed::demo_accounts(admin, PASSWORD).await.unwrap();
+        let ops = seed::OPERATIONS;
+        let olivia = admin.require_user_id("olivia").await.unwrap();
+        let bob = admin.require_user_id("bob").await.unwrap();
+        admin
+            .update_member_in_tenant(olivia, ops, crate::roles::ADMIN)
+            .await
+            .unwrap();
+        let two_factor = ctx.fly_two_factor().unwrap();
+        let login = two_factor.login("olivia", SecretString::from(PASSWORD), Some(ops));
+        let Ok(LoginStep::Authenticated(operator)) = login.await else {
+            panic!("expected a signed-in operations member");
+        };
+        let client = app.acting_as(operator).await;
+        let path = invite::ROUTE.replace("{tenant}", ops);
+        for role in crate::roles::BUSINESS_ROLES {
+            client
+                .post_json(&path, &json!({"username": "bob", "role": role}))
+                .await
+                .assert_status(403)
+                .assert_error_code("fly_account_denied");
+            assert_eq!(admin.find_role_in_tenant(bob, ops).await.unwrap(), None);
+        }
+        app.shutdown().await.unwrap();
+    });
+}
+
+#[test]
 fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in() {
     let directory = tempfile::tempdir().unwrap();
     let loader = loader(directory.path());

@@ -985,7 +985,7 @@ let viewer = ctx.viewer()?;
 let accounts = ctx.fly_accounts()?;
 let admin = accounts.admin_of(&viewer).await?;
 if viewer.tenant() != Some(input.tenant.as_str())
-    || accounts.member_role_of(&viewer).await?.as_deref() != Some(roles::ADMIN)
+    || !roles::may_manage_members(&input.tenant, accounts.member_role_of(&viewer).await?.as_deref())
 {
     return Err(AppErr::forbidden().with_code("fly_account_denied"));
 }
