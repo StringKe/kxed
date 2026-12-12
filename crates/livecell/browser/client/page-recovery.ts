@@ -10,7 +10,7 @@ export const TOPIC_LAGGED = 'topic_lagged'
 const REAUTHENTICATE_KEY = 'kxed:livecell:reauthenticate'
 const REAUTHENTICATE_WINDOW_MS = 30_000
 
-export type RecoveryAction = 'reauthenticate' | 'expired' | 'reconcile'
+export type RecoveryAction = 'reauthenticate' | 'expired' | 'reconcile' | 'stream_expired'
 
 export interface PageRecoveryHost {
   failClosed(error: Error): void
@@ -36,12 +36,29 @@ export class PageRecovery {
   apply(action: RecoveryAction | null) {
     if (action === 'reauthenticate') this.reauthenticate()
     else if (action === 'expired') this.expire('gone')
-    else if (action === 'reconcile') void this.host.remount()
+    else if (action === 'reconcile') void this.reconcileOrReload()
+    else if (action === 'stream_expired') void this.reconcileOrReload('gone')
   }
 
   expire(reason: string) {
     if (!this.close(new Error('Livecell page expired'))) return
     announceExpired(reason)
+  }
+
+  private async reconcileOrReload(reason = 'remount') {
+    if (this.closed) return
+    const restored = await this.host.remount()
+    if (restored || this.closed) return
+    if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
+      this.expire(reason)
+      return
+    }
+    if (!claimReload()) {
+      this.expire(reason)
+      return
+    }
+    if (!this.close(new Error('Livecell page reloading'))) return
+    window.location.assign(window.location.href)
   }
 
   private reauthenticate() {

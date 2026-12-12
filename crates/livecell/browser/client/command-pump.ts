@@ -324,12 +324,12 @@ export class CommandPump {
   }
 
   // 重挂成功或失败后解除 'remount' 态并重启 transport：当前 WS 绑定重挂前的 page token，必须重连才能用新 token 完成握手。
-  resumeFromRemount() {
+  resumeFromRemount(restartTransport = true) {
     if (this.paused !== 'remount') return
     this.paused = false
     this.transports.stop()
     // 挂载失败时仍是占位 page：连接它只会换来一条重挂信号，等下一次挂载成功再连。
-    if (!this.state.detached) this.transports.start(this.state.pushTransport)
+    if (restartTransport && !this.state.detached) this.transports.start(this.state.pushTransport)
     this.pump()
   }
 

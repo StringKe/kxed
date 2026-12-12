@@ -19,6 +19,9 @@ export interface SseClientOptions {
   lastEventId?: string
   retry?: RetryPolicy
   fatalStatuses?: number[]
+  minStableMs?: number
+  isHealthyEvent?: (event: SseEvent) => boolean
+  now?: () => number
   fetch?: typeof globalThis.fetch
   setTimeout?: typeof globalThis.setTimeout
   clearTimeout?: typeof globalThis.clearTimeout
@@ -32,6 +35,9 @@ export class SseClient implements PushStreamClient<SseEvent> {
   private readonly messageListeners = new Set<(event: SseEvent) => void>()
   private readonly errorListeners = new Set<(error: unknown) => void>()
   private readonly fatalStatuses: Set<number>
+  private readonly minStableMs: number
+  private readonly isHealthyEvent: (event: SseEvent) => boolean
+  private readonly now: () => number
   private readonly fetchImpl: typeof globalThis.fetch
   private readonly setTimer: typeof globalThis.setTimeout
   private readonly clearTimer: typeof globalThis.clearTimeout
@@ -47,6 +53,9 @@ export class SseClient implements PushStreamClient<SseEvent> {
     this.url = options.url
     this.lastEventId = options.lastEventId ?? ''
     this.fatalStatuses = new Set(options.fatalStatuses ?? [401, 403])
+    this.minStableMs = options.minStableMs ?? 1_000
+    this.isHealthyEvent = options.isHealthyEvent ?? (() => true)
+    this.now = options.now ?? (() => Date.now())
     this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init))
     this.setTimer = options.setTimeout ?? globalThis.setTimeout.bind(globalThis)
     this.clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
@@ -138,18 +147,29 @@ export class SseClient implements PushStreamClient<SseEvent> {
         throw new SseHttpError(response.status, retryAfter)
       }
 
-      this.attempt = 0
+      const openedAt = this.now()
+      let receivedHealthy = false
       this.setState('open')
       if (!response.body) {
         this.scheduleReconnect(gen, new Error('SSE response body is empty'))
         return
       }
 
+      const markHealthy = () => {
+        receivedHealthy = true
+        if (this.now() - openedAt >= this.minStableMs) this.attempt = 0
+      }
+
       const parser = new SseParser({
         onEvent: (event) => {
           if (gen !== this.generation) return
           if (event.id !== undefined) this.lastEventId = event.id
+          if (this.isHealthyEvent(event)) markHealthy()
           for (const listener of this.messageListeners) listener(event)
+        },
+        onComment: () => {
+          if (gen !== this.generation) return
+          markHealthy()
         },
         onRetry: (ms) => {
           this.serverRetryMs = ms
@@ -163,8 +183,10 @@ export class SseClient implements PushStreamClient<SseEvent> {
         if (done) break
         if (value && value.byteLength > 0) parser.feed(value)
       }
-      if (gen !== this.generation) return
+      if (gen !== this.generation || this.currentState === 'closed') return
       parser.flush()
+      if (gen !== this.generation || this.currentState === 'closed') return
+      if (receivedHealthy && this.now() - openedAt >= this.minStableMs) this.attempt = 0
       this.scheduleReconnect(gen, new Error('SSE stream ended'))
     } catch (error) {
       if (gen !== this.generation || controller.signal.aborted) return

@@ -19,11 +19,25 @@ export interface SsePushLifecycle {
   connected?: () => void
   unauthorized(): void
   reconcile(): void
+  expired?: () => void
   malformed(error: unknown): void
 }
 
 const UNAUTHORIZED_EVENT = 'kxed.unauthorized'
 const SSE_CONNECT_EVENT_ID = 'sse-connect'
+
+function isHealthySseFrame(event: SseEvent): boolean {
+  if (event.event === UNAUTHORIZED_EVENT || !event.data) return false
+  try {
+    const parsed = JSON.parse(event.data) as Record<string, unknown> | null
+    if (!parsed || typeof parsed !== 'object') return false
+    if (parsed.error) return false
+    if (Array.isArray(parsed.effects) && parsed.effects.some((effect: any) => effect?.kind === 'remount')) return false
+    return true
+  } catch {
+    return false
+  }
+}
 
 export class SsePushTransport {
   private sse: SseClient | null = null
@@ -113,6 +127,8 @@ export class SsePushTransport {
     const client = new SseClient({
       url: `${endpoint}/stream`,
       headers: () => this.buildHeaders(this.credentials()),
+      retry: { baseDelayMs: 500, maxDelayMs: 30_000 },
+      isHealthyEvent: isHealthySseFrame,
       fetch: async (input, init) => {
         const response = await globalThis.fetch(input, init)
         if (gen === this.generation && response.ok) {
@@ -187,13 +203,48 @@ export class SsePushTransport {
     }
     if (parsed && typeof parsed === 'object') {
       const record = parsed as Record<string, unknown>
+      const err = record.error as { code?: string; message?: string } | null | undefined
+      const hasRemount = Array.isArray(record.effects) && record.effects.some((effect: any) => effect?.kind === 'remount')
+      if (hasRemount) {
+        this.stop()
+        this.lifecycle.reconcile()
+        return
+      }
       if (record.event_id === SSE_CONNECT_EVENT_ID) {
-        const err = record.error as { code?: string } | null | undefined
-        if (err?.code === 'revision_conflict') {
-          this.lifecycle.reconcile()
+        if (err) {
+          if (err.code === 'unauthorized') {
+            this.stop()
+            this.lifecycle.unauthorized()
+            return
+          }
+          if (err.code === 'page_gone') {
+            this.stop()
+            if (this.lifecycle.expired) this.lifecycle.expired()
+            else this.lifecycle.reconcile()
+            return
+          }
+          if (err.code === 'revision_conflict' || err.code === 'topic_lagged') {
+            this.stop()
+            this.lifecycle.reconcile()
+            return
+          }
+          this.lifecycle.malformed(new Error(err.message || `Livecell SSE connect error: ${err.code || 'unknown'}`))
           return
         }
         delete record.event_id
+      } else if (err?.code === 'unauthorized') {
+        this.stop()
+        this.lifecycle.unauthorized()
+        return
+      } else if (err?.code === 'page_gone') {
+        this.stop()
+        if (this.lifecycle.expired) this.lifecycle.expired()
+        else this.lifecycle.reconcile()
+        return
+      } else if (err?.code === 'topic_lagged') {
+        this.stop()
+        this.lifecycle.reconcile()
+        return
       }
       void this.receive(record)
     }
