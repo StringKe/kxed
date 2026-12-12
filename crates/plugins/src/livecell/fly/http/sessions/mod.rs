@@ -176,6 +176,9 @@ pub(super) async fn revoke(
         )
         .await;
     }
+    if let Some(sso) = &installed.stateless_sso {
+        sso.evict_session(subject, &form.session_id);
+    }
     tracing::info!(
         target: "kxed::livecell::admin",
         guard = %auth.guard(),
@@ -215,10 +218,14 @@ pub(super) async fn revoke_others(
     within_actor(actor, async {
         for info in active {
             if info.id != current_id {
+                let id = info.id;
                 revoked_total += auth
-                    .revoke(subject, RevokeScope::Session(info.id))
+                    .revoke(subject, RevokeScope::Session(id.clone()))
                     .await
                     .map_err(map_auth_err)?;
+                if let Some(sso) = &installed.stateless_sso {
+                    sso.evict_session(subject, &id);
+                }
             }
         }
         Ok::<(), Failure>(())

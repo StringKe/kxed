@@ -6,6 +6,8 @@ mod resolve;
 mod tests;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
+#[cfg(feature = "auth-session")]
+pub(crate) use cookie_fallback::SessionCookieClear;
 pub(crate) use cookie_fallback::StatelessCookieFallback;
 #[cfg(feature = "livecell-fly")]
 pub(crate) use cookie_fallback::{StatelessCookieVerifier, VerifiedStatelessCookie};
@@ -13,7 +15,7 @@ pub(crate) use cookie_fallback::{StatelessCookieVerifier, VerifiedStatelessCooki
 pub(crate) use resolve::{bearer_token, Rejection};
 
 use crate::auth::jwt::JwtVerifier;
-use crate::auth::login_page::{is_navigation, login_redirect};
+use crate::auth::login_page::{is_navigation, login_redirect, login_redirect_with_status};
 use crate::auth::stateful::token_guard;
 use crate::auth::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::Request;
@@ -44,6 +46,8 @@ pub(crate) struct AuthRuntime {
     metrics: Arc<AuthMetrics>,
     pub(super) cookie_fallback: Arc<StatelessCookieFallback>,
     pub(super) principal_type: Option<String>,
+    #[cfg(feature = "auth-session")]
+    session_cookie_clear: Option<SessionCookieClear>,
 }
 
 impl AuthRuntime {
@@ -61,7 +65,20 @@ impl AuthRuntime {
             metrics,
             cookie_fallback,
             principal_type: config.principal_type.clone(),
+            #[cfg(feature = "auth-session")]
+            session_cookie_clear: None,
         }))
+    }
+
+    #[cfg(feature = "auth-session")]
+    pub(crate) fn with_session_cookie_clear(
+        mut self: Arc<Self>,
+        clear: Option<SessionCookieClear>,
+    ) -> Arc<Self> {
+        if let Some(inner) = Arc::get_mut(&mut self) {
+            inner.session_cookie_clear = clear;
+        }
+        self
     }
 
     pub(super) async fn token_identity(
@@ -202,7 +219,7 @@ where
     let bearer = credentials.token.is_some();
     #[cfg(feature = "auth-session")]
     let session = credentials.session.as_session().cloned();
-    if let Err(rejection) = resolve_identities(
+    let stale_session_binding = match resolve_identities(
         runtime,
         credentials,
         request.headers(),
@@ -212,8 +229,9 @@ where
     )
     .await
     {
-        return rejection.record(metrics, guard);
-    }
+        Ok(stale) => stale,
+        Err(rejection) => return rejection.record(metrics, guard),
+    };
     #[cfg(feature = "auth-session")]
     if !stateless_session {
         let guards = &runtime.guards;
@@ -237,7 +255,15 @@ where
             .filter(|_| !bearer && is_navigation(&request));
         if let Some(login) = login {
             metrics.record(guard, AuthOutcome::Unauthorized);
-            return login_redirect(login, &request);
+            return redirect_unauthenticated(
+                runtime,
+                login,
+                request,
+                stale_session_binding,
+                #[cfg(feature = "auth-session")]
+                session.as_ref(),
+            )
+            .await;
         }
         return LayerRejection::Unauthorized.record(metrics, guard);
     }
@@ -248,5 +274,62 @@ where
     };
     metrics.record(guard, outcome);
     let Ok(response) = next.call(request).await;
+    response
+}
+
+async fn redirect_unauthenticated(
+    runtime: &AuthRuntime,
+    login: &str,
+    request: Request,
+    stale_session_binding: bool,
+    #[cfg(feature = "auth-session")] session: Option<&crate::session::Session>,
+) -> Response {
+    let clear_sso = runtime
+        .cookie_fallback
+        .clear_cookie_header(request.headers());
+    #[cfg(feature = "auth-session")]
+    let has_session_cookie = runtime
+        .session_cookie_clear
+        .as_ref()
+        .is_some_and(|spec| spec.has_cookie(request.headers()));
+    #[cfg(feature = "auth-session")]
+    let session_missing_in_store =
+        has_session_cookie && session.is_none_or(|sess| sess.id().is_none());
+    #[cfg(not(feature = "auth-session"))]
+    let session_missing_in_store = false;
+
+    let clearing_stale = stale_session_binding || clear_sso.is_some() || session_missing_in_store;
+    if !clearing_stale {
+        return login_redirect(login, &request);
+    }
+
+    let mut response = login_redirect_with_status(login, &request, StatusCode::SEE_OTHER);
+    drop(request);
+    #[cfg(feature = "auth-session")]
+    let mut flushed_session = false;
+    #[cfg(feature = "auth-session")]
+    if let Some(sess) = session {
+        if sess.id().is_some() && sess.flush().await.is_ok() {
+            flushed_session = true;
+        }
+    }
+
+    #[cfg(feature = "auth-session")]
+    if has_session_cookie && !flushed_session {
+        if let Some(clear) = runtime
+            .session_cookie_clear
+            .as_ref()
+            .and_then(SessionCookieClear::clear_header)
+        {
+            response
+                .headers_mut()
+                .append(axum::http::header::SET_COOKIE, clear);
+        }
+    }
+    if let Some(clear_sso) = clear_sso {
+        response
+            .headers_mut()
+            .append(axum::http::header::SET_COOKIE, clear_sso);
+    }
     response
 }

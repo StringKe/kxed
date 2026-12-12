@@ -30,10 +30,27 @@ const LOGIN_PATH: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'}');
 
-/// 仅对接受 HTML 的 GET/HEAD 页面导航重定向，表单 POST 提交直接返回 401 避免丢失请求体。
+/// 仅对接受 HTML 的浏览器 GET/HEAD 页面导航重定向，表单 POST、AJAX/XHR 与非导航 fetch 保持返回 401。
 pub(crate) fn is_navigation(request: &Request) -> bool {
-    matches!(*request.method(), Method::GET | Method::HEAD)
-        && kxed_core::accepts_html(request.headers())
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return false;
+    }
+    let headers = request.headers();
+    if headers
+        .get("x-requested-with")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("xmlhttprequest"))
+    {
+        return false;
+    }
+    if headers
+        .get("sec-fetch-mode")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !v.eq_ignore_ascii_case("navigate"))
+    {
+        return false;
+    }
+    kxed_core::accepts_html(headers)
 }
 
 /// 拼接带 `return_to` 查询参数的登录页地址：`login` 按路径规则百分号编码，`target`（原路径与查询串）整段编码进 `return_to`。
@@ -66,12 +83,20 @@ pub fn return_path<'a>(raw: &'a str, account_routes: &[&str]) -> Option<&'a str>
 }
 
 pub(crate) fn login_redirect(login: &str, request: &Request) -> Response {
+    login_redirect_with_status(login, request, StatusCode::FOUND)
+}
+
+pub(crate) fn login_redirect_with_status(
+    login: &str,
+    request: &Request,
+    status: StatusCode,
+) -> Response {
     let target = request
         .uri()
         .path_and_query()
         .map_or("/", |target| target.as_str());
     match location_header(&login_url(login, target)) {
-        Ok(value) => (StatusCode::FOUND, [(LOCATION, value)]).into_response(),
+        Ok(value) => (status, [(LOCATION, value)]).into_response(),
         Err(error) => error.into_response(),
     }
 }

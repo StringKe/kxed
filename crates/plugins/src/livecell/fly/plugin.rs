@@ -91,9 +91,9 @@ impl Plugin for FlyAccountPlugin {
             .token_lifetime;
         let installed_sso = session::install_sso(
             &context,
+            &self.accounts,
             &sso,
-            guard,
-            self.accounts.configured_principal_type(),
+            sessions.clone(),
             self.shared_session_store,
             &mut self.cookie_fallback,
         )?;

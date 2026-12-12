@@ -233,6 +233,8 @@ impl Plugin for AuthPlugin {
         let runtime =
             AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id, cookie_fallback)
                 .map_err(PluginError::into_config)?;
+        #[cfg(feature = "auth-session")]
+        let runtime = runtime.with_session_cookie_clear(session_cookie_clear(&ctx));
         let bearer = runtime.clone();
         ctx.provide(kxed_runtime::procedure::BearerResolution::new(
             move |token: std::sync::Arc<str>| {
@@ -317,4 +319,22 @@ impl Drop for AuthPlugin {
             password.close();
         }
     }
+}
+
+#[cfg(feature = "auth-session")]
+fn session_cookie_clear(ctx: &PluginRun) -> Option<crate::auth::layer::SessionCookieClear> {
+    let session_cfg = ctx.config::<crate::session::SessionConfig>().ok()?;
+    let app_cfg = ctx.config::<kxed_core::crypto::AppConfig>().ok()?;
+    let explicit_secure = ctx
+        .process_local_probe()
+        .ok()
+        .and_then(|probe| probe.configured("session.cookie.secure").ok())
+        .unwrap_or(false);
+    let effective_secure = session_cfg
+        .cookie
+        .effective_secure(explicit_secure, &app_cfg);
+    Some(crate::auth::layer::SessionCookieClear::from_config(
+        &session_cfg.cookie,
+        effective_secure,
+    ))
 }

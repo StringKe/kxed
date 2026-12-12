@@ -1,14 +1,15 @@
 mod claims;
 mod roles;
 
-pub(crate) use claims::RevocationHook;
+pub(crate) use claims::{now_unix, RevocationHook};
 pub use claims::{SsoRevocationCheck, StatelessSsoClaims};
 
 use super::sso::FlySsoConfig;
-use crate::auth::{EntityStore, StatelessCookieVerifier, VerifiedStatelessCookie};
-use axum::http::header::COOKIE;
+use crate::auth::{
+    AuthKind, AuthSessions, EntityStore, StatelessCookieVerifier, VerifiedStatelessCookie,
+};
 use axum::http::{HeaderMap, HeaderValue};
-use claims::CLAIMS_VERSION;
+use claims::{extract_cookie, CLAIMS_VERSION};
 use kxed_core::auth::EntityUid;
 use kxed_core::crypto::{AppKey, Crypto};
 use kxed_core::{ExposeSecret, GuardName};
@@ -16,7 +17,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 use tower_cookies::cookie::SameSite;
 use tower_cookies::Cookie;
 
@@ -35,6 +36,7 @@ pub(crate) struct StatelessSsoRuntime {
     guard: GuardName,
     principal_type: Option<String>,
     revocation_check: Option<RevocationHook>,
+    local_sessions: Option<Arc<AuthSessions>>,
     entity_store: Option<Arc<dyn EntityStore>>,
     verified: RwLock<HashMap<String, StatelessSsoClaims>>,
     synced_roles: RwLock<HashMap<String, SyncedRoleEntry>>,
@@ -68,6 +70,7 @@ impl StatelessSsoRuntime {
             guard,
             principal_type: sso.principal_type.clone(),
             revocation_check: sso.revocation_check.clone(),
+            local_sessions: None,
             entity_store: None,
             verified: RwLock::new(HashMap::new()),
             synced_roles: RwLock::new(HashMap::new()),
@@ -81,6 +84,11 @@ impl StatelessSsoRuntime {
 
     pub(crate) fn with_principal_type(mut self, principal_type: Option<String>) -> Self {
         self.principal_type = principal_type;
+        self
+    }
+
+    pub(crate) fn with_local_sessions(mut self, sessions: Arc<AuthSessions>) -> Self {
+        self.local_sessions = Some(sessions);
         self
     }
 
@@ -128,15 +136,47 @@ impl StatelessSsoRuntime {
         Some(claims)
     }
 
+    async fn is_revoked_or_inactive(&self, claims: &StatelessSsoClaims) -> bool {
+        if let Some(hook) = &self.revocation_check {
+            if (hook.0)(claims).await {
+                self.evict_user(&claims.user_id);
+                self.revoke_synced_roles(&claims.user_id).await;
+                return true;
+            }
+        }
+        if let Some(auth) = &self.local_sessions {
+            let active = if let Some(sid) = claims.session_id.as_deref() {
+                matches!(
+                    auth.session_in_store(sid).await,
+                    Ok(Some(rec))
+                        if rec.kind == AuthKind::Session
+                            && rec.subject == claims.user_id
+                            && rec.tenant.as_deref() == claims.tenant.as_deref()
+                )
+            } else {
+                matches!(
+                    auth.sessions(&claims.user_id).await,
+                    Ok(list)
+                        if list.iter().any(|rec| {
+                            rec.kind == AuthKind::Session
+                                && rec.subject == claims.user_id
+                                && rec.tenant.as_deref() == claims.tenant.as_deref()
+                        })
+                )
+            };
+            if !active {
+                self.evict_matching(claims);
+                return true;
+            }
+        }
+        false
+    }
+
     pub(crate) async fn verify_token(&self, token: &str) -> Option<StatelessSsoClaims> {
         let now = now_unix()?;
         let claims = self.unseal(token, now)?;
-        if let Some(hook) = &self.revocation_check {
-            if (hook.0)(&claims).await {
-                self.evict_user(&claims.user_id);
-                self.revoke_synced_roles(&claims.user_id).await;
-                return None;
-            }
+        if self.is_revoked_or_inactive(&claims).await {
+            return None;
         }
         self.remember(&claims, now);
         self.sync_roles_to_entity_store(&claims).await;
@@ -166,14 +206,7 @@ impl StatelessSsoRuntime {
         let Some(claims) = self.cached_claims(user_id, tenant) else {
             return false;
         };
-        if let Some(hook) = &self.revocation_check {
-            if (hook.0)(&claims).await {
-                self.evict_user(user_id);
-                self.revoke_synced_roles(user_id).await;
-                return false;
-            }
-        }
-        true
+        !self.is_revoked_or_inactive(&claims).await
     }
 
     pub(crate) async fn revalidate_identity(&self, identity: &kxed_core::Identity) -> Option<bool> {
@@ -183,23 +216,37 @@ impl StatelessSsoRuntime {
         if identity.scheme() != "sso" || identity.guard() != &self.guard {
             return Some(true);
         }
-        let Some(hook) = &self.revocation_check else {
+        if self.revocation_check.is_none() && self.local_sessions.is_none() {
             return Some(true);
-        };
+        }
         let claims = self
             .cached_claims(identity.subject(), identity.tenant())
             .unwrap_or_else(|| claims::claims_from_identity(identity));
-        if (hook.0)(&claims).await {
-            self.evict_user(&claims.user_id);
-            self.revoke_synced_roles(&claims.user_id).await;
-            return Some(false);
-        }
-        Some(true)
+        Some(!self.is_revoked_or_inactive(&claims).await)
     }
 
     pub(crate) fn evict_user(&self, user_id: &str) {
         if let Ok(mut guard) = self.verified.write() {
             guard.remove(user_id);
+        }
+    }
+
+    pub(crate) fn evict_session(&self, user_id: &str, session_id: &str) {
+        if let Ok(mut guard) = self.verified.write() {
+            if guard
+                .get(user_id)
+                .is_some_and(|c| c.session_id.as_deref() == Some(session_id))
+            {
+                guard.remove(user_id);
+            }
+        }
+    }
+
+    fn evict_matching(&self, claims: &StatelessSsoClaims) {
+        if let Ok(mut guard) = self.verified.write() {
+            if guard.get(&claims.user_id) == Some(claims) {
+                guard.remove(&claims.user_id);
+            }
         }
     }
 
@@ -272,25 +319,9 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
     ) -> Pin<Box<dyn Future<Output = Option<bool>> + Send + 'a>> {
         Box::pin(async move { self.revalidate_identity(identity).await })
     }
-}
 
-pub(crate) fn now_unix() -> Option<i64> {
-    i64::try_from(
-        kxed_core::clock::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()?
-            .as_secs(),
-    )
-    .ok()
-}
-
-fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
-    headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .flat_map(|text| text.split(';'))
-        .filter_map(|pair| Cookie::parse_encoded(pair.trim().to_owned()).ok())
-        .find(|cookie| cookie.name() == name)
-        .map(|cookie| cookie.value().to_owned())
+    fn clear_cookie_header(&self, headers: &HeaderMap) -> Option<HeaderValue> {
+        extract_cookie(headers, &self.cookie_name)?;
+        StatelessSsoRuntime::clear_cookie_header(self)
+    }
 }

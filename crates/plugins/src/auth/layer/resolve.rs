@@ -34,6 +34,7 @@ impl SessionCredential {
 }
 
 /// 解析请求携带的全部凭据并写入 `RequestContext`；同一 guard 同时出现多种凭据或与上游身份冲突时返回 400。
+/// 返回 `Ok(true)` 表示有状态会话曾携带已失效/被吊销的认证绑定。
 pub(super) async fn resolve(
     runtime: &AuthRuntime,
     credentials: Credentials<'_>,
@@ -41,8 +42,9 @@ pub(super) async fn resolve(
     context: &RequestContext,
     path: &str,
     #[cfg_attr(not(feature = "auth-session"), allow(unused_variables))] required: bool,
-) -> Result<(), Rejection> {
+) -> Result<bool, Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
+    let mut stale_session_binding = false;
     #[cfg(feature = "auth-session")]
     if let SessionCredential::Enabled(session) = &credentials.session {
         let mut cookie_guards = runtime
@@ -56,18 +58,19 @@ pub(super) async fn resolve(
             let rest: Vec<_> = cookie_guards.collect();
             // 单一 Cookie guard 时直接等待，省去 `join_all` 的堆分配。
             if rest.is_empty() {
-                let result = first.authenticate_session(session).await;
-                admit_session(&mut identities, first, result, required)?;
+                let result = first.authenticate_session_outcome(session).await;
+                stale_session_binding |= admit_session(&mut identities, first, result, required)?;
             } else {
                 let guards: Vec<_> = std::iter::once(first).chain(rest).collect();
                 let results = futures_util::future::join_all(
                     guards
                         .iter()
-                        .map(|sessions| sessions.authenticate_session(session)),
+                        .map(|sessions| sessions.authenticate_session_outcome(session)),
                 )
                 .await;
                 for (sessions, result) in guards.into_iter().zip(results) {
-                    admit_session(&mut identities, sessions, result, required)?;
+                    stale_session_binding |=
+                        admit_session(&mut identities, sessions, result, required)?;
                 }
             }
         }
@@ -89,7 +92,7 @@ pub(super) async fn resolve(
     }
     if context.has_identity() {
         return if identities.is_empty() {
-            Ok(())
+            Ok(stale_session_binding)
         } else {
             Err(Rejection::Conflict)
         };
@@ -107,25 +110,29 @@ pub(super) async fn resolve(
     }
     context
         .set_identities(identities)
-        .map_err(|_| Rejection::Conflict)
+        .map_err(|_| Rejection::Conflict)?;
+    Ok(stale_session_binding)
 }
 
 #[cfg(feature = "auth-session")]
 fn admit_session(
     identities: &mut IdentitySet,
     sessions: &crate::auth::AuthSessions,
-    result: Result<Option<kxed_core::Identity>, AuthError>,
+    result: Result<(Option<kxed_core::Identity>, bool), AuthError>,
     required: bool,
-) -> Result<(), Rejection> {
+) -> Result<bool, Rejection> {
     match result {
-        Ok(Some(identity)) => identities
-            .insert(Arc::new(identity))
-            .map_err(|_| Rejection::Conflict),
-        Ok(None) => Ok(()),
+        Ok((Some(identity), _)) => {
+            identities
+                .insert(Arc::new(identity))
+                .map_err(|_| Rejection::Conflict)?;
+            Ok(false)
+        }
+        Ok((None, stale)) => Ok(stale),
         // 匿名路径不强依赖 Cookie 身份：存储故障时仅标记该 guard 身份不可用，供下游按需返回 503。
         Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
             identities.mark_unavailable(sessions.guard().clone());
-            Ok(())
+            Ok(false)
         }
         Err(error) => Err(error.into()),
     }

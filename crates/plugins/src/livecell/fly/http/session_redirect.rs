@@ -85,10 +85,16 @@ async fn redirect_revoked_session_html_get(
     request: Request,
     next: Next,
 ) -> Response {
-    if request.method() != Method::GET || !is_browser_html_get(request.headers()) {
+    if request.method() != Method::GET {
         return next.run(request).await;
     }
-    if is_account_route(&state.accounts, request.uri().path()) {
+    let path = request.uri().path();
+    if is_public_account_entry(&state.accounts, path) {
+        return next.run(request).await;
+    }
+    let is_account = is_account_route(&state.accounts, path);
+    let is_html_nav = is_browser_html_get(request.headers());
+    if !is_account && !is_html_nav {
         return next.run(request).await;
     }
 
@@ -116,11 +122,13 @@ async fn redirect_revoked_session_html_get(
         .map(|pq| pq.as_str().to_owned());
     let req_headers = request.headers().clone();
 
-    let response = next.run(request).await;
-    if !matches!(
+    let mut response = next.run(request).await;
+    let is_auth_failure = matches!(
         response.status(),
         StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED
-    ) {
+    );
+    let is_account_login_redirect = is_account && response.status() == StatusCode::SEE_OTHER;
+    if !(is_account_login_redirect || (is_auth_failure && is_html_nav)) {
         return response;
     }
 
@@ -129,7 +137,7 @@ async fn redirect_revoked_session_html_get(
         .map(|id| crate::livecell::assembly::viewer(Some(id)));
     if let Some(ref viewer) = viewer {
         match state.accounts.is_session_valid(viewer).await {
-            // 会话仍有效：已认证但无权限，保留真实 403。
+            // 会话仍有效：已认证但无权限（或 Spoke 正常跳 Hub 账户页），保留原响应且不清 Cookie。
             Ok(true) => return response,
             // 认证存储暂不可用时不误判为登出。
             Err(_) => return response,
@@ -144,22 +152,20 @@ async fn redirect_revoked_session_html_get(
         }
     }
 
-    let mut redirect_resp = sign_in_again(&state.accounts, target.as_deref(), &req_headers);
+    if !is_account_login_redirect {
+        response = sign_in_again(&state.accounts, target.as_deref(), &req_headers);
+    }
     if has_session_cookie && !flushed_session {
         if let Some(clear) = state.cookie_spec.clear_header() {
-            redirect_resp
-                .headers_mut()
-                .append(header::SET_COOKIE, clear);
+            response.headers_mut().append(header::SET_COOKIE, clear);
         }
     }
     if has_sso_cookie {
         if let Some(clear_sso) = state.accounts.clear_stateless_cookie(viewer.as_ref()) {
-            redirect_resp
-                .headers_mut()
-                .append(header::SET_COOKIE, clear_sso);
+            response.headers_mut().append(header::SET_COOKIE, clear_sso);
         }
     }
-    redirect_resp
+    response
 }
 
 fn is_browser_html_get(headers: &HeaderMap) -> bool {
@@ -189,6 +195,25 @@ fn is_account_route(accounts: &FlyAccounts, path: &str) -> bool {
         || path
             .strip_prefix(base)
             .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn is_public_account_entry(accounts: &FlyAccounts, path: &str) -> bool {
+    let login = accounts.login_path();
+    if path == login
+        || path
+            .strip_prefix(&login)
+            .is_some_and(|rest| rest.starts_with('/'))
+    {
+        return true;
+    }
+    let Some(rest) = path
+        .strip_prefix(accounts.base())
+        .and_then(|rest| rest.strip_prefix('/'))
+    else {
+        return false;
+    };
+    let rest = rest.trim_end_matches('/');
+    matches!(rest, "login" | "register" | "challenge") || rest.starts_with("login/")
 }
 
 fn has_cookie(headers: &HeaderMap, name: &str) -> bool {

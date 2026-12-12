@@ -32,6 +32,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
 
+    let auth_store = Arc::new(MemoryAuthStore::new(64).unwrap());
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.default_policy", "required")
@@ -40,7 +41,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_store(auth_store.clone(), accounts.clone())
                 .with_authorizer(Arc::new(AllowAllAuthorizer))
                 .with_sessions(),
         )
@@ -177,7 +178,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
 
     running.shutdown().await.unwrap();
 
-    // 模拟真实重启：全新空 Session/AuthStore 实例，仅凭上次签发的无状态 SSO Cookie
+    // 模拟真实重启：全新空 SessionPlugin 存储 + 持久化 AuthStore（活跃会话仍在），仅凭上次签发的无状态 SSO Cookie
     // 访问 /account/* 时验证 HostProcedures 仍透传 Identity 并正常渲染 AppLayout。
     let directory2 = Arc::new(Directory::default());
     let accounts2 =
@@ -196,7 +197,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).unwrap(), accounts2.clone())
+                .with_store(auth_store, accounts2.clone())
                 .with_authorizer(Arc::new(AllowAllAuthorizer))
                 .with_sessions(),
         )

@@ -16,6 +16,23 @@ impl AuthSessions {
         }
     }
 
+    /// 校验当前 HTTP 请求 `session` 的登录记录，并额外标记是否清除了已失效/被吊销的旧认证绑定。
+    pub(crate) async fn authenticate_session_outcome(
+        &self,
+        session: &Session,
+    ) -> Result<(Option<Identity>, bool), AuthError> {
+        let binding = self.binding()?;
+        let had_binding = session
+            .get::<String>(&binding.key)
+            .await
+            .map_err(cookie_store_failed)?
+            .is_some();
+        match self.session_record(session).await? {
+            Some(record) => Ok((Some(record.identity()?), false)),
+            None => Ok((None, had_binding)),
+        }
+    }
+
     pub(super) async fn session_record(
         &self,
         session: &Session,

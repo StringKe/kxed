@@ -1,11 +1,12 @@
 use super::FlyAccounts;
-use crate::auth::{AuthBackendKind, AuthConfig, CedarAuthorizer, StatelessCookieFallback};
+use crate::auth::{
+    AuthBackendKind, AuthConfig, AuthSessions, CedarAuthorizer, StatelessCookieFallback,
+};
 use crate::livecell::fly::sso::{self, FlySsoConfig};
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
-use kxed_core::GuardName;
 use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::Viewer;
 use std::sync::Arc;
@@ -41,12 +42,15 @@ pub(in crate::livecell::fly) struct InstalledSso {
 
 pub(in crate::livecell::fly) fn install_sso(
     context: &PluginRun,
+    accounts: &FlyAccounts,
     sso: &FlySsoConfig,
-    guard: &GuardName,
-    explicit_principal_type: Option<&str>,
+    sessions: Arc<AuthSessions>,
     explicit_shared_store: bool,
     fallback_slot: &mut Option<Arc<StatelessCookieFallback>>,
 ) -> PluginResult<InstalledSso> {
+    let guard = sessions.guard();
+    let explicit_principal_type = accounts.configured_principal_type();
+    let is_stateless_spoke = accounts.is_stateless_spoke();
     let auth_cfg = context.config::<AuthConfig>()?;
     let session_cfg = context.config::<SessionConfig>()?;
     let cedar = context.app_state().get::<Arc<CedarAuthorizer>>();
@@ -71,6 +75,7 @@ pub(in crate::livecell::fly) fn install_sso(
     if let Some(warning) = sso::diagnose_topology(sso, uses_shared_redis, session_cfg.backend) {
         tracing::warn!(target: "kxed::livecell", "{warning}");
     }
+    let cookie_session_backend = session_cfg.backend == crate::session::SessionBackendKind::Cookie;
     let stateless_sso = if sso.enabled && sso.stateless {
         let default_ttl = auth_cfg.stateful_of(guard.as_str()).session_lifetime;
         let app_cfg = context.config::<kxed_core::crypto::AppConfig>()?;
@@ -83,6 +88,9 @@ pub(in crate::livecell::fly) fn install_sso(
             StatelessSsoRuntime::from_config(sso, guard.clone(), cookie_secure, default_ttl)
                 .map_err(PluginError::config)?
                 .with_principal_type(resolved_principal_type.clone());
+        if sso.login_url.is_none() && !is_stateless_spoke {
+            runtime = runtime.with_local_sessions(sessions);
+        }
         if let Some(cedar) = cedar {
             runtime = runtime.with_entity_store(cedar.store().clone());
         }
@@ -97,7 +105,6 @@ pub(in crate::livecell::fly) fn install_sso(
     };
     let spoke_shared_store =
         sso.enabled && !sso.stateless && sso.login_url.is_some() && uses_shared_redis;
-    let cookie_session_backend = session_cfg.backend == crate::session::SessionBackendKind::Cookie;
     Ok(InstalledSso {
         stateless_sso,
         principal_type: resolved_principal_type,
@@ -169,6 +176,9 @@ impl FlyAccounts {
         let now = now_unix()?;
         let exp = now.saturating_add(rt.ttl().as_secs() as i64);
         let mut claims = StatelessSsoClaims::new(user_id, now, exp);
+        if let Some(sid) = viewer.auth_session() {
+            claims = claims.with_session_id(sid);
+        }
         if let Some(pt) = installed.principal_type.clone().or_else(|| {
             viewer
                 .principal()

@@ -27,6 +27,8 @@ pub struct StatelessSsoClaims {
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub issued_at: i64,
     pub exp: i64,
 }
@@ -42,6 +44,7 @@ impl StatelessSsoClaims {
             roles: Vec::new(),
             version: None,
             principal_type: None,
+            session_id: None,
             issued_at,
             exp,
         }
@@ -74,6 +77,11 @@ impl StatelessSsoClaims {
 
     pub fn with_principal_type(mut self, principal_type: impl Into<String>) -> Self {
         self.principal_type = Some(principal_type.into());
+        self
+    }
+
+    pub fn with_session_id(mut self, session_id: impl Into<String>) -> Self {
+        self.session_id = Some(session_id.into());
         self
     }
 
@@ -142,6 +150,9 @@ impl StatelessSsoClaims {
         if let Some(name) = self.name.as_deref().filter(|s| !s.is_empty()) {
             metadata.push(("name", name));
         }
+        if let Some(session_id) = self.session_id.as_deref().filter(|s| !s.is_empty()) {
+            metadata.push(("sso_session_id", session_id));
+        }
         if !metadata.is_empty() {
             identity = identity.with_metadata(metadata).ok()?;
         }
@@ -168,6 +179,9 @@ pub(super) fn claims_from_identity(identity: &Identity) -> StatelessSsoClaims {
     if let Some(name) = identity.metadata("name") {
         claims = claims.with_name(name);
     }
+    if let Some(session_id) = identity.metadata("sso_session_id") {
+        claims = claims.with_session_id(session_id);
+    }
     claims
 }
 
@@ -182,4 +196,25 @@ impl fmt::Debug for RevocationHook {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<revocation_check>")
     }
+}
+
+pub(crate) fn now_unix() -> Option<i64> {
+    i64::try_from(
+        kxed_core::clock::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    )
+    .ok()
+}
+
+pub(super) fn extract_cookie(headers: &axum::http::HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .flat_map(|text| text.split(';'))
+        .filter_map(|pair| tower_cookies::Cookie::parse_encoded(pair.trim().to_owned()).ok())
+        .find(|cookie| cookie.name() == name)
+        .map(|cookie| cookie.value().to_owned())
 }
