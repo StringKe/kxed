@@ -17,10 +17,11 @@ afterAll(async () => {
 function slowServer() {
   const control = { delay: 0 }
   control.prepare = (context) =>
-    context.routeWebSocket(/\/_livecell/, (socket) => {
-      const server = socket.connectToServer()
-      socket.onMessage((message) => server.send(message))
-      server.onMessage((message) => (control.delay ? setTimeout(() => socket.send(message), control.delay) : socket.send(message)))
+    context.route('**/_livecell', async (route) => {
+      if (!control.delay || route.request().method() !== 'POST') return route.continue()
+      const response = await route.fetch()
+      await new Promise((resolve) => setTimeout(resolve, control.delay))
+      await route.fulfill({ response })
     })
   return control
 }
@@ -214,6 +215,7 @@ test('a query-only link refreshes in place without leaving the page or showing a
     await sort.click()
     await page.waitForFunction(() => document.querySelector('.kxed-table a[data-kxed-busy="true"]'))
     await page.waitForTimeout(400)
+    assert.equal(await sort.getAttribute('data-kxed-busy'), 'true')
     assert.equal(await page.locator('.kxed-route-skeleton').count(), 0)
     assert.equal(await page.locator('[data-livecell-page][data-kxed-leaving]').count(), 0)
     await page.waitForFunction(() => !document.querySelector('.kxed-table a[data-kxed-busy="true"]'))

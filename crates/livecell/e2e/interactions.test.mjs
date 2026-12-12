@@ -42,9 +42,16 @@ test('table search filters rows on the server', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
     const records = 'tr.kxed-table-row[data-livecell-key]'
     assert.ok((await page.locator(records).count()) > 1)
+    const searchResponse = page.waitForResponse((res) => res.request().method() === 'POST' && new URL(res.url()).pathname === '/_livecell' && res.request().postDataJSON().target === 'field:$table.users.search')
     await page.locator('input[aria-label="Search name or email"]').fill('no-such-user-e2e')
+    const response = await searchResponse
+    assert.equal(response.status(), 200)
+    assert.equal((await response.json()).error ?? null, null)
     await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 0, records)
-    await page.getByText('No records').waitFor()
+    const empty = page.locator('.kxed-table-empty')
+    await empty.getByText('No matching results', { exact: true }).waitFor()
+    await empty.getByRole('link', { name: 'Reset filters' }).click()
+    await page.waitForFunction((selector) => document.querySelectorAll(selector).length > 1, records)
   })
 })
 
@@ -99,24 +106,50 @@ test('a service error stays above the submit area and no toast repeats it', asyn
   })
 })
 
-// 服务端到不了：WebSocket 被切断后 Fly 显示断线提示条，保存的 POST 得到 503 后出现带重试的 danger 通知，恢复后重试照常保存。
+// 单独选择 WebSocket 推送以便主动断线，命令仍用 HTTP，其余用例沿用示例的 SSE 默认值。
+async function interruptiblePush(context, offline) {
+  await context.addInitScript(() => {
+    document.addEventListener(
+      'alpine:init',
+      () => {
+        document.querySelector('[data-livecell-page]').dataset.livecellPush = 'websocket'
+      },
+      { once: true, capture: true },
+    )
+  })
+  let active
+  await context.routeWebSocket(/\/_livecell/, (socket) => {
+    if (offline()) return socket.close()
+    socket.connectToServer()
+    active = socket
+  })
+  return async () => {
+    assert.ok(active, 'WebSocket push must be connected before interrupting it')
+    await active.close()
+  }
+}
+
+async function assertSavedOnce(page, title) {
+  await page.goto(baseUrl() + '/notes?notes_s_title=' + encodeURIComponent(title))
+  const rows = page.locator('tr[data-livecell-key]', { hasText: title })
+  await rows.first().waitFor()
+  assert.equal(await rows.count(), 1)
+}
+
 test('a save answered with 503 shows the offline banner and a retryable failure notice', async () => {
   let unreachable = false
-  const sockets = []
+  const title = `E2E retry ${Date.now()}`
+  let disconnect
   const opened = await open(browser, '/notes/create', LIGHT, async (context) => {
-    await context.routeWebSocket(/\/_livecell/, (socket) => {
-      if (unreachable) return socket.close()
-      socket.connectToServer()
-      sockets.push(socket)
-    })
+    disconnect = await interruptiblePush(context, () => unreachable)
     await context.route('**/_livecell**', (route) => (unreachable && route.request().method() === 'POST' ? route.fulfill({ status: 503, body: 'paused' }) : route.continue()))
   })
   const { page } = opened
   try {
-    await page.locator('#title').fill(`E2E retry ${Date.now()}`)
+    await page.locator('#title').fill(title)
     await page.waitForSelector('.kxed-resource-form[data-kxed-unsaved]')
     unreachable = true
-    await sockets.at(-1).close()
+    await disconnect()
     await page.locator('.kxed-offline-notice [role="alert"]').waitFor()
     await page.locator('button[data-livecell-click="$resource.save"]').click()
     const notice = page.locator('.kxed-notifications > #lc-livecell-command-failed[role="alert"]')
@@ -138,6 +171,7 @@ test('a save answered with 503 shows the offline banner and a retryable failure 
       failures.filter((failure) => !expected.test(failure)),
       [],
     )
+    await assertSavedOnce(page, title)
   } finally {
     await opened.close()
   }
@@ -147,14 +181,10 @@ test('a save answered with 503 shows the offline banner and a retryable failure 
 // capability 的 command_timeout_ms 改成 1 s，结论在固定的两段 8 s 后出现。恢复后重试只保存一次。
 test('a save the server never answers shows a waiting status, then a failure notice whose retry saves once', async () => {
   let frozen = false
-  const sockets = []
+  let disconnect
   const title = `E2E frozen ${Date.now()}`
   const opened = await open(browser, '/notes/create', LIGHT, async (context) => {
-    await context.routeWebSocket(/\/_livecell/, (socket) => {
-      if (frozen) return socket.close()
-      socket.connectToServer()
-      sockets.push(socket)
-    })
+    disconnect = await interruptiblePush(context, () => frozen)
     await context.route('**/_livecell**', async (route) => {
       const request = route.request()
       if (request.method() === 'POST' && frozen) return
@@ -170,7 +200,7 @@ test('a save the server never answers shows a waiting status, then a failure not
     await page.locator('#title').fill(title)
     await page.waitForSelector('.kxed-resource-form[data-kxed-unsaved]')
     frozen = true
-    await sockets.at(-1).close()
+    await disconnect()
     await page.locator('.kxed-offline-notice [role="alert"]').waitFor()
     await page.locator('button[data-livecell-click="$resource.save"]').click()
     const waiting = page.locator('.kxed-notifications > #lc-livecell-command-waiting[role="status"]')
@@ -189,9 +219,7 @@ test('a save the server never answers shows a waiting status, then a failure not
       reported.some((failure) => failure === 'livecell:error: Livecell command timed out'),
       reported.join('\n'),
     )
-    await page.goto(baseUrl() + '/notes')
-    await page.locator('tr', { hasText: title }).first().waitFor()
-    assert.equal(await page.locator('tr', { hasText: title }).count(), 1)
+    await assertSavedOnce(page, title)
     const failures = [...reported, ...(await opened.failures())]
     const expected = /^(console: .*(WebSocket|ERR_ABORTED)|livecell:error: Livecell command timed out)/
     assert.deepEqual(
@@ -259,39 +287,52 @@ test('private topic page rejects an anonymous visitor', async () => {
   }
 })
 
-// 每次点击的 patch 之后，用同一段 HTML 连续直接调 BASELINE_REPEATS 次 window.Kxed.patchDomTree 取均值作空 patch 基线：
-// 单次空 patch 短于页面上 performance.now 的计时粒度，累计后再除才不被取整左右。比值通过时也打印，供性能基线取数。
-test('runtime size and morph work stay within budget', async () => {
+test('runtime size stays within budget', () => {
   const runtime = readFileSync(new URL('../assets/runtime.js', import.meta.url))
   assert.ok(runtime.length <= RUNTIME_BYTES_BUDGET, `runtime.js is ${runtime.length} bytes`)
+})
+
+// 只计计数器所在页面的更新，排除同时下发的通知和时钟。Patch 不带 HTML，取更新后的同一段 DOM 作为空 morph 基线。
+test('counter morph work stays within budget', async () => {
+  const clicks = 200
   await within(await open(browser, '/', LIGHT), async (page) => {
     const { morphs, baselines } = await page.evaluate(
       async ({ clicks, repeats }) => {
         const morphs = []
         const baselines = []
+        const target = document.querySelector('[data-livecell-page]').dataset.livecellPage
         let started = 0
         let last = null
         window.addEventListener('kxed:morph.updating', (event) => {
+          if (event.detail.target !== target) return
           last = event.detail
           started = performance.now()
         })
-        window.addEventListener('kxed:morph.updated', () => morphs.push(performance.now() - started))
+        window.addEventListener('kxed:morph.updated', (event) => {
+          if (event.detail.target === target) morphs.push(performance.now() - started)
+        })
         const key = (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
         const button = () => document.querySelector('button[data-livecell-click="increment"]')
         for (let index = 1; index <= clicks; index += 1) {
           button().click()
-          await new Promise((resolve) => {
-            const check = () => (button()?.textContent === `Count ${index}` ? resolve() : requestAnimationFrame(check))
-            check()
-          })
+          const deadline = performance.now() + 5_000
+          while (button()?.textContent !== `Count ${index}` || button()?.dataset.kxedBusy === 'true') {
+            if (performance.now() > deadline) throw new Error(`Counter did not settle after click ${index}`)
+            await new Promise(requestAnimationFrame)
+          }
+          if (morphs.length !== index) throw new Error(`Expected one page update per click, got ${morphs.length} after ${index}`)
+          const html = last.html ?? last.element.outerHTML
           const base = performance.now()
-          for (let repeat = 0; repeat < repeats; repeat += 1) window.Kxed.patchDomTree(last.element, last.html, { key })
+          for (let repeat = 0; repeat < repeats; repeat += 1) window.Kxed.patchDomTree(last.element, html, { key })
           baselines.push((performance.now() - base) / repeats)
         }
         return { morphs, baselines }
       },
-      { clicks: 200, repeats: BASELINE_REPEATS },
+      { clicks, repeats: BASELINE_REPEATS },
     )
+    assert.equal(morphs.length, clicks)
+    assert.equal(baselines.length, clicks)
+    assert.ok(trimmedMean(baselines) > 0)
     const ratio = trimmedMean(morphs) / trimmedMean(baselines)
     const p99 = [...morphs].sort((left, right) => left - right)[Math.ceil(morphs.length * 0.99) - 1]
     const reading = `MORPH_RATIO ${ratio.toFixed(2)} limit ${MORPH_BASELINE_RATIO} p99 ${p99.toFixed(2)}ms`
