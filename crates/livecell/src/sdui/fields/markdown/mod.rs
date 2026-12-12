@@ -14,7 +14,9 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlTextarea, ToHtml};
+use crate::sdui::{
+    render_to_string, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr,
+};
 use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
 use std::time::Duration;
 
@@ -84,35 +86,42 @@ impl MarkdownEditor {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let locked = !prepared.field().is_interactive(&ctx);
-        let mut container = HtmlDiv::new().class(ElementKind::MARKDOWN_WRAP.default_classes());
-        if !self.buttons.is_empty() {
-            container =
-                container.child(toolbar::render(&self.buttons, locked, &prepared.name, &ctx));
-        }
-        container = container.child(self.editor(&prepared, &value, &ctx));
-        if self.preview.get(&ctx) {
-            container = container.child(
-                HtmlDiv::new()
-                    .class(ElementKind::MARKDOWN_PREVIEW.default_classes())
-                    .child(markdown_body(&value)),
-            );
-        }
-        prepared.wrap(container.to_html(), FieldChrome::Group, None)
+        let control = {
+            let ctx = prepared.ctx();
+            let locked = !prepared.field().is_interactive(&ctx);
+            let show_preview = self.preview.get(&ctx);
+            let wrap_attrs = AttrBag::new().class(ElementKind::MARKDOWN_WRAP.default_classes());
+            let editor_attrs = self.editor_attributes(&prepared, &ctx);
+            render_to_string(|s| {
+                write_el(s, "div", &wrap_attrs, |s2| {
+                    if !self.buttons.is_empty() {
+                        toolbar::render(&self.buttons, locked, &prepared.name, &ctx, s2);
+                    }
+                    write_el(s2, "textarea", &editor_attrs, |s3| {
+                        s3.buf.push_escaped(&value);
+                    });
+                    if show_preview {
+                        let preview_attrs =
+                            AttrBag::new().class(ElementKind::MARKDOWN_PREVIEW.default_classes());
+                        write_el(s2, "div", &preview_attrs, |s3| {
+                            markdown_body(&value).render_to(s3);
+                        });
+                    }
+                });
+            })
+        };
+        prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
     }
 
-    fn editor(&self, prepared: &PreparedField<'_>, value: &str, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlTextarea::new()
-            .with_attributes(prepared.control_attributes())
+    fn editor_attributes(&self, prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>) -> AttrBag {
+        prepared
+            .control_attributes()
             .id(&prepared.name)
             .name(&prepared.name)
-            .rows(self.rows.get(ctx).max(1))
+            .attr("rows", self.rows.get(ctx).max(1).to_string())
             .attr("x-ref", EDITOR_REF)
-            .child(Html::text(value))
-            .to_html()
     }
 }
 

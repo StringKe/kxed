@@ -2,9 +2,9 @@
 
 use super::builders::action_chrome_builders;
 use super::chrome::ActionChrome;
-use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
+use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size, Variant};
-use crate::sdui::{Html, HtmlA, ToHtml};
+use crate::sdui::{push_assets, write_el, AttrBagExt, Lazy, RenderSink};
 
 pub struct Link {
     chrome: ActionChrome,
@@ -108,46 +108,54 @@ impl Link {
         self.target("_blank").rel("noopener noreferrer")
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         // 属性转义挡得住 breakout，挡不住 javascript: 这类 scheme：href 与 Redirect 是同一类外发链接，走同一道白名单，被拒的 URL 与禁用一样不写 href。
         let url = self.url.get(ctx);
         let navigable = !self.chrome.disabled.get(ctx) && crate::sdui::url::is_safe_href(&url);
         // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
-        let attributes = if self.button {
-            let attributes = self.chrome.attributes(ctx, ElementKind::BUTTON);
-            let attributes = self.chrome.size.get(ctx).apply(attributes);
+        let mut attrs = if self.button {
+            let attrs = self.chrome.attributes(ctx, ElementKind::BUTTON);
+            let attrs = self.chrome.size.get(ctx).apply(attrs);
             match self.chrome.variant.get(ctx).class() {
-                Some(variant) => attributes.class(variant),
-                None => attributes,
+                Some(variant) => attrs.class(variant),
+                None => attrs,
             }
         } else {
             self.chrome.attributes(ctx, ElementKind::LINK)
         };
         // <a> 不认 disabled：去掉 href 才真正不可导航，aria-disabled 给读屏与菜单漫游，data-kxed-disabled 给样式，忙碌态的 aria-disabled 因此不会画成禁用。
-        let mut link = HtmlA::new()
-            .with_attributes(attributes)
-            .child(self.chrome.content(ctx));
-        link = match navigable {
-            true => link.href(url),
-            false => link
-                .attr("aria-disabled", "true")
-                .attr("tabindex", "-1")
+        attrs = match navigable {
+            true => attrs.attr("href", url),
+            false => attrs
+                .aria("disabled", "true")
+                .tabindex(-1)
                 .data("kxed-disabled", ""),
         };
         if let Some(target) = &self.target {
-            link = link.target(target.get(ctx));
+            attrs = attrs.attr("target", target.get(ctx));
         }
         if let Some(rel) = &self.rel {
-            link = link.rel(rel.get(ctx));
+            attrs = attrs.attr("rel", rel.get(ctx));
         }
         if navigable && !self.external.get(ctx) {
-            link = declare_skeleton(link.data("livecell-navigate", ""), self.skeleton);
+            attrs = attrs.data("livecell-navigate", "");
+            if let Some(skeleton) = self.skeleton {
+                attrs = attrs.data("kxed-skeleton", skeleton.token());
+            }
         }
-        self.chrome
-            .wrap_tooltip(ctx, link.to_html().with_assets(&self.chrome.assets))
+        self.chrome.wrap_tooltip(
+            ctx,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                write_el(sink, "a", &attrs, |sink| {
+                    self.chrome.content(ctx, sink);
+                });
+                push_assets(sink, &self.chrome.assets);
+            }),
+            sink,
+        );
     }
 }
 

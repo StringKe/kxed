@@ -3,7 +3,7 @@
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlImg, HtmlLi, HtmlSpan, HtmlUl, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
 
 const FILE_DELETE: &str = "kxed-file-delete";
@@ -55,191 +55,221 @@ pub(super) struct FileList {
 }
 
 impl FileList {
-    pub(super) fn render(&self, ctx: &ClosureCtx<'_>, entries: &[FileEntry]) -> Html {
+    pub(super) fn render(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        entries: &[FileEntry],
+        sink: &mut RenderSink<'_>,
+    ) {
         if entries.is_empty() {
-            return Html::default();
+            return;
         }
-        let mut list = HtmlUl::new().class(ElementKind::FILE_LIST.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::FILE_LIST.default_classes());
         if let Some(class) = self.layout.class() {
-            list = list.class(class);
+            attrs = attrs.class(class);
         }
         if self.avatar {
-            list = list.class(ElementKind::FILE_AVATAR.default_classes());
+            attrs = attrs.class(ElementKind::FILE_AVATAR.default_classes());
         }
-        for (index, entry) in entries.iter().enumerate() {
-            list = list.child(match entry {
-                FileEntry::Accepted(file) => self.item(ctx, file, index, entries.len()),
-                FileEntry::Rejected { name, reason } => {
-                    self.rejected(name, &ctx.sdui(reason), index)
+        write_el(sink, "ul", &attrs, |s| {
+            for (index, entry) in entries.iter().enumerate() {
+                match entry {
+                    FileEntry::Accepted(file) => self.render_item(ctx, file, index, entries.len(), s),
+                    FileEntry::Rejected { name, reason } => {
+                        self.render_rejected(name, &ctx.sdui(reason), index, s);
+                    }
                 }
-            });
-        }
-        list.to_html()
+            }
+        });
     }
 
-    fn item(
+    fn render_item(
         &self,
         ctx: &ClosureCtx<'_>,
         file: &UploadedDescriptor,
         index: usize,
         count: usize,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let record = file.record();
         let scoped = ctx.for_record(&record);
         let href =
             outbound(self.file_url.as_ref(), &scoped).or_else(|| file.url().map(str::to_string));
         let preview = outbound(self.preview_url.as_ref(), &scoped)
             .or_else(|| href.clone().filter(|_| file.is_image()));
-        let mut item = HtmlLi::new()
+        let item_attrs = AttrBag::new()
             .class(ElementKind::FILE_ITEM.default_classes())
             .data(
                 "livecell-key",
                 format!("file:{}:{}", self.name, file.token()),
             );
-        if self.previewable && file.is_image() {
-            if let Some(source) = preview.filter(|source| !source.is_empty()) {
-                let mut img = HtmlImg::new()
-                    .class(ElementKind::FILE_PREVIEW.default_classes())
-                    .src(source)
-                    .alt(file.name())
-                    .loading("lazy");
-                if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
-                    img = img.data("aspect-ratio", ratio);
+        write_el(sink, "li", &item_attrs, |s| {
+            if self.previewable && file.is_image() {
+                if let Some(source) = preview.filter(|source| !source.is_empty()) {
+                    let mut img_attrs = AttrBag::new()
+                        .class(ElementKind::FILE_PREVIEW.default_classes())
+                        .attr("src", source)
+                        .attr("alt", file.name())
+                        .attr("loading", "lazy");
+                    if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
+                        img_attrs = img_attrs.data("aspect-ratio", ratio);
+                    }
+                    write_void_el(s.buf, "img", &img_attrs);
                 }
-                item = item.child(img);
             }
-        }
-        item = item.child(self.info(file, href.as_deref()));
-        match self.actions(file, index, count, href.as_deref()) {
-            Some(actions) => item.child(actions).to_html(),
-            None => item.to_html(),
-        }
+            self.render_info(file, href.as_deref(), s);
+            self.render_actions(file, index, count, href.as_deref(), s);
+        });
     }
 
-    fn info(&self, file: &UploadedDescriptor, href: Option<&str>) -> HtmlDiv {
-        let name = match (self.openable, href) {
-            (true, Some(href)) if !href.is_empty() => HtmlA::new()
-                .class(ElementKind::FILE_NAME.default_classes())
-                .href(href)
-                .target("_blank")
-                .rel("noopener noreferrer")
-                .child(Html::text(file.name()))
-                .to_html(),
-            _ => HtmlSpan::new()
-                .class(ElementKind::FILE_NAME.default_classes())
-                .child(Html::text(file.name()))
-                .to_html(),
-        };
-        HtmlDiv::new()
-            .class(ElementKind::FILE_INFO.default_classes())
-            .child(name)
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::FILE_META.default_classes())
-                    .child(Html::text(&meta(file))),
-            )
+    fn render_info(
+        &self,
+        file: &UploadedDescriptor,
+        href: Option<&str>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let info_attrs = AttrBag::new().class(ElementKind::FILE_INFO.default_classes());
+        write_el(sink, "div", &info_attrs, |s| {
+            match (self.openable, href) {
+                (true, Some(href)) if !href.is_empty() => {
+                    let a_attrs = AttrBag::new()
+                        .class(ElementKind::FILE_NAME.default_classes())
+                        .attr("href", href)
+                        .attr("target", "_blank")
+                        .attr("rel", "noopener noreferrer");
+                    write_el(s, "a", &a_attrs, |s2| s2.buf.push_escaped(file.name()));
+                }
+                _ => {
+                    let span_attrs = AttrBag::new().class(ElementKind::FILE_NAME.default_classes());
+                    write_el(s, "span", &span_attrs, |s2| s2.buf.push_escaped(file.name()));
+                }
+            }
+            let meta_attrs = AttrBag::new().class(ElementKind::FILE_META.default_classes());
+            let meta_text = meta(file);
+            write_el(s, "span", &meta_attrs, |s2| s2.buf.push_escaped(&meta_text));
+        });
     }
 
     /// 一个动作都没有时整块省掉：空的动作容器会在紧凑排布里占出一段空白。
-    fn actions(
+    fn render_actions(
         &self,
         file: &UploadedDescriptor,
         index: usize,
         count: usize,
         href: Option<&str>,
-    ) -> Option<HtmlDiv> {
-        let mut children: Vec<Html> = Vec::new();
-        let identity = serde_json::json!({"token": file.token()});
-        if self.reorderable && self.listed {
-            if index > 0 {
-                let params = serde_json::json!([self.target, index, -1, identity]);
-                let up = self.wire(&self.labels.move_up, crate::sdui::FIELD_REORDER, params);
-                children.push(up.to_html());
-            }
-            if index + 1 < count {
-                let params = serde_json::json!([self.target, index, 1, identity]);
-                let down = self.wire(&self.labels.move_down, crate::sdui::FIELD_REORDER, params);
-                children.push(down.to_html());
-            }
+        sink: &mut RenderSink<'_>,
+    ) {
+        let can_up = self.reorderable && self.listed && index > 0;
+        let can_down = self.reorderable && self.listed && index + 1 < count;
+        let download_href = self
+            .downloadable
+            .then(|| href.filter(|h| !h.is_empty()))
+            .flatten();
+        if !can_up && !can_down && download_href.is_none() && !self.deletable {
+            return;
         }
-        if self.downloadable {
-            if let Some(href) = href.filter(|href| !href.is_empty()) {
-                children.push(
-                    HtmlA::new()
-                        .class(ElementKind::FILE_ACTION.default_classes())
-                        .href(href)
-                        .download(file.name())
-                        .child(Html::text(&self.labels.download))
-                        .to_html(),
+        let identity = serde_json::json!({"token": file.token()});
+        let attrs = AttrBag::new().class(ElementKind::FILE_ACTIONS.default_classes());
+        write_el(sink, "div", &attrs, |s| {
+            if can_up {
+                let params = serde_json::json!([self.target, index, -1, identity]);
+                self.render_wire(&self.labels.move_up, crate::sdui::FIELD_REORDER, params, None, s);
+            }
+            if can_down {
+                let params = serde_json::json!([self.target, index, 1, identity]);
+                self.render_wire(
+                    &self.labels.move_down,
+                    crate::sdui::FIELD_REORDER,
+                    params,
+                    None,
+                    s,
                 );
             }
-        }
-        if self.deletable {
-            children.push(self.delete(index, Some(identity)).to_html());
-        }
-        if children.is_empty() {
-            return None;
-        }
-        Some(
-            HtmlDiv::new()
-                .class(ElementKind::FILE_ACTIONS.default_classes())
-                .children(children),
-        )
+            if let Some(href) = download_href {
+                let a_attrs = AttrBag::new()
+                    .class(ElementKind::FILE_ACTION.default_classes())
+                    .attr("href", href)
+                    .attr("download", file.name());
+                write_el(s, "a", &a_attrs, |s2| {
+                    s2.buf.push_escaped(&self.labels.download);
+                });
+            }
+            if self.deletable {
+                self.render_delete(index, Some(identity), s);
+            }
+        });
     }
 
     /// 被拒条目不外泄 token，删除按钮只能按位置删。删除带 danger 修饰 class，与下载等中性操作区分。
-    fn delete(&self, index: usize, identity: Option<Value>) -> HtmlButton {
+    fn render_delete(&self, index: usize, identity: Option<Value>, sink: &mut RenderSink<'_>) {
         let label = &self.labels.delete;
         if !self.listed {
-            return self
-                .wire(
-                    label,
-                    crate::sdui::FIELD_SELECT,
-                    serde_json::json!([self.target, null]),
-                )
-                .class(FILE_DELETE);
+            self.render_wire(
+                label,
+                crate::sdui::FIELD_SELECT,
+                serde_json::json!([self.target, null]),
+                Some(FILE_DELETE),
+                sink,
+            );
+            return;
         }
         let mut params = vec![Value::from(self.target.as_str()), Value::from(index)];
         params.extend(identity);
-        self.wire(label, crate::sdui::FIELD_REMOVE, Value::Array(params))
-            .class(FILE_DELETE)
+        self.render_wire(
+            label,
+            crate::sdui::FIELD_REMOVE,
+            Value::Array(params),
+            Some(FILE_DELETE),
+            sink,
+        );
     }
 
-    fn wire(&self, label: &str, action: &str, params: Value) -> HtmlButton {
-        HtmlButton::new()
-            .r#type("button")
+    fn render_wire(
+        &self,
+        label: &str,
+        action: &str,
+        params: Value,
+        extra_class: Option<&str>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let mut attrs = AttrBag::new()
+            .attr("type", "button")
             .class(ElementKind::FILE_ACTION.default_classes())
             .aria("label", label)
             .data("livecell-click", action)
-            .data("livecell-params", params.to_string())
-            .child(Html::text(label))
+            .data("livecell-params", params.to_string());
+        if let Some(class) = extra_class {
+            attrs = attrs.class(class);
+        }
+        write_el(sink, "button", &attrs, |s| s.buf.push_escaped(label));
     }
 
-    fn rejected(&self, name: &str, reason: &str, index: usize) -> Html {
-        let mut item = HtmlLi::new()
+    fn render_rejected(
+        &self,
+        name: &str,
+        reason: &str,
+        index: usize,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let item_attrs = AttrBag::new()
             .class(ElementKind::FILE_ITEM.default_classes())
             .class(ElementKind::FILE_REJECTED.default_classes())
             .role("alert");
-        if !name.is_empty() {
-            item = item.child(
-                HtmlSpan::new()
-                    .class(ElementKind::FILE_NAME.default_classes())
-                    .child(Html::text(name)),
-            );
-        }
-        item = item.child(
-            HtmlSpan::new()
-                .class(ElementKind::FILE_META.default_classes())
-                .child(Html::text(reason)),
-        );
-        if self.deletable {
-            item = item.child(
-                HtmlDiv::new()
-                    .class(ElementKind::FILE_ACTIONS.default_classes())
-                    .child(self.delete(index, None)),
-            );
-        }
-        item.to_html()
+        write_el(sink, "li", &item_attrs, |s| {
+            if !name.is_empty() {
+                let name_attrs = AttrBag::new().class(ElementKind::FILE_NAME.default_classes());
+                write_el(s, "span", &name_attrs, |s2| s2.buf.push_escaped(name));
+            }
+            let meta_attrs = AttrBag::new().class(ElementKind::FILE_META.default_classes());
+            write_el(s, "span", &meta_attrs, |s2| s2.buf.push_escaped(reason));
+            if self.deletable {
+                let actions_attrs =
+                    AttrBag::new().class(ElementKind::FILE_ACTIONS.default_classes());
+                write_el(s, "div", &actions_attrs, |s2| {
+                    self.render_delete(index, None, s2);
+                });
+            }
+        });
     }
 }
 

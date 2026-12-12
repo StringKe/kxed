@@ -9,7 +9,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 
 /// 日期选择器。默认渲染自定义月历面板，支持日、月、年三种取值粒度。
 pub struct DatePicker {
@@ -62,8 +62,8 @@ impl DatePicker {
         };
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::Date, ctx)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        temporal::render(&self.field, &self.temporal, TemporalKind::Date, ctx, sink);
     }
 }
 
@@ -107,8 +107,14 @@ impl DateTimePicker {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::DateTime, ctx)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        temporal::render(
+            &self.field,
+            &self.temporal,
+            TemporalKind::DateTime,
+            ctx,
+            sink,
+        );
     }
 }
 
@@ -130,8 +136,8 @@ impl TimePicker {
         }
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::Time, ctx)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        temporal::render(&self.field, &self.temporal, TemporalKind::Time, ctx, sink);
     }
 }
 

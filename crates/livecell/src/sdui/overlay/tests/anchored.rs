@@ -1,6 +1,6 @@
 use super::attribute;
 use crate::sdui::overlay::{Affix, AffixPosition, HoverCard, OverlayPlacement, Popover, Tooltip};
-use crate::sdui::{Button, Html, Link, Schema, TextInput};
+use crate::sdui::{Button, Link, PreEscaped, Schema, TextInput};
 use std::time::Duration;
 
 #[test]
@@ -9,8 +9,7 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
         .heading("Filter orders")
         .placement(OverlayPlacement::End)
         .schema(Schema::new().component(TextInput::make("status")))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-livecell-key=\"popover:Filters\""));
     assert!(html.contains("aria-haspopup=\"dialog\""));
     assert!(html.contains("aria-controls=\"kxed-popover-Filters\""));
@@ -43,7 +42,7 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
         );
     }
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    let unnamed = Popover::make("More").render().into_string();
+    let unnamed = Popover::make("More").render_to_string();
     assert_eq!(
         attribute(
             &unnamed[unnamed.find("role=\"dialog\"").unwrap()..],
@@ -55,13 +54,15 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
 
 #[test]
 fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
-    let html = HoverCard::make("author-7", Link::make("Ada", "/users/7").render())
+    let html = HoverCard::make(
+        "author-7",
+        PreEscaped(Link::make("Ada", "/users/7").render_to_string()),
+    )
         .label("Ada Lovelace")
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(100))
-        .schema(Schema::new().html(Html::text("Mathematician")))
-        .render()
-        .into_string();
+        .schema(Schema::new().view("Mathematician"))
+        .render_to_string();
     assert!(html.contains("data-livecell-key=\"hover-card:author-7\""));
     assert!(html.contains("x-data=\"kxedHover({openDelay: 400, closeDelay: 100})\""));
     assert!(html.contains("x-on:mouseenter=\"enter()\""));
@@ -74,9 +75,7 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     assert!(html.contains("Mathematician"));
     assert!(html.contains("href=\"/users/7\""));
     assert!(html.contains("x-transition:leave=\"kxed-motion-zoom-leave\""));
-    let default = HoverCard::make("author-8", Html::text("Grace"))
-        .render()
-        .into_string();
+    let default = HoverCard::view("author-8", "Grace").render_to_string();
     assert!(
         default.contains("x-data=\"kxedHover()\""),
         "unset delays come from the hover tokens: {default}"
@@ -89,8 +88,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "Delete permanently",
         Button::make("Delete").action("delete"),
     )
-    .render()
-    .into_string();
+    .render_to_string();
     assert!(
         html.starts_with("<button data-kxed-tooltip-text=\"Delete permanently\""),
         "{html}"
@@ -103,8 +101,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(50))
         .placement(OverlayPlacement::Bottom)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         slow.contains("data-kxed-tooltip-placement=\"bottom\""),
         "{slow}"
@@ -113,8 +110,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     assert!(slow.contains("data-kxed-close-delay=\"50\""), "{slow}");
     let lingering = Tooltip::make("Lingering", Button::make("Lingering"))
         .close_delay(Duration::from_millis(300))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         lingering.contains("data-kxed-close-delay=\"300\""),
         "{lingering}"
@@ -131,8 +127,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     let inline = Tooltip::make("Field help", Button::make("?"))
         .key("field-help")
         .inline_panel()
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         attribute(&inline, "aria-describedby"),
         Some("kxed-tooltip-field-help")
@@ -149,36 +144,27 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
 
 #[test]
 fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
-    let icon = Tooltip::html(
-        "<b>Help</b>",
-        Html::dangerously_from_raw("<span class=\"icon\">?</span>"),
-    )
-    .key("help")
-    .focusable()
-    .render()
-    .into_string();
+    let icon = Tooltip::raw_html("<b>Help</b>", "<span class=\"icon\">?</span>")
+        .key("help")
+        .focusable()
+        .render_to_string();
     assert!(
         icon.contains(
             "<span data-kxed-tooltip-text=\"&lt;b&gt;Help&lt;/b&gt;\" tabindex=\"0\" class=\"icon\">?</span>"
         ),
         "{icon}"
     );
-    let text = Tooltip::html("Hint", Html::text("plain"))
+    let text = Tooltip::view("Hint", "plain")
         .key("hint")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         text.contains(
             "<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\">plain</span>"
         ),
         "{text}"
     );
-    let sibling_fragment = Tooltip::html(
-        "Multi",
-        Html::dangerously_from_raw("<span>a</span><span>b</span>"),
-    )
-    .render()
-    .into_string();
+    let sibling_fragment = Tooltip::raw_html("Multi", "<span>a</span><span>b</span>")
+        .render_to_string();
     assert!(
         sibling_fragment
             .starts_with("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Multi\">"),
@@ -186,23 +172,18 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
     );
     let button = Tooltip::make("Save", Button::make("Save"))
         .focusable()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         !button.contains("tabindex=\"0\""),
         "native controls are already focusable"
     );
-    let silent = Tooltip::make("", Button::make("Save"))
-        .render()
-        .into_string();
+    let silent = Tooltip::make("", Button::make("Save")).render_to_string();
     assert!(!silent.contains("kxed-tooltip"));
 }
 
 #[test]
 fn affix_writes_only_a_numeric_offset() {
-    let sticky = Affix::make(Schema::new().html(Html::text("toolbar")))
-        .render()
-        .into_string();
+    let sticky = Affix::make(Schema::new().view("toolbar")).render_to_string();
     assert!(
         sticky.contains("class=\"kxed-affix-container\""),
         "{sticky}"
@@ -213,10 +194,9 @@ fn affix_writes_only_a_numeric_offset() {
     );
     assert!(sticky.contains("data-affix=\"sticky-top\""));
     assert!(sticky.contains("style=\"--kxed-affix-offset:0px\""));
-    let fixed = Affix::make(Schema::new().html(Html::text("help")))
+    let fixed = Affix::make(Schema::new().view("help"))
         .position(AffixPosition::FixedEnd(24))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(fixed.contains("data-affix=\"fixed-end\""));
     assert!(fixed.contains("--kxed-affix-offset:24px"));
 }

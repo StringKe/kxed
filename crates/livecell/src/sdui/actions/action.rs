@@ -6,7 +6,7 @@ use super::keybinding::TRIGGER_REF;
 use super::modal::{Modal, OPEN_EXPRESSION, SCOPE_STATE};
 use super::scope::Scope;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
-use crate::sdui::{Button, Html};
+use crate::sdui::{Button, Lazy, RenderSink};
 use serde_json::Value;
 
 #[derive(Clone)]
@@ -165,9 +165,9 @@ impl Action {
             .map(|modal| modal.schema_source().clone())
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let name = self.name.get(ctx);
         let arguments = self.arguments.get(ctx);
@@ -182,16 +182,19 @@ impl Action {
             let button = trigger
                 .action(name)
                 .arguments(arguments)
-                .metadata(metadata)
-                .render_with_context(ctx);
+                .metadata(metadata);
             if hint.is_none() {
-                return button;
+                button.render_with_context(ctx, sink);
+                return;
             }
-            return Scope::new(None).keyboard(hint).wrap(button);
+            Scope::new(None).keyboard(hint).wrap(sink, |sink| {
+                button.render_with_context(ctx, sink);
+            });
+            return;
         };
         let key = self.resolved_key(ctx);
         if modal.is_slide_over(ctx) {
-            return modal.render_slide_over_with_context(
+            modal.render_slide_over_with_context(
                 ctx,
                 &self.chrome,
                 shortcut,
@@ -201,7 +204,9 @@ impl Action {
                 &self.chrome.label_text(ctx),
                 arguments,
                 metadata,
+                sink,
             );
+            return;
         }
         let tooltip_key = format!("action-{key}");
         let mut trigger = trigger
@@ -213,23 +218,31 @@ impl Action {
                 .extra_attribute("aria-describedby", id)
                 .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'");
         }
-        let body = Html::fragment([
-            trigger.render_control(ctx),
-            modal.render_with_context(
-                ctx,
-                self.chrome.color.get(ctx),
-                &key,
-                &name,
-                &self.chrome.label_text(ctx),
-                arguments,
-                metadata,
-            ),
-        ]);
-        let scope = Scope::new(Some(SCOPE_STATE.to_string()))
-            .key(&key)
-            .keyboard(hint)
-            .wrap(body);
-        self.chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, scope)
+        let label = self.chrome.label_text(ctx);
+        let trigger_color = self.chrome.color.get(ctx);
+        self.chrome.wrap_dropdown_tooltip(
+            ctx,
+            &tooltip_key,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                Scope::new(Some(SCOPE_STATE.to_string()))
+                    .key(&key)
+                    .keyboard(hint.clone())
+                    .wrap(sink, |sink| {
+                        trigger.render_control(ctx, sink);
+                        modal.render_with_context(
+                            ctx,
+                            trigger_color,
+                            &key,
+                            &name,
+                            &label,
+                            arguments.clone(),
+                            metadata.clone(),
+                            sink,
+                        );
+                    });
+            }),
+            sink,
+        );
     }
 }
 

@@ -3,16 +3,16 @@
 use super::span::{layouts_style, span_declarations, style_attribute, GridColumns};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaSource, Surface,
+    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlFieldset, HtmlLegend, ToHtml};
+use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
 
 pub struct Fieldset {
     legend: Closure<String>,
     compact: Closure<bool>,
     surface: Closure<Surface>,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
@@ -52,8 +52,8 @@ impl Fieldset {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
@@ -62,48 +62,51 @@ impl Fieldset {
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut fieldset = HtmlFieldset::new()
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new()
             .class(ElementKind::FIELDSET.default_classes())
             .data(Surface::DATA, self.surface.get(ctx).name());
         let compact = self.compact.get(ctx);
         if compact {
-            fieldset = fieldset.class(ElementKind::FIELDSET_COMPACT.default_classes());
+            attrs = attrs.class(ElementKind::FIELDSET_COMPACT.default_classes());
         }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            fieldset = fieldset.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        let mut body = HtmlDiv::new().class(ElementKind::FIELDSET_BODY.default_classes());
+        let mut body_attrs = AttrBag::new().class(ElementKind::FIELDSET_BODY.default_classes());
         if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
-            body = body
+            body_attrs = body_attrs
                 .class(ElementKind::GRID.default_classes())
                 .attr("style", style);
         }
-        let html = fieldset
-            .child(HtmlLegend::new().child(Html::text(&self.legend.get(ctx))))
-            .child(
-                body.child(self.schema.get(ctx).render(ctx))
-                    .children(self.children.clone()),
-            )
-            .to_html();
-        let html = if compact {
-            html.style(layouts_style())
-        } else {
-            html
-        };
-        html.with_assets(&self.assets)
+        let legend = self.legend.get(ctx);
+        write_el(sink, "fieldset", &attrs, |s| {
+            write_el(s, "legend", &AttrBag::new(), |s2| {
+                s2.buf.push_escaped(&legend);
+            });
+            write_el(s, "div", &body_attrs, |s2| {
+                self.schema.get(ctx).render(ctx, s2);
+                for child in &self.children {
+                    child.render(ctx, s2);
+                }
+            });
+        });
+        if compact {
+            push_style(sink, layouts_style());
+        }
+        push_assets(sink, &self.assets);
     }
 }
 
 pub struct Grid {
     columns: GridColumns,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -126,8 +129,8 @@ impl Grid {
     crate::sdui::layouts::layout_span_builders!(span);
     crate::sdui::layouts::layout_columns_builders!(columns);
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
@@ -136,21 +139,24 @@ impl Grid {
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut declarations = self.columns.declarations(ctx);
         declarations.extend(span_declarations(&self.span, ctx));
-        let mut grid = HtmlDiv::new().class(ElementKind::GRID.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::GRID.default_classes());
         if let Some(style) = style_attribute(declarations) {
-            grid = grid.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        grid.child(self.schema.get(ctx).render(ctx))
-            .children(self.children.clone())
-            .to_html()
-            .with_assets(&self.assets)
+        write_el(sink, "div", &attrs, |s| {
+            self.schema.get(ctx).render(ctx, s);
+            for child in &self.children {
+                child.render(ctx, s);
+            }
+        });
+        push_assets(sink, &self.assets);
     }
 }

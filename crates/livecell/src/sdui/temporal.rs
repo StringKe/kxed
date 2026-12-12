@@ -1,7 +1,7 @@
 //! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与统一 `TimeDisplay` 委托。
 
 use crate::sdui::time::{format_utc_iso, TimeDisplay, TimeStyle};
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use jiff::Timestamp;
 use serde_json::Value;
 
@@ -83,7 +83,7 @@ pub(crate) struct TimeRenderSpec<'a> {
 }
 
 /// 委托统一 [`TimeDisplay`] 构造 `<time>` 元素，保证正文、悬停 `title` 与前端属性全仓一致。
-pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
+pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>, sink: &mut RenderSink<'_>) -> bool {
     let mut display = TimeDisplay::iso(spec.machine);
     if spec.calendar_date {
         display = display.calendar_date();
@@ -93,7 +93,7 @@ pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
         if let Some(text) = spec.custom_text {
             display = display.custom_text(text);
         }
-        return display.render_with_localized();
+        return display.render_with_localized(sink);
     }
     let style = if spec.relative {
         TimeStyle::Relative
@@ -116,7 +116,7 @@ pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
     if let Some(text) = spec.custom_text {
         display = display.custom_text(text);
     }
-    display.render_with_localized()
+    display.render_with_localized(sink)
 }
 
 fn unix_to_utc_iso(n: i64, unit: TimestampUnit) -> Option<String> {

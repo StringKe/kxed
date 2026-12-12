@@ -40,7 +40,7 @@ const STATUSES: [(ResultStatus, &str, &str, &str); 7] = [
 #[test]
 fn every_status_renders_its_token_role_color_and_default_title() {
     for (status, token, role, color) in STATUSES {
-        let html = ResultView::make(status).render().into_string();
+        let html = ResultView::make(status).render_to_string();
         assert_eq!(attribute(&html, "data-status"), Some(token), "{html}");
         assert_eq!(attribute(&html, "role"), Some(role), "{html}");
         assert!(html.contains(color), "{token}: {html}");
@@ -65,14 +65,14 @@ fn http_statuses_draw_an_illustration_with_their_code_and_semantic_statuses_draw
         (ResultStatus::NotFound, "404"),
         (ResultStatus::ServerError, "500"),
     ] {
-        let html = ResultView::make(status).render().into_string();
+        let html = ResultView::make(status).render_to_string();
         assert!(
             html.contains(&format!("<span class=\"kxed-result-code\">{code}</span>")),
             "{html}"
         );
         assert!(html.contains("<svg class=\"kxed-result-art\""), "{html}");
     }
-    let success = ResultView::success().render().into_string();
+    let success = ResultView::success().render_to_string();
     assert!(success.contains("<svg"));
     assert!(!success.contains("kxed-result-code"));
 }
@@ -83,9 +83,8 @@ fn title_subtitle_and_extra_are_escaped_and_ordered() {
         .title("Order <42> missing")
         .subtitle("It was deleted & archived")
         .extra(Schema::new().component(Button::make("Back to orders").action("back")))
-        .content(Schema::new().html(crate::sdui::Html::text("detail")))
-        .render()
-        .into_string();
+        .content(Schema::new().raw_html("detail"))
+        .render_to_string();
     assert!(html.contains("Order &lt;42&gt; missing"));
     assert!(html.contains("It was deleted &amp; archived"));
     let title = html.find("kxed-result-title").unwrap();
@@ -93,8 +92,9 @@ fn title_subtitle_and_extra_are_escaped_and_ordered() {
     let content = html.find("kxed-result-content").unwrap();
     assert!(title < extra && extra < content);
     assert!(html.contains("data-livecell-click=\"back\""));
-    let descriptors = ResultView::success().render().assets().descriptors();
-    assert!(descriptors
-        .iter()
-        .any(|descriptor| descriptor.key().contains("assets/feedback.css")));
+    let (_, assets) = crate::sdui::render_with_assets(|sink| ResultView::success().render(sink));
+    assert!(assets.iter().any(|asset| matches!(
+        asset,
+        crate::sdui::ViewAsset::StyleSheet { href, .. } if href.ends_with("feedback.css")
+    )));
 }

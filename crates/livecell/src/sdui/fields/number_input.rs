@@ -6,7 +6,9 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{
+    write_el, write_void_el, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+};
 
 const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
 const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
@@ -74,7 +76,7 @@ impl NumberInput {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
@@ -97,71 +99,85 @@ impl NumberInput {
             Some(step) => pad_to_step(&value, step),
             None => value,
         };
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input = prepared
+            .control_attributes()
             .id(&prepared.name)
-            .r#type("text")
-            .autocomplete("off")
+            .attr("type", "text")
+            .attr("autocomplete", "off")
             .name(&prepared.name)
-            .value(&value);
+            .attr("value", &value);
         if !self.rule_declares("inputmode") {
-            input = input.inputmode("decimal");
+            input = input.attr("inputmode", "decimal");
         }
         match &authored_step {
-            Some(step) => input = input.step(step),
-            None if !self.rule_declares("step") => input = input.step("any"),
+            Some(step) => input = input.attr("step", step),
+            None if !self.rule_declares("step") => input = input.attr("step", "any"),
             None => {}
         }
         if let Some(min) = &self.min {
-            input = input.min(min.get(&ctx));
+            input = input.attr("min", min.get(&ctx));
         }
         if let Some(max) = &self.max {
-            input = input.max(max.get(&ctx));
+            input = input.attr("max", max.get(&ctx));
         }
 
-        let mut up = HtmlButton::new()
-            .r#type("button")
+        let mut up_attrs = AttrBag::new()
+            .attr("type", "button")
             .class(NUMBER_STEP_UP.default_classes())
             .attr("tabindex", "-1")
             .data("kxed-number-step", "up")
-            .aria("label", ctx.sdui("sdui-number-increase"))
-            .child(chevron(true));
-        let mut down = HtmlButton::new()
-            .r#type("button")
+            .aria("label", ctx.sdui("sdui-number-increase"));
+        let mut down_attrs = AttrBag::new()
+            .attr("type", "button")
             .class(NUMBER_STEP_DOWN.default_classes())
             .attr("tabindex", "-1")
             .data("kxed-number-step", "down")
-            .aria("label", ctx.sdui("sdui-number-decrease"))
-            .child(chevron(false));
+            .aria("label", ctx.sdui("sdui-number-decrease"));
         if !interactive {
-            up = up.disabled();
-            down = down.disabled();
+            up_attrs = up_attrs.boolean("disabled", true);
+            down_attrs = down_attrs.boolean("disabled", true);
         }
-        let controls = HtmlDiv::new()
-            .class(NUMBER_CONTROLS.default_classes())
-            .child(up)
-            .child(down);
 
-        let mut wrap = HtmlDiv::new()
+        let mut wrap_attrs = AttrBag::new()
             .class(ElementKind::INPUT_WRAP.default_classes())
             .data("livecell-number-input", "");
         if let Some(min) = &effective_min {
-            wrap = wrap.data("min", min);
+            wrap_attrs = wrap_attrs.data("min", min);
         }
         if let Some(max) = &effective_max {
-            wrap = wrap.data("max", max);
+            wrap_attrs = wrap_attrs.data("max", max);
         }
         if let Some(step) = &effective_step {
-            wrap = wrap.data("step", step);
+            wrap_attrs = wrap_attrs.data("step", step);
         }
-        if let Some(prefix) = &prepared.field().prefix {
-            wrap = wrap.child(affix(prefix.get(&ctx)));
-        }
-        wrap = wrap.child(input).child(controls);
-        if let Some(suffix) = &prepared.field().suffix {
-            wrap = wrap.child(affix(suffix.get(&ctx)));
-        }
-        prepared.wrap(wrap.to_html(), FieldChrome::Group, None)
+        let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
+        let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
+        let controls_attrs = AttrBag::new().class(NUMBER_CONTROLS.default_classes());
+
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &wrap_attrs, |s| {
+                    if let Some(prefix) = &prefix {
+                        render_affix(prefix, s);
+                    }
+                    write_void_el(s.buf, "input", &input);
+                    write_el(s, "div", &controls_attrs, |s| {
+                        write_el(s, "button", &up_attrs, |s| {
+                            chevron(true).render_to(s);
+                        });
+                        write_el(s, "button", &down_attrs, |s| {
+                            chevron(false).render_to(s);
+                        });
+                    });
+                    if let Some(suffix) = &suffix {
+                        render_affix(suffix, s);
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     fn rule_declares(&self, attribute: &str) -> bool {
@@ -178,7 +194,7 @@ impl NumberInput {
     }
 }
 
-fn chevron(up: bool) -> Html {
+fn chevron(up: bool) -> PreEscaped<String> {
     if up {
         crate::sdui::icons::chevron_up()
     } else {
@@ -186,11 +202,11 @@ fn chevron(up: bool) -> Html {
     }
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_raw(content);
+    });
 }
 
 /// 金额类字段声明 step="0.01" 就是在说小数位固定为两位：`8.0` 与 `8` 都显示成 `8.00`，与列表里的 `¥8.00` 同一写法。
@@ -218,6 +234,7 @@ field_builders!(NumberInput);
 mod tests {
     use super::NumberInput;
     use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
 
     #[test]
@@ -225,16 +242,14 @@ mod tests {
         let field = NumberInput::make("qty");
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
-            .into_string();
+        let zh_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"增加\""), "{zh_html}");
         assert!(zh_html.contains("aria-label=\"减少\""), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
-            .into_string();
+        let en_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(en_html.contains("aria-label=\"Increase\""), "{en_html}");
         assert!(en_html.contains("aria-label=\"Decrease\""), "{en_html}");
     }

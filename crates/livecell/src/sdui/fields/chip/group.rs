@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const CHIP_GROUP: ElementKind = ElementKind::new("kxed-chip-group");
 const CHIP_TEXT: ElementKind = ElementKind::new("kxed-chip-text");
@@ -81,51 +81,65 @@ impl ChipGroup {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
-        let ctx = prepared.ctx();
-        let multiple = self.multiple.get(&ctx);
-        let kind = if multiple {
-            ChoiceControlKind::Checkbox
-        } else {
-            ChoiceControlKind::Radio
-        };
-        let mut items = Vec::with_capacity(self.options.len());
-        for (index, option) in self.options.iter().enumerate() {
-            let id = format!("{}-{index}", prepared.name);
-            let value = option.value.get(&ctx);
-            let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(kind))
-                .class("kxed-sr-only")
-                .id(&id)
-                .r#type(if multiple { "checkbox" } else { "radio" })
-                .name(&prepared.name)
-                .value(&value);
+        let items = {
+            let ctx = prepared.ctx();
+            let multiple = self.multiple.get(&ctx);
+            let kind = if multiple {
+                ChoiceControlKind::Checkbox
+            } else {
+                ChoiceControlKind::Radio
+            };
+            let mut items = Vec::with_capacity(self.options.len());
+            for (index, option) in self.options.iter().enumerate() {
+                let id = format!("{}-{index}", prepared.name);
+                let value = option.value.get(&ctx);
+                let label = option.label.get(&ctx);
+                let mut input_attrs = prepared
+                    .choice_control_attributes(kind)
+                    .class("kxed-sr-only")
+                    .id(&id)
+                    .attr("type", if multiple { "checkbox" } else { "radio" })
+                    .name(&prepared.name)
+                    .attr("value", &value);
+                if multiple {
+                    input_attrs = input_attrs.data("livecell-value", "array");
+                }
+                if selected.iter().any(|item| item == &value) {
+                    input_attrs = input_attrs.boolean("checked", true);
+                }
+                if option.disabled.get(&ctx) {
+                    input_attrs = input_attrs.boolean("disabled", true);
+                }
+                let item_attrs = AttrBag::new()
+                    .class(CHIP_FIELD.default_classes())
+                    .attr("for", &id)
+                    .data("livecell-key", format!("option:{}:{value}", prepared.name));
+                items.push((item_attrs, input_attrs, label));
+            }
             if multiple {
-                input = input.data("livecell-value", "array");
+                prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
             }
-            if selected.iter().any(|item| item == &value) {
-                input = input.checked();
-            }
-            if option.disabled.get(&ctx) {
-                input = input.disabled();
-            }
-            let text = HtmlSpan::new()
-                .class(CHIP_TEXT.default_classes())
-                .child(Html::text(&option.label.get(&ctx)));
-            let item = HtmlLabel::new()
-                .class(CHIP_FIELD.default_classes())
-                .r#for(&id)
-                .data("livecell-key", format!("option:{}:{value}", prepared.name))
-                .child(input)
-                .child(text);
-            items.push(item.to_html());
-        }
-        if multiple {
-            prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
-        }
-        let group = HtmlDiv::new().class(CHIP_GROUP.default_classes());
-        prepared.wrap(group.children(items).to_html(), FieldChrome::Group, None)
+            items
+        };
+        let group_attrs = AttrBag::new().class(CHIP_GROUP.default_classes());
+        let text_attrs = AttrBag::new().class(CHIP_TEXT.default_classes());
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &group_attrs, |s2| {
+                    for (item_attrs, input_attrs, label) in &items {
+                        write_el(s2, "label", item_attrs, |s3| {
+                            write_void_el(s3.buf, "input", input_attrs);
+                            write_el(s3, "span", &text_attrs, |s4| s4.buf.push_escaped(label));
+                        });
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     /// 合并视图没有取值时的 default：多选读 `values`，单选读 `value`。

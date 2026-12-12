@@ -47,7 +47,7 @@ fn sized(size: Size) -> Vec<(&'static str, Box<dyn SchemaComponent>)> {
 }
 
 fn render(field: &dyn SchemaComponent) -> String {
-    field.render_schema(&ClosureCtx::empty()).into_string()
+    crate::sdui::render_to_string(|sink| field.render_schema(&ClosureCtx::empty(), sink))
 }
 
 #[test]

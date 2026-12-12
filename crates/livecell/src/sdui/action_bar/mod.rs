@@ -6,9 +6,9 @@ mod render;
 use crate::sdui::i18n::{msg, number_arg};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
-    SchemaComponent, SchemaSource,
+    SchemaSource,
 };
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, RenderSink};
 use serde_json::Value;
 
 pub const ACTION_BAR: ElementKind = ElementKind::new("kxed-action-bar");
@@ -142,16 +142,12 @@ impl ActionBar {
         self
     }
 
-    pub fn render(&self) -> Html {
-        render::render(self, &ClosureCtx::empty())
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::render(self, ctx, sink);
     }
 }
 
-impl SchemaComponent for ActionBar {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render::render(self, ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(ActionBar);
 
 pub(crate) fn action_bar_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/action-bar.css")

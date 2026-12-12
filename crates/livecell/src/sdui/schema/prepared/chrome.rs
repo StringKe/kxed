@@ -4,154 +4,154 @@ use super::{resolved, PreparedField};
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
-use crate::sdui::{OverlayPlacement, Tooltip};
+use crate::sdui::{
+    render_to_string, write_el, AttrBag, AttrBagExt, OverlayPlacement, RenderSink, RenderSsr,
+    Tooltip,
+};
 
 const FIELD_COPY: ElementKind = ElementKind::new("kxed-field-copy");
 
 impl PreparedField<'_> {
-    pub(super) fn with_chrome(
+    pub(super) fn render_with_chrome(
         &self,
-        control: Html,
+        control: &impl RenderSsr,
         chrome: FieldChrome,
         ctx: &ClosureCtx<'_>,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         if !matches!(chrome, FieldChrome::Input) {
-            return control;
+            control.render_to(sink);
+            return;
         }
-        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-        if let Some(prefix) = &self.field.prefix {
-            wrap = wrap.child(affix(prefix.get(ctx)));
-        }
-        wrap = wrap.child(control);
-        if let Some(suffix) = &self.field.suffix {
-            wrap = wrap.child(affix(suffix.get(ctx)));
-        }
-        wrap.to_html()
+        let attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+        write_el(sink, "div", &attrs, |s| {
+            if let Some(prefix) = &self.field.prefix {
+                render_affix(&prefix.get(ctx), s);
+            }
+            control.render_to(s);
+            if let Some(suffix) = &self.field.suffix {
+                render_affix(&suffix.get(ctx), s);
+            }
+        });
     }
 
-    pub(super) fn body(
+    pub(super) fn render_body(
         &self,
-        control: Html,
+        control: &impl RenderSsr,
         chrome: FieldChrome,
         ctx: &ClosureCtx<'_>,
-        header_action: Option<Html>,
-    ) -> Vec<Html> {
-        let label = self.label_section(chrome, ctx, header_action);
-        let content = self.content_section(control, ctx);
-        let mut children = if matches!(chrome, FieldChrome::Boolean) {
-            [content, label].concat()
+        header_action: Option<&impl RenderSsr>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        if matches!(chrome, FieldChrome::Boolean) {
+            self.render_content_section(control, chrome, ctx, sink);
+            self.render_label_section(chrome, ctx, header_action, sink);
         } else {
-            [label, content].concat()
-        };
-        children.extend(self.helper_html(ctx));
-        children.push(self.error_html(ctx));
-        children
+            self.render_label_section(chrome, ctx, header_action, sink);
+            self.render_content_section(control, chrome, ctx, sink);
+        }
+        self.render_helper(ctx, sink);
+        self.render_error(ctx, sink);
     }
 
-    fn label_section(
+    fn render_label_section(
         &self,
         chrome: FieldChrome,
         ctx: &ClosureCtx<'_>,
-        header_action: Option<Html>,
-    ) -> Vec<Html> {
+        header_action: Option<&impl RenderSsr>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let slots = &self.field.slots;
-        let mut children = Vec::new();
-        push_slot(
-            &mut children,
-            ElementKind::SLOT_ABOVE_LABEL,
-            &slots.above_label,
-            ctx,
-        );
-        push_slot(
-            &mut children,
+        render_slot(ElementKind::SLOT_ABOVE_LABEL, &slots.above_label, ctx, sink);
+        render_slot(
             ElementKind::SLOT_BEFORE_LABEL,
             &slots.before_label,
             ctx,
+            sink,
         );
-        let label = match chrome {
-            FieldChrome::Boolean => self.titled_label(ctx),
-            _ => self.header(ctx, header_action),
-        };
-        children.extend(label);
-        push_slot(
-            &mut children,
-            ElementKind::SLOT_AFTER_LABEL,
-            &slots.after_label,
-            ctx,
-        );
-        push_slot(
-            &mut children,
-            ElementKind::SLOT_BELOW_LABEL,
-            &slots.below_label,
-            ctx,
-        );
-        children
+        match chrome {
+            FieldChrome::Boolean => self.render_titled_label(ctx, sink),
+            _ => self.render_header(ctx, header_action, sink),
+        }
+        render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
+        render_slot(ElementKind::SLOT_BELOW_LABEL, &slots.below_label, ctx, sink);
     }
 
-    fn content_section(&self, control: Html, ctx: &ClosureCtx<'_>) -> Vec<Html> {
+    fn render_content_section(
+        &self,
+        control: &impl RenderSsr,
+        chrome: FieldChrome,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let slots = &self.field.slots;
-        let mut children = Vec::new();
-        push_slot(
-            &mut children,
+        render_slot(
             ElementKind::SLOT_ABOVE_CONTENT,
             &slots.above_content,
             ctx,
+            sink,
         );
-        push_slot(
-            &mut children,
+        render_slot(
             ElementKind::SLOT_BEFORE_CONTENT,
             &slots.before_content,
             ctx,
+            sink,
         );
-        children.push(control);
-        children.extend(self.copy_button(ctx));
-        push_slot(
-            &mut children,
+        self.render_with_chrome(control, chrome, ctx, sink);
+        self.render_copy_button(ctx, sink);
+        render_slot(
             ElementKind::SLOT_AFTER_CONTENT,
             &slots.after_content,
             ctx,
+            sink,
         );
-        push_slot(
-            &mut children,
+        render_slot(
             ElementKind::SLOT_BELOW_CONTENT,
             &slots.below_content,
             ctx,
+            sink,
         );
-        children
     }
 
-    fn header(&self, ctx: &ClosureCtx<'_>, action: Option<Html>) -> Option<Html> {
-        let label = self.titled_label(ctx);
-        let hint = resolved(&self.field.hint, ctx).map(|hint| {
-            HtmlSpan::new()
-                .class(ElementKind::HINT.default_classes())
-                .child(Html::text(&hint))
-                .to_html()
-        });
-        let trailing = match (hint, action) {
-            (None, None) => None,
-            (Some(hint), None) => Some(hint),
-            (None, Some(action)) => Some(action),
-            (Some(hint), Some(action)) => Some(
-                HtmlDiv::new()
-                    .class("kxed-field-header-actions")
-                    .child(hint)
-                    .child(action)
-                    .to_html(),
-            ),
-        };
-        match (label, trailing) {
-            (None, None) => None,
-            (Some(label), None) => Some(label),
-            (label, Some(trailing)) => {
-                let mut header = HtmlDiv::new().class(ElementKind::FIELD_HEADER.default_classes());
-                if let Some(label) = label {
-                    header = header.child(label);
-                }
-                Some(header.child(trailing).to_html())
-            }
+    fn render_header(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        action: Option<&impl RenderSsr>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let has_label = self.label_text(ctx).is_some() || resolved(&self.field.tooltip, ctx).is_some();
+        let hint = resolved(&self.field.hint, ctx);
+        let has_trailing = hint.is_some() || action.is_some();
+        if !has_label && !has_trailing {
+            return;
         }
+        if !has_trailing {
+            self.render_titled_label(ctx, sink);
+            return;
+        }
+        let header_attrs = AttrBag::new().class(ElementKind::FIELD_HEADER.default_classes());
+        let hint_attrs = AttrBag::new().class(ElementKind::HINT.default_classes());
+        write_el(sink, "div", &header_attrs, |s| {
+            if has_label {
+                self.render_titled_label(ctx, s);
+            }
+            match (&hint, action) {
+                (Some(hint), None) => {
+                    write_el(s, "span", &hint_attrs, |s2| s2.buf.push_escaped(hint));
+                }
+                (None, Some(action)) => {
+                    action.render_to(s);
+                }
+                (Some(hint), Some(action)) => {
+                    let wrap = AttrBag::new().class("kxed-field-header-actions");
+                    write_el(s, "div", &wrap, |s2| {
+                        write_el(s2, "span", &hint_attrs, |s3| s3.buf.push_escaped(hint));
+                        action.render_to(s2);
+                    });
+                }
+                (None, None) => {}
+            }
+        });
     }
 
     /// label 文字与是否只对辅助技术可见。未声明 label 时按字段名推导一个视觉隐藏的称呼，控件因此总有可访问名称；显式写空串表示作者不要 label。
@@ -170,7 +170,7 @@ impl PreparedField<'_> {
     }
 
     /// 给非 labelable 控件挂可访问名称：有 label 时指向它，否则退回字段称呼。
-    pub(crate) fn labelled(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+    pub(crate) fn labelled(&self, attributes: AttrBag) -> AttrBag {
         let ctx = self.ctx();
         match self.label_id(&ctx) {
             Some(id) => attributes.aria("labelledby", id),
@@ -187,78 +187,76 @@ impl PreparedField<'_> {
         ctx.sdui_with("sdui-options-search", &[("label", label.into())])
     }
 
-    fn label_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        self.label_text(ctx).map(|(label, hidden)| {
-            let mut element = HtmlLabel::new()
-                .id(format!("{}-label", self.name))
-                .r#for(&self.name)
-                .class(ElementKind::LABEL.default_classes())
-                .child(Html::text(&label));
-            if hidden {
-                element = element.class("kxed-sr-only");
+    fn render_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some((label, hidden)) = self.label_text(ctx) else {
+            return;
+        };
+        let mut attrs = AttrBag::new()
+            .id(format!("{}-label", self.name))
+            .class(ElementKind::LABEL.default_classes());
+        if hidden {
+            attrs = attrs.class("kxed-sr-only");
+        }
+        attrs = attrs.attr("for", &self.name);
+        let required = self.field.is_marked_required(ctx);
+        write_el(sink, "label", &attrs, |s| {
+            s.buf.push_escaped(&label);
+            if required {
+                let req = AttrBag::new()
+                    .class(ElementKind::REQUIRED.default_classes())
+                    .aria("hidden", "true");
+                write_el(s, "span", &req, |s2| s2.buf.push_static(" *"));
             }
-            if self.field.is_marked_required(ctx) {
-                element = element.child(
-                    HtmlSpan::new()
-                        .class(ElementKind::REQUIRED.default_classes())
-                        .attr("aria-hidden", "true")
-                        .child(Html::text(" *")),
-                );
-            }
-            element.to_html()
-        })
+        });
     }
 
-    fn helper_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        resolved(&self.field.helper_text, ctx).map(|helper| {
-            HtmlP::new()
-                .id(format!("{}-helper", self.name))
-                .class(ElementKind::HELPER.default_classes())
-                .child(Html::text(&helper))
-                .to_html()
-        })
+    fn render_helper(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(helper) = resolved(&self.field.helper_text, ctx) else {
+            return;
+        };
+        let attrs = AttrBag::new()
+            .id(format!("{}-helper", self.name))
+            .class(ElementKind::HELPER.default_classes());
+        write_el(sink, "p", &attrs, |s| s.buf.push_escaped(&helper));
     }
 
     /// 错误位总是渲染：浏览器先行校验直接往里写文字，服务端错误回来时只是原位换文字，结构不变。
-    fn error_html(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_error(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let error = resolved(&self.field.error, ctx);
-        HtmlP::new()
+        let attrs = AttrBag::new()
             .id(format!("{}-error", self.name))
             .class(ElementKind::ERROR.default_classes())
             .data("livecell-error-for", self.base.item_path(&self.name))
             .role("alert")
-            .hidden(error.is_none())
-            .child(Html::text(&error.unwrap_or_default()))
-            .to_html()
+            .boolean("hidden", error.is_none());
+        let text = error.unwrap_or_default();
+        write_el(sink, "p", &attrs, |s| s.buf.push_escaped(&text));
     }
 
     /// 声明了 `tooltip` 时 label 后面跟一个问号标记，说明由包住它的 SDUI Tooltip 在悬停或聚焦时给出。说明出在问号的行尾一侧：Tooltip 不做视口碰撞检测，居中在上方时贴着容器起始边的字段会被视口裁掉一截。
-    fn titled_label(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let label = self.label_html(ctx);
+    fn render_titled_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(tooltip) = resolved(&self.field.tooltip, ctx) else {
-            return label;
+            self.render_label(ctx, sink);
+            return;
         };
-        let mark = HtmlButton::new()
-            .r#type("button")
+        let btn_attrs = AttrBag::new()
+            .attr("type", "button")
             .class(ElementKind::FIELD_TOOLTIP.default_classes())
-            .aria("label", ctx.sdui("sdui-field-tooltip"))
-            .child(
-                HtmlSpan::new()
-                    .aria("hidden", "true")
-                    .child(Html::text("?")),
-            )
-            .to_html();
-        let mark = Tooltip::html(tooltip, mark)
+            .aria("label", ctx.sdui("sdui-field-tooltip"));
+        let mark_html = render_to_string(|s| {
+            write_el(s, "button", &btn_attrs, |s2| {
+                s2.buf.push_static("<span aria-hidden=\"true\">?</span>");
+            });
+        });
+        let tooltip_node = Tooltip::raw_html(tooltip, mark_html)
             .key(self.tooltip_key())
             .placement(OverlayPlacement::End)
-            .inline_panel()
-            .render_schema(ctx);
-        Some(
-            HtmlSpan::new()
-                .class(ElementKind::FIELD_TITLE.default_classes())
-                .children(label.into_iter().chain(std::iter::once(mark)))
-                .to_html(),
-        )
+            .inline_panel();
+        let title_attrs = AttrBag::new().class(ElementKind::FIELD_TITLE.default_classes());
+        write_el(sink, "span", &title_attrs, |s| {
+            self.render_label(ctx, s);
+            tooltip_node.render_schema(ctx, s);
+        });
     }
 
     fn tooltip_key(&self) -> String {
@@ -270,43 +268,35 @@ impl PreparedField<'_> {
         tooltip_id(&self.tooltip_key())
     }
 
-    fn copy_button(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+    fn render_copy_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let text = self.field.state.clone().unwrap_or_default();
         if !self.field.copyable.get(ctx) || text.is_empty() {
-            return None;
+            return;
         }
         let label = self.field.copy_label.get(ctx);
-        Some(
-            HtmlButton::new()
-                .r#type("button")
-                .class(FIELD_COPY.default_classes())
-                .data("livecell-copy", text)
-                .child(Html::text(&label))
-                .to_html(),
-        )
+        let attrs = AttrBag::new()
+            .attr("type", "button")
+            .class(FIELD_COPY.default_classes())
+            .data("livecell-copy", text);
+        write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
     }
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| s.buf.push_raw(content));
 }
 
-fn push_slot(
-    children: &mut Vec<Html>,
+fn render_slot(
     kind: ElementKind,
-    slot: &Option<Closure<Html>>,
+    slot: &Option<Closure<String>>,
     ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
 ) {
     let Some(slot) = slot else {
         return;
     };
-    children.push(
-        HtmlDiv::new()
-            .class(kind.default_classes())
-            .child(slot.get(ctx))
-            .to_html(),
-    );
+    let attrs = AttrBag::new().class(kind.default_classes());
+    let content = slot.get(ctx);
+    write_el(sink, "div", &attrs, |s| s.buf.push_raw(&content));
 }

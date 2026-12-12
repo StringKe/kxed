@@ -1,7 +1,7 @@
 //! Markdown 源文本到 HTML 的转换。渲染全部发生在服务端，浏览器不加载任何 Markdown 库。打开 tables、strikethrough、task lists 与 footnotes 四个扩展，其余按 CommonMark 处理。
 
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr};
 use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 
 /// 允许出现在链接与图片里的 URL scheme，判定前统一转小写。
@@ -18,17 +18,38 @@ pub fn markdown_to_html(source: &str) -> String {
     output
 }
 
-/// 只读展示入口：把 Markdown 渲染进 `.kxed-markdown-body`，与编辑器预览共用同一套排版和样式。渲染结果为空时返回空 `Html`，容器不进 DOM，外层的 `:empty` 规则照常生效。
-pub fn markdown_body(source: &str) -> Html {
-    let body = markdown_to_html(source);
-    if body.is_empty() {
-        return Html::default();
+/// Markdown 只读展示视图：渲染进 `.kxed-markdown-body` 并自动上浮 `assets/markdown.css`。内容为空时不输出容器。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MarkdownBody {
+    html: String,
+}
+
+impl MarkdownBody {
+    pub fn is_empty(&self) -> bool {
+        self.html.is_empty()
     }
-    HtmlDiv::new()
-        .class(ElementKind::MARKDOWN_BODY.default_classes())
-        .child(Html::dangerously_from_raw(body))
-        .to_html()
-        .style(crate::sdui::style!(file: "assets/markdown.css"))
+}
+
+impl RenderSsr for MarkdownBody {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        if self.html.is_empty() {
+            return;
+        }
+        push_style(sink, crate::sdui::style!(file: "assets/markdown.css"));
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::MARKDOWN_BODY.default_classes());
+        sink.buf.push_static("\">");
+        sink.buf.push_raw(&self.html);
+        sink.buf.push_static("</div>");
+    }
+}
+
+/// 只读展示入口：把 Markdown 渲染进 `.kxed-markdown-body`，与编辑器预览共用同一套排版和样式。渲染结果为空时不输出容器，外层的 `:empty` 规则照常生效。
+pub fn markdown_body(source: &str) -> MarkdownBody {
+    MarkdownBody {
+        html: markdown_to_html(source),
+    }
 }
 
 fn extensions() -> Options {

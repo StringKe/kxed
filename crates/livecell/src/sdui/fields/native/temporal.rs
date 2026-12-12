@@ -8,7 +8,9 @@ use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
 };
-use crate::sdui::{Html, HtmlInput, ToHtml};
+use crate::sdui::{
+    push_style, render_with_assets, write_void_el, AttrBagExt, Lazy, RenderSink,
+};
 
 /// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {
@@ -69,62 +71,76 @@ pub(super) fn render(
     temporal: &Temporal,
     kind: TemporalKind,
     ctx: &ClosureCtx<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let (prepared, bound) = field.bind(&temporal.value, ctx);
-    let ctx = prepared.ctx();
-    let active_tz = resolve_active_tz(temporal, kind, &ctx);
-    let display = match active_tz.as_deref() {
-        Some(iana) if kind == TemporalKind::DateTime => {
-            let step_raw = temporal.step.as_ref().map(|step| step.get(&ctx));
-            let with_seconds = time_panel::TimeStep::parse(step_raw.as_deref()).seconds;
-            tz::utc_iso_to_local_datetime(iana, &bound, with_seconds).unwrap_or(bound)
+    let (control_html, control_assets) = render_with_assets(|s| {
+        let ctx = prepared.ctx();
+        let active_tz = resolve_active_tz(temporal, kind, &ctx);
+        let display = match active_tz.as_deref() {
+            Some(iana) if kind == TemporalKind::DateTime => {
+                let step_raw = temporal.step.as_ref().map(|step| step.get(&ctx));
+                let with_seconds = time_panel::TimeStep::parse(step_raw.as_deref()).seconds;
+                tz::utc_iso_to_local_datetime(iana, &bound, with_seconds).unwrap_or(bound)
+            }
+            Some(iana) if kind == TemporalKind::Date => {
+                tz::utc_iso_to_local_date(iana, &bound).unwrap_or(bound)
+            }
+            _ => bound,
+        };
+        let mut input = prepared
+            .control_attributes()
+            .id(&prepared.name)
+            .attr("type", "text")
+            .name(&prepared.name)
+            .attr("value", &display)
+            .attr("autocomplete", "off")
+            .attr("pattern", kind.pattern(temporal.level));
+        // 日期时间字段选日保留当前时刻，输入框本身是值载体，由乐观写值给出，不按渲染时刻覆盖。
+        if kind == TemporalKind::Date {
+            input = input.data("livecell-selected-label", ctx.item_path(&prepared.name));
         }
-        Some(iana) if kind == TemporalKind::Date => {
-            tz::utc_iso_to_local_date(iana, &bound).unwrap_or(bound)
+        if prepared.field().is_interactive(&ctx) {
+            input = input
+                .attr("x-on:focus", "open = true")
+                .attr("x-on:click", "open = true");
         }
-        _ => bound,
-    };
-    let mut input = HtmlInput::new()
-        .with_attributes(prepared.control_attributes())
-        .id(&prepared.name)
-        .r#type("text")
-        .name(&prepared.name)
-        .value(&display)
-        .autocomplete("off")
-        .pattern(kind.pattern(temporal.level));
-    // 日期时间字段选日保留当前时刻，输入框本身是值载体，由乐观写值给出，不按渲染时刻覆盖。
-    if kind == TemporalKind::Date {
-        input = input.data("livecell-selected-label", ctx.item_path(&prepared.name));
-    }
-    if prepared.field().is_interactive(&ctx) {
-        input = input
-            .attr("x-on:focus", "open = true")
-            .attr("x-on:click", "open = true");
-    }
-    if prepared.field().placeholder.is_none() {
-        input = input.placeholder(ctx.sdui(kind.placeholder_key(temporal.level)));
-    }
-    let control = match kind {
-        TemporalKind::Time => {
-            time_panel::picker(&prepared, &ctx, input.to_html(), temporal, &display)
+        if prepared.field().placeholder.is_none() {
+            input = input.attr("placeholder", ctx.sdui(kind.placeholder_key(temporal.level)));
         }
-        TemporalKind::Date | TemporalKind::DateTime => calendar::picker(
-            &prepared,
-            &ctx,
-            input.to_html(),
-            temporal,
-            kind,
-            &display,
-            active_tz.as_deref(),
-        ),
-    };
-    let html = prepared
-        .wrap(control, FieldChrome::Group, None)
-        .style(crate::sdui::style!(file: "assets/datetime.css"));
+        let render_input = |s: &mut RenderSink<'_>| {
+            write_void_el(s.buf, "input", &input);
+        };
+        match kind {
+            TemporalKind::Time => {
+                time_panel::render_picker(&prepared, &ctx, render_input, temporal, &display, s);
+            }
+            TemporalKind::Date | TemporalKind::DateTime => {
+                calendar::render_picker(
+                    &prepared,
+                    &ctx,
+                    render_input,
+                    temporal,
+                    kind,
+                    &display,
+                    active_tz.as_deref(),
+                    s,
+                );
+            }
+        }
+    });
+    prepared.wrap(
+        Lazy(|s| {
+            s.buf.push_raw(&control_html);
+            s.merge_assets(&control_assets);
+        }),
+        FieldChrome::Group,
+        None,
+        sink,
+    );
+    push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
     if matches!(kind, TemporalKind::Time | TemporalKind::DateTime) || temporal.datalist.is_some() {
-        html.style(crate::sdui::style!(file: "assets/time-picker.css"))
-    } else {
-        html
+        push_style(sink, crate::sdui::style!(file: "assets/time-picker.css"));
     }
 }
 

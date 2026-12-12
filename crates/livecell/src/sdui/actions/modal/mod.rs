@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
     Schema, SchemaSource,
 };
-use crate::sdui::{Assets, DrawerPlacement, Html, OverlaySize};
+use crate::sdui::{Assets, DrawerPlacement, OverlaySize, PreEscaped, RenderSink};
 
 /// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
 pub const MODAL_FIELD_ROOT: &str = "$modal";
@@ -43,7 +43,7 @@ pub struct Modal {
     heading: Option<Closure<String>>,
     form: bool,
     description: Option<Closure<String>>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     schema: SchemaSource,
     submit_label: Closure<String>,
     cancel_label: Closure<String>,
@@ -100,7 +100,7 @@ impl Modal {
     }
 
     /// 标题左侧的图标，通常配合 `color` 表达危险程度。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
@@ -236,7 +236,8 @@ impl Modal {
         label: &str,
         arguments: Vec<serde_json::Value>,
         metadata: serde_json::Value,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let heading = self.resolve_heading(ctx, label);
         render::render(
             self,
@@ -247,7 +248,8 @@ impl Modal {
             &heading,
             arguments,
             metadata,
-        )
+            sink,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -262,11 +264,12 @@ impl Modal {
         label: &str,
         arguments: Vec<serde_json::Value>,
         metadata: serde_json::Value,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let heading = self.resolve_heading(ctx, label);
         slide_over::render(
-            self, ctx, chrome, shortcut, hint, key, action, &heading, arguments, metadata,
-        )
+            self, ctx, chrome, shortcut, hint, key, action, &heading, arguments, metadata, sink,
+        );
     }
 }
 

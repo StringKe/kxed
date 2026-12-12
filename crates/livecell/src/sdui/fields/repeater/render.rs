@@ -1,6 +1,6 @@
 //! Repeater 的竖排与一维数组渲染。表格骨架在 `table` module，三者共用同一份条目解析。
 
-use super::actions::{add_button, toggle_button, ItemActions};
+use super::actions::{render_add_button, render_toggle_button, ItemActions};
 use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::sdui::schema::{
@@ -10,12 +10,12 @@ use crate::sdui::schema::{
     ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
 impl Repeater {
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
         let keys: Vec<String> = {
@@ -25,12 +25,12 @@ impl Repeater {
         let prepared = prepared.with_state(keys.join(","));
         if !self.field.visible.get(&prepared.ctx()) {
             prepared.lock();
-            return Html::default();
+            return;
         }
         if let Some(collection) = rendered {
             register_rendered(ctx, &prepared.name, collection);
         }
-        let control = {
+        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
             let ctx = prepared.ctx();
             let paths = ctx.item_paths_of(&prepared.name);
             let ctx = match &paths {
@@ -41,14 +41,27 @@ impl Repeater {
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
             plan.target = ctx.item_path(&prepared.name);
             let layout = self.layout();
-            let body = match layout {
-                RepeaterLayout::Table => self.table_body(&prepared, &ctx, &items, &keys, &plan),
-                RepeaterLayout::Simple => self.simple_body(&prepared, &ctx, &keys, &plan),
-                RepeaterLayout::Stacked => self.stacked_body(&prepared, &ctx, &items, &keys, &plan),
-            };
-            self.shell(layout, body, &plan, &prepared, &ctx)
-        };
-        prepared.wrap(control, FieldChrome::Group, None)
+            self.render_shell(layout, &plan, &prepared, &ctx, s, |s| match layout {
+                RepeaterLayout::Table => {
+                    self.render_table_body(&prepared, &ctx, &items, &keys, &plan, s);
+                }
+                RepeaterLayout::Simple => {
+                    self.render_simple_body(&prepared, &ctx, &keys, &plan, s);
+                }
+                RepeaterLayout::Stacked => {
+                    self.render_stacked_body(&prepared, &ctx, &items, &keys, &plan, s);
+                }
+            });
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     /// store 里已有的数组优先，声明的 items 只是 default；第二项是要登记给 runtime 的渲染方式。
@@ -93,18 +106,19 @@ impl Repeater {
     }
 
     /// 外壳与新增按钮三种形态共用：`max_items` 到顶时新增按钮整个不渲染。
-    fn shell(
+    fn render_shell(
         &self,
         layout: RepeaterLayout,
-        body: Html,
         plan: &ItemPlan,
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
-    ) -> Html {
-        let mut control = HtmlDiv::new().class(ElementKind::REPEATER.default_classes());
-        control = match layout {
+        sink: &mut RenderSink<'_>,
+        body: impl FnOnce(&mut RenderSink<'_>),
+    ) {
+        let mut attrs = AttrBag::new().class(ElementKind::REPEATER.default_classes());
+        attrs = match layout {
             RepeaterLayout::Table => {
-                let table = control.class(ElementKind::REPEATER_TABLE.default_classes());
+                let table = attrs.class(ElementKind::REPEATER_TABLE.default_classes());
                 if self.compact {
                     table
                         .class("kxed-repeater-compact-table")
@@ -114,20 +128,22 @@ impl Repeater {
                     table
                 }
             }
-            RepeaterLayout::Simple => control.class(ElementKind::REPEATER_SIMPLE.default_classes()),
-            RepeaterLayout::Stacked => control,
+            RepeaterLayout::Simple => attrs.class(ElementKind::REPEATER_SIMPLE.default_classes()),
+            RepeaterLayout::Stacked => attrs,
         };
-        control = control.child(body);
-        if plan.addable {
-            control = control.child(add_button(
-                &self.add_name(ctx),
-                &prepared.name,
-                plan,
-                &self.add_text(ctx),
-                layout,
-            ));
-        }
-        control.to_html()
+        write_el(sink, "div", &attrs, |s| {
+            body(s);
+            if plan.addable {
+                render_add_button(
+                    &self.add_name(ctx),
+                    &prepared.name,
+                    plan,
+                    &self.add_text(ctx),
+                    layout,
+                    s,
+                );
+            }
+        });
     }
 
     /// 已在合并视图里的条目按 `store::item_identities` 取身份；声明值渲染的条目在 runtime 物化成 `{"id": key}`，身份就是 key。
@@ -168,104 +184,98 @@ impl Repeater {
         }
     }
 
-    fn stacked_body(
+    fn render_stacked_body(
         &self,
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         items: &[RepeaterItem],
         keys: &[String],
         plan: &ItemPlan,
-    ) -> Html {
-        let rendered = items
-            .iter()
-            .zip(keys)
-            .enumerate()
-            .map(|(index, (item, key))| {
-                let scope = format!("{}.{}", prepared.name, index);
-                let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
-                let (content, rendered) =
-                    RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
-                        item.schema.get(item_ctx).render(item_ctx)
-                    });
-                let header = self.item_header(item, &item_ctx, plan).child(
-                    self.item_actions(prepared, ctx, index, key, rendered, plan)
-                        .render(plan, ElementKind::REPEATER_ACTIONS, ctx),
-                );
-                item_shell(ElementKind::REPEATER_ITEM, prepared, key, plan)
-                    .child(header)
-                    .child(collapsible_body(content, plan))
-                    .to_html()
-            })
-            .collect::<Vec<_>>();
-        Html::fragment(rendered)
+        sink: &mut RenderSink<'_>,
+    ) {
+        for (index, (item, key)) in items.iter().zip(keys).enumerate() {
+            let scope = format!("{}.{}", prepared.name, index);
+            let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
+            let ((content_html, content_assets), rendered) =
+                RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
+                    crate::sdui::render_with_assets(|s| {
+                        item.schema.get(item_ctx).render(item_ctx, s);
+                    })
+                });
+            let shell_attrs = item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, plan);
+            let actions = self.item_actions(prepared, ctx, index, key, rendered, plan);
+            write_el(sink, "div", &shell_attrs, |s| {
+                self.render_item_header(item, &item_ctx, plan, s, |s| {
+                    actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
+                });
+                render_collapsible_body(plan, s, |s| {
+                    s.buf.push_raw(&content_html);
+                    s.merge_assets(&content_assets);
+                });
+            });
+        }
     }
 
-    fn item_header(
+    fn render_item_header(
         &self,
         item: &RepeaterItem,
         item_ctx: &ClosureCtx<'_>,
         plan: &ItemPlan,
-    ) -> HtmlDiv {
-        let mut header = HtmlDiv::new().class(ElementKind::REPEATER_HEADER.default_classes());
-        if plan.collapsible {
-            header = header.child(toggle_button(item_ctx));
-        }
-        if let Some(label) = self.item_label_for(item, item_ctx) {
-            header = header.child(
-                HtmlSpan::new()
-                    .class(ElementKind::REPEATER_LABEL.default_classes())
-                    .child(Html::text(&label)),
-            );
-        }
-        header
+        sink: &mut RenderSink<'_>,
+        trailing: impl FnOnce(&mut RenderSink<'_>),
+    ) {
+        let header_attrs = AttrBag::new().class(ElementKind::REPEATER_HEADER.default_classes());
+        write_el(sink, "div", &header_attrs, |s| {
+            if plan.collapsible {
+                render_toggle_button(item_ctx, s);
+            }
+            if let Some(label) = self.item_label_for(item, item_ctx) {
+                let label_attrs =
+                    AttrBag::new().class(ElementKind::REPEATER_LABEL.default_classes());
+                write_el(s, "span", &label_attrs, |s| {
+                    s.buf.push_escaped(&label);
+                });
+            }
+            trailing(s);
+        });
     }
 
     /// 一维数组：item 控件的 store key 就是 `<name>.<index>`，因此构造器直接拿到全名。
-    fn simple_body(
+    fn render_simple_body(
         &self,
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         keys: &[String],
         plan: &ItemPlan,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let Some(build) = self.simple_item() else {
-            return Html::default();
+            return;
         };
         let scope = prepared.name.clone();
         let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
-        let rendered = keys
-            .iter()
-            .enumerate()
-            .map(|(index, key)| {
-                let item_name = format!("{}.{index}", prepared.name);
-                item_shell(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan)
-                    .child(build(&item_name).render_schema(&item_ctx))
-                    .child(
-                        self.item_actions(
-                            prepared,
-                            ctx,
-                            index,
-                            key,
-                            RenderedPaths::default(),
-                            plan,
-                        )
-                        .render(plan, ElementKind::REPEATER_ACTIONS, ctx),
-                    )
-                    .to_html()
-            })
-            .collect::<Vec<_>>();
-        Html::fragment(rendered)
+        for (index, key) in keys.iter().enumerate() {
+            let item_name = format!("{}.{index}", prepared.name);
+            let shell_attrs =
+                item_shell_attrs(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan);
+            let actions =
+                self.item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
+            write_el(sink, "div", &shell_attrs, |s| {
+                build(&item_name).render_schema(&item_ctx, s);
+                actions.render(plan, ElementKind::REPEATER_ACTIONS, ctx, s);
+            });
+        }
     }
 }
 
 /// 条目外壳。折叠开关只切 Alpine 局部状态，因此 `x-data` 挂在条目而不是整个字段上。
-fn item_shell(
+fn item_shell_attrs(
     kind: ElementKind,
     prepared: &PreparedField<'_>,
     key: &str,
     plan: &ItemPlan,
-) -> HtmlDiv {
-    let shell = HtmlDiv::new()
+) -> AttrBag {
+    let shell = AttrBag::new()
         .class(kind.default_classes())
         .data("livecell-key", format!("repeater:{}:{key}", prepared.name));
     if !plan.collapsible {
@@ -276,18 +286,20 @@ fn item_shell(
 }
 
 /// 折叠体只在可折叠时外包容器，不可折叠时直接输出条目内容，不改变外层选择器结构。
-fn collapsible_body(content: Html, plan: &ItemPlan) -> Html {
+fn render_collapsible_body(
+    plan: &ItemPlan,
+    sink: &mut RenderSink<'_>,
+    content: impl FnOnce(&mut RenderSink<'_>),
+) {
     if !plan.collapsible {
-        return content;
+        content(sink);
+        return;
     }
-    super::ITEM_BODY_TRANSITION
-        .into_iter()
-        .fold(
-            HtmlDiv::new()
-                .class(ElementKind::REPEATER_BODY.default_classes())
-                .attr("x-show", "open"),
-            |body, (name, value)| body.attr(name, value),
-        )
-        .child(content)
-        .to_html()
+    let attrs = super::ITEM_BODY_TRANSITION.into_iter().fold(
+        AttrBag::new()
+            .class(ElementKind::REPEATER_BODY.default_classes())
+            .attr("x-show", "open"),
+        |body, (name, value)| body.attr(name, value),
+    );
+    write_el(sink, "div", &attrs, content);
 }

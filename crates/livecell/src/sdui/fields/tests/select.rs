@@ -5,8 +5,7 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
     let local = Select::make("country")
         .options([SelectOption::new("ae", "United Arab Emirates")])
         .searchable()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!local.contains("<select"), "{local}");
     assert!(local.contains("x-model=\"search\""));
     assert!(local.contains("x-show="));
@@ -19,8 +18,7 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
         .has_more(true)
         .load_more_action("loadCountries")
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!remote.contains("<select"), "{remote}");
     assert!(remote.contains("data-livecell-model=\"field:country:search\""));
     assert!(remote.contains("data-livecell-click=\"loadCountries\""));
@@ -42,8 +40,7 @@ fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
         .options(options())
         .value("gb")
         .searchable()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("role=\"combobox\""));
     assert!(html.contains("aria-controls=\"country-listbox\""));
     assert!(html.contains("x-show=\"open\""));
@@ -54,8 +51,7 @@ fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
         .options(options())
         .multiple()
         .searchable()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(multiple.contains("role=\"combobox\""));
     assert!(multiple.contains("kxed-select-dropdown"));
     assert!(multiple.contains("x-show=\"open\""));
@@ -67,8 +63,7 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
     let options = || [SelectOption::new("team", "Team")];
     let plain = Select::make("plan")
         .options(options())
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!plain.contains("<select"), "{plain}");
     assert!(!plain.contains("type=\"search\""), "{plain}");
     assert!(plain.contains("role=\"combobox\""), "{plain}");
@@ -81,8 +76,7 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
     let custom = Select::make("plan")
         .options(options())
         .placeholder("Pick a plan")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         custom.contains("aria-selected=\"true\" data-kxed-value=\"\"")
             && custom.contains(">Pick a plan</button>"),
@@ -92,8 +86,7 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
     let multiple = Select::make("plan")
         .options(options())
         .multiple()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!multiple.contains("<select"), "{multiple}");
     assert!(!multiple.contains("type=\"search\""), "{multiple}");
     assert!(multiple.contains("role=\"combobox\""), "{multiple}");
@@ -115,7 +108,7 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
             .options([SelectOption::new("admin", "Admin")])
             .placeholder("Pick a role")
     };
-    let empty = select().rules([Rule::required()]).render().into_string();
+    let empty = select().rules([Rule::required()]).render_to_string();
     assert!(!empty.contains("<select"), "{empty}");
     assert!(!empty.contains("kxed-select-option-empty"), "{empty}");
     assert!(!empty.contains("data-kxed-value=\"\""), "{empty}");
@@ -123,7 +116,7 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
         empty.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
         "{empty}"
     );
-    let chosen = select().required().value("admin").render().into_string();
+    let chosen = select().required().value("admin").render_to_string();
     assert!(!chosen.contains("kxed-select-option-empty"), "{chosen}");
     assert!(
         chosen.contains("data-livecell-selected-label=\"role\">Admin</span>"),
@@ -133,13 +126,13 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
         chosen.contains("aria-selected=\"true\" data-kxed-value=\"admin\""),
         "{chosen}"
     );
-    let stale = select().required().value("gone").render().into_string();
+    let stale = select().required().value("gone").render_to_string();
     assert!(!stale.contains("kxed-select-option-empty"), "{stale}");
     assert!(
         stale.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
         "{stale}"
     );
-    let optional = select().value("admin").render().into_string();
+    let optional = select().value("admin").render_to_string();
     assert!(
         optional.contains("aria-selected=\"false\" data-kxed-value=\"\"")
             && optional.contains(">Pick a role</button>"),
@@ -194,7 +187,7 @@ async fn select_options_async_loads_concurrently_and_injects_into_render() {
     let state = Value::Object(state);
     let errors = BTreeMap::new();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = schema.render(&ctx).into_string();
+    let html = schema.render_to_string(&ctx);
 
     assert!(html.contains("Engineering"), "{html}");
     assert!(html.contains("Core team"), "{html}");

@@ -3,32 +3,32 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::actions::Action;
-use crate::sdui::{Html, RenderCtx, Schema, SchemaRender, TextInput};
+use crate::sdui::{RenderCtx, Schema, SchemaRender, TextInput};
 
 #[test]
 fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::ModalBodyBefore,
         |ctx| {
             let (id, kind) = match ctx.payload() {
                 HookPayload::Overlay { id, kind } => (id.unwrap_or("none"), *kind),
                 _ => ("wrong", "wrong"),
             };
-            Html::text(&format!("[modal-body-before:{id}:{kind}]"))
+            format!("[modal-body-before:{id}:{kind}]")
         },
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::ModalBodyAfter,
-        |_| Html::text("[modal-body-after]"),
+        |_| "[modal-body-after]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::ModalFooterBefore,
-        |_| Html::text("[modal-footer-before]"),
+        |_| "[modal-footer-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::ModalFooterAfter,
-        |_| Html::text("[modal-footer-after]"),
+        |_| "[modal-footer-after]",
     ));
 
     let action = Action::make("deleteOrder")
@@ -38,7 +38,7 @@ fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("orders", 1).with_hook_runtime(runtime);
-    let html = ctx.render(action).into_string();
+    let html = ctx.render_to_string(action);
 
     let body_open = html.find("class=\"kxed-modal-body\"").expect("modal body");
     let body_before = html
@@ -82,7 +82,7 @@ fn modal_produces_identical_dom_with_no_hooks() {
     let hook_ctx = RenderCtx::new("orders", 1).with_hook_runtime(empty_rt);
 
     assert_eq!(
-        plain_ctx.render(make_action()).into_string(),
-        hook_ctx.render(make_action()).into_string()
+        plain_ctx.render_to_string(make_action()),
+        hook_ctx.render_to_string(make_action())
     );
 }

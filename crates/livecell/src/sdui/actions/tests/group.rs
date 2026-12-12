@@ -20,8 +20,7 @@ fn dropdown_group_renders_the_same_menu_as_menu_itself() {
         .label("More")
         .key("row-1")
         .align_start()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.starts_with("<div class=\"kxed-action-group\""),
         "{html}"
@@ -33,8 +32,7 @@ fn dropdown_group_renders_the_same_menu_as_menu_itself() {
         .placement(MenuPlacement::BottomStart)
         .action(Action::make("edit").label("Edit"))
         .action(Action::make("delete").label("Delete"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(menu_part(&html), menu, "{html}");
     assert!(!html.contains("kxed-action-group-panel"), "{html}");
 }
@@ -43,8 +41,7 @@ fn dropdown_group_renders_the_same_menu_as_menu_itself() {
 fn dropdown_group_items_are_menu_items_with_the_slide_transition() {
     let html = ActionGroup::make(two_actions())
         .label("More")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("role=\"menu\""), "{html}");
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
     assert!(html.contains("aria-haspopup=\"menu\""), "{html}");
@@ -57,8 +54,7 @@ fn dropdown_group_items_are_menu_items_with_the_slide_transition() {
 fn inline_group_drops_the_trigger_and_the_menu() {
     let html = ActionGroup::make(two_actions())
         .inline()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-action-group\""));
     assert!(!html.contains("x-data"));
     assert!(!html.contains("data-livecell-menu"));
@@ -72,8 +68,7 @@ fn group_visibility_and_member_visibility_are_decided_separately() {
     assert_eq!(
         ActionGroup::make(two_actions())
             .visible(false)
-            .render()
-            .into_string(),
+            .render_to_string(),
         ""
     );
 
@@ -81,8 +76,7 @@ fn group_visibility_and_member_visibility_are_decided_separately() {
         Action::make("edit").label("Edit"),
         Action::make("delete").label("Delete").authorize(false),
     ])
-    .render()
-    .into_string();
+    .render_to_string();
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(!html.contains("data-livecell-click=\"delete\""));
 }

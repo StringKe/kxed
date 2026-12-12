@@ -21,8 +21,7 @@ fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() 
         .modal_schema(Schema::new().component(
             MoneyInput::make("fee").currency(kxed_utils::money::Currency::from_static("CNY")),
         ))
-        .render()
-        .into_string();
+        .render_to_string();
     let form_backdrop = backdrop_tag(&form_html, "class=\"kxed-modal-backdrop\"");
     assert!(
         form_backdrop.contains("data-kxed-backdrop-close=\"false\""),
@@ -41,8 +40,7 @@ fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() 
     let confirm_html = Action::make("deleteOrder")
         .label("删除")
         .requires_confirmation()
-        .render()
-        .into_string();
+        .render_to_string();
     let confirm_backdrop = backdrop_tag(&confirm_html, "class=\"kxed-modal-backdrop\"");
     assert!(
         confirm_backdrop.contains("data-kxed-backdrop-close=\"true\""),
@@ -64,8 +62,7 @@ fn readonly_modal_allows_backdrop_close_and_explicit_override_always_wins() {
                     .entry(TextEntry::make("code").label("编号")),
             ),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     let readonly_backdrop = backdrop_tag(&readonly_html, "class=\"kxed-modal-backdrop\"");
     assert!(
         readonly_backdrop.contains("data-kxed-backdrop-close=\"true\""),
@@ -79,8 +76,7 @@ fn readonly_modal_allows_backdrop_close_and_explicit_override_always_wins() {
     let force_allow = Action::make("editNote")
         .modal_schema(Schema::new().component(TextInput::make("note")))
         .close_on_backdrop_click_if(true)
-        .render()
-        .into_string();
+        .render_to_string();
     let allow_backdrop = backdrop_tag(&force_allow, "class=\"kxed-modal-backdrop\"");
     assert!(
         allow_backdrop.contains("data-kxed-backdrop-close=\"true\""),
@@ -94,8 +90,7 @@ fn readonly_modal_allows_backdrop_close_and_explicit_override_always_wins() {
     let force_block = Action::make("confirmTransfer")
         .requires_confirmation()
         .close_on_backdrop_click_if(false)
-        .render()
-        .into_string();
+        .render_to_string();
     let block_backdrop = backdrop_tag(&force_block, "class=\"kxed-modal-backdrop\"");
     assert!(
         block_backdrop.contains("data-kxed-backdrop-close=\"false\""),
@@ -112,8 +107,7 @@ fn action_slide_over_reuses_drawer_supports_sizes_and_protects_form_backdrop() {
         .modal_size(OverlaySize::Xl)
         .modal_heading("阶梯奖励配置")
         .modal_schema(Schema::new().component(TextInput::make("tier").live()))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("data-kxed-slide-over=\"true\""), "{html}");
     assert!(html.contains("class=\"kxed-drawer\""), "{html}");
@@ -141,8 +135,7 @@ fn action_slide_over_reuses_drawer_supports_sizes_and_protects_form_backdrop() {
                 .slide_over_placement(DrawerPlacement::Start)
                 .size(OverlaySize::Sm),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(narrow.contains("data-placement=\"start\""), "{narrow}");
     assert!(narrow.contains("data-kxed-overlay-size=\"sm\""), "{narrow}");
     assert!(

@@ -4,7 +4,7 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::range::RangePicker;
 use super::range_value::DateRange;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
 
 const RANGE_PRESETS: ElementKind = ElementKind::new("kxed-range-presets");
 const RANGE_PRESET: ElementKind = ElementKind::new("kxed-range-preset");
@@ -108,6 +108,7 @@ impl RangePicker {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_bar(
     picker: &RangePicker,
     ctx: &ClosureCtx<'_>,
@@ -116,9 +117,10 @@ pub(super) fn render_bar(
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-) -> Option<Html> {
+    sink: &mut RenderSink<'_>,
+) {
     if picker.presets.is_empty() {
-        return None;
+        return;
     }
     let today = picker
         .reference_date
@@ -127,47 +129,46 @@ pub(super) fn render_bar(
         .and_then(|text| CivilDate::parse(&text))
         .unwrap_or_else(civil::today_utc);
 
-    let buttons = picker.presets.iter().map(|preset| {
-        let resolved = preset.resolve(today);
-        let value = resolved.to_value();
-        let params = serde_json::json!([target, value]);
-        let active = current == &resolved;
-        let out_of_bounds = min.is_some_and(|lo| resolved.start.as_deref().is_some_and(|s| s < lo))
-            || max.is_some_and(|hi| resolved.end.as_deref().is_some_and(|e| e > hi));
-        let start_val = resolved.start.as_deref().unwrap_or("");
-        let end_val = resolved.end.as_deref().unwrap_or("");
-        let mut button = HtmlButton::new()
-            .r#type("button")
-            .class(RANGE_PRESET.default_classes())
-            .data("kxed-range-preset", preset.key())
-            .data("kxed-range-value", &value)
-            .data("start", start_val)
-            .data("end", end_val)
-            .data("livecell-click", crate::sdui::FIELD_SELECT)
-            .data("livecell-params", params.to_string())
-            .aria("pressed", if active { "true" } else { "false" })
-            .attr("x-on:click", "open = false")
-            .child(Html::text(&preset.label(ctx)));
-        if !interactive || out_of_bounds {
-            button = button.disabled();
+    let bar_attrs = AttrBag::new()
+        .class(RANGE_PRESETS.default_classes())
+        .data("kxed-range-presets", "");
+    write_el(sink, "div", &bar_attrs, |s| {
+        for preset in &picker.presets {
+            let resolved = preset.resolve(today);
+            let value = resolved.to_value();
+            let params = serde_json::json!([target, value]);
+            let active = current == &resolved;
+            let out_of_bounds =
+                min.is_some_and(|lo| resolved.start.as_deref().is_some_and(|s| s < lo))
+                    || max.is_some_and(|hi| resolved.end.as_deref().is_some_and(|e| e > hi));
+            let start_val = resolved.start.as_deref().unwrap_or("");
+            let end_val = resolved.end.as_deref().unwrap_or("");
+            let mut button = AttrBag::new()
+                .attr("type", "button")
+                .class(RANGE_PRESET.default_classes())
+                .data("kxed-range-preset", preset.key())
+                .data("kxed-range-value", &value)
+                .data("start", start_val)
+                .data("end", end_val)
+                .data("livecell-click", crate::sdui::FIELD_SELECT)
+                .data("livecell-params", params.to_string())
+                .aria("pressed", if active { "true" } else { "false" })
+                .attr("x-on:click", "open = false");
+            if !interactive || out_of_bounds {
+                button = button.boolean("disabled", true);
+            }
+            write_el(s, "button", &button, |s| {
+                s.buf.push_escaped(&preset.label(ctx));
+            });
         }
-        button.to_html()
     });
-
-    Some(
-        HtmlDiv::new()
-            .class(RANGE_PRESETS.default_classes())
-            .data("kxed-range-presets", "")
-            .children(buttons)
-            .to_html(),
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::i18n::Locale;
-    use crate::sdui::RenderCtx;
+    use crate::sdui::{RenderCtx, SchemaComponentExt};
 
     #[test]
     fn range_presets_render_localized_labels_and_start_end_attributes() {
@@ -206,7 +207,7 @@ mod tests {
             let locale = Locale::parse(locale_tag).unwrap();
             let page = RenderCtx::new("p", 0).with_locale(&locale, None);
             let ctx = ClosureCtx::empty().with_page_language(page);
-            let html = picker.render_with_context(&ctx).into_string();
+            let html = picker.render_schema_to_string(&ctx);
             for label in expected {
                 assert!(
                     html.contains(&format!(">{label}</button>")),

@@ -1,10 +1,8 @@
 //! Skeleton：内容到达前按最终版式占位。占位块对读屏隐藏，外层以 `role="status"` 加 `aria-busy` 宣告「正在加载」；`loading(false)` 时直接渲染真实内容。
 
-use super::{feedback_style, screen_reader_text};
-use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource, Size,
-};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use super::{feedback_style, write_screen_reader_text};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
 
 /// 段落最多行数。骨架只示意版式，行数再多也不会更像真实内容，反而拉长首屏。
 const MAX_ROWS: u8 = 12;
@@ -26,7 +24,7 @@ pub enum SkeletonBlock {
 }
 
 impl SkeletonBlock {
-    fn render(self) -> Html {
+    fn render(self, sink: &mut RenderSink<'_>) {
         let (class, width) = match self {
             Self::Avatar { circle } => (
                 if circle {
@@ -42,11 +40,11 @@ impl SkeletonBlock {
             Self::Input => ("kxed-skeleton-input", None),
             Self::Image => ("kxed-skeleton-image", None),
         };
-        let mut block = HtmlSpan::new().class("kxed-skeleton-block").class(class);
+        let mut attrs = AttrBag::new().class("kxed-skeleton-block").class(class);
         if let Some(width) = width {
-            block = block.attr("style", format!("--kxed-skeleton-width:{width}%"));
+            attrs = attrs.attr("style", format!("--kxed-skeleton-width:{width}%"));
         }
-        block.to_html()
+        write_el(sink, "span", &attrs, |_| {});
     }
 }
 
@@ -169,71 +167,65 @@ impl Skeleton {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
-    fn paragraph(&self) -> Option<Html> {
+    fn render_paragraph(&self, sink: &mut RenderSink<'_>) {
         if !self.title && self.rows == 0 {
-            return None;
+            return;
         }
-        let mut lines = Vec::new();
-        if self.title {
-            lines.push(SkeletonBlock::Title.render());
-        }
-        for row in 1..=self.rows {
-            let width = if row == self.rows && self.rows > 1 {
-                61
-            } else {
-                100
-            };
-            lines.push(SkeletonBlock::Line { width }.render());
-        }
-        Some(
-            HtmlDiv::new()
-                .class("kxed-skeleton-paragraph")
-                .children(lines)
-                .to_html(),
-        )
+        let attrs = AttrBag::new().class("kxed-skeleton-paragraph");
+        write_el(sink, "div", &attrs, |s| {
+            if self.title {
+                SkeletonBlock::Title.render(s);
+            }
+            for row in 1..=self.rows {
+                let width = if row == self.rows && self.rows > 1 {
+                    61
+                } else {
+                    100
+                };
+                SkeletonBlock::Line { width }.render(s);
+            }
+        });
     }
-}
 
-impl SchemaComponent for Skeleton {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.loading.get(ctx) {
-            return self
-                .content
-                .as_ref()
-                .map(|content| content.get(ctx).render(ctx))
-                .unwrap_or_default();
+            if let Some(content) = &self.content {
+                content.get(ctx).render(ctx, sink);
+            }
+            return;
         }
-        let mut body = HtmlDiv::new()
-            .class("kxed-skeleton-body")
-            .aria("hidden", "true");
-        if let Some(circle) = self.avatar {
-            body = body.child(SkeletonBlock::Avatar { circle }.render());
-        }
-        if let Some(paragraph) = self.paragraph() {
-            body = body.child(paragraph);
-        }
-        body = body.children(self.blocks.iter().map(|block| block.render()));
-        let mut root = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-skeleton")
             .role("status")
             .aria("busy", "true")
             .aria("live", "polite");
         if self.active {
-            root = root.class("kxed-skeleton-active");
+            attrs = attrs.class("kxed-skeleton-active");
         }
         if self.round {
-            root = root.class("kxed-skeleton-round");
+            attrs = attrs.class("kxed-skeleton-round");
         }
         if let Some(size) = self.size.get(ctx).data_value() {
-            root = root.data("kxed-size", size);
+            attrs = attrs.data("kxed-size", size);
         }
-        root.child(screen_reader_text(&self.label.get(ctx)))
-            .child(body)
-            .to_html()
-            .style(feedback_style())
+        let label = self.label.get(ctx);
+        write_el(sink, "div", &attrs, |s| {
+            write_screen_reader_text(&label, s);
+            let body_attrs = AttrBag::new()
+                .class("kxed-skeleton-body")
+                .aria("hidden", "true");
+            write_el(s, "div", &body_attrs, |s2| {
+                if let Some(circle) = self.avatar {
+                    SkeletonBlock::Avatar { circle }.render(s2);
+                }
+                self.render_paragraph(s2);
+                for block in &self.blocks {
+                    block.render(s2);
+                }
+            });
+        });
+        push_style(sink, feedback_style());
     }
 }
+
+crate::sdui::schema::impl_schema_render!(Skeleton);

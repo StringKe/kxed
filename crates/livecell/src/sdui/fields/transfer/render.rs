@@ -1,11 +1,12 @@
 //! Transfer 的 HTML。勾选状态只在浏览器里：插件据 `data-kxed-transfer-*` 标记维护全选半选、计数与移动按钮的可用性，点击移动时读根节点上的 `data-kxed-value` 算出新数组。
 
-use super::items::list;
+use super::items::render_list;
 use super::source::Resolved;
 use super::Transfer;
+use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
 use crate::sdui::{
-    Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, HtmlSection, HtmlSpan, PreparedField, ToHtml,
+    write_el, write_void_el, AttrBag, AttrBagExt, PreparedField, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
@@ -51,7 +52,12 @@ struct Panel<'a> {
     ctx: &'a ClosureCtx<'a>,
 }
 
-pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: &[String]) -> Html {
+pub(super) fn render(
+    transfer: &Transfer,
+    prepared: &PreparedField<'_>,
+    values: &[String],
+    sink: &mut RenderSink<'_>,
+) {
     let ctx = prepared.ctx();
     let name = prepared.name.as_str();
     let target = ctx.item_path(name);
@@ -63,82 +69,85 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
     let target_items = target_items(transfer, &ctx, values);
     let titles = [transfer.titles[0].get(&ctx), transfer.titles[1].get(&ctx)];
     let value_json = serde_json::to_string(values).expect("transfer value serializes");
-    let mut control = prepared
-        .control_attributes()
-        .without("required")
-        .without("disabled")
-        .without("readonly")
-        .without("placeholder");
-    control = control.role("group").data("kxed-value", value_json);
+    let mut control = without_attrs(
+        &prepared.control_attributes(),
+        &["required", "disabled", "readonly", "placeholder"],
+    )
+    .id(name)
+    .role("group")
+    .data("kxed-value", value_json);
     if interactive {
         control = control.data("livecell-transfer", &target);
     }
-    let root = HtmlDiv::new().with_attributes(control).id(name);
-    let mut source = panel(
-        name,
-        Panel {
-            side: Side::Source,
-            title: titles[0].clone(),
-            items: &source_items,
-            interactive,
-            ctx: &ctx,
-        },
-    );
-    if transfer.searchable.get(&ctx) {
-        source = source.child(search_input(transfer, &ctx, &target, &search, &titles[0]));
-    }
     let remove_label = |label: &str| ctx.sdui_with("sdui-remove-item", &[("item", label.into())]);
-    source = source.child(list(
-        name,
-        Side::Source,
-        &source_items,
-        interactive,
-        None,
-        &remove_label,
-    ));
-    if source_items.is_empty() {
-        source = source.child(empty(&transfer.labels.empty.get(&ctx)));
-    }
-    if has_more {
-        source = source.child(load_more(
-            &transfer.labels.load_more.get(&ctx),
-            &target,
-            &search,
-        ));
-    }
     let removal = (one_way && interactive).then_some((target.as_str(), values));
-    let mut target_panel = panel(
-        name,
-        Panel {
-            side: Side::Target,
-            title: titles[1].clone(),
-            items: &target_items,
-            interactive: interactive && !one_way,
-            ctx: &ctx,
-        },
-    )
-    .child(list(
-        name,
-        Side::Target,
-        &target_items,
-        interactive,
-        removal,
-        &remove_label,
-    ));
-    if target_items.is_empty() {
-        target_panel = target_panel.child(empty(&transfer.labels.empty.get(&ctx)));
-    }
     let move_to = |title: &str| ctx.sdui_with("sdui-transfer-move-to", &[("title", title.into())]);
-    let mut actions = HtmlDiv::new()
-        .class(ACTIONS.default_classes())
-        .child(move_button(Side::Target, &move_to(&titles[1]), interactive));
-    if !one_way {
-        actions = actions.child(move_button(Side::Source, &move_to(&titles[0]), interactive));
-    }
-    root.child(source)
-        .child(actions)
-        .child(target_panel)
-        .to_html()
+    let actions_attrs = AttrBag::new().class(ACTIONS.default_classes());
+
+    write_el(sink, "div", &control, |s| {
+        render_panel(
+            name,
+            Panel {
+                side: Side::Source,
+                title: titles[0].clone(),
+                items: &source_items,
+                interactive,
+                ctx: &ctx,
+            },
+            s,
+            |s| {
+                if transfer.searchable.get(&ctx) {
+                    render_search_input(transfer, &ctx, &target, &search, &titles[0], s);
+                }
+                render_list(
+                    name,
+                    Side::Source,
+                    &source_items,
+                    interactive,
+                    None,
+                    &remove_label,
+                    s,
+                );
+                if source_items.is_empty() {
+                    render_empty(&transfer.labels.empty.get(&ctx), s);
+                }
+                if has_more {
+                    render_load_more(&transfer.labels.load_more.get(&ctx), &target, &search, s);
+                }
+            },
+        );
+        write_el(s, "div", &actions_attrs, |s| {
+            render_move_button(Side::Target, &move_to(&titles[1]), interactive, s);
+            if !one_way {
+                render_move_button(Side::Source, &move_to(&titles[0]), interactive, s);
+            }
+        });
+        render_panel(
+            name,
+            Panel {
+                side: Side::Target,
+                title: titles[1].clone(),
+                items: &target_items,
+                interactive: interactive && !one_way,
+                ctx: &ctx,
+            },
+            s,
+            |s| {
+                render_list(
+                    name,
+                    Side::Target,
+                    &target_items,
+                    interactive,
+                    removal,
+                    &remove_label,
+                    s,
+                );
+                if target_items.is_empty() {
+                    render_empty(&transfer.labels.empty.get(&ctx), s);
+                }
+            },
+        );
+    });
 }
 
 /// 静态数据源在服务端过滤与分页；远程数据源由应用给出当前页，这里只去掉已在目标栏里的项。
@@ -202,59 +211,68 @@ fn target_items(transfer: &Transfer, ctx: &ClosureCtx<'_>, values: &[String]) ->
         .collect()
 }
 
-fn panel(name: &str, panel: Panel<'_>) -> HtmlSection {
+fn render_panel(
+    name: &str,
+    panel: Panel<'_>,
+    sink: &mut RenderSink<'_>,
+    body: impl FnOnce(&mut RenderSink<'_>),
+) {
     let side = panel.side.token();
     let title_id = format!("{name}-{side}-title");
     let selectable = panel.items.iter().filter(|item| !item.disabled).count();
-    let mut header = HtmlDiv::new().class(HEADER.default_classes());
-    if panel.interactive {
-        let mut all = HtmlInput::new()
-            .r#type("checkbox")
-            .class(ElementKind::CHECKBOX.default_classes())
-            .aria(
-                "label",
-                panel.ctx.sdui_with(
-                    "sdui-transfer-select-all",
-                    &[("title", panel.title.as_str().into())],
-                ),
-            )
-            .data("kxed-transfer-all", "");
-        if selectable == 0 {
-            all = all.disabled();
-        }
-        header = header.child(all);
-    }
-    header = header
-        .child(
-            HtmlSpan::new()
-                .id(&title_id)
-                .child(Html::text(&panel.title)),
-        )
-        .child(
-            HtmlSpan::new()
-                .class(COUNT.default_classes())
-                .data("kxed-transfer-count", panel.items.len().to_string())
-                .child(Html::text(&panel.items.len().to_string())),
-        );
-    HtmlSection::new()
+    let section_attrs = AttrBag::new()
         .class(PANEL.default_classes())
         .data("kxed-side", side)
-        .aria("labelledby", title_id)
-        .child(header)
+        .aria("labelledby", &title_id);
+    let header_attrs = AttrBag::new().class(HEADER.default_classes());
+    let title_attrs = AttrBag::new().id(&title_id);
+    let count_str = panel.items.len().to_string();
+    let count_attrs = AttrBag::new()
+        .class(COUNT.default_classes())
+        .data("kxed-transfer-count", &count_str);
+    write_el(sink, "section", &section_attrs, |s| {
+        write_el(s, "div", &header_attrs, |s| {
+            if panel.interactive {
+                let mut all = AttrBag::new()
+                    .attr("type", "checkbox")
+                    .class(ElementKind::CHECKBOX.default_classes())
+                    .aria(
+                        "label",
+                        panel.ctx.sdui_with(
+                            "sdui-transfer-select-all",
+                            &[("title", panel.title.as_str().into())],
+                        ),
+                    )
+                    .data("kxed-transfer-all", "");
+                if selectable == 0 {
+                    all = all.boolean("disabled", true);
+                }
+                write_void_el(s.buf, "input", &all);
+            }
+            write_el(s, "span", &title_attrs, |s| {
+                s.buf.push_escaped(&panel.title);
+            });
+            write_el(s, "span", &count_attrs, |s| {
+                s.buf.push_escaped(&count_str);
+            });
+        });
+        body(s);
+    });
 }
 
-fn search_input(
+fn render_search_input(
     transfer: &Transfer,
     ctx: &ClosureCtx<'_>,
     target: &str,
     search: &str,
     title: &str,
-) -> HtmlInput {
-    HtmlInput::new()
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = AttrBag::new()
         .class(ElementKind::OPTIONS_SEARCH.default_classes())
-        .r#type("search")
-        .value(search)
-        .placeholder(transfer.search_placeholder.get(ctx))
+        .attr("type", "search")
+        .attr("value", search)
+        .attr("placeholder", transfer.search_placeholder.get(ctx))
         .aria(
             "label",
             ctx.sdui_with("sdui-transfer-search", &[("title", title.into())]),
@@ -264,41 +282,47 @@ fn search_input(
         .data(
             "livecell-debounce",
             transfer.field.debounce.get(ctx).as_millis().to_string(),
-        )
+        );
+    write_void_el(sink.buf, "input", &attrs);
 }
 
 /// 移动按钮默认禁用，插件在对侧栏有勾选项时才放开，没有脚本时不会发出空移动。
-fn move_button(to: Side, label: &str, interactive: bool) -> HtmlButton {
+fn render_move_button(to: Side, label: &str, interactive: bool, sink: &mut RenderSink<'_>) {
     let icon = match to {
         Side::Target => crate::sdui::icons::chevron_right(),
         Side::Source => crate::sdui::icons::chevron_left(),
     };
-    let mut button = HtmlButton::new()
-        .r#type("button")
+    let mut attrs = AttrBag::new()
+        .attr("type", "button")
         .aria("label", label)
-        .disabled()
-        .child(icon);
+        .boolean("disabled", true);
     if interactive {
-        button = button.data("kxed-transfer-move", to.token());
+        attrs = attrs.data("kxed-transfer-move", to.token());
     }
-    button
+    write_el(sink, "button", &attrs, |s| {
+        icon.render_to(s);
+    });
 }
 
-fn load_more(label: &str, target: &str, search: &str) -> HtmlButton {
-    HtmlButton::new()
+fn render_load_more(label: &str, target: &str, search: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(ElementKind::SELECT_MORE.default_classes())
-        .r#type("button")
+        .attr("type", "button")
         .data("livecell-click", crate::sdui::FIELD_LOAD_MORE)
         .data(
             "livecell-params",
             serde_json::to_string(&[target, search]).expect("transfer load more params serialize"),
-        )
-        .child(Html::text(label))
+        );
+    write_el(sink, "button", &attrs, |s| {
+        s.buf.push_escaped(label);
+    });
 }
 
-fn empty(text: &str) -> HtmlP {
-    HtmlP::new()
+fn render_empty(text: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(ElementKind::SELECT_STATUS.default_classes())
-        .role("status")
-        .child(Html::text(text))
+        .role("status");
+    write_el(sink, "p", &attrs, |s| {
+        s.buf.push_escaped(text);
+    });
 }

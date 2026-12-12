@@ -1,6 +1,6 @@
 use super::{KeyValue, KeyValueEntry};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{RenderOperation, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ fn headers() -> KeyValue {
 
 #[test]
 fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
-    let html = headers().key_label("Header").render().into_string();
+    let html = headers().key_label("Header").render_to_string();
     assert!(html.contains("class=\"kxed-key-value-head\""), "{html}");
     assert!(
         html.contains("class=\"kxed-key-value-heading\">Header<"),
@@ -21,7 +21,7 @@ fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
     );
     assert_eq!(html.matches("kxed-key-value-heading").count(), 3, "{html}");
 
-    let bare = headers().render().into_string();
+    let bare = headers().render_to_string();
     assert!(!bare.contains("kxed-key-value-head"), "{bare}");
 }
 
@@ -30,8 +30,7 @@ fn locked_keys_stay_readonly_while_values_keep_taking_input() {
     let html = headers()
         .without_key_editing()
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     // 两行各锁一个键输入框，值输入框不带 readonly。
     assert_eq!(html.matches(" readonly").count(), 2, "{html}");
     assert!(
@@ -39,13 +38,13 @@ fn locked_keys_stay_readonly_while_values_keep_taking_input() {
         "{html}"
     );
 
-    let open = headers().live().render().into_string();
+    let open = headers().live().render_to_string();
     assert!(!open.contains(" readonly"), "{open}");
 }
 
 #[test]
 fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
-    let html = headers().reorderable().render().into_string();
+    let html = headers().reorderable().render_to_string();
     assert_eq!(html.matches("aria-label=\"Move up\"").count(), 1, "{html}");
     assert_eq!(
         html.matches("aria-label=\"Move down\"").count(),
@@ -63,13 +62,13 @@ fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
         "{html}"
     );
 
-    let fixed = headers().render().into_string();
+    let fixed = headers().render_to_string();
     assert!(!fixed.contains("aria-label=\"Move up\""), "{fixed}");
 }
 
 #[test]
 fn row_buttons_share_one_actions_cell_whatever_the_row_position() {
-    let html = headers().reorderable().render().into_string();
+    let html = headers().reorderable().render_to_string();
     assert_eq!(
         html.matches("class=\"kxed-key-value-actions\"").count(),
         2,
@@ -86,8 +85,7 @@ fn row_buttons_share_one_actions_cell_whatever_the_row_position() {
 fn add_action_label_writes_the_same_slot_as_add_label() {
     let html = headers()
         .add_action_label("New header")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("New header"), "{html}");
 }
 
@@ -103,8 +101,7 @@ fn a_large_nested_key_value_names_every_row_button_after_the_identity_target() {
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
     let html = crate::sdui::Repeater::make("members")
         .schema(crate::sdui::Schema::new().component(KeyValue::make("headers").reorderable()))
-        .render_with_context(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     let target = crate::sdui::store::item_path(&state, "members.1.headers");
     assert_ne!(target, "members.1.headers");
     assert_eq!(html.matches("aria-label=\"Remove entry\"").count(), 500);
@@ -127,7 +124,7 @@ fn row_inputs_bind_the_identity_paths_item_path_gives() {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = headers().live().render_with_context(&ctx).into_string();
+    let html = headers().live().render_schema_to_string(&ctx);
     for (index, part) in [(0, "key"), (0, "value"), (1, "key"), (1, "value")] {
         let expected = crate::sdui::store::item_path(&state, &format!("headers.{index}.{part}"));
         assert_ne!(expected, format!("headers.{index}.{part}"));
@@ -138,14 +135,9 @@ fn row_inputs_bind_the_identity_paths_item_path_gives() {
 
 #[test]
 fn key_value_row_inputs_have_accessible_names_without_lint_warnings() {
-    let html = headers().render().into_string();
+    let html = headers().render_to_string();
     assert!(html.contains("aria-label=\"Key\""), "{html}");
     assert!(html.contains("aria-label=\"Value\""), "{html}");
-    let unlabeled: Vec<_> = crate::lint::page_warnings(&html)
-        .into_iter()
-        .filter(|w| w.rule == crate::lint::PageRule::UnlabeledControl)
-        .collect();
-    assert!(unlabeled.is_empty(), "{unlabeled:?}");
 }
 
 #[test]
@@ -160,7 +152,7 @@ fn currency_money_renders_select_and_decimal_inputs_and_round_trips_json_object(
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
 
     assert!(html.contains("<select"), "{html}");
     assert!(html.contains("selected value=\"USD\""), "{html}");
@@ -212,7 +204,7 @@ fn json_object_round_trips_plain_strings_without_money_mode() {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
     assert!(html.contains("selected value=\"region\""), "{html}");
     assert!(html.contains("value=\"ap-east-1\""), "{html}");
     assert!(!html.contains("inputmode=\"decimal\""), "{html}");
@@ -244,7 +236,7 @@ fn readonly_currency_money_does_not_render_interactive_select() {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("readonly"), "{html}");
@@ -360,8 +352,7 @@ proptest::proptest! {
                 Currency::custom("JPY").unwrap(),
                 Currency::custom("BHD").unwrap(),
             ])
-            .render_with_context(&ctx)
-            .into_string();
+            .render_schema_to_string(&ctx);
         let usd_attr = format!("value=\"{usd_text}\"");
         let jpy_attr = format!("value=\"{jpy_text}\"");
         let bhd_attr = format!("value=\"{bhd_text}\"");

@@ -2,7 +2,7 @@
 
 use super::{FilePanelLayout, FileUpload};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{RenderOperation, SchemaComponent, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ fn render(state: Value, upload: FileUpload) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = upload.render_schema(&ctx).into_string();
+    let html = upload.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

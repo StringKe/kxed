@@ -1,7 +1,7 @@
 //! Builder 的块与块类型，以及从 store 的 `kind` 字段按类型重建块。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -10,8 +10,8 @@ pub struct BuilderBlock {
     pub(super) key: Closure<String>,
     pub(super) kind: Closure<String>,
     pub(super) label: Option<Closure<String>>,
-    pub(super) icon: Option<Closure<Html>>,
-    pub(super) preview: Option<Closure<Html>>,
+    pub(super) icon: Option<Closure<PreEscaped<String>>>,
+    pub(super) preview: Option<Closure<PreEscaped<String>>>,
     pub(super) schema: SchemaSource,
 }
 
@@ -33,13 +33,13 @@ impl BuilderBlock {
         self
     }
 
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
 
     /// 只读预览。`Builder::block_previews` 打开后用它替换表单。
-    pub fn preview(mut self, preview: impl IntoClosure<Html>) -> Self {
+    pub fn preview(mut self, preview: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.preview = Some(preview.into_closure());
         self
     }
@@ -54,8 +54,8 @@ impl BuilderBlock {
 pub struct BuilderType {
     pub(super) name: Closure<String>,
     pub(super) label: Closure<String>,
-    pub(super) icon: Option<Closure<Html>>,
-    pub(super) preview: Option<Closure<Html>>,
+    pub(super) icon: Option<Closure<PreEscaped<String>>>,
+    pub(super) preview: Option<Closure<PreEscaped<String>>>,
     pub(super) schema: SchemaSource,
 }
 
@@ -71,13 +71,13 @@ impl BuilderType {
     }
 
     /// 图标同时出现在 block picker 按钮与该类型每个块的标题栏上。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
 
     /// 该类型的只读预览。闭包在块作用域求值，因此能读本块内容。
-    pub fn preview(mut self, preview: impl IntoClosure<Html>) -> Self {
+    pub fn preview(mut self, preview: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.preview = Some(preview.into_closure());
         self
     }

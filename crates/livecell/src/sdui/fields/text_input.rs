@@ -3,7 +3,9 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlButton, HtmlDatalist, HtmlInput, HtmlOption, ToHtml};
+use crate::sdui::{
+    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 
 pub struct TextInput {
     pub(super) field: Field,
@@ -127,44 +129,44 @@ impl TextInput {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (mut prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let list_id = format!("{}-list", prepared.name);
         let input_type = self.input_type.get(&ctx);
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input = prepared
+            .control_attributes()
             .id(&prepared.name)
-            .r#type(input_type.clone())
+            .attr("type", &input_type)
             .name(&prepared.name)
-            .value(&value);
+            .attr("value", &value);
         if let Some(autocomplete) = &self.autocomplete {
             let value = autocomplete.get(&ctx);
             if value == "off" && input_type != "password" {
                 input = input.attr("data-1p-ignore", "true");
             }
-            input = input.autocomplete(value);
+            input = input.attr("autocomplete", value);
         }
         if let Some(inputmode) = &self.inputmode {
-            input = input.inputmode(inputmode.get(&ctx));
+            input = input.attr("inputmode", inputmode.get(&ctx));
         }
         if let Some(min) = &self.min {
-            input = input.min(min.get(&ctx));
+            input = input.attr("min", min.get(&ctx));
         }
         if let Some(max) = &self.max {
-            input = input.max(max.get(&ctx));
+            input = input.attr("max", max.get(&ctx));
         }
         if let Some(step) = &self.step {
-            input = input.step(step.get(&ctx));
+            input = input.attr("step", step.get(&ctx));
         }
         if let Some(minlength) = &self.minlength {
-            input = input.minlength(minlength.get(&ctx));
+            input = input.attr("minlength", minlength.get(&ctx).to_string());
         }
         if let Some(maxlength) = &self.maxlength {
-            input = input.maxlength(maxlength.get(&ctx));
+            input = input.attr("maxlength", maxlength.get(&ctx).to_string());
         }
         if !self.datalist.is_empty() {
-            input = input.list(&list_id);
+            input = input.attr("list", &list_id);
         }
         let revealable = self.revealable.get(&ctx);
         let datalist = self
@@ -176,28 +178,34 @@ impl TextInput {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
-        let mut control = input.to_html();
-        if !datalist.is_empty() {
-            let options = datalist
-                .into_iter()
-                .map(|option| HtmlOption::new().value(option).to_html());
-            control = Html::fragment([
-                control,
-                HtmlDatalist::new().id(list_id).children(options).to_html(),
-            ]);
-        }
-        prepared.wrap(control, FieldChrome::Input, None)
+        prepared.wrap(
+            Lazy(|s| {
+                write_void_el(s.buf, "input", &input);
+                if !datalist.is_empty() {
+                    let list_attrs = AttrBag::new().id(&list_id);
+                    write_el(s, "datalist", &list_attrs, |s| {
+                        for option in &datalist {
+                            let opt_attrs = AttrBag::new().attr("value", option);
+                            write_el(s, "option", &opt_attrs, |_| {});
+                        }
+                    });
+                }
+            }),
+            FieldChrome::Input,
+            None,
+            sink,
+        );
     }
 }
 
-pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
+pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
     let show = ctx.sdui("sdui-password-show");
     let hide = ctx.sdui("sdui-password-hide");
     let show_js = serde_json::to_string(&show).expect("show label serializes");
     let hide_js = serde_json::to_string(&hide).expect("hide label serializes");
     let toggle_label = format!("reveal ? {hide_js} : {show_js}");
-    HtmlButton::new()
-        .r#type("button")
+    let attrs = AttrBag::new()
+        .attr("type", "button")
         .attr("tabindex", "-1")
         .class(ElementKind::PASSWORD_REVEAL.default_classes())
         .attr("x-on:click", "reveal=!reveal")
@@ -206,10 +214,13 @@ pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
         .attr("aria-label", &show)
         .attr(":aria-label", &toggle_label)
         .attr("title", &show)
-        .attr(":title", &toggle_label)
-        .child(crate::sdui::icons::eye_with_class("kxed-icon-eye"))
-        .child(crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off"))
-        .to_html()
+        .attr(":title", &toggle_label);
+    render_to_string(|s| {
+        write_el(s, "button", &attrs, |s| {
+            crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(s);
+            crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(s);
+        });
+    })
 }
 
 field_builders!(TextInput);
@@ -218,6 +229,7 @@ field_builders!(TextInput);
 mod tests {
     use super::TextInput;
     use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
 
     #[test]
@@ -225,9 +237,8 @@ mod tests {
         let field = TextInput::make("secret").password().revealable();
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
-            .into_string();
+        let zh_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"显示\""), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye"), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye-off"), "{zh_html}");
@@ -237,9 +248,8 @@ mod tests {
         );
 
         let en = Locale::parse("en").unwrap();
-        let en_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
-            .into_string();
+        let en_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(en_html.contains("aria-label=\"Show\""), "{en_html}");
         assert!(
             en_html.contains(":aria-label=\"reveal ? &quot;Hide&quot; : &quot;Show&quot;\""),

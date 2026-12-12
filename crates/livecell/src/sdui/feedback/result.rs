@@ -1,10 +1,8 @@
 //! Result：一次操作或一个页面的结论。403、404、500 是整页结论：自带插画与状态码，在内容区里垂直居中；错误类结论带 `role="alert"`，读屏在页面换成错误结论时立即播报。
 
 use super::{feedback_style, illustration};
-use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaComponent, SchemaSource,
-};
-use crate::sdui::{Html, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSection, HtmlSpan, ToHtml};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {
@@ -84,7 +82,7 @@ pub struct ResultView {
     status_code: Option<String>,
     title: Option<Closure<String>>,
     subtitle: Option<Closure<String>>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     extra: Option<SchemaSource>,
     content: Option<SchemaSource>,
     page_heading: bool,
@@ -160,7 +158,7 @@ impl ResultView {
     }
 
     /// 替换默认图形。schema 层不自带图标集，图标由产品提供。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
@@ -177,84 +175,76 @@ impl ResultView {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
-    fn figure(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut figure = HtmlDiv::new()
+    fn render_figure(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let attrs = AttrBag::new()
             .class("kxed-result-icon")
             .aria("hidden", "true");
         let code = self.status_code.as_deref().or_else(|| self.status.code());
-        figure = match (&self.icon, code) {
-            (Some(icon), _) => figure.child(icon.get(ctx)),
-            (None, Some(code)) => figure
-                .child(illustration::art(self.status).unwrap_or_default())
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-result-code")
-                        .child(Html::text(code)),
-                ),
-            (None, None) => figure.child(glyph(self.status)),
-        };
-        figure.to_html()
+        write_el(sink, "div", &attrs, |s| match (&self.icon, code) {
+            (Some(icon), _) => {
+                let html = icon.get(ctx);
+                s.buf.push_raw(&html.0);
+            }
+            (None, Some(code)) => {
+                if let Some(art) = illustration::art(self.status) {
+                    s.buf.push_raw(&art.0);
+                }
+                let code_attrs = AttrBag::new().class("kxed-result-code");
+                write_el(s, "span", &code_attrs, |s2| s2.buf.push_escaped(code));
+            }
+            (None, None) => {
+                let icon = glyph(self.status);
+                s.buf.push_raw(&icon.0);
+            }
+        });
     }
-}
 
-impl SchemaComponent for ResultView {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let title = self
             .title
             .as_ref()
             .map_or_else(|| self.status.default_title(ctx), |title| title.get(ctx));
-        let heading = if self.page_heading {
-            HtmlH1::new()
-                .class("kxed-result-title")
-                .child(Html::text(&title))
-                .to_html()
-        } else {
-            HtmlH2::new()
-                .class("kxed-result-title")
-                .child(Html::text(&title))
-                .to_html()
-        };
-        let mut section = HtmlSection::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-result")
             .class(self.status.color().class())
             .data("status", self.status.token())
-            .role(self.status.role())
-            .child(self.figure(ctx))
-            .child(heading);
+            .role(self.status.role());
         if self.full_page {
-            section = section.data("full-page", "true");
+            attrs = attrs.data("full-page", "true");
         }
-        if let Some(subtitle) = &self.subtitle {
-            section = section.child(
-                HtmlP::new()
-                    .class("kxed-result-subtitle")
-                    .child(Html::text(&subtitle.get(ctx))),
-            );
-        }
-        if let Some(extra) = &self.extra {
-            section = section.child(
-                HtmlDiv::new()
-                    .class("kxed-result-extra")
-                    .child(extra.get(ctx).render(ctx)),
-            );
-        }
-        if let Some(content) = &self.content {
-            section = section.child(
-                HtmlDiv::new()
-                    .class("kxed-result-content")
-                    .child(content.get(ctx).render(ctx)),
-            );
-        }
-        section.to_html().style(feedback_style())
+        write_el(sink, "section", &attrs, |s| {
+            self.render_figure(ctx, s);
+            let title_attrs = AttrBag::new().class("kxed-result-title");
+            let heading_tag = if self.page_heading { "h1" } else { "h2" };
+            write_el(s, heading_tag, &title_attrs, |s2| {
+                s2.buf.push_escaped(&title);
+            });
+            if let Some(subtitle) = &self.subtitle {
+                let sub_attrs = AttrBag::new().class("kxed-result-subtitle");
+                let text = subtitle.get(ctx);
+                write_el(s, "p", &sub_attrs, |s2| s2.buf.push_escaped(&text));
+            }
+            if let Some(extra) = &self.extra {
+                let extra_attrs = AttrBag::new().class("kxed-result-extra");
+                write_el(s, "div", &extra_attrs, |s2| {
+                    extra.get(ctx).render(ctx, s2);
+                });
+            }
+            if let Some(content) = &self.content {
+                let content_attrs = AttrBag::new().class("kxed-result-content");
+                write_el(s, "div", &content_attrs, |s2| {
+                    content.get(ctx).render(ctx, s2);
+                });
+            }
+        });
+        push_style(sink, feedback_style());
     }
 }
 
+crate::sdui::schema::impl_schema_render!(ResultView);
+
 /// 四种语义结论的默认图形：统一使用 `sdui::icons` 的语义线性图标，颜色取 `currentColor`。
-fn glyph(status: ResultStatus) -> Html {
+fn glyph(status: ResultStatus) -> PreEscaped<String> {
     match status {
         ResultStatus::Success => crate::sdui::icons::check_circle(),
         ResultStatus::Error => crate::sdui::icons::x_circle(),

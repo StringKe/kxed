@@ -4,7 +4,10 @@ use super::status::{finish_icon, StatusLabels, StepStatus};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlSpan, TimeDisplay, ToHtml};
+use crate::sdui::{
+    push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink, RenderSsr,
+    TimeDisplay,
+};
 
 const FLOW_STEPS: ElementKind = ElementKind::new("kxed-flow-steps");
 
@@ -83,83 +86,88 @@ impl FlowSteps {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut list = HtmlDiv::new()
-            .class(ElementKind::WIZARD_LIST.default_classes())
-            .role("list");
-        if let Some(label) = &self.label {
-            list = list.aria("label", label.get(ctx));
-        }
-        for (index, step) in self.steps.iter().enumerate() {
-            list = list.child(self.render_step(ctx, index, step));
-        }
-        HtmlDiv::new()
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let root_attrs = AttrBag::new()
             .class(ElementKind::WIZARD.default_classes())
-            .class(FLOW_STEPS.default_classes())
-            .child(list)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/wizard.css"))
-            .with_assets(&self.assets)
+            .class(FLOW_STEPS.default_classes());
+        write_el(sink, "div", &root_attrs, |s| {
+            let mut list_attrs = AttrBag::new()
+                .class(ElementKind::WIZARD_LIST.default_classes())
+                .role("list");
+            if let Some(label) = &self.label {
+                list_attrs = list_attrs.aria("label", label.get(ctx));
+            }
+            write_el(s, "div", &list_attrs, |s2| {
+                for (index, step) in self.steps.iter().enumerate() {
+                    self.render_step(ctx, index, step, s2);
+                }
+            });
+        });
+        push_style(sink, crate::sdui::style!(file: "assets/wizard.css"));
+        push_assets(sink, &self.assets);
     }
 
-    fn render_step(&self, ctx: &ClosureCtx<'_>, index: usize, step: &FlowStep) -> Html {
+    fn render_step(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        index: usize,
+        step: &FlowStep,
+        sink: &mut RenderSink<'_>,
+    ) {
         let status = step.status.get(ctx);
-        let mut item = HtmlDiv::new()
+        let mut item_attrs = AttrBag::new()
             .class(ElementKind::WIZARD_STEP.default_classes())
             .class(status.class())
             .role("listitem");
         if status == StepStatus::Process {
-            item = item.aria("current", "step");
+            item_attrs = item_attrs.aria("current", "step");
         }
-        let mut text = HtmlSpan::new()
-            .class(ElementKind::WIZARD_STEP_TEXT.default_classes())
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::WIZARD_STEP_LABEL.default_classes())
-                    .child(Html::text(&step.label.get(ctx))),
-            );
-        if let Some(description) = self.description(ctx, step) {
-            text = text.child(description);
-        }
-        let state = self.status_labels.get(status, ctx);
-        let marker = if status == StepStatus::Finish {
-            finish_icon()
-        } else {
-            Html::text(&(index + 1).to_string())
-        };
-        item.child(
-            HtmlSpan::new()
+        write_el(sink, "div", &item_attrs, |s| {
+            let icon_attrs = AttrBag::new()
                 .class(ElementKind::WIZARD_STEP_ICON.default_classes())
-                .aria("hidden", "true")
-                .child(marker),
-        )
-        .child(
-            text.child(
-                HtmlSpan::new()
-                    .class("kxed-sr-only")
-                    .child(Html::text(&state)),
-            ),
-        )
-        .to_html()
+                .aria("hidden", "true");
+            write_el(s, "span", &icon_attrs, |s2| {
+                if status == StepStatus::Finish {
+                    let icon = finish_icon();
+                    s2.buf.push_raw(&icon.0);
+                } else {
+                    s2.buf.push_escaped(&(index + 1).to_string());
+                }
+            });
+            let text_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_TEXT.default_classes());
+            write_el(s, "span", &text_attrs, |s2| {
+                let label_attrs =
+                    AttrBag::new().class(ElementKind::WIZARD_STEP_LABEL.default_classes());
+                let label = step.label.get(ctx);
+                write_el(s2, "span", &label_attrs, |s3| s3.buf.push_escaped(&label));
+                self.render_description(ctx, step, s2);
+                let sr_attrs = AttrBag::new().class("kxed-sr-only");
+                let state = self.status_labels.get(status, ctx);
+                write_el(s2, "span", &sr_attrs, |s3| s3.buf.push_escaped(&state));
+            });
+        });
     }
 
-    fn description(&self, ctx: &ClosureCtx<'_>, step: &FlowStep) -> Option<Html> {
+    fn render_description(&self, ctx: &ClosureCtx<'_>, step: &FlowStep, sink: &mut RenderSink<'_>) {
         let at = step
             .at
             .as_ref()
             .map(|at| at.get(ctx))
             .filter(|at| !at.is_empty());
-        let content = match (at, &step.description) {
-            (Some(at), _) => TimeDisplay::iso(at).render(),
-            (None, Some(description)) => Html::text(&description.get(ctx)),
-            (None, None) => return None,
-        };
-        Some(
-            HtmlSpan::new()
-                .class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes())
-                .child(content)
-                .to_html(),
-        )
+        let desc_attrs =
+            AttrBag::new().class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes());
+        match (at, &step.description) {
+            (Some(at), _) => {
+                write_el(sink, "span", &desc_attrs, |s| {
+                    TimeDisplay::iso(at).render_to(s);
+                });
+            }
+            (None, Some(description)) => {
+                let text = description.get(ctx);
+                write_el(sink, "span", &desc_attrs, |s| s.buf.push_escaped(&text));
+            }
+            (None, None) => {}
+        }
     }
 }
 

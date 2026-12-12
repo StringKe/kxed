@@ -2,16 +2,16 @@
 
 use super::render_ctx;
 use crate::sdui::layouts::{Collapse, CollapseChange, CollapsePanel};
-use crate::sdui::schema::SchemaComponent;
+use crate::sdui::schema::SchemaComponentExt;
 use crate::sdui::store::{apply_field_operation, FieldApply};
-use crate::sdui::{ComponentEvent, ComponentOperation, Html, Viewer};
+use crate::sdui::{ComponentEvent, ComponentOperation, PreEscaped, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 fn faq() -> Collapse {
     Collapse::make("faq").panels([
-        CollapsePanel::make("billing", "Billing").content(Html::text("Invoices")),
-        CollapsePanel::make("security", "Security").extra(Html::text("Edit")),
+        CollapsePanel::make("billing", "Billing").content(PreEscaped("Invoices".to_owned())),
+        CollapsePanel::make("security", "Security").extra(PreEscaped("Edit".to_owned())),
         CollapsePanel::make("2024", "Archive"),
     ])
 }
@@ -19,9 +19,7 @@ fn faq() -> Collapse {
 fn render(collapse: &Collapse, store: &Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
-    collapse
-        .render_schema(&render_ctx(&errors, store, &viewer))
-        .into_string()
+    collapse.render_schema_to_string(&render_ctx(&errors, store, &viewer))
 }
 
 fn open_panels(collapse: &Collapse, store: &Value) -> Vec<String> {
@@ -43,8 +41,7 @@ fn toggle(store: &mut Value, path: &str, open: bool) {
 fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summary() {
     let html = faq()
         .open(vec!["billing".to_string()])
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.starts_with("<div class=\"kxed-collapse\" data-kxed-surface=\"auto\" data-livecell-key=\"collapse:faq\">"));
     assert_eq!(
@@ -66,12 +63,12 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
 /// 档位写在每个标题行与额外操作区上，面板正文不带档位；md 不写属性。
 #[test]
 fn collapse_size_marks_headers_and_extra_areas_only() {
-    let html = faq().size(crate::sdui::Size::Sm).render().into_string();
+    let html = faq().size(crate::sdui::Size::Sm).render_to_string();
     assert_eq!(html.matches("data-kxed-size=\"sm\"").count(), 4, "{html}");
     assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"sm\">"));
     assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\">Edit</div>"));
     assert!(html.contains("<div class=\"kxed-collapse-body\">"));
-    let md = faq().size(crate::sdui::Size::Md).render().into_string();
+    let md = faq().size(crate::sdui::Size::Md).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 
@@ -142,7 +139,7 @@ fn disabled_panels_ignore_the_store_and_cannot_be_toggled() {
 
 #[test]
 fn live_mode_changes_only_its_own_markup() {
-    let live = faq().live().render().into_string();
+    let live = faq().live().render_to_string();
     assert!(live.contains(
         "x-on:toggle=\"$kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)\""
     ));

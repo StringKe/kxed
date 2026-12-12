@@ -12,7 +12,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlInput, ToHtml};
+use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink};
 use pattern::Mask;
 use serde_json::Value;
 
@@ -66,9 +66,8 @@ impl MaskInput {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
         let raw = self.mask.raw(&value);
         let display = raw
             .as_ref()
@@ -78,24 +77,35 @@ impl MaskInput {
             Some(_) => display.clone(),
             None => value,
         };
-        let mut input = HtmlInput::new()
-            .with_attributes(carrier::visible_attributes(&prepared))
+        let mut input_attrs = carrier::visible_attributes(&prepared)
             .id(&prepared.name)
-            .r#type("text")
-            .value(display)
-            .maxlength(self.mask.width())
+            .attr("type", "text")
+            .attr("value", &display)
+            .attr("maxlength", self.mask.width().to_string())
             .data("livecell-mask", &self.pattern);
         if self.mask.numeric() {
-            input = input.inputmode("numeric");
+            input_attrs = input_attrs.attr("inputmode", "numeric");
         }
         if self.unmasked {
-            input = input.data("kxed-mask-unmasked", "");
+            input_attrs = input_attrs.data("kxed-mask-unmasked", "");
         }
         if let Some(autocomplete) = &self.autocomplete {
-            input = input.autocomplete(autocomplete.get(&ctx));
+            let ctx = prepared.ctx();
+            input_attrs = input_attrs.attr("autocomplete", autocomplete.get(&ctx));
         }
-        let control = Html::fragment([input.to_html(), carrier::carrier(&prepared, &carried)]);
-        prepared.wrap(control, FieldChrome::Input, None)
+        let prepared_ref = &prepared;
+        let carrier_html = crate::sdui::render_to_string(|s| {
+            carrier::carrier(prepared_ref, &carried, s);
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                write_void_el(s.buf, "input", &input_attrs);
+                s.buf.push_raw(&carrier_html);
+            }),
+            FieldChrome::Input,
+            None,
+            sink,
+        );
     }
 
     /// 规则与提交面转换按当前 mask 与 `unmasked` 重建，builder 调用顺序因此不影响服务端结论。

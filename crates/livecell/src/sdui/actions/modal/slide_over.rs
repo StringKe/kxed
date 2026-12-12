@@ -3,17 +3,11 @@
 use super::{modal_scope, Modal};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
-use crate::sdui::schema::{ClosureCtx, Color, Schema, SchemaComponent};
-use crate::sdui::{Button, Drawer, Html, HtmlDiv, HtmlP, ToHtml};
+use crate::sdui::schema::{ClosureCtx, Color, Schema};
+use crate::sdui::{
+    push_assets, write_el, AttrBag, AttrBagExt, Button, Drawer, HtmlBuffer, RenderSink,
+};
 use serde_json::Value;
-
-struct RawFragment(Html);
-
-impl SchemaComponent for RawFragment {
-    fn render_schema(&self, _ctx: &ClosureCtx<'_>) -> Html {
-        self.0.clone()
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render(
@@ -27,22 +21,33 @@ pub(super) fn render(
     heading: &str,
     arguments: Vec<Value>,
     metadata: Value,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let scope_name = modal_scope(key);
     let form_ctx = ctx.for_page_scope(&scope_name);
-    let form_html = modal.schema.get(&form_ctx).render(&form_ctx);
-    let backdrop_close = modal.resolve_backdrop_close(ctx, form_html.rendered());
-
-    let mut body_box = HtmlDiv::new().class("kxed-modal-body");
-    if let Some(error) = ctx.validation_error(&scope_name) {
-        body_box = body_box.child(
-            HtmlP::new()
-                .class("kxed-modal-error")
-                .role("alert")
-                .child(Html::text(error)),
-        );
+    let mut form_buf = HtmlBuffer::new();
+    {
+        let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);
+        modal.schema.get(&form_ctx).render(&form_ctx, &mut form_sink);
     }
-    let body_html = body_box.child(form_html).to_html();
+    let form_html = form_buf.into_string();
+    let backdrop_close = modal.resolve_backdrop_close(ctx, &form_html);
+
+    let mut body_buf = HtmlBuffer::new();
+    {
+        let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
+        let body_attrs = AttrBag::new().class("kxed-modal-body");
+        write_el(&mut body_sink, "div", &body_attrs, |sink| {
+            if let Some(error) = ctx.validation_error(&scope_name) {
+                let err_attrs = AttrBag::new().class("kxed-modal-error").role("alert");
+                write_el(sink, "p", &err_attrs, |sink| {
+                    sink.buf.push_escaped(error);
+                });
+            }
+            sink.buf.push_raw(&form_html);
+        });
+    }
+    let body_html = body_buf.into_string();
 
     let cancel = Button::make(modal.cancel_label.get(ctx))
         .color(Color::Default)
@@ -54,10 +59,13 @@ pub(super) fn render(
         .arguments(arguments)
         .metadata(metadata)
         .extra_attribute("data-livecell-validate", "true");
-    let footer_html = Html::fragment([
-        cancel.render_with_context(ctx),
-        submit.render_with_context(ctx),
-    ]);
+    let mut footer_buf = HtmlBuffer::new();
+    {
+        let mut footer_sink = RenderSink::new(&mut footer_buf, sink.assets);
+        cancel.render_with_context(ctx, &mut footer_sink);
+        submit.render_with_context(ctx, &mut footer_sink);
+    }
+    let footer_html = footer_buf.into_string();
 
     let mut trigger_chrome = chrome.clone();
     if let Some(bindings) = shortcut {
@@ -76,8 +84,8 @@ pub(super) fn render(
         .close_after(action.to_string())
         .without_close_on_escape_if(!modal.close_on_escape.get(ctx))
         .without_close_on_backdrop_if(!backdrop_close)
-        .schema(Schema::new().component(RawFragment(body_html)))
-        .footer(Schema::new().component(RawFragment(footer_html)));
+        .schema(Schema::new().raw_html(body_html))
+        .footer(Schema::new().raw_html(footer_html));
     if let Some(description) = &modal.description {
         drawer = drawer.description(description.get(ctx));
     }
@@ -85,21 +93,27 @@ pub(super) fn render(
         drawer = drawer.without_close_button();
     }
 
-    let rendered = HtmlDiv::new()
+    let wrapper_attrs = AttrBag::new()
         .class("kxed-action-slide-over")
         .data("kxed-slide-over", "true")
         .data("livecell-validate-scope", "")
         .data(
             "kxed-backdrop-close",
             if backdrop_close { "true" } else { "false" },
-        )
-        .child(drawer.render_schema(ctx))
-        .to_html()
-        .with_assets(&modal.assets);
+        );
+
+    let write_wrapper = |sink: &mut RenderSink<'_>| {
+        write_el(sink, "div", &wrapper_attrs, |sink| {
+            drawer.render_with_context(ctx, sink);
+        });
+        push_assets(sink, &modal.assets);
+    };
+
     if hint.is_none() {
-        return rendered;
+        write_wrapper(sink);
+        return;
     }
-    Scope::new(None).keyboard(hint).wrap(rendered)
+    Scope::new(None).keyboard(hint).wrap(sink, write_wrapper);
 }
 
 #[cfg(test)]
@@ -122,8 +136,7 @@ mod tests {
             .label("编辑阶梯")
             .slide_over()
             .modal_schema(Schema::new().component(TextInput::make("tier").required()))
-            .render()
-            .into_string();
+            .render_to_string();
 
         let outer_tag = opening_tag(&html, "class=\"kxed-action-slide-over\"");
         assert!(

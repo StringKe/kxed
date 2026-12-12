@@ -1,6 +1,6 @@
 use super::TagsInput;
 use crate::sdui::schema::{AsField, ClosureCtx};
-use crate::sdui::{RenderOperation, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -8,13 +8,12 @@ use std::collections::BTreeMap;
 fn suggestions_reach_the_browser_as_a_native_datalist() {
     let html = TagsInput::make("tags")
         .suggestions(["rust", "alpine"])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("list=\"tags-suggestions\""), "{html}");
     assert!(html.contains("id=\"tags-suggestions\""), "{html}");
     assert!(html.contains("value=\"alpine\""), "{html}");
 
-    let plain = TagsInput::make("tags").render().into_string();
+    let plain = TagsInput::make("tags").render_to_string();
     assert!(!plain.contains("<datalist"), "{plain}");
     assert!(!plain.contains("list="), "{plain}");
 }
@@ -24,8 +23,7 @@ fn split_keys_configure_the_runtime_tags_component() {
     let html = TagsInput::make("tags")
         .separator("|")
         .split_keys(["Enter", ","])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("x-data=\"kxedTagsInput({"), "{html}");
     assert!(html.contains("x-on:keydown=\"keydown($event)\""), "{html}");
     assert!(
@@ -38,7 +36,7 @@ fn split_keys_configure_the_runtime_tags_component() {
     );
     assert!(html.contains("&quot;max&quot;:null"), "{html}");
 
-    let plain = TagsInput::make("tags").render().into_string();
+    let plain = TagsInput::make("tags").render_to_string();
     assert!(!plain.contains("x-on:keydown"), "{plain}");
     assert!(!plain.contains("kxedTagsInput"), "{plain}");
 }
@@ -48,8 +46,7 @@ fn max_tags_guards_the_browser_and_fails_on_the_server() {
     let html = TagsInput::make("tags")
         .split_keys(["Enter"])
         .max_tags(2)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("&quot;max&quot;:2"), "{html}");
 
     let errors = BTreeMap::new();
@@ -77,7 +74,7 @@ fn render_state(input: &TagsInput, state: serde_json::Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = input.render_with_context(&ctx).into_string();
+    let html = input.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -85,13 +82,12 @@ fn render_state(input: &TagsInput, state: serde_json::Value) -> String {
 #[test]
 fn unique_tags_dedupe_in_the_browser_and_fail_on_the_server() {
     let input = TagsInput::make("tags").split_keys(["Enter"]).unique();
-    let html = input.render().into_string();
+    let html = input.render_to_string();
     assert!(html.contains("data-livecell-unique"), "{html}");
     assert!(html.contains("&quot;unique&quot;:true"), "{html}");
     let plain = TagsInput::make("tags")
         .split_keys(["Enter"])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!plain.contains("data-livecell-unique"), "{plain}");
     assert!(plain.contains("&quot;unique&quot;:false"), "{plain}");
 

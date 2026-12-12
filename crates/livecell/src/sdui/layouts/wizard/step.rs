@@ -2,12 +2,12 @@
 
 use super::StepStatus;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
-use crate::sdui::{AsField, Html, Validator};
+use crate::sdui::{AsField, PreEscaped, Validator};
 
 pub struct Step {
     pub(super) label: Closure<String>,
     pub(super) description: Option<Closure<String>>,
-    pub(super) icon: Option<Closure<Html>>,
+    pub(super) icon: Option<Closure<PreEscaped<String>>>,
     pub(super) schema: SchemaSource,
     pub(super) validator: Validator,
     pub(super) skippable: Closure<bool>,
@@ -44,8 +44,8 @@ impl Step {
         self
     }
 
-    /// 步骤标题前的图标，内容是任意 `Html`。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    /// 步骤标题前的图标，内容是任意 `PreEscaped<String>`（或内置 `Icon`）。
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }

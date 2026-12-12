@@ -2,7 +2,7 @@
 
 use super::{ItemPlan, RepeaterLayout};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
 use serde_json::{json, Value};
 
 pub(super) fn action_name(
@@ -29,49 +29,63 @@ pub(super) struct ItemActions<'a> {
 }
 
 impl ItemActions<'_> {
-    pub(super) fn render(&self, plan: &ItemPlan, kind: ElementKind, ctx: &ClosureCtx<'_>) -> Html {
-        let mut actions = HtmlDiv::new().class(kind.default_classes());
-        if plan.reorderable && self.index > 0 {
-            actions = actions.child(self.step(-1, &ctx.sdui("sdui-move-up")));
-        }
-        if plan.reorderable && self.index + 1 < plan.count {
-            actions = actions.child(self.step(1, &ctx.sdui("sdui-move-down")));
-        }
-        if plan.cloneable {
-            actions = actions.child(self.clone_button(&ctx.sdui("sdui-clone")));
-        }
-        if plan.deletable {
-            actions = actions.child(self.remove(&ctx.sdui("sdui-remove")));
-        }
-        actions.to_html()
+    pub(super) fn render(
+        &self,
+        plan: &ItemPlan,
+        kind: ElementKind,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let attrs = AttrBag::new().class(kind.default_classes());
+        write_el(sink, "div", &attrs, |s| {
+            if plan.reorderable && self.index > 0 {
+                self.render_step(-1, &ctx.sdui("sdui-move-up"), s);
+            }
+            if plan.reorderable && self.index + 1 < plan.count {
+                self.render_step(1, &ctx.sdui("sdui-move-down"), s);
+            }
+            if plan.cloneable {
+                self.render_clone_button(&ctx.sdui("sdui-clone"), s);
+            }
+            if plan.deletable {
+                self.render_remove(&ctx.sdui("sdui-remove"), s);
+            }
+        });
     }
 
-    fn step(&self, direction: i8, label: &str) -> HtmlButton {
+    fn render_step(&self, direction: i8, label: &str, sink: &mut RenderSink<'_>) {
         let params = if self.reorder.starts_with("$field.") {
             self.located(vec![json!(direction)])
         } else {
             json!([self.index, self.key, direction])
         };
-        button(label, &self.reorder, &params)
+        render_button(label, &self.reorder, &params, None, sink);
     }
 
-    fn remove(&self, label: &str) -> HtmlButton {
+    fn render_remove(&self, label: &str, sink: &mut RenderSink<'_>) {
         let params = if self.delete.starts_with("$field.") {
             self.located(Vec::new())
         } else {
             json!([self.index, self.key, 0])
         };
-        button(label, &self.delete, &params).class(ElementKind::REPEATER_REMOVE.default_classes())
+        render_button(
+            label,
+            &self.delete,
+            &params,
+            Some(ElementKind::REPEATER_REMOVE.default_classes()),
+            sink,
+        );
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，而不是渲染时写进按钮的快照。
     /// 自定义动作仍收到下标与 key，由组件自己找回记录。
-    fn clone_button(&self, label: &str) -> HtmlButton {
+    fn render_clone_button(&self, label: &str, sink: &mut RenderSink<'_>) {
         if self.add.starts_with("$field.") {
             let params = self.located(Vec::new());
-            return button(label, crate::sdui::FIELD_DUPLICATE, &params);
+            render_button(label, crate::sdui::FIELD_DUPLICATE, &params, None, sink);
+            return;
         }
-        button(label, &self.add, &json!([self.index, self.key]))
+        render_button(label, &self.add, &json!([self.index, self.key]), None, sink);
     }
 
     /// `[name, index, ...extra, identity?]`：下标是渲染时的位置，身份让服务端在位置变了时找回条目。
@@ -83,45 +97,61 @@ impl ItemActions<'_> {
     }
 }
 
-pub(super) fn add_button(
+pub(super) fn render_add_button(
     action: &str,
     name: &str,
     plan: &ItemPlan,
     label: &str,
     layout: RepeaterLayout,
-) -> HtmlButton {
+    sink: &mut RenderSink<'_>,
+) {
     // 一维数组要推标量：`$field.add` 收到字符串会当成 block kind 建对象，因此传 null。
     let params = match (action.starts_with("$field."), layout) {
         (true, RepeaterLayout::Simple) => json!([plan.target, Value::Null]),
         (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::REPEATER_ADD.default_classes())
-        .r#type("button")
+        .attr("type", "button")
         .data("livecell-click", action)
-        .data("livecell-params", encode(&params))
-        .child(Html::text(label))
+        .data("livecell-params", encode(&params));
+    write_el(sink, "button", &attrs, |s| {
+        s.buf.push_escaped(label);
+    });
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
-pub(super) fn toggle_button(ctx: &ClosureCtx<'_>) -> HtmlButton {
-    HtmlButton::new()
-        .r#type("button")
+pub(super) fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
+        .attr("type", "button")
         .class(ElementKind::REPEATER_TOGGLE.default_classes())
         .attr("x-on:click", "open=!open")
         .attr(":aria-expanded", "open")
-        .aria("label", ctx.sdui("sdui-repeater-toggle-item"))
-        .child(Html::text(&ctx.sdui("sdui-toggle")))
+        .aria("label", ctx.sdui("sdui-repeater-toggle-item"));
+    write_el(sink, "button", &attrs, |s| {
+        s.buf.push_escaped(&ctx.sdui("sdui-toggle"));
+    });
 }
 
-fn button(label: &str, action: &str, params: &Value) -> HtmlButton {
-    HtmlButton::new()
-        .r#type("button")
+fn render_button(
+    label: &str,
+    action: &str,
+    params: &Value,
+    extra_class: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = AttrBag::new()
+        .attr("type", "button")
         .aria("label", label)
         .data("livecell-click", action)
-        .data("livecell-params", encode(params))
-        .child(Html::text(label))
+        .data("livecell-params", encode(params));
+    if let Some(class) = extra_class {
+        attrs = attrs.class(class);
+    }
+    write_el(sink, "button", &attrs, |s| {
+        s.buf.push_escaped(label);
+    });
 }
 
 fn encode(params: &Value) -> String {

@@ -24,7 +24,7 @@ use crate::sdui::schema::{
     validation::{is_empty_value, Rule},
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 
 /// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
 const RULE_KEY: &str = "file_upload";
@@ -212,8 +212,12 @@ impl FileUpload {
         self
     }
 
-    pub(crate) fn render_with_context(&self, parent_ctx: &ClosureCtx<'_>) -> Html {
-        render_upload(&self.field, &self.core, None, parent_ctx)
+    pub(crate) fn render_with_context(
+        &self,
+        parent_ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        render_upload(&self.field, &self.core, None, parent_ctx, sink);
     }
 }
 

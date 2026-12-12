@@ -20,7 +20,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, ShowChecked};
+use crate::sdui::{render_to_string, PreEscaped, RenderSink, ShowChecked};
 use checked::Checked;
 use serde_json::Value;
 use std::sync::Arc;
@@ -252,23 +252,26 @@ impl Cascader {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
-        let base = prepared.ctx();
-        let multiple = self.source.multiple.get(&base);
-        let mut paths = match base.get(&prepared.name) {
-            Some(value) => tree::parse_value(Some(value), multiple).unwrap_or_default(),
-            None if multiple => self.values.clone(),
-            None if self.value.is_empty() => Vec::new(),
-            None => vec![self.value.clone()],
+        let (multiple, paths) = {
+            let base = prepared.ctx();
+            let multiple = self.source.multiple.get(&base);
+            let mut paths = match base.get(&prepared.name) {
+                Some(value) => tree::parse_value(Some(value), multiple).unwrap_or_default(),
+                None if multiple => self.values.clone(),
+                None if self.value.is_empty() => Vec::new(),
+                None => vec![self.value.clone()],
+            };
+            if multiple {
+                paths = Checked::new(&self.source.roots(&base), &paths).values(self.strategy);
+            }
+            (multiple, paths)
         };
-        if multiple {
-            paths = Checked::new(&self.source.roots(&base), &paths).values(self.strategy);
-        }
         let state: Vec<String> = paths.iter().map(|path| path.join("/")).collect();
         let prepared = prepared.with_state(state.join(","));
-        let control = render::render(self, &prepared, &paths, multiple);
-        prepared.wrap(control, FieldChrome::Group, None)
+        let control = render_to_string(|s| render::render(self, &prepared, &paths, multiple, s));
+        prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
     }
 
     /// 规则捕获的是选项来源与开关的快照，因此每次改动它们都重建这一条，其余规则保持原位。

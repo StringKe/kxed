@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 define_choice_option!(RadioOption);
 
@@ -74,7 +74,7 @@ impl Radio {
         ])
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, bound) = match &self.value {
             Some(value) => self.field.bind(value, ctx),
             None => self.field.bind(&Closure::value(String::new()), ctx),
@@ -85,48 +85,61 @@ impl Radio {
         } else {
             bound
         };
-        let ctx = prepared.ctx();
-        let mut options = Vec::with_capacity(self.options.len());
-        for (index, option) in self.options.iter().enumerate() {
-            let id = format!("{}-{index}", prepared.name);
-            let value = option.value.get(&ctx);
-            let label = option.label.get(&ctx);
-            let description = option.description_text(&ctx);
-            let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
-                .id(&id)
-                .r#type("radio")
-                .name(&prepared.name)
-                .class(ElementKind::RADIO.default_classes())
-                .value(&value);
-            if self.boolean {
-                input = input.data("livecell-value", "boolean");
+        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+            let mut group = AttrBag::new()
+                .class(ElementKind::RADIO_GROUP.default_classes())
+                .role("radiogroup");
+            if prepared.is_inline() {
+                group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
             }
-            if selected == value {
-                input = input.checked();
-            }
-            if option.disabled.get(&ctx) {
-                input = input.disabled();
-            }
-            let text = OptionText::plain(&label).describe(description.as_deref());
-            let mut item = HtmlLabel::new()
-                .r#for(id)
-                .data("livecell-key", format!("option:{}:{value}", prepared.name))
-                .child(input)
-                .child(text.render());
-            if text.is_stacked() {
-                item = item.class(ElementKind::OPTION_STACKED.default_classes());
-            }
-            options.push(item.to_html());
-        }
-        let mut group = HtmlDiv::new()
-            .class(ElementKind::RADIO_GROUP.default_classes())
-            .role("radiogroup");
-        if prepared.is_inline() {
-            group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
-        }
-        group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
-        prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
+            group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
+            write_el(s, "div", &group, |s| {
+                for (index, option) in self.options.iter().enumerate() {
+                    let id = format!("{}-{index}", prepared.name);
+                    let value = option.value.get(&ctx);
+                    let label = option.label.get(&ctx);
+                    let description = option.description_text(&ctx);
+                    let mut input = base_attrs
+                        .clone()
+                        .id(&id)
+                        .attr("type", "radio")
+                        .name(&prepared.name)
+                        .class(ElementKind::RADIO.default_classes())
+                        .attr("value", &value);
+                    if self.boolean {
+                        input = input.data("livecell-value", "boolean");
+                    }
+                    if selected == value {
+                        input = input.boolean("checked", true);
+                    }
+                    if option.disabled.get(&ctx) {
+                        input = input.boolean("disabled", true);
+                    }
+                    let text = OptionText::plain(&label).describe(description.as_deref());
+                    let mut item = AttrBag::new()
+                        .attr("for", &id)
+                        .data("livecell-key", format!("option:{}:{value}", prepared.name));
+                    if text.is_stacked() {
+                        item = item.class(ElementKind::OPTION_STACKED.default_classes());
+                    }
+                    write_el(s, "label", &item, |s| {
+                        write_void_el(s.buf, "input", &input);
+                        text.render(s);
+                    });
+                }
+            });
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 

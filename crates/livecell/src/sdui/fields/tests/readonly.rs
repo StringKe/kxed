@@ -2,10 +2,11 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, ChoiceControlKind,
-    Closure, ColorPicker, ElementKind, Field, FieldChrome, Html, HtmlInput, Radio, RadioOption,
-    RenderOperation, SchemaComponent, SegmentedControl, SegmentedOption, Select, SelectOption,
-    Slider, ToHtml, Toggle, ToggleButtonOption, ToggleButtons, Viewer,
+    write_void_el, AttrBagExt, Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
+    ChoiceControlKind, Closure, ColorPicker, ElementKind, Field, FieldChrome, Lazy, Radio,
+    RadioOption, RenderOperation, RenderSink, SchemaComponent, SchemaComponentExt,
+    SegmentedControl, SegmentedOption, Select, SelectOption, Slider, Toggle, ToggleButtonOption,
+    ToggleButtons, Viewer,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -15,7 +16,7 @@ fn render(component: impl SchemaComponent) -> String {
     let viewer = Viewer::anonymous();
     let state = json!({});
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 /// 带 `name="pick"` 的全部开始标签，即字段的原生控件。
@@ -113,15 +114,19 @@ impl PlanCard {
 }
 
 impl SchemaComponent for PlanCard {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
-        let control = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
-            .r#type("radio")
+        let control = prepared
+            .choice_control_attributes(ChoiceControlKind::Radio)
+            .attr("type", "radio")
             .name(&prepared.name)
-            .value("a")
-            .to_html();
-        prepared.wrap(control, FieldChrome::Group, None)
+            .attr("value", "a");
+        prepared.wrap(
+            Lazy(|s| write_void_el(s.buf, "input", &control)),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 
@@ -139,21 +144,27 @@ impl PermissionMatrix {
 }
 
 impl SchemaComponent for PermissionMatrix {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
-        let rows: Vec<Html> = (0..2)
+        let rows: Vec<_> = (0..2)
             .map(|row| {
                 let target = format!("field:{}.{row}", prepared.name);
-                HtmlInput::new()
-                    .with_attributes(
-                        prepared.choice_control_attributes_for(target, ChoiceControlKind::Checkbox),
-                    )
-                    .r#type("checkbox")
+                prepared
+                    .choice_control_attributes_for(target, ChoiceControlKind::Checkbox)
+                    .attr("type", "checkbox")
                     .name(&prepared.name)
-                    .to_html()
             })
             .collect();
-        prepared.wrap(Html::fragment(rows), FieldChrome::Group, None)
+        prepared.wrap(
+            Lazy(|s| {
+                for row in &rows {
+                    write_void_el(s.buf, "input", row);
+                }
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 

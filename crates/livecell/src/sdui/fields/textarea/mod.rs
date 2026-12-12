@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlTextarea, ToHtml};
+use crate::sdui::{write_el, AttrBagExt, Lazy, RenderSink};
 
 pub struct Textarea {
     pub(super) field: Field,
@@ -63,17 +63,16 @@ impl Textarea {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let mut textarea = HtmlTextarea::new()
-            .with_attributes(prepared.control_attributes())
+        let mut textarea = prepared
+            .control_attributes()
             .id(&prepared.name)
             .name(&prepared.name)
-            .rows(self.rows.get(&ctx).max(1))
-            .child(Html::text(&value));
+            .attr("rows", self.rows.get(&ctx).max(1).to_string());
         if let Some(cols) = &self.cols {
-            textarea = textarea.cols(cols.get(&ctx).max(1));
+            textarea = textarea.attr("cols", cols.get(&ctx).max(1).to_string());
         }
         if self.autosize.get(&ctx) {
             textarea = textarea.class(ElementKind::TEXTAREA_AUTOSIZE.default_classes());
@@ -84,7 +83,16 @@ impl Textarea {
                 .data("gramm_editor", "false")
                 .data("enable-grammarly", "false");
         }
-        prepared.wrap(textarea.to_html(), FieldChrome::Input, None)
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "textarea", &textarea, |s| {
+                    s.buf.push_escaped(&value);
+                });
+            }),
+            FieldChrome::Input,
+            None,
+            sink,
+        );
     }
 }
 

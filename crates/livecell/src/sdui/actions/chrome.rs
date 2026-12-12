@@ -3,10 +3,12 @@
 use super::keybinding::shortcut_bindings;
 use crate::sdui::overlay::{hashed_key, tooltip_id};
 use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, SchemaComponent, Size,
-    Variant,
+    Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, Size, Variant,
 };
-use crate::sdui::{Assets, Html, HtmlAttributes, HtmlSpan, ToHtml, Tooltip, Viewer};
+use crate::sdui::{
+    write_el, Assets, AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Tooltip,
+    Viewer,
+};
 
 /// action 的通用 chrome 载体，本身不是 action。自定义 action 把它作为名为 `chrome` 的成员，再用 `action_chrome_builders!` 或 `action_builders!` 生成链式 builder。
 #[derive(Clone)]
@@ -18,7 +20,7 @@ pub struct ActionChrome {
     pub visible: Closure<bool>,
     /// 授权判定，读 `ClosureCtx::viewer()`。与 `visible` 同时成立才渲染。
     pub authorize: Closure<bool>,
-    pub icon: Option<Closure<Html>>,
+    pub icon: Option<Closure<PreEscaped<String>>>,
     pub icon_position: IconPosition,
     pub tooltip: Option<Closure<String>>,
     pub badge: Option<Closure<String>>,
@@ -60,7 +62,7 @@ impl ActionChrome {
         }
     }
 
-    /// 是否渲染。可见性与授权都成立才为真，任一不成立时调用方返回空 `Html`。
+    /// 是否渲染。可见性与授权都成立才为真，任一不成立时调用方直接返回不写输出。
     pub fn is_rendered(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.visible.get(ctx) && self.authorize.get(ctx)
     }
@@ -70,27 +72,28 @@ impl ActionChrome {
     }
 
     /// 控件内容：图标、文字与 badge。`hidden_label` 成立时不渲染文字，可访问名改由 `attributes` 写出的 aria-label 提供。
-    pub fn content(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let icon = self.icon_html(ctx);
-        let label = (!self.hidden_label.get(ctx)).then(|| Html::text(&self.label.get(ctx)));
-        let mut parts = Vec::new();
+    pub fn content(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let show_label = !self.hidden_label.get(ctx);
         match self.icon_position {
             IconPosition::Before => {
-                parts.extend(icon);
-                parts.extend(label);
+                self.write_icon(ctx, sink);
+                if show_label {
+                    sink.buf.push_escaped(&self.label.get(ctx));
+                }
             }
             IconPosition::After => {
-                parts.extend(label);
-                parts.extend(icon);
+                if show_label {
+                    sink.buf.push_escaped(&self.label.get(ctx));
+                }
+                self.write_icon(ctx, sink);
             }
         }
-        parts.extend(self.badge_html(ctx));
-        Html::fragment(parts)
+        self.write_badge(ctx, sink);
     }
 
     /// 通用属性：槽位 class、额外 class、颜色、可访问名、额外属性与 Alpine 指令。tooltip 不是属性，由 `wrap_tooltip` 包在渲染好的控件外；不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
-    pub fn attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> HtmlAttributes {
-        let mut attributes = HtmlAttributes::new().class(kind.default_classes());
+    pub fn attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> AttrBag {
+        let mut attributes = AttrBag::new().class(kind.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }
@@ -108,7 +111,7 @@ impl ActionChrome {
     }
 
     /// 按钮属性：在通用属性之上补 `data-kxed-size`、variant 与 disabled。
-    pub fn control_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> HtmlAttributes {
+    pub fn control_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> AttrBag {
         let mut attributes = self.size.get(ctx).apply(self.attributes(ctx, kind));
         if let Some(variant) = self.variant.get(ctx).class() {
             attributes = attributes.class(variant);
@@ -116,24 +119,32 @@ impl ActionChrome {
         attributes.boolean("disabled", self.disabled.get(ctx))
     }
 
-    /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样返回。自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
+    /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样渲染控件。自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
     /// id 由说明、ctx 的名字与控件 markup 导出：表格行动作的 ctx 名字是本表命名空间加行键，同一页两张表里行参数相同的同一个动作，说明 id 也不同。
-    pub fn wrap_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {
+    pub fn wrap_tooltip(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        control: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
         let Some(text) = self.tooltip_text(ctx) else {
-            return control;
+            control.render_to(sink);
+            return;
         };
+        let mut control_buf = HtmlBuffer::new();
+        {
+            let mut control_sink = RenderSink::new(&mut control_buf, sink.assets);
+            control.render_to(&mut control_sink);
+        }
+        let control_html = control_buf.into_string();
         let key = format!(
             "action-{}",
-            hashed_key(&format!(
-                "{text}\u{0}{}\u{0}{}",
-                ctx.name(),
-                control.__rendered()
-            ))
+            hashed_key(&format!("{text}\u{0}{}\u{0}{control_html}", ctx.name()))
         );
-        Tooltip::html(text, control)
+        Tooltip::raw_html(text, control_html)
             .key(key)
             .class(ElementKind::ACTION_TOOLTIP.default_classes())
-            .render_schema(ctx)
+            .render_with_context(ctx, sink);
     }
 
     /// 下拉组件的根是带菜单状态的容器，触发按钮不能单独包进 Tooltip（说明的 `open` 会遮住菜单的 `open`）：说明包住整个下拉，`aria-describedby` 由调用方按 `dropdown_tooltip_id` 写到触发按钮上。
@@ -141,16 +152,24 @@ impl ActionChrome {
         &self,
         ctx: &ClosureCtx<'_>,
         key: &str,
-        dropdown: Html,
-    ) -> Html {
-        match self.tooltip_text(ctx) {
-            Some(text) => Tooltip::html(text, dropdown)
-                .key(key.to_string())
-                .described_inside()
-                .class(ElementKind::ACTION_TOOLTIP.default_classes())
-                .render_schema(ctx),
-            None => dropdown,
+        dropdown: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let Some(text) = self.tooltip_text(ctx) else {
+            dropdown.render_to(sink);
+            return;
+        };
+        let mut dropdown_buf = HtmlBuffer::new();
+        {
+            let mut dropdown_sink = RenderSink::new(&mut dropdown_buf, sink.assets);
+            dropdown.render_to(&mut dropdown_sink);
         }
+        let dropdown_html = dropdown_buf.into_string();
+        Tooltip::raw_html(text, dropdown_html)
+            .key(key.to_string())
+            .described_inside()
+            .class(ElementKind::ACTION_TOOLTIP.default_classes())
+            .render_with_context(ctx, sink);
     }
 
     pub(crate) fn dropdown_tooltip_id(&self, ctx: &ClosureCtx<'_>, key: &str) -> Option<String> {
@@ -172,27 +191,33 @@ impl ActionChrome {
         (!self.keybindings.is_empty()).then(|| self.keybindings.join(" "))
     }
 
-    fn icon_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let icon = self.icon.as_ref()?;
-        Some(
-            HtmlSpan::new()
-                .class(ElementKind::ACTION_ICON.default_classes())
-                .aria("hidden", "true")
-                .child(icon.get(ctx))
-                .to_html(),
-        )
+    fn write_icon(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(icon) = &self.icon else {
+            return;
+        };
+        let attrs = AttrBag::new()
+            .class(ElementKind::ACTION_ICON.default_classes())
+            .aria("hidden", "true");
+        write_el(sink, "span", &attrs, |sink| {
+            icon.get(ctx).render_to(sink);
+        });
     }
 
-    fn badge_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let text = self.badge.as_ref()?.get(ctx);
+    fn write_badge(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(badge) = &self.badge else {
+            return;
+        };
+        let text = badge.get(ctx);
         if text.is_empty() {
-            return None;
+            return;
         }
-        let mut badge = HtmlSpan::new().class(ElementKind::ACTION_BADGE.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::ACTION_BADGE.default_classes());
         if let Some(color) = &self.badge_color {
-            badge = badge.class(color.get(ctx).class());
+            attrs = attrs.class(color.get(ctx).class());
         }
-        Some(badge.child(Html::text(&text)).to_html())
+        write_el(sink, "span", &attrs, |sink| {
+            sink.buf.push_escaped(&text);
+        });
     }
 }
 

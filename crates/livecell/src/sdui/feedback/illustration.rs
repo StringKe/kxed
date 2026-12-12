@@ -1,7 +1,7 @@
 //! 403、404、500 的整页插画：同一个浏览器窗口加一枚各自的主体，线条与填充只取 `currentcolor`，语义色由结果页的 `--kxed-role` 提供，明暗主题与换色都不需要第二份图。
 
 use super::ResultStatus;
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 const SOFT: &str = "fill=\"currentcolor\" fill-opacity=\"0.14\"";
 const DOT: &str = "fill=\"currentcolor\" stroke=\"none\"";
@@ -60,10 +60,10 @@ fn subject(status: ResultStatus) -> Option<String> {
     Some(body)
 }
 
-pub(super) fn art(status: ResultStatus) -> Option<Html> {
+pub(super) fn art(status: ResultStatus) -> Option<PreEscaped<String>> {
     let body = subject(status)?;
     let frame = frame();
-    Some(Html::dangerously_from_raw(format!(
+    Some(PreEscaped(format!(
         "<svg class=\"kxed-result-art\" viewBox=\"0 0 200 140\" xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" stroke=\"currentcolor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">{frame}{body}</svg>"
     )))
 }

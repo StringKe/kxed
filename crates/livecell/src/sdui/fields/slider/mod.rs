@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlAttributes, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const SLIDER_ROOT: ElementKind = ElementKind::new("kxed-slider-root");
 const SLIDER_TRACK: ElementKind = ElementKind::new("kxed-slider-track");
@@ -152,7 +152,7 @@ impl Slider {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
@@ -163,14 +163,21 @@ impl Slider {
         let fill_pct = fill(&value, &min, &max);
         let current_num = value.trim().parse::<f64>().ok();
 
-        let carrier = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Slider))
+        let carrier = prepared
+            .choice_control_attributes(ChoiceControlKind::Slider)
             .id(&prepared.name)
-            .r#type("hidden")
+            .attr("type", "hidden")
             .name(&prepared.name)
-            .value(&value);
+            .attr("value", &value);
 
-        let mut thumb_attrs = prepared.labelled(HtmlAttributes::new());
+        let mut thumb_attrs = prepared
+            .labelled(AttrBag::new())
+            .class(SLIDER_THUMB.default_classes())
+            .role("slider")
+            .attr("tabindex", if interactive { "0" } else { "-1" })
+            .aria("valuemin", &min)
+            .aria("valuemax", &max)
+            .aria("valuenow", &value);
         if disabled {
             thumb_attrs = thumb_attrs.aria("disabled", "true");
         }
@@ -179,61 +186,63 @@ impl Slider {
                 .aria("readonly", "true")
                 .data("kxed-readonly", "true");
         }
-        let thumb = HtmlDiv::new()
-            .with_attributes(thumb_attrs)
-            .class(SLIDER_THUMB.default_classes())
-            .role("slider")
-            .attr("tabindex", if interactive { "0" } else { "-1" })
-            .aria("valuemin", &min)
-            .aria("valuemax", &max)
-            .aria("valuenow", &value)
-            .child(
-                HtmlSpan::new()
-                    .class(SLIDER_TOOLTIP.default_classes())
-                    .aria("hidden", "true")
-                    .child(Html::text(&value)),
-            );
 
-        let mut track = HtmlDiv::new()
-            .class(SLIDER_TRACK.default_classes())
-            .child(HtmlDiv::new().class(SLIDER_BAR.default_classes()));
-        for (mark_val, _) in &marks {
-            let pos = fill(mark_val, &min, &max);
-            let filled = current_num
-                .zip(mark_val.trim().parse::<f64>().ok())
-                .is_some_and(|(cur, mk)| mk <= cur);
-            track = track.child(
-                HtmlSpan::new()
-                    .class(SLIDER_MARK.default_classes())
-                    .data("kxed-mark-value", mark_val)
-                    .data("kxed-filled", if filled { "true" } else { "false" })
-                    .attr("style", format!("--kxed-mark-pos:{pos}%")),
-            );
-        }
-        track = track.child(thumb);
-
-        let mut root = HtmlDiv::new()
+        let mut root_attrs = AttrBag::new()
             .class(SLIDER_ROOT.default_classes())
             .data("livecell-slider", "")
             .data("min", &min)
             .data("max", &max)
             .data("step", &step)
-            .attr("style", format!("--kxed-slider-fill:{fill_pct}%"))
-            .child(carrier)
-            .child(track);
+            .attr("style", format!("--kxed-slider-fill:{fill_pct}%"));
         if self.fill_track.get(&ctx) {
-            root = root.class(ElementKind::SLIDER_FILLED.default_classes());
+            root_attrs = root_attrs.class(ElementKind::SLIDER_FILLED.default_classes());
         }
         if disabled {
-            root = root.data("disabled", "true");
+            root_attrs = root_attrs.data("disabled", "true");
         }
         if readonly {
-            root = root.data("readonly", "true");
+            root_attrs = root_attrs.data("readonly", "true");
         }
-        if !marks.is_empty() {
-            root = root.child(labels(&marks));
-        }
-        prepared.wrap(root.to_html(), FieldChrome::Group, None)
+
+        let track_attrs = AttrBag::new().class(SLIDER_TRACK.default_classes());
+        let bar_attrs = AttrBag::new().class(SLIDER_BAR.default_classes());
+        let tooltip_attrs = AttrBag::new()
+            .class(SLIDER_TOOLTIP.default_classes())
+            .aria("hidden", "true");
+
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &root_attrs, |s| {
+                    write_void_el(s.buf, "input", &carrier);
+                    write_el(s, "div", &track_attrs, |s| {
+                        write_el(s, "div", &bar_attrs, |_| {});
+                        for (mark_val, _) in &marks {
+                            let pos = fill(mark_val, &min, &max);
+                            let filled = current_num
+                                .zip(mark_val.trim().parse::<f64>().ok())
+                                .is_some_and(|(cur, mk)| mk <= cur);
+                            let mark_attrs = AttrBag::new()
+                                .class(SLIDER_MARK.default_classes())
+                                .data("kxed-mark-value", mark_val)
+                                .data("kxed-filled", if filled { "true" } else { "false" })
+                                .attr("style", format!("--kxed-mark-pos:{pos}%"));
+                            write_el(s, "span", &mark_attrs, |_| {});
+                        }
+                        write_el(s, "div", &thumb_attrs, |s| {
+                            write_el(s, "span", &tooltip_attrs, |s| {
+                                s.buf.push_escaped(&value);
+                            });
+                        });
+                    });
+                    if !marks.is_empty() {
+                        render_labels(&marks, s);
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     fn marks(
@@ -260,18 +269,20 @@ impl Slider {
     }
 }
 
-fn labels(marks: &[(String, String)]) -> Html {
-    HtmlDiv::new()
+fn render_labels(marks: &[(String, String)], sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(ElementKind::SLIDER_PIPS.default_classes())
-        .aria("hidden", "true")
-        .children(marks.iter().map(|(value, label)| {
-            HtmlSpan::new()
+        .aria("hidden", "true");
+    write_el(sink, "div", &attrs, |s| {
+        for (value, label) in marks {
+            let pip_attrs = AttrBag::new()
                 .class(ElementKind::SLIDER_PIP.default_classes())
-                .data("kxed-pip-value", value)
-                .child(Html::text(label))
-                .to_html()
-        }))
-        .to_html()
+                .data("kxed-pip-value", value);
+            write_el(s, "span", &pip_attrs, |s| {
+                s.buf.push_escaped(label);
+            });
+        }
+    });
 }
 
 /// 均分刻度：step 太密时按封顶条数重新取样，取不到数值就不出刻度。

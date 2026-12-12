@@ -1,7 +1,7 @@
 //! 字段通用外壳的合同：内容槽位次序、跨列变量、tooltip 的无障碍关联、复制按钮、状态钩子与星号开关。断言全部基于渲染出的 HTML 与公开 API。
 
 use crate::sdui::schema::{ClosureCtx, Rule};
-use crate::sdui::{Html, RenderOperation, SchemaComponent, TextInput, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -10,9 +10,7 @@ fn render_with(state: Value, build: impl FnOnce(TextInput) -> TextInput) -> Stri
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
-    let html = build(TextInput::make("motto"))
-        .render_schema(&ctx)
-        .into_string();
+    let html = build(TextInput::make("motto")).render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -32,14 +30,14 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
     let html = render(|field| {
         field
             .label("Motto")
-            .above_label(Html::text("AL"))
-            .before_label(Html::text("BL"))
-            .after_label(Html::text("FL"))
-            .below_label(Html::text("UL"))
-            .above_content(Html::text("AC"))
-            .before_content(Html::text("BC"))
-            .after_content(Html::text("FC"))
-            .below_content(Html::text("UC"))
+            .above_label("AL")
+            .before_label("BL")
+            .after_label("FL")
+            .below_label("UL")
+            .above_content("AC")
+            .before_content("BC")
+            .after_content("FC")
+            .below_content("UC")
     });
 
     for (kind, text) in [
@@ -261,7 +259,7 @@ fn a_non_live_control_carries_its_submit_binding_with_recovery_on_and_off() {
         let viewer = Viewer::anonymous();
         let ctx =
             ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, restore);
-        let html = |field: TextInput| field.render_schema(&ctx).into_string();
+        let html = |field: TextInput| field.render_schema_to_string(&ctx);
         let plain = html(TextInput::make("motto"));
         assert!(
             plain.contains("data-livecell-bind=\"field:motto\""),

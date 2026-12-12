@@ -7,7 +7,7 @@ use super::{
 use crate::sdui::schema::{
     field::Field, field_api::field_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, Viewer};
+use crate::sdui::{RenderSink, Viewer};
 use std::sync::Arc;
 
 pub struct ImageUpload {
@@ -243,12 +243,16 @@ impl ImageUpload {
         self
     }
 
-    pub(crate) fn render_with_context(&self, parent_ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(
+        &self,
+        parent_ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let hints = ImageHints {
             aspect_ratio: self.aspect_ratio.as_ref().map(|r| r.get(parent_ctx)),
             dimensions_hint: self.dimensions_hint.as_ref().map(|d| d.get(parent_ctx)),
         };
-        render_upload(&self.field, &self.core, Some(hints), parent_ctx)
+        render_upload(&self.field, &self.core, Some(hints), parent_ctx, sink);
     }
 }
 

@@ -2,7 +2,7 @@ use super::{attribute, render_ctx};
 use crate::sdui::overlay::{
     drawer_field, Drawer, DrawerPlacement, DrawerToggle, OverlaySize, DRAWER_FIELD_ROOT,
 };
-use crate::sdui::schema::SchemaComponent;
+use crate::sdui::schema::SchemaComponentExt;
 use crate::sdui::store::{apply_field_operation, FieldApply};
 use crate::sdui::{Button, ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
 use serde_json::{json, Value};
@@ -19,9 +19,7 @@ fn edit_drawer(key: &str) -> Drawer {
 fn render_with(store: &Value, drawer: &Drawer) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
-    drawer
-        .render_schema(&render_ctx(&errors, store, &viewer))
-        .into_string()
+    drawer.render_schema_to_string(&render_ctx(&errors, store, &viewer))
 }
 
 fn update(path: &str, value: Value) -> ComponentEvent {
@@ -34,7 +32,7 @@ fn update(path: &str, value: Value) -> ComponentEvent {
 
 #[test]
 fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
-    let html = edit_drawer("edit").render().into_string();
+    let html = edit_drawer("edit").render_to_string();
     assert_eq!(DRAWER_FIELD_ROOT, "$drawer");
     assert_eq!(drawer_field("edit"), "$drawer.edit");
     assert!(html.contains("data-livecell-key=\"drawer:edit\""));
@@ -178,8 +176,7 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
         .placement(DrawerPlacement::Start)
         .size(OverlaySize::Lg)
         .close_after("save")
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         attribute(&html, "data-livecell-model"),
         Some("field:$drawer.edit")
@@ -212,8 +209,7 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
         .non_modal()
         .without_close_on_escape()
         .without_close_button()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("role=\"dialog\""));
     assert!(!html.contains("aria-modal"));
     assert!(!html.contains("kxed-drawer-backdrop"));
@@ -222,15 +218,13 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     assert!(!html.contains("kxed-drawer-close"));
     let fixed = edit_drawer("pinned")
         .without_close_on_backdrop()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(fixed
         .contains("<div class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\"></div>"));
 
     let allowed = edit_drawer("allow")
         .close_on_backdrop()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(allowed.contains(
         "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"true\" x-on:click=\"kxedSet(false)\""
     ));
@@ -238,8 +232,7 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     let readonly = Drawer::make("preview")
         .heading("Preview")
         .schema(Schema::new().component(Button::make("ok").label("OK")))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(readonly.contains(
         "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"true\" x-on:click=\"kxedSet(false)\""
     ));

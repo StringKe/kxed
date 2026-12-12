@@ -4,13 +4,15 @@ use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlOption, HtmlSelect, HtmlSpan, ToHtml};
+use crate::sdui::{
+    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, PreEscaped, RenderSink,
+};
 use serde_json::{json, Value};
 
 const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
 
 impl KeyValue {
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let (resolved, rendered) = {
             let ctx = prepared.ctx();
@@ -58,34 +60,36 @@ impl KeyValue {
             } else {
                 json!([prepared.name.as_str()])
             };
-            let mut control = HtmlDiv::new().class(ElementKind::KEY_VALUE.default_classes());
-            if let Some((key, value)) = self.headings(&ctx) {
-                control = control.child(headings(&key, &value));
-            }
-            let rows = resolved.iter().zip(identities).zip(keys).enumerate();
-            for (index, (((key, value), identity), morph)) in rows {
-                let row = Row {
-                    entry: (key.as_str(), value.as_str()),
-                    index,
-                    morph,
-                    identity,
-                    target: &target,
-                };
-                control = control.child(self.row(&prepared, &ctx, &row, &plan));
-            }
-            if plan.interactive {
-                control = control.child(
-                    HtmlButton::new()
-                        .class(ElementKind::KEY_VALUE_ADD.default_classes())
-                        .r#type("button")
-                        .data("livecell-click", add)
-                        .data("livecell-params", encode(&add_params))
-                        .child(Html::text(&self.add_text(&ctx))),
-                );
-            }
-            control.to_html()
+            let control_attrs = AttrBag::new().class(ElementKind::KEY_VALUE.default_classes());
+            render_to_string(|s| {
+                write_el(s, "div", &control_attrs, |s2| {
+                    if let Some((key, value)) = self.headings(&ctx) {
+                        render_headings(&key, &value, s2);
+                    }
+                    let rows = resolved.iter().zip(identities).zip(keys).enumerate();
+                    for (index, (((key, value), identity), morph)) in rows {
+                        let row = Row {
+                            entry: (key.as_str(), value.as_str()),
+                            index,
+                            morph,
+                            identity,
+                            target: &target,
+                        };
+                        self.render_row(&prepared, &ctx, &row, &plan, s2);
+                    }
+                    if plan.interactive {
+                        let btn_attrs = AttrBag::new()
+                            .class(ElementKind::KEY_VALUE_ADD.default_classes())
+                            .attr("type", "button")
+                            .data("livecell-click", add)
+                            .data("livecell-params", encode(&add_params));
+                        let add_text = self.add_text(&ctx);
+                        write_el(s2, "button", &btn_attrs, |s3| s3.buf.push_escaped(&add_text));
+                    }
+                });
+            })
         };
-        prepared.wrap(control, FieldChrome::Group, None)
+        prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
     }
 
     /// store 里已有的数组或 JSON object 优先，声明的 entries 只是 default；第二项表示本次需由 runtime 物化为数组。
@@ -104,13 +108,14 @@ impl KeyValue {
         (declared, used)
     }
 
-    fn row(
+    fn render_row(
         &self,
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         row: &Row<'_>,
         plan: &RowPlan,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let (key, value) = row.entry;
         let index = row.index;
         let name = prepared.name.as_str();
@@ -118,40 +123,40 @@ impl KeyValue {
             prepared
                 .control_attributes_for_resolved(&ctx.item_path(&format!("{name}.{index}.{part}")))
         };
-        let key_control = render_key_control(cell("key"), name, index, key, plan);
-        let mut value_input = HtmlInput::new()
-            .with_attributes(cell("value"))
-            .r#type("text")
+        let mut value_attrs = cell("value")
+            .attr("type", "text")
             .name(format!("{name}[{index}][value]"))
-            .value(value)
+            .attr("value", value)
             .aria("label", &plan.value_aria_label)
-            .placeholder(&plan.value_placeholder);
+            .attr("placeholder", &plan.value_placeholder);
         if plan.value_money {
-            value_input = value_input
+            value_attrs = value_attrs
                 .attr("inputmode", "decimal")
                 .attr("style", MONEY_VALUE_STYLE);
         }
-        let element = HtmlDiv::new()
+        let row_attrs = AttrBag::new()
             .class(ElementKind::KEY_VALUE_ROW.default_classes())
-            .data("livecell-key", format!("key-value:{name}:{}", row.morph))
-            .child(key_control)
-            .child(value_input);
+            .data("livecell-key", format!("key-value:{name}:{}", row.morph));
+        let actions_attrs = AttrBag::new().class(KEY_VALUE_ACTIONS);
         let target = row.target;
-        let mut actions = HtmlDiv::new().class(KEY_VALUE_ACTIONS);
-        if plan.reorderable {
-            let reorder = self.reorder_name(ctx);
-            if index > 0 {
-                actions = actions.child(step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1));
-            }
-            if index + 1 < plan.count {
-                actions =
-                    actions.child(step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1));
-            }
-        }
-        if plan.interactive {
-            actions = actions.child(delete_button(&self.delete_name(ctx), target, row, ctx));
-        }
-        element.child(actions).to_html()
+        write_el(sink, "div", &row_attrs, |s| {
+            render_key_control(cell("key"), name, index, key, plan, s);
+            write_void_el(s.buf, "input", &value_attrs);
+            write_el(s, "div", &actions_attrs, |s2| {
+                if plan.reorderable {
+                    let reorder = self.reorder_name(ctx);
+                    if index > 0 {
+                        render_step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1, s2);
+                    }
+                    if index + 1 < plan.count {
+                        render_step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1, s2);
+                    }
+                }
+                if plan.interactive {
+                    render_delete_button(&self.delete_name(ctx), target, row, ctx, s2);
+                }
+            });
+        });
     }
 }
 
@@ -178,53 +183,67 @@ impl Row<'_> {
 }
 
 /// 表头与行共用同一套列，因此第三格必须存在，否则动作列会把值列挤到表头之外。
-fn headings(key: &str, value: &str) -> Html {
-    HtmlDiv::new()
-        .class(ElementKind::KEY_VALUE_HEAD.default_classes())
-        .child(heading(key))
-        .child(heading(value))
-        .child(heading(""))
-        .to_html()
+fn render_headings(key: &str, value: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::KEY_VALUE_HEAD.default_classes());
+    write_el(sink, "div", &attrs, |s| {
+        render_heading(key, s);
+        render_heading(value, s);
+        render_heading("", s);
+    });
 }
 
-fn heading(text: &str) -> HtmlSpan {
-    let heading = HtmlSpan::new().class(ElementKind::KEY_VALUE_HEADING.default_classes());
+fn render_heading(text: &str, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new().class(ElementKind::KEY_VALUE_HEADING.default_classes());
     if text.is_empty() {
-        return heading.aria("hidden", "true");
+        attrs = attrs.aria("hidden", "true");
+        write_el(sink, "span", &attrs, |_| {});
+    } else {
+        write_el(sink, "span", &attrs, |s| s.buf.push_escaped(text));
     }
-    heading.child(Html::text(text))
 }
 
-fn step(action: &str, label: &str, name: &str, row: &Row<'_>, direction: i8) -> Html {
+fn render_step(
+    action: &str,
+    label: &str,
+    name: &str,
+    row: &Row<'_>,
+    direction: i8,
+    sink: &mut RenderSink<'_>,
+) {
     let params = if action.starts_with("$field.") {
         row.located(name, Some(json!(direction)))
     } else {
         json!([row.index, row.entry.0, direction])
     };
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::KEY_VALUE_REORDER.default_classes())
-        .r#type("button")
+        .attr("type", "button")
         .aria("label", label)
         .data("livecell-click", action)
-        .data("livecell-params", encode(&params))
-        .child(Html::text(label))
-        .to_html()
+        .data("livecell-params", encode(&params));
+    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(label));
 }
 
-fn delete_button(action: &str, name: &str, row: &Row<'_>, ctx: &ClosureCtx<'_>) -> Html {
+fn render_delete_button(
+    action: &str,
+    name: &str,
+    row: &Row<'_>,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let params = if action.starts_with("$field.") {
         row.located(name, None)
     } else {
         json!([row.index, row.entry.0])
     };
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::KEY_VALUE_DELETE.default_classes())
-        .r#type("button")
+        .attr("type", "button")
         .aria("label", ctx.sdui("sdui-key-value-remove"))
         .data("livecell-click", action)
-        .data("livecell-params", encode(&params))
-        .child(Html::text(&ctx.sdui("sdui-remove")))
-        .to_html()
+        .data("livecell-params", encode(&params));
+    let label = ctx.sdui("sdui-remove");
+    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
 }
 
 fn declared_items(resolved: &[(String, String)]) -> Vec<Value> {
@@ -239,61 +258,58 @@ fn encode(params: &Value) -> String {
 }
 
 fn render_key_control(
-    attrs: crate::elements::HtmlAttributes,
+    attrs: AttrBag,
     name: &str,
     index: usize,
     key: &str,
     plan: &RowPlan,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     if let Some(options) = &plan.key_options {
         if plan.editable_keys && plan.interactive {
-            let mut select = HtmlSelect::new()
-                .with_attributes(attrs)
+            let select_attrs = attrs
                 .name(format!("{name}[{index}][key]"))
                 .aria("label", &plan.key_aria_label);
-            if !plan.key_placeholder.is_empty() {
-                let mut placeholder = HtmlOption::new()
-                    .value("")
-                    .child(Html::text(&plan.key_placeholder));
-                if key.is_empty() {
-                    placeholder = placeholder.selected();
+            write_el(sink, "select", &select_attrs, |s| {
+                if !plan.key_placeholder.is_empty() {
+                    let mut p_attrs = AttrBag::new();
+                    if key.is_empty() {
+                        p_attrs = p_attrs.boolean("selected", true);
+                    }
+                    p_attrs = p_attrs.attr("value", "");
+                    write_el(s, "option", &p_attrs, |s2| {
+                        s2.buf.push_escaped(&plan.key_placeholder);
+                    });
                 }
-                select = select.child(placeholder);
-            }
-            let mut matched = key.is_empty();
-            for (opt_val, opt_label, disabled) in options {
-                let mut option = HtmlOption::new()
-                    .value(opt_val)
-                    .child(Html::text(opt_label));
-                if opt_val == key {
-                    option = option.selected();
-                    matched = true;
+                let mut matched = key.is_empty();
+                for (opt_val, opt_label, disabled) in options {
+                    let mut o_attrs = AttrBag::new();
+                    if *disabled {
+                        o_attrs = o_attrs.boolean("disabled", true);
+                    }
+                    if opt_val == key {
+                        o_attrs = o_attrs.boolean("selected", true);
+                        matched = true;
+                    }
+                    o_attrs = o_attrs.attr("value", opt_val);
+                    write_el(s, "option", &o_attrs, |s2| s2.buf.push_escaped(opt_label));
                 }
-                if *disabled {
-                    option = option.disabled();
+                if !matched {
+                    let o_attrs = AttrBag::new().boolean("selected", true).attr("value", key);
+                    write_el(s, "option", &o_attrs, |s2| s2.buf.push_escaped(key));
                 }
-                select = select.child(option);
-            }
-            if !matched {
-                select = select.child(
-                    HtmlOption::new()
-                        .value(key)
-                        .selected()
-                        .child(Html::text(key)),
-                );
-            }
-            return select.to_html();
+            });
+            return;
         }
     }
-    let mut input = HtmlInput::new()
-        .with_attributes(attrs)
-        .r#type("text")
+    let mut input_attrs = attrs
+        .attr("type", "text")
         .name(format!("{name}[{index}][key]"))
-        .value(key)
+        .attr("value", key)
         .aria("label", &plan.key_aria_label)
-        .placeholder(&plan.key_placeholder);
+        .attr("placeholder", &plan.key_placeholder);
     if !plan.editable_keys {
-        input = input.readonly();
+        input_attrs = input_attrs.boolean("readonly", true);
     }
-    input.to_html()
+    write_void_el(sink.buf, "input", &input_attrs);
 }

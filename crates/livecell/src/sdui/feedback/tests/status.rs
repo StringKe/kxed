@@ -1,15 +1,14 @@
 use super::attribute;
 use crate::sdui::feedback::{EmptyState, ResultStatus, ResultView, StatusView, ViewState};
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::{Closure, RenderOperation, Schema, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
 fn view(state: ViewState) -> String {
     StatusView::make(state)
-        .content(Schema::new().html(crate::sdui::Html::text("records")))
-        .render()
-        .into_string()
+        .content(Schema::new().raw_html("records"))
+        .render_to_string()
 }
 
 #[test]
@@ -62,8 +61,7 @@ fn not_found_is_a_404_result_distinct_from_empty_and_error() {
 
     let custom = StatusView::make(ViewState::NotFound)
         .not_found(ResultView::not_found().title("Order not found"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(custom.contains("Order not found"), "{custom}");
 
     assert_eq!(
@@ -87,8 +85,7 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
     let html = StatusView::make(ViewState::Error("Network unavailable".to_string()))
         .retry("reloadOrders")
         .retry_label("Try again")
-        .render()
-        .into_string();
+        .render_to_string();
     let extra = html.find("kxed-result-extra").expect("action area");
     let call = html
         .find("data-livecell-click=\"reloadOrders\"")
@@ -100,8 +97,7 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
     );
     assert!(!StatusView::make(ViewState::Empty)
         .retry("reloadOrders")
-        .render()
-        .__rendered()
+        .render_to_string()
         .contains("reloadOrders"));
 }
 
@@ -109,13 +105,11 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
 fn replacements_take_over_and_state_is_evaluated_at_render_time() {
     let custom = StatusView::make(ViewState::Empty)
         .empty(EmptyState::make().description("No matches for this filter"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(custom.contains("No matches for this filter"));
     let replaced = StatusView::make(ViewState::Error("secret detail".to_string()))
         .error(ResultView::server_error())
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!replaced.contains("secret detail"));
     assert_eq!(attribute(&replaced, "data-status"), Some("500"));
 
@@ -131,7 +125,6 @@ fn replacements_take_over_and_state_is_evaluated_at_render_time() {
         }
     }));
     assert!(dynamic
-        .render_schema(&context)
-        .__rendered()
+        .render_schema_to_string(&context)
         .contains("kxed-skeleton"));
 }

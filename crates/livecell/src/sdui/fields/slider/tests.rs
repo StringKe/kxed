@@ -6,8 +6,7 @@ fn range_and_decimal_places_land_on_the_custom_slider_contract() {
         .range("0", "1")
         .decimal_places(2)
         .value("0.25")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("type=\"range\""), "{html}");
     assert!(html.contains("type=\"hidden\""), "{html}");
     assert!(html.contains("data-livecell-slider"), "{html}");
@@ -28,8 +27,7 @@ fn filled_track_publishes_percentage_variable_and_class() {
         .range("20", "40")
         .value("25")
         .fill_track()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("style=\"--kxed-slider-fill:25%\""), "{html}");
     assert!(html.contains("kxed-slider-filled"), "{html}");
     assert!(html.contains("kxed-slider-bar"), "{html}");
@@ -41,8 +39,7 @@ fn out_of_range_values_never_leave_the_track() {
         .range("0", "10")
         .value("99")
         .fill_track()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("--kxed-slider-fill:100%"), "{html}");
 }
 
@@ -53,8 +50,7 @@ fn automatic_pips_render_custom_marks_and_labels_without_datalist() {
         .step("1")
         .value("50")
         .with_pips()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("<datalist"), "{html}");
     assert_eq!(
         html.matches("class=\"kxed-slider-mark\"").count(),
@@ -74,8 +70,7 @@ fn labelled_pips_keep_the_authored_text() {
     let html = Slider::make("mood")
         .range("0", "2")
         .pips_labelled([("0", "Low"), ("2", "High")])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("<datalist"), "{html}");
     assert!(html.contains(">Low<"), "{html}");
     assert!(html.contains(">High<"), "{html}");
@@ -93,17 +88,17 @@ fn labelled_pips_keep_the_authored_text() {
 
 #[test]
 fn plain_disabled_and_readonly_sliders_set_state_attributes() {
-    let plain = Slider::make("volume").render().into_string();
+    let plain = Slider::make("volume").render_to_string();
     assert!(!plain.contains("<datalist"), "{plain}");
     assert!(!plain.contains("kxed-slider-pips"), "{plain}");
     assert!(plain.contains("tabindex=\"0\""), "{plain}");
 
-    let disabled = Slider::make("volume").disabled().render().into_string();
+    let disabled = Slider::make("volume").disabled().render_to_string();
     assert!(disabled.contains("data-disabled=\"true\""), "{disabled}");
     assert!(disabled.contains("aria-disabled=\"true\""), "{disabled}");
     assert!(disabled.contains("tabindex=\"-1\""), "{disabled}");
 
-    let readonly = Slider::make("volume").readonly().render().into_string();
+    let readonly = Slider::make("volume").readonly().render_to_string();
     assert!(readonly.contains("data-readonly=\"true\""), "{readonly}");
     assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
     assert!(readonly.contains("tabindex=\"-1\""), "{readonly}");

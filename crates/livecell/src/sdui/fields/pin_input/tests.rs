@@ -1,6 +1,6 @@
 use super::PinInput;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
-use crate::sdui::{RenderOperation, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ fn render_with(field: &PinInput, state: Value, restore: bool) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, restore);
-    field.render_with_context(&ctx).into_string()
+    field.render_schema_to_string(&ctx)
 }
 
 fn inputs<'a>(html: &'a str, marker: &str) -> Vec<&'a str> {

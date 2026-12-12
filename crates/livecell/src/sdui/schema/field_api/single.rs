@@ -32,14 +32,6 @@ macro_rules! field_input_attribute_builders {
 #[macro_export]
 macro_rules! field_live_builders {
     () => {
-        pub fn on(
-            mut self,
-            event: $crate::sdui::DomEvent,
-            action: $crate::sdui::EventAction,
-        ) -> Self {
-            self.field.attributes = self.field.attributes.on(event, action);
-            self
-        }
         pub fn live(mut self) -> Self {
             self.field.live = Some($crate::sdui::LiveBinding::input());
             self

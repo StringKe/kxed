@@ -2,7 +2,7 @@
 //! 传输严格用 UTC（`datetime="...Z"`），正文按当前业务时区无偏移输出，悬停 `title` 为 `YYYY-MM-DD HH:mm:ss UTC±HH:MM`。
 
 use crate::sdui::value::standard_date_time;
-use crate::sdui::{Html, HtmlTime, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use jiff::tz::{Offset, TimeZone};
 use jiff::Timestamp;
 use std::time::SystemTime;
@@ -131,13 +131,14 @@ impl TimeDisplay {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_localized().0
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_with_localized(sink);
     }
 
-    pub(crate) fn render_with_localized(&self) -> (Html, bool) {
+    pub(crate) fn render_with_localized(&self, sink: &mut RenderSink<'_>) -> bool {
         if self.calendar_date {
-            return (self.render_calendar_date(), false);
+            self.render_calendar_date(sink);
+            return false;
         }
         let localized = !matches!(self.tz_mode, TimeZoneMode::FixedUtc)
             && self.custom_text.is_none()
@@ -146,42 +147,44 @@ impl TimeDisplay {
         let display_text = self.resolve_display_text(&effective_tz);
         let show_title = self.tooltip.unwrap_or(localized);
 
-        let mut element = HtmlTime::new();
+        let mut attrs = AttrBag::new();
         if !self.machine.is_empty() {
-            element = element.datetime(&self.machine);
+            attrs = attrs.attr("datetime", self.machine.clone());
         }
         if show_title {
             if let Some(ts) = self.timestamp {
-                element = element.title(format_title_text(ts, &effective_tz));
+                attrs = attrs.title(format_title_text(ts, &effective_tz));
             }
         }
         if localized {
-            element = element.data("livecell-local-time", self.style.local_time_attr());
+            attrs = attrs.data("livecell-local-time", self.style.local_time_attr());
             if let Some(iana) = tz_attr {
-                element = element.data("livecell-tz", iana);
+                attrs = attrs.data("livecell-tz", iana);
             }
         }
-        (
-            element.child(Html::text(&display_text)).to_html(),
-            localized,
-        )
+        write_el(sink, "time", &attrs, |s| {
+            s.buf.push_escaped(&display_text);
+        });
+        localized
     }
 
-    fn render_calendar_date(&self) -> Html {
-        let mut element = HtmlTime::new();
+    fn render_calendar_date(&self, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new();
         if !self.machine.is_empty() {
-            element = element.datetime(&self.machine);
+            attrs = attrs.attr("datetime", self.machine.clone());
         }
         if self.calendar_business_tz {
             if let Some((iana, _)) = current_viewer_tz() {
-                element = element.data("kxed-business-tz", iana);
+                attrs = attrs.data("kxed-business-tz", iana);
             }
         }
         let text = self
             .custom_text
             .clone()
             .unwrap_or_else(|| split_date(&self.machine).to_owned());
-        element.child(Html::text(&text)).to_html()
+        write_el(sink, "time", &attrs, |s| {
+            s.buf.push_escaped(&text);
+        });
     }
 
     fn resolve_display_text(&self, effective_tz: &TimeZone) -> String {
@@ -222,14 +225,20 @@ impl TimeDisplay {
     }
 }
 
+impl RenderSsr for TimeDisplay {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_with_localized(sink);
+    }
+}
+
 /// 按当前 `ViewerTimezone::current()` 渲染 Unix 秒级时间戳。
-pub fn render_timestamp(unix_secs: i64) -> Html {
-    TimeDisplay::unix_secs(unix_secs).render()
+pub fn render_timestamp(unix_secs: i64) -> TimeDisplay {
+    TimeDisplay::unix_secs(unix_secs)
 }
 
 /// 按显式可选 IANA 时区渲染 Unix 秒级时间戳。
-pub fn render_timestamp_in_tz(unix_secs: i64, tz: Option<&str>) -> Html {
-    TimeDisplay::unix_secs(unix_secs).time_zone(tz).render()
+pub fn render_timestamp_in_tz(unix_secs: i64, tz: Option<&str>) -> TimeDisplay {
+    TimeDisplay::unix_secs(unix_secs).time_zone(tz)
 }
 
 pub(crate) fn current_viewer_tz_name() -> Option<String> {

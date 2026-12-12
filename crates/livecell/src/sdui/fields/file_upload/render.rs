@@ -11,100 +11,98 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, PreparedField,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{
+    push_style, render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, PreEscaped,
+    RenderSink,
+};
 
 pub(super) fn render_upload(
     field: &Field,
     core: &UploadCore,
     hints: Option<ImageHints>,
     parent_ctx: &ClosureCtx<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let prepared = field.prepare(parent_ctx);
-    let ctx = prepared.ctx();
-    let multiple = core.multiple.get(&ctx);
-    let policy = core.limits.resolve(&ctx);
-    let current = ctx.get(&prepared.name);
-    let entries = descriptor::entries(current, multiple, &policy);
-    // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
-    let array = matches!(current, Some(serde_json::Value::Array(_)));
-    let visible = field.visible.get(&ctx);
-    if array && visible {
-        register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
-    }
-    let interactive = field.is_interactive(&ctx);
-    let target = prepared.wire_target(&prepared.name);
-    if core.direct && core.presign_url.is_none() && interactive && visible {
-        register_direct_upload(parent_ctx, &target);
-    }
-    let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
-    let list = core.view.list(
-        &ctx,
-        &prepared.name,
-        multiple && array,
-        interactive,
-        aspect_ratio.clone(),
-    );
-    let delete_label = core.view.delete_label.get(&ctx);
-    let status_config = StatusConfig {
-        target: &target,
-        local_preview: core.local_preview,
-        remove_label: &delete_label,
-        aspect_ratio: aspect_ratio.as_deref(),
-    };
-    let mut control = HtmlDiv::new()
-        .class(ElementKind::FILE_UPLOAD.default_classes())
-        .child(render_input(
-            field,
-            core,
-            &prepared,
-            &ctx,
-            &policy,
-            multiple,
-            entries.len(),
-            &target,
-        ));
-    if let Some(hints) = hints.as_ref() {
-        if let Some(bar) = render_image_hints(hints) {
-            control = control.child(bar);
+    let control = {
+        let ctx = prepared.ctx();
+        let multiple = core.multiple.get(&ctx);
+        let policy = core.limits.resolve(&ctx);
+        let current = ctx.get(&prepared.name);
+        let entries = descriptor::entries(current, multiple, &policy);
+        // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
+        let array = matches!(current, Some(serde_json::Value::Array(_)));
+        let visible = field.visible.get(&ctx);
+        if array && visible {
+            register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
         }
-    }
-    control = control
-        .child(status::progress(&status_config, &ctx))
-        .child(list.render(&ctx, &entries));
-    prepared
-        .wrap(control.to_html(), FieldChrome::Group, None)
-        .style(crate::sdui::style!(file: "assets/fileupload.css"))
+        let interactive = field.is_interactive(&ctx);
+        let target = prepared.wire_target(&prepared.name);
+        if core.direct && core.presign_url.is_none() && interactive && visible {
+            register_direct_upload(parent_ctx, &target);
+        }
+        let aspect_ratio = hints.as_ref().and_then(|h| h.aspect_ratio.clone());
+        let list = core.view.list(
+            &ctx,
+            &prepared.name,
+            multiple && array,
+            interactive,
+            aspect_ratio.clone(),
+        );
+        let delete_label = core.view.delete_label.get(&ctx);
+        let status_config = StatusConfig {
+            target: &target,
+            local_preview: core.local_preview,
+            remove_label: &delete_label,
+            aspect_ratio: aspect_ratio.as_deref(),
+        };
+        let root_attrs = AttrBag::new().class(ElementKind::FILE_UPLOAD.default_classes());
+        render_to_string(|s| {
+            write_el(s, "div", &root_attrs, |s2| {
+                render_input(
+                    field,
+                    core,
+                    &prepared,
+                    &ctx,
+                    &policy,
+                    multiple,
+                    entries.len(),
+                    &target,
+                    s2,
+                );
+                if let Some(hints) = hints.as_ref() {
+                    render_image_hints(hints, s2);
+                }
+                status::render_progress(&status_config, &ctx, s2);
+                list.render(&ctx, &entries, s2);
+            });
+        })
+    };
+    push_style(sink, crate::sdui::style!(file: "assets/fileupload.css"));
+    prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
 }
 
-fn render_image_hints(hints: &ImageHints) -> Option<Html> {
-    let mut items = Vec::new();
-    if let Some(ratio) = hints.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
-        items.push(
-            HtmlSpan::new()
+fn render_image_hints(hints: &ImageHints, sink: &mut RenderSink<'_>) {
+    let ratio = hints.aspect_ratio.as_deref().filter(|r| !r.is_empty());
+    let dim = hints.dimensions_hint.as_deref().filter(|d| !d.is_empty());
+    if ratio.is_none() && dim.is_none() {
+        return;
+    }
+    let bar_attrs = AttrBag::new().class("kxed-image-upload-hints");
+    write_el(sink, "div", &bar_attrs, |s| {
+        if let Some(ratio) = ratio {
+            let attrs = AttrBag::new()
                 .class("kxed-image-upload-hint")
-                .data("hint-kind", "aspect-ratio")
-                .child(Html::text(ratio))
-                .to_html(),
-        );
-    }
-    if let Some(dim) = hints.dimensions_hint.as_deref().filter(|d| !d.is_empty()) {
-        items.push(
-            HtmlSpan::new()
+                .data("hint-kind", "aspect-ratio");
+            write_el(s, "span", &attrs, |s2| s2.buf.push_escaped(ratio));
+        }
+        if let Some(dim) = dim {
+            let attrs = AttrBag::new()
                 .class("kxed-image-upload-hint")
-                .data("hint-kind", "dimensions")
-                .child(Html::text(dim))
-                .to_html(),
-        );
-    }
-    if items.is_empty() {
-        return None;
-    }
-    Some(
-        HtmlDiv::new()
-            .class("kxed-image-upload-hints")
-            .children(items)
-            .to_html(),
-    )
+                .data("hint-kind", "dimensions");
+            write_el(s, "span", &attrs, |s2| s2.buf.push_escaped(dim));
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -117,55 +115,64 @@ fn render_input(
     multiple: bool,
     existing_count: usize,
     target: &str,
-) -> Html {
-    let mut input = HtmlInput::new()
-        .with_attributes(
-            prepared
-                .control_attributes()
-                .without("data-livecell-model")
-                .without("data-livecell-events")
-                .without("data-livecell-debounce")
-                // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
-                .without("data-livecell-restore")
-                .without("data-livecell-bind")
-                // file input 不认 readonly，只读时同样禁用，否则仍能选文件上传。
-                .boolean("disabled", !field.is_interactive(ctx))
-                .data("livecell-upload", target),
-        )
+    sink: &mut RenderSink<'_>,
+) {
+    // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
+    const STRIPPED: &[&str] = &[
+        "data-livecell-model",
+        "data-livecell-events",
+        "data-livecell-debounce",
+        "data-livecell-restore",
+        "data-livecell-bind",
+    ];
+    let mut attrs = AttrBag::new();
+    for (k, v) in prepared.control_attributes().entries() {
+        if STRIPPED.contains(&k.as_str()) {
+            continue;
+        }
+        match v {
+            Some(val) => attrs = attrs.attr(k.clone(), val.clone()),
+            None => attrs = attrs.bool_attr(k.clone(), true),
+        }
+    }
+    // file input 不认 readonly，只读时同样禁用，否则仍能选文件上传。
+    attrs = attrs
+        .boolean("disabled", !field.is_interactive(ctx))
+        .data("livecell-upload", target)
         .id(&prepared.name)
-        .r#type("file")
+        .attr("type", "file")
         .name(&prepared.name);
     if let Some(accept) = accept_attribute(policy) {
-        input = input.attr("accept", accept);
+        attrs = attrs.attr("accept", accept);
     }
     if let Some(max_bytes) = policy.max_bytes {
-        input = input.data("livecell-upload-max-bytes", max_bytes.to_string());
+        attrs = attrs.data("livecell-upload-max-bytes", max_bytes.to_string());
     }
     if let Some(max_files) = policy.max_files {
-        input = input.data("livecell-upload-max-files", max_files.to_string());
+        attrs = attrs.data("livecell-upload-max-files", max_files.to_string());
         if multiple && core.append.get(ctx) {
-            input = input.data("livecell-upload-existing", existing_count.to_string());
+            attrs = attrs.data("livecell-upload-existing", existing_count.to_string());
         }
     }
     if let Some(url) = safe_endpoint(core.upload_url.as_ref(), ctx) {
-        input = input.data("livecell-upload-url", url);
+        attrs = attrs.data("livecell-upload-url", url);
     }
     if core.direct {
-        input = input.data("livecell-upload-direct", "");
+        attrs = attrs.data("livecell-upload-direct", "");
     }
     if let Some(url) = safe_endpoint(core.presign_url.as_ref(), ctx) {
-        input = input.data("livecell-upload-presign-url", url);
+        attrs = attrs.data("livecell-upload-presign-url", url);
     }
     if core.local_preview {
-        input = input.data("livecell-upload-preview", "");
+        attrs = attrs.data("livecell-upload-preview", "");
     }
     if multiple {
-        input = input.multiple();
+        attrs = attrs.boolean("multiple", true);
         if core.append.get(ctx) {
-            input = input.data("livecell-upload-mode", "append");
+            attrs = attrs.data("livecell-upload-mode", "append");
         }
     }
-    input.to_html()
+    write_void_el(sink.buf, "input", &attrs);
 }
 
 fn safe_endpoint(endpoint: Option<&Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {

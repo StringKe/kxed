@@ -3,7 +3,7 @@
 use super::{render_ctx, text_field};
 use crate::sdui::schema::validation::Rule;
 use crate::sdui::schema::{ChoiceControlKind, Closure, Field};
-use crate::sdui::{HtmlDiv, ToHtml};
+use crate::sdui::{render_to_string, AttrBag, RenderSsr};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -178,11 +178,10 @@ fn only_the_value_carrier_gets_the_rules_attribute() {
     let state = json!({});
     let viewer = crate::sdui::Viewer::anonymous();
     let ctx = render_ctx(&errors, &state, &viewer);
-    let render = |attributes| {
-        HtmlDiv::new()
-            .with_attributes(attributes)
-            .to_html()
-            .into_string()
+    let render = |attributes: AttrBag| {
+        render_to_string(|sink| {
+            crate::view! { <div ..attributes></div> }.render_to(sink);
+        })
     };
 
     let mut field = text_field("f");

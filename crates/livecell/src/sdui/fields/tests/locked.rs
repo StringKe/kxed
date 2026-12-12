@@ -3,7 +3,7 @@
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
     Builder, BuilderType, FileUpload, KeyValue, RenderOperation, Repeater, RepeaterColumn, Schema,
-    SchemaComponent, TagsInput, TextInput, Viewer,
+    SchemaComponent, SchemaComponentExt, TagsInput, TextInput, Viewer,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 /// 含 `needle` 的那个开始标签。

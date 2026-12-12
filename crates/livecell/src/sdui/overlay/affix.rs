@@ -1,8 +1,8 @@
 //! Affix：把一段内容钉在视口里。粘性模式随滚动吸附在容器边缘，固定模式停在视口一角；两种都只用 CSS 定位，不监听滚动事件，服务端只写一个数字偏移量。
 
 use super::overlay_style;
-use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, SchemaComponent, SchemaSource};
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, SchemaSource};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
 
 /// 钉住的方式。偏移量以 px 计，写进 `--kxed-affix-offset`，只含数字，不会把外部内容带进 style。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +45,16 @@ impl Affix {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let (mode, offset) = self.position.parts();
+        let attrs = AttrBag::new()
+            .class("kxed-affix-container")
+            .data("affix", mode)
+            .attr("style", format!("--kxed-affix-offset:{offset}px"));
+        write_el(sink, "div", &attrs, |sink| {
+            self.schema.get(ctx).render(ctx, sink);
+        });
+        push_style(sink, overlay_style());
     }
 }
 
@@ -56,15 +64,4 @@ impl Default for Affix {
     }
 }
 
-impl SchemaComponent for Affix {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let (mode, offset) = self.position.parts();
-        HtmlDiv::new()
-            .class("kxed-affix-container")
-            .data("affix", mode)
-            .attr("style", format!("--kxed-affix-offset:{offset}px"))
-            .child(self.schema.get(ctx).render(ctx))
-            .to_html()
-            .style(overlay_style())
-    }
-}
+crate::sdui::schema::impl_schema_render!(Affix);

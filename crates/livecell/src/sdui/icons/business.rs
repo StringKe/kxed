@@ -1,7 +1,7 @@
 //! 用户、商业、沟通与系统图标（Lucide 24×24）。
 
 use super::render;
-use crate::Html;
+use crate::PreEscaped;
 
 const USER_BODY: &str =
     r#"<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>"#;
@@ -42,103 +42,103 @@ const TRUCK_BODY: &str = r#"<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1
 const TICKET_BODY: &str = r#"<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>"#;
 const CIRCLE_BODY: &str = r#"<circle cx="12" cy="12" r="10"/>"#;
 
-pub fn user() -> Html {
+pub fn user() -> PreEscaped<String> {
     render(USER_BODY)
 }
-pub fn users() -> Html {
+pub fn users() -> PreEscaped<String> {
     render(USERS_BODY)
 }
-pub fn user_plus() -> Html {
+pub fn user_plus() -> PreEscaped<String> {
     render(USER_PLUS_BODY)
 }
-pub fn shield() -> Html {
+pub fn shield() -> PreEscaped<String> {
     render(SHIELD_BODY)
 }
-pub fn shield_check() -> Html {
+pub fn shield_check() -> PreEscaped<String> {
     render(SHIELD_CHECK_BODY)
 }
-pub fn building() -> Html {
+pub fn building() -> PreEscaped<String> {
     render(BUILDING_BODY)
 }
-pub fn briefcase() -> Html {
+pub fn briefcase() -> PreEscaped<String> {
     render(BRIEFCASE_BODY)
 }
-pub fn package() -> Html {
+pub fn package() -> PreEscaped<String> {
     render(PACKAGE_BODY)
 }
-pub fn shopping_cart() -> Html {
+pub fn shopping_cart() -> PreEscaped<String> {
     render(SHOPPING_CART_BODY)
 }
-pub fn credit_card() -> Html {
+pub fn credit_card() -> PreEscaped<String> {
     render(CREDIT_CARD_BODY)
 }
-pub fn wallet() -> Html {
+pub fn wallet() -> PreEscaped<String> {
     render(WALLET_BODY)
 }
-pub fn tag() -> Html {
+pub fn tag() -> PreEscaped<String> {
     render(TAG_BODY)
 }
-pub fn bell() -> Html {
+pub fn bell() -> PreEscaped<String> {
     render(BELL_BODY)
 }
-pub fn mail() -> Html {
+pub fn mail() -> PreEscaped<String> {
     render(MAIL_BODY)
 }
-pub fn message_square() -> Html {
+pub fn message_square() -> PreEscaped<String> {
     render(MESSAGE_SQUARE_BODY)
 }
-pub fn phone() -> Html {
+pub fn phone() -> PreEscaped<String> {
     render(PHONE_BODY)
 }
-pub fn globe() -> Html {
+pub fn globe() -> PreEscaped<String> {
     render(GLOBE_BODY)
 }
-pub fn clock() -> Html {
+pub fn clock() -> PreEscaped<String> {
     render(CLOCK_BODY)
 }
-pub fn calendar() -> Html {
+pub fn calendar() -> PreEscaped<String> {
     render(CALENDAR_BODY)
 }
-pub fn sun() -> Html {
+pub fn sun() -> PreEscaped<String> {
     render(SUN_BODY)
 }
-pub fn moon() -> Html {
+pub fn moon() -> PreEscaped<String> {
     render(MOON_BODY)
 }
-pub fn monitor() -> Html {
+pub fn monitor() -> PreEscaped<String> {
     render(MONITOR_BODY)
 }
-pub fn toggle_left() -> Html {
+pub fn toggle_left() -> PreEscaped<String> {
     render(TOGGLE_LEFT_BODY)
 }
-pub fn toggle_right() -> Html {
+pub fn toggle_right() -> PreEscaped<String> {
     render(TOGGLE_RIGHT_BODY)
 }
-pub fn sparkles() -> Html {
+pub fn sparkles() -> PreEscaped<String> {
     render(SPARKLES_BODY)
 }
-pub fn zap() -> Html {
+pub fn zap() -> PreEscaped<String> {
     render(ZAP_BODY)
 }
-pub fn grid() -> Html {
+pub fn grid() -> PreEscaped<String> {
     render(GRID_BODY)
 }
-pub fn list() -> Html {
+pub fn list() -> PreEscaped<String> {
     render(LIST_BODY)
 }
-pub fn table() -> Html {
+pub fn table() -> PreEscaped<String> {
     render(TABLE_BODY)
 }
-pub fn receipt() -> Html {
+pub fn receipt() -> PreEscaped<String> {
     render(RECEIPT_BODY)
 }
-pub fn truck() -> Html {
+pub fn truck() -> PreEscaped<String> {
     render(TRUCK_BODY)
 }
-pub fn ticket() -> Html {
+pub fn ticket() -> PreEscaped<String> {
     render(TICKET_BODY)
 }
-pub fn circle() -> Html {
+pub fn circle() -> PreEscaped<String> {
     render(CIRCLE_BODY)
 }
 

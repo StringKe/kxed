@@ -1,10 +1,8 @@
 //! Alert：页面内的持久提示。关闭是纯客户端状态，Alpine 在 morph 中保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出；需要服务端记住「已读」时用 `close_action` 同时回传一次调用。
 
 use super::feedback_style;
-use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaComponent, SchemaSource,
-};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, ToHtml};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertKind {
@@ -47,7 +45,7 @@ pub struct Alert {
     kind: AlertKind,
     title: Closure<String>,
     description: Option<Closure<String>>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     show_icon: bool,
     actions: Option<SchemaSource>,
     closable: bool,
@@ -94,7 +92,7 @@ impl Alert {
     }
 
     /// 替换默认图标。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
@@ -133,81 +131,76 @@ impl Alert {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
-    fn close_button(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut button = HtmlButton::new()
-            .r#type("button")
+    fn render_close_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new()
+            .attr("type", "button")
             .class("kxed-alert-close")
             .aria("label", self.close_label.get(ctx))
-            .attr("x-on:click", "shown=false")
-            .child(crate::sdui::close_icon());
+            .attr("x-on:click", "shown=false");
         if let Some(action) = &self.close_action {
-            button = button.data("livecell-click", action.get(ctx));
+            attrs = attrs.data("livecell-click", action.get(ctx));
         }
-        button.to_html()
+        let icon = crate::sdui::icons::x();
+        write_el(sink, "button", &attrs, |s| s.buf.push_raw(&icon.0));
     }
-}
 
-impl SchemaComponent for Alert {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut root = HtmlDiv::new()
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new()
             .class("kxed-alert")
             .class(self.kind.color().class())
             .data("kind", self.kind.token())
             .role(self.kind.role());
         if self.banner {
-            root = root.class("kxed-alert-banner");
-        }
-        if self.show_icon {
-            let icon = self
-                .icon
-                .as_ref()
-                .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx));
-            root = root.child(
-                HtmlDiv::new()
-                    .class("kxed-alert-icon")
-                    .aria("hidden", "true")
-                    .child(icon),
-            );
-        }
-        let mut body = HtmlDiv::new().class("kxed-alert-body").child(
-            HtmlP::new()
-                .class("kxed-alert-title")
-                .child(Html::text(&self.title.get(ctx))),
-        );
-        if let Some(description) = &self.description {
-            body = body.child(
-                HtmlP::new()
-                    .class("kxed-alert-description")
-                    .child(Html::text(&description.get(ctx))),
-            );
-        }
-        root = root.child(body);
-        if let Some(actions) = &self.actions {
-            root = root.child(
-                HtmlDiv::new()
-                    .class("kxed-alert-actions")
-                    .child(actions.get(ctx).render(ctx)),
-            );
+            attrs = attrs.class("kxed-alert-banner");
         }
         if self.closable {
             // 只有离开阶段：Alert 随页面渲染出现，关闭是用户刚做的动作，需要交代它去了哪里。
-            root = root
+            attrs = attrs
                 .attr("x-data", "{shown:true}")
                 .attr("x-show", "shown")
                 .attr("x-transition:leave", "kxed-alert-leave")
-                .attr("x-transition:leave-end", "kxed-alert-hidden")
-                .child(self.close_button(ctx));
+                .attr("x-transition:leave-end", "kxed-alert-hidden");
         }
-        root.to_html().style(feedback_style())
+        write_el(sink, "div", &attrs, |s| {
+            if self.show_icon {
+                let icon = self
+                    .icon
+                    .as_ref()
+                    .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx));
+                let icon_attrs = AttrBag::new()
+                    .class("kxed-alert-icon")
+                    .aria("hidden", "true");
+                write_el(s, "div", &icon_attrs, |s2| s2.buf.push_raw(&icon.0));
+            }
+            let body_attrs = AttrBag::new().class("kxed-alert-body");
+            write_el(s, "div", &body_attrs, |s2| {
+                let title_attrs = AttrBag::new().class("kxed-alert-title");
+                let title = self.title.get(ctx);
+                write_el(s2, "p", &title_attrs, |s3| s3.buf.push_escaped(&title));
+                if let Some(description) = &self.description {
+                    let desc_attrs = AttrBag::new().class("kxed-alert-description");
+                    let desc = description.get(ctx);
+                    write_el(s2, "p", &desc_attrs, |s3| s3.buf.push_escaped(&desc));
+                }
+            });
+            if let Some(actions) = &self.actions {
+                let actions_attrs = AttrBag::new().class("kxed-alert-actions");
+                write_el(s, "div", &actions_attrs, |s2| {
+                    actions.get(ctx).render(ctx, s2);
+                });
+            }
+            if self.closable {
+                self.render_close_button(ctx, s);
+            }
+        });
+        push_style(sink, feedback_style());
     }
 }
 
+crate::sdui::schema::impl_schema_render!(Alert);
+
 /// 默认图标：统一使用 `sdui::icons` 的语义线性图标，颜色随当前角色色渲染。
-fn glyph(kind: AlertKind) -> Html {
+fn glyph(kind: AlertKind) -> PreEscaped<String> {
     match kind {
         AlertKind::Success => crate::sdui::icons::check_circle(),
         AlertKind::Info => crate::sdui::icons::info(),

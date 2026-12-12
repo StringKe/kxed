@@ -3,8 +3,10 @@
 use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::ProcedureCall;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
-use crate::sdui::{Button, Html, HtmlDiv, HtmlP, ToHtml};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
+use crate::sdui::{
+    push_assets, push_style, write_el, AttrBag, AttrBagExt, Button, Lazy, RenderSink,
+};
 use serde_json::Value;
 
 const PANEL_REF: &str = "kxedPopconfirmPanel";
@@ -152,18 +154,21 @@ impl Popconfirm {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
     pub(crate) fn action_name(&self, ctx: &ClosureCtx<'_>) -> String {
         self.action.get(ctx)
     }
 
-    fn panel(&self, ctx: &ClosureCtx<'_>, token: &str, action: &str) -> HtmlDiv {
+    fn write_panel(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        token: &str,
+        action: &str,
+        sink: &mut RenderSink<'_>,
+    ) {
         let title_id = format!("kxed-popconfirm-{token}-title");
         let description_id = format!("kxed-popconfirm-{token}-description");
-        let mut panel = HtmlDiv::new()
+        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let mut panel_attrs = AttrBag::new()
             .id(format!("kxed-popconfirm-{token}"))
             .class("kxed-overlay-panel kxed-popconfirm-panel")
             .data("placement", self.placement.token())
@@ -175,21 +180,10 @@ impl Popconfirm {
             .attr("x-cloak", "")
             .attr("x-on:keydown.tab", "trap($event)");
         for (name, value) in ANCHORED_TRANSITION {
-            panel = panel.attr(name, value);
+            panel_attrs = panel_attrs.attr(name, value);
         }
-        panel = panel.child(
-            HtmlP::new()
-                .id(&title_id)
-                .class("kxed-popconfirm-title")
-                .child(Html::text(&self.title.get(ctx))),
-        );
-        if let Some(description) = &self.description {
-            panel = panel.aria("describedby", &description_id).child(
-                HtmlP::new()
-                    .id(&description_id)
-                    .class("kxed-popconfirm-description")
-                    .child(Html::text(&description.get(ctx))),
-            );
+        if description.is_some() {
+            panel_attrs = panel_attrs.aria("describedby", &description_id);
         }
         let cancel = Button::make(self.cancel_label.get(ctx))
             .color(Color::Default)
@@ -203,19 +197,31 @@ impl Popconfirm {
             .action(action.to_string())
             .arguments(self.arguments.get(ctx))
             .metadata(self.metadata.get(ctx));
-        panel.child(
-            HtmlDiv::new()
-                .class("kxed-popconfirm-actions")
-                .child(cancel.render_with_context(ctx))
-                .child(confirm.render_with_context(ctx)),
-        )
-    }
-}
 
-impl SchemaComponent for Popconfirm {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        write_el(sink, "div", &panel_attrs, |sink| {
+            let title_attrs = AttrBag::new().id(&title_id).class("kxed-popconfirm-title");
+            write_el(sink, "p", &title_attrs, |sink| {
+                sink.buf.push_escaped(&self.title.get(ctx));
+            });
+            if let Some(description) = &description {
+                let desc_attrs = AttrBag::new()
+                    .id(&description_id)
+                    .class("kxed-popconfirm-description");
+                write_el(sink, "p", &desc_attrs, |sink| {
+                    sink.buf.push_escaped(description);
+                });
+            }
+            let actions_attrs = AttrBag::new().class("kxed-popconfirm-actions");
+            write_el(sink, "div", &actions_attrs, |sink| {
+                cancel.render_with_context(ctx, sink);
+                confirm.render_with_context(ctx, sink);
+            });
+        });
+    }
+
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let action = self.action.get(ctx);
         let key = self
@@ -235,7 +241,7 @@ impl SchemaComponent for Popconfirm {
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
             trigger = trigger.extra_attribute("aria-describedby", id);
         }
-        let popconfirm = HtmlDiv::new()
+        let popconfirm_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-popconfirm")
             .data("livecell-key", format!("popconfirm:{token}"))
             .attr("x-data", STATE)
@@ -245,16 +251,25 @@ impl SchemaComponent for Popconfirm {
             .attr(
                 "x-on:kxed:message-completed.dot.window",
                 format!("completed($event, {action_json})"),
-            )
-            .child(trigger.render_control(ctx))
-            .child(self.panel(ctx, &token, &action))
-            .to_html()
-            .style(overlay_style())
-            .with_assets(&self.chrome.assets);
-        self.chrome
-            .wrap_dropdown_tooltip(ctx, &tooltip_key, popconfirm)
+            );
+
+        self.chrome.wrap_dropdown_tooltip(
+            ctx,
+            &tooltip_key,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                write_el(sink, "div", &popconfirm_attrs, |sink| {
+                    trigger.render_control(ctx, sink);
+                    self.write_panel(ctx, &token, &action, sink);
+                });
+                push_style(sink, overlay_style());
+                push_assets(sink, &self.chrome.assets);
+            }),
+            sink,
+        );
     }
 }
+
+crate::sdui::schema::impl_schema_render!(Popconfirm);
 
 crate::sdui::action_chrome_builders!(Popconfirm);
 crate::sdui::action_control_builders!(Popconfirm);

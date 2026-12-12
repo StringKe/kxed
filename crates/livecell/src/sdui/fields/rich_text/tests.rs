@@ -1,9 +1,9 @@
 use super::{RichText, RichTextTool};
-use crate::sdui::AssetDescriptor;
+use crate::sdui::{SchemaComponentExt, ViewAsset};
 
 #[test]
 fn renders_the_trix_dom_contract() {
-    let html = RichText::make("body").label("Body").render().into_string();
+    let html = RichText::make("body").label("Body").render_to_string();
     assert!(html.contains("<div class=\"kxed-rich-text-editor\""));
     assert!(html.contains("data-livecell-key=\"rich-text:body\""));
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
@@ -19,7 +19,7 @@ fn renders_the_trix_dom_contract() {
 
 #[test]
 fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
-    let html = RichText::make("body").render().into_string();
+    let html = RichText::make("body").render_to_string();
     assert!(
         html.contains(
             "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\">Body</label>"
@@ -31,7 +31,7 @@ fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
         "{html}"
     );
 
-    let unlabelled = RichText::make("body").label("").render().into_string();
+    let unlabelled = RichText::make("body").label("").render_to_string();
     assert!(!unlabelled.contains("<label"), "{unlabelled}");
     assert!(
         unlabelled.contains(
@@ -45,8 +45,7 @@ fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
 fn stored_html_only_reaches_the_hidden_input_value_escaped() {
     let html = RichText::make("body")
         .value("<img src=x onerror=alert(1)>")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("value=\"&lt;img src=x onerror=alert(1)&gt;\""));
     assert!(!html.contains("<img"));
     // 编辑区必须是空元素：内容由 Trix 从 hidden input 载入，服务端不写任何标记。
@@ -55,7 +54,7 @@ fn stored_html_only_reaches_the_hidden_input_value_escaped() {
 
 #[test]
 fn bridges_trix_change_to_the_model_handler_through_an_input_event() {
-    let html = RichText::make("body").live().render().into_string();
+    let html = RichText::make("body").live().render_to_string();
     assert!(html.contains("x-data=\"kxedRichtext()\""));
     assert!(html.contains("x-on:trix-change=\"sync()\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
@@ -71,7 +70,7 @@ fn bridges_trix_change_to_the_model_handler_through_an_input_event() {
 
 #[test]
 fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
-    let html = RichText::make("body").render().into_string();
+    let html = RichText::make("body").render_to_string();
     assert_eq!(html.matches("data-trix-button-group=").count(), 3);
     let text = html
         .find("data-trix-button-group=\"text-tools\"")
@@ -92,7 +91,7 @@ fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
 
 #[test]
 fn buttons_carry_the_trix_attribute_action_and_key_contract() {
-    let html = RichText::make("body").render().into_string();
+    let html = RichText::make("body").render_to_string();
     assert!(html.contains("data-kxed-tooltip-text=\"Bold\""));
     assert!(html.contains(
         "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><svg viewBox=\"0 0 24 24\""
@@ -106,7 +105,7 @@ fn buttons_carry_the_trix_attribute_action_and_key_contract() {
 
 #[test]
 fn toolbar_buttons_draw_lucide_icons_and_keep_the_accessible_name() {
-    let html = RichText::make("body").render().into_string();
+    let html = RichText::make("body").render_to_string();
     assert!(!html.contains("viewBox=\"0 0 16 16\""), "{html}");
     for (label, action) in [
         ("Decrease indent", "decreaseNestingLevel"),
@@ -135,7 +134,7 @@ fn toolbar_buttons_draw_lucide_icons_and_keep_the_accessible_name() {
 
 #[test]
 fn link_dialog_appears_only_with_the_link_tool_and_never_blocks_form_submit() {
-    let with_link = RichText::make("body").render().into_string();
+    let with_link = RichText::make("body").render_to_string();
     assert!(with_link.contains(
         "<input class=\"trix-input trix-input--dialog\" aria-label=\"URL\" data-trix-input=\"\" data-trix-validate-href=\"\" name=\"href\" placeholder=\"https://\" type=\"url\">"
     ));
@@ -145,8 +144,7 @@ fn link_dialog_appears_only_with_the_link_tool_and_never_blocks_form_submit() {
 
     let without_link = RichText::make("body")
         .toolbar(&[RichTextTool::Bold, RichTextTool::Italic])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!without_link.contains("data-trix-dialog"));
     assert!(!without_link.contains("trix-button-group-spacer"));
     assert_eq!(without_link.matches("data-trix-button-group=").count(), 1);
@@ -159,8 +157,7 @@ fn dialog_labels_are_configurable() {
         .unlink_label("取消链接")
         .url_label("链接地址")
         .url_placeholder("https://example.com")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("value=\"插入链接\""));
     assert!(html.contains("value=\"取消链接\""));
     assert!(html.contains("aria-label=\"链接地址\""));
@@ -169,7 +166,7 @@ fn dialog_labels_are_configurable() {
 
 #[test]
 fn disabled_locks_the_editor_and_the_toolbar() {
-    let html = RichText::make("body").disabled().render().into_string();
+    let html = RichText::make("body").disabled().render_to_string();
     assert!(html.contains("contenteditable=\"false\""));
     assert!(html.contains("aria-disabled=\"true\""));
     assert!(!html.contains("aria-readonly"));
@@ -181,7 +178,7 @@ fn disabled_locks_the_editor_and_the_toolbar() {
 
 #[test]
 fn readonly_locks_the_editor_and_the_toolbar_and_marks_the_editor_readonly() {
-    let html = RichText::make("body").readonly().render().into_string();
+    let html = RichText::make("body").readonly().render_to_string();
     assert!(html.contains("contenteditable=\"false\""));
     assert!(html.contains("aria-readonly=\"true\""));
     assert!(!html.contains("aria-disabled"));
@@ -191,7 +188,7 @@ fn readonly_locks_the_editor_and_the_toolbar_and_marks_the_editor_readonly() {
 
 #[test]
 fn an_editable_rich_text_leaves_contenteditable_to_trix() {
-    let html = RichText::make("body").render().into_string();
+    let html = RichText::make("body").render_to_string();
     assert!(!html.contains("contenteditable"));
     assert!(!html.contains("aria-readonly"));
     assert!(!html.contains("aria-disabled"));
@@ -199,7 +196,7 @@ fn an_editable_rich_text_leaves_contenteditable_to_trix() {
 
 #[test]
 fn empty_toolbar_still_renders_the_element_trix_needs() {
-    let html = RichText::make("body").toolbar(&[]).render().into_string();
+    let html = RichText::make("body").toolbar(&[]).render_to_string();
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
     assert!(html.contains("toolbar=\"body-toolbar\""));
     assert!(!html.contains("kxed-rich-text-button"));
@@ -211,8 +208,7 @@ fn placeholder_and_validation_state_land_on_the_visible_editor() {
         .placeholder("Write something")
         .required()
         .error("Body is required")
-        .render()
-        .into_string();
+        .render_to_string();
     let editor = html.find("<trix-editor").expect("editor element");
     let placeholder = html
         .find("placeholder=\"Write something\"")
@@ -225,23 +221,24 @@ fn placeholder_and_validation_state_land_on_the_visible_editor() {
 
 #[test]
 fn field_carries_trix_and_the_rich_text_stylesheet() {
-    let descriptors = RichText::make("body").render().assets().descriptors();
+    let (_, assets) =
+        RichText::make("body").render_schema_with_assets(&crate::sdui::schema::ClosureCtx::empty());
     let style = |name: &str| {
-        descriptors.iter().any(|descriptor| {
-            matches!(descriptor, AssetDescriptor::Style { .. }) && descriptor.key().contains(name)
+        assets.iter().any(|asset| {
+            matches!(asset, ViewAsset::StyleSheet { href, .. } if href.ends_with(name))
         })
     };
-    assert!(style("assets/richtext.css"), "{descriptors:?}");
-    assert!(
-        style("assets/overlay.css"),
-        "toolbar tooltips: {descriptors:?}"
-    );
-    let scripts: Vec<_> = descriptors
+    assert!(style("richtext.css"), "{assets:?}");
+    assert!(style("overlay.css"), "toolbar tooltips: {assets:?}");
+    let scripts: Vec<_> = assets
         .iter()
-        .filter(|descriptor| matches!(descriptor, AssetDescriptor::Script { .. }))
+        .filter_map(|asset| match asset {
+            ViewAsset::Script { src, .. } => Some(src.as_str()),
+            _ => None,
+        })
         .collect();
-    assert_eq!(scripts.len(), 1, "{descriptors:?}");
-    assert!(scripts[0].key().contains("assets/vendor/trix.umd.min.js"));
+    assert_eq!(scripts.len(), 1, "{assets:?}");
+    assert!(scripts[0].ends_with("vendor/trix.umd.min.js"));
 }
 
 /// 打开重挂捕获的一次渲染：runtime 只从 input、select、textarea 读值，因此 wire 属性必须全部落在 hidden input 上。
@@ -256,7 +253,7 @@ fn render_with_restore(field: RichText) -> String {
         crate::sdui::RenderOperation::Direct,
         true,
     );
-    crate::sdui::SchemaComponent::render_schema(&field, &ctx).into_string()
+    field.render_schema_to_string(&ctx)
 }
 
 #[test]
@@ -279,8 +276,7 @@ fn every_wire_attribute_stays_on_the_value_carrier() {
 fn quoted_markup_cannot_break_out_of_the_value_attribute() {
     let html = RichText::make("body")
         .value("<a href=\"x\" onmouseover='alert(1)'>hi</a>")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.contains(
             "value=\"&lt;a href=&quot;x&quot; onmouseover=&#39;alert(1)&#39;&gt;hi&lt;/a&gt;\""

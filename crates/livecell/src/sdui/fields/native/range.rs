@@ -12,7 +12,9 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{
+    push_style, render_with_assets, write_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
 const DATE_RANGE: ElementKind = ElementKind::new("kxed-date-range");
@@ -163,138 +165,154 @@ impl RangePicker {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, display) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let range = DateRange::parse(&display).unwrap_or_default();
-        let min = resolved(&self.min, &ctx);
-        let max = resolved(&self.max, &ctx);
-        let target = ctx.item_path(&prepared.name);
-        let editable = prepared.field().is_interactive(&ctx);
-        let disable_start = self.disable_start.get(&ctx);
-        let disable_end = self.disable_end.get(&ctx);
-        let can_pick = editable && !(disable_start && disable_end);
-        let visible =
-            carrier::visible_attributes(&prepared).data("livecell-selected-label", &target);
+        let (control_html, control_assets) = render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let range = DateRange::parse(&display).unwrap_or_default();
+            let min = resolved(&self.min, &ctx);
+            let max = resolved(&self.max, &ctx);
+            let target = ctx.item_path(&prepared.name);
+            let editable = prepared.field().is_interactive(&ctx);
+            let disable_start = self.disable_start.get(&ctx);
+            let disable_end = self.disable_end.get(&ctx);
+            let can_pick = editable && !(disable_start && disable_end);
+            let visible =
+                carrier::visible_attributes(&prepared).data("livecell-selected-label", &target);
 
-        let start = Part {
-            id: prepared.name.clone(),
-            role: "start",
-            value: range.start.clone(),
-            label: self.start_label.get(&ctx),
-            placeholder: resolved(&self.start_placeholder, &ctx)
-                .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder")),
-            disabled: disable_start,
-            opens_panel: editable && !disable_start,
-        };
-        let end = Part {
-            id: format!("{}-end", prepared.name),
-            role: "end",
-            value: range.end.clone(),
-            label: self.end_label.get(&ctx),
-            placeholder: resolved(&self.end_placeholder, &ctx)
-                .unwrap_or_else(|| ctx.sdui("sdui-date-to-placeholder")),
-            disabled: disable_end,
-            opens_panel: editable && !disable_end,
-        };
+            let start = Part {
+                id: prepared.name.clone(),
+                role: "start",
+                value: range.start.clone(),
+                label: self.start_label.get(&ctx),
+                placeholder: resolved(&self.start_placeholder, &ctx)
+                    .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder")),
+                disabled: disable_start,
+                opens_panel: editable && !disable_start,
+            };
+            let end = Part {
+                id: format!("{}-end", prepared.name),
+                role: "end",
+                value: range.end.clone(),
+                label: self.end_label.get(&ctx),
+                placeholder: resolved(&self.end_placeholder, &ctx)
+                    .unwrap_or_else(|| ctx.sdui("sdui-date-to-placeholder")),
+                disabled: disable_end,
+                opens_panel: editable && !disable_end,
+            };
 
-        let mut inner = HtmlDiv::new()
-            .class(DATE_RANGE.default_classes())
-            .child(start.render(visible.clone()))
-            .child(
-                HtmlSpan::new()
-                    .class(RANGE_SEPARATOR.default_classes())
-                    .aria("hidden", "true")
-                    .child(Html::text(&self.separator.get(&ctx))),
-            )
-            .child(end.render(visible));
-        if editable && !range.is_empty() && self.clearable.get(&ctx) {
-            let params = serde_json::json!([target, ""]);
-            inner = inner.child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .class(RANGE_CLEAR.default_classes())
-                    .aria("label", self.clear_label.get(&ctx))
-                    .data("kxed-range-clear", "")
-                    .data("livecell-click", crate::sdui::FIELD_SELECT)
-                    .data("livecell-params", params.to_string())
-                    .data("livecell-label", "")
-                    .child(crate::sdui::close_icon()),
-            );
-        }
+            let panel_id = format!("{}-calendar", prepared.name);
+            let mut trigger = AttrBag::new()
+                .attr("type", "button")
+                .class(ElementKind::DATE_TRIGGER.default_classes())
+                .attr("x-on:click", "open = !open")
+                .attr("x-bind:aria-expanded", "open")
+                .aria("controls", &panel_id)
+                .aria("label", ctx.sdui("sdui-calendar-open"));
+            if !can_pick {
+                trigger = trigger.boolean("disabled", true);
+            }
 
-        let panel_id = format!("{}-calendar", prepared.name);
-        let mut trigger = HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::DATE_TRIGGER.default_classes())
-            .attr("x-on:click", "open = !open")
-            .attr("x-bind:aria-expanded", "open")
-            .aria("controls", &panel_id)
-            .aria("label", ctx.sdui("sdui-calendar-open"))
-            .child(icons::open());
-        if !can_pick {
-            trigger = trigger.disabled();
-        }
+            let month = range_calendar::initial_month(&range);
+            let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
+                .unwrap_or_else(|_| "[]".to_string());
 
-        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-        if let Some(prefix) = &prepared.field().prefix {
-            wrap = wrap.child(affix(prefix.get(&ctx)));
-        }
-        wrap = wrap.child(inner).child(trigger);
-        if let Some(suffix) = &prepared.field().suffix {
-            wrap = wrap.child(affix(suffix.get(&ctx)));
-        }
+            let mut root = AttrBag::new()
+                .class(RANGE_PICKER.default_classes())
+                .data("livecell-key", format!("range-picker:{}", prepared.name))
+                .data("livecell-date-range", "")
+                .data(
+                    "kxed-range-month",
+                    format!("{:04}-{:02}", month.year, month.month),
+                )
+                .data("kxed-range-months", month_json)
+                .data("kxed-first-day", "1")
+                .attr("x-data", "kxedPicker()")
+                .attr("x-on:click.outside", "open = false")
+                .attr("x-on:keydown.escape", "escape($event)");
+            if let Some(min) = &min {
+                root = root.data("kxed-range-min", min);
+            }
+            if let Some(max) = &max {
+                root = root.data("kxed-range-max", max);
+            }
 
-        let month = range_calendar::initial_month(&range);
-        let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
-            .unwrap_or_else(|_| "[]".to_string());
-        let presets_bar = range_presets::render_bar(
-            self,
-            &ctx,
-            &target,
-            &range,
-            min.as_deref(),
-            max.as_deref(),
-            can_pick,
+            let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+            let inner_attrs = AttrBag::new().class(DATE_RANGE.default_classes());
+            let sep_attrs = AttrBag::new()
+                .class(RANGE_SEPARATOR.default_classes())
+                .aria("hidden", "true");
+            let separator_text = self.separator.get(&ctx);
+            let show_clear = editable && !range.is_empty() && self.clearable.get(&ctx);
+
+            write_el(s, "div", &root, |s| {
+                write_el(s, "div", &wrap_attrs, |s| {
+                    if let Some(prefix) = &prepared.field().prefix {
+                        render_affix(&prefix.get(&ctx), s);
+                    }
+                    write_el(s, "div", &inner_attrs, |s| {
+                        start.render(visible.clone(), s);
+                        write_el(s, "span", &sep_attrs, |s| {
+                            s.buf.push_escaped(&separator_text);
+                        });
+                        end.render(visible, s);
+                        if show_clear {
+                            let params = serde_json::json!([target, ""]);
+                            let clear_attrs = AttrBag::new()
+                                .attr("type", "button")
+                                .class(RANGE_CLEAR.default_classes())
+                                .aria("label", self.clear_label.get(&ctx))
+                                .data("kxed-range-clear", "")
+                                .data("livecell-click", crate::sdui::FIELD_SELECT)
+                                .data("livecell-params", params.to_string())
+                                .data("livecell-label", "");
+                            write_el(s, "button", &clear_attrs, |s| {
+                                crate::sdui::close_icon().render_to(s);
+                            });
+                        }
+                    });
+                    write_el(s, "button", &trigger, |s| {
+                        icons::open().render_to(s);
+                    });
+                    if let Some(suffix) = &prepared.field().suffix {
+                        render_affix(&suffix.get(&ctx), s);
+                    }
+                });
+                carrier::carrier(&prepared, &range.to_value(), s);
+                range_calendar::render_panel(
+                    &ctx,
+                    &panel_id,
+                    month,
+                    &range,
+                    min.as_deref(),
+                    max.as_deref(),
+                    can_pick,
+                    |s| {
+                        range_presets::render_bar(
+                            self,
+                            &ctx,
+                            &target,
+                            &range,
+                            min.as_deref(),
+                            max.as_deref(),
+                            can_pick,
+                            s,
+                        );
+                    },
+                    s,
+                );
+            });
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
         );
-        let calendar = range_calendar::panel(
-            &ctx,
-            &panel_id,
-            month,
-            &range,
-            min.as_deref(),
-            max.as_deref(),
-            can_pick,
-            presets_bar,
-        );
-
-        let mut root = HtmlDiv::new()
-            .class(RANGE_PICKER.default_classes())
-            .data("livecell-key", format!("range-picker:{}", prepared.name))
-            .data("livecell-date-range", "")
-            .data(
-                "kxed-range-month",
-                format!("{:04}-{:02}", month.year, month.month),
-            )
-            .data("kxed-range-months", month_json)
-            .data("kxed-first-day", "1")
-            .attr("x-data", "kxedPicker()")
-            .attr("x-on:click.outside", "open = false")
-            .attr("x-on:keydown.escape", "escape($event)");
-        if let Some(min) = &min {
-            root = root.data("kxed-range-min", min);
-        }
-        if let Some(max) = &max {
-            root = root.data("kxed-range-max", max);
-        }
-        let control = root
-            .child(wrap)
-            .child(carrier::carrier(&prepared, &range.to_value()))
-            .child(calendar)
-            .to_html();
-        prepared
-            .wrap(control, FieldChrome::Group, None)
-            .style(crate::sdui::style!(file: "assets/datetime.css"))
+        push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
     }
 }
 
@@ -305,11 +323,11 @@ fn resolved(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<Str
         .filter(|text| !text.is_empty())
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_raw(content);
+    });
 }
 
 field_builders!(RangePicker);

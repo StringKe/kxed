@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdui::schema::{Dehydrator, SchemaComponent, Validator};
+use crate::sdui::schema::{Dehydrator, SchemaComponentExt, Validator};
 use crate::sdui::{RenderOperation, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ fn render(component: &TextInput, state: &Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, state, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 #[test]

@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlTextarea, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const MENTIONS: ElementKind = ElementKind::input_control("kxed-mentions");
 
@@ -177,88 +177,88 @@ impl Mentions {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, text) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let interactive = self.field.is_interactive(&ctx);
         let list_id = listbox::list_id(&prepared.name);
-        let query = MentionQuery::read(&ctx, &prepared.name)
-            .filter(|query| interactive && self.prefixes.contains(&query.prefix));
-        let mut control = prepared.control_attributes();
-        if interactive {
-            control = control
-                .role("combobox")
-                .aria("controls", &list_id)
-                .aria("haspopup", "listbox")
-                .aria("autocomplete", "list")
-                .aria("multiline", "true")
-                .aria("expanded", query.is_some().to_string())
-                .data("livecell-combobox", &list_id);
-        }
-        let textarea = HtmlTextarea::new()
-            .with_attributes(control)
-            .id(&prepared.name)
-            .name(&prepared.name)
-            .rows(self.rows.get(&ctx))
-            .child(Html::text(&text));
-        let mut root = HtmlDiv::new().class(ROOT.default_classes()).child(textarea);
-        if interactive {
-            let prefixes: String = self.prefixes.iter().collect();
-            let query_target = format!("field:{}:mention", ctx.item_path(&prepared.name));
-            root = root
-                .data("livecell-mentions", prefixes)
-                .child(
-                    HtmlInput::new()
-                        .id(format!("{}-mention", prepared.name))
-                        .r#type("hidden")
-                        .value(query.as_ref().map(query_text).unwrap_or_default())
-                        .data("livecell-model", query_target)
-                        .data("livecell-events", "input")
-                        .data(
-                            "livecell-debounce",
-                            self.field.debounce.get(&ctx).as_millis().to_string(),
-                        )
-                        .data("kxed-mention-query", ""),
-                )
-                .child(self.popup(&ctx, &list_id, query.as_ref()));
-        }
-        prepared.wrap(root.to_html(), FieldChrome::Group, None)
-    }
-
-    /// 没有查询时浮层整体 hidden：可见性完全由服务端决定，插件清空查询词后下一次渲染即收起。
-    fn popup(&self, ctx: &ClosureCtx<'_>, list_id: &str, query: Option<&MentionQuery>) -> Html {
-        let options = query
-            .map(|query| self.resolved(ctx, query))
-            .unwrap_or_default();
-        let items = options
-            .iter()
-            .enumerate()
-            .map(|(index, (value, label, disabled))| {
-                // 插入值挂在选项上，由浏览器插件在光标处替换查询词；选项本身不发服务端调用。
-                ListOption {
-                    id: listbox::option_id(list_id, index),
-                    key: format!("option:{list_id}:{value}"),
-                    label,
-                    selected: false,
-                    disabled: *disabled,
-                    action: None,
-                    close: false,
-                    data: vec![("kxed-mention-value", value.clone())],
-                }
-                .render()
-            })
-            .collect();
-        let mut popup = HtmlDiv::new()
-            .class(POPUP.default_classes())
-            .child(listbox::listbox(list_id, &self.list_label.get(ctx), items));
-        if query.is_none() {
-            popup = popup.hidden(true);
-        } else if self.loading.get(ctx) {
-            popup = popup.child(listbox::status(&self.loading_message.get(ctx)));
-        } else if options.is_empty() {
-            popup = popup.child(listbox::status(&self.empty_message.get(ctx)));
-        }
-        popup.to_html()
+        let (textarea_attrs, root_attrs, query_input_attrs, popup_data) = {
+            let ctx = prepared.ctx();
+            let interactive = self.field.is_interactive(&ctx);
+            let query = MentionQuery::read(&ctx, &prepared.name)
+                .filter(|query| interactive && self.prefixes.contains(&query.prefix));
+            let mut control = prepared.control_attributes();
+            if interactive {
+                control = control
+                    .role("combobox")
+                    .aria("controls", &list_id)
+                    .aria("haspopup", "listbox")
+                    .aria("autocomplete", "list")
+                    .aria("multiline", "true")
+                    .aria("expanded", query.is_some().to_string())
+                    .data("livecell-combobox", &list_id);
+            }
+            let textarea_attrs = control
+                .id(&prepared.name)
+                .name(&prepared.name)
+                .attr("rows", self.rows.get(&ctx).to_string());
+            let mut root_attrs = AttrBag::new().class(ROOT.default_classes());
+            let (query_input_attrs, popup_data) = if interactive {
+                let prefixes: String = self.prefixes.iter().collect();
+                let query_target = format!("field:{}:mention", ctx.item_path(&prepared.name));
+                root_attrs = root_attrs.data("livecell-mentions", prefixes);
+                let q_attrs = AttrBag::new()
+                    .id(format!("{}-mention", prepared.name))
+                    .attr("type", "hidden")
+                    .attr("value", query.as_ref().map(query_text).unwrap_or_default())
+                    .data("livecell-model", query_target)
+                    .data("livecell-events", "input")
+                    .data(
+                        "livecell-debounce",
+                        self.field.debounce.get(&ctx).as_millis().to_string(),
+                    )
+                    .data("kxed-mention-query", "");
+                let options = query
+                    .as_ref()
+                    .map(|query| self.resolved(&ctx, query))
+                    .unwrap_or_default();
+                let status = if query.is_none() {
+                    None
+                } else if self.loading.get(&ctx) {
+                    Some(self.loading_message.get(&ctx))
+                } else if options.is_empty() {
+                    Some(self.empty_message.get(&ctx))
+                } else {
+                    None
+                };
+                let popup = MentionPopup {
+                    hidden: query.is_none(),
+                    list_label: self.list_label.get(&ctx),
+                    options,
+                    status,
+                };
+                (Some(q_attrs), Some(popup))
+            } else {
+                (None, None)
+            };
+            (textarea_attrs, root_attrs, query_input_attrs, popup_data)
+        };
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &root_attrs, |s2| {
+                    write_el(s2, "textarea", &textarea_attrs, |s3| {
+                        s3.buf.push_escaped(&text);
+                    });
+                    if let Some(q_attrs) = &query_input_attrs {
+                        write_void_el(s2.buf, "input", q_attrs);
+                    }
+                    if let Some(popup) = &popup_data {
+                        render_mention_popup(popup, &list_id, s2);
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     fn resolved(&self, ctx: &ClosureCtx<'_>, query: &MentionQuery) -> Vec<(String, String, bool)> {
@@ -287,6 +287,47 @@ impl Mentions {
         options.truncate(self.limit.get(ctx));
         options
     }
+}
+
+struct MentionPopup {
+    hidden: bool,
+    list_label: String,
+    options: Vec<(String, String, bool)>,
+    status: Option<String>,
+}
+
+/// 没有查询时浮层整体 hidden：可见性完全由服务端决定，插件清空查询词后下一次渲染即收起。
+fn render_mention_popup(popup: &MentionPopup, list_id: &str, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new().class(POPUP.default_classes());
+    if popup.hidden {
+        attrs = attrs.boolean("hidden", true);
+    }
+    write_el(sink, "div", &attrs, |s| {
+        listbox::listbox(
+            list_id,
+            &popup.list_label,
+            |s2| {
+                for (index, (value, label, disabled)) in popup.options.iter().enumerate() {
+                    // 插入值挂在选项上，由浏览器插件在光标处替换查询词；选项本身不发服务端调用。
+                    ListOption {
+                        id: listbox::option_id(list_id, index),
+                        key: format!("option:{list_id}:{value}"),
+                        label,
+                        selected: false,
+                        disabled: *disabled,
+                        action: None,
+                        close: false,
+                        data: vec![("kxed-mention-value", value.clone())],
+                    }
+                    .render(s2);
+                }
+            },
+            s,
+        );
+        if let Some(status) = &popup.status {
+            listbox::status(status, s);
+        }
+    });
 }
 
 fn query_text(query: &MentionQuery) -> String {

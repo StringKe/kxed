@@ -5,21 +5,20 @@ pub(crate) mod simple;
 mod trigger;
 
 use self::options::{no_match_expression, render_options};
-use self::trigger::trigger;
+use self::trigger::render_trigger;
 use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
 use super::select::{Select, SelectOption};
-use crate::sdui::elements::HtmlAttributes;
 use crate::sdui::schema::{nested::register_rendered, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, ToHtml};
+use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
 
 /// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。
 pub(super) struct ComboboxState<'a> {
     pub name: &'a str,
-    pub control: HtmlAttributes,
+    pub control: AttrBag,
     /// listbox 的可访问名称。它是 div 而不是 labelable 控件，`<label for>` 管不到。
-    pub list_name: HtmlAttributes,
+    pub list_name: AttrBag,
     pub search_label: String,
     pub placeholder: String,
     pub selected_values: &'a [String],
@@ -42,88 +41,88 @@ pub(super) fn render_combobox(
     field: &Select,
     ctx: &ClosureCtx<'_>,
     state: ComboboxState<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     if state.multiple && field.field.visible.get(ctx) {
         register_toggled(ctx, &state);
     }
-    let mut list = HtmlDiv::new()
-        .with_attributes(state.list_name.clone())
+    let mut list_attrs = state
+        .list_name
+        .clone()
         .id(list_id(state.name))
         .class(ElementKind::SELECT_LIST.default_classes())
         .role("listbox");
     if state.multiple {
-        list = list.aria("multiselectable", "true");
-    }
-    for child in render_options(ctx, &state) {
-        list = list.child(child);
+        list_attrs = list_attrs.aria("multiselectable", "true");
     }
     // 多选值以逗号拼接进 hidden input；随动作提交与恢复期回放时浏览器按 array 形状拆分，不加标记会把 "a,b" 当成单个字符串写回 store。
-    let mut hidden_control = state.control.clone();
+    let mut hidden_control = state
+        .control
+        .clone()
+        .id(state.name)
+        .attr("type", "hidden")
+        .name(state.name)
+        .attr("value", state.selected_values.join(","));
     if state.multiple {
         hidden_control = hidden_control.data("livecell-value", "array");
     }
     let search_value =
         serde_json::to_string(state.search_value).expect("select search value serializes");
-    let hidden = HtmlInput::new()
-        .with_attributes(hidden_control)
-        .id(state.name)
-        .r#type("hidden")
-        .name(state.name)
-        .value(state.selected_values.join(","));
-    let mut body = Vec::new();
-    if state.searchable {
-        body.push(search_input(field, ctx, &state).to_html());
-    }
-    body.push(list.to_html());
-    if state.searchable && !state.remote_search {
-        body.push(
-            HtmlP::new()
-                .class(ElementKind::SELECT_STATUS.default_classes())
-                .class("kxed-select-empty")
-                .role("status")
-                .attr("x-show", no_match_expression(ctx, &state))
-                .attr("x-cloak", "")
-                .child(Html::text(&ctx.sdui("sdui-no-matching-options")))
-                .to_html(),
-        );
-    }
-    if field.loading.get(ctx) {
-        body.push(
-            HtmlP::new()
-                .class(ElementKind::SELECT_STATUS.default_classes())
-                .role("status")
-                .child(Html::text(&field.loading_message.get(ctx)))
-                .to_html(),
-        );
-    }
-    if state.has_more {
-        body.push(load_more_button(field, ctx, state.name, state.search_value).to_html());
-    }
-    let panel = HtmlDiv::new()
-        .class(ElementKind::SELECT_PANEL.default_classes())
-        .child(hidden);
     let picker_data = if state.searchable {
         format!("kxedPicker({{search:{search_value}}})")
     } else {
         "kxedPicker()".to_string()
     };
-    // 收起时只占一个输入框高，点开后在浮层里搜索或勾选，避免撑破表单布局。
-    panel
+    let panel_attrs = AttrBag::new()
+        .class(ElementKind::SELECT_PANEL.default_classes())
         .class(ROOT.default_classes())
         .attr("x-data", picker_data)
         .attr("x-on:keydown.escape", "escape($event)")
-        .attr("x-on:click.outside", "open=false")
-        .child(trigger(field, ctx, &state))
-        .child(
-            slide_motion(HtmlDiv::new())
-                .class(SELECT_DROPDOWN.default_classes())
-                .attr("x-show", "open")
-                .attr("x-cloak", "")
-                .children(body),
-        )
-        .to_html()
-        .style(picker_style())
-        .style(crate::sdui::style!(file: "assets/select-dropdown.css"))
+        .attr("x-on:click.outside", "open=false");
+    let dropdown_attrs = slide_motion(AttrBag::new())
+        .class(SELECT_DROPDOWN.default_classes())
+        .attr("x-show", "open")
+        .attr("x-cloak", "");
+    // 收起时只占一个输入框高，点开后在浮层里搜索或勾选，避免撑破表单布局。
+    write_el(sink, "div", &panel_attrs, |s| {
+        write_void_el(s.buf, "input", &hidden_control);
+        render_trigger(field, ctx, &state, s);
+        write_el(s, "div", &dropdown_attrs, |s| {
+            if state.searchable {
+                render_search_input(field, ctx, &state, s);
+            }
+            write_el(s, "div", &list_attrs, |s| {
+                render_options(ctx, &state, s);
+            });
+            if state.searchable && !state.remote_search {
+                let empty_attrs = AttrBag::new()
+                    .class(ElementKind::SELECT_STATUS.default_classes())
+                    .class("kxed-select-empty")
+                    .role("status")
+                    .attr("x-show", no_match_expression(ctx, &state))
+                    .attr("x-cloak", "");
+                write_el(s, "p", &empty_attrs, |s| {
+                    s.buf.push_escaped(&ctx.sdui("sdui-no-matching-options"));
+                });
+            }
+            if field.loading.get(ctx) {
+                let loading_attrs = AttrBag::new()
+                    .class(ElementKind::SELECT_STATUS.default_classes())
+                    .role("status");
+                write_el(s, "p", &loading_attrs, |s| {
+                    s.buf.push_escaped(&field.loading_message.get(ctx));
+                });
+            }
+            if state.has_more {
+                render_load_more_button(field, ctx, state.name, state.search_value, s);
+            }
+        });
+    });
+    push_style(sink, picker_style());
+    push_style(
+        sink,
+        crate::sdui::style!(file: "assets/select-dropdown.css"),
+    );
 }
 
 pub(crate) const SELECT_DROPDOWN: ElementKind = ElementKind::new("kxed-select-dropdown");
@@ -145,38 +144,43 @@ fn register_toggled(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) {
     register_rendered(ctx, state.name, collection);
 }
 
-fn search_input(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> HtmlInput {
-    let mut search = HtmlInput::new()
+fn render_search_input(
+    field: &Select,
+    ctx: &ClosureCtx<'_>,
+    state: &ComboboxState<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    let mut search = AttrBag::new()
         .class(ElementKind::OPTIONS_SEARCH.default_classes())
-        .r#type("search")
-        .value(state.search_value)
-        .placeholder(field.search_placeholder.get(ctx))
+        .attr("type", "search")
+        .attr("value", state.search_value)
+        .attr("placeholder", field.search_placeholder.get(ctx))
         .aria("label", &state.search_label)
         .attr("x-model", "search");
-    if !state.remote_search {
-        return search;
+    if state.remote_search {
+        let target = field
+            .search_target
+            .as_ref()
+            .map(|target| target.get(ctx))
+            .unwrap_or_else(|| format!("field:{}:search", ctx.item_path(state.name)));
+        search = search
+            .data("livecell-model", target)
+            .data("livecell-events", "input")
+            .data(
+                "livecell-debounce",
+                field.field.debounce.get(ctx).as_millis().to_string(),
+            );
     }
-    let target = field
-        .search_target
-        .as_ref()
-        .map(|target| target.get(ctx))
-        .unwrap_or_else(|| format!("field:{}:search", ctx.item_path(state.name)));
-    search = search
-        .data("livecell-model", target)
-        .data("livecell-events", "input")
-        .data(
-            "livecell-debounce",
-            field.field.debounce.get(ctx).as_millis().to_string(),
-        );
-    search
+    write_void_el(sink.buf, "input", &search);
 }
 
-fn load_more_button(
+fn render_load_more_button(
     field: &Select,
     ctx: &ClosureCtx<'_>,
     name: &str,
     search_value: &str,
-) -> HtmlButton {
+    sink: &mut RenderSink<'_>,
+) {
     let action = field
         .load_more_action
         .as_ref()
@@ -187,16 +191,18 @@ fn load_more_button(
     } else {
         name.to_string()
     };
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::SELECT_MORE.default_classes())
-        .r#type("button")
+        .attr("type", "button")
         .data("livecell-click", action)
         .data(
             "livecell-params",
             serde_json::to_string(&[name.as_str(), search_value])
                 .expect("select load more params serialize"),
-        )
-        .child(Html::text(&field.load_more_label.get(ctx)))
+        );
+    write_el(sink, "button", &attrs, |s| {
+        s.buf.push_escaped(&field.load_more_label.get(ctx));
+    });
 }
 
 #[cfg(test)]
@@ -213,8 +219,7 @@ mod tests {
                 SelectOption::new("a", "选项 A"),
                 SelectOption::new("b", "选项 B"),
             ])
-            .render()
-            .into_string();
+            .render_to_string();
 
         assert!(
             html.contains("kxed-select-trigger"),

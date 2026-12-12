@@ -17,7 +17,7 @@ use crate::sdui::schema::{
     nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml, Tooltip};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr, Tooltip};
 use options::{labels, MONTHS, WEEKDAYS};
 use serde_json::{json, Value};
 
@@ -40,15 +40,16 @@ struct Calendar {
     close_on_select: bool,
 }
 
-pub(super) fn picker(
+pub(super) fn render_picker(
     prepared: &PreparedField<'_>,
     ctx: &ClosureCtx<'_>,
-    input: Html,
+    input: impl FnOnce(&mut RenderSink<'_>),
     temporal: &Temporal,
     kind: TemporalKind,
     display: &str,
     active_tz: Option<&str>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let calendar = Calendar::resolve(prepared, ctx, temporal, kind, display);
     let options = &temporal.calendar;
     let interactive = prepared.field().is_interactive(ctx);
@@ -58,29 +59,19 @@ pub(super) fn picker(
         .map(|step| step.get(ctx))
         .filter(|value| !value.is_empty());
 
-    let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-    if let Some(prefix) = &prepared.field().prefix {
-        wrap = wrap.child(affix(prefix.get(ctx)));
-    }
-    wrap = wrap.child(input);
-    if let Some(suffix) = &prepared.field().suffix {
-        wrap = wrap.child(affix(suffix.get(ctx)));
-    }
     let panel_id = format!("{}-calendar", calendar.name);
-    let mut trigger = HtmlButton::new()
-        .r#type("button")
+    let mut trigger = AttrBag::new()
+        .attr("type", "button")
         .class(ElementKind::DATE_TRIGGER.default_classes())
         .attr("x-on:click", "open = !open")
         .attr("x-bind:aria-expanded", "open")
         .aria("controls", &panel_id)
-        .aria("label", options.open_label.get(ctx))
-        .child(icons::open());
+        .aria("label", options.open_label.get(ctx));
     if !interactive {
-        trigger = trigger.disabled();
+        trigger = trigger.boolean("disabled", true);
     }
-    wrap = wrap.child(trigger);
 
-    let mut root = HtmlDiv::new()
+    let mut root = AttrBag::new()
         .class(ElementKind::DATE_PICKER.default_classes())
         .data("livecell-key", format!("date-picker:{}", calendar.name))
         .data("livecell-date-picker", "")
@@ -103,9 +94,22 @@ pub(super) fn picker(
             root = root.data("kxed-time-seconds", "true");
         }
     }
-    root.child(wrap)
-        .child(calendar.panel(ctx, temporal, kind, display, interactive, &panel_id))
-        .to_html()
+    let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+    write_el(sink, "div", &root, |s| {
+        write_el(s, "div", &wrap_attrs, |s| {
+            if let Some(prefix) = &prepared.field().prefix {
+                render_affix(&prefix.get(ctx), s);
+            }
+            input(s);
+            if let Some(suffix) = &prepared.field().suffix {
+                render_affix(&suffix.get(ctx), s);
+            }
+            write_el(s, "button", &trigger, |s| {
+                icons::open().render_to(s);
+            });
+        });
+        calendar.render_panel(ctx, temporal, kind, display, interactive, &panel_id, s);
+    });
 }
 
 impl Calendar {
@@ -160,7 +164,7 @@ impl Calendar {
         }
     }
 
-    fn panel(
+    fn render_panel(
         &self,
         ctx: &ClosureCtx<'_>,
         temporal: &Temporal,
@@ -168,89 +172,92 @@ impl Calendar {
         display: &str,
         interactive: bool,
         panel_id: &str,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let options = &temporal.calendar;
         let step = temporal
             .step
             .as_ref()
             .map(|item| item.get(ctx))
             .filter(|value| !value.is_empty());
-        let (view, header, grid) = match self.view {
-            PanelView::Days(month) => (
-                "day",
-                self.days_header(ctx, options, month),
-                self.days_grid(month),
-            ),
-            PanelView::Months(year) => (
-                "month",
-                self.months_header(ctx, options, year),
-                self.months_grid(year),
-            ),
-            PanelView::Years(year) => (
-                "year",
-                self.years_header(ctx, options, year),
-                self.years_grid(year),
-            ),
+        let view = match self.view {
+            PanelView::Days(_) => "day",
+            PanelView::Months(_) => "month",
+            PanelView::Years(_) => "year",
         };
-        let mut panel = slide_motion(HtmlDiv::new())
+        let panel_attrs = slide_motion(AttrBag::new())
             .id(panel_id)
             .class(ElementKind::CALENDAR.default_classes())
             .data("kxed-calendar-view", view)
             .attr("x-show", "open")
             .attr("x-cloak", "");
-        if let Some(items) = temporal.datalist.as_ref().map(|list| list.get(ctx)) {
-            if let Some(chips) = time_panel::presets(&items, display, None, None, interactive) {
-                panel = panel.child(chips);
+        write_el(sink, "div", &panel_attrs, |s| {
+            if let Some(items) = temporal.datalist.as_ref().map(|list| list.get(ctx)) {
+                time_panel::render_presets(&items, display, None, None, interactive, s);
             }
-        }
-        panel = panel.child(header).child(grid);
-        if kind == TemporalKind::DateTime {
-            panel = panel.child(time_panel::datetime_section(
-                display,
-                step.as_deref(),
-                interactive,
-            ));
-        }
-        panel.to_html()
+            match self.view {
+                PanelView::Days(month) => {
+                    self.render_days_header(ctx, options, month, s);
+                    self.render_days_grid(month, s);
+                }
+                PanelView::Months(year) => {
+                    self.render_months_header(ctx, options, year, s);
+                    self.render_months_grid(year, s);
+                }
+                PanelView::Years(year) => {
+                    self.render_years_header(ctx, options, year, s);
+                    self.render_years_grid(year, s);
+                }
+            }
+            if kind == TemporalKind::DateTime {
+                time_panel::render_datetime_section(display, step.as_deref(), interactive, s);
+            }
+        });
     }
 
-    fn view_button(&self, kind: ElementKind, value: Value, content: &str) -> HtmlButton {
+    fn view_button_attrs(&self, kind: ElementKind, value: Value) -> AttrBag {
         let params = json!([format!("{}:month", self.target), value]);
-        HtmlButton::new()
-            .r#type("button")
+        AttrBag::new()
+            .attr("type", "button")
             .class(kind.default_classes())
             .data("livecell-click", crate::sdui::FIELD_SELECT)
             .data("livecell-params", params.to_string())
             .data("livecell-optimistic", "false")
-            .child(Html::text(content))
     }
 
-    fn step_button(&self, backward: bool, value: Value) -> HtmlButton {
+    fn render_step_button(
+        &self,
+        backward: bool,
+        value: Value,
+        label: &str,
+        sink: &mut RenderSink<'_>,
+    ) {
         let params = json!([format!("{}:month", self.target), value]);
-        HtmlButton::new()
-            .r#type("button")
+        let attrs = AttrBag::new()
+            .attr("type", "button")
             .class(ElementKind::CALENDAR_NAV.default_classes())
             .data("livecell-click", crate::sdui::FIELD_SELECT)
             .data("livecell-params", params.to_string())
             .data("livecell-optimistic", "false")
-            .child(icons::step(backward))
+            .aria("label", label);
+        write_el(sink, "button", &attrs, |s| {
+            icons::step(backward).render_to(s);
+        });
     }
 
-    fn pick_button(
+    fn pick_button_attrs(
         &self,
         kind: ElementKind,
-        content: &str,
         value: &str,
         selected: bool,
         blocked: bool,
-    ) -> HtmlButton {
-        let mut button = HtmlButton::new()
-            .r#type("button")
+    ) -> AttrBag {
+        let mut button = AttrBag::new()
+            .attr("type", "button")
             .class(kind.default_classes())
-            .aria("selected", if selected { "true" } else { "false" })
-            .child(Html::text(content));
+            .aria("selected", if selected { "true" } else { "false" });
         if blocked {
-            return button.disabled();
+            return button.boolean("disabled", true);
         }
         button = button
             .data("kxed-date", value)
@@ -263,28 +270,41 @@ impl Calendar {
         button
     }
 
-    fn switch_title(&self, ctx: &ClosureCtx<'_>, purpose: String, title: HtmlButton) -> Html {
-        Tooltip::html(purpose, title.to_html())
+    fn render_switch_title(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        purpose: String,
+        title_html: String,
+        sink: &mut RenderSink<'_>,
+    ) {
+        Tooltip::raw_html(purpose, title_html)
             .key(format!("calendar-title-{}", self.target))
             .class(CALENDAR_TITLE_TOOLTIP.default_classes())
-            .render_schema(ctx)
+            .render_schema(ctx, sink);
     }
 }
 
-fn header(previous: HtmlButton, title: Html, next: HtmlButton) -> HtmlDiv {
-    HtmlDiv::new()
-        .class(ElementKind::CALENDAR_HEADER.default_classes())
-        .child(previous)
-        .child(title)
-        .child(next)
+fn render_header(
+    sink: &mut RenderSink<'_>,
+    previous: impl FnOnce(&mut RenderSink<'_>),
+    title: impl FnOnce(&mut RenderSink<'_>),
+    next: impl FnOnce(&mut RenderSink<'_>),
+) {
+    let attrs = AttrBag::new().class(ElementKind::CALENDAR_HEADER.default_classes());
+    write_el(sink, "div", &attrs, |s| {
+        previous(s);
+        title(s);
+        next(s);
+    });
 }
 
-fn static_title(content: &str) -> Html {
-    HtmlSpan::new()
+fn render_static_title(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(ElementKind::CALENDAR_TITLE.default_classes())
-        .aria("live", "polite")
-        .child(Html::text(content))
-        .to_html()
+        .aria("live", "polite");
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_escaped(content);
+    });
 }
 
 fn bound(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>, upper: bool) -> Option<CivilDate> {
@@ -300,9 +320,9 @@ fn clock(display: &str) -> String {
         .to_string()
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_raw(content);
+    });
 }

@@ -3,7 +3,7 @@
 use super::super::level::{parse_bound, CalendarLevel, PanelView};
 use super::super::DatePicker;
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{RenderOperation, SchemaComponent, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponent, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 fn params(values: &[&str]) -> String {

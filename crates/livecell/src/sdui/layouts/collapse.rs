@@ -7,8 +7,8 @@ use crate::sdui::schema::{
     Schema, SchemaSource, Size, Surface,
 };
 use crate::sdui::{
-    Assets, ComponentEvent, ComponentOperation, Html, HtmlDetails, HtmlDiv, HtmlSpan, HtmlSummary,
-    ToHtml,
+    push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, ComponentEvent,
+    ComponentOperation, PreEscaped, RenderSink,
 };
 use serde_json::Value;
 
@@ -19,8 +19,8 @@ pub struct CollapsePanel {
     key: String,
     header: Closure<String>,
     schema: SchemaSource,
-    content: Option<Closure<Html>>,
-    extra: Option<Closure<Html>>,
+    content: Option<Closure<PreEscaped<String>>>,
+    extra: Option<Closure<PreEscaped<String>>>,
     disabled: Closure<bool>,
     visible: Closure<bool>,
 }
@@ -44,13 +44,13 @@ impl CollapsePanel {
         self
     }
 
-    pub fn content(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn content(mut self, content: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.content = Some(content.into_closure());
         self
     }
 
     /// 标题栏右侧的操作区。它在 `<summary>` 之外渲染，里面的按钮不会触发开合。
-    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
+    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.extra = Some(extra.into_closure());
         self
     }
@@ -216,88 +216,99 @@ impl Collapse {
         })
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let open = self.open_panels(ctx);
-        let mut group = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-collapse")
             .data(Surface::DATA, self.surface.get(ctx).name())
             .data("livecell-key", format!("collapse:{}", self.name));
         if self.accordion {
-            group = group.class("kxed-collapse-accordion");
+            attrs = attrs.class("kxed-collapse-accordion");
         }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            group = group.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        for panel in self.panels.iter().filter(|panel| panel.visible.get(ctx)) {
-            group = group.child(self.panel_html(panel, open.contains(&panel.key), ctx));
-        }
-        group
-            .to_html()
-            .style(layouts_style())
-            .style(crate::sdui::style!(file: "assets/collapse.css"))
-            .with_assets(&self.assets)
+        write_el(sink, "div", &attrs, |s| {
+            for panel in self.panels.iter().filter(|panel| panel.visible.get(ctx)) {
+                self.render_panel(panel, open.contains(&panel.key), ctx, s);
+            }
+        });
+        push_style(sink, layouts_style());
+        push_style(sink, crate::sdui::style!(file: "assets/collapse.css"));
+        push_assets(sink, &self.assets);
     }
 
-    fn panel_html(&self, panel: &CollapsePanel, open: bool, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_panel(
+        &self,
+        panel: &CollapsePanel,
+        open: bool,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let disabled = panel.disabled.get(ctx);
-        let mut details = HtmlDetails::new().class("kxed-collapse-panel").data(
-            "livecell-key",
-            format!("collapse:{}:{}", self.name, panel.key),
-        );
-        if self.accordion {
-            details = details.attr("name", format!("kxed-collapse-{}", self.name));
-        }
-        if open {
-            details = details.open();
-        }
         let size = self.size.get(ctx).data_value();
-        let mut summary = HtmlSummary::new()
-            .class("kxed-collapse-header")
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-collapse-icon")
-                    .aria("hidden", "true"),
-            )
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-collapse-title")
-                    .child(Html::text(&panel.header.get(ctx))),
+        let mut item_attrs = AttrBag::new().class("kxed-collapse-item");
+        if panel.extra.is_some() {
+            item_attrs = item_attrs.class("kxed-collapse-has-extra");
+        }
+        write_el(sink, "div", &item_attrs, |s| {
+            let mut details_attrs = AttrBag::new().class("kxed-collapse-panel").data(
+                "livecell-key",
+                format!("collapse:{}:{}", self.name, panel.key),
             );
-        if let Some(size) = size {
-            summary = summary.data(Size::DATA, size);
-        }
-        if disabled {
-            // summary 的激活行为无法用 disabled 关掉：拦下 click（键盘的 Enter 与 Space 也经由 click），同时移出 Tab 顺序并声明 aria-disabled。
-            summary = summary
-                .aria("disabled", "true")
-                .tabindex(-1)
-                .attr("x-data", "{}")
-                .attr("x-on:click", "$event.preventDefault()");
-            details = details.class("kxed-collapse-disabled");
-        } else {
-            details = details
-                .attr("x-data", "{}")
-                .attr("x-on:toggle", self.toggle_script(&panel.key));
-        }
-        let mut body = HtmlDiv::new()
-            .class("kxed-collapse-body")
-            .child(panel.schema.get(ctx).render(ctx));
-        if let Some(content) = &panel.content {
-            body = body.child(content.get(ctx));
-        }
-        let mut item = HtmlDiv::new()
-            .class("kxed-collapse-item")
-            .child(details.child(summary).child(body));
-        if let Some(extra) = &panel.extra {
-            let mut area = HtmlDiv::new().class("kxed-collapse-extra");
-            if let Some(size) = size {
-                area = area.data(Size::DATA, size);
+            if self.accordion {
+                details_attrs = details_attrs.attr("name", format!("kxed-collapse-{}", self.name));
             }
-            item = item
-                .class("kxed-collapse-has-extra")
-                .child(area.child(extra.get(ctx)));
-        }
-        item.to_html()
+            if open {
+                details_attrs = details_attrs.boolean("open", true);
+            }
+            if disabled {
+                details_attrs = details_attrs.class("kxed-collapse-disabled");
+            } else {
+                details_attrs = details_attrs
+                    .attr("x-data", "{}")
+                    .attr("x-on:toggle", self.toggle_script(&panel.key));
+            }
+            write_el(s, "details", &details_attrs, |s2| {
+                let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
+                if let Some(size) = size {
+                    summary_attrs = summary_attrs.data(Size::DATA, size);
+                }
+                if disabled {
+                    // summary 的激活行为无法用 disabled 关掉：拦下 click（键盘的 Enter 与 Space 也经由 click），同时移出 Tab 顺序并声明 aria-disabled。
+                    summary_attrs = summary_attrs
+                        .aria("disabled", "true")
+                        .tabindex(-1)
+                        .attr("x-data", "{}")
+                        .attr("x-on:click", "$event.preventDefault()");
+                }
+                let header = panel.header.get(ctx);
+                write_el(s2, "summary", &summary_attrs, |s3| {
+                    let icon_attrs = AttrBag::new()
+                        .class("kxed-collapse-icon")
+                        .aria("hidden", "true");
+                    write_el(s3, "span", &icon_attrs, |_| {});
+                    let title_attrs = AttrBag::new().class("kxed-collapse-title");
+                    write_el(s3, "span", &title_attrs, |s4| s4.buf.push_escaped(&header));
+                });
+                let body_attrs = AttrBag::new().class("kxed-collapse-body");
+                write_el(s2, "div", &body_attrs, |s3| {
+                    panel.schema.get(ctx).render(ctx, s3);
+                    if let Some(content) = &panel.content {
+                        let html = content.get(ctx);
+                        s3.buf.push_raw(&html.0);
+                    }
+                });
+            });
+            if let Some(extra) = &panel.extra {
+                let mut area_attrs = AttrBag::new().class("kxed-collapse-extra");
+                if let Some(size) = size {
+                    area_attrs = area_attrs.data(Size::DATA, size);
+                }
+                let html = extra.get(ctx);
+                write_el(s, "div", &area_attrs, |s2| s2.buf.push_raw(&html.0));
+            }
+        });
     }
 
     /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。手风琴的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。

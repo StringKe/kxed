@@ -1,6 +1,8 @@
 use super::size::boxed;
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{Autocomplete, Cascader, DatePicker, TreeNode, TreeSelect, TreeState};
+use crate::sdui::{
+    render_to_string, Autocomplete, Cascader, DatePicker, TreeNode, TreeSelect, TreeState,
+};
 
 fn panel_tag<'a>(html: &'a str, class: &str) -> &'a str {
     let at = html
@@ -24,7 +26,7 @@ fn dropdown_panels_open_with_x_show_and_the_slide_class_pair() {
         ("kxed-calendar", boxed(DatePicker::make("due").calendar())),
     ];
     for (class, field) in panels {
-        let html = field.render_schema(&ClosureCtx::empty()).into_string();
+        let html = render_to_string(|sink| field.render_schema(&ClosureCtx::empty(), sink));
         let tag = panel_tag(&html, class);
         assert!(tag.contains("x-show=\"open\""), "{tag}");
         assert!(

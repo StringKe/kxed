@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::value::cell_text;
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 use kxed_utils::money::{parse_minor_units_i128, Currency, Money};
 use std::sync::{Arc, RwLock};
 use validation::{
@@ -194,7 +194,7 @@ impl MoneyInput {
         parse_minor_units_i128(text, scale).ok()
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, raw_value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let (currency, scale, minor_units) = {
@@ -219,61 +219,78 @@ impl MoneyInput {
             .filter(|text| !text.is_empty());
         let currency_symbol = currency
             .as_ref()
-            .map(|ccy| ccy.symbol().trim())
+            .map(|ccy| ccy.symbol().trim().to_owned())
             .filter(|text| !text.is_empty());
         let currency_as_suffix = currency.as_ref().is_some_and(Currency::is_symbol_suffix);
 
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input_attrs = prepared
+            .control_attributes()
             .class(MONEY_INPUT.default_classes())
             .id(&prepared.name)
-            .r#type("text")
-            .inputmode("decimal")
-            .autocomplete("off")
+            .attr("type", "text")
+            .attr("inputmode", "decimal")
+            .attr("autocomplete", "off")
             .name(&prepared.name)
-            .value(&display)
+            .attr("value", &display)
             .attr("style", MONEY_STYLE)
             .data("kxed-money", "")
             .data("kxed-money-scale", scale.to_string())
             .data("kxed-tabular-nums", "true");
         if minor_units {
-            input = input.data("kxed-money-minor-units", "true");
+            input_attrs = input_attrs.data("kxed-money-minor-units", "true");
         }
         if let Some(min) = &min {
-            input = input.data("min", min);
+            input_attrs = input_attrs.data("min", min);
         }
         if let Some(max) = &max {
-            input = input.data("max", max);
+            input_attrs = input_attrs.data("max", max);
         }
 
-        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-        if let Some(prefix) = &prepared.field().prefix {
-            wrap = wrap.child(affix(prefix.get(&ctx), false));
-        } else if !currency_as_suffix {
-            if let Some(symbol) = currency_symbol {
-                wrap = wrap.child(affix(Html::text(symbol), true));
-            }
-        }
-        wrap = wrap.child(input);
-        if let Some(suffix) = &prepared.field().suffix {
-            wrap = wrap.child(affix(suffix.get(&ctx), false));
-        } else if currency_as_suffix {
-            if let Some(symbol) = currency_symbol {
-                wrap = wrap.child(affix(Html::text(symbol), true));
-            }
-        }
-        prepared.wrap(wrap.to_html(), FieldChrome::Group, None)
+        let prefix_raw = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
+        let suffix_raw = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
+        let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &wrap_attrs, |s2| {
+                    if let Some(prefix) = &prefix_raw {
+                        render_affix_raw(prefix, false, s2);
+                    } else if !currency_as_suffix {
+                        if let Some(symbol) = &currency_symbol {
+                            render_affix_text(symbol, true, s2);
+                        }
+                    }
+                    write_void_el(s2.buf, "input", &input_attrs);
+                    if let Some(suffix) = &suffix_raw {
+                        render_affix_raw(suffix, false, s2);
+                    } else if currency_as_suffix {
+                        if let Some(symbol) = &currency_symbol {
+                            render_affix_text(symbol, true, s2);
+                        }
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 
-fn affix(content: Html, currency: bool) -> Html {
-    let mut span = HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content);
+fn render_affix_raw(content: &str, currency: bool, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
     if currency {
-        span = span.data("kxed-money-currency", "");
+        attrs = attrs.data("kxed-money-currency", "");
     }
-    span.to_html()
+    write_el(sink, "span", &attrs, |s| s.buf.push_raw(content));
+}
+
+fn render_affix_text(content: &str, currency: bool, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    if currency {
+        attrs = attrs.data("kxed-money-currency", "");
+    }
+    write_el(sink, "span", &attrs, |s| s.buf.push_escaped(content));
 }
 
 field_builders!(MoneyInput);

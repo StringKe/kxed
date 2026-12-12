@@ -17,7 +17,7 @@ fn delete_row(id: u64) -> Popconfirm {
 /// 触发按钮不带任何 wire 属性，唯一的结构化 call 挂在面板里的确认按钮上：点开浮层不会执行动作，只有确认才会发出 `deleteOrder`。
 #[test]
 fn action_is_only_bound_to_the_confirm_button_inside_the_panel() {
-    let html = delete_row(42).render().into_string();
+    let html = delete_row(42).render_to_string();
     assert_eq!(html.matches("data-livecell-click=").count(), 1, "{html}");
     let panel = html
         .find("role=\"alertdialog\"")
@@ -46,8 +46,7 @@ fn action_is_only_bound_to_the_confirm_button_inside_the_panel() {
 fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     let html = delete_row(7)
         .placement(OverlayPlacement::Bottom)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains(
         "x-data=\"kxedDisclosure({trigger: &#39;kxedPopconfirmTrigger&#39;, panel: &#39;kxedPopconfirmPanel&#39;})\""
     ));
@@ -87,14 +86,14 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
 
 #[test]
 fn clicking_outside_returns_focus_to_the_trigger_unless_another_control_took_it() {
-    let html = delete_row(3).render().into_string();
+    let html = delete_row(3).render_to_string();
     assert_eq!(attribute(&html, "x-on:click.outside"), Some("release()"));
 }
 
 /// 面板在匹配动作的校验通过的完成事件上才收起，失败时保留，与 Modal 一致。
 #[test]
 fn panel_closes_only_after_the_matching_action_completes_successfully() {
-    let html = delete_row(1).render().into_string();
+    let html = delete_row(1).render_to_string();
     assert!(
         html.contains(
             "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteOrder&quot;)\""
@@ -107,13 +106,11 @@ fn panel_closes_only_after_the_matching_action_completes_successfully() {
 fn authorization_hides_the_whole_popconfirm_and_primary_confirmation_is_supported() {
     assert!(delete_row(1)
         .authorize(false)
-        .render()
-        .__rendered()
+        .render_to_string()
         .is_empty());
     let html = Popconfirm::make("publish")
         .confirm_color(Color::Primary)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.contains(">publish</button>"),
         "trigger label defaults to the action name: {html}"

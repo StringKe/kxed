@@ -15,7 +15,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
+use crate::sdui::{write_el, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 /// 富文本字段。Trix 产出的 HTML 来自浏览器，是不可信输入：提交面先经 `sanitize_html` 白名单清洗，白名单取自 Trix 工具栏实际产出的元素；展示时用 `TextEntry::html`，它按同一白名单再清洗一次。
 pub struct RichText {
@@ -83,29 +83,40 @@ impl RichText {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let ids = control::Ids::new(&prepared.name);
-        let toolbar = toolbar::Toolbar {
-            id: &ids.toolbar,
-            tools: &self.tools,
-            disabled: !self.field.is_interactive(&ctx),
-            link_label: self.link_label.get(&ctx),
-            unlink_label: self.unlink_label.get(&ctx),
-            url_label: self.url_label.get(&ctx),
-            url_placeholder: self.url_placeholder.get(&ctx),
-            ctx: &ctx,
-        };
-        let control = HtmlDiv::new()
-            .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
-            .data("livecell-key", format!("rich-text:{}", prepared.name))
-            .attr("x-on:trix-change", "sync()")
-            .child(control::value_input(&prepared, &ids, &value))
-            .child(toolbar::render(&toolbar))
-            .child(control::editor(&prepared, &ctx, &ids))
-            .to_html();
-        prepared.wrap(control, FieldChrome::Group, None)
+        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let ids = control::Ids::new(&prepared.name);
+            let toolbar = toolbar::Toolbar {
+                id: &ids.toolbar,
+                tools: &self.tools,
+                disabled: !self.field.is_interactive(&ctx),
+                link_label: self.link_label.get(&ctx),
+                unlink_label: self.unlink_label.get(&ctx),
+                url_label: self.url_label.get(&ctx),
+                url_placeholder: self.url_placeholder.get(&ctx),
+                ctx: &ctx,
+            };
+            let attrs = AttrBag::new()
+                .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
+                .data("livecell-key", format!("rich-text:{}", prepared.name))
+                .attr("x-on:trix-change", "sync()");
+            write_el(s, "div", &attrs, |s| {
+                control::render_value_input(&prepared, &ids, &value, s);
+                toolbar::render(&toolbar, s);
+                control::render_editor(&prepared, &ctx, &ids, s);
+            });
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 

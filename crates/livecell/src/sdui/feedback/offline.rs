@@ -1,7 +1,7 @@
 //! OfflineNotice：已建立的连接断开后由 runtime 显示的断线提示条（`data-livecell-offline`），首屏隐藏，重连握手完成后收起；内容是一条通栏 warning Alert，固定在视口底部。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, StateAttrs};
-use crate::sdui::{Alert, Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_style, write_el, Alert, AttrBag, AttrBagExt, RenderSink};
 
 pub struct OfflineNotice {
     title: Closure<String>,
@@ -27,25 +27,20 @@ impl OfflineNotice {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class("kxed-offline-notice");
+        for (name, value) in StateAttrs::offline().pairs() {
+            attrs = attrs.attr(name, value);
+        }
+        attrs = attrs.boolean("hidden", true).aria("hidden", "true");
+        write_el(sink, "div", &attrs, |s| {
+            Alert::warning(self.title.get(ctx))
+                .description(self.description.get(ctx))
+                .banner()
+                .render_schema(ctx, s);
+        });
+        push_style(sink, super::offline_style());
     }
 }
 
-impl SchemaComponent for OfflineNotice {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let alert = Alert::warning(self.title.get(ctx))
-            .description(self.description.get(ctx))
-            .banner()
-            .render_schema(ctx);
-        let mut root = HtmlDiv::new().class("kxed-offline-notice");
-        for (name, value) in StateAttrs::offline().pairs() {
-            root = root.attr(name, value);
-        }
-        root.hidden(true)
-            .aria("hidden", "true")
-            .child(alert)
-            .to_html()
-            .style(super::offline_style())
-    }
-}
+crate::sdui::schema::impl_schema_render!(OfflineNotice);

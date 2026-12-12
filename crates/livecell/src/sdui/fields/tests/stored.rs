@@ -5,8 +5,8 @@ use crate::sdui::{
     Builder, BuilderBlock, Checkbox, CheckboxList, CheckboxOption, CodeEditor, ColorPicker,
     DatePicker, DateTimePicker, Hidden, KeyValue, KeyValueEntry, MarkdownEditor, NumberInput,
     Radio, RadioOption, RenderOperation, Repeater, RepeaterItem, RichText, Schema, SchemaComponent,
-    Select, SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker, Toggle,
-    ToggleButtonOption, ToggleButtons, Viewer,
+    SchemaComponentExt, Select, SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker,
+    Toggle, ToggleButtonOption, ToggleButtons, Viewer,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -28,7 +28,7 @@ fn renderer(component: impl SchemaComponent) -> Render {
         let errors = BTreeMap::new();
         let viewer = Viewer::anonymous();
         let ctx = ClosureCtx::for_render(&errors, state, &viewer, RenderOperation::Direct, false);
-        component.render_schema(&ctx).into_string()
+        component.render_schema_to_string(&ctx)
     })
 }
 

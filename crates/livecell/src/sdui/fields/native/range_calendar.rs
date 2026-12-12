@@ -5,10 +5,7 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::range_value::DateRange;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{
-    Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd,
-    HtmlTh, HtmlThead, HtmlTr, ToHtml,
-};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
@@ -53,7 +50,7 @@ pub(super) fn initial_month(range: &DateRange) -> CivilMonth {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn panel(
+pub(super) fn render_panel(
     ctx: &ClosureCtx<'_>,
     panel_id: &str,
     month: CivilMonth,
@@ -61,87 +58,102 @@ pub(super) fn panel(
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-    presets: Option<Html>,
-) -> Html {
+    presets: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
     let months = month_names(ctx);
     let weekdays: Vec<String> = WEEKDAYS.iter().map(|key| ctx.sdui(key)).collect();
     let title = format!("{} {}", months[(month.month - 1) as usize], month.year);
 
-    let prev = nav_button(-1, &ctx.sdui("sdui-calendar-previous-month"), interactive);
-    let next = nav_button(1, &ctx.sdui("sdui-calendar-next-month"), interactive);
-    let header = HtmlDiv::new()
-        .class(ElementKind::CALENDAR_HEADER.default_classes())
-        .child(prev)
-        .child(
-            HtmlSpan::new()
-                .class(ElementKind::CALENDAR_TITLE.default_classes())
-                .data("kxed-range-title", "")
-                .aria("live", "polite")
-                .child(Html::text(&title)),
-        )
-        .child(next);
-
-    let head = HtmlThead::new().child(HtmlTr::new().children((0..7).map(|column| {
-        let index = ((1 + column) % 7) as usize;
-        HtmlTh::new()
-            .scope("col")
-            .class(ElementKind::CALENDAR_WEEKDAY.default_classes())
-            .child(Html::text(&weekdays[index]))
-            .to_html()
-    })));
-
-    let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
-    let lead = (first + 7 - 1) % 7;
-    let mut cells: Vec<Html> = (0..lead).map(|_| blank()).collect();
-    cells.extend((1..=month.length()).map(|day| cell(month, day, range, min, max, interactive)));
-    while !cells.len().is_multiple_of(7) {
-        cells.push(blank());
-    }
-    let rows = cells
-        .chunks(7)
-        .map(|week| HtmlTr::new().children(week.to_vec()).to_html());
-
-    let grid = HtmlTable::new()
-        .class(ElementKind::CALENDAR_GRID.default_classes())
-        .aria("label", &title)
-        .child(head)
-        .child(HtmlTbody::new().data("kxed-range-body", "").children(rows));
-
-    let mut panel = slide_motion(HtmlDiv::new())
+    let panel_attrs = slide_motion(AttrBag::new())
         .id(panel_id)
         .class(RANGE_CALENDAR.default_classes())
         .data("kxed-calendar-view", "day")
         .attr("x-show", "open")
         .attr("x-cloak", "");
-    if let Some(presets) = presets {
-        panel = panel.child(presets);
+    let header_attrs = AttrBag::new().class(ElementKind::CALENDAR_HEADER.default_classes());
+    let title_attrs = AttrBag::new()
+        .class(ElementKind::CALENDAR_TITLE.default_classes())
+        .data("kxed-range-title", "")
+        .aria("live", "polite");
+    let grid_attrs = AttrBag::new()
+        .class(ElementKind::CALENDAR_GRID.default_classes())
+        .aria("label", &title);
+    let th_attrs = AttrBag::new()
+        .attr("scope", "col")
+        .class(ElementKind::CALENDAR_WEEKDAY.default_classes());
+    let tbody_attrs = AttrBag::new().data("kxed-range-body", "");
+
+    let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
+    let lead = (first + 7 - 1) % 7;
+    let mut slots: Vec<Option<u32>> = vec![None; lead as usize];
+    slots.extend((1..=month.length()).map(Some));
+    while !slots.len().is_multiple_of(7) {
+        slots.push(None);
     }
-    panel.child(header).child(grid).to_html()
+
+    write_el(sink, "div", &panel_attrs, |s| {
+        presets(s);
+        write_el(s, "div", &header_attrs, |s| {
+            render_nav_button(-1, &ctx.sdui("sdui-calendar-previous-month"), interactive, s);
+            write_el(s, "span", &title_attrs, |s| {
+                s.buf.push_escaped(&title);
+            });
+            render_nav_button(1, &ctx.sdui("sdui-calendar-next-month"), interactive, s);
+        });
+        write_el(s, "table", &grid_attrs, |s| {
+            write_el(s, "thead", &AttrBag::new(), |s| {
+                write_el(s, "tr", &AttrBag::new(), |s| {
+                    for column in 0..7 {
+                        let index = ((1 + column) % 7) as usize;
+                        write_el(s, "th", &th_attrs, |s| {
+                            s.buf.push_escaped(&weekdays[index]);
+                        });
+                    }
+                });
+            });
+            write_el(s, "tbody", &tbody_attrs, |s| {
+                for week in slots.chunks(7) {
+                    write_el(s, "tr", &AttrBag::new(), |s| {
+                        for slot in week {
+                            match slot {
+                                Some(day) => render_cell(month, *day, range, min, max, interactive, s),
+                                None => render_blank(s),
+                            }
+                        }
+                    });
+                }
+            });
+        });
+    });
 }
 
-fn nav_button(delta: i32, label: &str, interactive: bool) -> HtmlButton {
-    let mut button = HtmlButton::new()
-        .r#type("button")
+fn render_nav_button(delta: i32, label: &str, interactive: bool, sink: &mut RenderSink<'_>) {
+    let mut button = AttrBag::new()
+        .attr("type", "button")
         .class(ElementKind::CALENDAR_NAV.default_classes())
         .aria("label", label)
-        .data("kxed-range-nav", delta.to_string())
-        .child(icons::step(delta < 0));
+        .data("kxed-range-nav", delta.to_string());
     if !interactive {
-        button = button.disabled();
+        button = button.boolean("disabled", true);
     }
-    button
+    write_el(sink, "button", &button, |s| {
+        icons::step(delta < 0).render_to(s);
+    });
 }
 
-fn cell(
+fn render_cell(
     month: CivilMonth,
     day: u32,
     range: &DateRange,
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let Some(date) = month.day(day) else {
-        return blank();
+        render_blank(sink);
+        return;
     };
     let iso = date.iso();
     let is_start = range.start.as_deref() == Some(iso.as_str());
@@ -154,12 +166,11 @@ fn cell(
     let blocked =
         min.is_some_and(|lo| iso.as_str() < lo) || max.is_some_and(|hi| iso.as_str() > hi);
 
-    let mut button = HtmlButton::new()
-        .r#type("button")
+    let mut button = AttrBag::new()
+        .attr("type", "button")
         .class(ElementKind::CALENDAR_DAY.default_classes())
         .data("kxed-range-date", &iso)
-        .aria("selected", if selected { "true" } else { "false" })
-        .child(Html::text(&day.to_string()));
+        .aria("selected", if selected { "true" } else { "false" });
     if is_start && is_end {
         button = button.data("kxed-range-edge", "both");
     } else if is_start {
@@ -171,18 +182,19 @@ fn cell(
         button = button.data("kxed-in-range", "true");
     }
     if !interactive || blocked {
-        button = button.disabled();
+        button = button.boolean("disabled", true);
     }
-    HtmlTd::new()
-        .class(ElementKind::CALENDAR_CELL.default_classes())
-        .child(button)
-        .to_html()
+    let td_attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
+    write_el(sink, "td", &td_attrs, |s| {
+        write_el(s, "button", &button, |s| {
+            s.buf.push_escaped(&day.to_string());
+        });
+    });
 }
 
-fn blank() -> Html {
-    HtmlTd::new()
-        .class(ElementKind::CALENDAR_CELL.default_classes())
-        .to_html()
+fn render_blank(sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::CALENDAR_CELL.default_classes());
+    write_el(sink, "td", &attrs, |_| {});
 }
 
 /// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
@@ -197,15 +209,14 @@ pub(super) struct Part {
 }
 
 impl Part {
-    pub(super) fn render(self, attributes: HtmlAttributes) -> Html {
-        let mut input = HtmlInput::new()
-            .with_attributes(attributes)
+    pub(super) fn render(self, attributes: AttrBag, sink: &mut RenderSink<'_>) {
+        let mut input = attributes
             .id(self.id)
-            .r#type("text")
-            .autocomplete("off")
-            .pattern(ISO_DATE_PATTERN)
-            .value(self.value.unwrap_or_default())
-            .placeholder(self.placeholder)
+            .attr("type", "text")
+            .attr("autocomplete", "off")
+            .attr("pattern", ISO_DATE_PATTERN)
+            .attr("value", self.value.unwrap_or_default())
+            .attr("placeholder", self.placeholder)
             .aria("label", self.label)
             .data("kxed-range-part", self.role);
         if self.opens_panel {
@@ -214,8 +225,8 @@ impl Part {
                 .attr("x-on:click", "open = true");
         }
         if self.disabled {
-            input = input.disabled();
+            input = input.boolean("disabled", true);
         }
-        input.to_html()
+        write_void_el(sink.buf, "input", &input);
     }
 }

@@ -1,7 +1,8 @@
 //! 值载体与编辑区。wire 契约挂在 hidden input 上，可见控件属性挂在 `<trix-editor>` 上，两者靠 id 关联：Trix 从 `input` 属性指向的元素读初值，并在每次变更后写回它的 value。
 
+use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{ClosureCtx, PreparedField};
-use crate::sdui::{Html, HtmlElement, HtmlInput, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
 
 /// hidden input 的 ref 名，与 runtime `kxedRichtext` 读的 `$refs.richTextValue` 一致。ref 注册在字段外壳那一层 `x-data` 上，每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
 pub(super) const VALUE_REF: &str = "richTextValue";
@@ -27,39 +28,50 @@ impl Ids {
 }
 
 /// 承载字段值的 hidden input。值只进 `value` 属性，按属性规则转义，因此存进来的 HTML 不会在这里变成可执行标记。
-pub(super) fn value_input(prepared: &PreparedField<'_>, ids: &Ids, value: &str) -> Html {
-    HtmlInput::new()
-        .with_attributes(
-            prepared
-                .control_attributes()
-                .without("class")
-                .without("placeholder")
-                .without("autofocus"),
-        )
+pub(super) fn render_value_input(
+    prepared: &PreparedField<'_>,
+    ids: &Ids,
+    value: &str,
+    sink: &mut RenderSink<'_>,
+) {
+    let base = without_attrs(
+        &prepared.control_attributes(),
+        &["class", "placeholder", "autofocus"],
+    );
+    let attrs = AttrBag::new()
         .id(&ids.value)
-        .r#type("hidden")
+        .merge(&base)
         .name(&prepared.name)
-        .value(value)
-        .attr("x-ref", VALUE_REF)
-        .to_html()
+        .attr("type", "hidden")
+        .attr("value", value)
+        .attr("x-ref", VALUE_REF);
+    write_void_el(sink.buf, "input", &attrs);
 }
 
 /// 编辑区。它不带任何子节点：内容由 Trix 从 hidden input 的 value 载入，服务端一侧永远不把这段 HTML 写成标记。
 /// wire 属性留在 hidden input 上，因为 runtime 的读值与表单态恢复只认 input、select、textarea 三种元素。
-pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
+pub(super) fn render_editor(
+    prepared: &PreparedField<'_>,
+    ctx: &ClosureCtx<'_>,
+    ids: &Ids,
+    sink: &mut RenderSink<'_>,
+) {
     let field = prepared.field();
-    let control = prepared
-        .control_attributes()
-        .without("data-livecell-model")
-        .without("data-livecell-events")
-        .without("data-livecell-debounce")
-        .without("data-livecell-restore")
-        .without("data-livecell-bind")
-        .without("required")
-        .without("disabled")
-        .without("readonly");
+    let control = without_attrs(
+        &prepared.control_attributes(),
+        &[
+            "data-livecell-model",
+            "data-livecell-events",
+            "data-livecell-debounce",
+            "data-livecell-restore",
+            "data-livecell-bind",
+            "required",
+            "disabled",
+            "readonly",
+        ],
+    );
     // `<trix-editor>` 不是 labelable 元素，`<label for>` 指过来也不会成为它的名称。
-    let mut attributes = prepared.labelled(control);
+    let mut attributes = AttrBag::new().id(&ids.editor).merge(&prepared.labelled(control));
     // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住；aria 状态区分禁用与只读，读屏与外框样式据此取不同的外观。
     if field.is_disabled(ctx) {
         attributes = attributes
@@ -70,11 +82,9 @@ pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &I
             .attr("contenteditable", "false")
             .aria("readonly", "true");
     }
-    HtmlElement::new("trix-editor")
-        .with_attributes(attributes)
-        .id(&ids.editor)
+    let attributes = attributes
         .data("livecell-invalid-for", &prepared.name)
         .attr("input", &ids.value)
-        .attr("toolbar", &ids.toolbar)
-        .to_html()
+        .attr("toolbar", &ids.toolbar);
+    write_el(sink, "trix-editor", &attributes, |_| {});
 }

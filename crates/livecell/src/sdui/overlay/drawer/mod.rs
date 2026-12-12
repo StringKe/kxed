@@ -8,10 +8,10 @@ use super::{state_key, OverlaySize};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema, Schema,
-    SchemaComponent, SchemaSource,
+    SchemaSource,
 };
 use crate::sdui::value::boolean_state;
-use crate::sdui::{Assets, ComponentEvent, ComponentOperation, EventCtx, Html};
+use crate::sdui::{Assets, ComponentEvent, ComponentOperation, EventCtx, RenderSink};
 use serde_json::Value;
 
 /// Drawer 开合在 field store 里的顶层命名空间。开合是 UI 状态，独占顶层键才不会与产品字段撞名，也不会被字段的 dehydrate 带进提交面。
@@ -251,16 +251,12 @@ impl Drawer {
         ctx.write_field(drawer_field(key), Value::Bool(false));
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::render(self, ctx, sink);
     }
 }
 
-impl SchemaComponent for Drawer {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render::render(self, ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Drawer);
 
 fn has_form_inputs(html: &str) -> bool {
     html.contains("<input")

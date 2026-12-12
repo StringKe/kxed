@@ -1,6 +1,8 @@
 use super::{Repeater, RepeaterColumn, RepeaterItem};
 use crate::sdui::schema::{AsField, ClosureCtx};
-use crate::sdui::{Dehydrator, RenderOperation, Schema, TextInput, Validator, Viewer};
+use crate::sdui::{
+    Dehydrator, RenderOperation, Schema, SchemaComponentExt, TextInput, Validator, Viewer,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -22,7 +24,7 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
 
 #[test]
 fn collapsible_items_toggle_local_alpine_state_only() {
-    let html = members().collapsed().render().into_string();
+    let html = members().collapsed().render_to_string();
     assert!(html.contains("x-data=\"{open:false}\""), "{html}");
     assert!(html.contains("class=\"kxed-repeater-toggle\""), "{html}");
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
@@ -40,24 +42,24 @@ fn collapsible_items_toggle_local_alpine_state_only() {
         "{html}"
     );
 
-    let plain = members().render().into_string();
+    let plain = members().render_to_string();
     assert!(!plain.contains("x-show=\"open\""), "{plain}");
     assert!(!plain.contains("kxed-repeater-body"), "{plain}");
 }
 
 #[test]
 fn item_count_bounds_remove_the_buttons_that_would_break_them() {
-    let capped = members().max_items(2).render().into_string();
+    let capped = members().max_items(2).render_to_string();
     assert!(
         !capped.contains("data-livecell-click=\"$field.add\""),
         "{capped}"
     );
 
-    let floored = members().min_items(2).render().into_string();
+    let floored = members().min_items(2).render_to_string();
     assert!(!floored.contains("aria-label=\"Remove\""), "{floored}");
     assert!(floored.contains("aria-label=\"Move down\""), "{floored}");
 
-    let fixed = members().without_reordering().render().into_string();
+    let fixed = members().without_reordering().render_to_string();
     assert!(!fixed.contains("aria-label=\"Move down\""), "{fixed}");
     assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
 }
@@ -68,8 +70,7 @@ fn the_remove_button_is_marked_by_class_in_every_locale() {
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
     let html = members()
-        .render_with_context(&ClosureCtx::empty().with_page_language(page))
-        .into_string();
+        .render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
     assert!(html.contains("aria-label=\"移除\""), "{html}");
     assert_eq!(html.matches("kxed-repeater-remove").count(), 2, "{html}");
 }
@@ -107,8 +108,7 @@ fn cloning_sends_the_item_identity_to_field_duplicate() {
             Repeater::make("members")
                 .cloneable()
                 .schema(Schema::new().component(TextInput::make("email")))
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]\"";
@@ -133,8 +133,7 @@ fn cloning_puts_no_unrendered_item_values_on_the_page() {
                         .component(TextInput::make("email"))
                         .component(TextInput::make("note").visible(false)),
                 )
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(
@@ -173,7 +172,7 @@ fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
                 .component(phones),
         );
         let html = with_state(state.clone(), |ctx: &ClosureCtx<'_>| {
-            members.render_with_context(ctx).into_string()
+            members.render_schema_to_string(ctx)
         });
         (html, calls.load(Ordering::SeqCst))
     };
@@ -207,7 +206,7 @@ fn declared_items_are_matched_by_one_key_index() {
         .map(|index| json!({"id": format!("k{index}")}))
         .collect();
     let html = with_state(json!({ "members": owned }), |ctx: &ClosureCtx<'_>| {
-        members.render_with_context(ctx).into_string()
+        members.render_schema_to_string(ctx)
     });
     assert!(
         html.contains("repeater:members:k999"),
@@ -234,8 +233,7 @@ fn item_label_falls_back_to_content_and_stays_per_item() {
                         .to_string()
                 })
                 .schema(Schema::new().component(TextInput::make("email")))
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(

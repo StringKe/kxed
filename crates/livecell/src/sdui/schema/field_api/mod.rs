@@ -100,7 +100,9 @@ macro_rules! field_builders {
                 let prefix = prefix.into_closure();
                 self.field.prefix = Some($crate::sdui::Closure::new(move |ctx| {
                     let text = prefix.get(ctx);
-                    $crate::sdui::Html::text(&text)
+                    let mut out = String::with_capacity(text.len());
+                    $crate::sdui::escape_text_into(&mut out, &text);
+                    out
                 }));
                 self
             }
@@ -108,20 +110,22 @@ macro_rules! field_builders {
                 let suffix = suffix.into_closure();
                 self.field.suffix = Some($crate::sdui::Closure::new(move |ctx| {
                     let text = suffix.get(ctx);
-                    $crate::sdui::Html::text(&text)
+                    let mut out = String::with_capacity(text.len());
+                    $crate::sdui::escape_text_into(&mut out, &text);
+                    out
                 }));
                 self
             }
             pub fn prefix_html(
                 mut self,
-                prefix: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                prefix: impl $crate::sdui::IntoClosure<String>,
             ) -> Self {
                 self.field.prefix = Some(prefix.into_closure());
                 self
             }
             pub fn suffix_html(
                 mut self,
-                suffix: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                suffix: impl $crate::sdui::IntoClosure<String>,
             ) -> Self {
                 self.field.suffix = Some(suffix.into_closure());
                 self

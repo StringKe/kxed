@@ -4,7 +4,7 @@
 mod tests;
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, Style, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, Style};
 
 /// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,12 +51,12 @@ impl OptionGrid {
 
 /// 把多列样式写到选项容器上。列数未配置时原样返回，容器不带任何多余属性。
 pub(super) fn apply_grid(
-    group: HtmlDiv,
+    group: AttrBag,
     grid: &OptionGrid,
     ctx: &ClosureCtx<'_>,
     options: usize,
     leading_rows: usize,
-) -> HtmlDiv {
+) -> AttrBag {
     let Some(declarations) = grid.declarations(ctx, options, leading_rows) else {
         return group;
     };
@@ -69,7 +69,7 @@ pub(super) fn apply_grid(
     }
 }
 
-/// 一条选项的可见文案。`html` 是显式出口，默认关，打开时经 `sanitize_html` 清洗后不转义；作者不主动打开时标签与描述一律经 `Html::text`。
+/// 一条选项的可见文案。`html` 是显式出口，默认关，打开时经 `sanitize_html` 清洗后不转义；作者不主动打开时标签与描述一律转义输出。
 pub(super) struct OptionText<'a> {
     label: &'a str,
     description: Option<&'a str>,
@@ -108,34 +108,36 @@ impl<'a> OptionText<'a> {
         self.description.is_some()
     }
 
-    pub fn render(&self) -> Html {
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
         if self.description.is_none() && self.wrap {
-            return self.markup(self.label);
+            self.write_markup(self.label, sink);
+            return;
         }
-        let mut text = HtmlSpan::new().class(ElementKind::OPTION_TEXT.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::OPTION_TEXT.default_classes());
         if !self.wrap {
-            text = text.class(ElementKind::OPTION_NOWRAP.default_classes());
+            attrs = attrs.class(ElementKind::OPTION_NOWRAP.default_classes());
         }
-        text = text.child(
-            HtmlSpan::new()
-                .class(ElementKind::OPTION_LABEL.default_classes())
-                .child(self.markup(self.label)),
-        );
-        if let Some(description) = self.description {
-            text = text.child(
-                HtmlSpan::new()
-                    .class(ElementKind::OPTION_DESCRIPTION.default_classes())
-                    .child(self.markup(description)),
-            );
-        }
-        text.to_html()
+        write_el(sink, "span", &attrs, |s| {
+            let label_attrs = AttrBag::new().class(ElementKind::OPTION_LABEL.default_classes());
+            write_el(s, "span", &label_attrs, |s2| {
+                self.write_markup(self.label, s2);
+            });
+            if let Some(description) = self.description {
+                let desc_attrs =
+                    AttrBag::new().class(ElementKind::OPTION_DESCRIPTION.default_classes());
+                write_el(s, "span", &desc_attrs, |s2| {
+                    self.write_markup(description, s2);
+                });
+            }
+        });
     }
 
-    fn markup(&self, text: &str) -> Html {
+    fn write_markup(&self, text: &str, sink: &mut RenderSink<'_>) {
         if self.html {
-            Html::dangerously_from_raw(crate::sdui::sanitize_html(text))
+            let clean = crate::sdui::sanitize_html(text);
+            sink.buf.push_raw(&clean);
         } else {
-            Html::text(text)
+            sink.buf.push_escaped(text);
         }
     }
 }

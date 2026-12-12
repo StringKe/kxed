@@ -117,8 +117,8 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
         ACTION_SET_TIMEZONE,
     };
     use crate::sdui::{
-        ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveResult,
-        LivecellRuntime, RenderCtx, RenderOperation, SchemaComponent, Viewer,
+        ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, LiveComponent, LiveResult,
+        LivecellRuntime, RenderCtx, RenderOperation, RenderSink, SchemaComponent, Viewer,
     };
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -155,20 +155,19 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             let errors = BTreeMap::new();
             let state = json!({"at": "2026-09-05T11:22:00Z"});
             let viewer = Viewer::anonymous();
             let cctx =
                 ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-            let field_html = DateTimePicker::make("at")
+            sink.buf.push_static("<div data-saved=\"");
+            sink.buf.push_attr_escaped(&self.saved_utc);
+            sink.buf.push_static("\">");
+            DateTimePicker::make("at")
                 .viewer_time_zone()
-                .render_schema(&cctx)
-                .into_string();
-            Html::dangerously_from_raw(format!(
-                "<div data-saved=\"{}\">{field_html}</div>",
-                self.saved_utc
-            ))
+                .render_schema(&cctx, sink);
+            sink.buf.push_static("</div>");
         }
     }
 

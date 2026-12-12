@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     Schema, SchemaComponent, Size, Surface,
 };
 use crate::sdui::table::escape_segment;
-use crate::sdui::{Assets, Html};
+use crate::sdui::{push_assets, Assets, RenderSink};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -218,7 +218,7 @@ impl LocalizedTabs {
         out
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let tabs = self.locales.iter().map(|locale| {
             let schema = (self.builder)(&locale.code, ctx);
             Tab::make(locale.label.clone())
@@ -240,7 +240,8 @@ impl LocalizedTabs {
         if self.kind == TabsType::Card {
             inner = inner.card();
         }
-        inner.render_with_context(ctx).with_assets(&self.assets)
+        inner.render_with_context(ctx, sink);
+        push_assets(sink, &self.assets);
     }
 }
 
@@ -301,7 +302,7 @@ mod tests {
         let errors = BTreeMap::new();
         let viewer = Viewer::anonymous();
         let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-        let html = tabs.render_with_context(&ctx).into_string();
+        let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
         assert!(html.contains("placeholder=\"ctx-ok\""), "{html}");
         assert!(html.contains("value=\"首页\""), "{html}");
         let unpacked =

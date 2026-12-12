@@ -5,7 +5,10 @@ use super::tree::Node;
 use super::CascaderOption;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::tree::{toggle_check, TreeIndex};
-use crate::sdui::{conduct, RenderOperation, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer};
+use crate::sdui::{
+    conduct, RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState,
+    Viewer,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -69,7 +72,7 @@ fn tree_select_value(checked: Value, strategy: ShowChecked) -> String {
     let viewer = Viewer::anonymous();
     let store = json!({ "region": checked });
     let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, false);
-    let html = select.render_with_context(&ctx).into_string();
+    let html = select.render_schema_to_string(&ctx);
     let at = html.find("type=\"hidden\"").expect("hidden input");
     let tag = &html[html[..at].rfind("<input").expect("input start")..];
     let tag = &tag[..tag.find('>').expect("input end")];

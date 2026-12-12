@@ -6,11 +6,11 @@ use crate::sdui::schema::{
     },
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlP, ToHtml};
+use crate::sdui::{escape_text_into, write_el, Lazy, PreEscaped, RenderSink};
 
 pub struct Placeholder {
     pub(super) field: Field,
-    content: Closure<Html>,
+    content: Closure<PreEscaped<String>>,
 }
 
 impl Placeholder {
@@ -25,17 +25,21 @@ impl Placeholder {
         field.label = Some(Closure::value(String::new()));
         Self {
             field,
-            content: Closure::value(Html::default()),
+            content: Closure::value(PreEscaped(String::new())),
         }
     }
 
     pub fn content(mut self, content: impl IntoClosure<String>) -> Self {
         let content = content.into_closure();
-        self.content = Closure::new(move |ctx| Html::text(&content.get(ctx)));
+        self.content = Closure::new(move |ctx| {
+            let mut out = String::new();
+            escape_text_into(&content.get(ctx), &mut out);
+            PreEscaped(out)
+        });
         self
     }
 
-    pub fn content_html(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn content_html(mut self, content: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.content = content.into_closure();
         self
     }
@@ -77,17 +81,19 @@ impl Placeholder {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let content = self.content.get(&prepared.ctx());
         let attributes = prepared.control_attributes();
         prepared.wrap(
-            HtmlP::new()
-                .with_attributes(attributes)
-                .child(content)
-                .to_html(),
+            Lazy(|s| {
+                write_el(s, "p", &attributes, |s| {
+                    s.buf.push_raw(content.as_str());
+                });
+            }),
             FieldChrome::Group,
             None,
-        )
+            sink,
+        );
     }
 }

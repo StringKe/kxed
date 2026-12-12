@@ -1,7 +1,7 @@
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    Dehydrator, RenderOperation, Schema, SecretInput, Viewer, SECRET_EXISTING_SENTINEL,
-    SECRET_MASK_PLACEHOLDER,
+    Dehydrator, RenderOperation, Schema, SchemaComponentExt, SecretInput, Viewer,
+    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
 };
 use crate::Locale;
 use serde_json::{json, Value};
@@ -14,8 +14,7 @@ fn secret_input_create_mode_renders_password_with_toggle_and_required() {
         .placeholder("Enter API key")
         .required()
         .revealable()
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("type=\"password\""), "{html}");
     assert!(html.contains("value=\"\""), "{html}");
@@ -41,7 +40,7 @@ fn secret_input_edit_mode_never_echoes_existing_value_and_localizes_placeholder(
         .with_language(&zh, None);
 
     let field = SecretInput::make("api_key").required();
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
 
     assert!(!html.contains("enc:v1:super-secret-ciphertext"), "{html}");
     assert!(html.contains("value=\"\""), "{html}");
@@ -68,7 +67,7 @@ fn secret_input_explicit_has_existing_and_custom_placeholder() {
             ctx.get("has_webhook_secret") == Some(&Value::Bool(true))
         })
         .existing_placeholder("•••••••• (saved)");
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
 
     assert!(html.contains("value=\"\""), "{html}");
     assert!(

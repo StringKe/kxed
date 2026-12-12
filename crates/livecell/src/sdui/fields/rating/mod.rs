@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, Style, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
 
 #[cfg(test)]
 mod tests;
@@ -82,128 +82,154 @@ impl Rating {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let count = self.count.get(&ctx).max(1);
         let selected = value.trim().parse::<f64>().unwrap_or(0.0);
         if prepared.field().readonly.get(&ctx) {
-            return prepared.wrap(
-                display(count, selected, self.color),
+            let color = self.color;
+            prepared.wrap(
+                Lazy(|s| render_display(count, selected, color, s)),
                 FieldChrome::Group,
                 None,
+                sink,
             );
+            return;
         }
         let allow_half = self.allow_half.get(&ctx);
         let allow_clear = self.allow_clear.get(&ctx);
-        let mut options = Vec::new();
+        let base_attrs = prepared.control_attributes();
+        let field_name = prepared.name.clone();
+        let clear_label = allow_clear.then(|| ctx.sdui("sdui-rating-clear"));
         let steps = u32::from(count) * if allow_half { 2 } else { 1 };
-        for step in (1..=steps).rev() {
-            let star_value = f64::from(step) / if allow_half { 2.0 } else { 1.0 };
-            let text = format_rating(star_value);
-            let half = allow_half && step % 2 == 1;
-            options.push(star(
-                &prepared,
-                &text,
-                count,
-                half,
-                (selected - star_value).abs() < f64::EPSILON,
-            ));
-        }
-        if allow_clear {
-            options.push(clear(&prepared, selected <= 0.0));
-        }
-        let mut group = HtmlDiv::new()
+        let mut group = AttrBag::new()
             .class(RATING.default_classes())
             .role("radiogroup");
         if let Some(color) = self.color {
             group = group.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
         }
-        prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &group, |s| {
+                    for step in (1..=steps).rev() {
+                        let star_value = f64::from(step) / if allow_half { 2.0 } else { 1.0 };
+                        let text = format_rating(star_value);
+                        let half = allow_half && step % 2 == 1;
+                        render_star(
+                            &base_attrs,
+                            &field_name,
+                            &text,
+                            count,
+                            half,
+                            (selected - star_value).abs() < f64::EPSILON,
+                            s,
+                        );
+                    }
+                    if let Some(clear_label) = &clear_label {
+                        render_clear(&base_attrs, &field_name, clear_label, selected <= 0.0, s);
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 
-fn star(
-    prepared: &crate::sdui::schema::PreparedField<'_>,
+fn render_star(
+    base_attrs: &AttrBag,
+    field_name: &str,
     text: &str,
     count: u16,
     half: bool,
     checked: bool,
-) -> Html {
-    let id = format!("{}-{text}", prepared.name);
-    let mut input = HtmlInput::new()
-        .with_attributes(prepared.control_attributes())
+    sink: &mut RenderSink<'_>,
+) {
+    let id = format!("{field_name}-{text}");
+    let mut input = base_attrs
+        .clone()
         .class("kxed-sr-only")
         .class("kxed-rating-input")
         .id(&id)
-        .r#type("radio")
-        .name(&prepared.name)
-        .value(text);
+        .attr("type", "radio")
+        .name(field_name)
+        .attr("value", text);
     if checked {
-        input = input.checked();
+        input = input.boolean("checked", true);
     }
-    let mut label = HtmlLabel::new()
+    let mut label = AttrBag::new()
         .class(RATING_STAR.default_classes())
-        .r#for(&id)
-        .data("livecell-key", format!("option:{}:{text}", prepared.name))
-        .child(
-            HtmlSpan::new()
-                .class("kxed-sr-only")
-                .child(Html::text(&format!("{text} / {count}"))),
-        );
+        .attr("for", &id)
+        .data("livecell-key", format!("option:{field_name}:{text}"));
     if half {
         label = label.class(RATING_STAR_HALF.default_classes());
     }
-    Html::fragment([input.to_html(), label.to_html()])
+    let sr_attrs = AttrBag::new().class("kxed-sr-only");
+    write_void_el(sink.buf, "input", &input);
+    write_el(sink, "label", &label, |s| {
+        write_el(s, "span", &sr_attrs, |s| {
+            s.buf.push_escaped(&format!("{text} / {count}"));
+        });
+    });
 }
 
-fn clear(prepared: &crate::sdui::schema::PreparedField<'_>, checked: bool) -> Html {
-    let id = format!("{}-clear", prepared.name);
-    let mut input = HtmlInput::new()
-        .with_attributes(prepared.control_attributes())
+fn render_clear(
+    base_attrs: &AttrBag,
+    field_name: &str,
+    clear_label: &str,
+    checked: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let id = format!("{field_name}-clear");
+    let mut input = base_attrs
+        .clone()
         .class("kxed-sr-only")
         .class("kxed-rating-input")
         .id(&id)
-        .r#type("radio")
-        .name(&prepared.name)
-        .value("0");
+        .attr("type", "radio")
+        .name(field_name)
+        .attr("value", "0");
     if checked {
-        input = input.checked();
+        input = input.boolean("checked", true);
     }
-    let label = HtmlLabel::new()
+    let label = AttrBag::new()
         .class(RATING_CLEAR.default_classes())
-        .r#for(&id)
-        .data("livecell-key", format!("option:{}:0", prepared.name))
-        .child(
-            HtmlSpan::new()
-                .class("kxed-sr-only")
-                .child(Html::text(&prepared.ctx().sdui("sdui-rating-clear"))),
-        );
-    Html::fragment([input.to_html(), label.to_html()])
+        .attr("for", &id)
+        .data("livecell-key", format!("option:{field_name}:0"));
+    let sr_attrs = AttrBag::new().class("kxed-sr-only");
+    write_void_el(sink.buf, "input", &input);
+    write_el(sink, "label", &label, |s| {
+        write_el(s, "span", &sr_attrs, |s| {
+            s.buf.push_escaped(clear_label);
+        });
+    });
 }
 
 /// readonly 展示：HTML 的 `readonly` 属性对 radio 没有约束力，因此只读态改渲染一段不可交互的 `role="img"` 星形展示，而不是带 `readonly` 的原生控件。
-fn display(count: u16, selected: f64, color: Option<Color>) -> Html {
-    let stars = (1..=count).map(|index| {
-        let mut item = HtmlSpan::new().class(RATING_DISPLAY_STAR.default_classes());
-        let filled = f64::from(index) - selected;
-        if filled <= 0.0 {
-            item = item.data("filled", "");
-        } else if filled < 1.0 {
-            item = item
-                .class(RATING_STAR_HALF.default_classes())
-                .data("filled", "");
-        }
-        item.to_html()
-    });
-    let mut wrapper = HtmlSpan::new()
+fn render_display(count: u16, selected: f64, color: Option<Color>, sink: &mut RenderSink<'_>) {
+    let mut wrapper = AttrBag::new()
         .class(RATING_DISPLAY.default_classes())
         .role("img")
         .aria("label", format!("{} / {count}", format_rating(selected)));
     if let Some(color) = color {
         wrapper = wrapper.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
     }
-    wrapper.children(stars).to_html()
+    write_el(sink, "span", &wrapper, |s| {
+        for index in 1..=count {
+            let mut item = AttrBag::new().class(RATING_DISPLAY_STAR.default_classes());
+            let filled = f64::from(index) - selected;
+            if filled <= 0.0 {
+                item = item.data("filled", "");
+            } else if filled < 1.0 {
+                item = item
+                    .class(RATING_STAR_HALF.default_classes())
+                    .data("filled", "");
+            }
+            write_el(s, "span", &item, |_| {});
+        }
+    });
 }
 
 /// 半星取值固定落在 `.5` 上，避免浮点误差把 "3.5" 写成 "3.4999999999999996"。

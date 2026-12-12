@@ -3,7 +3,7 @@
 use super::builders::{action_chrome_builders, action_control_builders};
 use super::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlButton, ToHtml};
+use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 pub struct Button {
@@ -54,36 +54,39 @@ impl Button {
         self.button_type("submit")
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let button = self.render_control(ctx);
-        if button.__rendered().is_empty() {
-            return button;
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if !self.chrome.is_rendered(ctx) {
+            return;
         }
-        self.chrome.wrap_tooltip(ctx, button)
+        self.chrome
+            .wrap_tooltip(ctx, Lazy(|sink| self.render_control(ctx, sink)), sink);
     }
 
     /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。
-    pub(crate) fn render_control(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_control(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
-        let mut button = HtmlButton::new()
-            .with_attributes(self.chrome.control_attributes(ctx, ElementKind::BUTTON))
-            .r#type(self.button_type.get(ctx))
-            .child(self.chrome.content(ctx));
+        let mut attrs = self
+            .chrome
+            .control_attributes(ctx, ElementKind::BUTTON)
+            .attr("type", self.button_type.get(ctx));
         let action = self.action.get(ctx);
         if !action.is_empty() {
-            button = button.data("livecell-click", action);
-            button = self.call_data(button, ctx);
+            attrs = attrs.data("livecell-click", action);
+            attrs = self.call_data(attrs, ctx);
         }
-        button.to_html().with_assets(&self.chrome.assets)
+        write_el(sink, "button", &attrs, |sink| {
+            self.chrome.content(ctx, sink);
+        });
+        push_assets(sink, &self.chrome.assets);
     }
 
     /// 调用参数与元数据只在真的有动作名时写出，纯装饰按钮不带任何 wire 属性。
-    fn call_data(&self, mut button: HtmlButton, ctx: &ClosureCtx<'_>) -> HtmlButton {
+    fn call_data(&self, mut attrs: AttrBag, ctx: &ClosureCtx<'_>) -> AttrBag {
         let arguments = self.arguments.get(ctx);
         if !arguments.is_empty() {
-            button = button.data(
+            attrs = attrs.data(
                 "livecell-params",
                 serde_json::to_string(&arguments).expect("button arguments serialize"),
             );
@@ -93,12 +96,12 @@ impl Button {
             .as_object()
             .is_some_and(|values| !values.is_empty())
         {
-            button = button.data(
+            attrs = attrs.data(
                 "livecell-metadata",
                 serde_json::to_string(&metadata).expect("button metadata serializes"),
             );
         }
-        button
+        attrs
     }
 }
 

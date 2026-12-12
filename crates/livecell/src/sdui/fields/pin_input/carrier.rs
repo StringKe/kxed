@@ -1,7 +1,7 @@
 //! PinInput 与 MaskInput 共用的属性拆分：可见输入框只是编辑面，wire 契约挂在承载整值的隐藏载体上，由 browser runtime 的 pin-mask 插件改写载体后派发 input。
 
 use crate::sdui::schema::PreparedField;
-use crate::sdui::{Html, HtmlAttributes, HtmlInput, Style, ToHtml};
+use crate::sdui::{write_void_el, AttrBag, AttrBagExt, RenderSink, Style};
 
 const WIRE: [&str; 7] = [
     "data-livecell-rules",
@@ -45,28 +45,37 @@ pub(in crate::sdui::fields) fn style() -> Style {
     crate::sdui::style!(file: "assets/pin-mask.css")
 }
 
-pub(in crate::sdui::fields) fn visible_attributes(prepared: &PreparedField<'_>) -> HtmlAttributes {
-    WIRE.iter()
-        .fold(prepared.control_attributes(), |attributes, name| {
-            attributes.without(name)
-        })
+pub(in crate::sdui::fields) fn without_attrs(bag: &AttrBag, names: &[&str]) -> AttrBag {
+    let mut out = AttrBag::new();
+    for (k, v) in bag.entries() {
+        if names.iter().any(|name| name == k) {
+            continue;
+        }
+        match v {
+            Some(val) => out.push_attr(k.clone(), val.clone()),
+            None => out = out.bool_attr(k.clone(), true),
+        }
+    }
+    out
+}
+
+pub(in crate::sdui::fields) fn visible_attributes(prepared: &PreparedField<'_>) -> AttrBag {
+    without_attrs(&prepared.control_attributes(), &WIRE)
         .data("livecell-invalid-for", &prepared.name)
 }
 
 /// 载体是带 `hidden` 的 text input 而不是 `type=hidden`：表单态恢复按 value 与 defaultValue 判脏，给 `type=hidden` 写 value 会同时改掉 defaultValue，用户改动就永远判不出来。
-pub(in crate::sdui::fields) fn carrier(prepared: &PreparedField<'_>, value: &str) -> Html {
-    let attributes = VISIBLE_ONLY
-        .iter()
-        .fold(prepared.control_attributes(), |attributes, name| {
-            attributes.without(name)
-        });
-    HtmlInput::new()
-        .with_attributes(attributes)
+pub(in crate::sdui::fields) fn carrier(
+    prepared: &PreparedField<'_>,
+    value: &str,
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = without_attrs(&prepared.control_attributes(), &VISIBLE_ONLY)
         .id(format!("{}-value", prepared.name))
-        .r#type("text")
+        .attr("type", "text")
         .name(&prepared.name)
-        .value(value)
-        .hidden(true)
-        .data("kxed-carrier", "")
-        .to_html()
+        .attr("value", value)
+        .boolean("hidden", true)
+        .data("kxed-carrier", "");
+    write_void_el(sink.buf, "input", &attrs);
 }

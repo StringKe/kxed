@@ -8,7 +8,7 @@ mod rules;
 
 use super::*;
 use crate::sdui::schema::{Closure, ElementKind, Field};
-use crate::sdui::{HtmlDiv, RenderOperation, ToHtml, Viewer};
+use crate::sdui::{render_to_string, RenderOperation, RenderSsr, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -264,10 +264,10 @@ fn rules_drive_the_control_attributes_they_declare() {
     field.rules.push(Rule::between(1.0, 10.0));
     field.rules.push(Rule::regex("[a-z]+", "小写字母"));
     field.rules.push(Rule::required());
-    let html = HtmlDiv::new()
-        .with_attributes(field.prepare(&ctx).control_attributes())
-        .to_html()
-        .into_string();
+    let attrs = field.prepare(&ctx).control_attributes();
+    let html = render_to_string(|sink| {
+        crate::view! { <div ..attrs></div> }.render_to(sink);
+    });
     assert!(html.contains("minlength=\"2\""), "{html}");
     assert!(html.contains("maxlength=\"8\""), "{html}");
     assert!(html.contains("min=\"1\""), "{html}");

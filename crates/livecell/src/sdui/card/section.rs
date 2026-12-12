@@ -1,8 +1,10 @@
 //! `CardSection`：贴满卡片宽度的分区。默认用负外边距抵消 `Card` 正文的内边距，贴满卡片宽度，`inherit_padding` 保留内边距，`divided` 在上下加分隔线。
 
 use super::card_style;
-use crate::sdui::schema::{ClosureCtx, ElementKind, IntoSchema, Schema, SchemaSource};
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::schema::{
+    ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
 const CARD_SECTION_DIVIDED: ElementKind = ElementKind::new("kxed-card-section-divided");
@@ -10,7 +12,7 @@ const CARD_SECTION_INSET: ElementKind = ElementKind::new("kxed-card-section-inse
 
 pub struct CardSection {
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     divided: bool,
     inherit_padding: bool,
 }
@@ -36,12 +38,12 @@ impl CardSection {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
@@ -58,19 +60,21 @@ impl CardSection {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut section = HtmlDiv::new().class(CARD_SECTION.default_classes());
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class(CARD_SECTION.default_classes());
         if self.divided {
-            section = section.class(CARD_SECTION_DIVIDED.default_classes());
+            attrs = attrs.class(CARD_SECTION_DIVIDED.default_classes());
         }
         if self.inherit_padding {
-            section = section.class(CARD_SECTION_INSET.default_classes());
+            attrs = attrs.class(CARD_SECTION_INSET.default_classes());
         }
-        section
-            .child(self.schema.get(ctx).render(ctx))
-            .children(self.children.clone())
-            .to_html()
-            .style(card_style())
+        write_el(sink, "div", &attrs, |s| {
+            self.schema.get(ctx).render(ctx, s);
+            for child in &self.children {
+                child.render(ctx, s);
+            }
+        });
+        push_style(sink, card_style());
     }
 }
 

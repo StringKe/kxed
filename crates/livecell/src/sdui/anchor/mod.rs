@@ -8,8 +8,8 @@ pub use link::AnchorLink;
 
 use crate::sdui::overlay::state_key;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{Html, HtmlNav, ToHtml};
-use link::{list, render_links, Level};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use link::{has_valid_links, render_list, Level};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnchorDirection {
@@ -128,23 +128,22 @@ impl Anchor {
     }
 
     /// 没有任何合法链接时整个导航不渲染，页面上不会出现空的目录区。
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if !has_valid_links(&self.links, ctx) {
+            return;
+        }
         let active = self.active.as_ref().map(|active| active.get(ctx));
         let level = Level {
             depth: 0,
             nested: self.direction == AnchorDirection::Vertical,
             active: active.as_deref(),
         };
-        let rows = render_links(&self.links, ctx, &level);
-        if rows.is_empty() {
-            return Html::default();
-        }
         let label = self.label.get(ctx);
         let key = self
             .key
             .as_ref()
             .map_or_else(|| label.clone(), |key| key.get(ctx));
-        let mut nav = HtmlNav::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-anchor")
             .data("livecell-anchor", "")
             .data(
@@ -157,9 +156,12 @@ impl Anchor {
             .data("offset", self.offset.to_string())
             .attr("style", format!("--kxed-anchor-offset: {}px", self.offset));
         if self.sticky {
-            nav = nav.data("sticky", "");
+            attrs = attrs.data("sticky", "");
         }
-        nav.child(list(rows)).to_html().style(anchor_style())
+        write_el(sink, "nav", &attrs, |s| {
+            render_list(&self.links, ctx, &level, s);
+        });
+        push_style(sink, anchor_style());
     }
 }
 

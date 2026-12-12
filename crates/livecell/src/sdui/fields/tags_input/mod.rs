@@ -9,7 +9,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    Html, HtmlButton, HtmlDatalist, HtmlDiv, HtmlInput, HtmlOption, HtmlSpan, ToHtml,
+    push_style, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
@@ -133,7 +133,7 @@ impl TagsInput {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let ctx = prepared.ctx();
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
@@ -167,21 +167,12 @@ impl TagsInput {
         let list_id = format!("{}-suggestions", prepared.name);
         let target = ctx.item_path(&prepared.name);
         let remove_label = editable.then(|| ctx.sdui("sdui-remove-tag"));
-        let tag_elements = tags.iter().map(|(index, value)| {
-            tag(
-                &prepared.name,
-                &target,
-                *index,
-                value,
-                remove_label.as_deref(),
-            )
-        });
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input = prepared
+            .control_attributes()
             .id(&prepared.name)
-            .r#type("text")
+            .attr("type", "text")
             .name(&prepared.name)
-            .value(values.join(&separator))
+            .attr("value", values.join(&separator))
             .data("livecell-value", "tags")
             .data("livecell-separator", &separator);
         let suggestions = self
@@ -191,7 +182,7 @@ impl TagsInput {
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>();
         if !suggestions.is_empty() {
-            input = input.list(&list_id);
+            input = input.attr("list", &list_id);
         }
         if self.unique {
             input = input.data("livecell-unique", "");
@@ -201,25 +192,36 @@ impl TagsInput {
                 .attr("x-data", format!("kxedTagsInput({options})"))
                 .attr("x-on:keydown", "keydown($event)");
         }
-        let mut control = HtmlDiv::new()
-            .class(ElementKind::TAGS_INPUT.default_classes())
-            .children(tag_elements)
-            .child(input);
-        if editable && !tags.is_empty() && self.clearable.get(&ctx) {
-            control = control.child(clear_button(&target, &self.clear_label.get(&ctx)));
-        }
-        if !suggestions.is_empty() {
-            control = control.child(
-                HtmlDatalist::new().id(list_id).children(
-                    suggestions
-                        .into_iter()
-                        .map(|text| HtmlOption::new().value(text).to_html()),
-                ),
-            );
-        }
-        prepared
-            .wrap(control.to_html(), FieldChrome::Group, None)
-            .style(crate::sdui::style!(file: "assets/tags-input.css"))
+        let clear_label = (editable && !tags.is_empty() && self.clearable.get(&ctx))
+            .then(|| self.clear_label.get(&ctx));
+        let field_name = prepared.name.clone();
+        let control_attrs = AttrBag::new().class(ElementKind::TAGS_INPUT.default_classes());
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &control_attrs, |s| {
+                    for (index, value) in &tags {
+                        render_tag(&field_name, &target, *index, value, remove_label.as_deref(), s);
+                    }
+                    write_void_el(s.buf, "input", &input);
+                    if let Some(label) = &clear_label {
+                        render_clear_button(&target, label, s);
+                    }
+                    if !suggestions.is_empty() {
+                        let list_attrs = AttrBag::new().id(&list_id);
+                        write_el(s, "datalist", &list_attrs, |s| {
+                            for text in &suggestions {
+                                let opt_attrs = AttrBag::new().attr("value", text);
+                                write_el(s, "option", &opt_attrs, |_| {});
+                            }
+                        });
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
+        push_style(sink, crate::sdui::style!(file: "assets/tags-input.css"));
     }
 
     /// 按分隔键把草稿收成 tag 的 `kxedTagsInput` 参数；上限与去重由组件在按键时判断。
@@ -236,38 +238,47 @@ impl TagsInput {
     }
 }
 
-fn clear_button(target: &str, label: &str) -> Html {
+fn render_clear_button(target: &str, label: &str, sink: &mut RenderSink<'_>) {
     let params = serde_json::json!([target, []]);
-    HtmlButton::new()
-        .r#type("button")
+    let attrs = AttrBag::new()
+        .attr("type", "button")
         .class(TAGS_CLEAR.default_classes())
         .aria("label", label)
         .data("livecell-click", crate::sdui::FIELD_SELECT)
-        .data("livecell-params", params.to_string())
-        .child(crate::sdui::close_icon())
-        .to_html()
+        .data("livecell-params", params.to_string());
+    write_el(sink, "button", &attrs, |s| {
+        crate::sdui::close_icon().render_to(s);
+    });
 }
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上先删了前面的 tag，这个下标已经指向别的 tag。
 /// `remove_label` 为 None（禁用或只读）时不出移除键。
-fn tag(name: &str, target: &str, index: usize, value: &str, remove_label: Option<&str>) -> Html {
-    let element = HtmlSpan::new()
+fn render_tag(
+    name: &str,
+    target: &str,
+    index: usize,
+    value: &str,
+    remove_label: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = AttrBag::new()
         .class(ElementKind::TAG.default_classes())
-        .data("livecell-key", format!("tag:{name}:{index}"))
-        .child(Html::text(value));
-    let Some(remove_label) = remove_label else {
-        return element.to_html();
-    };
-    let params =
-        serde_json::to_string(&[Value::from(target), Value::from(index), Value::from(value)])
+        .data("livecell-key", format!("tag:{name}:{index}"));
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_escaped(value);
+        if let Some(remove_label) = remove_label {
+            let params = serde_json::to_string(&[
+                Value::from(target),
+                Value::from(index),
+                Value::from(value),
+            ])
             .expect("tag remove params serialize");
-    element
-        .child(
-            remove_key(remove_label)
+            let extra = AttrBag::new()
                 .data("livecell-click", crate::sdui::FIELD_REMOVE)
-                .data("livecell-params", params),
-        )
-        .to_html()
+                .data("livecell-params", params);
+            remove_key(remove_label, extra, s);
+        }
+    });
 }
 
 field_builders!(TagsInput);

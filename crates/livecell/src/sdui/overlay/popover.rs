@@ -2,10 +2,10 @@
 
 use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::actions::chrome::ActionChrome;
-use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
+use crate::sdui::{
+    push_assets, push_style, write_el, AttrBag, AttrBagExt, Button, Lazy, RenderSink,
 };
-use crate::sdui::{Button, Html, HtmlDiv, HtmlP, ToHtml};
 
 const PANEL_REF: &str = "kxedPopoverPanel";
 const TRIGGER_REF: &str = "kxedPopoverTrigger";
@@ -51,15 +51,9 @@ impl Popover {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-}
-
-impl SchemaComponent for Popover {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let label = self.chrome.label_text(ctx);
         let key = self
@@ -78,7 +72,7 @@ impl SchemaComponent for Popover {
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
             trigger = trigger.extra_attribute("aria-describedby", id);
         }
-        let mut panel = HtmlDiv::new()
+        let mut panel_attrs = AttrBag::new()
             .id(&panel_id)
             .class("kxed-overlay-panel kxed-popover-panel")
             .data("placement", self.placement.token())
@@ -88,26 +82,21 @@ impl SchemaComponent for Popover {
             .attr("x-show", "open")
             .attr("x-cloak", "");
         for (name, value) in ANCHORED_TRANSITION {
-            panel = panel.attr(name, value);
+            panel_attrs = panel_attrs.attr(name, value);
         }
-        match &self.heading {
-            Some(heading) => {
-                let heading_id = format!("{panel_id}-heading");
-                panel = panel.aria("labelledby", &heading_id).child(
-                    HtmlP::new()
-                        .id(&heading_id)
-                        .class("kxed-popover-heading")
-                        .child(Html::text(&heading.get(ctx))),
-                );
+        let heading = self.heading.as_ref().map(|heading| {
+            let heading_id = format!("{panel_id}-heading");
+            (heading_id, heading.get(ctx))
+        });
+        match &heading {
+            Some((heading_id, _)) => {
+                panel_attrs = panel_attrs.aria("labelledby", heading_id);
             }
-            None => panel = panel.aria("label", label),
+            None => {
+                panel_attrs = panel_attrs.aria("label", label);
+            }
         }
-        panel = panel.child(
-            HtmlDiv::new()
-                .class("kxed-popover-body")
-                .child(self.schema.get(ctx).render(ctx)),
-        );
-        let popover = HtmlDiv::new()
+        let popover_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-popover")
             .data("livecell-key", format!("popover:{token}"))
             .attr(
@@ -116,16 +105,38 @@ impl SchemaComponent for Popover {
             )
             .attr("x-on:click.outside", "close()")
             .attr("x-on:focusout", "focusOut($event)")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .child(trigger.render_control(ctx))
-            .child(panel)
-            .to_html()
-            .style(overlay_style())
-            .with_assets(&self.chrome.assets);
-        self.chrome
-            .wrap_dropdown_tooltip(ctx, &tooltip_key, popover)
+            .attr("x-on:keydown.escape", "escape($event)");
+
+        self.chrome.wrap_dropdown_tooltip(
+            ctx,
+            &tooltip_key,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                write_el(sink, "div", &popover_attrs, |sink| {
+                    trigger.render_control(ctx, sink);
+                    write_el(sink, "div", &panel_attrs, |sink| {
+                        if let Some((heading_id, text)) = &heading {
+                            let heading_attrs = AttrBag::new()
+                                .id(heading_id)
+                                .class("kxed-popover-heading");
+                            write_el(sink, "p", &heading_attrs, |sink| {
+                                sink.buf.push_escaped(text);
+                            });
+                        }
+                        let body_attrs = AttrBag::new().class("kxed-popover-body");
+                        write_el(sink, "div", &body_attrs, |sink| {
+                            self.schema.get(ctx).render(ctx, sink);
+                        });
+                    });
+                });
+                push_style(sink, overlay_style());
+                push_assets(sink, &self.chrome.assets);
+            }),
+            sink,
+        );
     }
 }
+
+crate::sdui::schema::impl_schema_render!(Popover);
 
 crate::sdui::action_chrome_builders!(Popover);
 crate::sdui::action_control_builders!(Popover);

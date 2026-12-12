@@ -2,7 +2,7 @@
 //! 内联面板模式向目标根元素写 `aria-describedby`。
 
 use super::OverlayPlacement;
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
 use std::time::Duration;
 
 /// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，否则一个包着按钮的容器会在 Tab 序列里多出一站。
@@ -17,65 +17,64 @@ const VOID_TAGS: [&str; 14] = [
 /// 在目标单根元素上直接写入 `data-kxed-tooltip-text` 及可选方向/延迟/tabindex；
 /// 若目标不是单个 HTML 根元素（纯文本或多兄弟片段）或已带 `data-kxed-tooltip-text`，退化为包一层 `<span class="kxed-tooltip-target">`。
 pub(super) fn attach_inline_tooltip(
-    target: Html,
+    markup: &str,
     text: &str,
     placement: OverlayPlacement,
     focusable: bool,
     open_delay: Option<Duration>,
     close_delay: Option<Duration>,
-) -> Html {
-    let markup = target.__rendered();
+    sink: &mut RenderSink<'_>,
+) {
     if let Some((end, tag)) = single_root_tag(markup) {
-        let escaped_text = kxed_utils::text::escape_html_attr(text);
         let needs_tabindex =
             focusable && !FOCUSABLE_TAGS.iter().any(|t| tag.eq_ignore_ascii_case(t));
-        let mut output = String::with_capacity(markup.len() + escaped_text.len() + 64);
-        output.push_str(&markup[..end]);
-        output.push_str(" data-kxed-tooltip-text=\"");
-        output.push_str(&escaped_text);
-        output.push('"');
+        sink.buf.push_raw(&markup[..end]);
+        sink.buf.push_static(" data-kxed-tooltip-text=\"");
+        sink.buf.push_attr_escaped(text);
+        sink.buf.push_static("\"");
         if placement != OverlayPlacement::Top {
-            output.push_str(" data-kxed-tooltip-placement=\"");
-            output.push_str(placement.token());
-            output.push('"');
+            sink.buf.push_static(" data-kxed-tooltip-placement=\"");
+            sink.buf.push_static(placement.token());
+            sink.buf.push_static("\"");
         }
         if let Some(delay) = open_delay {
-            output.push_str(" data-kxed-open-delay=\"");
-            output.push_str(&delay.as_millis().to_string());
-            output.push('"');
+            sink.buf.push_static(" data-kxed-open-delay=\"");
+            sink.buf.push_raw(&delay.as_millis().to_string());
+            sink.buf.push_static("\"");
         }
         if let Some(delay) = close_delay {
-            output.push_str(" data-kxed-close-delay=\"");
-            output.push_str(&delay.as_millis().to_string());
-            output.push('"');
+            sink.buf.push_static(" data-kxed-close-delay=\"");
+            sink.buf.push_raw(&delay.as_millis().to_string());
+            sink.buf.push_static("\"");
         }
         if needs_tabindex {
-            output.push_str(" tabindex=\"0\"");
+            sink.buf.push_static(" tabindex=\"0\"");
         }
-        output.push_str(&markup[end..]);
-        return Html::dangerously_from_raw(output).with_assets(target.assets());
+        sink.buf.push_raw(&markup[end..]);
+        return;
     }
-    let mut span = HtmlSpan::new()
+    let mut attrs = AttrBag::new()
         .class("kxed-tooltip-target")
         .data("kxed-tooltip-text", text);
     if placement != OverlayPlacement::Top {
-        span = span.data("kxed-tooltip-placement", placement.token());
+        attrs = attrs.data("kxed-tooltip-placement", placement.token());
     }
     if let Some(delay) = open_delay {
-        span = span.data("kxed-open-delay", delay.as_millis().to_string());
+        attrs = attrs.data("kxed-open-delay", delay.as_millis().to_string());
     }
     if let Some(delay) = close_delay {
-        span = span.data("kxed-close-delay", delay.as_millis().to_string());
+        attrs = attrs.data("kxed-close-delay", delay.as_millis().to_string());
     }
     if focusable {
-        span = span.tabindex(0);
+        attrs = attrs.tabindex(0);
     }
-    span.child(target).to_html()
+    write_el(sink, "span", &attrs, |sink| {
+        sink.buf.push_raw(markup);
+    });
 }
 
 /// 在目标根元素的开始标签里补 `aria-describedby`。目标是服务端渲染出的受信 HTML，第一个字符就是根元素的 `<`；不是元素（纯文本或空）时包一层 span 承载关联。
-pub(super) fn describe(target: Html, id: &str, focusable: bool) -> Html {
-    let markup = target.__rendered();
+pub(super) fn describe(markup: &str, id: &str, focusable: bool, sink: &mut RenderSink<'_>) {
     let tag_end = markup
         .strip_prefix('<')
         .and_then(|rest| {
@@ -88,33 +87,26 @@ pub(super) fn describe(target: Html, id: &str, focusable: bool) -> Html {
         .map(|end| &markup[1..end])
         .filter(|tag| !tag.is_empty() && tag.bytes().all(|byte| byte.is_ascii_alphanumeric()));
     let (Some(end), Some(tag)) = (tag_end, tag) else {
-        let mut span = HtmlSpan::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-tooltip-target")
             .aria("describedby", id);
         if focusable {
-            span = span.tabindex(0);
+            attrs = attrs.tabindex(0);
         }
-        return span.child(target).to_html();
+        write_el(sink, "span", &attrs, |sink| {
+            sink.buf.push_raw(markup);
+        });
+        return;
     };
-    let escaped_id = kxed_utils::text::escape_html_attr(id);
     let needs_tabindex = focusable && !FOCUSABLE_TAGS.iter().any(|t| tag.eq_ignore_ascii_case(t));
-    let extra_len = " aria-describedby=\"\"".len()
-        + escaped_id.len()
-        + if needs_tabindex {
-            " tabindex=\"0\"".len()
-        } else {
-            0
-        };
-    let mut output = String::with_capacity(markup.len() + extra_len);
-    output.push_str(&markup[..end]);
-    output.push_str(" aria-describedby=\"");
-    output.push_str(&escaped_id);
-    output.push('"');
+    sink.buf.push_raw(&markup[..end]);
+    sink.buf.push_static(" aria-describedby=\"");
+    sink.buf.push_attr_escaped(id);
+    sink.buf.push_static("\"");
     if needs_tabindex {
-        output.push_str(" tabindex=\"0\"");
+        sink.buf.push_static(" tabindex=\"0\"");
     }
-    output.push_str(&markup[end..]);
-    Html::dangerously_from_raw(output).with_assets(target.assets())
+    sink.buf.push_raw(&markup[end..]);
 }
 
 /// 检查 `markup` 是否恰好由单个 HTML 根元素组成（无尾随兄弟节点、且根开始标签尚未携带 `data-kxed-tooltip-text=`）。

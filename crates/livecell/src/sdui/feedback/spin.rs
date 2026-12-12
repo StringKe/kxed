@@ -1,10 +1,8 @@
 //! Spin 与 LoadingOverlay：加载指示。可见性有两个来源：服务端求值的 `spinning`/`visible`，或 runtime 已实现的在途命令态（`data-livecell-loading` 加 target），后者不需要任何往返，命令发出即显示、响应到达即隐藏。
 
-use super::{progress_style, screen_reader_text};
-use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource, Size,
-};
-use crate::sdui::{Html, HtmlAttributes, HtmlDiv, HtmlSpan, StateAttrs, ToHtml};
+use super::{progress_style, write_screen_reader_text};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink, StateAttrs};
 
 /// 指示器何时可见。
 #[derive(Clone)]
@@ -19,15 +17,15 @@ impl Visibility {
     }
 
     /// 服务端判定为不可见时返回 `None`；在途态总是渲染，由 runtime 接管 `hidden`。
-    fn attributes(&self, ctx: &ClosureCtx<'_>) -> Option<HtmlAttributes> {
+    fn attributes(&self, ctx: &ClosureCtx<'_>, class: &str) -> Option<AttrBag> {
         match self {
-            Self::Server(visible) => visible.get(ctx).then(HtmlAttributes::new),
-            Self::InFlight(state) => Some(
-                state
-                    .apply(HtmlAttributes::new())
-                    .hidden(true)
+            Self::Server(visible) => visible.get(ctx).then(|| AttrBag::new().class(class)),
+            Self::InFlight(state) => Some(state.apply(
+                AttrBag::new()
+                    .class(class)
+                    .boolean("hidden", true)
                     .aria("hidden", "true"),
-            ),
+            )),
         }
     }
 
@@ -36,27 +34,30 @@ impl Visibility {
     }
 }
 
-fn indicator(size: Size, label: &str, tip: Option<String>) -> Html {
-    let text = match tip {
-        Some(tip) => HtmlSpan::new()
-            .class("kxed-spin-tip")
-            .child(Html::text(&tip))
-            .to_html(),
-        None => screen_reader_text(label),
-    };
-    let mut spin = HtmlSpan::new().class("kxed-spin");
+fn render_indicator(
+    size: Size,
+    label: &str,
+    tip: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = AttrBag::new().class("kxed-spin");
     if let Some(size) = size.data_value() {
-        spin = spin.data(Size::DATA, size);
+        attrs = attrs.data(Size::DATA, size);
     }
-    spin.role("status")
-        .aria("live", "polite")
-        .child(
-            HtmlSpan::new()
-                .class("kxed-spin-dot")
-                .aria("hidden", "true"),
-        )
-        .child(text)
-        .to_html()
+    attrs = attrs.role("status").aria("live", "polite");
+    write_el(sink, "span", &attrs, |s| {
+        let dot_attrs = AttrBag::new()
+            .class("kxed-spin-dot")
+            .aria("hidden", "true");
+        write_el(s, "span", &dot_attrs, |_| {});
+        match tip {
+            Some(tip) => {
+                let tip_attrs = AttrBag::new().class("kxed-spin-tip");
+                write_el(s, "span", &tip_attrs, |s2| s2.buf.push_escaped(tip));
+            }
+            None => write_screen_reader_text(label, s),
+        }
+    });
 }
 
 pub struct Spin {
@@ -128,50 +129,43 @@ impl Spin {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    fn render_spinner(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let label = self.label.get(ctx);
+        let tip = match &self.tip {
+            Some(tip) => Some(tip.get(ctx)),
+            None => (!self.silent).then(|| label.clone()),
+        };
+        render_indicator(self.size.get(ctx), &label, tip.as_deref(), sink);
+    }
+
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(content) = &self.content else {
+            let Some(host_attrs) = self.visibility.attributes(ctx, "kxed-spin-host") else {
+                return;
+            };
+            write_el(sink, "span", &host_attrs, |s| self.render_spinner(ctx, s));
+            push_style(sink, progress_style());
+            return;
+        };
+        let overlay_attrs = self.visibility.attributes(ctx, "kxed-spin-overlay");
+        let mut container_attrs = AttrBag::new().class("kxed-spin-container");
+        if overlay_attrs.is_some() && self.visibility.is_server() {
+            container_attrs = container_attrs.aria("busy", "true").data("spinning", "");
+        }
+        write_el(sink, "div", &container_attrs, |s| {
+            let content_attrs = AttrBag::new().class("kxed-spin-content");
+            write_el(s, "div", &content_attrs, |s2| {
+                content.get(ctx).render(ctx, s2);
+            });
+            if let Some(overlay_attrs) = overlay_attrs {
+                write_el(s, "div", &overlay_attrs, |s2| self.render_spinner(ctx, s2));
+            }
+        });
+        push_style(sink, progress_style());
     }
 }
 
-impl SchemaComponent for Spin {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let attributes = self.visibility.attributes(ctx);
-        let spinner = || {
-            let label = self.label.get(ctx);
-            let tip = match &self.tip {
-                Some(tip) => Some(tip.get(ctx)),
-                None => (!self.silent).then(|| label.clone()),
-            };
-            indicator(self.size.get(ctx), &label, tip)
-        };
-        let Some(content) = &self.content else {
-            let Some(attributes) = attributes else {
-                return Html::default();
-            };
-            return HtmlSpan::new()
-                .with_attributes(attributes.class("kxed-spin-host"))
-                .child(spinner())
-                .to_html()
-                .style(progress_style());
-        };
-        let mut container = HtmlDiv::new().class("kxed-spin-container").child(
-            HtmlDiv::new()
-                .class("kxed-spin-content")
-                .child(content.get(ctx).render(ctx)),
-        );
-        if let Some(attributes) = attributes {
-            if self.visibility.is_server() {
-                container = container.aria("busy", "true").data("spinning", "");
-            }
-            container = container.child(
-                HtmlDiv::new()
-                    .with_attributes(attributes.class("kxed-spin-overlay"))
-                    .child(spinner()),
-            );
-        }
-        container.to_html().style(progress_style())
-    }
-}
+crate::sdui::schema::impl_schema_render!(Spin);
 
 /// 覆盖整个父容器的加载层。不带 `content` 时父元素需要 `position: relative`。
 pub struct LoadingOverlay {
@@ -226,34 +220,38 @@ impl LoadingOverlay {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let overlay_attrs = self.visibility.attributes(ctx, "kxed-loading-overlay");
+        let Some(content) = &self.content else {
+            let Some(overlay_attrs) = overlay_attrs else {
+                return;
+            };
+            let label = self.label.get(ctx);
+            write_el(sink, "div", &overlay_attrs, |s| {
+                let backdrop = AttrBag::new().class("kxed-loading-overlay-backdrop");
+                write_el(s, "div", &backdrop, |_| {});
+                render_indicator(Size::Lg, &label, None, s);
+            });
+            push_style(sink, progress_style());
+            return;
+        };
+        let mut container_attrs = AttrBag::new().class("kxed-loading-container");
+        if overlay_attrs.is_some() && self.visibility.is_server() {
+            container_attrs = container_attrs.aria("busy", "true");
+        }
+        write_el(sink, "div", &container_attrs, |s| {
+            content.get(ctx).render(ctx, s);
+            if let Some(overlay_attrs) = overlay_attrs {
+                let label = self.label.get(ctx);
+                write_el(s, "div", &overlay_attrs, |s2| {
+                    let backdrop = AttrBag::new().class("kxed-loading-overlay-backdrop");
+                    write_el(s2, "div", &backdrop, |_| {});
+                    render_indicator(Size::Lg, &label, None, s2);
+                });
+            }
+        });
+        push_style(sink, progress_style());
     }
 }
 
-impl SchemaComponent for LoadingOverlay {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let overlay = self.visibility.attributes(ctx).map(|attributes| {
-            HtmlDiv::new()
-                .with_attributes(attributes.class("kxed-loading-overlay"))
-                .child(HtmlDiv::new().class("kxed-loading-overlay-backdrop"))
-                .child(indicator(Size::Lg, &self.label.get(ctx), None))
-                .to_html()
-        });
-        let Some(content) = &self.content else {
-            return overlay
-                .map(|overlay| overlay.style(progress_style()))
-                .unwrap_or_default();
-        };
-        let mut container = HtmlDiv::new()
-            .class("kxed-loading-container")
-            .child(content.get(ctx).render(ctx));
-        if let Some(overlay) = overlay {
-            if self.visibility.is_server() {
-                container = container.aria("busy", "true");
-            }
-            container = container.child(overlay);
-        }
-        container.to_html().style(progress_style())
-    }
-}
+crate::sdui::schema::impl_schema_render!(LoadingOverlay);

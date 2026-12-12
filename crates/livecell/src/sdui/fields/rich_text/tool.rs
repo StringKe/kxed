@@ -1,7 +1,6 @@
 //! 工具栏按钮与它到 Trix DOM 契约的映射。Trix 只认 `data-trix-attribute`（切换文本或块属性）与 `data-trix-action`（执行一次命令）两类按钮，分组与键位沿用 Trix 默认工具栏的约定。
 
-use crate::sdui::icons;
-use crate::Html;
+use crate::sdui::{icons, PreEscaped};
 
 /// 工具栏分组，写成 `data-trix-button-group`。分组只影响排版：相邻同组按钮共用一个圆角边框，history 组前面还会插入一段弹性留白。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,12 +28,16 @@ pub(super) struct ToolSpec {
     pub action: Option<&'static str>,
     pub key: Option<&'static str>,
     pub label: &'static str,
-    pub icon: fn() -> Html,
+    pub icon: fn() -> PreEscaped<String>,
     pub group: RichTextToolGroup,
 }
 
 impl ToolSpec {
-    const fn new(label: &'static str, icon: fn() -> Html, group: RichTextToolGroup) -> Self {
+    const fn new(
+        label: &'static str,
+        icon: fn() -> PreEscaped<String>,
+        group: RichTextToolGroup,
+    ) -> Self {
         Self {
             attribute: None,
             action: None,

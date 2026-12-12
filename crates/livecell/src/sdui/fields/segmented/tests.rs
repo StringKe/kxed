@@ -1,6 +1,6 @@
 use super::{SegmentedControl, SegmentedOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
-use crate::sdui::{Html, RenderOperation, Size, Viewer};
+use crate::sdui::{PreEscaped, RenderOperation, SchemaComponentExt, Size, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ fn render(field: &SegmentedControl, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    field.render_with_context(&ctx).into_string()
+    field.render_schema_to_string(&ctx)
 }
 
 fn input_tag<'a>(html: &'a str, value: &str) -> &'a str {
@@ -45,7 +45,7 @@ fn icons_are_hidden_from_assistive_technology() {
     let html = render(
         &SegmentedControl::make("view")
             .options([SegmentedOption::new("grid", "Grid")
-                .icon(Html::dangerously_from_raw("<svg></svg>"))]),
+                .icon(PreEscaped("<svg></svg>".to_string()))]),
         json!({}),
     );
     assert!(html.contains("kxed-segmented-icon"), "{html}");

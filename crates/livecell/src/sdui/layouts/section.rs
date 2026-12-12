@@ -3,11 +3,9 @@
 use super::span::{layouts_style, span_declarations, style_attribute, token, GridColumns};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaSource, Surface,
+    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
-use crate::sdui::{
-    Assets, Html, HtmlDetails, HtmlDiv, HtmlH2, HtmlP, HtmlSection, HtmlSpan, HtmlSummary, ToHtml,
-};
+use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
 
 /// 分节折叠态在 field store 里的顶层命名空间。展开态是可回退的 UI 状态而不是字段值，独占一个顶层键才不会与产品字段撞名，也不会被字段的 dehydrate 带进提交面。
 pub const SECTION_FIELD_ROOT: &str = "$section";
@@ -21,7 +19,7 @@ pub struct Section {
     compact: Closure<bool>,
     surface: Closure<Surface>,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
@@ -96,8 +94,8 @@ impl Section {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
@@ -106,29 +104,26 @@ impl Section {
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let collapsed = self.collapsed.get(ctx);
         let collapsible = self.collapsible.get(ctx) || collapsed;
         let style = style_attribute(span_declarations(&self.span, ctx));
         let modifiers = self.modifiers(ctx, collapsible);
-        let body = self.body(ctx);
-        let shell = if collapsible {
-            self.disclosure(ctx, &modifiers, style, body, collapsed)
+        if collapsible {
+            self.render_disclosure(ctx, &modifiers, style, collapsed, sink);
         } else {
-            self.static_shell(ctx, &modifiers, style, body)
-        };
+            self.render_static_shell(ctx, &modifiers, style, sink);
+        }
         // 只有形态修饰真的用上时才带样式表，普通分节的资产集合因此不变。
-        let shell = if modifiers.is_empty() {
-            shell
-        } else {
-            shell.style(layouts_style())
-        };
-        shell.with_assets(&self.assets)
+        if !modifiers.is_empty() {
+            push_style(sink, layouts_style());
+        }
+        push_assets(sink, &self.assets);
     }
 
     fn modifiers(&self, ctx: &ClosureCtx<'_>, collapsible: bool) -> Vec<&'static str> {
@@ -156,92 +151,103 @@ impl Section {
         }
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut body = HtmlDiv::new().class(ElementKind::SECTION_BODY.default_classes());
+    fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class(ElementKind::SECTION_BODY.default_classes());
         if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
-            body = body
+            attrs = attrs
                 .class(ElementKind::GRID.default_classes())
                 .attr("style", style);
         }
-        body.child(self.schema.get(ctx).render(ctx))
-            .children(self.children.clone())
-            .to_html()
+        write_el(sink, "div", &attrs, |s| {
+            self.schema.get(ctx).render(ctx, s);
+            for child in &self.children {
+                child.render(ctx, s);
+            }
+        });
     }
 
-    fn static_shell(
+    fn render_static_shell(
         &self,
         ctx: &ClosureCtx<'_>,
         modifiers: &[&'static str],
         style: Option<String>,
-        body: Html,
-    ) -> Html {
-        let mut header = HtmlDiv::new()
-            .class(ElementKind::SECTION_HEADER.default_classes())
-            .child(HtmlH2::new().child(Html::text(&self.heading.get(ctx))));
-        if let Some(description) = &self.description {
-            header = header.child(
-                HtmlP::new()
-                    .class(ElementKind::SECTION_DESCRIPTION.default_classes())
-                    .child(Html::text(&description.get(ctx))),
-            );
-        }
-        let mut section = HtmlSection::new()
+        sink: &mut RenderSink<'_>,
+    ) {
+        let mut attrs = AttrBag::new()
             .class(ElementKind::SECTION.default_classes())
             .data(Surface::DATA, self.surface.get(ctx).name());
         for class in modifiers {
-            section = section.class(*class);
+            attrs = attrs.class(*class);
         }
         if let Some(style) = style {
-            section = section.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        section.child(header).child(body).to_html()
+        write_el(sink, "section", &attrs, |s| {
+            let header_attrs = AttrBag::new().class(ElementKind::SECTION_HEADER.default_classes());
+            let heading = self.heading.get(ctx);
+            write_el(s, "div", &header_attrs, |s2| {
+                write_el(s2, "h2", &AttrBag::new(), |s3| s3.buf.push_escaped(&heading));
+                if let Some(description) = &self.description {
+                    let desc_attrs =
+                        AttrBag::new().class(ElementKind::SECTION_DESCRIPTION.default_classes());
+                    let text = description.get(ctx);
+                    write_el(s2, "p", &desc_attrs, |s3| s3.buf.push_escaped(&text));
+                }
+            });
+            self.render_body(ctx, s);
+        });
     }
 
-    fn disclosure(
+    fn render_disclosure(
         &self,
         ctx: &ClosureCtx<'_>,
         modifiers: &[&'static str],
         style: Option<String>,
-        body: Html,
         collapsed: bool,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let key = self.state_key(ctx);
         let path = format!("{SECTION_FIELD_ROOT}.{key}");
         let open = ctx
             .get(&path)
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(!collapsed);
-        let mut details = HtmlDetails::new()
+        let mut attrs = AttrBag::new()
             .class(ElementKind::SECTION.default_classes())
             .data(Surface::DATA, self.surface.get(ctx).name())
-            .data("livecell-key", format!("section:{key}"))
+            .data("livecell-key", format!("section:{key}"));
+        if open {
+            attrs = attrs.boolean("open", true);
+        }
+        attrs = attrs
             .attr("x-data", "{}")
             .attr("x-on:toggle", format!("$set('{path}', $el.open)"));
         for class in modifiers {
-            details = details.class(*class);
+            attrs = attrs.class(*class);
         }
         if let Some(style) = style {
-            details = details.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        if open {
-            details = details.open();
-        }
-        details.child(self.summary(ctx)).child(body).to_html()
+        write_el(sink, "details", &attrs, |s| {
+            self.render_summary(ctx, s);
+            self.render_body(ctx, s);
+        });
     }
 
     /// `<summary>` 只收 phrasing content 与 heading content，说明因此用 `<span>` 而不是 `<p>`。
-    fn summary(&self, ctx: &ClosureCtx<'_>) -> HtmlSummary {
-        let mut summary = HtmlSummary::new()
+    fn render_summary(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let attrs = AttrBag::new()
             .class(ElementKind::SECTION_HEADER.default_classes())
-            .class(ElementKind::SECTION_TOGGLE.default_classes())
-            .child(HtmlH2::new().child(Html::text(&self.heading.get(ctx))));
-        if let Some(description) = &self.description {
-            summary = summary.child(
-                HtmlSpan::new()
-                    .class(ElementKind::SECTION_DESCRIPTION.default_classes())
-                    .child(Html::text(&description.get(ctx))),
-            );
-        }
-        summary
+            .class(ElementKind::SECTION_TOGGLE.default_classes());
+        let heading = self.heading.get(ctx);
+        write_el(sink, "summary", &attrs, |s| {
+            write_el(s, "h2", &AttrBag::new(), |s2| s2.buf.push_escaped(&heading));
+            if let Some(description) = &self.description {
+                let desc_attrs =
+                    AttrBag::new().class(ElementKind::SECTION_DESCRIPTION.default_classes());
+                let text = description.get(ctx);
+                write_el(s, "span", &desc_attrs, |s2| s2.buf.push_escaped(&text));
+            }
+        });
     }
 }

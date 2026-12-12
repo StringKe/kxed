@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlInput, ToHtml};
+use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 /// 标记编辑态「该记录已配置密钥」的标准哨兵字符串。
@@ -110,7 +110,7 @@ impl SecretInput {
         }
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let probe = self.field.prepare(ctx);
         let existing = self.detect_existing(&probe.name, &probe.ctx());
         let mut prepared = if existing {
@@ -127,28 +127,35 @@ impl SecretInput {
             probe
         };
         let ctx = prepared.ctx();
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input = prepared
+            .control_attributes()
             .id(&prepared.name)
-            .r#type("password")
+            .attr("type", "password")
             .name(&prepared.name)
             // 安全不变量：绝不把已有密文或明文回显进 HTML value 属性。
-            .value("")
-            .autocomplete(self.autocomplete.get(&ctx));
+            .attr("value", "")
+            .attr("autocomplete", self.autocomplete.get(&ctx));
         if existing {
             input = input.data("kxed-secret-existing", "true");
         }
         if let Some(minlength) = &self.minlength {
-            input = input.minlength(minlength.get(&ctx));
+            input = input.attr("minlength", minlength.get(&ctx).to_string());
         }
         if let Some(maxlength) = &self.maxlength {
-            input = input.maxlength(maxlength.get(&ctx));
+            input = input.attr("maxlength", maxlength.get(&ctx).to_string());
         }
         if self.revealable.get(&ctx) {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
-        prepared.wrap(input.to_html(), FieldChrome::Input, None)
+        prepared.wrap(
+            Lazy(|s| {
+                write_void_el(s.buf, "input", &input);
+            }),
+            FieldChrome::Input,
+            None,
+            sink,
+        );
     }
 }
 

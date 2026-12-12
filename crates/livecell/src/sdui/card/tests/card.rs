@@ -1,16 +1,15 @@
 use super::attribute;
 use crate::sdui::card::Card;
-use crate::sdui::{Button, Html, Schema, TextInput};
+use crate::sdui::{Button, PreEscaped, Schema, SchemaNode, TextInput};
 
 #[test]
 fn card_renders_header_body_and_footer() {
     let html = Card::make()
         .title("Order #42")
-        .extra(Html::text("View all"))
+        .extra(PreEscaped("View all".to_owned()))
         .schema(Schema::new().component(TextInput::make("note")))
         .footer(Schema::new().component(Button::make("Save").action("save")))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.starts_with("<div class=\"kxed-card\" data-kxed-surface=\"auto\">"),
         "{html}"
@@ -33,8 +32,7 @@ fn card_renders_header_body_and_footer() {
 fn card_title_and_extra_text_are_escaped() {
     let html = Card::make()
         .title("<script>alert(1)</script>")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("<script>"), "{html}");
     assert!(
         html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"),
@@ -45,10 +43,9 @@ fn card_title_and_extra_text_are_escaped() {
 #[test]
 fn card_cover_renders_before_header_and_body() {
     let html = Card::make()
-        .cover(Html::text("cover"))
+        .cover(PreEscaped("cover".to_owned()))
         .title("Title")
-        .render()
-        .into_string();
+        .render_to_string();
     let cover_at = html.find("kxed-card-cover").expect("cover class present");
     let header_at = html.find("kxed-card-header").expect("header class present");
     assert!(cover_at < header_at, "{html}");
@@ -59,8 +56,7 @@ fn card_loading_shows_skeleton_instead_of_schema() {
     let html = Card::make()
         .schema(Schema::new().component(TextInput::make("note")))
         .loading(true)
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(attribute(&html, "aria-busy"), Some("true"), "{html}");
     assert!(html.contains("kxed-skeleton"), "{html}");
     assert!(!html.contains("name=\"note\""), "{html}");
@@ -68,9 +64,9 @@ fn card_loading_shows_skeleton_instead_of_schema() {
 
 #[test]
 fn card_hoverable_toggles_its_class() {
-    let plain = Card::make().render().into_string();
+    let plain = Card::make().render_to_string();
     assert!(!plain.contains("kxed-card-hoverable"), "{plain}");
-    let styled = Card::make().hoverable().render().into_string();
+    let styled = Card::make().hoverable().render_to_string();
     assert!(styled.contains("kxed-card-hoverable"), "{styled}");
 }
 
@@ -82,8 +78,7 @@ fn card_size_marks_the_root_only() {
             .title("Disk")
             .schema(Schema::new().component(TextInput::make("note")))
             .size(size)
-            .render()
-            .into_string()
+            .render_to_string()
     };
     let small = card(crate::sdui::Size::Sm);
     assert!(
@@ -107,9 +102,8 @@ fn card_size_marks_the_root_only() {
 #[test]
 fn card_without_title_or_extra_skips_header() {
     let html = Card::make()
-        .child(Html::text("body"))
-        .render()
-        .into_string();
+        .child(SchemaNode::raw_html("body"))
+        .render_to_string();
     assert!(!html.contains("kxed-card-header"), "{html}");
     assert!(html.contains("body"), "{html}");
 }

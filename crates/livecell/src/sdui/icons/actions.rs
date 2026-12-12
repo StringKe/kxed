@@ -1,7 +1,7 @@
 //! 通用操作与表单图标（Lucide 24×24）。
 
 use super::{render, render_with_class};
-use crate::Html;
+use crate::PreEscaped;
 
 pub(crate) const EYE_BODY: &str = r#"<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>"#;
 pub(crate) const EYE_OFF_BODY: &str = r#"<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>"#;
@@ -37,103 +37,103 @@ const KEY_BODY: &str = r#"<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1
 const PIN_BODY: &str = r#"<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>"#;
 const PIN_OFF_BODY: &str = r#"<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>"#;
 
-pub fn eye() -> Html {
+pub fn eye() -> PreEscaped<String> {
     render(EYE_BODY)
 }
-pub fn eye_off() -> Html {
+pub fn eye_off() -> PreEscaped<String> {
     render(EYE_OFF_BODY)
 }
-pub(crate) fn eye_with_class(class: &str) -> Html {
+pub(crate) fn eye_with_class(class: &str) -> PreEscaped<String> {
     render_with_class(EYE_BODY, class)
 }
-pub(crate) fn eye_off_with_class(class: &str) -> Html {
+pub(crate) fn eye_off_with_class(class: &str) -> PreEscaped<String> {
     render_with_class(EYE_OFF_BODY, class)
 }
-pub fn search() -> Html {
+pub fn search() -> PreEscaped<String> {
     render(SEARCH_BODY)
 }
-pub fn plus() -> Html {
+pub fn plus() -> PreEscaped<String> {
     render(PLUS_BODY)
 }
-pub fn minus() -> Html {
+pub fn minus() -> PreEscaped<String> {
     render(MINUS_BODY)
 }
-pub fn x() -> Html {
+pub fn x() -> PreEscaped<String> {
     render(X_BODY)
 }
-pub fn check() -> Html {
+pub fn check() -> PreEscaped<String> {
     render(CHECK_BODY)
 }
-pub fn copy() -> Html {
+pub fn copy() -> PreEscaped<String> {
     render(COPY_BODY)
 }
-pub fn check_circle() -> Html {
+pub fn check_circle() -> PreEscaped<String> {
     render(CHECK_CIRCLE_BODY)
 }
-pub fn x_circle() -> Html {
+pub fn x_circle() -> PreEscaped<String> {
     render(X_CIRCLE_BODY)
 }
-pub fn alert_triangle() -> Html {
+pub fn alert_triangle() -> PreEscaped<String> {
     render(ALERT_TRIANGLE_BODY)
 }
-pub fn info() -> Html {
+pub fn info() -> PreEscaped<String> {
     render(INFO_BODY)
 }
-pub fn help_circle() -> Html {
+pub fn help_circle() -> PreEscaped<String> {
     render(HELP_CIRCLE_BODY)
 }
-pub fn image() -> Html {
+pub fn image() -> PreEscaped<String> {
     render(IMAGE_BODY)
 }
-pub fn edit() -> Html {
+pub fn edit() -> PreEscaped<String> {
     render(EDIT_BODY)
 }
-pub fn trash() -> Html {
+pub fn trash() -> PreEscaped<String> {
     render(TRASH_BODY)
 }
-pub fn download() -> Html {
+pub fn download() -> PreEscaped<String> {
     render(DOWNLOAD_BODY)
 }
-pub fn upload() -> Html {
+pub fn upload() -> PreEscaped<String> {
     render(UPLOAD_BODY)
 }
-pub fn refresh() -> Html {
+pub fn refresh() -> PreEscaped<String> {
     render(REFRESH_BODY)
 }
-pub fn filter() -> Html {
+pub fn filter() -> PreEscaped<String> {
     render(FILTER_BODY)
 }
-pub fn sliders() -> Html {
+pub fn sliders() -> PreEscaped<String> {
     render(SLIDERS_BODY)
 }
-pub fn settings() -> Html {
+pub fn settings() -> PreEscaped<String> {
     render(SETTINGS_BODY)
 }
-pub fn more_horizontal() -> Html {
+pub fn more_horizontal() -> PreEscaped<String> {
     render(MORE_HORIZONTAL_BODY)
 }
-pub fn more_vertical() -> Html {
+pub fn more_vertical() -> PreEscaped<String> {
     render(MORE_VERTICAL_BODY)
 }
-pub fn external_link() -> Html {
+pub fn external_link() -> PreEscaped<String> {
     render(EXTERNAL_LINK_BODY)
 }
-pub fn link() -> Html {
+pub fn link() -> PreEscaped<String> {
     render(LINK_BODY)
 }
-pub fn lock() -> Html {
+pub fn lock() -> PreEscaped<String> {
     render(LOCK_BODY)
 }
-pub fn unlock() -> Html {
+pub fn unlock() -> PreEscaped<String> {
     render(UNLOCK_BODY)
 }
-pub fn key() -> Html {
+pub fn key() -> PreEscaped<String> {
     render(KEY_BODY)
 }
-pub fn pin() -> Html {
+pub fn pin() -> PreEscaped<String> {
     render(PIN_BODY)
 }
-pub fn pin_off() -> Html {
+pub fn pin_off() -> PreEscaped<String> {
     render(PIN_OFF_BODY)
 }
 

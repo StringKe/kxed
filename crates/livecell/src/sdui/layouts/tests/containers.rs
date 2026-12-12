@@ -1,6 +1,6 @@
 use super::render_ctx;
 use crate::sdui::layouts::{FusedGroup, Grid, Group, Section};
-use crate::sdui::schema::SchemaComponent;
+use crate::sdui::schema::SchemaComponentExt;
 use crate::sdui::store::{apply_field_operation, FieldApply};
 use crate::sdui::{ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
 use serde_json::json;
@@ -10,11 +10,10 @@ use std::collections::BTreeMap;
 fn group_keeps_schema_nodes_and_visibility_until_render() {
     let visible = Group::make()
         .schema(Schema::new().component(TextInput::make("name").required()))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(visible.contains("class=\"kxed-group\""));
     assert!(visible.contains("name=\"name\""));
-    assert_eq!(Group::make().visible(false).render().__rendered(), "");
+    assert_eq!(Group::make().visible(false).render_to_string(), "");
 }
 
 #[test]
@@ -24,8 +23,7 @@ fn grid_writes_every_breakpoint_as_a_custom_property_and_never_a_class() {
         .columns_md(3u8)
         .columns_lg(4u8)
         .column_span(2u16)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("--kxed-cols:1"));
     assert!(html.contains("--kxed-cols-sm:2"));
     assert!(html.contains("--kxed-cols-md:3"));
@@ -40,8 +38,7 @@ fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
         .description("Account")
         .compact()
         .schema(Schema::new().component(TextInput::make("name")))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.starts_with(
         "<section class=\"kxed-section kxed-section-compact\" data-kxed-surface=\"auto\""
     ));
@@ -54,8 +51,7 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
     let closed = Section::make("Billing details")
         .description("Cards")
         .collapsible()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(closed.contains(
         "<details class=\"kxed-section kxed-section-collapsible\" data-kxed-surface=\"auto\""
     ));
@@ -72,8 +68,7 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
     let stored = Section::make("Billing details")
         .key("billing")
         .collapsible()
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     assert!(stored.contains("$set(&#39;$section.billing&#39;"));
     assert!(!stored.contains(" open "));
 }
@@ -87,8 +82,7 @@ fn numeric_section_keys_round_trip_their_open_state_through_the_field_store() {
         let ctx = render_ctx(&errors, store, &viewer);
         Section::make(heading)
             .collapsible()
-            .render_schema(&ctx)
-            .into_string()
+            .render_schema_to_string(&ctx)
     };
     let mut store = json!({});
     for heading in ["2024", "Billing"] {
@@ -128,8 +122,7 @@ fn collapsed_section_opens_again_when_the_store_says_so() {
     let html = Section::make("Notes")
         .key("notes")
         .collapsed()
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     assert!(html.contains(" open "));
 }
 
@@ -139,12 +132,11 @@ fn fused_group_only_adds_a_wrapper_and_never_touches_its_children() {
         .label("Amount")
         .column_span(2u16)
         .schema(Schema::new().component(TextInput::make("amount")))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-fused-group\""));
     assert!(html.contains("role=\"group\""));
     assert!(html.contains("aria-label=\"Amount\""));
     assert!(html.contains("--kxed-span:2"));
     assert!(html.contains("class=\"kxed-field\""));
-    assert_eq!(FusedGroup::make().visible(false).render().__rendered(), "");
+    assert_eq!(FusedGroup::make().visible(false).render_to_string(), "");
 }

@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const COLOR_PICKER: ElementKind = ElementKind::new("kxed-color-picker");
 const COLOR_TRIGGER: ElementKind = ElementKind::new("kxed-color-swatch-trigger");
@@ -46,7 +46,7 @@ impl ColorPicker {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
@@ -57,36 +57,35 @@ impl ColorPicker {
             .map_or((210.0, 85.0, 90.0), |(_, h, s, v)| (*h, *s, *v));
         let popover_id = format!("{}-popover", prepared.name);
 
-        let mut swatch = HtmlSpan::new()
+        let mut swatch = AttrBag::new()
             .class(COLOR_SWATCH.default_classes())
             .data("kxed-color-preview", "");
         if let Some(hex) = normalized {
             swatch = swatch.attr("style", format!("background-color:{hex}"));
         }
 
-        let mut trigger = HtmlButton::new()
-            .r#type("button")
+        let mut trigger = AttrBag::new()
+            .attr("type", "button")
             .class(COLOR_TRIGGER.default_classes())
             .attr("x-on:click", "open = !open")
             .attr("x-bind:aria-expanded", "open")
             .aria("controls", &popover_id)
-            .aria("label", prepared.field().attribute_name(&ctx))
-            .child(swatch);
+            .aria("label", prepared.field().attribute_name(&ctx));
         if !interactive {
-            trigger = trigger.disabled();
+            trigger = trigger.boolean("disabled", true);
         }
 
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+        let mut input = prepared
+            .control_attributes()
             .id(&prepared.name)
-            .r#type("text")
+            .attr("type", "text")
             .name(&prepared.name)
-            .value(&value)
-            .autocomplete("off")
+            .attr("value", &value)
+            .attr("autocomplete", "off")
             .attr("spellcheck", "false")
-            .maxlength(7);
+            .attr("maxlength", "7");
         if prepared.field().placeholder.is_none() {
-            input = input.placeholder("#RRGGBB");
+            input = input.attr("placeholder", "#RRGGBB");
         }
         if interactive {
             input = input
@@ -94,16 +93,10 @@ impl ColorPicker {
                 .attr("x-on:click", "open = true");
         }
 
-        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-        if let Some(prefix) = &prepared.field().prefix {
-            wrap = wrap.child(affix(prefix.get(&ctx)));
-        }
-        wrap = wrap.child(trigger).child(input);
-        if let Some(suffix) = &prepared.field().suffix {
-            wrap = wrap.child(affix(suffix.get(&ctx)));
-        }
+        let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
+        let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
 
-        let saturation = HtmlDiv::new()
+        let saturation = AttrBag::new()
             .class(COLOR_SATURATION.default_classes())
             .data("kxed-color-sat", "")
             .role("application")
@@ -115,12 +108,9 @@ impl ColorPicker {
                     "--kxed-color-hue:{hue:.0};--kxed-color-x:{sat:.2}%;--kxed-color-y:{:.2}%",
                     100.0 - val
                 ),
-            )
-            .child(HtmlDiv::new().class(COLOR_SAT_WHITE.default_classes()))
-            .child(HtmlDiv::new().class(COLOR_SAT_BLACK.default_classes()))
-            .child(HtmlDiv::new().class(COLOR_THUMB.default_classes()));
+            );
 
-        let hue_slider = HtmlDiv::new()
+        let hue_slider = AttrBag::new()
             .class(COLOR_HUE.default_classes())
             .data("kxed-color-hue", "")
             .role("slider")
@@ -135,36 +125,15 @@ impl ColorPicker {
                     "--kxed-color-hue:{hue:.0};--kxed-color-hue-pct:{:.2}%",
                     hue / 360.0 * 100.0
                 ),
-            )
-            .child(HtmlDiv::new().class(COLOR_HUE_THUMB.default_classes()));
+            );
 
-        let swatches = HtmlDiv::new()
-            .class(COLOR_SWATCHES.default_classes())
-            .children(PRESET_SWATCHES.iter().map(|hex| {
-                let pressed = normalized.is_some_and(|current| current.eq_ignore_ascii_case(hex));
-                let mut item = HtmlButton::new()
-                    .r#type("button")
-                    .class(COLOR_SWATCH_ITEM.default_classes())
-                    .data("kxed-color-swatch", *hex)
-                    .aria("label", *hex)
-                    .aria("pressed", if pressed { "true" } else { "false" })
-                    .attr("style", format!("background-color:{hex}"));
-                if !interactive {
-                    item = item.disabled();
-                }
-                item.to_html()
-            }));
-
-        let popover = slide_motion(HtmlDiv::new())
+        let popover = slide_motion(AttrBag::new())
             .id(&popover_id)
             .class(COLOR_POPOVER.default_classes())
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .child(saturation)
-            .child(hue_slider)
-            .child(swatches);
+            .attr("x-cloak", "");
 
-        let root = HtmlDiv::new()
+        let root = AttrBag::new()
             .class(COLOR_PICKER.default_classes())
             .data("livecell-key", format!("color-picker:{}", prepared.name))
             .data("livecell-color-picker", "")
@@ -173,14 +142,64 @@ impl ColorPicker {
             .data("kxed-val", format!("{val:.2}"))
             .attr("x-data", "kxedPicker()")
             .attr("x-on:click.outside", "open = false")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .child(wrap)
-            .child(popover)
-            .to_html();
+            .attr("x-on:keydown.escape", "escape($event)");
 
-        prepared
-            .wrap(root, FieldChrome::Group, None)
-            .style(crate::sdui::style!(file: "assets/color-input.css"))
+        let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+        let sat_white = AttrBag::new().class(COLOR_SAT_WHITE.default_classes());
+        let sat_black = AttrBag::new().class(COLOR_SAT_BLACK.default_classes());
+        let thumb_attrs = AttrBag::new().class(COLOR_THUMB.default_classes());
+        let hue_thumb = AttrBag::new().class(COLOR_HUE_THUMB.default_classes());
+        let swatches_attrs = AttrBag::new().class(COLOR_SWATCHES.default_classes());
+
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &root, |s| {
+                    write_el(s, "div", &wrap_attrs, |s| {
+                        if let Some(prefix) = &prefix {
+                            render_affix(prefix, s);
+                        }
+                        write_el(s, "button", &trigger, |s| {
+                            write_el(s, "span", &swatch, |_| {});
+                        });
+                        write_void_el(s.buf, "input", &input);
+                        if let Some(suffix) = &suffix {
+                            render_affix(suffix, s);
+                        }
+                    });
+                    write_el(s, "div", &popover, |s| {
+                        write_el(s, "div", &saturation, |s| {
+                            write_el(s, "div", &sat_white, |_| {});
+                            write_el(s, "div", &sat_black, |_| {});
+                            write_el(s, "div", &thumb_attrs, |_| {});
+                        });
+                        write_el(s, "div", &hue_slider, |s| {
+                            write_el(s, "div", &hue_thumb, |_| {});
+                        });
+                        write_el(s, "div", &swatches_attrs, |s| {
+                            for hex in PRESET_SWATCHES {
+                                let pressed = normalized
+                                    .is_some_and(|current| current.eq_ignore_ascii_case(hex));
+                                let mut item = AttrBag::new()
+                                    .attr("type", "button")
+                                    .class(COLOR_SWATCH_ITEM.default_classes())
+                                    .data("kxed-color-swatch", hex)
+                                    .aria("label", hex)
+                                    .aria("pressed", if pressed { "true" } else { "false" })
+                                    .attr("style", format!("background-color:{hex}"));
+                                if !interactive {
+                                    item = item.boolean("disabled", true);
+                                }
+                                write_el(s, "button", &item, |_| {});
+                            }
+                        });
+                    });
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
+        push_style(sink, crate::sdui::style!(file: "assets/color-input.css"));
     }
 }
 
@@ -224,11 +243,11 @@ fn parse_hex_hsv(raw: &str) -> Option<(String, f64, f64, f64)> {
     Some((format!("#{r:02x}{g:02x}{b:02x}"), hue, sat, val))
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_raw(content);
+    });
 }
 
 field_builders!(ColorPicker);
@@ -237,6 +256,7 @@ field_builders!(ColorPicker);
 mod tests {
     use super::ColorPicker;
     use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
 
     #[test]
@@ -244,16 +264,14 @@ mod tests {
         let field = ColorPicker::make("accent");
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
-            .into_string();
+        let zh_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"饱和度与亮度\""), "{zh_html}");
         assert!(zh_html.contains("aria-label=\"色相\""), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html = field
-            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
-            .into_string();
+        let en_html =
+            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(
             en_html.contains("aria-label=\"Saturation and brightness\""),
             "{en_html}"
@@ -271,14 +289,12 @@ mod tests {
 
         let html = ColorPicker::make("accent")
             .value("#红")
-            .render_with_context(&ClosureCtx::empty())
-            .into_string();
+            .render_schema_to_string(&ClosureCtx::empty());
         assert!(html.contains("value=\"#红\""), "{html}");
 
         let html6 = ColorPicker::make("accent")
             .value("#红绿")
-            .render_with_context(&ClosureCtx::empty())
-            .into_string();
+            .render_schema_to_string(&ClosureCtx::empty());
         assert!(html6.contains("value=\"#红绿\""), "{html6}");
     }
 }

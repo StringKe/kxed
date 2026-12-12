@@ -1,6 +1,6 @@
 use super::{reseal_peer_html, strip_unsealed_html, Notification, NotificationTheme};
 use crate::sdui::actions::Button;
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 use crate::NotificationRecord;
 use serde_json::Value;
 
@@ -14,14 +14,14 @@ fn render(message: String) -> String {
         message,
         read: false,
     };
-    NotificationTheme::new().render(&[record]).into_string()
+    NotificationTheme::new().render_to_string(&[record])
 }
 
 fn rich() -> String {
     Notification::success("Saved")
         .body("Order 42")
-        .icon(Html::dangerously_from_raw(ICON))
-        .action_html(Button::make("Undo").render())
+        .icon(PreEscaped(ICON))
+        .action_html(Button::make("Undo").render_to_string())
         .persistent()
         .message()
 }
@@ -122,8 +122,8 @@ fn the_sender_strips_html_it_cannot_vouch_for() {
 #[test]
 fn the_receiver_drops_fragments_its_check_refuses() {
     let hostile = Notification::make("Saved")
-        .icon(Html::dangerously_from_raw("<img src=x onerror=alert(1)>"))
-        .action_html(Button::make("Undo").render())
+        .icon(PreEscaped("<img src=x onerror=alert(1)>"))
+        .action_html(Button::make("Undo").render_to_string())
         .message();
     let wire = from_another_process(&strip_unsealed_html(&hostile));
     let (resealed, refused) = reseal_peer_html(&wire, |fragment| !fragment.contains("onerror"));

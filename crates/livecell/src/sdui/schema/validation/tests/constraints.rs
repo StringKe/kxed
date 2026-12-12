@@ -180,5 +180,5 @@ fn explicit_rules_take_precedence_without_duplicates_and_schema_bind_allows_cont
         .component(Slider::make("priority").range("1", "5").step("1"))
         .component(TextInput::make("note").max_length(20))
         .component(DatePicker::make("due").min("2025-01-01"));
-    assert!(!bound.render(&ClosureCtx::empty()).__rendered().is_empty());
+    assert!(!bound.render_to_string(&ClosureCtx::empty()).is_empty());
 }

@@ -4,7 +4,7 @@
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
 use crate::sdui::schema::{ElementKind, Size};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
 
 pub(crate) struct SimpleOption {
     pub value: String,
@@ -105,7 +105,7 @@ impl SimpleSelect {
         self
     }
 
-    pub(crate) fn render(self) -> Html {
+    pub(crate) fn render(self, sink: &mut RenderSink<'_>) {
         let current_label = self
             .options
             .iter()
@@ -113,10 +113,10 @@ impl SimpleSelect {
             .or_else(|| self.options.first())
             .map_or(self.selected.as_str(), |option| option.label.as_str());
 
-        let mut hidden = HtmlInput::new()
-            .r#type("hidden")
+        let mut hidden = AttrBag::new()
+            .attr("type", "hidden")
             .data("kxed-select-input", "")
-            .value(&self.selected);
+            .attr("value", &self.selected);
         if let Some(name) = &self.name {
             hidden = hidden.name(name);
         }
@@ -127,11 +127,11 @@ impl SimpleSelect {
                 .data("livecell-debounce", &self.debounce_ms);
         }
         if self.disabled {
-            hidden = hidden.disabled();
+            hidden = hidden.boolean("disabled", true);
         }
 
-        let mut trigger = HtmlButton::new()
-            .r#type("button")
+        let mut trigger = AttrBag::new()
+            .attr("type", "button")
             .class(ElementKind::INPUT.default_classes())
             .class(SELECT_TRIGGER.default_classes())
             .role("combobox")
@@ -145,53 +145,29 @@ impl SimpleSelect {
             trigger = trigger.class(class);
         }
         trigger = if self.disabled {
-            trigger.disabled().aria("disabled", "true")
+            trigger.boolean("disabled", true).aria("disabled", "true")
         } else {
             trigger
                 .attr("x-bind:aria-expanded", "open")
                 .attr("x-on:click", "open = !open")
                 .attr("x-on:keydown.arrow-down.prevent", "open = true")
         };
-        trigger = trigger.child(
-            HtmlSpan::new()
-                .class("kxed-select-trigger-text")
-                .data("kxed-select-label", "")
-                .child(Html::text(current_label)),
-        );
 
-        let options = self.options.iter().map(|option| {
-            let selected = option.value == self.selected;
-            let mut button = HtmlButton::new()
-                .class(ElementKind::SELECT_OPTION.default_classes())
-                .r#type("button")
-                .role("option")
-                .aria("selected", selected.to_string())
-                .data("kxed-value", &option.value)
-                .data("kxed-label", &option.label)
-                .attr("x-on:click", "open = false")
-                .child(Html::text(&option.label));
-            if let Some(key) = &option.key {
-                button = button.data("livecell-key", key);
-            }
-            if self.disabled {
-                button = button.disabled();
-            }
-            button.to_html()
-        });
+        let label_span = AttrBag::new()
+            .class("kxed-select-trigger-text")
+            .data("kxed-select-label", "");
 
-        let list = HtmlDiv::new()
+        let list_attrs = AttrBag::new()
             .class(ElementKind::SELECT_LIST.default_classes())
             .role("listbox")
-            .aria("label", &self.aria_label)
-            .children(options);
+            .aria("label", &self.aria_label);
 
-        let dropdown = slide_motion(HtmlDiv::new())
+        let dropdown_attrs = slide_motion(AttrBag::new())
             .class(SELECT_DROPDOWN.default_classes())
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .child(list);
+            .attr("x-cloak", "");
 
-        let mut root = HtmlDiv::new()
+        let mut root = AttrBag::new()
             .class(ElementKind::SELECT_PANEL.default_classes())
             .class(ROOT.default_classes())
             .data("livecell-custom-select", "")
@@ -205,11 +181,42 @@ impl SimpleSelect {
             root = root.data(Size::DATA, size);
         }
 
-        root.child(hidden)
-            .child(trigger)
-            .child(dropdown)
-            .to_html()
-            .style(picker_style())
-            .style(crate::sdui::style!(file: "assets/select-dropdown.css"))
+        write_el(sink, "div", &root, |s| {
+            write_void_el(s.buf, "input", &hidden);
+            write_el(s, "button", &trigger, |s| {
+                write_el(s, "span", &label_span, |s| {
+                    s.buf.push_escaped(current_label);
+                });
+            });
+            write_el(s, "div", &dropdown_attrs, |s| {
+                write_el(s, "div", &list_attrs, |s| {
+                    for option in &self.options {
+                        let selected = option.value == self.selected;
+                        let mut button = AttrBag::new()
+                            .class(ElementKind::SELECT_OPTION.default_classes())
+                            .attr("type", "button")
+                            .role("option")
+                            .aria("selected", selected.to_string())
+                            .data("kxed-value", &option.value)
+                            .data("kxed-label", &option.label)
+                            .attr("x-on:click", "open = false");
+                        if let Some(key) = &option.key {
+                            button = button.data("livecell-key", key);
+                        }
+                        if self.disabled {
+                            button = button.boolean("disabled", true);
+                        }
+                        write_el(s, "button", &button, |s| {
+                            s.buf.push_escaped(&option.label);
+                        });
+                    }
+                });
+            });
+        });
+        push_style(sink, picker_style());
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/select-dropdown.css"),
+        );
     }
 }

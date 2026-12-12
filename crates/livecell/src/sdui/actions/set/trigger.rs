@@ -1,6 +1,6 @@
 use super::super::{chrome::ActionChrome, Action, ProcedureCall};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaSource};
-use crate::sdui::{Html, Popconfirm};
+use crate::sdui::{Popconfirm, RenderSink};
 use serde_json::Value;
 
 /// `ActionSet` 收入的触发方式：按钮式 `Action`（可带 modal）或行内 `Popconfirm`，两者都要先 `.run(procedure)`。
@@ -77,10 +77,10 @@ impl ActionTrigger {
 }
 
 impl SchemaComponent for ActionTrigger {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         match self {
-            Self::Action(action) => action.render_schema(ctx),
-            Self::Popconfirm(popconfirm) => popconfirm.render_schema(ctx),
+            Self::Action(action) => action.render_schema(ctx, sink),
+            Self::Popconfirm(popconfirm) => popconfirm.render_schema(ctx, sink),
         }
     }
 }

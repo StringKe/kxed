@@ -3,24 +3,24 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::actions::Action;
-use crate::sdui::{Drawer, Html, RenderCtx, Schema, SchemaRender, TextInput};
+use crate::sdui::{Drawer, RenderCtx, Schema, SchemaRender, TextInput};
 
 #[test]
 fn drawer_renders_body_before_and_after_hooks_in_exact_positions() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::DrawerBodyBefore,
         |ctx| {
             let (id, kind) = match ctx.payload() {
                 HookPayload::Overlay { id, kind } => (id.unwrap_or("none"), *kind),
                 _ => ("wrong", "wrong"),
             };
-            Html::text(&format!("[drawer-before:{id}:{kind}]"))
+            format!("[drawer-before:{id}:{kind}]")
         },
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::DrawerBodyAfter,
-        |_| Html::text("[drawer-after]"),
+        |_| "[drawer-after]",
     ));
 
     let drawer = Drawer::make("filters")
@@ -29,7 +29,7 @@ fn drawer_renders_body_before_and_after_hooks_in_exact_positions() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("orders", 1).with_hook_runtime(runtime);
-    let html = ctx.render(drawer).into_string();
+    let html = ctx.render_to_string(drawer);
 
     let body_open = html
         .find("class=\"kxed-drawer-body\"")
@@ -49,13 +49,13 @@ fn drawer_renders_body_before_and_after_hooks_in_exact_positions() {
 #[test]
 fn slide_over_action_triggers_drawer_body_hooks() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::DrawerBodyBefore,
-        |_| Html::text("[slide-before]"),
+        |_| "[slide-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         OverlayHook::DrawerBodyAfter,
-        |_| Html::text("[slide-after]"),
+        |_| "[slide-after]",
     ));
 
     let action = Action::make("editItem")
@@ -65,7 +65,7 @@ fn slide_over_action_triggers_drawer_body_hooks() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("items", 1).with_hook_runtime(runtime);
-    let html = ctx.render(action).into_string();
+    let html = ctx.render_to_string(action);
 
     let body_open = html
         .find("class=\"kxed-drawer-body\"")
@@ -94,7 +94,7 @@ fn drawer_produces_identical_dom_with_no_hooks() {
     let hook_ctx = RenderCtx::new("orders", 1).with_hook_runtime(empty_rt);
 
     assert_eq!(
-        plain_ctx.render(make_drawer()).into_string(),
-        hook_ctx.render(make_drawer()).into_string()
+        plain_ctx.render_to_string(make_drawer()),
+        hook_ctx.render_to_string(make_drawer())
     );
 }

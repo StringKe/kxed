@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, MessageArg, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, MessageArg, RenderSink};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -146,63 +146,79 @@ impl PinInput {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let characters: Vec<char> = value.chars().collect();
         let visible = carrier::visible_attributes(&prepared);
+        let visible_no_autofocus = carrier::without_attrs(&visible, &["autofocus"]);
         let one_time_code = self.one_time_code.get(&ctx);
-        let cells = (0..self.length).map(|index| {
-            let (id, autocomplete, attributes) = if index == 0 {
-                let autocomplete = if one_time_code {
-                    "one-time-code"
+        let cell_attrs: Vec<AttrBag> = (0..self.length)
+            .map(|index| {
+                let (id, autocomplete, attributes) = if index == 0 {
+                    let autocomplete = if one_time_code {
+                        "one-time-code"
+                    } else {
+                        "off"
+                    };
+                    (prepared.name.clone(), autocomplete, visible.clone())
                 } else {
-                    "off"
+                    let id = format!("{}-{index}", prepared.name);
+                    (id, "off", visible_no_autofocus.clone())
                 };
-                (prepared.name.clone(), autocomplete, visible.clone())
-            } else {
-                let id = format!("{}-{index}", prepared.name);
-                (id, "off", visible.clone().without("autofocus"))
-            };
-            let label = match &self.cell_label {
-                Some(label) => label(index + 1, self.length),
-                None => ctx.sdui_with(
-                    "sdui-pin-cell",
-                    &[
-                        ("index", MessageArg::Number((index + 1) as f64)),
-                        ("length", MessageArg::Number(self.length as f64)),
-                    ],
-                ),
-            };
-            HtmlInput::new()
-                .with_attributes(attributes)
-                .id(id)
-                .r#type(if self.masked { "password" } else { "text" })
-                .value(
-                    characters
-                        .get(index)
-                        .map(|c| c.to_string())
-                        .unwrap_or_default(),
-                )
-                .inputmode(self.input_type.inputmode())
-                .pattern(self.input_type.pattern())
-                .autocomplete(autocomplete)
-                .aria("label", label)
-                .data("kxed-pin-index", index.to_string())
-                .to_html()
-        });
-        let mut group = HtmlDiv::new()
+                let label = match &self.cell_label {
+                    Some(label) => label(index + 1, self.length),
+                    None => ctx.sdui_with(
+                        "sdui-pin-cell",
+                        &[
+                            ("index", MessageArg::Number((index + 1) as f64)),
+                            ("length", MessageArg::Number(self.length as f64)),
+                        ],
+                    ),
+                };
+                attributes
+                    .id(id)
+                    .attr("type", if self.masked { "password" } else { "text" })
+                    .attr(
+                        "value",
+                        characters
+                            .get(index)
+                            .map(|c| c.to_string())
+                            .unwrap_or_default(),
+                    )
+                    .attr("inputmode", self.input_type.inputmode())
+                    .attr("pattern", self.input_type.pattern())
+                    .attr("autocomplete", autocomplete)
+                    .aria("label", label)
+                    .data("kxed-pin-index", index.to_string())
+            })
+            .collect();
+        let mut group = AttrBag::new()
             .class(GROUP.default_classes())
             .role("group")
             .data("livecell-pin", self.input_type.token())
-            .data("kxed-pin-length", self.length.to_string())
-            .children(cells)
-            .child(carrier::carrier(&prepared, &value));
+            .data("kxed-pin-length", self.length.to_string());
         let label = self.field.label.as_ref().map(|label| label.get(&ctx));
         if let Some(label) = label.filter(|label| !label.is_empty()) {
             group = group.aria("label", label);
         }
-        prepared.wrap(group.to_html(), FieldChrome::Group, None)
+        let carrier_prepared = &prepared;
+        let carrier_html = crate::sdui::render_to_string(|s| {
+            carrier::carrier(carrier_prepared, &value, s);
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &group, |s| {
+                    for attrs in &cell_attrs {
+                        write_void_el(s.buf, "input", attrs);
+                    }
+                    s.buf.push_raw(&carrier_html);
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     /// 规则按当前 length 与 type 重建，因此 builder 调用顺序不影响服务端判定。

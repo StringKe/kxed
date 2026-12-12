@@ -4,14 +4,14 @@
 use super::span::{layouts_style, span_declarations, style_attribute};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaSource,
+    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
 
 pub struct FusedGroup {
     label: Option<Closure<String>>,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     visible: Closure<bool>,
     span: ColumnSpan,
     assets: Assets,
@@ -43,12 +43,12 @@ impl FusedGroup {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
@@ -68,28 +68,30 @@ impl FusedGroup {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {
-            return Html::default();
+            return;
         }
-        let mut group = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class(ElementKind::FUSED_GROUP.default_classes())
             .role("group");
         if let Some(label) = &self.label {
             let text = label.get(ctx);
             if !text.is_empty() {
-                group = group.aria("label", text);
+                attrs = attrs.aria("label", text);
             }
         }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            group = group.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        group
-            .child(self.schema.get(ctx).render(ctx))
-            .children(self.children.clone())
-            .to_html()
-            .style(layouts_style())
-            .with_assets(&self.assets)
+        write_el(sink, "div", &attrs, |s| {
+            self.schema.get(ctx).render(ctx, s);
+            for child in &self.children {
+                child.render(ctx, s);
+            }
+        });
+        push_style(sink, layouts_style());
+        push_assets(sink, &self.assets);
     }
 }
 

@@ -1,7 +1,9 @@
 //! 选项类字段的合同：分组、描述、服务端截断、转义出口、多列排布、布尔取值归一与开关两端装饰。
 
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{RenderOperation, SchemaComponent, Select, SelectOption, Viewer};
+use crate::sdui::{
+    RenderOperation, SchemaComponent, SchemaComponentExt, Select, SelectOption, Viewer,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -14,7 +16,7 @@ pub(super) fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 #[test]

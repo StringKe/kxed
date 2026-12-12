@@ -2,14 +2,14 @@
 
 use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
+    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
 use std::time::Duration;
 
 pub struct HoverCard {
     key: Closure<String>,
-    target: Closure<Html>,
+    target: SchemaNode,
     schema: SchemaSource,
     label: Option<Closure<String>>,
     placement: OverlayPlacement,
@@ -17,12 +17,45 @@ pub struct HoverCard {
     close_delay: Option<Duration>,
 }
 
+struct ClosureTarget(Closure<PreEscaped<String>>);
+
+impl SchemaComponent for ClosureTarget {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.0.get(ctx).render_to(sink);
+    }
+}
+
 impl HoverCard {
-    /// `key` 决定卡片 id 与 morph 身份，`target` 是触发区域，通常是一个链接或头像。
-    pub fn make(key: impl IntoClosure<String>, target: impl IntoClosure<Html>) -> Self {
+    /// `key` 决定卡片 id 与 morph 身份，`target` 是触发区域（可传 `PreEscaped<String>` 或按上下文求值的闭包）。
+    pub fn make(
+        key: impl IntoClosure<String>,
+        target: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
+        Self::node(key, SchemaNode::component(ClosureTarget(target.into_closure())))
+    }
+
+    /// 触发区域是任意 `SchemaComponent`（如 `Link` 或 `Avatar`）。
+    pub fn component(key: impl IntoClosure<String>, target: impl SchemaComponent) -> Self {
+        Self::node(key, SchemaNode::component(target))
+    }
+
+    /// 触发区域是一段现成的可信 HTML 字符串。
+    pub fn raw_html(key: impl IntoClosure<String>, target: impl Into<String>) -> Self {
+        Self::node(key, SchemaNode::raw_html(target))
+    }
+
+    /// 触发区域是任意实现 `RenderSsr` 的视图。
+    pub fn view<V: RenderSsr + Send + Sync + 'static>(
+        key: impl IntoClosure<String>,
+        target: V,
+    ) -> Self {
+        Self::node(key, SchemaNode::view(target))
+    }
+
+    fn node(key: impl IntoClosure<String>, target: SchemaNode) -> Self {
         Self {
             key: key.into_closure(),
-            target: target.into_closure(),
+            target,
             schema: Schema::new().into_schema(),
             label: None,
             placement: OverlayPlacement::default(),
@@ -59,16 +92,10 @@ impl HoverCard {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-}
-
-impl SchemaComponent for HoverCard {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let token = state_key(&self.key.get(ctx), "hover-card");
         let card_id = format!("kxed-hover-card-{token}");
-        let mut card = HtmlDiv::new()
+        let mut card_attrs = AttrBag::new()
             .id(&card_id)
             .class("kxed-overlay-panel kxed-hover-card-panel")
             .data("placement", self.placement.token())
@@ -76,13 +103,12 @@ impl SchemaComponent for HoverCard {
             .attr("x-show", "open")
             .attr("x-cloak", "");
         for (name, value) in ANCHORED_TRANSITION {
-            card = card.attr(name, value);
+            card_attrs = card_attrs.attr(name, value);
         }
-        card = card.child(self.schema.get(ctx).render(ctx));
         if let Some(label) = &self.label {
-            card = card.aria("label", label.get(ctx));
+            card_attrs = card_attrs.aria("label", label.get(ctx));
         }
-        HtmlDiv::new()
+        let anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-hover-card")
             .data("livecell-key", format!("hover-card:{token}"))
             .attr("x-data", hover_data(self.open_delay, self.close_delay))
@@ -90,14 +116,19 @@ impl SchemaComponent for HoverCard {
             .attr("x-on:mouseleave", "leave()")
             .attr("x-on:focusin", "focusIn()")
             .attr("x-on:focusout", "focusOut($event)")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-hover-card-target")
-                    .child(self.target.get(ctx)),
-            )
-            .child(card)
-            .to_html()
-            .style(overlay_style())
+            .attr("x-on:keydown.escape", "escape($event)");
+        let target_attrs = AttrBag::new().class("kxed-hover-card-target");
+
+        write_el(sink, "div", &anchor_attrs, |sink| {
+            write_el(sink, "span", &target_attrs, |sink| {
+                self.target.render(ctx, sink);
+            });
+            write_el(sink, "div", &card_attrs, |sink| {
+                self.schema.get(ctx).render(ctx, sink);
+            });
+        });
+        push_style(sink, overlay_style());
     }
 }
+
+crate::sdui::schema::impl_schema_render!(HoverCard);

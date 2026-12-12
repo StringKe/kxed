@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::{field::AsField, ClosureCtx};
 use crate::sdui::{
-    RenderOperation, SchemaComponent, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
+    RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -28,7 +28,7 @@ fn state() -> TreeState {
 fn render(store: Value, errors: BTreeMap<String, Vec<String>>, select: TreeSelect) -> String {
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, false);
-    let html = select.render_schema(&ctx).into_string();
+    let html = select.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

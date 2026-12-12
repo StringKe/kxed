@@ -5,7 +5,7 @@ use super::calendar::icons;
 use super::temporal::Temporal;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 const TIME_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-time-picker");
 const TIME_TRIGGER: ElementKind = ElementKind::new("kxed-date-trigger kxed-time-trigger");
@@ -61,13 +61,14 @@ impl TimeStep {
     }
 }
 
-pub(super) fn picker(
+pub(super) fn render_picker(
     prepared: &PreparedField<'_>,
     ctx: &ClosureCtx<'_>,
-    input: Html,
+    input: impl FnOnce(&mut RenderSink<'_>),
     temporal: &Temporal,
     display: &str,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let interactive = prepared.field().is_interactive(ctx);
     let min = temporal
         .min
@@ -87,54 +88,24 @@ pub(super) fn picker(
     let spec = TimeStep::parse(step_raw.as_deref());
     let panel_id = format!("{}-time-panel", prepared.name);
 
-    let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
-    if let Some(prefix) = &prepared.field().prefix {
-        wrap = wrap.child(affix(prefix.get(ctx)));
-    }
-    wrap = wrap.child(input);
-    if let Some(suffix) = &prepared.field().suffix {
-        wrap = wrap.child(affix(suffix.get(ctx)));
-    }
-    let mut trigger = HtmlButton::new()
-        .r#type("button")
+    let mut trigger = AttrBag::new()
+        .attr("type", "button")
         .class(TIME_TRIGGER.default_classes())
         .attr("x-on:click", "open = !open")
         .attr("x-bind:aria-expanded", "open")
         .aria("controls", &panel_id)
-        .aria("label", ctx.sdui("sdui-time-pick"))
-        .child(icons::clock());
+        .aria("label", ctx.sdui("sdui-time-pick"));
     if !interactive {
-        trigger = trigger.disabled();
+        trigger = trigger.boolean("disabled", true);
     }
-    wrap = wrap.child(trigger);
 
-    let mut panel = slide_motion(HtmlDiv::new())
+    let panel_attrs = slide_motion(AttrBag::new())
         .id(&panel_id)
         .class(TIME_PANEL.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
-    if let Some(options) = temporal.datalist.as_ref().map(|list| list.get(ctx)) {
-        if let Some(chips) = presets(
-            &options,
-            display,
-            min.as_deref(),
-            max.as_deref(),
-            interactive,
-        ) {
-            panel = panel.child(chips);
-        }
-    }
-    panel = panel
-        .child(columns(
-            display,
-            min.as_deref(),
-            max.as_deref(),
-            spec,
-            interactive,
-        ))
-        .child(footer(ctx, interactive));
 
-    let mut root = HtmlDiv::new()
+    let mut root = AttrBag::new()
         .class(TIME_PICKER.default_classes())
         .data("livecell-key", format!("time-picker:{}", prepared.name))
         .data("livecell-time-picker", "")
@@ -154,164 +125,211 @@ pub(super) fn picker(
     if spec.seconds {
         root = root.data("kxed-time-seconds", "true");
     }
-    root.child(wrap).child(panel).to_html()
+    let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+    write_el(sink, "div", &root, |s| {
+        write_el(s, "div", &wrap_attrs, |s| {
+            if let Some(prefix) = &prepared.field().prefix {
+                render_affix(&prefix.get(ctx), s);
+            }
+            input(s);
+            if let Some(suffix) = &prepared.field().suffix {
+                render_affix(&suffix.get(ctx), s);
+            }
+            write_el(s, "button", &trigger, |s| {
+                icons::clock().render_to(s);
+            });
+        });
+        write_el(s, "div", &panel_attrs, |s| {
+            if let Some(options) = temporal.datalist.as_ref().map(|list| list.get(ctx)) {
+                render_presets(
+                    &options,
+                    display,
+                    min.as_deref(),
+                    max.as_deref(),
+                    interactive,
+                    s,
+                );
+            }
+            render_columns(
+                display,
+                min.as_deref(),
+                max.as_deref(),
+                spec,
+                interactive,
+                s,
+            );
+            render_footer(ctx, interactive, s);
+        });
+    });
 }
 
-pub(super) fn datetime_section(display: &str, step: Option<&str>, interactive: bool) -> Html {
+pub(super) fn render_datetime_section(
+    display: &str,
+    step: Option<&str>,
+    interactive: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let time_part = display.split_once('T').map(|(_, time)| time).unwrap_or("");
     let spec = TimeStep::parse(step);
-    HtmlDiv::new()
-        .class(CALENDAR_TIME.default_classes())
-        .child(columns(time_part, None, None, spec, interactive))
-        .to_html()
+    let attrs = AttrBag::new().class(CALENDAR_TIME.default_classes());
+    write_el(sink, "div", &attrs, |s| {
+        render_columns(time_part, None, None, spec, interactive, s);
+    });
 }
 
 /// 声明了候选列表时渲染快捷芯片条；越界项禁用，空列表不输出任何节点。
-pub(super) fn presets(
+pub(super) fn render_presets(
     options: &[String],
     display: &str,
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
-) -> Option<Html> {
+    sink: &mut RenderSink<'_>,
+) {
     if options.is_empty() {
-        return None;
+        return;
     }
     let min_s = min.and_then(parse_secs);
     let max_s = max.and_then(parse_secs);
-    let buttons = options.iter().map(|option| {
-        let out_of_bounds = parse_secs(option).is_some_and(|secs| {
-            min_s.is_some_and(|lo| secs < lo) || max_s.is_some_and(|hi| secs > hi)
-        });
-        let mut button = HtmlButton::new()
-            .r#type("button")
-            .class(TIME_PRESET.default_classes())
-            .aria("selected", if option == display { "true" } else { "false" })
-            .data("kxed-time-preset", option)
-            .attr("x-on:click", "open = false")
-            .child(Html::text(option));
-        if !interactive || out_of_bounds {
-            button = button.disabled();
+    let wrap = AttrBag::new().class(TIME_PRESETS.default_classes());
+    write_el(sink, "div", &wrap, |s| {
+        for option in options {
+            let out_of_bounds = parse_secs(option).is_some_and(|secs| {
+                min_s.is_some_and(|lo| secs < lo) || max_s.is_some_and(|hi| secs > hi)
+            });
+            let mut button = AttrBag::new()
+                .attr("type", "button")
+                .class(TIME_PRESET.default_classes())
+                .aria("selected", if option == display { "true" } else { "false" })
+                .data("kxed-time-preset", option)
+                .attr("x-on:click", "open = false");
+            if !interactive || out_of_bounds {
+                button = button.boolean("disabled", true);
+            }
+            write_el(s, "button", &button, |s| {
+                s.buf.push_escaped(option);
+            });
         }
-        button.to_html()
     });
-    Some(
-        HtmlDiv::new()
-            .class(TIME_PRESETS.default_classes())
-            .children(buttons)
-            .to_html(),
-    )
 }
 
-fn columns(
+fn render_columns(
     display_time: &str,
     min: Option<&str>,
     max: Option<&str>,
     spec: TimeStep,
     interactive: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let (cur_h, cur_m, cur_s) = parse_hms(display_time);
     let min_s = min.and_then(parse_secs);
     let max_s = max.and_then(parse_secs);
-
-    let hours = (0..24_u32).map(|hour| {
-        let blocked = range_blocked(hour * 3600, hour * 3600 + 3599, min_s, max_s);
-        cell("hour", hour, cur_h == Some(hour), !interactive || blocked)
-    });
-    let minutes = (0..60_u32)
-        .step_by(spec.minute_step as usize)
-        .map(|minute| {
-            let blocked = match cur_h {
-                Some(hour) => {
-                    let start = hour * 3600 + minute * 60;
-                    range_blocked(start, start + 59, min_s, max_s)
-                }
-                None => (0..24_u32).all(|hour| {
-                    let start = hour * 3600 + minute * 60;
-                    range_blocked(start, start + 59, min_s, max_s)
-                }),
-            };
-            cell(
-                "minute",
-                minute,
-                cur_m == Some(minute),
-                !interactive || blocked,
-            )
+    let attrs = AttrBag::new().class(TIME_COLUMNS.default_classes());
+    write_el(sink, "div", &attrs, |s| {
+        render_column("HH", s, |s| {
+            for hour in 0..24_u32 {
+                let blocked = range_blocked(hour * 3600, hour * 3600 + 3599, min_s, max_s);
+                render_cell("hour", hour, cur_h == Some(hour), !interactive || blocked, s);
+            }
         });
-
-    let mut group = HtmlDiv::new()
-        .class(TIME_COLUMNS.default_classes())
-        .child(column("HH", hours))
-        .child(column("MM", minutes));
-
-    if spec.seconds {
-        let seconds = (0..60_u32)
-            .step_by(spec.second_step as usize)
-            .map(|second| {
-                let blocked = match (cur_h, cur_m) {
-                    (Some(hour), Some(minute)) => {
-                        let at = hour * 3600 + minute * 60 + second;
-                        range_blocked(at, at, min_s, max_s)
+        render_column("MM", s, |s| {
+            for minute in (0..60_u32).step_by(spec.minute_step as usize) {
+                let blocked = match cur_h {
+                    Some(hour) => {
+                        let start = hour * 3600 + minute * 60;
+                        range_blocked(start, start + 59, min_s, max_s)
                     }
-                    _ => false,
+                    None => (0..24_u32).all(|hour| {
+                        let start = hour * 3600 + minute * 60;
+                        range_blocked(start, start + 59, min_s, max_s)
+                    }),
                 };
-                cell(
-                    "second",
-                    second,
-                    cur_s == Some(second),
+                render_cell(
+                    "minute",
+                    minute,
+                    cur_m == Some(minute),
                     !interactive || blocked,
-                )
+                    s,
+                );
+            }
+        });
+        if spec.seconds {
+            render_column("SS", s, |s| {
+                for second in (0..60_u32).step_by(spec.second_step as usize) {
+                    let blocked = match (cur_h, cur_m) {
+                        (Some(hour), Some(minute)) => {
+                            let at = hour * 3600 + minute * 60 + second;
+                            range_blocked(at, at, min_s, max_s)
+                        }
+                        _ => false,
+                    };
+                    render_cell(
+                        "second",
+                        second,
+                        cur_s == Some(second),
+                        !interactive || blocked,
+                        s,
+                    );
+                }
             });
-        group = group.child(column("SS", seconds));
-    }
-    group.to_html()
+        }
+    });
 }
 
-fn column(heading: &str, items: impl IntoIterator<Item = Html>) -> Html {
-    HtmlDiv::new()
-        .class(TIME_COL.default_classes())
-        .child(
-            HtmlSpan::new()
-                .class(TIME_COL_HEAD.default_classes())
-                .aria("hidden", "true")
-                .child(Html::text(heading)),
-        )
-        .child(
-            HtmlDiv::new()
-                .class(TIME_COL_LIST.default_classes())
-                .children(items),
-        )
-        .to_html()
+fn render_column(
+    heading: &str,
+    sink: &mut RenderSink<'_>,
+    items: impl FnOnce(&mut RenderSink<'_>),
+) {
+    let col_attrs = AttrBag::new().class(TIME_COL.default_classes());
+    let head_attrs = AttrBag::new()
+        .class(TIME_COL_HEAD.default_classes())
+        .aria("hidden", "true");
+    let list_attrs = AttrBag::new().class(TIME_COL_LIST.default_classes());
+    write_el(sink, "div", &col_attrs, |s| {
+        write_el(s, "span", &head_attrs, |s| {
+            s.buf.push_escaped(heading);
+        });
+        write_el(s, "div", &list_attrs, items);
+    });
 }
 
-fn cell(part: &str, value: u32, selected: bool, disabled: bool) -> Html {
+fn render_cell(
+    part: &str,
+    value: u32,
+    selected: bool,
+    disabled: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let text = format!("{value:02}");
-    let mut button = HtmlButton::new()
-        .r#type("button")
+    let mut button = AttrBag::new()
+        .attr("type", "button")
         .class(TIME_CELL.default_classes())
         .data("kxed-time-part", part)
         .data("kxed-time-value", &text)
-        .aria("selected", if selected { "true" } else { "false" })
-        .child(Html::text(&text));
+        .aria("selected", if selected { "true" } else { "false" });
     if disabled {
-        button = button.disabled();
+        button = button.boolean("disabled", true);
     }
-    button.to_html()
+    write_el(sink, "button", &button, |s| {
+        s.buf.push_escaped(&text);
+    });
 }
 
-fn footer(ctx: &ClosureCtx<'_>, interactive: bool) -> Html {
-    let mut done = HtmlButton::new()
-        .r#type("button")
+fn render_footer(ctx: &ClosureCtx<'_>, interactive: bool, sink: &mut RenderSink<'_>) {
+    let mut done = AttrBag::new()
+        .attr("type", "button")
         .class(TIME_DONE.default_classes())
-        .attr("x-on:click", "open = false")
-        .child(Html::text(&ctx.sdui("sdui-confirm")));
+        .attr("x-on:click", "open = false");
     if !interactive {
-        done = done.disabled();
+        done = done.boolean("disabled", true);
     }
-    HtmlDiv::new()
-        .class(TIME_FOOTER.default_classes())
-        .child(done)
-        .to_html()
+    let footer_attrs = AttrBag::new().class(TIME_FOOTER.default_classes());
+    write_el(sink, "div", &footer_attrs, |s| {
+        write_el(s, "button", &done, |s| {
+            s.buf.push_escaped(&ctx.sdui("sdui-confirm"));
+        });
+    });
 }
 
 fn range_blocked(start: u32, end: u32, min: Option<u32>, max: Option<u32>) -> bool {
@@ -342,9 +360,9 @@ fn parse_secs(text: &str) -> Option<u32> {
     Some(hour * 3600 + minute * 60 + second.unwrap_or(0))
 }
 
-fn affix(content: Html) -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::AFFIX.default_classes())
-        .child(content)
-        .to_html()
+fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
+    write_el(sink, "span", &attrs, |s| {
+        s.buf.push_raw(content);
+    });
 }

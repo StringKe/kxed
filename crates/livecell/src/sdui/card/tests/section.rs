@@ -1,13 +1,12 @@
 use crate::sdui::card::CardSection;
-use crate::sdui::{Html, Schema, TextInput};
+use crate::sdui::{Schema, SchemaNode, TextInput};
 
 #[test]
 fn card_section_renders_schema_and_children() {
     let html = CardSection::make()
         .schema(Schema::new().component(TextInput::make("note")))
-        .child(Html::text("tail"))
-        .render()
-        .into_string();
+        .child(SchemaNode::raw_html("tail"))
+        .render_to_string();
     assert!(
         html.starts_with("<div class=\"kxed-card-section\">"),
         "{html}"
@@ -18,14 +17,13 @@ fn card_section_renders_schema_and_children() {
 
 #[test]
 fn card_section_divided_and_inherit_padding_toggle_classes() {
-    let plain = CardSection::make().render().into_string();
+    let plain = CardSection::make().render_to_string();
     assert!(!plain.contains("kxed-card-section-divided"), "{plain}");
     assert!(!plain.contains("kxed-card-section-inset"), "{plain}");
     let styled = CardSection::make()
         .divided()
         .inherit_padding()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(styled.contains("kxed-card-section-divided"), "{styled}");
     assert!(styled.contains("kxed-card-section-inset"), "{styled}");
 }

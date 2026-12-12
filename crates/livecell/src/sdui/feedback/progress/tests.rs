@@ -6,7 +6,7 @@ use crate::sdui::Color;
 const FULL_UP: &str = "M 4 50 A 46 46 0 0 1 96 50";
 
 fn render(progress: SemiCircleProgress) -> String {
-    progress.render().into_string()
+    progress.render_to_string()
 }
 
 fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
@@ -111,11 +111,17 @@ fn fill_and_empty_colors_come_from_semantic_tokens() {
 
 #[test]
 fn the_shipped_stylesheet_exposes_semi_circle_theme_variables() {
-    let html = SemiCircleProgress::make(40.0).render();
-    let css = html
-        .assets()
-        .file("progress.css")
-        .expect("progress stylesheet");
+    let (_, assets) =
+        crate::sdui::render_with_assets(|sink| SemiCircleProgress::make(40.0).render(sink));
+    assert!(assets.iter().any(|asset| matches!(
+        asset,
+        crate::sdui::ViewAsset::StyleSheet { href, .. } if href.ends_with("progress.css")
+    )));
+    let crate::sdui::AssetSource::File { content: css, .. } =
+        crate::sdui::feedback::progress_style().source
+    else {
+        panic!("progress stylesheet should be a file asset");
+    };
     for variable in [
         "--kxed-semi-circle-rail",
         "--kxed-semi-circle-label",

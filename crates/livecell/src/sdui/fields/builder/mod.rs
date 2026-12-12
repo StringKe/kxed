@@ -75,7 +75,7 @@ impl Builder {
         let mut snapshot = self.clone();
         snapshot.field.nested = None;
         self.field.nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {
-            snapshot.render_with_context(ctx);
+            let _ = crate::sdui::render_to_string(|sink| snapshot.render_with_context(ctx, sink));
         }));
         self
     }

@@ -2,7 +2,7 @@
 
 use super::Progress;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepStatus {
@@ -24,7 +24,7 @@ impl StepStatus {
 }
 
 /// 已完成步骤的序号位换成对勾，读者不必靠填充色分辨完成与进行中。
-pub(super) fn finish_icon() -> Html {
+pub(super) fn finish_icon() -> PreEscaped<String> {
     crate::sdui::icons::check()
 }
 

@@ -1,38 +1,56 @@
 use super::ClosureCtx;
-use crate::sdui::{elements::ToHtml, Html, ProcedureUsage};
+use crate::sdui::{render_to_string, render_with_assets, ProcedureUsage, RenderSink, RenderSsr};
 use std::sync::Arc;
 
 pub trait SchemaComponent: Send + Sync + 'static {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html;
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>);
 }
+
+pub trait SchemaComponentExt: SchemaComponent {
+    fn render_schema_to_string(&self, ctx: &ClosureCtx<'_>) -> String {
+        render_to_string(|sink| self.render_schema(ctx, sink))
+    }
+
+    fn render_schema_with_assets(&self, ctx: &ClosureCtx<'_>) -> (String, kxed_view::Assets) {
+        render_with_assets(|sink| self.render_schema(ctx, sink))
+    }
+}
+
+impl<T: SchemaComponent + ?Sized> SchemaComponentExt for T {}
 
 #[derive(Clone)]
 pub struct SchemaNode {
-    render: Arc<dyn Fn(&ClosureCtx<'_>) -> Html + Send + Sync>,
+    render: Arc<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>,
 }
 
 impl SchemaNode {
     pub fn component(component: impl SchemaComponent) -> Self {
         Self {
-            render: Arc::new(move |ctx| component.render_schema(ctx)),
+            render: Arc::new(move |ctx, sink| component.render_schema(ctx, sink)),
         }
     }
 
-    pub fn html(html: impl Into<Html>) -> Self {
+    pub fn raw_html(html: impl Into<String>) -> Self {
         let html = html.into();
         Self {
-            render: Arc::new(move |_| html.clone()),
+            render: Arc::new(move |_, sink| sink.buf.push_raw(&html)),
         }
     }
 
-    pub(crate) fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
-        (self.render)(ctx)
+    pub fn view<V: RenderSsr + Send + Sync + 'static>(view: V) -> Self {
+        Self {
+            render: Arc::new(move |_, sink| view.render_to(sink)),
+        }
+    }
+
+    pub fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        (self.render)(ctx, sink);
     }
 }
 
 impl SchemaComponent for SchemaNode {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render(ctx)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render(ctx, sink);
     }
 }
 
@@ -128,25 +146,36 @@ impl Schema {
             .collect()
     }
 
-    pub fn html(mut self, html: impl Into<Html>) -> Self {
-        self.nodes.push(SchemaNode::html(html));
+    pub fn raw_html(mut self, html: impl Into<String>) -> Self {
+        self.nodes.push(SchemaNode::raw_html(html));
         self
     }
 
-    pub fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Html::fragment(self.nodes.iter().map(|node| node.render(ctx)))
+    pub fn view<V: RenderSsr + Send + Sync + 'static>(mut self, view: V) -> Self {
+        self.nodes.push(SchemaNode::view(view));
+        self
+    }
+
+    pub fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        for node in &self.nodes {
+            node.render(ctx, sink);
+        }
+    }
+
+    pub fn render_to_string(&self, ctx: &ClosureCtx<'_>) -> String {
+        render_to_string(|sink| self.render(ctx, sink))
     }
 }
 
 impl SchemaComponent for Schema {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render(ctx)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render(ctx, sink);
     }
 }
 
-impl ToHtml for Schema {
-    fn to_html(self) -> Html {
-        self.render(&ClosureCtx::empty())
+impl RenderSsr for Schema {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render(&ClosureCtx::empty(), sink);
     }
 }
 
@@ -302,8 +331,8 @@ mod tests {
     struct Label(&'static str);
 
     impl SchemaComponent for Label {
-        fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-            Html::text(&format!("{}:{}", ctx.name(), self.0))
+        fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped(&format!("{}:{}", ctx.name(), self.0));
         }
     }
 
@@ -313,7 +342,7 @@ mod tests {
             .component(Label("one"))
             .component(Label("two"));
         assert_eq!(
-            schema.render(&ClosureCtx::new("group", None)).__rendered(),
+            schema.render_to_string(&ClosureCtx::new("group", None)),
             "group:onegroup:two"
         );
     }

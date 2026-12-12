@@ -1,7 +1,7 @@
 use super::checked::{Checked, Mark};
 use super::{Cascader, CascaderOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
-use crate::sdui::{RenderOperation, ShowChecked, Size, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, ShowChecked, Size, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -9,7 +9,7 @@ fn render_with(field: &Cascader, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

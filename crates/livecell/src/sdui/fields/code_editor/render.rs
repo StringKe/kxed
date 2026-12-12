@@ -4,35 +4,51 @@
 use super::syntax::CodeSyntax;
 use super::CodeEditor;
 use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlCode, HtmlDiv, HtmlPre, HtmlTextarea, PreparedField, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
 
 impl CodeEditor {
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let options = serde_json::json!({ "tab": self.indent.get(&ctx) });
-        let mut wrap = HtmlDiv::new()
-            .class(ElementKind::CODE_EDITOR_WRAP.default_classes())
-            .attr("x-data", format!("kxedCodeEditor({options})"));
-        if self.line_numbers.get(&ctx) {
-            wrap = wrap.child(gutter(&value));
-        }
-        let control = wrap
-            .child(highlight(self.syntax, &value))
-            .child(textarea(&prepared, &value, self.rows.get(&ctx).max(1)))
-            .to_html();
-        prepared.wrap(control, FieldChrome::Group, None)
+        let (wrap_attrs, show_line_numbers, textarea_attrs) = {
+            let ctx = prepared.ctx();
+            let options = serde_json::json!({ "tab": self.indent.get(&ctx) });
+            let wrap_attrs = AttrBag::new()
+                .class(ElementKind::CODE_EDITOR_WRAP.default_classes())
+                .attr("x-data", format!("kxedCodeEditor({options})"));
+            let show_line_numbers = self.line_numbers.get(&ctx);
+            let rows = self.rows.get(&ctx).max(1);
+            let textarea_attrs = textarea_attributes(&prepared, rows);
+            (wrap_attrs, show_line_numbers, textarea_attrs)
+        };
+        let syntax = self.syntax;
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &wrap_attrs, |s2| {
+                    if show_line_numbers {
+                        render_gutter(&value, s2);
+                    }
+                    render_highlight(syntax, &value, s2);
+                    write_el(s2, "textarea", &textarea_attrs, |s3| {
+                        s3.buf.push_raw("\n");
+                        s3.buf.push_escaped(&value);
+                    });
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 
 /// 行号是装饰而不是内容：真源是 textarea 的行数，输入时由 Alpine 重算，因此对辅助技术隐藏。
-fn gutter(value: &str) -> Html {
-    HtmlDiv::new()
+fn render_gutter(value: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(ElementKind::CODE_EDITOR_GUTTER.default_classes())
         .aria("hidden", "true")
-        .attr("x-ref", "gutter")
-        .child(Html::text(&line_numbers(value)))
-        .to_html()
+        .attr("x-ref", "gutter");
+    let numbers = line_numbers(value);
+    write_el(sink, "div", &attrs, |s| s.buf.push_escaped(&numbers));
 }
 
 /// 与浏览器侧 `Array.from(...).join('\n')` 同一种拼法：行号之间只有换行，末尾不留空行，首屏与重绘后的行号列因此逐行对齐。
@@ -46,38 +62,32 @@ fn line_numbers(value: &str) -> String {
 /// 首屏高亮服务端给不了：Prism 是浏览器库，这里只能给转义后的纯文本。
 /// 浏览器随后改的是 `<code>` 的 textContent，代码里的标记因此始终是文本节点。
 /// Prism 给没有 tabindex 的 `<pre>` 补 `tabindex="0"`，显式写 -1 才能让这层镜像不进 Tab 序。
-fn highlight(syntax: CodeSyntax, value: &str) -> Html {
-    HtmlPre::new()
+fn render_highlight(syntax: CodeSyntax, value: &str, sink: &mut RenderSink<'_>) {
+    let pre_attrs = AttrBag::new()
         .class(ElementKind::CODE_EDITOR_HIGHLIGHT.default_classes())
         .aria("hidden", "true")
         .tabindex(-1)
-        .attr("x-ref", "highlight")
-        .child(
-            HtmlCode::new()
-                .class(syntax.class())
-                .attr("x-ref", "code")
-                .child(Html::text(value)),
-        )
-        .to_html()
+        .attr("x-ref", "highlight");
+    let code_attrs = AttrBag::new().class(syntax.class()).attr("x-ref", "code");
+    write_el(sink, "pre", &pre_attrs, |s| {
+        write_el(s, "code", &code_attrs, |s2| s2.buf.push_escaped(value));
+    });
 }
 
 /// 值前面多写一个换行：HTML 解析器会丢掉 `<textarea>` 起始标签后紧跟的第一个换行，不补这一个，以换行开头的代码就会比高亮层少一行。`<pre>` 没有这条规则，不能照做。
-fn textarea(prepared: &PreparedField<'_>, value: &str, rows: u16) -> Html {
-    HtmlTextarea::new()
-        .with_attributes(prepared.control_attributes())
+fn textarea_attributes(prepared: &PreparedField<'_>, rows: u16) -> AttrBag {
+    prepared
+        .control_attributes()
         .id(&prepared.name)
         .name(&prepared.name)
-        .rows(rows)
-        .wrap("off")
-        .spellcheck(false)
-        .autocomplete("off")
+        .attr("rows", rows.to_string())
+        .attr("wrap", "off")
+        .attr("spellcheck", "false")
+        .attr("autocomplete", "off")
         .attr("autocapitalize", "off")
         .attr("autocorrect", "off")
-        .attr("x-ref", "input")
         .attr("x-on:input", "paint()")
         .attr("x-on:scroll", "follow()")
         .attr("x-on:keydown.tab", "indent($event)")
-        .child(Html::dangerously_from_raw("\n"))
-        .child(Html::text(value))
-        .to_html()
+        .attr("x-ref", "input")
 }

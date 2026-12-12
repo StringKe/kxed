@@ -5,7 +5,7 @@ use super::chrome::ActionChrome;
 use super::Action;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, HtmlBuffer, RenderSink};
 
 /// 菜单面板相对触发按钮的对齐方向。分组按它选 `MenuPlacement`；账户菜单与租户切换的面板仍用 `style` 给出的 inline 定位，`End` 是它们的默认定位，因此不写样式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,57 +103,64 @@ impl ActionGroup {
         self.overflow(0)
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         if let Some(visible) = self.overflow {
-            return self.render_overflow(ctx, visible);
+            self.render_overflow(ctx, visible, sink);
+            return;
         }
         if self.dropdown.get(ctx) {
-            return self.render_overflow(ctx, 0);
+            self.render_overflow(ctx, 0, sink);
+            return;
         }
-        HtmlDiv::new()
-            .class(ElementKind::ACTION_GROUP.default_classes())
-            .children(
-                self.actions
-                    .iter()
-                    .map(|action| action.render_with_context(ctx)),
-            )
-            .to_html()
-            .with_assets(&self.chrome.assets)
+        let attrs = AttrBag::new().class(ElementKind::ACTION_GROUP.default_classes());
+        write_el(sink, "div", &attrs, |sink| {
+            for action in &self.actions {
+                action.render_with_context(ctx, sink);
+            }
+        });
+        push_assets(sink, &self.chrome.assets);
     }
 
-    fn render_overflow(&self, ctx: &ClosureCtx<'_>, visible: usize) -> Html {
+    fn render_overflow(&self, ctx: &ClosureCtx<'_>, visible: usize, sink: &mut RenderSink<'_>) {
         let mut inline = Vec::new();
         let mut folded = Vec::new();
         for action in &self.actions {
-            let html = action.render_with_context(ctx);
-            if html.__rendered().is_empty() {
-                continue;
-            }
             if inline.len() < visible {
-                inline.push(html);
-            } else {
+                let mut buf = HtmlBuffer::new();
+                {
+                    let mut action_sink = RenderSink::new(&mut buf, sink.assets);
+                    action.render_with_context(ctx, &mut action_sink);
+                }
+                let rendered = buf.into_string();
+                if !rendered.is_empty() {
+                    inline.push(rendered);
+                }
+            } else if action.chrome().is_rendered(ctx) {
                 folded.push(MenuItem::action(action.clone()));
             }
         }
-        let mut wrapper = HtmlDiv::new()
-            .class(ElementKind::ACTION_GROUP.default_classes())
-            .children(inline);
+        let mut attrs = AttrBag::new().class(ElementKind::ACTION_GROUP.default_classes());
         if let Some(key) = &self.key {
-            wrapper = wrapper.data("livecell-key", format!("action-group:{}", key.get(ctx)));
+            attrs = attrs.data("livecell-key", format!("action-group:{}", key.get(ctx)));
         }
-        if !folded.is_empty() {
-            let mut menu = Menu::from_chrome(self.chrome.clone())
-                .items(folded)
-                .placement(self.alignment.menu_placement());
-            if let Some(key) = &self.key {
-                menu = menu.key(format!("action-group-{}", key.get(ctx)));
+        write_el(sink, "div", &attrs, |sink| {
+            for item in &inline {
+                sink.buf.push_raw(item);
             }
-            wrapper = wrapper.child(menu.render_with_context(ctx));
-        }
-        wrapper.to_html().with_assets(&self.chrome.assets)
+            if !folded.is_empty() {
+                let mut menu = Menu::from_chrome(self.chrome.clone())
+                    .items(folded)
+                    .placement(self.alignment.menu_placement());
+                if let Some(key) = &self.key {
+                    menu = menu.key(format!("action-group-{}", key.get(ctx)));
+                }
+                menu.render_with_context(ctx, sink);
+            }
+        });
+        push_assets(sink, &self.chrome.assets);
     }
 }
 

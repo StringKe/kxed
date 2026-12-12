@@ -1,9 +1,9 @@
 //! SemiCircleProgress：半圆进度。弧线用端点坐标直接写成 `<path>` 的 `A` 命令，朝向与填充方向只改变端点与 sweep 标志，不需要旋转或镜像变换。
 
 use crate::sdui::feedback::{clamp_percent, progress_style};
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{Html, HtmlDiv, HtmlElement, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
 use std::f64::consts::PI;
 
 const WIDTH: f64 = 100.0;
@@ -112,10 +112,6 @@ impl SemiCircleProgress {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
     fn up(&self) -> bool {
         self.orientation == SemiCircleOrientation::Up
     }
@@ -176,17 +172,8 @@ impl SemiCircleProgress {
         }
     }
 
-    fn figure(&self, percent: f64, text: Option<&str>) -> Html {
-        let mut rail = HtmlElement::new("path")
-            .class("kxed-progress-rail")
-            .attr("d", self.path(1.0))
-            .attr("fill", "none");
-        if let Some(empty) = self.empty {
-            rail = rail
-                .class(empty.class())
-                .attr("style", format!("stroke:{}", empty.css_var()));
-        }
-        let mut svg = HtmlElement::new("svg")
+    fn render_figure(&self, percent: f64, text: Option<&str>, sink: &mut RenderSink<'_>) {
+        let svg_attrs = AttrBag::new()
             .class("kxed-semi-circle-progress-svg")
             .attr("xmlns", "http://www.w3.org/2000/svg")
             .attr(
@@ -196,41 +183,46 @@ impl SemiCircleProgress {
             .attr("style", "display:block;width:100%;height:auto")
             .attr("stroke-width", svg_number(f64::from(self.thickness)))
             .aria("hidden", "true")
-            .attr("focusable", "false")
-            .child(rail);
-        if percent > 0.0 {
-            svg = svg.child(
-                HtmlElement::new("path")
+            .attr("focusable", "false");
+        write_el(sink, "svg", &svg_attrs, |s| {
+            let mut rail_attrs = AttrBag::new()
+                .class("kxed-progress-rail")
+                .attr("d", self.path(1.0))
+                .attr("fill", "none");
+            if let Some(empty) = self.empty {
+                rail_attrs = rail_attrs
+                    .class(empty.class())
+                    .attr("style", format!("stroke:{}", empty.css_var()));
+            }
+            write_el(s, "path", &rail_attrs, |_| {});
+            if percent > 0.0 {
+                let arc_attrs = AttrBag::new()
                     .class("kxed-progress-arc")
                     .class(self.fill.class())
                     .attr("d", self.path(percent / 100.0))
-                    .attr("fill", "none"),
-            );
-        }
-        if let Some(text) = text {
-            svg = svg.child(
-                HtmlElement::new("text")
+                    .attr("fill", "none");
+                write_el(s, "path", &arc_attrs, |_| {});
+            }
+            if let Some(text) = text {
+                let text_attrs = AttrBag::new()
                     .class("kxed-semi-circle-progress-label")
                     .attr("x", svg_number(CENTER))
                     .attr("y", svg_number(self.label_y()))
                     .attr("text-anchor", "middle")
                     .attr("font-size", svg_number(FONT_SIZE))
-                    .attr("fill", "currentcolor")
-                    .child(Html::text(text)),
-            );
-        }
-        svg.to_html()
+                    .attr("fill", "currentcolor");
+                write_el(s, "text", &text_attrs, |s2| s2.buf.push_escaped(text));
+            }
+        });
     }
-}
 
-impl SchemaComponent for SemiCircleProgress {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let percent = clamp_percent(self.value.get(ctx));
         let text = self.text.as_ref().map(|text| text.get(ctx));
         let value_text = text
             .clone()
             .unwrap_or_else(|| format!("{}%", svg_number(percent)));
-        HtmlDiv::new()
+        let attrs = AttrBag::new()
             .class("kxed-semi-circle-progress")
             .data("orientation", if self.up() { "up" } else { "down" })
             .attr(
@@ -242,9 +234,12 @@ impl SchemaComponent for SemiCircleProgress {
             .aria("valuemin", "0")
             .aria("valuemax", "100")
             .aria("valuenow", svg_number(percent))
-            .aria("valuetext", value_text.clone())
-            .child(self.figure(percent, Some(&value_text)))
-            .to_html()
-            .style(progress_style())
+            .aria("valuetext", value_text.clone());
+        write_el(sink, "div", &attrs, |s| {
+            self.render_figure(percent, Some(&value_text), s);
+        });
+        push_style(sink, progress_style());
     }
 }
+
+crate::sdui::schema::impl_schema_render!(SemiCircleProgress);

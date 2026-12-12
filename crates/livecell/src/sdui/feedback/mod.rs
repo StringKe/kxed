@@ -41,12 +41,9 @@ pub(crate) fn progress_style() -> crate::sdui::Style {
 }
 
 /// 读屏专用文字：视觉上隐藏，仍在可访问树里。
-pub(crate) fn screen_reader_text(text: &str) -> crate::sdui::Html {
-    use crate::sdui::ToHtml;
-    crate::sdui::HtmlSpan::new()
-        .class("kxed-sr-only")
-        .child(crate::sdui::Html::text(text))
-        .to_html()
+pub(crate) fn write_screen_reader_text(text: &str, sink: &mut crate::sdui::RenderSink<'_>) {
+    let attrs = crate::sdui::AttrBagExt::class(crate::sdui::AttrBag::new(), "kxed-sr-only");
+    crate::sdui::write_el(sink, "span", &attrs, |s| s.buf.push_escaped(text));
 }
 
 /// 百分比夹进 `0..=100`。非有限值按 0 处理，`NaN` 写进 style 或 aria 会让整段声明失效。

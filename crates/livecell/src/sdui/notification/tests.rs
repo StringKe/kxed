@@ -1,7 +1,7 @@
 use super::{Notification, NotificationDuration, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
 use crate::sdui::actions::{Action, Button};
-use crate::sdui::{Color, Html, Language};
-use crate::{AssetDescriptor, AssetDescriptorSource, NotificationRecord};
+use crate::sdui::{render_to_string, render_with_assets, Color, Language, PreEscaped, ViewAsset};
+use crate::NotificationRecord;
 use std::time::Duration;
 
 const ID: &str = "a1b2c3d4";
@@ -21,7 +21,7 @@ fn delivered(notification: &Notification) -> NotificationRecord {
 }
 
 fn render(records: &[NotificationRecord]) -> String {
-    let html = NotificationTheme::new().render(records).into_string();
+    let html = NotificationTheme::new().render_to_string(records);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -44,7 +44,7 @@ fn a_success_notification_carries_title_body_level_and_semantic_color() {
     let html = render_one(
         &Notification::success("Saved")
             .body("The profile is up to date.")
-            .icon(Html::dangerously_from_raw("<svg></svg>")),
+            .icon(PreEscaped("<svg></svg>")),
     );
     assert!(html.contains("data-level=\"success\""));
     assert!(html.contains("kxed-color-success"));
@@ -140,8 +140,7 @@ fn the_close_button_names_itself_and_targets_the_runtime_command() {
 
     let localized = NotificationTheme::new()
         .close_label("关闭通知")
-        .render(&[delivered(&Notification::make("Saved"))])
-        .into_string();
+        .render_to_string(&[delivered(&Notification::make("Saved"))]);
     assert!(localized.contains("aria-label=\"关闭通知\""));
 }
 
@@ -150,7 +149,7 @@ fn the_default_close_label_follows_the_render_locale_and_an_explicit_label_wins(
     let records = [delivered(&Notification::make("Saved"))];
     let label = |theme: NotificationTheme, locale: &str| {
         let language = Language::parse(locale).unwrap();
-        theme.render_localized(&records, &language).into_string()
+        render_to_string(|sink| theme.render_localized(&records, &language, sink))
     };
     assert!(label(NotificationTheme::new(), "zh-CN").contains("aria-label=\"关闭通知\""));
     assert!(label(NotificationTheme::new(), "en").contains("aria-label=\"Close notification\""));
@@ -162,8 +161,7 @@ fn the_default_close_label_follows_the_render_locale_and_an_explicit_label_wins(
     assert!(label(fixed, "zh-CN").contains("aria-label=\"Dismiss\""));
     let registered = NotificationTheme::new().renderer();
     assert!(registered
-        .render(&records, &Language::parse("zh-CN").unwrap())
-        .into_string()
+        .render_to_string(&records, &Language::parse("zh-CN").unwrap())
         .contains("aria-label=\"关闭通知\""));
 }
 
@@ -172,7 +170,7 @@ fn actions_render_into_the_notification_with_their_wire_target() {
     let html = render_one(
         &Notification::warning("Record archived")
             .actions(&[Action::make("undo").label("Undo")])
-            .action_html(Button::make("Dismiss").render()),
+            .action_html(Button::make("Dismiss").render_to_string()),
     );
     assert!(html.contains("<div class=\"kxed-notification-actions\">"));
     assert!(html.contains("data-livecell-click=\"undo\""));
@@ -223,16 +221,14 @@ fn notifications_beyond_the_limit_wait_in_delivery_order() {
 
     let two = NotificationTheme::new()
         .limit(2)
-        .render(&records[3..])
-        .into_string();
+        .render_to_string(&records[3..]);
     assert!(
         two.contains("data-notification-id=\"n3\"") && two.contains("data-notification-id=\"n4\"")
     );
     assert!(!two.contains("data-notification-id=\"n5\""));
     let zero = NotificationTheme::new()
         .limit(0)
-        .render(&records)
-        .into_string();
+        .render_to_string(&records);
     assert!(
         zero.contains("data-notification-id=\"n0\"")
             && !zero.contains("data-notification-id=\"n1\"")
@@ -241,20 +237,17 @@ fn notifications_beyond_the_limit_wait_in_delivery_order() {
 
 #[test]
 fn the_layout_styles_ride_along_with_the_rendered_list() {
-    let rendered = NotificationTheme::new().render(&[]);
+    let (_, assets) = render_with_assets(|sink| NotificationTheme::new().render(&[], sink));
     let css = include_str!("../../../assets/notification-theme.css");
     assert!(css.contains(".kxed-notification-region"));
     let expected = format!(
-        "assets/{:016x}/notification-theme.css",
+        "/_livecell/assets/{:016x}/notification-theme.css",
         crate::content_hash(css)
     );
-    assert!(rendered.assets().descriptors().iter().any(|descriptor| {
+    assert!(assets.iter().any(|asset| {
         matches!(
-            descriptor,
-            AssetDescriptor::Style {
-                source: AssetDescriptorSource::File { url },
-                ..
-            } if *url == expected
+            asset,
+            ViewAsset::StyleSheet { href, .. } if *href == expected
         )
     }));
 }
@@ -304,7 +297,7 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
         &Notification::warning("Record archived").action(
             &Action::make("undo")
                 .label("Undo")
-                .icon(Html::dangerously_from_raw("<svg></svg>"))
+                .icon(PreEscaped("<svg></svg>"))
                 .color(Color::Danger)
                 .tooltip("撤销归档"),
         ),

@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlInput, Style, ToHtml};
+use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink, Style};
 
 mod group;
 
@@ -42,22 +42,23 @@ impl Chip {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
-        let mut input = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Checkbox))
+        let mut attrs = prepared
+            .choice_control_attributes(ChoiceControlKind::Checkbox)
             .class("kxed-sr-only")
             .id(&prepared.name)
-            .r#type("checkbox")
+            .attr("type", "checkbox")
             .name(&prepared.name);
         if checked {
-            input = input.checked();
+            attrs = attrs.boolean("checked", true);
         }
         prepared.wrap(
-            input.to_html(),
+            Lazy(|s| write_void_el(s.buf, "input", &attrs)),
             FieldChrome::Boolean,
             Some(CHIP_SINGLE.default_classes()),
-        )
+            sink,
+        );
     }
 }
 

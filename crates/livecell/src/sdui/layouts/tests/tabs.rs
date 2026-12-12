@@ -1,5 +1,5 @@
 use crate::sdui::layouts::{tab_url_key, Tab, TabPlacement, Tabs};
-use crate::sdui::{Html, Schema, Size, TextInput};
+use crate::sdui::{PreEscaped, Schema, Size, TextInput};
 
 fn account_tabs() -> Tabs {
     Tabs::make("account tabs").tabs([
@@ -14,9 +14,11 @@ fn account_tabs() -> Tabs {
 
 #[test]
 fn tabs_render_accessible_alpine_local_state_without_server_binding() {
-    let bare = Tabs::make("bare").tabs([Tab::make("A")]).render();
-    assert_ne!(bare.assets(), &crate::sdui::Assets::default());
-    let html = account_tabs().active(1).render().into_string();
+    let (_, assets) = crate::sdui::render_with_assets(|sink| {
+        Tabs::make("bare").tabs([Tab::make("A")]).render(sink)
+    });
+    assert!(!assets.is_empty());
+    let html = account_tabs().active(1).render_to_string();
     assert!(html.contains("x-data=\"{active:1}\""));
     assert!(html.contains("role=\"tablist\""));
     assert!(html.contains("id=\"account_tabs-tab-1\""));
@@ -30,7 +32,7 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
 #[test]
 fn tab_size_marks_only_the_tablist() {
     for (size, value) in [(Size::Xs, "xs"), (Size::Sm, "sm"), (Size::Lg, "lg")] {
-        let html = account_tabs().size(size).render().into_string();
+        let html = account_tabs().size(size).render_to_string();
         let attribute = format!("data-kxed-size=\"{value}\"");
         assert_eq!(html.matches(&attribute).count(), 1, "{html}");
         let at = html.find("role=\"tablist\"").unwrap();
@@ -38,7 +40,7 @@ fn tab_size_marks_only_the_tablist() {
         let end = at + html[at..].find('>').unwrap();
         assert!(html[start..end].contains(&attribute), "{html}");
     }
-    let md = account_tabs().size(Size::Md).render().into_string();
+    let md = account_tabs().size(Size::Md).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 
@@ -47,8 +49,7 @@ fn persisted_tabs_move_the_active_tab_into_a_shareable_address() {
     let html = account_tabs()
         .persist_tab()
         .location("/settings", Some("?page=2"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("href=\"/settings?page=2&amp;account_tabs_tab=profile\""));
     assert!(html.contains("href=\"/settings?page=2&amp;account_tabs_tab=security\""));
     assert!(html.contains("data-livecell-navigate=\"\""));
@@ -63,8 +64,7 @@ fn persisted_tabs_read_the_active_tab_back_from_the_address() {
     let html = account_tabs()
         .persist_tab()
         .location("/settings", Some("account_tabs_tab=security"))
-        .render()
-        .into_string();
+        .render_to_string();
     let selected = html
         .split("<a ")
         .filter(|anchor| anchor.contains("aria-selected=\"true\""))
@@ -81,8 +81,7 @@ fn unknown_or_disabled_tabs_fall_back_without_dropping_other_query_keys() {
         .persist_tab()
         .location("/inbox", Some("q=alpha&filters_tab=nope"))
         .tabs([Tab::make("All"), Tab::make("Archived").disabled()])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("href=\"/inbox?q=alpha&amp;filters_tab=0\""));
     assert!(html.contains("id=\"filters-tab-0\" class=\"kxed-tab kxed-tab-link\""));
     assert!(html.contains("<button id=\"filters-tab-1\" class=\"kxed-tab\""));
@@ -91,7 +90,7 @@ fn unknown_or_disabled_tabs_fall_back_without_dropping_other_query_keys() {
 
 #[test]
 fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
-    let top = account_tabs().render().into_string();
+    let top = account_tabs().render_to_string();
     assert!(top.contains("role=\"tablist\" data-livecell-tabs"), "{top}");
     assert!(!top.contains("x-on:keydown"), "{top}");
     assert!(!top.contains("aria-orientation="));
@@ -99,26 +98,23 @@ fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
 
     let start = account_tabs()
         .placement(TabPlacement::Start)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(start.starts_with("<div class=\"kxed-tabs kxed-tabs-start\""));
     assert!(start.contains("aria-orientation=\"vertical\""));
     let bottom = account_tabs()
         .placement(TabPlacement::Bottom)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(bottom.contains("kxed-tabs-bottom"));
     assert!(!bottom.contains("aria-orientation="));
     assert!(account_tabs()
         .placement(TabPlacement::End)
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("kxed-tabs-end"));
 }
 
 #[test]
 fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
-    let html = account_tabs().render().into_string();
+    let html = account_tabs().render_to_string();
     assert_eq!(html.matches("class=\"kxed-tab-ink\"").count(), 1, "{html}");
     let list_end = html
         .find("<div id=\"account_tabs-panel-0\"")
@@ -128,13 +124,11 @@ fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
     let persisted = account_tabs()
         .persist_tab()
         .placement(TabPlacement::Start)
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(persisted.matches("kxed-tab-ink").count(), 1);
     assert!(!account_tabs()
         .card()
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("kxed-tab-ink"));
 }
 
@@ -143,13 +137,12 @@ fn persisted_panels_rely_on_the_hidden_attribute_and_local_panels_on_x_show() {
     let persisted = account_tabs()
         .persist_tab()
         .location("/settings", None)
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         persisted.matches("class=\"kxed-tab-panel\" hidden").count(),
         1
     );
-    let local = account_tabs().render().into_string();
+    let local = account_tabs().render_to_string();
     assert_eq!(local.matches("x-show=\"active === ").count(), 2);
 }
 
@@ -157,9 +150,8 @@ fn persisted_panels_rely_on_the_hidden_attribute_and_local_panels_on_x_show() {
 fn card_tabs_and_the_extra_area_sit_outside_the_tablist() {
     let html = account_tabs()
         .card()
-        .extra(Html::text("Help"))
-        .render()
-        .into_string();
+        .extra(PreEscaped("Help".to_owned()))
+        .render_to_string();
     assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card\""));
     assert!(html.contains("<div class=\"kxed-tab-bar\"><div class=\"kxed-tab-list\""));
     assert!(html.contains("</div><div class=\"kxed-tab-extra\">Help</div></div>"));
@@ -178,7 +170,7 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
             Tab::make("Notes").slug("notes"),
             Tab::make("Locked").slug("locked").disabled(),
         ]);
-    let html = tabs.render().into_string();
+    let html = tabs.render_to_string();
 
     assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card kxed-tabs-editable\""));
     assert_eq!(html.matches("class=\"kxed-tab-close\"").count(), 1);
@@ -197,8 +189,7 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
         .card()
         .add_action("add_doc")
         .tabs([Tab::make("A")])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!card.contains("kxed-tab-add"));
     assert!(!card.contains("kxed-tab-bar"));
 }
@@ -222,7 +213,7 @@ fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = tabs.render_with_context(&ctx).into_string();
+    let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
 
     assert!(html.contains("简体中文"), "{html}");
     assert!(html.contains("English"), "{html}");

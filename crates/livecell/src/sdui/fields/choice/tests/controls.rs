@@ -1,7 +1,7 @@
 use super::super::GridDirection;
 use super::render;
 use crate::sdui::{
-    Checkbox, CheckboxList, CheckboxOption, Color, Html, Radio, RadioOption, Toggle,
+    Checkbox, CheckboxList, CheckboxOption, Color, PreEscaped, Radio, RadioOption, Toggle,
     ToggleButtonOption, ToggleButtons,
 };
 use serde_json::json;
@@ -120,7 +120,7 @@ fn toggle_buttons_take_color_icon_and_tooltip_per_option_value() {
                 ToggleButtonOption::new("shut", "Shut"),
             ])
             .colors([("open", Color::Success)])
-            .icons([("open", Html::dangerously_from_raw("<svg></svg>"))])
+            .icons([("open", PreEscaped("<svg></svg>".to_string()))])
             .tooltips([("open", "Currently open")])
             .hidden_button_labels()
             .grouped()
@@ -163,8 +163,8 @@ fn toggle_state_icons_follow_the_input_and_track_colors_become_custom_properties
     let html = render(
         json!({}),
         Toggle::make("alerts")
-            .on_icon(Html::dangerously_from_raw("<svg></svg>"))
-            .off_icon(Html::dangerously_from_raw("<svg></svg>"))
+            .on_icon(PreEscaped("<svg></svg>".to_string()))
+            .off_icon(PreEscaped("<svg></svg>".to_string()))
             .on_color(Color::Success)
             .off_color(Color::Gray),
     );

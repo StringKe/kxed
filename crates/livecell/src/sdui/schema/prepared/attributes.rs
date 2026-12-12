@@ -2,7 +2,7 @@
 
 use super::{apply_attrs, resolved, PreparedField};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::HtmlAttributes;
+use crate::sdui::{AttrBag, AttrBagExt};
 
 /// 选择类控件的种类。浏览器不认这些控件的 `readonly`，只读时改出 `disabled`；ARIA 只允许 checkbox、switch、select 与 slider 带 `aria-readonly`，由种类决定带不带。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,21 +40,21 @@ impl From<ChoiceControlKind> for Readonly {
 }
 
 impl PreparedField<'_> {
-    /// 控件元素应该带的全部属性：默认 class、规则约束、required/disabled/readonly、aria 关联、字段绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。浏览器不认选择类控件的 `readonly`，它们改用 [`Self::choice_control_attributes`]。
-    pub fn control_attributes(&self) -> HtmlAttributes {
+    /// 控件元素应该带的全部属性：默认 class、规则约束、required/disabled/readonly、aria 关联、字段绑定与 restore 标记，自定义字段直接 `..attrs` 展开即可。浏览器不认选择类控件的 `readonly`，它们改用 [`Self::choice_control_attributes`]。
+    pub fn control_attributes(&self) -> AttrBag {
         let attributes =
             self.control_attributes_at(self.wire_target(&self.name), Readonly::Attribute);
         self.client_rules(attributes)
     }
 
     /// 选择类原生控件（checkbox、radio、select、range、color）的属性：只读时改为 `disabled` 加样式钩子 `data-kxed-readonly`，不出 bind 与 restore，`aria-readonly` 按 `kind` 决定。
-    pub fn choice_control_attributes(&self, kind: ChoiceControlKind) -> HtmlAttributes {
+    pub fn choice_control_attributes(&self, kind: ChoiceControlKind) -> AttrBag {
         let attributes = self.control_attributes_at(self.wire_target(&self.name), kind.into());
         self.client_rules(attributes)
     }
 
     /// 字段的值载体带上 `data-livecell-rules`，浏览器据此先行校验。只有写字段自身路径的载体需要，子控件（指向其他 store key 的 `*_for` 变体）不带。
-    fn client_rules(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+    fn client_rules(&self, attributes: AttrBag) -> AttrBag {
         match self.field.client_rules(&self.ctx()) {
             Some(rules) => attributes.data("livecell-rules", rules),
             None => attributes,
@@ -62,7 +62,7 @@ impl PreparedField<'_> {
     }
 
     /// `control_attributes` 的变体，把字段绑定与 restore 标记指向另一个 store key，供 repeater 这类一个字段渲染多个子控件的组件使用。`field:` 目标同样按条目身份寻址。
-    pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
+    pub fn control_attributes_for(&self, target: impl Into<String>) -> AttrBag {
         let target = self.resolve_target(target.into());
         self.control_attributes_at(target, Readonly::Attribute)
     }
@@ -72,13 +72,13 @@ impl PreparedField<'_> {
         &self,
         target: impl Into<String>,
         kind: ChoiceControlKind,
-    ) -> HtmlAttributes {
+    ) -> AttrBag {
         let target = self.resolve_target(target.into());
         self.control_attributes_at(target, kind.into())
     }
 
     /// `control_attributes_for` 的变体，`path` 已经由集合的 `ItemPaths` 换成条目身份，不再经 `resolve_target` 逐行扫整个数组。
-    pub(crate) fn control_attributes_for_resolved(&self, path: &str) -> HtmlAttributes {
+    pub(crate) fn control_attributes_for_resolved(&self, path: &str) -> AttrBag {
         self.control_attributes_at(format!("field:{path}"), Readonly::Attribute)
     }
 
@@ -89,7 +89,7 @@ impl PreparedField<'_> {
         }
     }
 
-    fn control_attributes_at(&self, target: String, as_readonly: Readonly) -> HtmlAttributes {
+    fn control_attributes_at(&self, target: String, as_readonly: Readonly) -> AttrBag {
         let ctx = self.ctx();
         let mut attributes = self.field.attributes.clone();
         for class in &self.field.extra_classes {
@@ -119,7 +119,7 @@ impl PreparedField<'_> {
             _ => {}
         }
         if self.field.autofocus.get(&ctx) {
-            attributes = attributes.autofocus(true);
+            attributes = attributes.boolean("autofocus", true);
         }
         if let Some(placeholder) = resolved(&self.field.placeholder, &ctx) {
             attributes = attributes.attr("placeholder", placeholder);
@@ -132,24 +132,17 @@ impl PreparedField<'_> {
         apply_attrs(attributes, &self.field.extra_input_attributes, &ctx)
     }
 
-    /// 规则声明的约束属性。`inputmode` 是 typed setter，不能走 `attr`。
-    fn rule_attributes(&self, mut attributes: HtmlAttributes) -> HtmlAttributes {
+    /// 规则声明的约束属性。
+    fn rule_attributes(&self, mut attributes: AttrBag) -> AttrBag {
         for rule in &self.field.rules {
             for (name, value) in rule.html_attributes() {
-                attributes = match name {
-                    "inputmode" => attributes.inputmode(value),
-                    name => attributes.attr(name, value),
-                };
+                attributes = attributes.attr(name, value);
             }
         }
         attributes
     }
 
-    fn accessibility(
-        &self,
-        mut attributes: HtmlAttributes,
-        ctx: &ClosureCtx<'_>,
-    ) -> HtmlAttributes {
+    fn accessibility(&self, mut attributes: AttrBag, ctx: &ClosureCtx<'_>) -> AttrBag {
         if resolved(&self.field.error, ctx).is_some() {
             attributes = attributes.aria("invalid", "true");
         }
@@ -176,11 +169,11 @@ impl PreparedField<'_> {
 
     fn wire(
         &self,
-        mut attributes: HtmlAttributes,
+        mut attributes: AttrBag,
         ctx: &ClosureCtx<'_>,
         disabled: bool,
         target: String,
-    ) -> HtmlAttributes {
+    ) -> AttrBag {
         if let Some(live) = &self.field.live {
             attributes = attributes
                 .data("livecell-model", target.clone())

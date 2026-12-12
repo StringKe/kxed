@@ -14,7 +14,7 @@ use super::dehydrate::Dehydrate;
 use super::nested::NestedRender;
 use super::validation::Rule;
 use super::{Closure, ClosureCtx, Condition, ElementKind, IntoClosure, LiveBinding, Size};
-use crate::sdui::{Assets, Html, HtmlAttributes};
+use crate::sdui::{Assets, AttrBag, AttrBagExt};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -68,7 +68,7 @@ pub struct Field {
     pub hint: Option<Closure<String>>,
     pub error: Option<Closure<String>>,
     pub tooltip: Option<Closure<String>>,
-    pub attributes: HtmlAttributes,
+    pub attributes: AttrBag,
     pub extra_classes: Vec<Closure<String>>,
     pub extra_attributes: Vec<(Closure<String>, Closure<String>)>,
     pub extra_input_attributes: Vec<(Closure<String>, Closure<String>)>,
@@ -79,8 +79,8 @@ pub struct Field {
     pub readonly: Closure<bool>,
     pub autofocus: Closure<bool>,
     pub placeholder: Option<Closure<String>>,
-    pub prefix: Option<Closure<Html>>,
-    pub suffix: Option<Closure<Html>>,
+    pub prefix: Option<Closure<String>>,
+    pub suffix: Option<Closure<String>>,
     pub live: Option<LiveBinding>,
     pub debounce: Closure<Duration>,
     pub inline: Closure<bool>,
@@ -143,7 +143,7 @@ impl Field {
             attributes: base
                 .into_iter()
                 .chain([kind])
-                .fold(HtmlAttributes::new(), |attributes, kind| {
+                .fold(AttrBag::new(), |attributes, kind| {
                     attributes.class(kind.default_classes())
                 }),
             extra_classes: Vec::new(),

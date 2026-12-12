@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
 
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
@@ -157,74 +157,73 @@ impl Autocomplete {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, text) = self.field.bind(&self.value, ctx);
-        let ctx = prepared.ctx();
-        let interactive = self.field.is_interactive(&ctx);
         let list_id = listbox::list_id(&prepared.name);
-        let mut control = prepared.control_attributes();
-        if interactive {
-            control = listbox::combobox(control, &list_id)
-                .aria("autocomplete", "list")
-                .attr("x-on:input", "open = true")
-                .attr("x-on:keydown.down", "open = true");
-        }
-        let input = HtmlInput::new()
-            .with_attributes(control)
-            .id(&prepared.name)
-            .r#type("text")
-            .name(&prepared.name)
-            .autocomplete("off")
-            .value(&text);
-        let mut root = HtmlDiv::new().class(ROOT.default_classes()).child(input);
-        if interactive {
+        let (interactive, target, input_attrs, root_attrs, popup_data) = {
+            let ctx = prepared.ctx();
+            let interactive = self.field.is_interactive(&ctx);
+            let mut control = prepared.control_attributes();
+            if interactive {
+                control = listbox::combobox(control, &list_id)
+                    .aria("autocomplete", "list")
+                    .attr("x-on:input", "open = true")
+                    .attr("x-on:keydown.down", "open = true");
+            }
+            let input_attrs = control
+                .id(&prepared.name)
+                .attr("type", "text")
+                .name(&prepared.name)
+                .attr("autocomplete", "off")
+                .attr("value", &text);
+            let mut root_attrs = AttrBag::new().class(ROOT.default_classes());
             let target = ctx.item_path(&prepared.name);
-            root = root
-                .attr("x-on:click.outside", "open = false")
-                .attr("x-on:keydown.escape", "escape($event)")
-                .child(self.popup(&ctx, &list_id, &target, &text));
-        }
-        prepared.wrap(root.to_html(), FieldChrome::Group, None)
+            let popup_data = if interactive {
+                root_attrs = root_attrs
+                    .attr("x-on:click.outside", "open = false")
+                    .attr("x-on:keydown.escape", "escape($event)");
+                Some(self.prepare_popup(&ctx, &text))
+            } else {
+                None
+            };
+            (interactive, target, input_attrs, root_attrs, popup_data)
+        };
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &root_attrs, |s2| {
+                    write_void_el(s2.buf, "input", &input_attrs);
+                    if interactive {
+                        if let Some(popup) = &popup_data {
+                            render_popup(popup, &list_id, &target, &text, s2);
+                        }
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
-    fn popup(&self, ctx: &ClosureCtx<'_>, list_id: &str, target: &str, text: &str) -> Html {
+    fn prepare_popup(&self, ctx: &ClosureCtx<'_>, text: &str) -> PopupData {
         let enough = text.chars().count() >= self.min_chars.get(ctx);
         let options = if enough {
             self.resolved(ctx, text)
         } else {
             Vec::new()
         };
-        let items = options
-            .iter()
-            .enumerate()
-            .map(|(index, option)| {
-                let params = serde_json::to_string(&[target, option.value.as_str()])
-                    .expect("autocomplete option params serialize");
-                ListOption {
-                    id: listbox::option_id(list_id, index),
-                    key: format!("option:{list_id}:{}", option.value),
-                    label: &option.label,
-                    selected: option.value == text,
-                    disabled: option.disabled,
-                    action: Some((crate::sdui::FIELD_SELECT, params)),
-                    close: true,
-                    data: Vec::new(),
-                }
-                .render()
-            })
-            .collect();
-        let mut popup = listbox::slide_motion(HtmlDiv::new())
-            .class(POPUP.default_classes())
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:click", CLOSE_ON_PICK)
-            .child(listbox::listbox(list_id, &self.list_label.get(ctx), items));
-        if self.loading.get(ctx) {
-            popup = popup.child(listbox::status(&self.loading_message.get(ctx)));
+        let status = if self.loading.get(ctx) {
+            Some(self.loading_message.get(ctx))
         } else if enough && options.is_empty() {
-            popup = popup.child(listbox::status(&self.empty_message.get(ctx)));
+            Some(self.empty_message.get(ctx))
+        } else {
+            None
+        };
+        PopupData {
+            options,
+            list_label: self.list_label.get(ctx),
+            status,
         }
-        popup.to_html()
     }
 
     fn resolved(&self, ctx: &ClosureCtx<'_>, text: &str) -> Vec<Resolved> {
@@ -254,6 +253,53 @@ impl Autocomplete {
         options.truncate(self.limit.get(ctx));
         options
     }
+}
+
+struct PopupData {
+    options: Vec<Resolved>,
+    list_label: String,
+    status: Option<String>,
+}
+
+fn render_popup(
+    popup: &PopupData,
+    list_id: &str,
+    target: &str,
+    text: &str,
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = listbox::slide_motion(AttrBag::new())
+        .class(POPUP.default_classes())
+        .attr("x-show", "open")
+        .attr("x-cloak", "")
+        .attr("x-on:click", CLOSE_ON_PICK);
+    write_el(sink, "div", &attrs, |s| {
+        listbox::listbox(
+            list_id,
+            &popup.list_label,
+            |s2| {
+                for (index, option) in popup.options.iter().enumerate() {
+                    let params = serde_json::to_string(&[target, option.value.as_str()])
+                        .expect("autocomplete option params serialize");
+                    ListOption {
+                        id: listbox::option_id(list_id, index),
+                        key: format!("option:{list_id}:{}", option.value),
+                        label: &option.label,
+                        selected: option.value == text,
+                        disabled: option.disabled,
+                        action: Some((crate::sdui::FIELD_SELECT, params)),
+                        close: true,
+                        data: Vec::new(),
+                    }
+                    .render(s2);
+                }
+            },
+            s,
+        );
+        if let Some(status) = &popup.status {
+            listbox::status(status, s);
+        }
+    });
 }
 
 field_builders!(Autocomplete);

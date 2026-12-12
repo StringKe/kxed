@@ -20,7 +20,7 @@ use crate::sdui::schema::{
     Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
 use status::StatusLabels;
 
 pub struct Wizard {
@@ -121,7 +121,7 @@ impl Wizard {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let name = self.name.get(ctx);
         let dom = token(&name, "wizard");
         let progress = self.progress(ctx);
@@ -137,29 +137,28 @@ impl Wizard {
             let shown = progress.active as i64;
             register_rendered(ctx, &name, RenderedCollection::Cursor { shown, read });
         }
-        let mut wizard = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class(ElementKind::WIZARD.default_classes())
             .data("livecell-wizard", &name);
         if self.vertical {
-            wizard = wizard.class("kxed-wizard-vertical");
+            attrs = attrs.class("kxed-wizard-vertical");
         }
         if let Some(class) = self.variant.class() {
-            wizard = wizard.class(class);
+            attrs = attrs.class(class);
         }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            wizard = wizard.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        wizard = wizard
-            .child(self.step_list(ctx, &name, &dom, &progress))
-            .children(self.panels(ctx, &name, &dom, &progress));
-        if !progress.messages.is_empty() {
-            wizard = wizard.child(self.errors(&dom, &progress));
-        }
-        wizard
-            .child(self.actions(ctx, &name, &dom, &progress))
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/wizard.css"))
-            .with_assets(&self.assets)
+        write_el(sink, "div", &attrs, |s| {
+            self.render_step_list(ctx, &name, &dom, &progress, s);
+            self.render_panels(ctx, &name, &dom, &progress, s);
+            if !progress.messages.is_empty() {
+                self.render_errors(&dom, &progress, s);
+            }
+            self.render_actions(ctx, &name, &dom, &progress, s);
+        });
+        push_style(sink, crate::sdui::style!(file: "assets/wizard.css"));
+        push_assets(sink, &self.assets);
     }
 
     /// Next 始终可点：runtime 直接消费 `$field.next`，组件拦不到点击，禁用按钮只会把用户卡在一个没有解释的死角。目标步越过未通过校验的步时在这里夹回来并交出那一步的文案。

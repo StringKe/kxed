@@ -1,6 +1,6 @@
 //! 控件尺寸与视觉变体。两者都只决定几何与描边，不决定颜色，颜色一律由 `Color` 的语义 class 提供。
 
-use crate::sdui::HtmlAttributes;
+use crate::sdui::{AttrBag, AttrBagExt};
 
 /// 全部组件共用的四档尺寸，默认 `Md`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,7 +33,7 @@ impl Size {
         }
     }
 
-    pub fn apply(self, attributes: HtmlAttributes) -> HtmlAttributes {
+    pub fn apply(self, attributes: AttrBag) -> AttrBag {
         match self.data_value() {
             Some(value) => attributes.data(Self::DATA, value),
             None => attributes,

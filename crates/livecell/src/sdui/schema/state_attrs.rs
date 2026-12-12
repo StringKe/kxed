@@ -1,6 +1,6 @@
 //! 连接态属性：把 browser runtime 已实现的 `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline`、`data-livecell-target` 与 `data-livecell-class` 行为暴露成服务端可声明的 builder，字段、动作与列共用同一份属性名与取值格式。
 
-use crate::sdui::{Html, HtmlAttributes, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 /// 载体属性名。取值格式必须与 `engine/browser/dom/ui-state.ts` 完全一致，任何一侧改名都会让声明与行为静默脱节。
 pub const LOADING_ATTRIBUTE: &str = "data-livecell-loading";
@@ -109,7 +109,7 @@ impl StateAttrs {
     }
 
     /// 写进任意属性集合，供字段外壳、动作按钮与表格单元共用同一条写入路径。
-    pub fn apply(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+    pub fn apply(&self, attributes: AttrBag) -> AttrBag {
         self.pairs()
             .into_iter()
             .fold(attributes, |attributes, (name, value)| {
@@ -118,13 +118,12 @@ impl StateAttrs {
     }
 
     /// 渲染一个独立的状态指示器。首帧前先按隐藏渲染，让 runtime 的第一次 UI frame 决定可见性，避免加载指示器在挂载瞬间闪一下。
-    pub fn indicator(&self, content: impl Into<Html>) -> Html {
-        HtmlSpan::new()
-            .with_attributes(self.apply(HtmlAttributes::new()))
-            .hidden(true)
-            .aria("hidden", "true")
-            .child(content)
-            .to_html()
+    pub fn indicator(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
+        let attrs = self
+            .apply(AttrBag::new())
+            .boolean("hidden", true)
+            .aria("hidden", "true");
+        write_el(sink, "span", &attrs, |s| content.render_to(s));
     }
 }
 
@@ -133,7 +132,7 @@ pub trait StateAttributes: Sized {
     fn state(self, state: &StateAttrs) -> Self;
 }
 
-impl StateAttributes for HtmlAttributes {
+impl StateAttributes for AttrBag {
     fn state(self, state: &StateAttrs) -> Self {
         state.apply(self)
     }
@@ -163,12 +162,13 @@ mod tests {
 
     #[test]
     fn loading_indicator_carries_the_runtime_attribute_names_and_formats() {
-        let html = StateAttrs::loading()
-            .target("save")
-            .target("publish")
-            .toggle_class("is-busy has-spinner")
-            .indicator(Html::text("Saving"));
-        let markup = html.__rendered();
+        let markup = crate::sdui::render_to_string(|sink| {
+            StateAttrs::loading()
+                .target("save")
+                .target("publish")
+                .toggle_class("is-busy has-spinner")
+                .indicator("Saving", sink);
+        });
         assert!(markup.contains(" data-livecell-loading=\"\""));
         assert!(markup.contains(" data-livecell-target=\"save,publish\""));
         assert!(markup.contains(" data-livecell-class=\"is-busy has-spinner\""));
@@ -179,10 +179,12 @@ mod tests {
 
     #[test]
     fn dirty_state_without_targets_omits_the_target_attribute() {
-        let attributes = StateAttrs::dirty().apply(HtmlAttributes::new());
-        let markup = HtmlSpan::new().with_attributes(attributes).to_html();
-        assert!(markup.__rendered().contains(" data-livecell-dirty=\"\""));
-        assert!(!markup.__rendered().contains("data-livecell-target"));
+        let attributes = StateAttrs::dirty().apply(AttrBag::new());
+        let markup = crate::sdui::render_to_string(|sink| {
+            crate::view! { <span ..attributes></span> }.render_to(sink);
+        });
+        assert!(markup.contains(" data-livecell-dirty=\"\""));
+        assert!(!markup.contains("data-livecell-target"));
     }
 
     #[test]

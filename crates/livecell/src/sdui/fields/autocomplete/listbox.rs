@@ -2,9 +2,7 @@
 //! 焦点始终留在 combobox 控件上，选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{
-    Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLi, HtmlP, HtmlUl, Style, ToHtml,
-};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr, Style};
 
 /// 控件与浮层的共同容器，边框画在这里：`FieldChrome::Input` 的 overflow 会裁掉浮层。
 pub(in crate::sdui::fields) const ROOT: ElementKind = ElementKind::new("kxed-picker-root");
@@ -28,13 +26,25 @@ pub(in crate::sdui::fields) const OPEN_SCOPE: &str = "kxedPicker()";
 pub(in crate::sdui::fields) const CLOSE_ON_PICK: &str =
     "open = $event.target.closest('[data-kxed-close]') ? false : open";
 
-/// 已选项标签上的移除键，TagsInput、Cascader 与 TreeSelect 同一结构：可 Tab 聚焦的 button 加叉号图标，动作由调用方补上。
-pub(in crate::sdui::fields) fn remove_key(label: impl Into<String>) -> HtmlButton {
-    HtmlButton::new()
-        .r#type("button")
+/// 已选项标签上的移除键，TagsInput、Cascader 与 TreeSelect 同一结构：可 Tab 聚焦的 button 加叉号图标，动作由调用方经 `extra` 补上。
+pub(in crate::sdui::fields) fn remove_key(
+    label: impl Into<String>,
+    extra: AttrBag,
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = AttrBag::new()
+        .attr("type", "button")
         .class(ElementKind::TAG_CLOSE.default_classes())
         .aria("label", label)
-        .child(crate::sdui::close_icon())
+        .merge(&extra);
+    write_el(sink, "button", &attrs, |s| {
+        let icon_attrs = AttrBag::new()
+            .class("kxed-close-icon")
+            .aria("hidden", "true");
+        write_el(s, "span", &icon_attrs, |s2| {
+            crate::sdui::icons::x().render_to(s2);
+        });
+    });
 }
 
 pub(in crate::sdui::fields) fn picker_style() -> Style {
@@ -42,7 +52,7 @@ pub(in crate::sdui::fields) fn picker_style() -> Style {
 }
 
 /// 字段下拉面板挂上 `DROPDOWN_TRANSITION`，与 Menu 共用同一对 class。
-pub(crate) fn slide_motion(panel: HtmlDiv) -> HtmlDiv {
+pub(crate) fn slide_motion(panel: AttrBag) -> AttrBag {
     crate::sdui::overlay::DROPDOWN_TRANSITION
         .into_iter()
         .fold(panel, |panel, (name, value)| panel.attr(name, value))
@@ -57,10 +67,7 @@ pub(in crate::sdui::fields) fn option_id(list_id: &str, index: usize) -> String 
 }
 
 /// combobox 控件的 ARIA 与键盘接线。`aria-expanded` 由 Alpine 按 `open` 绑定，服务端不写静态值，否则 morph 会把打开中的浮层标回收起。
-pub(in crate::sdui::fields) fn combobox(
-    attributes: HtmlAttributes,
-    list_id: &str,
-) -> HtmlAttributes {
+pub(in crate::sdui::fields) fn combobox(attributes: AttrBag, list_id: &str) -> AttrBag {
     attributes
         .role("combobox")
         .aria("controls", list_id)
@@ -83,49 +90,52 @@ pub(in crate::sdui::fields) struct ListOption<'a> {
 }
 
 impl ListOption<'_> {
-    pub fn render(self) -> Html {
-        let mut item = HtmlLi::new()
+    pub fn render(self, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new()
             .id(self.id)
             .class(OPTION.default_classes())
             .role("option")
             .aria("selected", self.selected.to_string())
-            .data("livecell-key", self.key)
-            .child(Html::text(self.label));
+            .data("livecell-key", self.key);
         if self.disabled {
-            return item.aria("disabled", "true").to_html();
+            attrs = attrs.aria("disabled", "true");
+        } else {
+            for (name, value) in self.data {
+                attrs = attrs.data(name, value);
+            }
+            if let Some((action, params)) = self.action {
+                attrs = attrs
+                    .data("livecell-click", action)
+                    .data("livecell-params", params);
+            }
+            if self.close {
+                attrs = attrs.data("kxed-close", "");
+            }
         }
-        for (name, value) in self.data {
-            item = item.data(name, value);
-        }
-        if let Some((action, params)) = self.action {
-            item = item
-                .data("livecell-click", action)
-                .data("livecell-params", params);
-        }
-        if self.close {
-            item = item.data("kxed-close", "");
-        }
-        item.to_html()
+        write_el(sink, "li", &attrs, |s| s.buf.push_escaped(self.label));
     }
 }
 
-pub(in crate::sdui::fields) fn listbox(id: &str, label: &str, options: Vec<Html>) -> Html {
-    HtmlUl::new()
+pub(in crate::sdui::fields) fn listbox(
+    id: &str,
+    label: &str,
+    body: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = AttrBag::new()
         .id(id)
         .class(LIST.default_classes())
         .role("listbox")
-        .aria("label", label)
-        .children(options)
-        .to_html()
+        .aria("label", label);
+    write_el(sink, "ul", &attrs, body);
 }
 
 /// 加载中与空结果的提示。两者都是 live region，屏幕阅读器在服务端重渲染后读出变化。
-pub(in crate::sdui::fields) fn status(text: &str) -> Html {
-    HtmlP::new()
+pub(in crate::sdui::fields) fn status(text: &str, sink: &mut RenderSink<'_>) {
+    let attrs = AttrBag::new()
         .class(STATUS.default_classes())
-        .role("status")
-        .child(Html::text(text))
-        .to_html()
+        .role("status");
+    write_el(sink, "p", &attrs, |s| s.buf.push_escaped(text));
 }
 
 pub(in crate::sdui::fields) fn store_text(ctx: &ClosureCtx<'_>, path: &str) -> String {

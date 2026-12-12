@@ -1,8 +1,8 @@
 use crate::sdui::{
     modal_field, Action, ActionOutcome, ActionSet, ComponentEvent, ComponentFuture, Effect,
-    EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, Popconfirm,
+    EventCtx, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, Popconfirm,
     ProcedureInfo, ProcedureKind, ProcedureRunner, ProcedureUsage, Record, RecordPage, RenderCtx,
-    Schema, SchemaRender, Table, TableState, TextColumn, TextInput, Viewer,
+    RenderSink, Schema, SchemaRender, Table, TableState, TextColumn, TextInput, Viewer,
 };
 use serde_json::{json, Value};
 use std::any::Any;
@@ -114,12 +114,13 @@ impl LiveComponent for Board {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Table::make(&self.table)
                 .column(TextColumn::make("title"))
                 .row_actions(self.actions.row_actions()),
-        )
+            sink,
+        );
     }
 }
 
@@ -245,8 +246,8 @@ impl LiveComponent for Confirming {
         self.0.event(event, ctx).await
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        self.0.render(ctx)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.0.render(ctx, sink);
     }
 }
 

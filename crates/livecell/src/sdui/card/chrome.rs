@@ -2,9 +2,10 @@
 
 use super::card_style;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
+    SchemaSource, Size, Surface,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlH2, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 const CARD: ElementKind = ElementKind::new("kxed-card");
 const CARD_HOVERABLE: ElementKind = ElementKind::new("kxed-card-hoverable");
@@ -17,10 +18,10 @@ const CARD_FOOTER: ElementKind = ElementKind::new("kxed-card-footer");
 
 pub struct Card {
     title: Option<Closure<String>>,
-    extra: Option<Closure<Html>>,
-    cover: Option<Closure<Html>>,
+    extra: Option<Closure<PreEscaped<String>>>,
+    cover: Option<Closure<PreEscaped<String>>>,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     footer: Option<SchemaSource>,
     loading: Closure<bool>,
     size: Closure<Size>,
@@ -56,13 +57,13 @@ impl Card {
     }
 
     /// 标题行末端的操作区，例如「查看全部」链接或一个下拉菜单按钮。
-    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
+    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.extra = Some(extra.into_closure());
         self
     }
 
     /// 封面图或任意置顶内容，贴满卡片顶部、不带内边距。
-    pub fn cover(mut self, cover: impl IntoClosure<Html>) -> Self {
+    pub fn cover(mut self, cover: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.cover = Some(cover.into_closure());
         self
     }
@@ -72,12 +73,12 @@ impl Card {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
@@ -112,69 +113,69 @@ impl Card {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut root = HtmlDiv::new().class(CARD.default_classes());
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class(CARD.default_classes());
         if let Some(size) = self.size.get(ctx).data_value() {
-            root = root.data(Size::DATA, size);
+            attrs = attrs.data(Size::DATA, size);
         }
-        root = root.data(Surface::DATA, self.surface.get(ctx).name());
+        attrs = attrs.data(Surface::DATA, self.surface.get(ctx).name());
         if self.hoverable {
-            root = root.class(CARD_HOVERABLE.default_classes());
+            attrs = attrs.class(CARD_HOVERABLE.default_classes());
         }
-        if let Some(cover) = &self.cover {
-            root = root.child(
-                HtmlDiv::new()
-                    .class(CARD_COVER.default_classes())
-                    .child(cover.get(ctx)),
-            );
-        }
-        if self.title.is_some() || self.extra.is_some() {
-            root = root.child(self.header(ctx));
-        }
-        root = root.child(self.body(ctx));
-        if let Some(footer) = &self.footer {
-            root = root.child(
-                HtmlDiv::new()
-                    .class(CARD_FOOTER.default_classes())
-                    .child(footer.get(ctx).render(ctx)),
-            );
-        }
-        root.to_html().style(card_style())
+        write_el(sink, "div", &attrs, |s| {
+            if let Some(cover) = &self.cover {
+                let cover_attrs = AttrBag::new().class(CARD_COVER.default_classes());
+                let html = cover.get(ctx);
+                write_el(s, "div", &cover_attrs, |s2| s2.buf.push_raw(&html.0));
+            }
+            if self.title.is_some() || self.extra.is_some() {
+                self.render_header(ctx, s);
+            }
+            self.render_body(ctx, s);
+            if let Some(footer) = &self.footer {
+                let footer_attrs = AttrBag::new().class(CARD_FOOTER.default_classes());
+                write_el(s, "div", &footer_attrs, |s2| {
+                    footer.get(ctx).render(ctx, s2);
+                });
+            }
+        });
+        push_style(sink, card_style());
     }
 
-    fn header(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut header = HtmlDiv::new().class(CARD_HEADER.default_classes());
-        if let Some(title) = &self.title {
-            let title = title.get(ctx);
-            header = header.child(
-                HtmlH2::new()
+    fn render_header(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let header_attrs = AttrBag::new().class(CARD_HEADER.default_classes());
+        write_el(sink, "div", &header_attrs, |s| {
+            if let Some(title) = &self.title {
+                let title = title.get(ctx);
+                let title_attrs = AttrBag::new()
                     .class(CARD_TITLE.default_classes())
-                    .title(&title)
-                    .child(Html::text(&title)),
-            );
-        }
-        if let Some(extra) = &self.extra {
-            header = header.child(
-                HtmlDiv::new()
-                    .class(CARD_EXTRA.default_classes())
-                    .child(extra.get(ctx)),
-            );
-        }
-        header.to_html()
+                    .title(&title);
+                write_el(s, "h2", &title_attrs, |s2| s2.buf.push_escaped(&title));
+            }
+            if let Some(extra) = &self.extra {
+                let extra_attrs = AttrBag::new().class(CARD_EXTRA.default_classes());
+                let html = extra.get(ctx);
+                write_el(s, "div", &extra_attrs, |s2| s2.buf.push_raw(&html.0));
+            }
+        });
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut body = HtmlDiv::new().class(CARD_BODY.default_classes());
-        if self.loading.get(ctx) {
-            body = body
-                .aria("busy", "true")
-                .child(crate::sdui::Skeleton::make().rows(3).render());
-        } else {
-            body = body
-                .child(self.schema.get(ctx).render(ctx))
-                .children(self.children.clone());
+    fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut body_attrs = AttrBag::new().class(CARD_BODY.default_classes());
+        let loading = self.loading.get(ctx);
+        if loading {
+            body_attrs = body_attrs.aria("busy", "true");
         }
-        body.to_html()
+        write_el(sink, "div", &body_attrs, |s| {
+            if loading {
+                crate::sdui::Skeleton::make().rows(3).render(s);
+            } else {
+                self.schema.get(ctx).render(ctx, s);
+                for child in &self.children {
+                    child.render(ctx, s);
+                }
+            }
+        });
     }
 }
 

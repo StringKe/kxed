@@ -7,7 +7,10 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml, Tooltip};
+use crate::sdui::{
+    render_to_string, render_with_assets, write_el, write_void_el, AttrBag, AttrBagExt, Lazy,
+    PreEscaped, RenderSink, RenderSsr, Tooltip,
+};
 use std::collections::BTreeMap;
 
 pub struct ToggleButtonOption {
@@ -42,7 +45,7 @@ pub struct ToggleButtons {
     options: Vec<ToggleButtonOption>,
     multiple: Closure<bool>,
     colors: BTreeMap<String, Color>,
-    icons: BTreeMap<String, Closure<Html>>,
+    icons: BTreeMap<String, Closure<PreEscaped<String>>>,
     tooltips: BTreeMap<String, Closure<String>>,
     hidden_button_labels: Closure<bool>,
     grouped: Closure<bool>,
@@ -96,7 +99,7 @@ impl ToggleButtons {
     }
 
     /// 按选项值配图标，排在文案之前，对辅助技术隐藏。
-    pub fn icons<K: Into<String>, V: IntoClosure<Html>>(
+    pub fn icons<K: Into<String>, V: IntoClosure<PreEscaped<String>>>(
         mut self,
         icons: impl IntoIterator<Item = (K, V)>,
     ) -> Self {
@@ -188,78 +191,98 @@ impl ToggleButtons {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
         let selected = self.normalized(selected);
         let prepared = prepared.with_state(selected.join(","));
-        let ctx = prepared.ctx();
-        let multiple = self.multiple.get(&ctx);
-        let kind = if multiple {
-            ChoiceControlKind::Checkbox
-        } else {
-            ChoiceControlKind::Radio
-        };
-        let hidden_labels = self.hidden_button_labels.get(&ctx);
-        let mut options = Vec::with_capacity(self.options.len());
-        for (index, option) in self.options.iter().enumerate() {
-            let value = option.value.get(&ctx);
-            let id = format!("{}-{index}", prepared.name);
-            let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(kind))
-                .id(&id)
-                .r#type(if multiple { "checkbox" } else { "radio" })
-                .name(&prepared.name)
-                .value(&value);
+        let (control_html, control_assets) = render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let multiple = self.multiple.get(&ctx);
+            let kind = if multiple {
+                ChoiceControlKind::Checkbox
+            } else {
+                ChoiceControlKind::Radio
+            };
+            let hidden_labels = self.hidden_button_labels.get(&ctx);
+            let base_attrs = prepared.choice_control_attributes(kind);
             if multiple {
-                input = input.data("livecell-value", "array");
-            } else if self.boolean {
-                input = input.data("livecell-value", "boolean");
+                prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
             }
-            if selected.iter().any(|item| item == &value) {
-                input = input.checked();
+            let mut group = AttrBag::new().class(ElementKind::TOGGLE_BUTTONS.default_classes());
+            if self.grouped.get(&ctx) {
+                group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
             }
-            if option.disabled.get(&ctx) {
-                input = input.disabled();
-            }
-            let tooltip_key = format!("{id}-tooltip");
-            let tooltip = self
-                .tooltips
-                .get(&value)
-                .map(|tooltip| tooltip.get(&ctx))
-                .filter(|tooltip| !tooltip.is_empty());
-            if tooltip.is_some() {
-                let mut described = prepared.described_by(&ctx);
-                described.push(tooltip_id(&tooltip_key));
-                input = input.aria("describedby", described.join(" "));
-            }
-            let mut item = HtmlLabel::new()
-                .class(ElementKind::TOGGLE_BUTTON.default_classes())
-                .r#for(&id)
-                .data("livecell-key", format!("option:{}:{value}", prepared.name));
-            if let Some(color) = self.colors.get(&value) {
-                item = item.class(color.class());
-            }
-            let label = option.label.get(&ctx);
-            let content = self.content(&value, &label, hidden_labels, &ctx);
-            let item = item.child(input).child(content).to_html();
-            // 说明包在 label 外：面板若进了 label，按钮样式的 span 选择器会把它画成按钮。
-            options.push(match tooltip {
-                Some(tooltip) => Tooltip::html(tooltip, item)
-                    .key(tooltip_key)
-                    .described_inside()
-                    .render_schema(&ctx),
-                None => item,
+            group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
+            write_el(s, "div", &group, |s| {
+                for (index, option) in self.options.iter().enumerate() {
+                    let value = option.value.get(&ctx);
+                    let id = format!("{}-{index}", prepared.name);
+                    let mut input = base_attrs
+                        .clone()
+                        .id(&id)
+                        .attr("type", if multiple { "checkbox" } else { "radio" })
+                        .name(&prepared.name)
+                        .attr("value", &value);
+                    if multiple {
+                        input = input.data("livecell-value", "array");
+                    } else if self.boolean {
+                        input = input.data("livecell-value", "boolean");
+                    }
+                    if selected.iter().any(|item| item == &value) {
+                        input = input.boolean("checked", true);
+                    }
+                    if option.disabled.get(&ctx) {
+                        input = input.boolean("disabled", true);
+                    }
+                    let tooltip_key = format!("{id}-tooltip");
+                    let tooltip = self
+                        .tooltips
+                        .get(&value)
+                        .map(|tooltip| tooltip.get(&ctx))
+                        .filter(|tooltip| !tooltip.is_empty());
+                    if tooltip.is_some() {
+                        let mut described = prepared.described_by(&ctx);
+                        described.push(tooltip_id(&tooltip_key));
+                        input = input.aria("describedby", described.join(" "));
+                    }
+                    let mut item_attrs = AttrBag::new()
+                        .class(ElementKind::TOGGLE_BUTTON.default_classes())
+                        .attr("for", &id)
+                        .data("livecell-key", format!("option:{}:{value}", prepared.name));
+                    if let Some(color) = self.colors.get(&value) {
+                        item_attrs = item_attrs.class(color.class());
+                    }
+                    let label = option.label.get(&ctx);
+                    // 说明包在 label 外：面板若进了 label，按钮样式的 span 选择器会把它画成按钮。
+                    if let Some(tooltip) = tooltip {
+                        let item_html = render_to_string(|s| {
+                            write_el(s, "label", &item_attrs, |s| {
+                                write_void_el(s.buf, "input", &input);
+                                self.render_content(&value, &label, hidden_labels, &ctx, s);
+                            });
+                        });
+                        Tooltip::raw_html(tooltip, item_html)
+                            .key(tooltip_key)
+                            .described_inside()
+                            .render_schema(&ctx, s);
+                    } else {
+                        write_el(s, "label", &item_attrs, |s| {
+                            write_void_el(s.buf, "input", &input);
+                            self.render_content(&value, &label, hidden_labels, &ctx, s);
+                        });
+                    }
+                }
             });
-        }
-        if multiple {
-            prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
-        }
-        let mut group = HtmlDiv::new().class(ElementKind::TOGGLE_BUTTONS.default_classes());
-        if self.grouped.get(&ctx) {
-            group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
-        }
-        group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
-        prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     /// 合并视图没有取值时的 default：多选读 `values`，单选读 `value`。
@@ -285,30 +308,32 @@ impl ToggleButtons {
     }
 
     /// 选中态样式依赖 `input:checked + span` 这条兄弟选择器，因此文案与图标必须裹在紧跟 input 的同一个 span 里。
-    fn content(
+    fn render_content(
         &self,
         value: &str,
         label: &str,
         hidden_labels: bool,
         ctx: &ClosureCtx<'_>,
-    ) -> HtmlSpan {
-        let mut content = HtmlSpan::new();
-        if let Some(icon) = self.icons.get(value) {
-            content = content.child(
-                HtmlSpan::new()
+        sink: &mut RenderSink<'_>,
+    ) {
+        write_el(sink, "span", &AttrBag::new(), |s| {
+            if let Some(icon) = self.icons.get(value) {
+                let icon_attrs = AttrBag::new()
                     .class(ElementKind::TOGGLE_BUTTON_ICON.default_classes())
-                    .aria("hidden", "true")
-                    .child(icon.get(ctx)),
-            );
-        }
-        if hidden_labels {
-            return content.child(
-                HtmlSpan::new()
-                    .class("kxed-sr-only")
-                    .child(Html::text(label)),
-            );
-        }
-        content.child(Html::text(label))
+                    .aria("hidden", "true");
+                write_el(s, "span", &icon_attrs, |s| {
+                    icon.get(ctx).render_to(s);
+                });
+            }
+            if hidden_labels {
+                let sr_attrs = AttrBag::new().class("kxed-sr-only");
+                write_el(s, "span", &sr_attrs, |s| {
+                    s.buf.push_escaped(label);
+                });
+            } else {
+                s.buf.push_escaped(label);
+            }
+        });
     }
 }
 

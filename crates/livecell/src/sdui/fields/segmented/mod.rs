@@ -6,7 +6,9 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, Style, ToHtml};
+use crate::sdui::{
+    write_el, write_void_el, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, Style,
+};
 
 #[cfg(test)]
 mod tests;
@@ -23,7 +25,7 @@ fn segmented_style() -> Style {
 pub struct SegmentedOption {
     value: Closure<String>,
     label: Closure<String>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     disabled: Closure<bool>,
 }
 
@@ -38,7 +40,7 @@ impl SegmentedOption {
     }
 
     /// 排在文案之前的图标，对辅助技术隐藏。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
@@ -92,51 +94,71 @@ impl SegmentedControl {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let mut options = Vec::with_capacity(self.options.len());
-        for (index, option) in self.options.iter().enumerate() {
-            let id = format!("{}-{index}", prepared.name);
-            let opt_value = option.value.get(&ctx);
-            let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
-                .class("kxed-sr-only")
-                .id(&id)
-                .r#type("radio")
-                .name(&prepared.name)
-                .value(&opt_value);
-            if value == opt_value {
-                input = input.checked();
-            }
-            if option.disabled.get(&ctx) {
-                input = input.disabled();
-            }
-            let mut content = HtmlSpan::new().class(SEGMENTED_ITEM.default_classes());
-            if let Some(icon) = &option.icon {
-                content = content.child(
-                    HtmlSpan::new()
-                        .class(SEGMENTED_ICON.default_classes())
-                        .aria("hidden", "true")
-                        .child(icon.get(&ctx)),
-                );
-            }
-            content = content.child(Html::text(&option.label.get(&ctx)));
-            let item = HtmlLabel::new()
-                .r#for(&id)
-                .data(
-                    "livecell-key",
-                    format!("option:{}:{opt_value}", prepared.name),
-                )
-                .child(input)
-                .child(content);
-            options.push(item.to_html());
-        }
-        let mut group = HtmlDiv::new().class(SEGMENTED.default_classes());
+        let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+        let resolved: Vec<_> = self
+            .options
+            .iter()
+            .enumerate()
+            .map(|(index, option)| {
+                let id = format!("{}-{index}", prepared.name);
+                let opt_value = option.value.get(&ctx);
+                let mut input = base_attrs
+                    .clone()
+                    .class("kxed-sr-only")
+                    .id(&id)
+                    .attr("type", "radio")
+                    .name(&prepared.name)
+                    .attr("value", &opt_value);
+                if value == opt_value {
+                    input = input.boolean("checked", true);
+                }
+                if option.disabled.get(&ctx) {
+                    input = input.boolean("disabled", true);
+                }
+                let icon = option.icon.as_ref().map(|icon| icon.get(&ctx));
+                let label_text = option.label.get(&ctx);
+                let label_attrs = AttrBag::new()
+                    .attr("for", &id)
+                    .data(
+                        "livecell-key",
+                        format!("option:{}:{opt_value}", prepared.name),
+                    );
+                (label_attrs, input, icon, label_text)
+            })
+            .collect();
+        let mut group = AttrBag::new().class(SEGMENTED.default_classes());
         if self.full_width.get(&ctx) {
             group = group.class(SEGMENTED_FULL_WIDTH.default_classes());
         }
-        prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
+        let item_attrs = AttrBag::new().class(SEGMENTED_ITEM.default_classes());
+        let icon_attrs = AttrBag::new()
+            .class(SEGMENTED_ICON.default_classes())
+            .aria("hidden", "true");
+        prepared.wrap(
+            Lazy(|s| {
+                write_el(s, "div", &group, |s| {
+                    for (label_attrs, input, icon, label_text) in &resolved {
+                        write_el(s, "label", label_attrs, |s| {
+                            write_void_el(s.buf, "input", input);
+                            write_el(s, "span", &item_attrs, |s| {
+                                if let Some(icon) = icon {
+                                    write_el(s, "span", &icon_attrs, |s| {
+                                        icon.render_to(s);
+                                    });
+                                }
+                                s.buf.push_escaped(label_text);
+                            });
+                        });
+                    }
+                });
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 

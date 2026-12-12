@@ -59,44 +59,46 @@ macro_rules! schema {
 
 pub use crate::{
     action_builders, action_chrome_builders, action_control_builders, action_keybinding_builders,
-    action_modal_builders, append_html, check_asset_directory, column_builders,
-    column_common_builders, column_edit_builders, column_link_builders, column_text_builders,
-    columns, command_ack_frame, component_asset_builders, content_hash, current_procedures,
-    elements, entries, entry_builders, entry_common_builders, entry_slot_builder,
-    entry_slot_builders, escape_attribute, escape_text, field_alpine_builders,
-    field_asset_builders, field_builders, field_class_builders, field_input_attribute_builders,
-    field_layout_builders, field_live_builders, field_slot_builder, field_slot_builders,
-    field_state_builders, field_ui_state_builders, field_validation_builders,
-    field_visibility_builders, html, is_command_ack_requested, is_recording_procedure_uses,
-    layout_columns_builders, layout_span_builders, lint, probe_frame_id, probe_page_uses,
-    record_procedure_use, schema, script, store, style, url, widget_chrome_builders, AddressError,
-    AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport,
-    AssetSource, Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage,
-    ClusterRelay, CommandError, CommandTransport, ComponentBox, ComponentCall, ComponentEvent,
-    ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
-    DecodedMessage, Dispatch, Document, DocumentError, DomEvent, Effect, EffectDelivery,
-    EncodedResponse, EventAction, EventCtx, FieldErrors, HeadTag, Html, I18nError, Language,
-    Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveResult, LiveResultExt,
+    action_modal_builders, check_asset_directory, column_builders, column_common_builders,
+    column_edit_builders, column_link_builders, column_text_builders, columns, command_ack_frame,
+    component_asset_builders, content_hash, current_procedures, entries, entry_builders,
+    entry_common_builders, entry_slot_builder, entry_slot_builders, escape_attr_into,
+    escape_text_into, field_alpine_builders, field_asset_builders, field_builders,
+    field_class_builders, field_input_attribute_builders, field_layout_builders,
+    field_live_builders, field_slot_builder, field_slot_builders, field_state_builders,
+    field_ui_state_builders, field_validation_builders, field_visibility_builders,
+    is_command_ack_requested, is_recording_procedure_uses, is_safe_attr_name, is_safe_url,
+    kxed_view, layout_columns_builders, layout_span_builders, probe_frame_id, probe_page_uses,
+    record_procedure_use, schema, script, store, style, url, view, widget_chrome_builders,
+    AddressError, AssetCollector, AssetDescriptor, AssetDescriptorSource, AssetDirError,
+    AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AttrBag, AuthorizeReason,
+    BoxView, Catalog, CatalogBuilder, ClientKind, ClientMessage, ClusterRelay, CommandError,
+    CommandTransport, CompiledView, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+    ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch,
+    Document, DocumentError, DynView, Effect, EffectDelivery, EncodedResponse, EvalMode, EventCtx,
+    FieldErrors, GlobalAttributes, HeadTag, HtmlBuffer, HtmlElement, I18nError, Language, Layout,
+    Lazy, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveResult, LiveResultExt,
     LiveStream, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
     LocalAddressing, Locale, LocaleInputs, MessageArg, MountCtx, MountError, MountReason,
     MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, NoticeCopy,
     NotificationRecord, NotificationRenderer, OwnedProcedures, PageAddressing, PageChrome,
-    PageLanguage, ProcedureInfo, ProcedureKind, ProcedureRunner, ProcedureUsage, Procedures,
-    ProtocolError, PushReplay, PushTransport, QueryCtx, RelayFrame, RelayTarget, RemountReason,
-    Remounted, RenderCtx, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage,
-    SessionFuture, SessionPush, SessionRelay, Slot, StreamAt, StreamItem, StreamSpec, Style, Text,
-    TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
-    UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant,
-    WarnWindow, ALPINE_VERSION, ASSET_VERSION, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
-    DEFAULT_MAX_RESPONSE_BYTES, DETACHED_PAGE, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
-    FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
-    FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES,
-    MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS,
-    MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,
-    MAX_BROWSER_JSON_DEPTH, MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES,
-    MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES,
-    MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER,
-    MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX,
+    PageLanguage, PreEscaped, ProcedureInfo, ProcedureKind, ProcedureRunner, ProcedureUsage,
+    Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RelayFrame, RelayTarget,
+    RemountReason, Remounted, RenderCtx, RenderOperation, RenderSink, RenderSsr, RenderSsrExt,
+    RuntimeError, Script, ScriptOrder, ServerMessage, SessionFuture, SessionPush, SessionRelay,
+    Slot, StreamAt, StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials,
+    UploadHandler, UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile,
+    View, ViewAsset, Viewer, ViewerProfile, ViewerTenant, WarnWindow, ALPINE_VERSION,
+    ASSET_VERSION, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES,
+    DETACHED_PAGE, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
+    FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
+    MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES,
+    MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS, MAX_BROWSER_EFFECT_KIND_BYTES,
+    MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS, MAX_BROWSER_JSON_DEPTH,
+    MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES, MAX_BROWSER_JSON_STRING_BYTES,
+    MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RESPONSE_CHUNKS,
+    MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES,
+    MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX,
     MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_REMOUNT_TARGET_BYTES,
     MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
     THEME_ATTRIBUTE, THEME_STORAGE_KEY,
@@ -160,7 +162,7 @@ pub use layouts::{
     TabPlacement, TabsType, COLLAPSE_FIELD_ROOT,
 };
 pub use list::{List, ListPaging, ListState, ListTexts};
-pub use markdown::{markdown_body, markdown_to_html};
+pub use markdown::{markdown_body, markdown_to_html, MarkdownBody};
 pub use media::{Avatar, AvatarGroup, Image, ImageFit};
 pub use menu::{Menu, MenuItem, MenuPlacement};
 pub use notification::{
@@ -183,16 +185,19 @@ pub use panel::{
     PanelLayout, ResolvedGroup, ResolvedItem, ResolvedNavigation, RouteSkeleton, SubNavigation,
     ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
 };
-pub use render::SchemaRender;
+pub use render::{
+    push_assets, push_script, push_style, render_to_string, render_with_assets, write_el,
+    write_void_el, AttrBagExt, SchemaRender,
+};
 pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{
     AsField, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Condition, Dehydrate,
     Dehydrator, ElementKind, Field, FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema,
-    LiveBinding, PreparedField, Rule, Schema, SchemaComponent, SchemaNode, SchemaSource, Size,
-    StateAttributes, StateAttrs, StateTrigger, Surface, TextTransform, ThemeMode, Validator,
-    Variant,
+    LiveBinding, PreparedField, Rule, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    SchemaSource, Size, StateAttributes, StateAttrs, StateTrigger, Surface, TextTransform,
+    ThemeMode, Validator, Variant,
 };
 pub use table::{
     column_style, filter_layout_style, list_input, record_failure, record_loader, record_page,
@@ -226,7 +231,6 @@ pub use widgets::{
 };
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 
-use crate::elements::*;
 
 #[cfg(doctest)]
 #[doc = include_str!("../../docs/SDUI.md")]

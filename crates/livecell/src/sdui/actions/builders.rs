@@ -45,7 +45,7 @@ macro_rules! action_chrome_builders {
             }
             pub fn icon(
                 mut self,
-                icon: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                icon: impl $crate::sdui::IntoClosure<$crate::sdui::PreEscaped<String>>,
             ) -> Self {
                 self.chrome.icon = Some(icon.into_closure());
                 self
@@ -239,7 +239,7 @@ macro_rules! action_modal_builders {
             }
             pub fn modal_icon(
                 mut self,
-                icon: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                icon: impl $crate::sdui::IntoClosure<$crate::sdui::PreEscaped<String>>,
             ) -> Self {
                 self.modal = Some(self.modal.take().unwrap_or_default().icon(icon));
                 self

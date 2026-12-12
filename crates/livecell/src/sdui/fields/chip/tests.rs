@@ -1,6 +1,6 @@
 use super::{Chip, ChipGroup, ChipOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
-use crate::sdui::{RenderOperation, Rule, Viewer};
+use crate::sdui::{RenderOperation, Rule, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -8,14 +8,14 @@ fn render_chip(field: &Chip, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    field.render_with_context(&ctx).into_string()
+    field.render_schema_to_string(&ctx)
 }
 
 fn render_group(field: &ChipGroup, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    field.render_with_context(&ctx).into_string()
+    field.render_schema_to_string(&ctx)
 }
 
 fn input_tag<'a>(html: &'a str, value: &str) -> &'a str {

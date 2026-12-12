@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
     Schema, SchemaSource, Size, Surface,
 };
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, PreEscaped};
 
 pub struct Tab {
     label: Closure<String>,
@@ -113,7 +113,7 @@ pub struct Tabs {
     placement: TabPlacement,
     size: Closure<Size>,
     surface: Closure<Surface>,
-    extra: Option<Closure<Html>>,
+    extra: Option<Closure<PreEscaped<String>>>,
     close_action: Option<String>,
     close_label: Closure<String>,
     add_action: Option<String>,
@@ -222,7 +222,7 @@ impl Tabs {
     }
 
     /// 页签条另一端的额外内容，例如操作按钮。
-    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
+    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.extra = Some(extra.into_closure());
         self
     }

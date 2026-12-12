@@ -1,7 +1,7 @@
 //! 导航、方向与基础设施图标（Lucide 24×24）。
 
 use super::render;
-use crate::Html;
+use crate::PreEscaped;
 
 const CHEVRON_UP_BODY: &str = r#"<path d="m18 15-6-6-6 6"/>"#;
 const CHEVRON_DOWN_BODY: &str = r#"<path d="m6 9 6 6 6-6"/>"#;
@@ -42,82 +42,82 @@ const APP_LAUNCHER_BODY: &str = concat!(
     r#"<circle cx="19" cy="19" r="1.75"/>"#,
 );
 
-pub fn chevron_up() -> Html {
+pub fn chevron_up() -> PreEscaped<String> {
     render(CHEVRON_UP_BODY)
 }
-pub fn chevron_down() -> Html {
+pub fn chevron_down() -> PreEscaped<String> {
     render(CHEVRON_DOWN_BODY)
 }
-pub fn chevron_left() -> Html {
+pub fn chevron_left() -> PreEscaped<String> {
     render(CHEVRON_LEFT_BODY)
 }
-pub fn chevron_right() -> Html {
+pub fn chevron_right() -> PreEscaped<String> {
     render(CHEVRON_RIGHT_BODY)
 }
-pub fn chevrons_left() -> Html {
+pub fn chevrons_left() -> PreEscaped<String> {
     render(CHEVRONS_LEFT_BODY)
 }
-pub fn chevrons_right() -> Html {
+pub fn chevrons_right() -> PreEscaped<String> {
     render(CHEVRONS_RIGHT_BODY)
 }
-pub fn arrow_up() -> Html {
+pub fn arrow_up() -> PreEscaped<String> {
     render(ARROW_UP_BODY)
 }
-pub fn arrow_down() -> Html {
+pub fn arrow_down() -> PreEscaped<String> {
     render(ARROW_DOWN_BODY)
 }
-pub fn arrow_left() -> Html {
+pub fn arrow_left() -> PreEscaped<String> {
     render(ARROW_LEFT_BODY)
 }
-pub fn arrow_right() -> Html {
+pub fn arrow_right() -> PreEscaped<String> {
     render(ARROW_RIGHT_BODY)
 }
-pub fn menu() -> Html {
+pub fn menu() -> PreEscaped<String> {
     render(MENU_BODY)
 }
-pub fn home() -> Html {
+pub fn home() -> PreEscaped<String> {
     render(HOME_BODY)
 }
-pub fn layout_dashboard() -> Html {
+pub fn layout_dashboard() -> PreEscaped<String> {
     render(LAYOUT_DASHBOARD_BODY)
 }
-pub fn panel_left() -> Html {
+pub fn panel_left() -> PreEscaped<String> {
     render(PANEL_LEFT_BODY)
 }
-pub fn layers() -> Html {
+pub fn layers() -> PreEscaped<String> {
     render(LAYERS_BODY)
 }
-pub fn folder() -> Html {
+pub fn folder() -> PreEscaped<String> {
     render(FOLDER_BODY)
 }
-pub fn file_text() -> Html {
+pub fn file_text() -> PreEscaped<String> {
     render(FILE_TEXT_BODY)
 }
-pub fn clipboard_list() -> Html {
+pub fn clipboard_list() -> PreEscaped<String> {
     render(CLIPBOARD_LIST_BODY)
 }
-pub fn database() -> Html {
+pub fn database() -> PreEscaped<String> {
     render(DATABASE_BODY)
 }
-pub fn server() -> Html {
+pub fn server() -> PreEscaped<String> {
     render(SERVER_BODY)
 }
-pub fn cpu() -> Html {
+pub fn cpu() -> PreEscaped<String> {
     render(CPU_BODY)
 }
-pub fn activity() -> Html {
+pub fn activity() -> PreEscaped<String> {
     render(ACTIVITY_BODY)
 }
-pub fn bar_chart() -> Html {
+pub fn bar_chart() -> PreEscaped<String> {
     render(BAR_CHART_BODY)
 }
-pub fn pie_chart() -> Html {
+pub fn pie_chart() -> PreEscaped<String> {
     render(PIE_CHART_BODY)
 }
-pub fn trending_up() -> Html {
+pub fn trending_up() -> PreEscaped<String> {
     render(TRENDING_UP_BODY)
 }
-pub fn app_launcher() -> Html {
+pub fn app_launcher() -> PreEscaped<String> {
     super::render_filled(APP_LAUNCHER_BODY)
 }
 

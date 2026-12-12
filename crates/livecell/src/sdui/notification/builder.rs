@@ -4,7 +4,7 @@ use super::duration::NotificationDuration;
 use super::payload::{encode, NotificationPayload};
 use crate::sdui::actions::Action;
 use crate::sdui::schema::Color;
-use crate::{EventCtx, Html, LiveNotice};
+use crate::{EventCtx, LiveNotice};
 
 /// 内置 level。level 原样写进 `data-level`，主题据它取边色，产品也可以用 `level` 声明自己的取值。
 pub const LEVEL_INFO: &str = "info";
@@ -75,9 +75,9 @@ impl Notification {
         self
     }
 
-    /// 图标接受内置 [`crate::sdui::Icon`] 或自定义 `Html`（如 inline SVG），渲染时挂 `aria-hidden`。
+    /// 图标接受内置 [`crate::sdui::Icon`] 或自定义 `PreEscaped<String>` / SVG 字符串，渲染时挂 `aria-hidden`。
     pub fn icon(mut self, icon: impl crate::sdui::icons::IntoIcon) -> Self {
-        self.payload.icon = Some(icon.into_icon().__rendered().to_string());
+        self.payload.icon = Some(icon.into_icon().0);
         self
     }
 
@@ -128,7 +128,7 @@ impl Notification {
 
     /// 追加一个动作。`Action` 在这里就渲染成 HTML 并随载荷投递，因此闭包按空上下文求值，动作自带的 `style`/`script` 资产不会随通知下发，需要资产的动作请把它注册在页面上。
     pub fn action(mut self, action: &Action) -> Self {
-        self.push_html(action.render());
+        self.push_html(action.render_to_string());
         self
     }
 
@@ -139,9 +139,9 @@ impl Notification {
         self
     }
 
-    /// 动作区的通用出口，`Button::render()` 与 `Link::render()` 的产物都能直接放进来。
-    pub fn action_html(mut self, html: Html) -> Self {
-        self.push_html(html);
+    /// 动作区的通用出口，`Button::render_to_string()` 与 `Link::render_to_string()` 的产物都能直接放进来。
+    pub fn action_html(mut self, html: impl Into<String>) -> Self {
+        self.push_html(html.into());
         self
     }
 
@@ -160,9 +160,9 @@ impl Notification {
         ctx.notify(self.level.clone(), self.message());
     }
 
-    fn push_html(&mut self, html: Html) {
-        if !html.__rendered().is_empty() {
-            self.payload.actions.push(html.__rendered().to_string());
+    fn push_html(&mut self, html: String) {
+        if !html.is_empty() {
+            self.payload.actions.push(html);
         }
     }
 

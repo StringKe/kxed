@@ -2,7 +2,7 @@
 
 use crate::sdui::actions::Action;
 use crate::sdui::schema::{field::Field, Closure};
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, SchemaComponentExt};
 
 pub(super) fn attach_hint_action(field: &mut Field, action: Action) {
     attach_hint_actions(field, [action]);
@@ -15,25 +15,28 @@ pub(super) fn attach_hint_actions(field: &mut Field, actions: impl IntoIterator<
     }
     let previous = field.slots.after_label.take();
     field.slots.after_label = Some(Closure::new(move |ctx| {
-        let mut parts = Vec::new();
+        let mut out = String::new();
         if let Some(prev) = &previous {
-            parts.push(prev.get(ctx));
+            out.push_str(&prev.get(ctx));
         }
-        let rendered: Vec<Html> = actions
+        let rendered: Vec<String> = actions
             .iter()
-            .map(|action| action.render_with_context(ctx))
-            .filter(|html| !html.rendered().is_empty())
+            .map(|action| action.render_schema_to_string(ctx))
+            .filter(|html| !html.is_empty())
             .collect();
         if !rendered.is_empty() {
-            parts.push(
-                HtmlSpan::new()
-                    .class("kxed-field-hint-action")
-                    .data("kxed-hint-action", "")
-                    .children(rendered)
-                    .to_html(),
-            );
+            let attrs = AttrBag::new()
+                .class("kxed-field-hint-action")
+                .data("kxed-hint-action", "");
+            out.push_str(&render_to_string(|sink| {
+                write_el(sink, "span", &attrs, |s| {
+                    for fragment in &rendered {
+                        s.buf.push_raw(fragment);
+                    }
+                });
+            }));
         }
-        Html::fragment(parts)
+        out
     }));
 }
 

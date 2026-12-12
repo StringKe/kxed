@@ -4,182 +4,191 @@ use super::status::finish_icon;
 use super::{Progress, StepStatus, StepsVariant, Wizard};
 use crate::sdui::schema::nested::collecting;
 use crate::sdui::schema::{Color, ElementKind, Variant};
-use crate::sdui::{ClosureCtx, Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, AttrBag, AttrBagExt, ClosureCtx, RenderSink};
 
 impl Wizard {
-    pub(super) fn step_list(
+    pub(super) fn render_step_list(
         &self,
         ctx: &ClosureCtx<'_>,
         name: &str,
         dom: &str,
         progress: &Progress,
-    ) -> Html {
-        let mut list = HtmlDiv::new()
+        sink: &mut RenderSink<'_>,
+    ) {
+        let mut attrs = AttrBag::new()
             .class(ElementKind::WIZARD_LIST.default_classes())
             .role("tablist");
         if self.vertical {
-            list = list.aria("orientation", "vertical");
+            attrs = attrs.aria("orientation", "vertical");
         }
         // 档位只写在步骤条上：写在根上会传进各步面板，改掉面板里搜索框与筛选这类控件的高度。
         if let Some(size) = self.size.get(ctx).data_value() {
-            list = list.data(crate::sdui::Size::DATA, size);
+            attrs = attrs.data(crate::sdui::Size::DATA, size);
         }
         let target = ctx.item_path(name);
-        for (index, step) in self.steps.iter().enumerate() {
-            let selected = index == progress.active;
-            let status = step
-                .status
-                .as_ref()
-                .map_or_else(|| progress.status_of(index), |status| status.get(ctx));
-            let mut button = HtmlButton::new()
-                .id(format!("{dom}-step-{index}"))
-                .class(ElementKind::WIZARD_STEP.default_classes())
-                .class(status.class())
-                .r#type("button")
-                .role("tab")
-                .aria("selected", selected.to_string())
-                .aria("controls", format!("{dom}-panel-{index}"));
-            if selected {
-                button = button.aria("current", "step");
-            }
-            button = button.child(self.indicator(ctx, index, status));
-            let label = self.status_labels.get(status, ctx);
-            button = button.child(
-                self.step_text(ctx, index).child(
-                    HtmlSpan::new()
-                        .class("kxed-sr-only")
-                        .child(Html::text(&label)),
-                ),
-            );
-            list = list.child(
-                button
+        write_el(sink, "div", &attrs, |s| {
+            for (index, step) in self.steps.iter().enumerate() {
+                let selected = index == progress.active;
+                let status = step
+                    .status
+                    .as_ref()
+                    .map_or_else(|| progress.status_of(index), |status| status.get(ctx));
+                let mut btn_attrs = AttrBag::new()
+                    .id(format!("{dom}-step-{index}"))
+                    .class(ElementKind::WIZARD_STEP.default_classes())
+                    .class(status.class())
+                    .attr("type", "button")
+                    .role("tab")
+                    .aria("selected", selected.to_string())
+                    .aria("controls", format!("{dom}-panel-{index}"));
+                if selected {
+                    btn_attrs = btn_attrs.aria("current", "step");
+                }
+                btn_attrs = btn_attrs
                     .data("livecell-click", crate::sdui::FIELD_SELECT)
                     .data(
                         "livecell-params",
                         params(&[target.as_str().into(), index.into()]),
                     )
-                    .data("livecell-optimistic", "false"),
-            );
-        }
-        list.to_html()
+                    .data("livecell-optimistic", "false");
+                let status_label = self.status_labels.get(status, ctx);
+                write_el(s, "button", &btn_attrs, |s2| {
+                    self.render_indicator(ctx, index, status, s2);
+                    self.render_step_text(ctx, index, &status_label, s2);
+                });
+            }
+        });
     }
 
     /// 点状外观只画圆点；否则用声明的图标，没有图标时已完成步骤画对勾，其余用步骤序号。
-    fn indicator(&self, ctx: &ClosureCtx<'_>, index: usize, status: StepStatus) -> Html {
+    fn render_indicator(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        index: usize,
+        status: StepStatus,
+        sink: &mut RenderSink<'_>,
+    ) {
         if self.variant == StepsVariant::Dot {
-            return HtmlSpan::new()
+            let dot_attrs = AttrBag::new()
                 .class("kxed-wizard-step-dot")
-                .aria("hidden", "true")
-                .to_html();
+                .aria("hidden", "true");
+            write_el(sink, "span", &dot_attrs, |_| {});
+            return;
         }
-        let content = match &self.steps[index].icon {
-            Some(icon) => icon.get(ctx),
-            None if status == StepStatus::Finish => finish_icon(),
-            None => Html::text(&(index + 1).to_string()),
-        };
-        HtmlSpan::new()
+        let icon_attrs = AttrBag::new()
             .class(ElementKind::WIZARD_STEP_ICON.default_classes())
-            .aria("hidden", "true")
-            .child(content)
-            .to_html()
+            .aria("hidden", "true");
+        write_el(sink, "span", &icon_attrs, |s| match &self.steps[index].icon {
+            Some(icon) => {
+                let html = icon.get(ctx);
+                s.buf.push_raw(&html.0);
+            }
+            None if status == StepStatus::Finish => {
+                let icon = finish_icon();
+                s.buf.push_raw(&icon.0);
+            }
+            None => {
+                s.buf.push_escaped(&(index + 1).to_string());
+            }
+        });
     }
 
-    fn step_text(&self, ctx: &ClosureCtx<'_>, index: usize) -> HtmlSpan {
+    fn render_step_text(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        index: usize,
+        status_label: &str,
+        sink: &mut RenderSink<'_>,
+    ) {
         let step = &self.steps[index];
-        let mut text = HtmlSpan::new()
-            .class(ElementKind::WIZARD_STEP_TEXT.default_classes())
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::WIZARD_STEP_LABEL.default_classes())
-                    .child(Html::text(&step.label.get(ctx))),
-            );
-        if let Some(description) = &step.description {
-            text = text.child(
-                HtmlSpan::new()
-                    .class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes())
-                    .child(Html::text(&description.get(ctx))),
-            );
-        }
-        text
+        let text_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_TEXT.default_classes());
+        write_el(sink, "span", &text_attrs, |s| {
+            let label_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_LABEL.default_classes());
+            let label = step.label.get(ctx);
+            write_el(s, "span", &label_attrs, |s2| s2.buf.push_escaped(&label));
+            if let Some(description) = &step.description {
+                let desc_attrs =
+                    AttrBag::new().class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes());
+                let desc = description.get(ctx);
+                write_el(s, "span", &desc_attrs, |s2| s2.buf.push_escaped(&desc));
+            }
+            let sr_attrs = AttrBag::new().class("kxed-sr-only");
+            write_el(s, "span", &sr_attrs, |s2| s2.buf.push_escaped(status_label));
+        });
     }
 
     /// 只渲染当前步的 schema，其余步的字段不进 DOM，因此也不会被浏览器脏值回传灌进 store；收集渲染要取回全部步骤的字段供派生校验与提交面使用，输出本就丢弃，因此逐步渲染。
-    pub(super) fn panels(
+    pub(super) fn render_panels(
         &self,
         ctx: &ClosureCtx<'_>,
         name: &str,
         dom: &str,
         progress: &Progress,
-    ) -> Vec<Html> {
+        sink: &mut RenderSink<'_>,
+    ) {
         if collecting(ctx) {
-            return self
-                .steps
-                .iter()
-                .map(|step| step.schema.get(ctx).render(ctx))
-                .collect();
+            for step in &self.steps {
+                step.schema.get(ctx).render(ctx, sink);
+            }
+            return;
         }
         let index = progress.active;
-        self.steps
-            .get(index)
-            .map(|step| {
-                HtmlDiv::new()
-                    .id(format!("{dom}-panel-{index}"))
-                    .class(ElementKind::WIZARD_PANEL.default_classes())
-                    .role("tabpanel")
-                    .aria("labelledby", format!("{dom}-step-{index}"))
-                    .data("livecell-key", format!("wizard:{name}:{index}"))
-                    .child(step.schema.get(ctx).render(ctx))
-                    .to_html()
-            })
-            .into_iter()
-            .collect()
+        if let Some(step) = self.steps.get(index) {
+            let attrs = AttrBag::new()
+                .id(format!("{dom}-panel-{index}"))
+                .class(ElementKind::WIZARD_PANEL.default_classes())
+                .role("tabpanel")
+                .aria("labelledby", format!("{dom}-step-{index}"))
+                .data("livecell-key", format!("wizard:{name}:{index}"));
+            write_el(sink, "div", &attrs, |s| {
+                step.schema.get(ctx).render(ctx, s);
+            });
+        }
     }
 
-    pub(super) fn errors(&self, dom: &str, progress: &Progress) -> Html {
-        HtmlDiv::new()
+    pub(super) fn render_errors(&self, dom: &str, progress: &Progress, sink: &mut RenderSink<'_>) {
+        let attrs = AttrBag::new()
             .id(errors_id(dom))
             .class(ElementKind::WIZARD_ERRORS.default_classes())
-            .role("alert")
-            .children(progress.messages.iter().map(|message| {
-                HtmlP::new()
-                    .class(ElementKind::ERROR.default_classes())
-                    .child(Html::text(message))
-                    .to_html()
-            }))
-            .to_html()
+            .role("alert");
+        let err_attrs = AttrBag::new().class(ElementKind::ERROR.default_classes());
+        write_el(sink, "div", &attrs, |s| {
+            for message in &progress.messages {
+                write_el(s, "p", &err_attrs, |s2| s2.buf.push_escaped(message));
+            }
+        });
     }
 
-    pub(super) fn actions(
+    pub(super) fn render_actions(
         &self,
         ctx: &ClosureCtx<'_>,
         name: &str,
         dom: &str,
         progress: &Progress,
-    ) -> Html {
-        let mut actions = HtmlDiv::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
+        sink: &mut RenderSink<'_>,
+    ) {
+        let attrs = AttrBag::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
         let step = params(&[ctx.item_path(name).into()]);
-        if progress.active > 0 {
-            actions = actions.child(
-                step_button(
-                    &self.previous_label.get(ctx),
-                    Variant::Outlined,
-                    Color::Default,
-                )
-                .data("livecell-click", crate::sdui::FIELD_PREV)
-                .data("livecell-params", &step),
-            );
-        }
-        if progress.active < progress.last {
-            let mut next = step_button(&self.next_label.get(ctx), Variant::Filled, Color::Primary)
-                .data("livecell-click", crate::sdui::FIELD_NEXT)
-                .data("livecell-params", &step)
-                .data("livecell-validate", "");
-            if !progress.messages.is_empty() {
-                next = next.aria("describedby", errors_id(dom));
+        write_el(sink, "div", &attrs, |s| {
+            if progress.active > 0 {
+                let prev_attrs = step_button_attrs(Variant::Outlined, Color::Default)
+                    .data("livecell-click", crate::sdui::FIELD_PREV)
+                    .data("livecell-params", &step);
+                let label = self.previous_label.get(ctx);
+                write_el(s, "button", &prev_attrs, |s2| s2.buf.push_escaped(&label));
             }
-            actions = actions.child(next);
-        }
-        actions.to_html()
+            if progress.active < progress.last {
+                let mut next_attrs = step_button_attrs(Variant::Filled, Color::Primary)
+                    .data("livecell-click", crate::sdui::FIELD_NEXT)
+                    .data("livecell-params", &step)
+                    .data("livecell-validate", "");
+                if !progress.messages.is_empty() {
+                    next_attrs = next_attrs.aria("describedby", errors_id(dom));
+                }
+                let label = self.next_label.get(ctx);
+                write_el(s, "button", &next_attrs, |s2| s2.buf.push_escaped(&label));
+            }
+        });
     }
 }
 
@@ -187,16 +196,15 @@ fn errors_id(dom: &str) -> String {
     format!("{dom}-wizard-errors")
 }
 
-fn step_button(label: &str, variant: Variant, color: Color) -> HtmlButton {
-    let mut button = HtmlButton::new()
+fn step_button_attrs(variant: Variant, color: Color) -> AttrBag {
+    let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(color.class())
-        .r#type("button")
-        .child(Html::text(label));
+        .attr("type", "button");
     if let Some(variant) = variant.class() {
-        button = button.class(variant);
+        attrs = attrs.class(variant);
     }
-    button
+    attrs
 }
 
 fn params(values: &[serde_json::Value]) -> String {

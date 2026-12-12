@@ -67,8 +67,12 @@ impl FieldSet {
         }
         let collector = Collector::default();
         let collecting = ctx.collecting_into(&collector);
+        let mut buf = crate::sdui::HtmlBuffer::new();
+        let mut assets = crate::sdui::AssetCollector::new();
+        let mut sink = crate::sdui::RenderSink::new(&mut buf, &mut assets);
         for source in &self.sources {
-            source.get(&collecting).render(&collecting);
+            source.get(&collecting).render(&collecting, &mut sink);
+            sink.buf.clear();
         }
         let mut seen = BTreeSet::new();
         collector

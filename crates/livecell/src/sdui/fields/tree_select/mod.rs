@@ -17,7 +17,7 @@ use crate::sdui::tree::{
     render_tree, tree_style, ShowChecked, TreeIndex, TreeMarkup, TreeState, TreeView, ValueBinding,
     ValueMode,
 };
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 pub struct TreeSelect {
     pub(super) field: Field,
@@ -98,7 +98,7 @@ impl TreeSelect {
         }
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx);
         let binding = ValueBinding {
             path: prepared.name.clone(),
@@ -111,46 +111,56 @@ impl TreeSelect {
         let index = TreeIndex::new(self.state.nodes());
         let values = shown_values(&index, &view, binding.mode);
         let prepared = prepared.with_state(values.join(","));
-        let ctx = prepared.ctx();
-        let editable = self.field.is_interactive(&ctx);
-        let panel_id = format!("{}-tree", prepared.name);
-        let mut hidden = prepared.control_attributes();
-        if binding.mode != ValueMode::Single {
-            hidden = hidden.data("livecell-value", "array");
-        }
-        let shown = Shown {
-            name: &prepared.name,
-            panel_id: &panel_id,
-            index: &index,
-            values: &values,
-            mode: binding.mode,
-            editable,
-        };
-        let mut root = HtmlDiv::new()
-            .class(ROOT.default_classes())
-            .class(ElementKind::TREE_SELECT.default_classes())
-            .attr("x-data", "kxedPicker()")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open=false")
-            .child(
-                HtmlInput::new()
-                    .with_attributes(hidden)
-                    .r#type("hidden")
-                    .name(&prepared.name)
-                    .value(values.join(",")),
-            );
-        if binding.mode != ValueMode::Single {
-            root = root.child(self.tag_list(&shown, &ctx));
-        }
-        root = root.child(self.trigger(&shown, &ctx));
-        if editable {
-            let search_label = prepared.search_label();
-            root = root.child(self.panel(&panel_id, view, binding.mode, &search_label, &ctx));
-        }
-        prepared.wrap(root.to_html(), FieldChrome::Group, None)
+        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let editable = self.field.is_interactive(&ctx);
+            let panel_id = format!("{}-tree", prepared.name);
+            let mut hidden = prepared
+                .control_attributes()
+                .attr("type", "hidden")
+                .name(&prepared.name)
+                .attr("value", values.join(","));
+            if binding.mode != ValueMode::Single {
+                hidden = hidden.data("livecell-value", "array");
+            }
+            let shown = Shown {
+                name: &prepared.name,
+                panel_id: &panel_id,
+                index: &index,
+                values: &values,
+                mode: binding.mode,
+                editable,
+            };
+            let root_attrs = AttrBag::new()
+                .class(ROOT.default_classes())
+                .class(ElementKind::TREE_SELECT.default_classes())
+                .attr("x-data", "kxedPicker()")
+                .attr("x-on:keydown.escape", "escape($event)")
+                .attr("x-on:click.outside", "open=false");
+            write_el(s, "div", &root_attrs, |s| {
+                write_void_el(s.buf, "input", &hidden);
+                if binding.mode != ValueMode::Single {
+                    self.render_tag_list(&shown, &ctx, s);
+                }
+                self.render_trigger(&shown, &ctx, s);
+                if editable {
+                    let search_label = prepared.search_label();
+                    self.render_panel(&panel_id, view, binding.mode, &search_label, &ctx, s);
+                }
+            });
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
-    fn trigger(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_trigger(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Shown {
             name,
             panel_id,
@@ -159,7 +169,7 @@ impl TreeSelect {
             mode,
             editable,
         } = *shown;
-        let mut trigger = HtmlDiv::new()
+        let mut trigger = AttrBag::new()
             .id(name)
             .class(ElementKind::INPUT.default_classes())
             .class(ElementKind::TREE_SELECT_TRIGGER.default_classes())
@@ -190,79 +200,79 @@ impl TreeSelect {
         if mode != ValueMode::Single && editable {
             trigger = trigger.data("livecell-tag-remove", tag_list_id(name));
         }
-        if let Some(value) = values.first().filter(|_| mode == ValueMode::Single) {
-            return trigger
-                .child(Html::text(index.label(value).unwrap_or(value)))
-                .to_html();
-        }
-        let placeholder = self
-            .field
-            .placeholder
-            .as_ref()
-            .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx));
-        trigger
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
-                    .child(Html::text(&placeholder)),
-            )
-            .to_html()
+        write_el(sink, "div", &trigger, |s| {
+            if let Some(value) = values.first().filter(|_| mode == ValueMode::Single) {
+                s.buf.push_escaped(index.label(value).unwrap_or(value));
+                return;
+            }
+            let placeholder = self
+                .field
+                .placeholder
+                .as_ref()
+                .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx));
+            let ph_attrs =
+                AttrBag::new().class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes());
+            write_el(s, "span", &ph_attrs, |s| {
+                s.buf.push_escaped(&placeholder);
+            });
+        });
     }
 
     /// 多选的已选项与 Cascader、TagsInput 同取 `.kxed-tag` 标签和可聚焦的移除键，排在触发器之外。
-    fn tag_list(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_tag_list(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let operation = match shown.mode {
             ValueMode::Checked(_) => "check",
             _ => "select",
         };
-        let items = shown.values.iter().map(|value| {
-            let label = shown.index.label(value).unwrap_or(value);
-            let mut tag = HtmlSpan::new()
-                .class(ElementKind::TAG.default_classes())
-                .data(
-                    "livecell-key",
-                    format!("tree-select-tag:{}:{value}", shown.name),
-                )
-                .child(Html::text(label));
-            if shown.editable && shown.index.contains(value) && !shown.index.is_disabled(value) {
-                let params =
-                    serde_json::to_string(&[value.as_str()]).expect("tree select value serializes");
-                tag = tag.child(
-                    remove_key(
-                        ctx.sdui_with("sdui-remove-item", &[("item", label.to_string().into())]),
-                    )
-                    .data("livecell-click", self.state.action(operation))
-                    .data("livecell-params", params),
-                );
-            }
-            tag.to_html()
-        });
-        HtmlDiv::new()
+        let list_attrs = AttrBag::new()
             .id(tag_list_id(shown.name))
-            .class(TAG_LIST.default_classes())
-            .children(items)
-            .to_html()
+            .class(TAG_LIST.default_classes());
+        write_el(sink, "div", &list_attrs, |s| {
+            for value in shown.values {
+                let label = shown.index.label(value).unwrap_or(value);
+                let tag_attrs = AttrBag::new()
+                    .class(ElementKind::TAG.default_classes())
+                    .data(
+                        "livecell-key",
+                        format!("tree-select-tag:{}:{value}", shown.name),
+                    );
+                write_el(s, "span", &tag_attrs, |s| {
+                    s.buf.push_escaped(label);
+                    if shown.editable
+                        && shown.index.contains(value)
+                        && !shown.index.is_disabled(value)
+                    {
+                        let params = serde_json::to_string(&[value.as_str()])
+                            .expect("tree select value serializes");
+                        let extra = AttrBag::new()
+                            .data("livecell-click", self.state.action(operation))
+                            .data("livecell-params", params);
+                        remove_key(
+                            ctx.sdui_with(
+                                "sdui-remove-item",
+                                &[("item", label.to_string().into())],
+                            ),
+                            extra,
+                            s,
+                        );
+                    }
+                });
+            }
+        });
     }
 
-    fn panel(
+    fn render_panel(
         &self,
         panel_id: &str,
         view: TreeView,
         mode: ValueMode,
         search_label: &str,
         ctx: &ClosureCtx<'_>,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let placeholder = self.search_placeholder.get(ctx);
         let searchable = self.searchable.get(ctx);
-        let search = searchable.then(|| {
-            crate::sdui::tree::search_input(
-                &self.state,
-                &view.search,
-                &placeholder,
-                search_label,
-                ctx,
-            )
-        });
+        let search_text = view.search.clone();
         let markup = TreeMarkup {
             state: &self.state,
             view,
@@ -274,20 +284,30 @@ impl TreeSelect {
             empty_message: self.empty_message.get(ctx),
             no_match_message: self.no_match_message.get(ctx),
         };
-        let mut tree = HtmlDiv::new().class(ElementKind::TREE.default_classes());
+        let mut tree_attrs = AttrBag::new().class(ElementKind::TREE.default_classes());
         if markup.show_line {
-            tree = tree.class(ElementKind::TREE_SHOW_LINE.default_classes());
+            tree_attrs = tree_attrs.class(ElementKind::TREE_SHOW_LINE.default_classes());
         }
-        if let Some(search) = search {
-            tree = tree.child(search);
-        }
-        slide_motion(HtmlDiv::new())
+        let panel_attrs = slide_motion(AttrBag::new())
             .id(panel_id)
             .class(ElementKind::TREE_SELECT_PANEL.default_classes())
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .child(tree.child(render_tree(&markup)))
-            .to_html()
+            .attr("x-cloak", "");
+        write_el(sink, "div", &panel_attrs, |s| {
+            write_el(s, "div", &tree_attrs, |s| {
+                if searchable {
+                    crate::sdui::tree::search_input(
+                        &self.state,
+                        &search_text,
+                        &placeholder,
+                        search_label,
+                        ctx,
+                        s,
+                    );
+                }
+                render_tree(&markup, s);
+            });
+        });
     }
 }
 

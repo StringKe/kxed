@@ -1,19 +1,18 @@
 //! 字段内容槽位与栅格跨列：两者都是 chrome 排版数据，不参与取值与校验。
 
 use crate::sdui::schema::{Closure, ClosureCtx};
-use crate::sdui::Html;
 
 /// label 与控件周围的八个内容槽。渲染顺序是 above_label -> before_label -> label -> after_label -> below_label -> above_content -> before_content -> control -> after_content -> below_content。
 #[derive(Clone, Default)]
 pub struct FieldSlots {
-    pub above_label: Option<Closure<Html>>,
-    pub before_label: Option<Closure<Html>>,
-    pub after_label: Option<Closure<Html>>,
-    pub below_label: Option<Closure<Html>>,
-    pub above_content: Option<Closure<Html>>,
-    pub before_content: Option<Closure<Html>>,
-    pub after_content: Option<Closure<Html>>,
-    pub below_content: Option<Closure<Html>>,
+    pub above_label: Option<Closure<String>>,
+    pub before_label: Option<Closure<String>>,
+    pub after_label: Option<Closure<String>>,
+    pub below_label: Option<Closure<String>>,
+    pub above_content: Option<Closure<String>>,
+    pub before_content: Option<Closure<String>>,
+    pub after_content: Option<Closure<String>>,
+    pub below_content: Option<Closure<String>>,
 }
 
 /// 字段在栅格里占的列数，写成 wrapper 的 `--kxed-span*` 自定义属性。断点变体缺省时由 CSS 继承上一档，Rust 侧不做回填。

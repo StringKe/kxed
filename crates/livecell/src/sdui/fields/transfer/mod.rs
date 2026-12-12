@@ -17,7 +17,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::Html;
+use crate::sdui::{Lazy, RenderSink};
 use source::Source;
 use std::sync::Arc;
 
@@ -173,12 +173,22 @@ impl Transfer {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, values) = self.field.bind_values(ctx, |ctx| {
             self.values.iter().map(|value| value.get(ctx)).collect()
         });
-        let control = render::render(self, &prepared, &values);
-        prepared.wrap(control, FieldChrome::Group, None)
+        let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
+            render::render(self, &prepared, &values, s);
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&control_html);
+                s.merge_assets(&control_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 
     /// 规则捕获的是数据源配置的快照，因此每次改动数据源都重建这一条，其余规则保持原位。

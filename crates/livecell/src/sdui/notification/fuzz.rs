@@ -2,7 +2,7 @@
 
 use super::payload::{decode, encode, parse, NotificationPayload};
 use super::{reseal_peer_html, strip_unsealed_html, Notification};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 fn is_class_token(value: &str) -> bool {
     !value.is_empty()
@@ -58,12 +58,8 @@ pub fn notification_payload(data: &[u8]) -> bool {
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let sealed = Notification::success("Saved")
         .body("Order 42 was saved")
-        .icon(Html::dangerously_from_raw(
-            "<svg viewBox='0 0 24 24'></svg>",
-        ))
-        .action_html(Html::dangerously_from_raw(
-            "<button type=\"button\">Undo</button>",
-        ))
+        .icon(PreEscaped("<svg viewBox='0 0 24 24'></svg>"))
+        .action_html("<button type=\"button\">Undo</button>")
         .extra_class("pinned")
         .persistent()
         .message();

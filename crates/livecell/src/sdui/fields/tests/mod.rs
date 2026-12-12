@@ -20,8 +20,7 @@ fn file_upload_uses_upload_directive_without_model_dispatch() {
     let html = FileUpload::make("avatar")
         .multiple()
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-livecell-upload=\"field:avatar\""));
     assert!(html.contains(" multiple"));
     assert!(!html.contains("data-livecell-model"));
@@ -31,7 +30,7 @@ fn file_upload_uses_upload_directive_without_model_dispatch() {
 
 #[test]
 fn file_upload_failed_state_stays_visible() {
-    let html = FileUpload::make("avatar").render().into_string();
+    let html = FileUpload::make("avatar").render_to_string();
     assert!(
         html.contains("x-data=\"kxedUploadStatus({&quot;field&quot;:&quot;field:avatar&quot;})\"")
     );
@@ -52,8 +51,7 @@ fn slider_renders_custom_contract_and_live_binding() {
         .max("90")
         .step("5")
         .live_with(LiveBinding::new().on_change())
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("type=\"range\""), "{html}");
     assert!(html.contains("data-livecell-slider"), "{html}");
     assert!(html.contains("role=\"slider\""), "{html}");
@@ -72,8 +70,7 @@ fn tags_input_keeps_structured_value_metadata_and_semantic_tags() {
         .tags(["rust", "alpine"])
         .separator("|")
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-tags-input\""));
     assert!(html.contains("class=\"kxed-tag\""));
     assert!(html.contains("value=\"rust|alpine\""));
@@ -91,8 +88,7 @@ fn toggle_buttons_support_single_and_array_state_without_custom_javascript() {
         .values(vec!["admin".to_string()])
         .multiple()
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-toggle-buttons\""));
     assert!(html.contains("type=\"checkbox\""));
     assert!(html.contains("value=\"admin\""));
@@ -110,8 +106,7 @@ fn checkbox_list_search_is_alpine_local_ui_state() {
         ])
         .searchable()
         .search_placeholder("Find country")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("x-data=\"{search:&#39;&#39;}\""));
     assert!(html.contains("x-model=\"search\""));
     assert!(html.contains("placeholder=\"Find country\""));
@@ -126,8 +121,7 @@ fn key_value_uses_nested_structured_update_targets_and_action_calls() {
         .add_action("addHeader")
         .delete_action("deleteHeader")
         .live()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-key-value\""));
     assert!(html.contains("data-livecell-model=\"field:headers.0.key\""));
     assert!(html.contains("data-livecell-model=\"field:headers.0.value\""));
@@ -149,8 +143,7 @@ fn repeater_scopes_static_child_field_names_and_emits_stable_item_actions() {
         .add_action("addMember")
         .delete_action("deleteMember")
         .reorder_action("reorderMember")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("name=\"members.0.email\""));
     assert!(html.contains("data-livecell-model=\"field:members.1.email\""));
     assert!(html.contains("data-livecell-key=\"repeater:members:alice\""));
@@ -163,8 +156,7 @@ fn repeater_scopes_static_child_field_names_and_emits_stable_item_actions() {
 fn repeater_defaults_to_owned_field_calls() {
     let html = Repeater::make("members")
         .schema(Schema::new().component(TextInput::make("email").live()))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-livecell-click=\"$field.add\""));
     assert!(html.contains("data-livecell-params=\"[&quot;members&quot;]\""));
 }
@@ -182,8 +174,7 @@ fn builder_scopes_typed_blocks_and_exposes_server_owned_block_actions() {
         .add_action("addBlock")
         .delete_action("deleteBlock")
         .reorder_action("reorderBlock")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-builder-type=\"hero\""));
     assert!(html.contains("name=\"content.0.headline\""));
     assert!(html.contains("data-livecell-model=\"field:content.0.headline\""));

@@ -1,10 +1,10 @@
 //! RingProgress：多段环形进度，环心可放任意内容。整张图以 `role="img"` 加一句汇总文字暴露给读屏，各段的名字与夹过的百分比都在里面，不需要读者去看颜色。
 
-use super::svg::{root, Ring};
+use super::svg::{root_attrs, Ring};
 use crate::sdui::feedback::{clamp_percent, progress_style};
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
 
 /// 线宽上限（viewBox 单位）。超过半径的一半，环心就没有地方放标签了。
 const MAX_THICKNESS: u8 = 25;
@@ -30,7 +30,7 @@ impl RingSection {
 pub struct RingProgress {
     sections: Closure<Vec<RingSection>>,
     label: Closure<String>,
-    center: Option<Closure<Html>>,
+    center: Option<Closure<PreEscaped<String>>>,
     thickness: u8,
     round_caps: bool,
     size: Closure<Size>,
@@ -59,8 +59,8 @@ impl RingProgress {
         self
     }
 
-    /// 环心内容，例如一个图标。缺省写各段合计的百分比，环心不留空；它是可见内容，读屏另有汇总文字，要留空时传 `Html::default()`。
-    pub fn center(mut self, center: impl IntoClosure<Html>) -> Self {
+    /// 环心内容，例如一个图标。缺省写各段合计的百分比，环心不留空；它是可见内容，读屏另有汇总文字，要留空时传 `PreEscaped(String::new())`。
+    pub fn center(mut self, center: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.center = Some(center.into_closure());
         self
     }
@@ -81,32 +81,23 @@ impl RingProgress {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-}
-
-impl SchemaComponent for RingProgress {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let ring = Ring::new(f64::from(self.thickness), 0.0);
-        let mut svg = root()
+        let mut svg_attrs = root_attrs()
             .class("kxed-ring-progress-svg")
-            .attr("stroke-width", svg_number(f64::from(self.thickness)))
-            .child(ring.arc(0.0, 100.0, "kxed-progress-rail"));
+            .attr("stroke-width", svg_number(f64::from(self.thickness)));
         if self.round_caps {
-            svg = svg.attr("stroke-linecap", "round");
+            svg_attrs = svg_attrs.attr("stroke-linecap", "round");
         }
+        let sections = self.sections.get(ctx);
         let mut used = 0.0;
+        let mut arcs = Vec::new();
         let mut summary = Vec::new();
-        for section in self.sections.get(ctx) {
+        for section in sections {
             let length = clamp_percent(section.value).min(100.0 - used);
             summary.push(format!("{} {}%", section.label, svg_number(length)));
             if length > 0.0 {
-                svg = svg.child(ring.arc(
-                    used,
-                    length,
-                    &format!("kxed-progress-arc {}", section.color.class()),
-                ));
+                arcs.push((used, length, section.color));
             }
             used += length;
         }
@@ -116,25 +107,41 @@ impl SchemaComponent for RingProgress {
         } else {
             format!("{label}: {}", summary.join(", "))
         };
-        let mut root = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-ring-progress")
             .role("img")
-            .aria("label", summary)
-            .child(svg);
+            .aria("label", summary);
         if let Some(size) = self.size.get(ctx).data_value() {
-            root = root.data(Size::DATA, size);
+            attrs = attrs.data(Size::DATA, size);
         }
-        let center = match &self.center {
-            Some(center) => center.get(ctx),
-            None if used > 0.0 => Html::text(&format!("{}%", svg_number(used))),
-            None => Html::default(),
-        };
-        root = root.child(
-            HtmlDiv::new()
+        write_el(sink, "div", &attrs, |s| {
+            write_el(s, "svg", &svg_attrs, |s2| {
+                ring.render_arc(0.0, 100.0, "kxed-progress-rail", s2);
+                for &(start, length, color) in &arcs {
+                    ring.render_arc(
+                        start,
+                        length,
+                        &format!("kxed-progress-arc {}", color.class()),
+                        s2,
+                    );
+                }
+            });
+            let center_attrs = AttrBag::new()
                 .class("kxed-ring-progress-center")
-                .aria("hidden", "true")
-                .child(center),
-        );
-        root.to_html().style(progress_style())
+                .aria("hidden", "true");
+            write_el(s, "div", &center_attrs, |s2| match &self.center {
+                Some(center) => {
+                    let html = center.get(ctx);
+                    s2.buf.push_raw(&html.0);
+                }
+                None if used > 0.0 => {
+                    s2.buf.push_escaped(&format!("{}%", svg_number(used)));
+                }
+                None => {}
+            });
+        });
+        push_style(sink, progress_style());
     }
 }
+
+crate::sdui::schema::impl_schema_render!(RingProgress);

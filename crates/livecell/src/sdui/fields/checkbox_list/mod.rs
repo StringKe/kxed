@@ -153,8 +153,7 @@ mod tests {
                 CheckboxOption::new("register", "注册"),
                 CheckboxOption::new("first_deposit", "首充"),
             ])
-            .render()
-            .into_string();
+            .render_to_string();
 
         let header_pos = html
             .find("class=\"kxed-field-header\"")
@@ -200,8 +199,7 @@ mod tests {
                 ),
                 CheckboxGroup::new("Users", [CheckboxOption::new("users:read", "Read")]),
             ])
-            .render()
-            .into_string();
+            .render_to_string();
 
         assert_eq!(
             html.matches("x-data=\"kxedCheckboxBulk({").count(),

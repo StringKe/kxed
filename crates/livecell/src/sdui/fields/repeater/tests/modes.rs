@@ -1,7 +1,7 @@
 use super::{with_state, Repeater, RepeaterColumn};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::ColumnAlign;
-use crate::sdui::TextInput;
+use crate::sdui::{SchemaComponentExt, TextInput};
 use serde_json::json;
 
 #[test]
@@ -17,8 +17,7 @@ fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
                     .component(TextInput::make("role"))
                     .align(ColumnAlign::End),
             ])
-            .render_with_context(ctx)
-            .into_string()
+            .render_schema_to_string(ctx)
     });
     assert!(
         html.contains("class=\"kxed-repeater kxed-repeater-table\""),
@@ -45,8 +44,7 @@ fn simple_mode_binds_controls_straight_to_array_indexes() {
         |ctx: &ClosureCtx<'_>| {
             Repeater::make("emails")
                 .simple(|name: &str| TextInput::make(name).live())
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(
@@ -79,8 +77,7 @@ fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
                     RepeaterColumn::new("Email").component(TextInput::make("email")),
                     RepeaterColumn::new("Role").component(TextInput::make("role")),
                 ])
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     // 数据列的 <th> 只带 scope，动作列那一列另有 class，因此这条计数只落在声明的列上。
@@ -101,8 +98,7 @@ fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
     let html = with_state(json!({"emails": ["a@b.c"]}), |ctx: &ClosureCtx<'_>| {
         Repeater::make("emails")
             .simple(|name: &str| TextInput::make(name))
-            .render_with_context(ctx)
-            .into_string()
+            .render_schema_to_string(ctx)
     });
     assert!(
         html.contains("class=\"kxed-repeater-simple-item\""),
@@ -133,8 +129,7 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
                         .align(ColumnAlign::End)
                         .component(TextInput::make("rate").live()),
                 ])
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(html.contains("kxed-repeater-compact-table"), "{html}");

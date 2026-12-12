@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaSource,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
 
 pub struct Group {
     schema: SchemaSource,
@@ -47,18 +47,18 @@ impl Group {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {
-            return Html::default();
+            return;
         }
-        let mut group = HtmlDiv::new().class(ElementKind::GROUP.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::GROUP.default_classes());
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            group = group.attr("style", style);
+            attrs = attrs.attr("style", style);
         }
-        group
-            .child(self.schema.get(ctx).render(ctx))
-            .to_html()
-            .with_assets(&self.assets)
+        write_el(sink, "div", &attrs, |s| {
+            self.schema.get(ctx).render(ctx, s);
+        });
+        push_assets(sink, &self.assets);
     }
 }
 

@@ -4,7 +4,7 @@ use super::{EmptyState, ResultStatus, ResultView, Skeleton};
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{Button, Html};
+use crate::sdui::{Button, RenderSink};
 
 /// 内容区此刻的状态。`Error` 携带给最终用户看的文案，不能带 SQL、连接串或堆栈。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,11 +105,12 @@ impl StatusView {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
-    fn default_error(&self, message: String, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_default_error(
+        &self,
+        message: String,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let mut result = ResultView::make(ResultStatus::Error)
             .title(ctx.sdui("sdui-status-error"))
             .subtitle(message);
@@ -117,26 +118,26 @@ impl StatusView {
             let retry = Button::make(self.retry_label.get(ctx)).action(action.get(ctx));
             result = result.extra(Schema::new().component(retry));
         }
-        result.render_schema(ctx)
+        result.render_schema(ctx, sink);
     }
-}
 
-impl SchemaComponent for StatusView {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         match self.state.get(ctx) {
-            ViewState::Ready => self
-                .content
-                .as_ref()
-                .map(|content| content.get(ctx).render(ctx))
-                .unwrap_or_default(),
-            ViewState::Loading => self.loading.render(ctx),
-            ViewState::Empty => self.empty.render(ctx),
-            ViewState::Forbidden => self.forbidden.render(ctx),
-            ViewState::NotFound => self.not_found.render(ctx),
+            ViewState::Ready => {
+                if let Some(content) = &self.content {
+                    content.get(ctx).render(ctx, sink);
+                }
+            }
+            ViewState::Loading => self.loading.render(ctx, sink),
+            ViewState::Empty => self.empty.render(ctx, sink),
+            ViewState::Forbidden => self.forbidden.render(ctx, sink),
+            ViewState::NotFound => self.not_found.render(ctx, sink),
             ViewState::Error(message) => match &self.error {
-                Some(error) => error.render(ctx),
-                None => self.default_error(message, ctx),
+                Some(error) => error.render(ctx, sink),
+                None => self.render_default_error(message, ctx, sink),
             },
         }
     }
 }
+
+crate::sdui::schema::impl_schema_render!(StatusView);

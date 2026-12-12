@@ -11,9 +11,9 @@ pub use ring::{RingProgress, RingSection};
 pub use semi_circle::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircleProgress};
 
 use super::{clamp_percent, progress_style};
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
 
 /// 分段条最多段数，再多就退化成看不清的细线。
 const MAX_STEPS: u8 = 50;
@@ -162,10 +162,6 @@ impl Progress {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-
     /// 多段时各段的已夹宽度；总和不超过 100。
     fn section_widths(&self, ctx: &ClosureCtx<'_>) -> Vec<(f64, &Section)> {
         let mut used = 0.0;
@@ -179,45 +175,32 @@ impl Progress {
             .collect()
     }
 
-    fn line(&self, percent: f64, widths: &[(f64, &Section)]) -> Html {
-        let track = HtmlDiv::new().class("kxed-progress-track");
-        let track = if !widths.is_empty() {
-            track.children(
-                widths
-                    .iter()
-                    .map(|(width, section)| bar(*width, Some(section.color))),
-            )
-        } else if self.steps > 0 {
-            let filled = ((percent / 100.0) * f64::from(self.steps)).round() as u8;
-            track
-                .class("kxed-progress-steps")
-                .children((1..=self.steps).map(|step| {
-                    let block = HtmlSpan::new().class("kxed-progress-step");
+    fn render_line(&self, percent: f64, widths: &[(f64, &Section)], sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class("kxed-progress-track");
+        if widths.is_empty() && self.steps > 0 {
+            attrs = attrs.class("kxed-progress-steps");
+        }
+        write_el(sink, "div", &attrs, |s| {
+            if !widths.is_empty() {
+                for (width, section) in widths {
+                    render_bar(*width, Some(section.color), s);
+                }
+            } else if self.steps > 0 {
+                let filled = ((percent / 100.0) * f64::from(self.steps)).round() as u8;
+                for step in 1..=self.steps {
+                    let mut block_attrs = AttrBag::new().class("kxed-progress-step");
                     if step <= filled {
-                        block.data("filled", "").to_html()
-                    } else {
-                        block.to_html()
+                        block_attrs = block_attrs.data("filled", "");
                     }
-                }))
-        } else {
-            track.child(bar(percent, None))
-        };
-        track.to_html()
+                    write_el(s, "span", &block_attrs, |_| {});
+                }
+            } else {
+                render_bar(percent, None, s);
+            }
+        });
     }
-}
 
-fn bar(width: f64, color: Option<Color>) -> Html {
-    let mut bar = HtmlSpan::new()
-        .class("kxed-progress-bar")
-        .attr("style", format!("--kxed-progress:{}%", svg_number(width)));
-    if let Some(color) = color {
-        bar = bar.class(color.class());
-    }
-    bar.to_html()
-}
-
-impl SchemaComponent for Progress {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let widths = self.section_widths(ctx);
         let percent = if widths.is_empty() {
             clamp_percent(self.percent.get(ctx))
@@ -242,11 +225,7 @@ impl SchemaComponent for Progress {
                 .join(", "),
             None => format!("{}%", svg_number(percent)),
         };
-        let figure = match self.kind {
-            ProgressKind::Line => self.line(percent, &widths),
-            kind => svg::dial(kind == ProgressKind::Dashboard, percent),
-        };
-        let mut root = HtmlDiv::new()
+        let mut attrs = AttrBag::new()
             .class("kxed-progress")
             .class(color.class())
             .data("kind", kind_token(self.kind))
@@ -256,22 +235,37 @@ impl SchemaComponent for Progress {
             .aria("valuemin", "0")
             .aria("valuemax", "100")
             .aria("valuenow", svg_number(percent))
-            .aria("valuetext", text.clone())
-            .child(figure);
+            .aria("valuetext", text.clone());
         if let Some(size) = self.size.get(ctx).data_value() {
-            root = root.data(Size::DATA, size);
+            attrs = attrs.data(Size::DATA, size);
         }
-        if self.show_info {
-            root = root.child(
-                HtmlSpan::new()
+        write_el(sink, "div", &attrs, |s| {
+            match self.kind {
+                ProgressKind::Line => self.render_line(percent, &widths, s),
+                kind => svg::render_dial(kind == ProgressKind::Dashboard, percent, s),
+            }
+            if self.show_info {
+                let info_attrs = AttrBag::new()
                     .class("kxed-progress-info")
-                    .aria("hidden", "true")
-                    .child(Html::text(&text)),
-            );
-        }
-        root.to_html().style(progress_style())
+                    .aria("hidden", "true");
+                write_el(s, "span", &info_attrs, |s2| s2.buf.push_escaped(&text));
+            }
+        });
+        push_style(sink, progress_style());
     }
 }
+
+fn render_bar(width: f64, color: Option<Color>, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new()
+        .class("kxed-progress-bar")
+        .attr("style", format!("--kxed-progress:{}%", svg_number(width)));
+    if let Some(color) = color {
+        attrs = attrs.class(color.class());
+    }
+    write_el(sink, "span", &attrs, |_| {});
+}
+
+crate::sdui::schema::impl_schema_render!(Progress);
 
 const fn kind_token(kind: ProgressKind) -> &'static str {
     match kind {

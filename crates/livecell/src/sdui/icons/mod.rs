@@ -11,22 +11,22 @@ pub use business::*;
 pub use editor::*;
 pub use navigation::*;
 
-use crate::Html;
+use crate::{PreEscaped, RenderSink, RenderSsr};
 
-pub(crate) fn render(body: &str) -> Html {
-    Html::dangerously_from_raw(format!(
+pub(crate) fn render(body: &str) -> PreEscaped<String> {
+    PreEscaped(format!(
         "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">{body}</svg>"
     ))
 }
 
-pub(crate) fn render_with_class(body: &str, class: &str) -> Html {
-    Html::dangerously_from_raw(format!(
+pub(crate) fn render_with_class(body: &str, class: &str) -> PreEscaped<String> {
+    PreEscaped(format!(
         "<svg class=\"{class}\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">{body}</svg>"
     ))
 }
 
-pub(crate) fn render_filled(body: &str) -> Html {
-    Html::dangerously_from_raw(format!(
+pub(crate) fn render_filled(body: &str) -> PreEscaped<String> {
+    PreEscaped(format!(
         "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\">{body}</svg>"
     ))
 }
@@ -251,44 +251,62 @@ impl Icon {
         }
     }
 
-    /// 渲染为统一 24×24 描边 SVG [`Html`]。
-    pub fn to_html(self) -> Html {
+    /// 渲染为统一 24×24 描边 SVG `PreEscaped<String>`。
+    pub fn to_html(self) -> PreEscaped<String> {
         by_name(self.as_str()).expect("every Icon variant maps to a built-in SVG")
     }
 }
 
-impl From<Icon> for Html {
+impl RenderSsr for Icon {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.to_html().render_to(sink);
+    }
+}
+
+impl From<Icon> for PreEscaped<String> {
     fn from(icon: Icon) -> Self {
         icon.to_html()
     }
 }
 
-/// 统一的图标输入转换：同时接受内置 [`Icon`] 枚举与自定义 [`Html`]（如产品自定义 inline SVG）。
+/// 统一的图标输入转换：同时接受内置 [`Icon`] 枚举与自定义 SVG `PreEscaped<String>` / `String`。
 pub trait IntoIcon {
-    fn into_icon(self) -> Html;
+    fn into_icon(self) -> PreEscaped<String>;
 }
 
 impl IntoIcon for Icon {
-    fn into_icon(self) -> Html {
+    fn into_icon(self) -> PreEscaped<String> {
         self.to_html()
     }
 }
 
-impl IntoIcon for Html {
-    fn into_icon(self) -> Html {
+impl IntoIcon for PreEscaped<String> {
+    fn into_icon(self) -> PreEscaped<String> {
         self
     }
 }
 
+impl IntoIcon for PreEscaped<&'static str> {
+    fn into_icon(self) -> PreEscaped<String> {
+        PreEscaped(self.0.to_owned())
+    }
+}
+
+impl IntoIcon for String {
+    fn into_icon(self) -> PreEscaped<String> {
+        PreEscaped(self)
+    }
+}
+
 #[cfg(feature = "sdui")]
-impl crate::sdui::schema::IntoClosure<Html> for Icon {
-    fn into_closure(self) -> crate::sdui::schema::Closure<Html> {
+impl crate::sdui::schema::IntoClosure<PreEscaped<String>> for Icon {
+    fn into_closure(self) -> crate::sdui::schema::Closure<PreEscaped<String>> {
         crate::sdui::schema::Closure::value(self.to_html())
     }
 }
 
 /// 按 kebab-case 名称查找内置图标（例如 `"users"`、`"eye-off"`、`"layout-dashboard"`）。
-pub fn by_name(name: &str) -> Option<Html> {
+pub fn by_name(name: &str) -> Option<PreEscaped<String>> {
     if matches!(name, "app-launcher" | "launcher") {
         return Some(navigation::app_launcher());
     }
@@ -305,15 +323,15 @@ mod tests {
 
     #[test]
     fn icons_render_consistent_lucide_svg_and_lookup_by_name() {
-        let html = eye().into_string();
+        let html = eye().0;
         assert!(html.contains("viewBox=\"0 0 24 24\""));
         assert!(html.contains("stroke-width=\"1.75\""));
         assert!(html.contains("aria-hidden=\"true\""));
-        assert_eq!(by_name("eye").unwrap().into_string(), html);
+        assert_eq!(by_name("eye").unwrap().0, html);
         assert!(by_name("eye-off").is_some());
         assert!(by_name("layout-dashboard").is_some());
         assert!(by_name("users").is_some());
-        assert_eq!(by_name("bold").unwrap().into_string(), bold().into_string());
+        assert_eq!(by_name("bold").unwrap().0, bold().0);
         assert!(by_name("italic").is_some());
         assert!(by_name("strikethrough").is_some());
         assert!(by_name("heading").is_some());
@@ -325,14 +343,14 @@ mod tests {
         assert!(by_name("indent-increase").is_some());
         assert!(by_name("indent-decrease").is_some());
         assert!(by_name("paperclip").is_some());
-        let launcher = app_launcher().into_string();
+        let launcher = app_launcher().0;
         assert!(launcher.contains("viewBox=\"0 0 24 24\""));
         assert!(launcher.contains("fill=\"currentColor\""));
         assert!(launcher.contains("aria-hidden=\"true\""));
         assert_eq!(launcher.matches("<circle ").count(), 9);
         assert_eq!(Icon::AppLauncher.as_str(), "app-launcher");
-        assert_eq!(Icon::AppLauncher.to_html().into_string(), launcher);
-        assert_eq!(by_name("app-launcher").unwrap().into_string(), launcher);
+        assert_eq!(Icon::AppLauncher.to_html().0, launcher);
+        assert_eq!(by_name("app-launcher").unwrap().0, launcher);
         assert!(by_name("unknown-icon-xyz").is_none());
     }
 }

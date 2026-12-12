@@ -3,7 +3,7 @@
 use super::{render, upload};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    FileUpload, ImageUpload, RenderOperation, SchemaComponent, Validator, Viewer,
+    FileUpload, ImageUpload, RenderOperation, SchemaComponentExt, Validator, Viewer,
     DEFAULT_IMAGE_MIME_TYPES,
 };
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ fn render_image(state: Value, field: ImageUpload) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = field.render_schema(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

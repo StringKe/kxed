@@ -1,6 +1,9 @@
 use super::{Builder, BuilderBlock, BuilderType};
 use crate::sdui::schema::{AsField, ClosureCtx};
-use crate::sdui::{Dehydrator, Html, RenderOperation, Schema, TextInput, Validator, Viewer};
+use crate::sdui::{
+    render_to_string, Dehydrator, PreEscaped, RenderOperation, Schema, SchemaComponentExt,
+    TextInput, Validator, Viewer,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -11,12 +14,16 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
     body(&ctx)
 }
 
+fn escaped_preview(text: &str) -> PreEscaped<String> {
+    PreEscaped(render_to_string(|s| s.buf.push_escaped(text)))
+}
+
 fn hero() -> BuilderType {
     BuilderType::new("hero", "Hero")
-        .icon(Html::dangerously_from_raw("<svg></svg>"))
+        .icon(PreEscaped("<svg></svg>".to_string()))
         .schema(Schema::new().component(TextInput::make("headline")))
         .preview(|ctx: &ClosureCtx<'_>| {
-            Html::text(
+            escaped_preview(
                 ctx.get("headline")
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default(),
@@ -31,8 +38,7 @@ fn block_type_icons_reach_both_the_picker_and_the_block_header() {
         |ctx: &ClosureCtx<'_>| {
             Builder::make("content")
                 .types([hero()])
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert_eq!(
@@ -54,8 +60,7 @@ fn collapsible_blocks_only_move_local_alpine_state() {
             Builder::make("content")
                 .types([hero()])
                 .collapsed()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(html.contains("x-data=\"{open:false}\""), "{html}");
@@ -77,8 +82,7 @@ fn cloning_sends_the_block_identity_to_field_duplicate() {
             Builder::make("content")
                 .types([hero()])
                 .cloneable()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]\"";
@@ -94,8 +98,7 @@ fn cloning_a_block_puts_no_undeclared_fields_on_the_page() {
             Builder::make("content")
                 .types([hero()])
                 .cloneable()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(html.contains("value=\"Ship it\""), "{html}");
@@ -111,7 +114,7 @@ fn cloning_a_previewed_block_leaves_out_the_form_the_page_did_not_render() {
                 .component(TextInput::make("internal_note")),
         )
         .preview(|ctx: &ClosureCtx<'_>| {
-            Html::text(
+            escaped_preview(
                 ctx.get("headline")
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default(),
@@ -124,8 +127,7 @@ fn cloning_a_previewed_block_leaves_out_the_form_the_page_did_not_render() {
                 .types([noted.clone()])
                 .block_previews()
                 .cloneable()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(
@@ -147,8 +149,7 @@ fn block_ceiling_hides_the_picker_and_still_fails_on_the_server() {
             Builder::make("content")
                 .types([hero()])
                 .max_items(1)
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(!html.contains("class=\"kxed-builder-types\""), "{html}");
@@ -179,8 +180,7 @@ fn block_label_falls_back_to_content_before_the_kind() {
                         .unwrap_or_default()
                         .to_string()
                 })
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(
@@ -193,8 +193,7 @@ fn block_label_falls_back_to_content_before_the_kind() {
         |ctx: &ClosureCtx<'_>| {
             Builder::make("content")
                 .types([BuilderType::new("hero", "")])
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert!(
@@ -210,8 +209,7 @@ fn declared_blocks_keep_working_with_owned_field_actions() {
             .label("Hero")
             .schema(Schema::new().component(TextInput::make("headline").live()))])
         .types([hero()])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-builder-type=\"hero\""), "{html}");
     assert!(
         html.contains("data-livecell-model=\"field:content.0.headline\""),
@@ -238,8 +236,7 @@ fn previews_only_replace_the_form_of_blocks_that_declare_one() {
                         .schema(Schema::new().component(TextInput::make("body"))),
                 ])
                 .block_previews()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
     assert_eq!(html.matches("kxed-builder-preview").count(), 1, "{html}");
@@ -259,11 +256,10 @@ fn a_preview_is_rendered_as_the_html_the_closure_returns() {
             Builder::make("content")
                 .types([hero()])
                 .block_previews()
-                .render_with_context(ctx)
-                .into_string()
+                .render_schema_to_string(ctx)
         },
     );
-    // hero 的 preview 闭包用 Html::text 构造，因此记录里的标记留在预览里也只是文本。
+    // hero 的 preview 闭包已对文本做 HTML 转义，因此记录里的标记留在预览里也只是文本。
     assert!(
         html.contains("class=\"kxed-builder-preview\">&lt;b&gt;bold&lt;/b&gt;<"),
         "{html}"
@@ -282,7 +278,7 @@ fn block_fields_are_validated_and_dehydrated_on_the_server_even_as_previews() {
                         .component(TextInput::make("headline").required())
                         .component(TextInput::make("slug").disabled()),
                 )
-                .preview(|_: &ClosureCtx<'_>| Html::text("preview"))])
+                .preview(|_: &ClosureCtx<'_>| escaped_preview("preview"))])
             .block_previews()
     };
     let store = json!({"content": [{"id": "1", "kind": "hero", "headline": "", "slug": "forged"}]});
@@ -315,7 +311,7 @@ fn declared_blocks_are_matched_by_one_key_index() {
         .map(|index| json!({"id": format!("b{index}"), "kind": "hero", "headline": "h"}))
         .collect();
     let html = with_state(json!({ "content": owned }), |ctx: &ClosureCtx<'_>| {
-        content.render_with_context(ctx).into_string()
+        content.render_schema_to_string(ctx)
     });
     assert!(
         html.contains("builder:content:b999"),

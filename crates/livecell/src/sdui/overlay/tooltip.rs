@@ -5,7 +5,7 @@
 use super::tooltip_inline::{attach_inline_tooltip, describe};
 use super::{overlay_style, state_key, OverlayPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, HtmlBuffer, RenderSink, RenderSsr};
 use std::time::Duration;
 
 pub struct Tooltip {
@@ -33,9 +33,17 @@ impl Tooltip {
         Self::node(text, SchemaNode::component(target))
     }
 
-    /// 目标是一段现成的 `Html`，例如图标。
-    pub fn html(text: impl IntoClosure<String>, target: impl Into<Html>) -> Self {
-        Self::node(text, SchemaNode::html(target))
+    /// 目标是一段现成的可信 HTML 字符串，例如图标或预渲染片段。
+    pub fn raw_html(text: impl IntoClosure<String>, target: impl Into<String>) -> Self {
+        Self::node(text, SchemaNode::raw_html(target))
+    }
+
+    /// 目标是任意实现 `RenderSsr` 的视图，例如 `PreEscaped`、文本或内联视图。
+    pub fn view<V: RenderSsr + Send + Sync + 'static>(
+        text: impl IntoClosure<String>,
+        target: V,
+    ) -> Self {
+        Self::node(text, SchemaNode::view(target))
     }
 
     fn node(text: impl IntoClosure<String>, target: SchemaNode) -> Self {
@@ -107,76 +115,79 @@ impl Tooltip {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
-    }
-}
-
-impl SchemaComponent for Tooltip {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let text = self.text.get(ctx);
-        let target = self.target.render(ctx);
         if text.is_empty() {
-            return target;
+            self.target.render(ctx, sink);
+            return;
         }
+        let mut target_buf = HtmlBuffer::new();
+        let mut target_sink = RenderSink::new(&mut target_buf, sink.assets);
+        self.target.render(ctx, &mut target_sink);
+        let target_html = target_buf.into_string();
         if !self.inline_panel
             && self.text_target.is_none()
             && self.describes_root
             && self.class.is_none()
         {
-            return attach_inline_tooltip(
-                target,
+            attach_inline_tooltip(
+                &target_html,
                 &text,
                 self.placement,
                 self.focusable,
                 self.open_delay,
                 self.close_delay,
-            )
-            .style(overlay_style());
+                sink,
+            );
+            push_style(sink, overlay_style());
+            return;
         }
         let key = self
             .key
             .as_ref()
             .map_or_else(|| hashed_key(&text), |key| key.get(ctx));
         let id = tooltip_id(&key);
-        let panel = HtmlSpan::new()
+        let panel_attrs = AttrBag::new()
             .id(&id)
             .class("kxed-tooltip-panel")
-            .data("placement", self.placement.token())
+            .boolean("hidden", true)
             .role("tooltip")
-            .attr("hidden", "");
-        let mut anchor = HtmlDiv::new()
+            .data("placement", self.placement.token());
+        let mut anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-tooltip")
             .data("kxed-tooltip", "");
         if let Some(delay) = self.open_delay {
-            anchor = anchor.data("kxed-open-delay", delay.as_millis().to_string());
+            anchor_attrs = anchor_attrs.data("kxed-open-delay", delay.as_millis().to_string());
         }
         if let Some(delay) = self.close_delay {
-            anchor = anchor.data("kxed-close-delay", delay.as_millis().to_string());
+            anchor_attrs = anchor_attrs.data("kxed-close-delay", delay.as_millis().to_string());
         }
         if let Some(class) = self.class {
-            anchor = anchor.class(class);
+            anchor_attrs = anchor_attrs.class(class);
         }
-        let target = if self.describes_root {
-            describe(target, &id, self.focusable)
-        } else {
-            target
-        };
-        let content = match &self.text_target {
-            Some(morph) => HtmlSpan::new()
-                .id(format!("lc-{morph}"))
-                .data("livecell-id", morph)
-                .child(Html::text(&text))
-                .to_html(),
-            None => Html::text(&text),
-        };
-        anchor
-            .child(target)
-            .child(panel.child(content))
-            .to_html()
-            .style(overlay_style())
+        write_el(sink, "div", &anchor_attrs, |sink| {
+            if self.describes_root {
+                describe(&target_html, &id, self.focusable, sink);
+            } else {
+                sink.buf.push_raw(&target_html);
+            }
+            write_el(sink, "span", &panel_attrs, |sink| match &self.text_target {
+                Some(morph) => {
+                    let morph_attrs = AttrBag::new()
+                        .id(format!("lc-{morph}"))
+                        .data("livecell-id", morph);
+                    write_el(sink, "span", &morph_attrs, |sink| {
+                        sink.buf.push_escaped(&text);
+                    });
+                }
+                None => sink.buf.push_escaped(&text),
+            });
+        });
+        push_style(sink, overlay_style());
     }
 }
+
+crate::sdui::schema::impl_schema_render!(Tooltip);
 
 /// 同一文字导出同一个 key，不同文字导出不同 key，结果只含十六进制字符，可直接进 id。FNV-1a 足够区分页面上的说明与行键，不需要密码学强度。
 pub(crate) fn hashed_key(text: &str) -> String {

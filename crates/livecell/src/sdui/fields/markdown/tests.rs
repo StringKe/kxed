@@ -13,8 +13,7 @@ fn toolbar_of(html: &str) -> &str {
 fn renders_wrap_toolbar_editor_and_preview_in_contract_order() {
     let html = MarkdownEditor::make("body")
         .value("# Title")
-        .render()
-        .into_string();
+        .render_to_string();
     let wrap = html.find("kxed-markdown-wrap").expect("wrap");
     let toolbar = html.find("kxed-markdown-toolbar").expect("toolbar");
     let editor = html.find("kxed-markdown-editor").expect("editor");
@@ -28,8 +27,7 @@ fn renders_wrap_toolbar_editor_and_preview_in_contract_order() {
 fn preview_is_rendered_on_the_server_from_the_current_value() {
     let html = MarkdownEditor::make("body")
         .value("# Title\n\n- one")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("kxed-markdown-body"));
     assert!(html.contains("<h1>Title</h1>"));
     assert!(html.contains("<li>one</li>"));
@@ -37,7 +35,7 @@ fn preview_is_rendered_on_the_server_from_the_current_value() {
 
 #[test]
 fn preview_container_stays_empty_for_a_blank_value() {
-    let html = MarkdownEditor::make("body").render().into_string();
+    let html = MarkdownEditor::make("body").render_to_string();
     assert!(html.contains("<div class=\"kxed-markdown-preview\"></div>"));
 }
 
@@ -45,8 +43,7 @@ fn preview_container_stays_empty_for_a_blank_value() {
 fn preview_drops_raw_html_and_script_urls_from_the_source() {
     let html = MarkdownEditor::make("body")
         .value("<script>alert(1)</script>\n\n[x](javascript:alert)")
-        .render()
-        .into_string();
+        .render_to_string();
     let preview = html
         .split_once("kxed-markdown-preview")
         .expect("preview section")
@@ -59,7 +56,7 @@ fn preview_drops_raw_html_and_script_urls_from_the_source() {
 
 #[test]
 fn editor_binds_live_so_the_server_rendered_preview_follows_typing() {
-    let html = MarkdownEditor::make("body").render().into_string();
+    let html = MarkdownEditor::make("body").render_to_string();
     assert!(html.contains("data-livecell-model=\"field:body\""));
     assert!(html.contains("data-livecell-events=\"input\""));
     assert!(html.contains("data-livecell-debounce=\"400\""));
@@ -67,7 +64,7 @@ fn editor_binds_live_so_the_server_rendered_preview_follows_typing() {
 
 #[test]
 fn toolbar_buttons_call_the_runtime_markdown_component() {
-    let html = MarkdownEditor::make("body").render().into_string();
+    let html = MarkdownEditor::make("body").render_to_string();
     assert!(html.contains("x-ref=\"mdEditor\""));
     assert!(html.contains("x-data=\"kxedMarkdown()\""));
     assert!(html.contains(
@@ -92,8 +89,7 @@ fn toolbar_and_preview_can_be_turned_off_independently() {
         .value("# Title")
         .without_toolbar()
         .without_preview()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("kxed-markdown-toolbar"));
     assert!(!html.contains("kxed-markdown-preview"));
     assert!(!html.contains("<h1>Title</h1>"));
@@ -104,8 +100,7 @@ fn toolbar_and_preview_can_be_turned_off_independently() {
 fn custom_toolbar_buttons_replace_the_default_set() {
     let html = MarkdownEditor::make("body")
         .toolbar_buttons([MarkdownButton::line("Task", "- [ ] ").title("Task item")])
-        .render()
-        .into_string();
+        .render_to_string();
     let toolbar = toolbar_of(&html);
     assert!(toolbar.contains("aria-label=\"Task item\""));
     assert!(toolbar.contains("&#39;line&#39;"));
@@ -116,8 +111,7 @@ fn custom_toolbar_buttons_replace_the_default_set() {
 fn appended_toolbar_button_keeps_the_default_set() {
     let html = MarkdownEditor::make("body")
         .toolbar_button(MarkdownButton::block("Note", ":::", ":::"))
-        .render()
-        .into_string();
+        .render_to_string();
     let toolbar = toolbar_of(&html);
     assert!(
         toolbar.contains("data-kxed-tooltip-text=\"Bold\""),
@@ -133,11 +127,10 @@ fn appended_toolbar_button_keeps_the_default_set() {
 
 #[test]
 fn disabled_editor_locks_every_toolbar_button() {
-    let editable = MarkdownEditor::make("body").render().into_string();
+    let editable = MarkdownEditor::make("body").render_to_string();
     let locked = MarkdownEditor::make("body")
         .disabled()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!toolbar_of(&editable).contains("disabled"));
     assert!(toolbar_of(&locked).contains("disabled"));
 }
@@ -146,8 +139,7 @@ fn disabled_editor_locks_every_toolbar_button() {
 fn readonly_editor_locks_the_toolbar_and_keeps_a_readonly_textarea() {
     let html = MarkdownEditor::make("body")
         .readonly()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(toolbar_of(&html).contains("disabled"));
     let textarea = &html[html.find("<textarea").expect("textarea")..];
     let textarea = &textarea[..textarea.find('>').expect("textarea tag")];
@@ -162,8 +154,7 @@ fn rows_and_field_chrome_reach_the_rendered_control() {
         .helper_text("Markdown is supported")
         .rows(12_u16)
         .required()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("rows=\"12\""));
     assert!(html.contains("for=\"body\""));
     assert!(html.contains("Markdown is supported"));

@@ -2,7 +2,7 @@
 
 use super::{DateRange, RangePicker, RangePreset};
 use crate::sdui::schema::{ClosureCtx, Validator};
-use crate::sdui::{RenderOperation, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -10,7 +10,7 @@ fn render_with(field: &RangePicker, state: Value, restore: bool) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, restore);
-    let html = field.render_with_context(&ctx).into_string();
+    let html = field.render_schema_to_string(&ctx);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

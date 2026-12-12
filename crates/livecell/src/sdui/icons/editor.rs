@@ -1,7 +1,7 @@
 //! 富文本与编辑器工具栏图标（Lucide 24×24）。
 
 use super::render;
-use crate::Html;
+use crate::PreEscaped;
 
 const BOLD_BODY: &str =
     r#"<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>"#;
@@ -22,40 +22,40 @@ const INDENT_DECREASE_BODY: &str =
     r#"<path d="M21 12H11"/><path d="M21 18H11"/><path d="M21 6H11"/><path d="m7 8-4 4 4 4"/>"#;
 const PAPERCLIP_BODY: &str = r#"<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>"#;
 
-pub fn bold() -> Html {
+pub fn bold() -> PreEscaped<String> {
     render(BOLD_BODY)
 }
-pub fn italic() -> Html {
+pub fn italic() -> PreEscaped<String> {
     render(ITALIC_BODY)
 }
-pub fn strikethrough() -> Html {
+pub fn strikethrough() -> PreEscaped<String> {
     render(STRIKETHROUGH_BODY)
 }
-pub fn heading() -> Html {
+pub fn heading() -> PreEscaped<String> {
     render(HEADING_BODY)
 }
-pub fn quote() -> Html {
+pub fn quote() -> PreEscaped<String> {
     render(QUOTE_BODY)
 }
-pub fn code() -> Html {
+pub fn code() -> PreEscaped<String> {
     render(CODE_BODY)
 }
-pub fn list_ordered() -> Html {
+pub fn list_ordered() -> PreEscaped<String> {
     render(LIST_ORDERED_BODY)
 }
-pub fn undo() -> Html {
+pub fn undo() -> PreEscaped<String> {
     render(UNDO_BODY)
 }
-pub fn redo() -> Html {
+pub fn redo() -> PreEscaped<String> {
     render(REDO_BODY)
 }
-pub fn indent_increase() -> Html {
+pub fn indent_increase() -> PreEscaped<String> {
     render(INDENT_INCREASE_BODY)
 }
-pub fn indent_decrease() -> Html {
+pub fn indent_decrease() -> PreEscaped<String> {
     render(INDENT_DECREASE_BODY)
 }
-pub fn paperclip() -> Html {
+pub fn paperclip() -> PreEscaped<String> {
     render(PAPERCLIP_BODY)
 }
 

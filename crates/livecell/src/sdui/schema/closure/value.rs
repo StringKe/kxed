@@ -1,5 +1,5 @@
 use super::ClosureCtx;
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -107,7 +107,7 @@ ctx_fn_into_closure!(u16);
 ctx_fn_into_closure!(u64);
 ctx_fn_into_closure!(usize);
 ctx_fn_into_closure!(std::time::Duration);
-ctx_fn_into_closure!(Html);
+ctx_fn_into_closure!(PreEscaped<String>);
 ctx_fn_into_closure!(Value);
 ctx_fn_into_closure!(Vec<Value>);
 ctx_fn_into_closure!(Vec<String>);

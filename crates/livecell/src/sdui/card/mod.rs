@@ -8,7 +8,7 @@ mod tests;
 pub use chrome::Card;
 pub use section::CardSection;
 
-/// Card 样式表。只有用到本模块的组件时才随 `Html` 上浮。
+/// Card 样式表。只有用到本模块的组件时才随 `RenderSink` 上浮。
 pub(crate) fn card_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/card.css")
 }

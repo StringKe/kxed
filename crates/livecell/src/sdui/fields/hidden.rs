@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     },
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlInput, ToHtml};
+use crate::sdui::{push_assets, write_void_el, AttrBag, AttrBagExt, RenderSink};
 
 pub struct Hidden {
     pub(super) field: Field,
@@ -42,23 +42,28 @@ impl Hidden {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         prepared.lock();
         if !self.field.visible.get(&prepared.ctx()) {
-            return Html::default();
+            return;
         }
-        HtmlInput::new()
-            .with_attributes(
-                prepared
-                    .control_attributes()
-                    .without("data-livecell-restore"),
-            )
+        let mut attrs = AttrBag::new();
+        for (k, v) in prepared.control_attributes().entries() {
+            if k == "data-livecell-restore" {
+                continue;
+            }
+            match v {
+                Some(val) => attrs = attrs.attr(k.clone(), val.clone()),
+                None => attrs = attrs.bool_attr(k.clone(), true),
+            }
+        }
+        attrs = attrs
             .id(&prepared.name)
-            .r#type("hidden")
+            .attr("type", "hidden")
             .name(&prepared.name)
-            .value(&value)
-            .to_html()
-            .with_assets(&self.field.assets)
+            .attr("value", value);
+        push_assets(sink, &self.field.assets);
+        write_void_el(sink.buf, "input", &attrs);
     }
 }

@@ -9,7 +9,7 @@ pub use attributes::ChoiceControlKind;
 
 use super::field::{Field, FieldChrome};
 use super::{Closure, ClosureCtx, ElementKind, Size};
-use crate::sdui::{Html, HtmlAttributes, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
 pub struct PreparedField<'a> {
@@ -71,7 +71,7 @@ impl<'a> PreparedField<'a> {
     }
 
     /// 在作者没有自定义 suffix 时挂上组件自带的尾部装饰，不覆盖显式设置。
-    pub fn set_suffix_if_absent(&mut self, suffix: Closure<Html>) {
+    pub fn set_suffix_if_absent(&mut self, suffix: Closure<String>) {
         if self.field.suffix.is_none() {
             self.field.suffix = Some(suffix);
         }
@@ -85,23 +85,25 @@ impl<'a> PreparedField<'a> {
         }
     }
 
-    /// 把渲染好的控件套进字段外壳：wrapper class、内容槽位、label、helper、error 与 assets。字段不可见时登记锁定并返回空 `Html`，因此这是自定义字段渲染的最后一步。
+    /// 把渲染好的控件套进字段外壳：wrapper class、内容槽位、label、helper、error 与 assets。字段不可见时登记锁定并不输出任何节点，因此这是自定义字段渲染的最后一步。
     pub fn wrap(
         self,
-        control: impl Into<Html>,
+        control: impl RenderSsr,
         chrome: FieldChrome,
         extra_class: Option<&'static str>,
-    ) -> Html {
-        self.wrap_with_header_action(control, chrome, extra_class, None)
+        sink: &mut RenderSink<'_>,
+    ) {
+        self.wrap_with_header_action(control, chrome, extra_class, None::<&str>, sink);
     }
 
     pub(crate) fn wrap_with_header_action(
         self,
-        control: impl Into<Html>,
+        control: impl RenderSsr,
         chrome: FieldChrome,
         extra_class: Option<&'static str>,
-        header_action: Option<Html>,
-    ) -> Html {
+        header_action: Option<impl RenderSsr>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let ctx = self.ctx();
         let visible = self.field.visible.get(&ctx);
         // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。不可见字段与禁用、只读字段同样禁止浏览器写入。
@@ -109,37 +111,36 @@ impl<'a> PreparedField<'a> {
             super::nested::register_locked(&ctx, &self.base.item_path(&self.name));
         }
         if !visible {
-            return Html::default();
+            return;
         }
-        let mut wrapper = HtmlDiv::new()
-            .with_attributes(self.wrapper_attributes(&ctx))
+        let mut attrs = self
+            .wrapper_attributes(&ctx)
             .class(ElementKind::FIELD.default_classes())
             .data("livecell-field", &self.name)
             .attr("x-data", self.field.wrapper_data.get(&ctx));
         if let Some(condition) = &self.field.visible_when {
-            wrapper = wrapper.attr("x-show", condition.expression(&ctx));
+            attrs = attrs.attr("x-show", condition.expression(&ctx));
         }
         if resolved(&self.field.error, &ctx).is_some() {
-            wrapper = wrapper.class("kxed-field-invalid");
+            attrs = attrs.class("kxed-field-invalid");
         }
         if self.field.inline.get(&ctx) || matches!(chrome, FieldChrome::Boolean) {
-            wrapper = wrapper.class("kxed-field-inline");
+            attrs = attrs.class("kxed-field-inline");
         }
         if let Some(extra_class) = extra_class {
-            wrapper = wrapper.class(extra_class);
+            attrs = attrs.class(extra_class);
         }
         if let Some(size) = self.field.size.get(&ctx).data_value() {
-            wrapper = wrapper.data(Size::DATA, size);
+            attrs = attrs.data(Size::DATA, size);
         }
-        let control = self.with_chrome(control.into(), chrome, &ctx);
-        for child in self.body(control, chrome, &ctx, header_action) {
-            wrapper = wrapper.child(child);
-        }
-        wrapper.to_html().with_assets(&self.field.assets)
+        push_assets(sink, &self.field.assets);
+        write_el(sink, "div", &attrs, |s| {
+            self.render_body(&control, chrome, &ctx, header_action.as_ref(), s);
+        });
     }
 
-    fn wrapper_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
-        let mut attributes = HtmlAttributes::new();
+    fn wrapper_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
+        let mut attributes = AttrBag::new();
         let concealed = self
             .field
             .visible_when
@@ -169,10 +170,10 @@ pub(super) fn resolved(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) ->
 }
 
 pub(super) fn apply_attrs(
-    mut attributes: HtmlAttributes,
+    mut attributes: AttrBag,
     extra: &[(Closure<String>, Closure<String>)],
     ctx: &ClosureCtx<'_>,
-) -> HtmlAttributes {
+) -> AttrBag {
     for (name, value) in extra {
         attributes = attributes.attr(name.get(ctx), value.get(ctx));
     }

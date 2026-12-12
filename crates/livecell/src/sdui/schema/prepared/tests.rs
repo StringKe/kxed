@@ -1,4 +1,4 @@
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::{RenderOperation, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 fn render(input: &TextInput, errors: &BTreeMap<String, Vec<String>>, state: &Value) -> String {
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(errors, state, &viewer, RenderOperation::Direct, false);
-    input.render_schema(&ctx).into_string()
+    input.render_schema_to_string(&ctx)
 }
 
 fn error_element(html: &str) -> &str {
@@ -39,8 +39,8 @@ fn the_error_slot_is_always_rendered_and_hidden_until_there_is_an_error() {
 #[tokio::test]
 async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_values() {
     use crate::sdui::{
-        ComponentEvent, Dehydrator, EventCtx, FormState, Hidden, Html, LiveComponent, LiveResult,
-        LivecellRuntime, MountCtx, RenderCtx, Schema, SchemaRender,
+        ComponentEvent, Dehydrator, EventCtx, FormState, Hidden, LiveComponent, LiveResult,
+        LivecellRuntime, MountCtx, RenderCtx, RenderSink, Schema, SchemaRender,
     };
     use std::sync::{Arc, Mutex};
 
@@ -81,8 +81,8 @@ async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_
             self.form.state()
         }
 
-        fn render(&self, ctx: RenderCtx<'_>) -> Html {
-            ctx.render(Self::schema())
+        fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            ctx.render(Self::schema(), sink);
         }
     }
 

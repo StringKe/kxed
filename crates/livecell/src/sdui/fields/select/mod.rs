@@ -14,7 +14,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlAttributes};
+use crate::sdui::{render_with_assets, AttrBag, Lazy, RenderSink};
 
 pub struct Select {
     pub(super) field: Field,
@@ -121,7 +121,7 @@ impl Select {
         self
     }
 
-    /// 选项标签与描述按 HTML 输出。内容先经 `sanitize_html` 白名单清洗，选项来自记录时也不会带入脚本；不调用它时一律经 `Html::text`。
+    /// 选项标签与描述按 HTML 输出。内容先经 `sanitize_html` 白名单清洗，选项来自记录时也不会带入脚本；不调用它时一律转义输出。
     pub fn option_html(mut self) -> Self {
         self.option_html = true;
         self
@@ -194,53 +194,64 @@ impl Select {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, selected_values) =
             self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
-        let ctx = prepared.ctx();
-        let multiple = self.multiple.get(&ctx);
-        let searchable = self.searchable.get(&ctx);
-        let mut options = self.resolved_options(&prepared.name, &ctx);
-        let remote = self.field.options_procedure.is_some();
-        if remote {
-            options.extend(super::remote_options::loaded(&prepared.name, &ctx));
-        }
-        let has_more = self.has_more.get(&ctx)
-            || (remote && super::remote_options::has_more(&prepared.name, &ctx));
-        if multiple && !options.is_empty() {
-            prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
-        }
-        let disabled = self.field.is_disabled(&ctx);
-        let readonly = self.field.readonly.get(&ctx);
-        let placeholder = self.field.placeholder.as_ref().map_or_else(
-            || ctx.sdui("sdui-select-placeholder"),
-            |text| text.get(&ctx),
+        let (panel_html, panel_assets) = render_with_assets(|s| {
+            let ctx = prepared.ctx();
+            let multiple = self.multiple.get(&ctx);
+            let searchable = self.searchable.get(&ctx);
+            let mut options = self.resolved_options(&prepared.name, &ctx);
+            let remote = self.field.options_procedure.is_some();
+            if remote {
+                options.extend(super::remote_options::loaded(&prepared.name, &ctx));
+            }
+            let has_more = self.has_more.get(&ctx)
+                || (remote && super::remote_options::has_more(&prepared.name, &ctx));
+            if multiple && !options.is_empty() {
+                prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
+            }
+            let disabled = self.field.is_disabled(&ctx);
+            let readonly = self.field.readonly.get(&ctx);
+            let placeholder = self.field.placeholder.as_ref().map_or_else(
+                || ctx.sdui("sdui-select-placeholder"),
+                |text| text.get(&ctx),
+            );
+            super::select_panel::render_combobox(
+                self,
+                &ctx,
+                super::select_panel::ComboboxState {
+                    name: &prepared.name,
+                    control: prepared.choice_control_attributes(ChoiceControlKind::Select),
+                    list_name: prepared.labelled(AttrBag::new()),
+                    search_label: prepared.search_label(),
+                    placeholder,
+                    selected_values: &selected_values,
+                    configured_options: &options,
+                    searchable,
+                    remote_search: self.remote_search.get(&ctx),
+                    has_more,
+                    search_value: &self.search_text(&prepared.name, &ctx),
+                    multiple,
+                    required: self.field.is_required(&ctx),
+                    wrap_labels: self.option_label_wrap.get(&ctx),
+                    option_html: self.option_html,
+                    disabled,
+                    readonly,
+                    interactive: !disabled && !readonly,
+                },
+                s,
+            );
+        });
+        prepared.wrap(
+            Lazy(|s| {
+                s.buf.push_raw(&panel_html);
+                s.merge_assets(&panel_assets);
+            }),
+            FieldChrome::Group,
+            None,
+            sink,
         );
-        let panel = super::select_panel::render_combobox(
-            self,
-            &ctx,
-            super::select_panel::ComboboxState {
-                name: &prepared.name,
-                control: prepared.choice_control_attributes(ChoiceControlKind::Select),
-                list_name: prepared.labelled(HtmlAttributes::new()),
-                search_label: prepared.search_label(),
-                placeholder,
-                selected_values: &selected_values,
-                configured_options: &options,
-                searchable,
-                remote_search: self.remote_search.get(&ctx),
-                has_more,
-                search_value: &self.search_text(&prepared.name, &ctx),
-                multiple,
-                required: self.field.is_required(&ctx),
-                wrap_labels: self.option_label_wrap.get(&ctx),
-                option_html: self.option_html,
-                disabled,
-                readonly,
-                interactive: !disabled && !readonly,
-            },
-        );
-        prepared.wrap(panel, FieldChrome::Group, None)
     }
 
     /// 合并视图没有取值时的 default：多选读 `values`，缺省时退回 `value`；单选读 `value`。
