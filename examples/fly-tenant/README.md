@@ -46,6 +46,8 @@ target/debug/kxed-example-fly-tenant &
 
 ## 验证请求
 
+登录页从 `/_livecell/assets/` 匿名加载样式和主题脚本。此配置只覆盖静态资源目录，Livecell 命令仍要求登录。
+
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录体验各角色视图。在同一终端可验证内建 `fly` 账户运维命令与 JSON API（自助开户、登录取令牌、成员邀请与跨标签页即时通知）：
 
 ```bash

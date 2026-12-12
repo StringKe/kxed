@@ -1,3 +1,4 @@
 # 自助注册与 JSON 登录接口没有登录者；账户路由由 FlyAccountPlugin 自己登记为匿名，不写在这里。
 # 图标路径是浏览器在登录页之前自动请求的，由 src/brand.rs 提供 kxed 图标。
-anonymous_paths = ["/api/signup", "/api/login", "/api/login/two-factor", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/site.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/og-image.png", "/logo-mark.svg"]
+# 登录页需要加载按内容散列的主题脚本与样式。
+anonymous_paths = ["/api/signup", "/api/login", "/api/login/two-factor", "/_livecell/assets", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/site.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/og-image.png", "/logo-mark.svg"]

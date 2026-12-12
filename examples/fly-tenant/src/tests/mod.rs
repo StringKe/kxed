@@ -1,4 +1,4 @@
-//! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册、JSON 登录与 `/favicon.ico`，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
+//! 经应用的真实 router、认证中间件与限流器验证登录页资产、自助注册和登录。邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
 
 use crate::{build_app, invite, login, notice, seed, signup};
 use kxed::config::SecretString;
@@ -141,6 +141,44 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
             .assert_status(204);
         let role = accounts.member_role_of(&erin_in_acme).await.unwrap();
         assert_eq!(role.as_deref(), Some("member"));
+        app.shutdown().await.unwrap();
+    });
+}
+
+#[test]
+fn sign_in_assets_load_before_authentication() {
+    let directory = tempfile::tempdir().unwrap();
+    let loader = loader(directory.path());
+    runtime().block_on(async {
+        let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
+        let page = app.get("/account/login").await;
+        page.assert_status(200);
+        let html = page.text();
+        let mut theme = false;
+        let mut stylesheet = false;
+        for url in html
+            .split('"')
+            .filter(|url| url.starts_with("/_livecell/assets/"))
+        {
+            let response = app.get(url).await;
+            response.assert_status(200);
+            assert!(!response.text().is_empty());
+            let mime = response.headers()["content-type"].to_str().unwrap();
+            if url.ends_with("/theme.js") {
+                assert!(mime.contains("javascript"));
+                theme = true;
+            } else if url.ends_with(".css") {
+                assert!(mime.starts_with("text/css"));
+                stylesheet = true;
+            }
+        }
+        assert!(theme && stylesheet);
+        app.get("/_livecell/assets/missing.css")
+            .await
+            .assert_status(404);
+        app.post_json("/_livecell", &json!({}))
+            .await
+            .assert_status(401);
         app.shutdown().await.unwrap();
     });
 }
