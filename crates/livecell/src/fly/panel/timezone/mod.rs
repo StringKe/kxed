@@ -75,13 +75,16 @@ impl ViewerTimezone {
 
     /// 读取当前页面上下文中的 `ViewerTimezone`；未显式设置时回退到 `PanelDefaults::timezone`，最终回退 `UTC`。
     pub fn current() -> Self {
-        if let Some(tz) = SYNC_TIMEZONE.with(|slot| slot.borrow().clone()) {
-            return tz;
-        }
-        if let Ok(tz) = TASK_TIMEZONE.try_with(Clone::clone) {
-            return tz;
-        }
-        Self::new(PanelDefaults::current().current_timezone()).unwrap_or_else(|_| Self::utc())
+        Self::scoped().unwrap_or_else(|| {
+            Self::new(PanelDefaults::current().current_timezone()).unwrap_or_else(|_| Self::utc())
+        })
+    }
+
+    /// 面板之外的时间展示须留给浏览器换算，不能把服务端的 UTC 回退误作业务设置。
+    pub(crate) fn scoped() -> Option<Self> {
+        SYNC_TIMEZONE
+            .with(|slot| slot.borrow().clone())
+            .or_else(|| TASK_TIMEZONE.try_with(Clone::clone).ok())
     }
 
     pub fn as_str(&self) -> &str {

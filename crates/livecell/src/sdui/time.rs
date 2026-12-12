@@ -171,7 +171,7 @@ impl TimeDisplay {
     fn render_calendar_date(&self, sink: &mut RenderSink<'_>) {
         let datetime = (!self.machine.is_empty()).then_some(self.machine.as_str());
         let business_tz = if self.calendar_business_tz {
-            current_viewer_tz().map(|(iana, _)| iana)
+            current_viewer_tz_name()
         } else {
             None
         };
@@ -210,7 +210,7 @@ impl TimeDisplay {
 
     fn resolve_effective_tz(&self) -> (Option<String>, TimeZone) {
         match &self.tz_mode {
-            TimeZoneMode::ViewerContext => current_viewer_tz()
+            TimeZoneMode::ViewerContext => scoped_viewer_tz()
                 .map(|(iana, tz)| (Some(iana), tz))
                 .unwrap_or((None, TimeZone::UTC)),
             TimeZoneMode::Explicit(raw) => raw
@@ -240,7 +240,14 @@ pub fn render_timestamp_in_tz(unix_secs: i64, tz: Option<&str>) -> TimeDisplay {
 }
 
 pub(crate) fn current_viewer_tz_name() -> Option<String> {
-    current_viewer_tz().map(|(iana, _)| iana)
+    #[cfg(feature = "fly")]
+    {
+        Some(crate::fly::panel::ViewerTimezone::current().to_string())
+    }
+    #[cfg(not(feature = "fly"))]
+    {
+        None
+    }
 }
 
 pub(crate) fn parse_zoned_timestamp(raw: &str) -> Option<Timestamp> {
@@ -310,14 +317,13 @@ fn split_date(state: &str) -> &str {
 }
 
 #[cfg(feature = "fly")]
-fn current_viewer_tz() -> Option<(String, TimeZone)> {
-    let tz = crate::fly::panel::ViewerTimezone::current();
-    let iana = tz.as_str();
-    (!iana.is_empty()).then(|| (iana.to_owned(), tz.to_jiff()))
+fn scoped_viewer_tz() -> Option<(String, TimeZone)> {
+    let tz = crate::fly::panel::ViewerTimezone::scoped()?;
+    Some((tz.as_str().to_owned(), tz.to_jiff()))
 }
 
 #[cfg(not(feature = "fly"))]
-fn current_viewer_tz() -> Option<(String, TimeZone)> {
+fn scoped_viewer_tz() -> Option<(String, TimeZone)> {
     None
 }
 

@@ -51,6 +51,7 @@ fn viewer_time_zone_cells_mark_the_time_for_the_runtime_and_keep_the_utc_fallbac
         local.contains("data-livecell-local-time=\"datetime\""),
         "{local}"
     );
+    assert!(!local.contains("data-livecell-tz="), "{local}");
     assert!(
         local.contains("datetime=\"2026-09-05T11:22:33Z\""),
         "{local}"
@@ -78,6 +79,25 @@ fn viewer_time_zone_cells_mark_the_time_for_the_runtime_and_keep_the_utc_fallbac
         json!({"created_at": "2026-09-05T11:22:33Z"}),
     );
     assert!(!custom.contains("data-livecell-local-time"), "{custom}");
+}
+
+#[cfg(feature = "fly")]
+#[test]
+fn explicit_utc_panel_does_not_follow_the_browser_time_zone() {
+    use crate::fly::panel::{timezone::scope_sync, ViewerTimezone};
+
+    let render = || {
+        cell(
+            &DateColumn::make("created_at")
+                .date_only()
+                .viewer_time_zone(),
+            json!({"created_at": "2026-09-01T20:30:00Z"}),
+        )
+    };
+    let html = scope_sync(&ViewerTimezone::utc(), render);
+    assert!(html.contains("data-livecell-tz=\"UTC\""), "{html}");
+    assert!(html.contains(">2026-09-01</time>"), "{html}");
+    assert!(!render().contains("data-livecell-tz="));
 }
 
 #[test]
