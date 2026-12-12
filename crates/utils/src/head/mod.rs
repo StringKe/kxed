@@ -7,6 +7,7 @@ mod tests;
 pub use json_ld::{ArticleJsonLd, SoftwareJsonLd};
 pub use tag::{HeadTag, HeadTagError};
 
+use kxed_view_core::{HtmlBuffer, RenderSink, RenderSsr};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// 单条多语言或跨区域 `<link rel="alternate" hreflang="..." href="...">` 声明。
@@ -192,14 +193,28 @@ impl PageHead {
         self
     }
 
+    /// 将 `<head>` 标签片段直接写入共享 [`HtmlBuffer`]（不包含 `<head>` 包裹标签），零中间分配。
+    pub fn write_to_buffer(&self, buf: &mut HtmlBuffer) {
+        render::write_head_html(self, buf);
+    }
+
     /// 渲染为可直接嵌入 `<head>` 的安全 HTML 标签片段（不包含 `<head>` 包裹标签）。
     pub fn render_html(&self) -> String {
-        render::render_head_html(self)
+        let mut buf = HtmlBuffer::new();
+        self.write_to_buffer(&mut buf);
+        buf.into_string()
     }
 
     /// 转换为统一 [`HeadTag`] 列表（`<title>` 由文档标题控制，不含在此列表中）。
     pub fn to_head_tags(&self) -> Vec<HeadTag> {
         render::to_head_tags(self)
+    }
+}
+
+impl RenderSsr for PageHead {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.write_to_buffer(sink.buf);
     }
 }
 
@@ -236,16 +251,40 @@ pub fn serialize_json_ld<T: Serialize>(value: &T) -> Result<String, serde_json::
 
 /// 对已序列化的 JSON-LD 字符串执行 `<script>` 上下文安全转义，避免闭合脚本标签或 JS 行终止符注入。
 pub fn escape_json_ld_raw(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '<' => out.push_str("\\u003c"),
-            '>' => out.push_str("\\u003e"),
-            '&' => out.push_str("\\u0026"),
-            '\u{2028}' => out.push_str("\\u2028"),
-            '\u{2029}' => out.push_str("\\u2029"),
-            _ => out.push(ch),
-        }
+    let mut buf = HtmlBuffer::with_capacity(raw.len());
+    write_json_ld_escaped(&mut buf, raw);
+    buf.into_string()
+}
+
+pub(super) fn write_json_ld_escaped(buf: &mut HtmlBuffer, raw: &str) {
+    if !raw.contains(['<', '>', '&', '\u{2028}', '\u{2029}']) {
+        buf.push_raw(raw);
+        return;
     }
-    out
+    write_json_ld_escaped_slow(buf, raw);
+}
+
+#[cold]
+#[inline(never)]
+fn write_json_ld_escaped_slow(buf: &mut HtmlBuffer, raw: &str) {
+    buf.reserve(raw.len() + 16);
+    let mut last = 0usize;
+    for (idx, ch) in raw.char_indices() {
+        let esc = match ch {
+            '<' => "\\u003c",
+            '>' => "\\u003e",
+            '&' => "\\u0026",
+            '\u{2028}' => "\\u2028",
+            '\u{2029}' => "\\u2029",
+            _ => continue,
+        };
+        if last < idx {
+            buf.push_raw(&raw[last..idx]);
+        }
+        buf.push_static(esc);
+        last = idx + ch.len_utf8();
+    }
+    if last < raw.len() {
+        buf.push_raw(&raw[last..]);
+    }
 }

@@ -4420,6 +4420,7 @@ dependencies = [
  "ipnet",
  "jiff 1.0.0",
  "kxed-duration",
+ "kxed-view-core",
  "libc",
  "loom",
  "percent-encoding",

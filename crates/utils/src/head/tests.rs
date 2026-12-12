@@ -177,3 +177,61 @@ fn deserializes_legacy_and_partial_page_head_mappings() {
     assert_eq!(parsed_partial.og.kind.as_deref(), Some("website"));
     assert_eq!(parsed_partial.json_ld, vec![r#"{"@type":"WebSite"}"#]);
 }
+
+#[test]
+fn page_head_and_head_tag_implement_render_ssr_consistently() {
+    use kxed_view_core::{HtmlBuffer, RenderSsrExt};
+
+    let head = PageHead::new()
+        .title("A & <B>")
+        .description("Desc 'quoted' & \"double\"")
+        .canonical("https://example.test/?a=1&b=2")
+        .og(OpenGraph {
+            title: Some("OG".into()),
+            image_width: Some(800),
+            image_height: Some(600),
+            ..Default::default()
+        })
+        .json_ld(&serde_json::json!({"x": "</script>&\u{2028}"}))
+        .unwrap();
+
+    assert_eq!(head.render_to_string(), head.render_html());
+
+    let mut buf = HtmlBuffer::new();
+    buf.push_static("<head>");
+    head.write_to_buffer(&mut buf);
+    buf.push_static("</head>");
+    assert_eq!(buf.as_str(), format!("<head>{}</head>", head.render_html()));
+
+    let tags = [
+        HeadTag::charset("utf-8"),
+        HeadTag::meta_name("description", "a & \"b\" 'c'"),
+        HeadTag::canonical("https://example.test/a?x=1&y=2"),
+        HeadTag::inline_style("body { content: '</STYLE>'; }"),
+        HeadTag::inline_script("if (a < b) { const s = '</ScRiPt><!--'; }"),
+        HeadTag::json_ld(&serde_json::json!({"end": "</script>\u{2029}"})),
+    ];
+
+    for tag in &tags {
+        let via_to_html = tag.to_html().expect("valid tag");
+        let via_ssr = tag.render_to_string();
+        assert_eq!(via_ssr, via_to_html);
+
+        let mut legacy = String::new();
+        tag.write_html(&mut legacy);
+        assert_eq!(legacy, via_to_html);
+    }
+
+    let style_html = tags[3].render_to_string();
+    assert!(!style_html.to_ascii_lowercase().contains("</style>'"));
+    assert!(style_html.contains("\\3C /STYLE>"));
+
+    let script_html = tags[4].render_to_string();
+    assert!(script_html.contains("if (a < b)"));
+    assert!(!script_html.to_ascii_lowercase().contains("</script>'"));
+    assert!(!script_html.contains("<!--"));
+    assert!(script_html.contains("\\x3c/ScRiPt>\\x3c!--"));
+
+    let json_html = tags[5].render_to_string();
+    assert!(json_html.contains("\\u003c/script\\u003e\\u2029"));
+}

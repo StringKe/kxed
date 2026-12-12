@@ -1,5 +1,5 @@
-use super::escape_json_ld_raw;
-use crate::text::escape_html_attr;
+use super::write_json_ld_escaped;
+use kxed_view_core::{HtmlBuffer, RenderSink, RenderSsr};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
@@ -182,43 +182,50 @@ impl HeadTag {
     /// 单独渲染一个 head 元素，供没有页面连接、不经 `Document` 输出的宿主页面使用。
     pub fn to_html(&self) -> Result<String, HeadTagError> {
         validate_attributes(self.attributes())?;
-        let mut output = String::new();
-        self.write_html(&mut output);
-        Ok(output)
+        let mut buf = HtmlBuffer::new();
+        self.write_to_buffer(&mut buf);
+        Ok(buf.into_string())
     }
 
-    /// 将当前标签直接写入已校验上下文的 HTML 输出缓冲区。
-    pub fn write_html(&self, output: &mut String) {
+    /// 将当前标签直接写入共享 [`HtmlBuffer`]，零中间分配。
+    pub fn write_to_buffer(&self, buf: &mut HtmlBuffer) {
         match self {
-            Self::Meta(attributes) => write_void_tag(output, "meta", attributes),
-            Self::Link(attributes) => write_void_tag(output, "link", attributes),
+            Self::Meta(attributes) => write_void_tag(buf, "meta", attributes),
+            Self::Link(attributes) => write_void_tag(buf, "link", attributes),
             Self::Style {
                 attributes,
                 content,
             } => {
-                output.push_str("<style");
-                write_attributes(output, attributes);
-                output.push('>');
-                output.push_str(&escape_raw_end_tag(content, "style", "\\3C "));
-                output.push_str("</style>");
+                buf.push_static("<style");
+                write_attributes(buf, attributes);
+                buf.push_static(">");
+                write_raw_end_tag_escaped(buf, content, "</style", "\\3C ");
+                buf.push_static("</style>");
             }
             Self::Script {
                 attributes,
                 content,
             } => {
-                output.push_str("<script");
-                write_attributes(output, attributes);
-                output.push('>');
+                buf.push_static("<script");
+                write_attributes(buf, attributes);
+                buf.push_static(">");
                 if let Some(content) = content {
                     if is_json_script(attributes) {
-                        output.push_str(&escape_json_ld_raw(content));
+                        write_json_ld_escaped(buf, content);
                     } else {
-                        output.push_str(&escape_js_script(content));
+                        write_js_script_escaped(buf, content);
                     }
                 }
-                output.push_str("</script>");
+                buf.push_static("</script>");
             }
         }
+    }
+
+    /// 将当前标签写入普通 `String` 输出缓冲区（内部复用 `HtmlBuffer` 渲染管线）。
+    pub fn write_html(&self, output: &mut String) {
+        let mut buf = HtmlBuffer::new();
+        self.write_to_buffer(&mut buf);
+        output.push_str(buf.as_str());
     }
 
     fn dedup_key(&self) -> Option<HeadKey> {
@@ -258,6 +265,13 @@ impl HeadTag {
     }
 }
 
+impl RenderSsr for HeadTag {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.write_to_buffer(sink.buf);
+    }
+}
+
 fn validate_attributes(attributes: &BTreeMap<String, String>) -> Result<(), HeadTagError> {
     for name in attributes.keys() {
         if name.is_empty()
@@ -276,13 +290,13 @@ fn validate_attributes(attributes: &BTreeMap<String, String>) -> Result<(), Head
     Ok(())
 }
 
-fn write_attributes(output: &mut String, attributes: &BTreeMap<String, String>) {
+fn write_attributes(buf: &mut HtmlBuffer, attributes: &BTreeMap<String, String>) {
     for (name, value) in attributes {
-        output.push(' ');
-        output.push_str(&escape_html_attr(name));
-        output.push_str("=\"");
-        output.push_str(&escape_html_attr(value));
-        output.push('"');
+        buf.push_static(" ");
+        buf.push_attr_escaped(name);
+        buf.push_static("=\"");
+        buf.push_attr_escaped(value);
+        buf.push_static("\"");
     }
 }
 
@@ -303,45 +317,62 @@ fn is_json_script(attributes: &BTreeMap<String, String>) -> bool {
 }
 
 /// 普通 JS 脚本保留 `<` 运算符，只转义会闭合元素或切换 HTML script 解析状态的 `</script` 与 `<!--`。
-fn escape_js_script(content: &str) -> String {
+fn write_js_script_escaped(buf: &mut HtmlBuffer, content: &str) {
     let bytes = content.as_bytes();
-    let mut output = String::with_capacity(content.len());
-    let mut cursor = 0;
+    let mut cursor = 0usize;
     while let Some(relative) = content[cursor..].find('<') {
         let index = cursor + relative;
         let rest = &bytes[index..];
         let is_end_tag = rest.len() >= 8 && rest[..8].eq_ignore_ascii_case(b"</script");
         let is_comment_open = rest.starts_with(b"<!--");
-        output.push_str(&content[cursor..index]);
         if is_end_tag || is_comment_open {
-            output.push_str("\\x3c");
+            if cursor < index {
+                buf.push_raw(&content[cursor..index]);
+            }
+            buf.push_static("\\x3c");
+            cursor = index + 1;
         } else {
-            output.push('<');
+            buf.push_raw(&content[cursor..=index]);
+            cursor = index + 1;
         }
-        cursor = index + 1;
     }
-    output.push_str(&content[cursor..]);
-    output
+    if cursor < content.len() {
+        buf.push_raw(&content[cursor..]);
+    }
 }
 
-fn escape_raw_end_tag(content: &str, tag: &str, escaped_less_than: &str) -> String {
-    let lower = content.to_ascii_lowercase();
-    let needle = format!("</{tag}");
-    let mut output = String::with_capacity(content.len());
-    let mut cursor = 0;
-    while let Some(relative) = lower[cursor..].find(&needle) {
+fn write_raw_end_tag_escaped(
+    buf: &mut HtmlBuffer,
+    content: &str,
+    needle_lower: &str,
+    escaped_less_than: &'static str,
+) {
+    let needle_len = needle_lower.len();
+    let bytes = content.as_bytes();
+    let needle_bytes = needle_lower.as_bytes();
+    let mut cursor = 0usize;
+    while let Some(relative) = content[cursor..].find('<') {
         let index = cursor + relative;
-        output.push_str(&content[cursor..index]);
-        output.push_str(escaped_less_than);
-        cursor = index + 1;
+        let rest = &bytes[index..];
+        if rest.len() >= needle_len && rest[..needle_len].eq_ignore_ascii_case(needle_bytes) {
+            if cursor < index {
+                buf.push_raw(&content[cursor..index]);
+            }
+            buf.push_static(escaped_less_than);
+            cursor = index + 1;
+        } else {
+            buf.push_raw(&content[cursor..=index]);
+            cursor = index + 1;
+        }
     }
-    output.push_str(&content[cursor..]);
-    output
+    if cursor < content.len() {
+        buf.push_raw(&content[cursor..]);
+    }
 }
 
-fn write_void_tag(output: &mut String, name: &str, attributes: &BTreeMap<String, String>) {
-    output.push('<');
-    output.push_str(name);
-    write_attributes(output, attributes);
-    output.push('>');
+fn write_void_tag(buf: &mut HtmlBuffer, name: &'static str, attributes: &BTreeMap<String, String>) {
+    buf.push_static("<");
+    buf.push_static(name);
+    write_attributes(buf, attributes);
+    buf.push_static(">");
 }
