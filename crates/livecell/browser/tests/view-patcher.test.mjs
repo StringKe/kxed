@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { isSafeAttrName, isSafeUrl, checkTemplateId } from '../dom/view-patcher.ts'
 import { launchBrowser, nextFrame, openPage } from './support/real-browser.mjs'
+import { assertReportBoundaries, EMPTY_FULL_SYNC_CASES, evalReportBoundaries, REPORT_EDGE_CASES } from './support/view-patcher-cases.mjs'
 
 let browser
 beforeAll(async () => {
@@ -472,6 +473,17 @@ test('real Chromium fixes all 4 silent-mispatch counterexamples, dynamic attr sl
     assert.deepEqual(result.afterRecoveryPatch, { ok: true, seq: 3 })
     assert.equal(result.halfFinal, '<div><span>healthy</span></div>')
 
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('real Chromium passes all 12 report edge cases, nested atomic desync recovery, and extended boundary invariants', async () => {
+  const opened = await openPage(browser, '<div id="boundary-host"></div>')
+  try {
+    const res = await opened.page.evaluate(evalReportBoundaries, { edgeCases: REPORT_EDGE_CASES, fullSyncCases: EMPTY_FULL_SYNC_CASES })
+    assertReportBoundaries(assert, res)
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

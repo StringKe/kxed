@@ -4,6 +4,7 @@ import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
 import { createViewPatcher, patchDomTree, type KxedViewPatchOp, type KxedViewPatcher } from '../dom/view-patcher'
 import type { KxedRequestBrowser, KxedResult, WirePatchFrame } from '../protocol'
+import { KxedFrameScheduler } from './frame-scheduler'
 import type { KxedIslandDriver } from './islands'
 import { holdLeaving } from './leaving'
 import { isStreamPair, mergeStreamChildren } from './stream'
@@ -55,61 +56,6 @@ interface HookEntry {
 }
 
 const CORE_PRIORITY = 1000
-
-// 隐藏标签页暂停 rAF：此时改用 microtask 提交，已排队的帧在页面转入隐藏时立即提交，否则响应应用链会停在 morph 提交上无界堆积，回到前台时在途命令已超时。
-class KxedFrameScheduler {
-  private readonly tasks = new Map<string, () => void>()
-  private frame: number | null = null
-  private microtask = false
-  private watching = false
-
-  schedule(key: string, task: () => void) {
-    this.tasks.set(key, task)
-    if (this.frame !== null || this.microtask) return
-    if (pageHidden()) {
-      this.microtask = true
-      queueMicrotask(() => this.flush())
-      return
-    }
-    this.watchVisibility()
-    this.frame = requestAnimationFrame(() => this.flush())
-  }
-
-  cancel(key: string) {
-    this.tasks.delete(key)
-    if (this.tasks.size !== 0 || this.frame === null) return
-    cancelAnimationFrame(this.frame)
-    this.frame = null
-  }
-
-  private watchVisibility() {
-    if (this.watching || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
-    this.watching = true
-    document.addEventListener('visibilitychange', () => {
-      if (!pageHidden() || this.frame === null) return
-      cancelAnimationFrame(this.frame)
-      this.flush()
-    })
-  }
-
-  private flush() {
-    this.frame = null
-    this.microtask = false
-    const tasks = [...this.tasks.values()]
-    this.tasks.clear()
-    for (const task of tasks) {
-      try {
-        task()
-      } catch (error) {
-        reportError(error)
-      }
-    }
-  }
-}
-
-function pageHidden() {
-  return typeof document !== 'undefined' && document.visibilityState === 'hidden'
-}
 
 function ignoreMode(from: Node, to: Node): 'self' | 'children' | null {
   if (!from || !to || typeof (from as Element).hasAttribute !== 'function' || typeof (to as Element).hasAttribute !== 'function') return null
@@ -193,7 +139,7 @@ export class KxedHooks {
       existing.hydrate()
       return existing
     }
-    const hasManifest = Boolean(element.querySelector('script[type="application/json"][data-kx-hydrate]') || element.parentElement?.querySelector('script[type="application/json"][data-kx-hydrate]'))
+    const hasManifest = Boolean(element.querySelector?.('script[type="application/json"][data-kx-hydrate]') || element.parentElement?.querySelector?.('script[type="application/json"][data-kx-hydrate]'))
     if (!hasManifest) return null
     const patcher = createViewPatcher(element)
     this.patchers.set(element, patcher)
@@ -289,7 +235,6 @@ export class KxedHooks {
   frame(key: string, task: () => void) {
     this.frames.schedule(key, task)
   }
-
   cancelFrame(key: string) {
     this.frames.cancel(key)
   }
@@ -348,7 +293,7 @@ export class KxedHooks {
       'livecell' +
       name
         .split('-')
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
         .join('')
     )
   }

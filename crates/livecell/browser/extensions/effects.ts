@@ -58,7 +58,10 @@ export class KxedEffects {
       const element = document.getElementById('lc-' + effect.target)
       if (!element) throw new Error('Missing patch target ' + effect.target)
       const applied = this.hooks.patchFrame(effect.target, element, effect.frame)
-      if (!applied) throw new Error('Failed to apply patch frame for ' + effect.target)
+      if (!applied) {
+        window.dispatchEvent(new CustomEvent('livecell:patch-desynced', { detail: { target: effect.target } }))
+        throw new Error('Failed to apply patch frame for ' + effect.target)
+      }
     } else if (effect.kind === 'append') {
       const element = document.getElementById('lc-' + effect.target)
       if (!element) throw new Error('Missing append target ' + effect.target)

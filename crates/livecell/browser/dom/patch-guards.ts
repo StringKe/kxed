@@ -1,0 +1,135 @@
+export const ELEMENT_NODE = 1
+export const TEXT_NODE = 3
+export const COMMENT_NODE = 8
+
+const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
+export const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster'])
+const SAFE_ATTR_NAME_RE = /^[a-zA-Z_:@][a-zA-Z0-9_.:@-]*$/
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-zA-Z0-9+/=\s]+$/i
+const UNSAFE_BOOL_PROPS = new Set(['__proto__', 'constructor', 'prototype', 'innerHTML', 'outerHTML'])
+
+const globalComposing = new WeakSet<Element>()
+let globalImeHooked = false
+
+export function ensureGlobalImeTracking() {
+  if (globalImeHooked || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+  globalImeHooked = true
+  document.addEventListener(
+    'compositionstart',
+    (event) => {
+      if (isFormControl(event.target as Node | null)) globalComposing.add(event.target as Element)
+    },
+    true,
+  )
+  document.addEventListener(
+    'compositionend',
+    (event) => {
+      if (isFormControl(event.target as Node | null)) globalComposing.delete(event.target as Element)
+    },
+    true,
+  )
+}
+
+export function isGlobalComposing(el: Element): boolean {
+  return globalComposing.has(el)
+}
+
+export function isSafeAttrName(name: string): boolean {
+  if (!name || !SAFE_ATTR_NAME_RE.test(name)) return false
+  const lower = name.toLowerCase()
+  return !lower.startsWith('on') && lower !== 'srcdoc'
+}
+
+export function isSafeBoolProp(prop: string): boolean {
+  return isSafeAttrName(prop) && !UNSAFE_BOOL_PROPS.has(prop)
+}
+
+export function isSafeUrl(url: string): boolean {
+  let cleaned = ''
+  for (let i = 0; i < url.length; i += 1) {
+    const code = url.charCodeAt(i)
+    if (code > 0x20 && code !== 0x7f) cleaned += url[i]
+  }
+  if (!cleaned || cleaned.startsWith('/') || cleaned.startsWith('#') || cleaned.startsWith('?') || cleaned.startsWith('./') || cleaned.startsWith('../')) return true
+  const colon = cleaned.indexOf(':')
+  if (colon === -1) return true
+  const scheme = cleaned.slice(0, colon).toLowerCase()
+  if (scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel' || scheme === 'blob') return true
+  if (scheme === 'data') return SAFE_DATA_IMAGE_RE.test(cleaned)
+  return false
+}
+
+export function checkTemplateId(id: number | string | null | undefined): number | string | null {
+  if (id == null) return null
+  if (typeof id === 'string') return id
+  if (typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 && id <= 0xffffffff) return id
+  throw new RangeError('Invalid templateId (must be u32 or string): ' + String(id))
+}
+
+export function isFormControl(node: Node | null | undefined): node is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
+  return Boolean(node && node.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName))
+}
+
+export function parseHtmlFragment(html: string): DocumentFragment {
+  const tpl = document.createElement('template')
+  tpl.innerHTML = html || ''
+  return tpl.content
+}
+
+export function encodeKeyComment(key: string): string {
+  return key.replace(/[%<>-]/g, (ch) => {
+    if (ch === '%') return '%25'
+    if (ch === '-') return '%2D'
+    if (ch === '<') return '%3C'
+    return '%3E'
+  })
+}
+
+export function decodeKeyComment(raw: string): string {
+  if (!raw.includes('%')) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+export function atomicMoveNode(parent: Node, node: Node, before: Node | null) {
+  const active = document.activeElement
+  const hadFocus = Boolean(active && (node === active || (node instanceof Element && node.contains(active))))
+  let selStart: number | null = null
+  let selEnd: number | null = null
+  if (hadFocus && active && 'selectionStart' in active) {
+    try {
+      selStart = (active as HTMLInputElement).selectionStart
+      selEnd = (active as HTMLInputElement).selectionEnd
+    } catch {
+      // ignore non-selectable input types
+    }
+  }
+  const maybeMoveBefore = (parent as Element & { moveBefore?: (n: Node, ref: Node | null) => void }).moveBefore
+  const doMove = () => {
+    if (node.nodeType === ELEMENT_NODE && typeof maybeMoveBefore === 'function') {
+      try {
+        maybeMoveBefore.call(parent, node, before)
+      } catch {
+        parent.insertBefore(node, before)
+      }
+    } else {
+      parent.insertBefore(node, before)
+    }
+  }
+  const alpineMutate = typeof window !== 'undefined' ? window.Alpine?.mutateDom : undefined
+  if (typeof alpineMutate === 'function') alpineMutate(doMove)
+  else doMove()
+  if (hadFocus && active && document.activeElement !== active && typeof (active as HTMLElement).focus === 'function') {
+    ;(active as HTMLElement).focus({ preventScroll: true })
+    if (selStart !== null && selEnd !== null && typeof (active as HTMLInputElement).setSelectionRange === 'function') {
+      try {
+        ;(active as HTMLInputElement).setSelectionRange(selStart, selEnd)
+      } catch {
+        // ignore non-selectable input types
+      }
+    }
+  }
+}

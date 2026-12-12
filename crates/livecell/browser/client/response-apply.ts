@@ -147,9 +147,9 @@ export class ResponseApply {
     if (!command?.superseded) command?.optimistic?.forEach((tag) => tag.respond())
     // 低 revision 推送绝不覆盖更新的 POST 命令结果：只放行不会回退主页面的通知与非覆盖型事件。
     const effects = command?.superseded
-      ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'validation')
+      ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'patch' && effect.kind !== 'validation')
       : latePush
-        ? response.effects.filter((effect: any) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'navigate' && effect.kind !== 'redirect'))
+        ? response.effects.filter((effect: any) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'patch' && effect.kind !== 'navigate' && effect.kind !== 'redirect'))
         : response.effects
     if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     try {
