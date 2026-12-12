@@ -175,7 +175,7 @@ test('a morph keeps a touched non-live hidden value and the trix-editor content,
   const { fire } = setup()
   let options
   vi.stubGlobal('CustomEvent', class {})
-  window.Alpine = { morph: (_element, _html, value) => (options = value) }
+  window.Kxed = { patchDomTree: (element, _html, value) => ((options = value), element) }
   new KxedHooks().morph('page-a', {}, '<main></main>')
   const page = new Node({ livecellPage: 'page-a' })
   const body = new Control({ livecellBind: 'field:body' }, page, { type: 'hidden' })
@@ -189,7 +189,6 @@ test('a morph keeps a touched non-live hidden value and the trix-editor content,
     options.updating(
       from,
       to,
-      () => {},
       () => {},
       () => (children = false),
     )

@@ -1,9 +1,16 @@
 import { COMMENT_NODE, decodeKeyComment, ELEMENT_NODE, encodeKeyComment, parseHtmlFragment, TEXT_NODE } from './patch-guards'
 
+export interface TextSlotRange {
+  start: Comment
+  end: Comment
+}
+
 export interface SlotScope {
   refs: Map<number | string, Node>
+  textRanges: Map<number | string, TextSlotRange>
   blocks: Map<string, BlockAnchor>
   autoSlot: number
+  hasDuplicateKey: boolean
 }
 
 export type KeyedEntry = { kind: 'el'; key: string; node: Element; scope: SlotScope } | { kind: 'range'; key: string; start: Comment; end: Comment; scope: SlotScope }
@@ -14,13 +21,16 @@ export interface BlockAnchor {
   end: Comment
   scope: SlotScope
   keys: Map<string, KeyedEntry>
+  duplicateKey: boolean
 }
 
 export function createSlotScope(): SlotScope {
   return {
     refs: new Map<number | string, Node>(),
+    textRanges: new Map<number | string, TextSlotRange>(),
     blocks: new Map<string, BlockAnchor>(),
     autoSlot: 0,
+    hasDuplicateKey: false,
   }
 }
 
@@ -83,16 +93,20 @@ function bindElementSlots(scope: SlotScope, el: Element) {
 function bindTextSlot(scope: SlotScope, start: Comment, end: Comment, id: number | string) {
   const parent = start.parentNode
   if (!parent) return
+  for (let cur = start.nextSibling; cur && cur !== end; cur = cur.nextSibling) {
+    if (cur.nodeType !== TEXT_NODE) {
+      scope.textRanges.set(id, { start, end })
+      return
+    }
+  }
   let cur: Node | null = start.nextSibling
   let textNode: Text | null = null
   while (cur && cur !== end) {
     const next: Node | null = cur.nextSibling
-    if (cur.nodeType === TEXT_NODE) {
-      if (!textNode) textNode = cur as Text
-      else {
-        textNode.data += (cur as Text).data
-        parent.removeChild(cur)
-      }
+    if (!textNode) textNode = cur as Text
+    else {
+      textNode.data += (cur as Text).data
+      parent.removeChild(cur)
     }
     cur = next
   }
@@ -107,6 +121,7 @@ function bindTextSlot(scope: SlotScope, start: Comment, end: Comment, id: number
 export function hydrateBlockContent(block: BlockAnchor, templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>) {
   block.keys.clear()
   block.scope = createSlotScope()
+  block.duplicateKey = false
   let hasRangeKeyed = false
   for (let cur: Node | null = block.start.nextSibling; cur && cur !== block.end;) {
     if (cur.nodeType === COMMENT_NODE) {
@@ -127,8 +142,14 @@ export function hydrateBlockContent(block: BlockAnchor, templateHosts: WeakMap<D
         }
         hasRangeKeyed = true
         const key = decodeKeyComment(rawKey)
+        if (block.keys.has(key)) {
+          block.duplicateKey = true
+          cur = end.nextSibling
+          continue
+        }
         const entryScope = createSlotScope()
         hydrateScope(entryScope, start.nextSibling, end, templateHosts)
+        if (entryScope.hasDuplicateKey) block.scope.hasDuplicateKey = true
         block.keys.set(key, { kind: 'range', key, start, end, scope: entryScope })
         cur = end.nextSibling
         continue
@@ -138,6 +159,11 @@ export function hydrateBlockContent(block: BlockAnchor, templateHosts: WeakMap<D
       const el = cur as Element
       const key = el.getAttribute('data-kx-key') ?? el.getAttribute('data-livecell-key')
       if (key !== null) {
+        if (block.keys.has(key)) {
+          block.duplicateKey = true
+          cur = cur.nextSibling
+          continue
+        }
         const entryScope = createSlotScope()
         bindElementSlots(entryScope, el)
         if (el.firstChild) hydrateScope(entryScope, el.firstChild, null, templateHosts)
@@ -146,6 +172,7 @@ export function hydrateBlockContent(block: BlockAnchor, templateHosts: WeakMap<D
           templateHosts.set(tpl.content, tpl)
           if (tpl.content.firstChild) hydrateScope(entryScope, tpl.content.firstChild, null, templateHosts)
         }
+        if (entryScope.hasDuplicateKey) block.scope.hasDuplicateKey = true
         block.keys.set(key, { kind: 'el', key, node: el, scope: entryScope })
       }
     }
@@ -154,6 +181,7 @@ export function hydrateBlockContent(block: BlockAnchor, templateHosts: WeakMap<D
   if (!hasRangeKeyed) {
     hydrateScope(block.scope, block.start.nextSibling, block.end, templateHosts)
   }
+  if (block.duplicateKey) block.scope.hasDuplicateKey = true
 }
 
 export function hydrateScope(scope: SlotScope, first: Node | null, stop: Node | null, templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>) {
@@ -184,8 +212,10 @@ export function hydrateScope(scope: SlotScope, first: Node | null, stop: Node | 
             end,
             scope: createSlotScope(),
             keys: new Map(),
+            duplicateKey: false,
           }
           hydrateBlockContent(blk, templateHosts)
+          if (blk.duplicateKey || blk.scope.hasDuplicateKey) scope.hasDuplicateKey = true
           scope.blocks.set(bid, blk)
           cur = end.nextSibling
           continue
@@ -221,7 +251,7 @@ export function isLiveNodeInRoot(root: Element, node: Node | null | undefined, t
 }
 
 export function isLiveBlockInRoot(root: Element, block: BlockAnchor | undefined, templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>): block is BlockAnchor {
-  return Boolean(block && block.start.parentNode && block.start.parentNode === block.end.parentNode && isLiveNodeInRoot(root, block.start, templateHosts))
+  return Boolean(block && !block.duplicateKey && block.start.parentNode && block.start.parentNode === block.end.parentNode && isLiveNodeInRoot(root, block.start, templateHosts))
 }
 
 export function itemNodes(entry: KeyedEntry): Node[] {
@@ -244,7 +274,7 @@ export function refNode(block: BlockAnchor, beforeKey?: string | null): Node | n
 export function insertKeyedItem(block: BlockAnchor, key: string, html: string, before: Node, templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>): KeyedEntry | null {
   const parent = block.end.parentNode
   if (!parent) return null
-  const frag = parseHtmlFragment(html)
+  const frag = parseHtmlFragment(html, parent)
   const first = frag.firstChild
   const last = frag.lastChild
   if (first && last && first !== last && first.nodeType === COMMENT_NODE && last.nodeType === COMMENT_NODE) {

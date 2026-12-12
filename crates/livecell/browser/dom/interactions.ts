@@ -4,7 +4,7 @@ import { restoreLimits, type RestoreLimits } from '../client/page-restore'
 import type { CommandTag, KxedResult } from '../protocol'
 import { utf8Bytes } from '../protocol/json'
 import type { ClientValidation } from './client-validation'
-import { DeferredFields } from './deferred-fields'
+import { confirmDirtyFields, DeferredFields, snapshotDirtyFields } from './deferred-fields'
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
@@ -194,9 +194,14 @@ export class KxedInteractions {
       return this.tooLarge(trigger, operations, bytes)
     }
     this.flushPendingTimers()
+    const snaps = snapshotDirtyFields(
+      scope,
+      updates.map((u) => u.path),
+    )
     void this.host.call(method, trigger, params, metadata, updates, ...(op ? [op] : [])).then(
       () => {
         this.deferred.delivered(scope, updates)
+        confirmDirtyFields(snaps)
         op?.done()
       },
       () => op?.fail(),
@@ -325,8 +330,10 @@ export class KxedInteractions {
     this.timing.run(input, 'model', eventDelay(input.dataset.livecellDebounce, trigger === 'input' ? 150 : 0), throttle, () => {
       this.pending.delete(input)
       if (!input.isConnected || scope !== this.host.currentPage()) return op?.fail()
-      void this.host.update(scope, input.dataset.livecellModel || '', value, input, ...(op ? [op] : [])).then(
-        () => op?.done(),
+      const modelPath = input.dataset.livecellModel || ''
+      const snaps = snapshotDirtyFields(input.closest('form, [data-livecell-validate-scope], [data-livecell-page]'), modelPath ? [modelPath] : undefined)
+      void this.host.update(scope, modelPath, value, input, ...(op ? [op] : [])).then(
+        () => (confirmDirtyFields(snaps), op?.done()),
         (error) => {
           if (op) return op.fail()
           // 超时、断线或 fatal 清队列时服务端没收到这次写入，DOM 却已显示新值：放回 pending，下一批命令按 DOM 当前值补发。

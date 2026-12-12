@@ -2,6 +2,8 @@ export const ELEMENT_NODE = 1
 export const TEXT_NODE = 3
 export const COMMENT_NODE = 8
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const MATH_NS = 'http://www.w3.org/1998/Math/MathML'
 const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 export const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster'])
 const SAFE_ATTR_NAME_RE = /^[a-zA-Z_:@][a-zA-Z0-9_.:@-]*$/
@@ -70,19 +72,40 @@ export function isFormControl(node: Node | null | undefined): node is HTMLInputE
   return Boolean(node && node.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName))
 }
 
-export function parseHtmlFragment(html: string): DocumentFragment {
+export function isIllegalFileInputValue(el: Element, attrName: string, value: string): boolean {
+  return attrName.toLowerCase() === 'value' && el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'file' && value !== ''
+}
+
+export function parseHtmlFragment(html: string, contextParent?: Node | null): DocumentFragment {
+  const source = html || ''
+  if (contextParent && contextParent.nodeType === ELEMENT_NODE) {
+    const parentEl = contextParent as Element
+    const ns = parentEl.namespaceURI
+    if ((ns === SVG_NS && parentEl.localName.toLowerCase() !== 'foreignobject') || ns === MATH_NS) {
+      const container = document.createElementNS(ns, parentEl.localName || (ns === SVG_NS ? 'svg' : 'math'))
+      container.innerHTML = source
+      const frag = document.createDocumentFragment()
+      while (container.firstChild) frag.appendChild(container.firstChild)
+      return frag
+    }
+  }
   const tpl = document.createElement('template')
-  tpl.innerHTML = html || ''
+  tpl.innerHTML = source
   return tpl.content
 }
 
 export function encodeKeyComment(key: string): string {
-  return key.replace(/[%<>-]/g, (ch) => {
-    if (ch === '%') return '%25'
-    if (ch === '-') return '%2D'
-    if (ch === '<') return '%3C'
-    return '%3E'
-  })
+  let out = ''
+  let last = 0
+  for (let i = 0; i < key.length; i += 1) {
+    const code = key.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f || code === 0x25 || code === 0x2d || code === 0x3c || code === 0x3e) {
+      if (last < i) out += key.slice(last, i)
+      out += '%' + code.toString(16).toUpperCase().padStart(2, '0')
+      last = i + 1
+    }
+  }
+  return last === 0 ? key : out + key.slice(last)
 }
 
 export function decodeKeyComment(raw: string): string {

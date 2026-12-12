@@ -1,5 +1,6 @@
 import type { WireKeyedPatchOp, WirePatchOp } from '../protocol'
-import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isFormControl, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { clearControlDirty } from './form-dirty'
+import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 import { findUniqueNestedRef, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, itemNodes, refNode, type SlotScope } from './patch-hydrate'
 import { listKeyToString } from './patch-validate'
 
@@ -33,9 +34,23 @@ export interface PatchApplyHost {
 export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedViewPatchOp, allowNestedFallback = false): boolean {
   switch (op.op) {
     case 'SetText': {
+      const nextText = op.text == null ? '' : String(op.text)
+      const range = scope.textRanges.get(op.id)
+      if (range && range.start.parentNode && range.start.parentNode === range.end.parentNode && isLiveNodeInRoot(host.root, range.start, host.templateHosts)) {
+        const parent = range.start.parentNode
+        for (let cur = range.start.nextSibling; cur && cur !== range.end;) {
+          const next = cur.nextSibling
+          parent.removeChild(cur)
+          cur = next
+        }
+        const textNode = document.createTextNode(nextText)
+        parent.insertBefore(textNode, range.end)
+        scope.textRanges.delete(op.id)
+        scope.refs.set(op.id, textNode)
+        return true
+      }
       const node = scope.refs.get(op.id) ?? (allowNestedFallback ? findUniqueNestedRef(scope, op.id) : null)
       if (!isLiveNodeInRoot(host.root, node, host.templateHosts)) return false
-      const nextText = op.text == null ? '' : String(op.text)
       if (node.nodeType === TEXT_NODE) {
         ;(node as Text).data = nextText
         return true
@@ -55,13 +70,16 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
       if (!isSafeAttrName(op.name)) return false
       const val = op.value == null ? '' : String(op.value)
       if (URL_ATTRS.has(op.name.toLowerCase()) && !isSafeUrl(val)) return false
+      if (isIllegalFileInputValue(el as Element, op.name, val)) return false
       if (op.name === 'value' && isFormControl(el)) {
         if (host.isProtected(el, op.force)) return true
+        if (op.force) clearControlDirty(el)
         if (el.tagName === 'TEXTAREA') {
           ;(el as HTMLTextAreaElement).defaultValue = val
           el.value = val
           return true
         }
+        if (el.tagName === 'INPUT') (el as HTMLInputElement).defaultValue = val
         el.value = val
       }
       ;(el as Element).setAttribute(op.name, val)
@@ -70,6 +88,26 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
     case 'RemoveAttr': {
       const el = scope.refs.get(op.id) ?? (allowNestedFallback ? findUniqueNestedRef(scope, op.id) : null)
       if (!isLiveNodeInRoot(host.root, el, host.templateHosts) || el.nodeType !== ELEMENT_NODE || !isSafeAttrName(op.name)) return false
+      if (op.name === 'value' && isFormControl(el)) {
+        if (host.isProtected(el, false)) return true
+        ;(el as Element).removeAttribute(op.name)
+        if (el.tagName === 'INPUT') {
+          ;(el as HTMLInputElement).defaultValue = ''
+          ;(el as HTMLInputElement).value = ''
+        } else if (el.tagName === 'TEXTAREA') {
+          ;(el as HTMLTextAreaElement).defaultValue = ''
+          ;(el as HTMLTextAreaElement).value = ''
+        }
+        return true
+      }
+      if (op.name === 'checked' && (el as Element).tagName === 'INPUT') {
+        const input = el as HTMLInputElement
+        if (host.isProtected(input, false)) return true
+        input.removeAttribute(op.name)
+        input.defaultChecked = false
+        input.checked = false
+        return true
+      }
       ;(el as Element).removeAttribute(op.name)
       return true
     }
@@ -78,9 +116,14 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
       if (!isLiveNodeInRoot(host.root, el, host.templateHosts) || el.nodeType !== ELEMENT_NODE) return false
       if (!isSafeBoolProp(op.prop)) return false
       const enabled = Boolean(op.value)
-      if ((op.prop === 'checked' || op.prop === 'selected') && host.isProtected(el as Element, op.force)) return true
+      if (op.prop === 'checked' || op.prop === 'selected') {
+        if (host.isProtected(el as Element, op.force)) return true
+        if (op.force) clearControlDirty(el as Element)
+      }
       const domProp = BOOL_PROP_DOM_MAP[op.prop.toLowerCase()] ?? op.prop
       ;(el as unknown as Record<string, unknown>)[domProp] = enabled
+      if (op.prop === 'checked' && (el as Element).tagName === 'INPUT') (el as HTMLInputElement).defaultChecked = enabled
+      else if (op.prop === 'selected' && (el as Element).tagName === 'OPTION') (el as HTMLOptionElement).defaultSelected = enabled
       if (op.prop !== 'checked' && op.prop !== 'selected') {
         if (enabled) (el as Element).setAttribute(op.prop, '')
         else (el as Element).removeAttribute(op.prop)
@@ -102,9 +145,9 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
       }
       const parent = block.end.parentNode
       if (!parent) return false
-      parent.insertBefore(parseHtmlFragment(op.html), ref)
+      parent.insertBefore(parseHtmlFragment(op.html, parent), ref)
       hydrateBlockContent(block, host.templateHosts)
-      return true
+      return !block.duplicateKey && !block.scope.hasDuplicateKey
     }
     case 'Remove': {
       if (op.block != null && op.key != null) {
@@ -145,9 +188,9 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
         parent.removeChild(cur)
         cur = next
       }
-      parent.insertBefore(parseHtmlFragment(op.html), block.end)
+      parent.insertBefore(parseHtmlFragment(op.html, parent), block.end)
       hydrateBlockContent(block, host.templateHosts)
-      return true
+      return !block.duplicateKey && !block.scope.hasDuplicateKey
     }
     case 'FullSync': {
       if (op.templateId != null) checkTemplateId(op.templateId)

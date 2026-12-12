@@ -1,4 +1,5 @@
-import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isFormControl, isGlobalComposing, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
+import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 
 export interface DomPatchOptions {
   key?: (element: Element) => string | null
@@ -11,8 +12,7 @@ function defaultElementKey(el: Element): string | null {
 }
 
 function isProtectedLiveControl(el: Element): boolean {
-  if (!isFormControl(el)) return false
-  return document.activeElement === el || isGlobalComposing(el)
+  return isControlUnconfirmed(el)
 }
 
 function collectAlpineManagedAttrs(el: Element): Set<string> | null {
@@ -33,17 +33,20 @@ function collectAlpineManagedAttrs(el: Element): Set<string> | null {
 function syncAttributes(from: Element, to: Element) {
   const toNames = new Set(to.getAttributeNames())
   const alpineManaged = collectAlpineManagedAttrs(from)
+  const formProtected = isProtectedLiveControl(from)
   for (const name of from.getAttributeNames()) {
+    if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
     if (!toNames.has(name) && !(alpineManaged && alpineManaged.has(name))) from.removeAttribute(name)
   }
-  const formProtected = isProtectedLiveControl(from)
   for (const name of toNames) {
     if (!isSafeAttrName(name)) continue
     if (alpineManaged && alpineManaged.has(name)) continue
     const nextVal = to.getAttribute(name) ?? ''
     if (URL_ATTRS.has(name.toLowerCase()) && !isSafeUrl(nextVal)) continue
+    if (isIllegalFileInputValue(from, name, nextVal)) continue
     if (name === 'value' && isFormControl(from)) {
       if (formProtected) continue
+      if (from.tagName === 'INPUT') (from as HTMLInputElement).defaultValue = nextVal
       if (from.value !== nextVal) from.value = nextVal
     }
     if (from.getAttribute(name) !== nextVal) from.setAttribute(name, nextVal)
@@ -52,17 +55,21 @@ function syncAttributes(from: Element, to: Element) {
     const input = from as HTMLInputElement
     if (input.type === 'checkbox' || input.type === 'radio') {
       const checked = to.hasAttribute('checked')
+      input.defaultChecked = checked
       if (input.checked !== checked) input.checked = checked
     } else if (!to.hasAttribute('value') && input.value !== '') {
+      input.defaultValue = ''
       input.value = ''
     }
   } else if (from.tagName === 'TEXTAREA' && !formProtected) {
     const area = from as HTMLTextAreaElement
     const nextText = to.textContent ?? ''
+    area.defaultValue = nextText
     if (area.value !== nextText) area.value = nextText
   } else if (from.tagName === 'OPTION' && !formProtected) {
     const opt = from as HTMLOptionElement
     const selected = to.hasAttribute('selected')
+    opt.defaultSelected = selected
     if (opt.selected !== selected) opt.selected = selected
   }
 }
@@ -71,11 +78,13 @@ function patchElement(from: Element, to: Element, opts: DomPatchOptions): Elemen
   const keyFn = opts.key || defaultElementKey
   const fromKey = keyFn(from)
   const toKey = keyFn(to)
-  if (from.tagName !== to.tagName || fromKey !== toKey) {
+  if (from.tagName !== to.tagName || from.namespaceURI !== to.namespaceURI || fromKey !== toKey) {
+    if (from.tagName === 'FORM') clearDirtyFields(from)
     from.replaceWith(to)
     opts.added?.(to)
     return to
   }
+  if (formIdentityChanged(from, to)) clearDirtyFields(from)
   let skipped = false
   let skippedChildren = false
   opts.updating?.(
@@ -90,11 +99,20 @@ function patchElement(from: Element, to: Element, opts: DomPatchOptions): Elemen
   )
   if (skipped) return from
   syncAttributes(from, to)
-  if (!skippedChildren && !from.hasAttribute('x-text') && !from.hasAttribute('x-html')) patchChildren(from, to, opts)
+  if (!skippedChildren && !from.hasAttribute('x-text') && !from.hasAttribute('x-html')) {
+    if (from.tagName === 'TEXTAREA' && isProtectedLiveControl(from)) return from
+    if (from.tagName === 'TEMPLATE' && to.tagName === 'TEMPLATE') {
+      const fromTpl = from as HTMLTemplateElement
+      const toTpl = to as HTMLTemplateElement
+      if (fromTpl.content && toTpl.content) patchChildren(fromTpl.content, toTpl.content, opts)
+    } else {
+      patchChildren(from, to, opts)
+    }
+  }
   return from
 }
 
-function patchChildren(fromParent: Element, toParent: Element, opts: DomPatchOptions) {
+function patchChildren(fromParent: ParentNode, toParent: ParentNode, opts: DomPatchOptions) {
   const keyFn = opts.key || defaultElementKey
   const keyedExisting = new Map<string, Element>()
   for (let child = fromParent.firstChild; child; child = child.nextSibling) {
@@ -163,7 +181,8 @@ function patchChildren(fromParent: Element, toParent: Element, opts: DomPatchOpt
 
 export function patchDomTree(from: Element, html: string, options: DomPatchOptions = {}): Element {
   ensureGlobalImeTracking()
-  const frag = parseHtmlFragment(html)
+  ensureFormDirtyTracking()
+  const frag = parseHtmlFragment(html, from.parentNode)
   const to = frag.firstElementChild
   if (!to) return from
   return patchElement(from, to, options)

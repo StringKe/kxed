@@ -1,7 +1,8 @@
 import type { WirePatchFrame, WirePatchOp } from '../protocol'
 import { patchDomTree, type DomPatchOptions } from './dom-tree-patch'
+import { captureUnconfirmedControls, ensureFormDirtyTracking, isControlUnconfirmed, restoreUnconfirmedControls } from './form-dirty'
 import { applyOpInScope, applyWireOpInScope, type KxedViewPatchOp, type PatchApplyHost } from './patch-apply'
-import { checkTemplateId, ensureGlobalImeTracking, isFormControl, isGlobalComposing, isSafeAttrName, isSafeUrl, parseHtmlFragment } from './patch-guards'
+import { checkTemplateId, ensureGlobalImeTracking, isFormControl, isSafeAttrName, isSafeUrl, parseHtmlFragment } from './patch-guards'
 import { createSlotScope, hydrateScope, type BlockAnchor, type SlotScope } from './patch-hydrate'
 import { validateWireOpsInScope } from './patch-validate'
 
@@ -50,6 +51,7 @@ export class KxedViewPatcher {
     private readonly opts: ViewPatcherOptions = {},
   ) {
     ensureGlobalImeTracking()
+    ensureFormDirtyTracking()
     const manifest = this.readManifest()
     this._templateId = checkTemplateId(opts.templateId ?? manifest?.templateId ?? manifest?.root_template ?? null)
     this._seq = opts.initialSeq ?? manifest?.seq ?? 0
@@ -61,7 +63,9 @@ export class KxedViewPatcher {
       applyFullSyncOp: (html, seq, templateId) => {
         if (!html && this.root.childNodes.length > 0) return false
         if (templateId != null) this._templateId = checkTemplateId(templateId)
+        const captured = captureUnconfirmedControls(this.root)
         this.root.innerHTML = html || ''
+        restoreUnconfirmedControls(this.root, captured)
         this.hydrate()
         if (seq != null) this._seq = seq
         return true
@@ -108,16 +112,19 @@ export class KxedViewPatcher {
 
   hydrate(): { refsCount: number; blocksCount: number } {
     this.rootScope.refs.clear()
+    this.rootScope.textRanges.clear()
     this.rootScope.blocks.clear()
     this.rootScope.autoSlot = 0
+    this.rootScope.hasDuplicateKey = false
     this.desynced = false
     hydrateScope(this.rootScope, this.root.firstChild, null, this.templateHosts)
+    if (this.rootScope.hasDuplicateKey) this.desynced = true
     return { refsCount: this.rootScope.refs.size, blocksCount: this.rootScope.blocks.size }
   }
 
   private isProtected(el: Element, force?: boolean): boolean {
-    if (force || !isFormControl(el)) return false
-    return document.activeElement === el || this.composing.has(el) || isGlobalComposing(el)
+    if (force) return false
+    return this.composing.has(el) || isControlUnconfirmed(el)
   }
 
   applyOp(op: KxedViewPatchOp): boolean {
@@ -128,11 +135,16 @@ export class KxedViewPatcher {
     const hasFullSync = ops.some((op) => op.op === 'FullSync')
     if (this.desynced && !hasFullSync) return { ok: false, reason: 'desynced' }
     if (!hasFullSync && seq != null && seq !== this._seq + 1) return { ok: false, reason: 'seq_mismatch' }
-    for (let i = 0; i < ops.length; i += 1) {
-      if (!this.applyOp(ops[i])) {
-        this.desynced = true
-        return { ok: false, reason: 'op_failed' }
+    try {
+      for (let i = 0; i < ops.length; i += 1) {
+        if (!this.applyOp(ops[i])) {
+          this.desynced = true
+          return { ok: false, reason: 'op_failed' }
+        }
       }
+    } catch {
+      this.desynced = true
+      return { ok: false, reason: 'op_failed' }
     }
     if (seq != null) this._seq = seq
     return { ok: true, seq: this._seq }
@@ -140,11 +152,16 @@ export class KxedViewPatcher {
 
   private applyFullSyncHtml(html: string, nextSeq: number): boolean {
     if (!html && this.root.childNodes.length > 0) return false
-    const frag = parseHtmlFragment(html)
+    const frag = parseHtmlFragment(html, this.root.parentNode)
     const firstEl = frag.firstElementChild
     const sameWrapper = firstEl !== null && frag.childElementCount === 1 && ((this.root.id && firstEl.id === this.root.id) || (this.root.hasAttribute('data-livecell-id') && firstEl.getAttribute('data-livecell-id') === this.root.getAttribute('data-livecell-id')))
-    if (sameWrapper) patchDomTree(this.root, html)
-    else this.root.innerHTML = html || ''
+    if (sameWrapper) {
+      patchDomTree(this.root, html)
+    } else {
+      const captured = captureUnconfirmedControls(this.root)
+      this.root.innerHTML = html || ''
+      restoreUnconfirmedControls(this.root, captured)
+    }
     this.hydrate()
     this._seq = nextSeq
     return true
@@ -170,11 +187,16 @@ export class KxedViewPatcher {
       this.desynced = true
       return { ok: false, reason: 'op_failed' }
     }
-    for (let i = 0; i < frame.ops.length; i += 1) {
-      if (!applyWireOpInScope(this.host, this.rootScope, frame.ops[i])) {
-        this.desynced = true
-        return { ok: false, reason: 'op_failed' }
+    try {
+      for (let i = 0; i < frame.ops.length; i += 1) {
+        if (!applyWireOpInScope(this.host, this.rootScope, frame.ops[i])) {
+          this.desynced = true
+          return { ok: false, reason: 'op_failed' }
+        }
       }
+    } catch {
+      this.desynced = true
+      return { ok: false, reason: 'op_failed' }
     }
     this._seq = frame.next_seq
     this.opts.onPatch?.(this._seq)
