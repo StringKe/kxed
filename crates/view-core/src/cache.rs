@@ -40,7 +40,16 @@ pub struct DepStore {
     store_id: u64,
     global_version: AtomicU64,
     invalidation_gen: AtomicU64,
+    writers: AtomicU64,
     epochs: Vec<DepEpoch>,
+}
+
+struct PendingWrite<'a>(&'a AtomicU64);
+
+impl Drop for PendingWrite<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
 }
 
 impl DepStore {
@@ -53,6 +62,7 @@ impl DepStore {
             store_id: NEXT_DEP_STORE_ID.fetch_add(1, Ordering::Relaxed),
             global_version: AtomicU64::new(1),
             invalidation_gen: AtomicU64::new(1),
+            writers: AtomicU64::new(0),
             epochs,
         }
     }
@@ -81,15 +91,24 @@ impl DepStore {
     }
 
     #[inline]
+    fn begin_write(&self) -> PendingWrite<'_> {
+        self.writers.fetch_add(1, Ordering::AcqRel);
+        PendingWrite(&self.writers)
+    }
+
+    #[inline]
     pub fn bump(&self, dep_id: u32) -> u64 {
+        let epoch = &self.epochs[dep_id as usize];
+        let _write = self.begin_write();
         self.global_version.fetch_add(1, Ordering::AcqRel);
-        let next = self.epochs[dep_id as usize].bump();
+        let next = epoch.bump();
         self.global_version.fetch_add(1, Ordering::Release);
         next
     }
 
     #[inline]
     pub fn reset_all(&self, version: u64) {
+        let _write = self.begin_write();
         self.invalidation_gen.fetch_add(1, Ordering::AcqRel);
         for ep in &self.epochs {
             ep.reset(version);
@@ -214,13 +233,15 @@ impl<P, V> ComponentCache<P, V> {
         F: FnOnce(&mut DepTracker<'_>) -> V,
     {
         let store_id = store.store_id();
+        // 先观察在途写者，再读版本。并发写者可能让全局版本暂时不变，此时逐项核对依赖。
+        let quiescent = store.writers.load(Ordering::Acquire) == 0;
         let current_gen = store.reset_epoch();
         let current_global = store.global_version();
         let hit = self.entries.get(&key).is_some_and(|entry| {
             if entry.store_id != store_id || entry.props != props || entry.seen_gen != current_gen {
                 return false;
             }
-            if entry.seen_global == current_global {
+            if quiescent && entry.seen_global == current_global {
                 return true;
             }
             entry
@@ -255,5 +276,37 @@ impl<P, V> ComponentCache<P, V> {
             },
         );
         &self.entries.get(&key).unwrap().value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_inflight_writers_must_not_hide_an_observed_epoch() {
+        let store = DepStore::new(2);
+        let mut cache = ComponentCache::<(), u64>::default();
+        let mut read = || *cache.get_or_render(CacheKey::new(1, 1, 1), (), &store, |t| t.track(0));
+        assert_eq!(read(), 1);
+        let _first = store.begin_write();
+        store.global_version.fetch_add(1, Ordering::AcqRel);
+        let _second = store.begin_write();
+        store.global_version.fetch_add(1, Ordering::AcqRel);
+        assert_eq!(read(), 1);
+        store.epochs[0].bump();
+        assert_eq!(read(), store.epoch(0));
+    }
+
+    #[test]
+    fn reset_in_progress_checks_epochs_before_the_final_generation_is_published() {
+        let store = DepStore::new(2);
+        let mut cache = ComponentCache::<(), u64>::default();
+        let mut read = || *cache.get_or_render(CacheKey::new(1, 1, 1), (), &store, |t| t.track(1));
+        let _write = store.begin_write();
+        store.invalidation_gen.fetch_add(1, Ordering::AcqRel);
+        assert_eq!(read(), 1);
+        store.epochs[1].reset(9);
+        assert_eq!(read(), 9);
     }
 }
