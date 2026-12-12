@@ -269,6 +269,11 @@ impl StoredAuthSession {
                 .with_abilities(self.info.abilities.iter().map(String::as_str))
                 .map_err(corrupt)?;
         }
+        if let Ok(expires_at) = u64::try_from(self.info.expires_at) {
+            identity = identity.with_expires_at(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(expires_at),
+            );
+        }
         identity
             .with_auth_session(self.info.id.as_str())
             .map_err(corrupt)

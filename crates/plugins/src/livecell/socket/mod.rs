@@ -87,34 +87,47 @@ pub(super) async fn websocket(
     let commands = forward_slot.commands.clone();
     let scoped = runtime.clone();
     as_checked_viewer(&scoped, &scope, checked.as_deref(), async move {
-        let Some(forward) = forward_slot.get() else {
-            return local_websocket(socket, runtime, forward_slot, &commands, viewer, message)
-                .await;
-        };
-        match forward.locate(&message.page) {
-            Locality::Foreign(owner) => {
-                proxy::run(socket, runtime, forward, owner, viewer, message, raw).await
+        if let Some(forward) = forward_slot.get() {
+            match forward.locate(&message.page) {
+                Locality::Foreign(owner) => {
+                    return Box::pin(proxy::run(
+                        socket, runtime, forward, owner, viewer, message, raw,
+                    ))
+                    .await;
+                }
+                // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：发完即正常关闭，浏览器带表单态原地重挂。
+                Locality::Gone if forward.is_recovery_enabled() => {
+                    let body = gone_response_body(
+                        &message.page,
+                        message.revision,
+                        Some(&message.event_id),
+                    );
+                    return chunks::send_body(&socket, runtime.as_ref(), &body)
+                        .await
+                        .map(drop);
+                }
+                // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
+                Locality::Unsettled => {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        page = %message.page,
+                        reason = "placement_unsettled",
+                        "livecell websocket closed: placement view unsettled"
+                    );
+                    return Ok(());
+                }
+                _ => {}
             }
-            // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：发完即正常关闭，浏览器带表单态原地重挂。
-            Locality::Gone if forward.is_recovery_enabled() => {
-                let body =
-                    gone_response_body(&message.page, message.revision, Some(&message.event_id));
-                chunks::send_body(&socket, runtime.as_ref(), &body)
-                    .await
-                    .map(drop)
-            }
-            // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
-            Locality::Unsettled => {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    page = %message.page,
-                    reason = "placement_unsettled",
-                    "livecell websocket closed: placement view unsettled"
-                );
-                Ok(())
-            }
-            _ => local_websocket(socket, runtime, forward_slot, &commands, viewer, message).await,
         }
+        Box::pin(local_websocket(
+            socket,
+            runtime,
+            forward_slot,
+            &commands,
+            viewer,
+            message,
+        ))
+        .await
     })
     .await
 }
@@ -235,9 +248,16 @@ async fn connected_loop(
                         revision: &mut revision,
                         lease,
                     };
-                    if rebind::handle(&socket, &runtime, &forward_slot, &viewer, message.into_message(), state)
-                        .await?
-                        .is_break()
+                    if Box::pin(rebind::handle(
+                        &socket,
+                        &runtime,
+                        &forward_slot,
+                        &viewer,
+                        message.into_message(),
+                        state,
+                    ))
+                    .await?
+                    .is_break()
                     {
                         return Ok(());
                     }
@@ -254,8 +274,14 @@ async fn connected_loop(
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
-                    appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer)
-                        .await
+                    Box::pin(appended::handle_with_frames(
+                        &socket,
+                        runtime.as_ref(),
+                        commands,
+                        message,
+                        &viewer,
+                    ))
+                    .await
                 })
                 .await?;
                 let ControlFlow::Continue(handled) = handled else {
