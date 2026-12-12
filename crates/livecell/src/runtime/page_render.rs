@@ -333,6 +333,55 @@ fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotSc
             };
         }
 
+        if let Some(after_block) = rest.strip_prefix("<!--kx:b:") {
+            let Some(end_rel) = after_block.find("-->") else {
+                return SlotScan::Abort;
+            };
+            let raw_bid = &after_block[..end_rel];
+            if let Ok(bid) = raw_bid.parse::<u32>() {
+                if bid >= *auto_slot {
+                    let Some(next_auto) = bid.checked_add(1) else {
+                        return SlotScan::Abort;
+                    };
+                    *auto_slot = next_auto;
+                }
+            }
+            let open_tag = format!("<!--kx:b:{raw_bid}-->");
+            let close_tag = format!("<!--/kx:b:{raw_bid}-->");
+            let mut depth = 1usize;
+            let mut scan = pos + open_tag.len();
+            while scan < bytes.len() {
+                let next_open = html[scan..].find(&open_tag).map(|i| scan + i);
+                let next_close = html[scan..].find(&close_tag).map(|i| scan + i);
+                match (next_open, next_close) {
+                    (Some(o), Some(c)) if o < c => {
+                        depth += 1;
+                        scan = o + open_tag.len();
+                    }
+                    (_, Some(c)) => {
+                        depth -= 1;
+                        scan = c + close_tag.len();
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => return SlotScan::Abort,
+                }
+            }
+            if depth != 0 {
+                return SlotScan::Abort;
+            }
+            cursor = scan;
+            continue;
+        }
+
+        if rest.starts_with("<!--/kx:b:")
+            || rest.starts_with("<!--kx:k:")
+            || rest.starts_with("<!--/kx:k:")
+        {
+            return SlotScan::Abort;
+        }
+
         if rest.starts_with("<!--") {
             let Some(comment_end) = rest.find("-->") else {
                 return SlotScan::Abort;
@@ -598,5 +647,24 @@ mod tests {
         // Element slot attribute (data-kx-s=) falls back to Morph to keep slot numbering exact
         let with_el_slot = "<div data-kx-s=\"0\"><!--kx:t-->a<!--/kx:t--></div>";
         assert!(diff_text_slots(with_el_slot, with_el_slot).is_none());
+
+        // Block / keyed-list anchors have nested slot scopes: changes inside fall back to Morph,
+        // while top-level text after a block advances autoSlot past the block's slot ID.
+        let with_block =
+            "<div><!--kx:b:0--><span><!--kx:t-->a<!--/kx:t--></span><!--/kx:b:0--></div>";
+        let with_block_changed =
+            "<div><!--kx:b:0--><span><!--kx:t-->b<!--/kx:t--></span><!--/kx:b:0--></div>";
+        assert!(diff_text_slots(with_block, with_block_changed).is_none());
+        assert_eq!(count_auto_text_slots(with_block), 0);
+
+        let block_then_text_old = "<div><!--kx:b:0--><span><!--kx:t-->a<!--/kx:t--></span><!--/kx:b:0--><p><!--kx:t-->tail1<!--/kx:t--></p></div>";
+        let block_then_text_new = "<div><!--kx:b:0--><span><!--kx:t-->a<!--/kx:t--></span><!--/kx:b:0--><p><!--kx:t-->tail2<!--/kx:t--></p></div>";
+        assert_eq!(
+            diff_text_slots(block_then_text_old, block_then_text_new),
+            Some(vec![PatchOp::SetText {
+                slot: 1,
+                text: "tail2".into(),
+            }])
+        );
     }
 }

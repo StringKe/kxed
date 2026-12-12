@@ -229,7 +229,38 @@ test('response decoder validates Rust-serialized patch effects and rejects malfo
     { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ SetText: { slot: -1, text: 'a' } }] } },
     { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ SetText: { slot: 0, text: 'a' }, FullSync: { html: '' } }] } },
     { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { Bad: 1 } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: Number.MAX_SAFE_INTEGER + 2 } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: '18446744073709551616' } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: '01' } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { Int: '-0' } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { Int: '-9223372036854775809' } } }] } }] } },
     { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [], extra: 1 } },
   ]
   for (const effect of invalid) assert.throws(() => decodeWireResponse(response({ effects: [effect] })), /Invalid Livecell response/)
+
+  const largeKeyPatch = {
+    kind: 'patch',
+    target: 'pg',
+    frame: {
+      base_seq: 0,
+      next_seq: 1,
+      templates: [],
+      ops: [
+        {
+          KeyedList: {
+            slot: 0,
+            ops: [
+              { InsertBefore: { before_key: null, key: { UInt: '9007199254740993' }, html: '<li>big-uint</li>' } },
+              { InsertBefore: { before_key: null, key: { UInt: '18446744073709551615' }, html: '<li>max-u64</li>' } },
+              { InsertBefore: { before_key: null, key: { Int: '-9007199254740993' }, html: '<li>big-int</li>' } },
+              { InsertBefore: { before_key: null, key: { Int: '-9223372036854775808' }, html: '<li>min-i64</li>' } },
+              { InsertBefore: { before_key: null, key: { Str: '9007199254740993' }, html: '<li>big-str</li>' } },
+            ],
+          },
+        },
+      ],
+    },
+  }
+  const decodedLarge = decodeWireResponse(response({ effects: [largeKeyPatch] }))
+  assert.deepEqual(decodedLarge.effects, [largeKeyPatch])
 })

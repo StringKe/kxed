@@ -143,22 +143,73 @@ export interface ViewPatcherOptions {
   onSync?: (seq: number) => void
 }
 
-type KeyedEntry = { kind: 'el'; node: Element } | { kind: 'range'; start: Comment; end: Comment }
+interface SlotScope {
+  refs: Map<number | string, Node>
+  blocks: Map<string, BlockAnchor>
+  autoSlot: number
+}
+
+function createSlotScope(): SlotScope {
+  return {
+    refs: new Map<number | string, Node>(),
+    blocks: new Map<string, BlockAnchor>(),
+    autoSlot: 0,
+  }
+}
+
+type KeyedEntry = { kind: 'el'; key: string; node: Element; scope: SlotScope } | { kind: 'range'; key: string; start: Comment; end: Comment; scope: SlotScope }
 
 interface BlockAnchor {
   id: string
   start: Comment
   end: Comment
+  scope: SlotScope
   keys: Map<string, KeyedEntry>
 }
 
+function findMatchingComment(start: Comment, openData: string, closeData: string, stop: Node | null): Comment | null {
+  let depth = 1
+  for (let cur = start.nextSibling; cur && cur !== stop; cur = cur.nextSibling) {
+    if (cur.nodeType === COMMENT_NODE) {
+      const data = (cur as Comment).data
+      if (data === openData) depth += 1
+      else if (data === closeData) {
+        depth -= 1
+        if (depth === 0) return cur as Comment
+      }
+    }
+  }
+  return null
+}
+
+function findMatchingTextEnd(start: Comment, rawId: string, stop: Node | null): Comment | null {
+  let depth = 1
+  const explicitClose = rawId ? '/kx:t:' + rawId : '/kx:t'
+  for (let cur = start.nextSibling; cur && cur !== stop; cur = cur.nextSibling) {
+    if (cur.nodeType === COMMENT_NODE) {
+      const data = (cur as Comment).data
+      if (data === 'kx:t' || data.startsWith('kx:t:')) {
+        depth += 1
+      } else if (data === '/kx:t' || data.startsWith('/kx:t:')) {
+        depth -= 1
+        if (depth === 0) {
+          if (!rawId || data === explicitClose || data === '/kx:t') return cur as Comment
+          return null
+        }
+      }
+    }
+  }
+  return null
+}
+
 export class KxedViewPatcher {
-  readonly refs = new Map<number | string, Node>()
-  readonly blocks = new Map<string, BlockAnchor>()
+  private readonly rootScope: SlotScope = createSlotScope()
+  readonly refs: Map<number | string, Node> = this.rootScope.refs
+  readonly blocks: Map<string, BlockAnchor> = this.rootScope.blocks
   private readonly composing = new WeakSet<Element>()
   private _templateId: number | string | null
   private _seq: number
-  private autoSlot = 0
+  private desynced = false
   private ws: WebSocket | null = null
   private sse: EventSource | null = null
   private transportUrl: string | null = null
@@ -211,15 +262,28 @@ export class KxedViewPatcher {
     }
   }
 
-  private parseSlot(raw: string): number | string {
-    if (!raw) return this.autoSlot++
+  private parseSlot(scope: SlotScope, raw: string): number | string {
+    if (!raw) return scope.autoSlot++
     const n = Number(raw)
     const id: number | string = Number.isSafeInteger(n) && String(n) === raw ? n : raw
-    if (typeof id === 'number' && id >= this.autoSlot) this.autoSlot = id + 1
+    if (typeof id === 'number' && id >= scope.autoSlot) scope.autoSlot = id + 1
     return id
   }
 
-  private bindTextSlot(start: Comment, end: Comment, id: number | string) {
+  private bindElementSlots(scope: SlotScope, el: Element) {
+    const sid = el.getAttribute('data-kx-s')
+    if (sid === null) return
+    const trimmed = sid.trim()
+    if (!trimmed) {
+      scope.refs.set(this.parseSlot(scope, ''), el)
+      return
+    }
+    for (const part of trimmed.split(/[\s,]+/)) {
+      if (part) scope.refs.set(this.parseSlot(scope, part), el)
+    }
+  }
+
+  private bindTextSlot(scope: SlotScope, start: Comment, end: Comment, id: number | string) {
     const parent = start.parentNode
     if (!parent) return
     let cur: Node | null = start.nextSibling
@@ -240,80 +304,113 @@ export class KxedViewPatcher {
       parent.insertBefore(textNode, end)
     }
     if (textNode.nodeType !== TEXT_NODE) throw new Error('C5 invariant violated for slot ' + String(id))
-    this.refs.set(id, textNode)
+    scope.refs.set(id, textNode)
   }
 
-  private indexKeys(block: BlockAnchor, first: Node | null, stop: Node | null) {
-    for (let cur = first; cur && cur !== stop; cur = cur.nextSibling) {
+  private hydrateBlockContent(block: BlockAnchor) {
+    block.keys.clear()
+    block.scope = createSlotScope()
+    let hasKeyed = false
+    for (let cur: Node | null = block.start.nextSibling; cur && cur !== block.end;) {
+      if (cur.nodeType === COMMENT_NODE && (cur as Comment).data.startsWith('kx:k:')) {
+        const start = cur as Comment
+        const key = start.data.slice(5)
+        const end = findMatchingComment(start, 'kx:k:' + key, '/kx:k:' + key, block.end)
+        if (!end) {
+          cur = start.nextSibling
+          continue
+        }
+        hasKeyed = true
+        const entryScope = createSlotScope()
+        this.hydrateScope(entryScope, start.nextSibling, end)
+        block.keys.set(key, { kind: 'range', key, start, end, scope: entryScope })
+        cur = end.nextSibling
+        continue
+      }
       if (cur.nodeType === ELEMENT_NODE) {
         const el = cur as Element
         const key = el.getAttribute('data-kx-key') ?? el.getAttribute('data-livecell-key')
-        if (key !== null) block.keys.set(key, { kind: 'el', node: el })
-      } else if (cur.nodeType === COMMENT_NODE && (cur as Comment).data.startsWith('kx:k:')) {
-        const start = cur as Comment
-        const key = start.data.slice(5)
-        for (let scan = cur.nextSibling; scan && scan !== stop; scan = scan.nextSibling) {
-          if (scan.nodeType === COMMENT_NODE && (scan as Comment).data === '/kx:k:' + key) {
-            block.keys.set(key, { kind: 'range', start, end: scan as Comment })
-            cur = scan
-            break
-          }
+        if (key !== null) {
+          hasKeyed = true
+          const entryScope = createSlotScope()
+          this.bindElementSlots(entryScope, el)
+          if (el.firstChild) this.hydrateScope(entryScope, el.firstChild, null)
+          block.keys.set(key, { kind: 'el', key, node: el, scope: entryScope })
+          cur = cur.nextSibling
+          continue
         }
       }
+      cur = cur.nextSibling
+    }
+    if (!hasKeyed) {
+      this.hydrateScope(block.scope, block.start.nextSibling, block.end)
     }
   }
 
-  private hydrateRange(first: Node | null, stop: Node | null) {
-    const blockStack: Array<{ id: string; start: Comment }> = []
-    const textStack: Array<{ id: number | string; start: Comment }> = []
-
-    const walk = (node: Node | null, end: Node | null) => {
-      for (let cur = node; cur && cur !== end;) {
-        const next: Node | null = cur.nextSibling
-        if (cur.nodeType === COMMENT_NODE) {
-          const data = (cur as Comment).data
-          if (data === 'kx:t' || data.startsWith('kx:t:')) {
-            textStack.push({ start: cur as Comment, id: this.parseSlot(data.slice(5)) })
-          } else if (data === '/kx:t' || data.startsWith('/kx:t:')) {
-            const open = textStack.pop()
-            if (open) this.bindTextSlot(open.start, cur as Comment, open.id)
-          } else if (data.startsWith('kx:b:')) {
-            blockStack.push({ id: data.slice(5), start: cur as Comment })
-          } else if (data.startsWith('/kx:b:')) {
-            const bid = data.slice(6)
-            for (let i = blockStack.length - 1; i >= 0; i -= 1) {
-              if (blockStack[i].id === bid) {
-                const open = blockStack.splice(i, 1)[0]
-                const blk: BlockAnchor = { id: bid, start: open.start, end: cur as Comment, keys: new Map() }
-                this.indexKeys(blk, blk.start.nextSibling, blk.end)
-                this.blocks.set(bid, blk)
-                break
-              }
-            }
+  private hydrateScope(scope: SlotScope, first: Node | null, stop: Node | null) {
+    for (let cur = first; cur && cur !== stop;) {
+      const next: Node | null = cur.nextSibling
+      if (cur.nodeType === COMMENT_NODE) {
+        const data = (cur as Comment).data
+        if (data === 'kx:t' || data.startsWith('kx:t:')) {
+          const rawId = data.length > 4 ? data.slice(5) : ''
+          const end = findMatchingTextEnd(cur as Comment, rawId, stop)
+          if (end) {
+            const id = this.parseSlot(scope, rawId)
+            this.bindTextSlot(scope, cur as Comment, end, id)
+            cur = end.nextSibling
+            continue
           }
-        } else if (cur.nodeType === ELEMENT_NODE) {
-          const el = cur as Element
-          const sid = el.getAttribute('data-kx-s')
-          if (sid !== null) this.refs.set(this.parseSlot(sid), el)
-          if (el.firstChild) walk(el.firstChild, null)
+        } else if (data.startsWith('kx:b:')) {
+          const bid = data.slice(5)
+          const numericBid = Number(bid)
+          if (Number.isSafeInteger(numericBid) && String(numericBid) === bid && numericBid >= scope.autoSlot) {
+            scope.autoSlot = numericBid + 1
+          }
+          const end = findMatchingComment(cur as Comment, 'kx:b:' + bid, '/kx:b:' + bid, stop)
+          if (end) {
+            const blk: BlockAnchor = {
+              id: bid,
+              start: cur as Comment,
+              end,
+              scope: createSlotScope(),
+              keys: new Map(),
+            }
+            this.hydrateBlockContent(blk)
+            scope.blocks.set(bid, blk)
+            cur = end.nextSibling
+            continue
+          }
         }
-        cur = next
+      } else if (cur.nodeType === ELEMENT_NODE) {
+        const el = cur as Element
+        this.bindElementSlots(scope, el)
+        if (el.firstChild) this.hydrateScope(scope, el.firstChild, null)
       }
+      cur = next
     }
-    walk(first, stop)
   }
 
   hydrate(): { refsCount: number; blocksCount: number } {
-    this.refs.clear()
-    this.blocks.clear()
-    this.autoSlot = 0
-    this.hydrateRange(this.root.firstChild, null)
-    return { refsCount: this.refs.size, blocksCount: this.blocks.size }
+    this.rootScope.refs.clear()
+    this.rootScope.blocks.clear()
+    this.rootScope.autoSlot = 0
+    this.desynced = false
+    this.hydrateScope(this.rootScope, this.root.firstChild, null)
+    return { refsCount: this.rootScope.refs.size, blocksCount: this.rootScope.blocks.size }
   }
 
   private isProtected(el: Element, force?: boolean): boolean {
     if (force || !isFormControl(el)) return false
     return document.activeElement === el || this.composing.has(el) || globalComposing.has(el)
+  }
+
+  private isLiveNode(node: Node | null | undefined): node is Node {
+    return Boolean(node && this.root.contains(node))
+  }
+
+  private isLiveBlock(block: BlockAnchor | undefined): block is BlockAnchor {
+    return Boolean(block && block.start.parentNode && block.start.parentNode === block.end.parentNode && this.root.contains(block.start))
   }
 
   private itemNodes(entry: KeyedEntry): Node[] {
@@ -333,29 +430,82 @@ export class KxedViewPatcher {
     return target.kind === 'el' ? target.node : target.start
   }
 
-  private insertAndHydrate(block: BlockAnchor, html: string, before: Node) {
+  private insertKeyedItem(block: BlockAnchor, key: string, html: string, before: Node): KeyedEntry | null {
     const parent = block.end.parentNode
-    if (!parent) return
+    if (!parent) return null
     const frag = parseHtmlFragment(html)
     const first = frag.firstChild
-    parent.insertBefore(frag, before)
-    if (first) {
-      this.hydrateRange(first, before)
-      this.indexKeys(block, first, before)
+    const last = frag.lastChild
+    if (first && last && first !== last && first.nodeType === COMMENT_NODE && last.nodeType === COMMENT_NODE && (first as Comment).data === 'kx:k:' + key && (last as Comment).data === '/kx:k:' + key) {
+      const start = first as Comment
+      const end = last as Comment
+      parent.insertBefore(frag, before)
+      const entryScope = createSlotScope()
+      this.hydrateScope(entryScope, start.nextSibling, end)
+      return { kind: 'range', key, start, end, scope: entryScope }
     }
+    if (frag.childNodes.length === 1 && first && first.nodeType === ELEMENT_NODE) {
+      const el = first as Element
+      const attrKey = el.getAttribute('data-kx-key') ?? el.getAttribute('data-livecell-key')
+      if (attrKey === key) {
+        parent.insertBefore(frag, before)
+        const entryScope = createSlotScope()
+        this.bindElementSlots(entryScope, el)
+        if (el.firstChild) this.hydrateScope(entryScope, el.firstChild, null)
+        return { kind: 'el', key, node: el, scope: entryScope }
+      }
+    }
+    const start = document.createComment('kx:k:' + key)
+    const end = document.createComment('/kx:k:' + key)
+    parent.insertBefore(start, before)
+    parent.insertBefore(frag, before)
+    parent.insertBefore(end, before)
+    const entryScope = createSlotScope()
+    this.hydrateScope(entryScope, start.nextSibling, end)
+    return { kind: 'range', key, start, end, scope: entryScope }
   }
 
-  applyOp(op: KxedViewPatchOp): boolean {
+  private findUniqueNestedRef(scope: SlotScope, id: number | string): Node | null {
+    let found: Node | null = null
+    let ambiguous = false
+    const visit = (current: SlotScope) => {
+      if (ambiguous) return
+      for (const block of current.blocks.values()) {
+        if (block.scope.refs.has(id)) {
+          if (found) {
+            ambiguous = true
+            return
+          }
+          found = block.scope.refs.get(id) ?? null
+        }
+        visit(block.scope)
+        for (const entry of block.keys.values()) {
+          if (entry.scope.refs.has(id)) {
+            if (found) {
+              ambiguous = true
+              return
+            }
+            found = entry.scope.refs.get(id) ?? null
+          }
+          visit(entry.scope)
+        }
+      }
+    }
+    visit(scope)
+    return ambiguous ? null : found
+  }
+
+  private applyOpInScope(scope: SlotScope, op: KxedViewPatchOp, allowNestedFallback = false): boolean {
     switch (op.op) {
       case 'SetText': {
-        const node = this.refs.get(op.id)
-        if (!node || node.nodeType !== TEXT_NODE) return false
+        const node = scope.refs.get(op.id) ?? (allowNestedFallback ? this.findUniqueNestedRef(scope, op.id) : null)
+        if (!this.isLiveNode(node) || node.nodeType !== TEXT_NODE) return false
         ;(node as Text).data = op.text == null ? '' : String(op.text)
         return true
       }
       case 'SetAttr': {
-        const el = this.refs.get(op.id)
-        if (!el || el.nodeType !== ELEMENT_NODE) return false
+        const el = scope.refs.get(op.id) ?? (allowNestedFallback ? this.findUniqueNestedRef(scope, op.id) : null)
+        if (!this.isLiveNode(el) || el.nodeType !== ELEMENT_NODE) return false
         if (!isSafeAttrName(op.name)) return false
         const val = op.value == null ? '' : String(op.value)
         if (URL_ATTRS.has(op.name.toLowerCase()) && !isSafeUrl(val)) return false
@@ -367,61 +517,81 @@ export class KxedViewPatcher {
         return true
       }
       case 'RemoveAttr': {
-        const el = this.refs.get(op.id)
-        if (!el || el.nodeType !== ELEMENT_NODE || !isSafeAttrName(op.name)) return false
+        const el = scope.refs.get(op.id) ?? (allowNestedFallback ? this.findUniqueNestedRef(scope, op.id) : null)
+        if (!this.isLiveNode(el) || el.nodeType !== ELEMENT_NODE || !isSafeAttrName(op.name)) return false
         ;(el as Element).removeAttribute(op.name)
         return true
       }
       case 'SetBoolProp': {
-        const el = this.refs.get(op.id)
-        if (!el || el.nodeType !== ELEMENT_NODE) return false
+        const el = scope.refs.get(op.id) ?? (allowNestedFallback ? this.findUniqueNestedRef(scope, op.id) : null)
+        if (!this.isLiveNode(el) || el.nodeType !== ELEMENT_NODE) return false
+        if (!isSafeAttrName(op.prop) || op.prop === '__proto__' || op.prop === 'constructor' || op.prop === 'prototype' || op.prop === 'innerHTML' || op.prop === 'outerHTML') return false
         if ((op.prop === 'checked' || op.prop === 'selected') && this.isProtected(el as Element, op.force)) return true
         ;(el as unknown as Record<string, unknown>)[op.prop] = Boolean(op.value)
         return true
       }
       case 'InsertBefore': {
-        const block = this.blocks.get(String(op.block))
-        const ref = block ? this.refNode(block, op.beforeKey) : null
-        if (!block || !ref || !block.end.parentNode) return false
-        this.insertAndHydrate(block, op.html, ref)
+        const block = scope.blocks.get(String(op.block))
+        if (!this.isLiveBlock(block)) return false
+        const ref = this.refNode(block, op.beforeKey)
+        if (!ref) return false
+        if (op.key != null) {
+          const key = String(op.key)
+          if (block.keys.has(key)) return false
+          const entry = this.insertKeyedItem(block, key, op.html, ref)
+          if (!entry) return false
+          block.keys.set(key, entry)
+          return true
+        }
+        const parent = block.end.parentNode
+        if (!parent) return false
+        const frag = parseHtmlFragment(op.html)
+        parent.insertBefore(frag, ref)
+        this.hydrateBlockContent(block)
         return true
       }
       case 'Remove': {
         if (op.block != null && op.key != null) {
-          const block = this.blocks.get(String(op.block))
-          const entry = block?.keys.get(String(op.key))
-          if (!block || !entry) return false
+          const block = scope.blocks.get(String(op.block))
+          if (!this.isLiveBlock(block)) return false
+          const key = String(op.key)
+          const entry = block.keys.get(key)
+          if (!entry) return false
           for (const node of this.itemNodes(entry)) node.parentNode?.removeChild(node)
-          block.keys.delete(String(op.key))
+          block.keys.delete(key)
           return true
         }
         if (op.id == null) return false
-        const node = this.refs.get(op.id)
-        if (!node || !node.parentNode) return false
+        const node = scope.refs.get(op.id)
+        if (!this.isLiveNode(node) || !node.parentNode) return false
         node.parentNode.removeChild(node)
-        this.refs.delete(op.id)
+        scope.refs.delete(op.id)
         return true
       }
       case 'Move': {
-        const block = this.blocks.get(String(op.block))
-        const entry = block?.keys.get(String(op.key))
-        const ref = block ? this.refNode(block, op.beforeKey) : null
-        if (!block || !entry || !ref || !block.end.parentNode) return false
-        const parent = block.end.parentNode
+        const block = scope.blocks.get(String(op.block))
+        if (!this.isLiveBlock(block)) return false
+        const key = String(op.key)
+        const entry = block.keys.get(key)
+        const ref = this.refNode(block, op.beforeKey)
+        if (!entry || !ref) return false
+        if (op.beforeKey != null && String(op.beforeKey) === key) return true
+        const parent = block.end.parentNode!
         for (const node of this.itemNodes(entry)) atomicMoveNode(parent, node, ref)
         return true
       }
       case 'ReplaceBlock': {
-        const block = this.blocks.get(String(op.block))
-        if (!block || !block.start.parentNode) return false
-        const parent = block.start.parentNode
+        const block = scope.blocks.get(String(op.block))
+        if (!this.isLiveBlock(block)) return false
+        const parent = block.start.parentNode!
         for (let cur = block.start.nextSibling; cur && cur !== block.end;) {
           const next = cur.nextSibling
           parent.removeChild(cur)
           cur = next
         }
-        block.keys.clear()
-        this.insertAndHydrate(block, op.html, block.end)
+        const frag = parseHtmlFragment(op.html)
+        parent.insertBefore(frag, block.end)
+        this.hydrateBlockContent(block)
         return true
       }
       case 'FullSync': {
@@ -436,10 +606,19 @@ export class KxedViewPatcher {
     }
   }
 
+  applyOp(op: KxedViewPatchOp): boolean {
+    return this.applyOpInScope(this.rootScope, op, true)
+  }
+
   applyBatch(ops: KxedViewPatchOp[], seq?: number): { ok: true; seq: number } | { ok: false; reason: string } {
-    if (seq != null && seq !== this._seq + 1) return { ok: false, reason: 'seq_mismatch' }
+    const hasFullSync = ops.some((op) => op.op === 'FullSync')
+    if (this.desynced && !hasFullSync) return { ok: false, reason: 'desynced' }
+    if (!hasFullSync && seq != null && seq !== this._seq + 1) return { ok: false, reason: 'seq_mismatch' }
     for (let i = 0; i < ops.length; i += 1) {
-      if (!this.applyOp(ops[i])) return { ok: false, reason: 'op_failed' }
+      if (!this.applyOp(ops[i])) {
+        if (i > 0) this.desynced = true
+        return { ok: false, reason: 'op_failed' }
+      }
     }
     if (seq != null) this._seq = seq
     return { ok: true, seq: this._seq }
@@ -459,12 +638,12 @@ export class KxedViewPatcher {
     return true
   }
 
-  private applyKeyedWireOp(slot: number, op: WireKeyedPatchOp): boolean {
+  private applyKeyedWireOp(scope: SlotScope, slot: number, op: WireKeyedPatchOp): boolean {
     if ('Remove' in op) {
-      return this.applyOp({ op: 'Remove', block: slot, key: listKeyToString(op.Remove.key) })
+      return this.applyOpInScope(scope, { op: 'Remove', block: slot, key: listKeyToString(op.Remove.key) })
     }
     if ('InsertBefore' in op) {
-      return this.applyOp({
+      return this.applyOpInScope(scope, {
         op: 'InsertBefore',
         block: slot,
         beforeKey: op.InsertBefore.before_key ? listKeyToString(op.InsertBefore.before_key) : null,
@@ -473,7 +652,7 @@ export class KxedViewPatcher {
       })
     }
     if ('MoveBefore' in op) {
-      return this.applyOp({
+      return this.applyOpInScope(scope, {
         op: 'Move',
         block: slot,
         key: listKeyToString(op.MoveBefore.key),
@@ -481,45 +660,37 @@ export class KxedViewPatcher {
       })
     }
     if ('Replace' in op) {
-      const block = this.blocks.get(String(slot))
+      const block = scope.blocks.get(String(slot))
+      if (!this.isLiveBlock(block)) return false
       const key = listKeyToString(op.Replace.key)
-      const entry = block?.keys.get(key)
-      if (!block || !entry) return false
+      const entry = block.keys.get(key)
+      if (!entry) return false
       const nodes = this.itemNodes(entry)
       const anchor = nodes[0]
-      const parent = anchor?.parentNode
-      if (!parent) return false
-      this.insertAndHydrate(block, op.Replace.html, anchor)
+      if (!anchor?.parentNode) return false
+      const newEntry = this.insertKeyedItem(block, key, op.Replace.html, anchor)
+      if (!newEntry) return false
       for (const node of nodes) node.parentNode?.removeChild(node)
+      block.keys.set(key, newEntry)
       return true
     }
-    const block = this.blocks.get(String(slot))
+    const block = scope.blocks.get(String(slot))
+    if (!this.isLiveBlock(block)) return false
     const key = listKeyToString(op.Patch.key)
-    const entry = block?.keys.get(key)
-    if (!block || !entry) return false
-    if (entry.kind === 'el') {
-      const childPatcher = new KxedViewPatcher(entry.node, { initialSeq: this._seq })
-      try {
-        for (const subOp of op.Patch.ops) {
-          if (!childPatcher.applyWireOp(subOp)) return false
-        }
-        return true
-      } finally {
-        childPatcher.destroy()
-      }
-    }
+    const entry = block.keys.get(key)
+    if (!entry) return false
     for (const subOp of op.Patch.ops) {
-      if (!this.applyWireOp(subOp)) return false
+      if (!this.applyWireOpInScope(entry.scope, subOp)) return false
     }
     return true
   }
 
-  applyWireOp(op: WirePatchOp): boolean {
+  private applyWireOpInScope(scope: SlotScope, op: WirePatchOp): boolean {
     if ('SetText' in op) {
-      return this.applyOp({ op: 'SetText', id: op.SetText.slot, text: op.SetText.text })
+      return this.applyOpInScope(scope, { op: 'SetText', id: op.SetText.slot, text: op.SetText.text })
     }
     if ('SetAttr' in op) {
-      return this.applyOp({
+      return this.applyOpInScope(scope, {
         op: 'SetAttr',
         id: op.SetAttr.slot,
         name: op.SetAttr.name,
@@ -528,10 +699,10 @@ export class KxedViewPatcher {
       })
     }
     if ('RemoveAttr' in op) {
-      return this.applyOp({ op: 'RemoveAttr', id: op.RemoveAttr.slot, name: op.RemoveAttr.name })
+      return this.applyOpInScope(scope, { op: 'RemoveAttr', id: op.RemoveAttr.slot, name: op.RemoveAttr.name })
     }
     if ('SetBoolProp' in op) {
-      return this.applyOp({
+      return this.applyOpInScope(scope, {
         op: 'SetBoolProp',
         id: op.SetBoolProp.slot,
         prop: op.SetBoolProp.name,
@@ -539,17 +710,21 @@ export class KxedViewPatcher {
       })
     }
     if ('ReplaceBlock' in op) {
-      return this.applyOp({ op: 'ReplaceBlock', block: op.ReplaceBlock.slot, html: op.ReplaceBlock.html })
+      return this.applyOpInScope(scope, { op: 'ReplaceBlock', block: op.ReplaceBlock.slot, html: op.ReplaceBlock.html })
     }
     if ('PatchChild' in op) {
+      const block = scope.blocks.get(String(op.PatchChild.slot))
+      if (!this.isLiveBlock(block)) return false
       for (const subOp of op.PatchChild.ops) {
-        if (!this.applyWireOp(subOp)) return false
+        if (!this.applyWireOpInScope(block.scope, subOp)) return false
       }
       return true
     }
     if ('KeyedList' in op) {
+      const block = scope.blocks.get(String(op.KeyedList.slot))
+      if (!this.isLiveBlock(block)) return false
       for (const keyedOp of op.KeyedList.ops) {
-        if (!this.applyKeyedWireOp(op.KeyedList.slot, keyedOp)) return false
+        if (!this.applyKeyedWireOp(scope, op.KeyedList.slot, keyedOp)) return false
       }
       return true
     }
@@ -559,6 +734,10 @@ export class KxedViewPatcher {
     return false
   }
 
+  applyWireOp(op: WirePatchOp): boolean {
+    return this.applyWireOpInScope(this.rootScope, op)
+  }
+
   applyFrame(frame: WirePatchFrame): { ok: true; seq: number } | { ok: false; reason: string } {
     const fullSync = frame.ops.find((op): op is { FullSync: { html: string } } => 'FullSync' in op)
     if (fullSync) {
@@ -566,9 +745,13 @@ export class KxedViewPatcher {
       this.opts.onSync?.(this._seq)
       return { ok: true, seq: this._seq }
     }
+    if (this.desynced) return { ok: false, reason: 'desynced' }
     if (frame.base_seq !== this._seq) return { ok: false, reason: 'seq_mismatch' }
     for (let i = 0; i < frame.ops.length; i += 1) {
-      if (!this.applyWireOp(frame.ops[i])) return { ok: false, reason: 'op_failed' }
+      if (!this.applyWireOpInScope(this.rootScope, frame.ops[i])) {
+        if (i > 0) this.desynced = true
+        return { ok: false, reason: 'op_failed' }
+      }
     }
     this._seq = frame.next_seq
     this.opts.onPatch?.(this._seq)

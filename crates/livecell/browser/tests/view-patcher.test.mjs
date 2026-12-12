@@ -262,3 +262,218 @@ test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrat
     await opened.close()
   }
 })
+
+test('real Chromium fixes all 4 silent-mispatch counterexamples, dynamic attr slots, follow-up updates after InsertBefore, large keys, and half-frame FullSync recovery', async () => {
+  const body = `
+    <div id="case-list"><ul><!--kx:b:0--><!--kx:k:1--><li><!--kx:t-->AAA<!--/kx:t--></li><!--/kx:k:1--><!--kx:k:2--><li><!--kx:t-->BBB<!--/kx:t--></li><!--/kx:k:2--><!--kx:k:3--><li><!--kx:t-->CCC<!--/kx:t--></li><!--/kx:k:3--><!--/kx:b:0--></ul></div>
+    <div id="case-table"><table><tbody><!--kx:b:0--><!--kx:k:1--><tr data-kx-s="0" data-id="1"><td><!--kx:t-->1<!--/kx:t--></td><td><!--kx:t-->AAA<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:1--><!--kx:k:2--><tr data-kx-s="0" data-id="2"><td><!--kx:t-->2<!--/kx:t--></td><td><!--kx:t-->BBB<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:2--><!--kx:k:3--><tr data-kx-s="0" data-id="3"><td><!--kx:t-->3<!--/kx:t--></td><td><!--kx:t-->CCC<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:3--><!--/kx:b:0--></tbody></table></div>
+    <div id="case-nested"><div><b><!--kx:t-->parent<!--/kx:t--></b><!--kx:b:1--><span><!--kx:t-->child<!--/kx:t--></span><!--/kx:b:1--><p><!--kx:t-->tail<!--/kx:t--></p></div></div>
+    <div id="case-escaped"><p><!--kx:t-->A<!--/kx:t--></p></div>
+    <div id="case-attr"><p data-kx-s="0,1" title="abc" data-state="on"><!--kx:t-->first<!--/kx:t--></p></div>
+    <div id="case-half-frame"><div><span><!--kx:t-->init<!--/kx:t--></span></div></div>`
+
+  const opened = await openPage(browser, body)
+  try {
+    const { page } = opened
+    const result = await page.evaluate(() => {
+      const stripComments = (el) => el.innerHTML.replace(/<!--[\s\S]*?-->/g, '')
+
+      // 1. list-second-text + list-append + follow-up Patch/Move/Replace/Remove + large key
+      const listRoot = document.getElementById('case-list')
+      const listPatcher = window.Kxed.viewPatcher(listRoot)
+      const listRes1 = listPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ KeyedList: { slot: 0, ops: [{ Patch: { key: { UInt: 2 }, ops: [{ SetText: { slot: 0, text: 'changed' } }] } }] } }],
+      })
+      const listAfter1 = stripComments(listRoot)
+
+      const listRes2 = listPatcher.applyFrame({
+        base_seq: 1,
+        next_seq: 2,
+        templates: [],
+        ops: [
+          {
+            KeyedList: {
+              slot: 0,
+              ops: [{ InsertBefore: { before_key: null, key: { UInt: 4 }, html: '<li><!--kx:t-->DDD<!--/kx:t--></li>' } }, { InsertBefore: { before_key: null, key: { Str: '9007199254740993' }, html: '<li><!--kx:t-->big<!--/kx:t--></li>' } }],
+            },
+          },
+        ],
+      })
+      const listRes3 = listPatcher.applyFrame({
+        base_seq: 2,
+        next_seq: 3,
+        templates: [],
+        ops: [
+          {
+            KeyedList: {
+              slot: 0,
+              ops: [{ Patch: { key: { UInt: 4 }, ops: [{ SetText: { slot: 0, text: 'DDD-v2' } }] } }, { Patch: { key: { UInt: '9007199254740993' }, ops: [{ SetText: { slot: 0, text: 'big-v2' } }] } }, { MoveBefore: { before_key: { UInt: 1 }, key: { UInt: '9007199254740993' } } }],
+            },
+          },
+        ],
+      })
+      const listAfter3 = stripComments(listRoot)
+      const dupInsertRes = listPatcher.applyFrame({
+        base_seq: 3,
+        next_seq: 4,
+        templates: [],
+        ops: [{ KeyedList: { slot: 0, ops: [{ InsertBefore: { before_key: null, key: { UInt: 4 }, html: '<li>dup</li>' } }] } }],
+      })
+
+      // 2. table-second-text (dynamic attr slot 0 on <tr> + 3 text slots 1,2,3)
+      const tableRoot = document.getElementById('case-table')
+      const tablePatcher = window.Kxed.viewPatcher(tableRoot)
+      const tableRes = tablePatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ KeyedList: { slot: 0, ops: [{ Patch: { key: { UInt: 2 }, ops: [{ SetText: { slot: 2, text: 'changed' } }] } }] } }],
+      })
+      const tableAfter = stripComments(tableRoot)
+
+      // 3. nested-text (PatchChild scopes to block 1; block 1 advances parent autoSlot to 2)
+      const nestedRoot = document.getElementById('case-nested')
+      const nestedPatcher = window.Kxed.viewPatcher(nestedRoot)
+      const nestedRes1 = nestedPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ PatchChild: { slot: 1, ops: [{ SetText: { slot: 0, text: 'changed' } }] } }],
+      })
+      const nestedAfter1 = stripComments(nestedRoot)
+      const nestedRes2 = nestedPatcher.applyFrame({
+        base_seq: 1,
+        next_seq: 2,
+        templates: [],
+        ops: [{ SetText: { slot: 2, text: 'tail-2' } }],
+      })
+      const nestedAfter2 = stripComments(nestedRoot)
+      const nestedMissingRes = nestedPatcher.applyFrame({
+        base_seq: 2,
+        next_seq: 3,
+        templates: [],
+        ops: [{ PatchChild: { slot: 99, ops: [{ SetText: { slot: 0, text: 'wrong' } }] } }],
+      })
+
+      // 4. escaped plain-text SetText (no double-escaping)
+      const escapedRoot = document.getElementById('case-escaped')
+      const escapedPatcher = window.Kxed.viewPatcher(escapedRoot)
+      const escapedRes = escapedPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ SetText: { slot: 0, text: 'C & D <E>' } }],
+      })
+      const escapedAfter = stripComments(escapedRoot)
+      const escapedText = escapedRoot.textContent
+
+      // 5. dynamic attr + after-attr text (multi-slot data-kx-s="0,1")
+      const attrRoot = document.getElementById('case-attr')
+      const attrPatcher = window.Kxed.viewPatcher(attrRoot)
+      const attrRes1 = attrPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ SetAttr: { slot: 0, name: 'title', value: 'new', force: false } }, { RemoveAttr: { slot: 1, name: 'data-state' } }, { SetText: { slot: 2, text: 'second' } }],
+      })
+      const attrAfter = stripComments(attrRoot)
+
+      // 6. half-frame failure must not advance seq, blocks subsequent incremental frames, and recovers via FullSync
+      const halfRoot = document.getElementById('case-half-frame')
+      const halfPatcher = window.Kxed.viewPatcher(halfRoot)
+      const halfFail = halfPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ SetText: { slot: 0, text: 'partial' } }, { SetText: { slot: 99, text: 'boom' } }],
+      })
+      const seqAfterHalfFail = halfPatcher.lastAppliedSeq
+      const blockedAfterDesync = halfPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ SetText: { slot: 0, text: 'should-block' } }],
+      })
+      const recovered = halfPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 2,
+        templates: [],
+        ops: [{ FullSync: { html: '<div><span><!--kx:t-->synced<!--/kx:t--></span></div>' } }],
+      })
+      const afterRecoveryPatch = halfPatcher.applyFrame({
+        base_seq: 2,
+        next_seq: 3,
+        templates: [],
+        ops: [{ SetText: { slot: 0, text: 'healthy' } }],
+      })
+      const halfFinal = stripComments(halfRoot)
+
+      return {
+        listRes1,
+        listAfter1,
+        listRes2,
+        listRes3,
+        listAfter3,
+        dupInsertRes,
+        tableRes,
+        tableAfter,
+        nestedRes1,
+        nestedAfter1,
+        nestedRes2,
+        nestedAfter2,
+        nestedMissingRes,
+        nestedSeqAfterMissing: nestedPatcher.lastAppliedSeq,
+        escapedRes,
+        escapedAfter,
+        escapedText,
+        attrRes1,
+        attrAfter,
+        halfFail,
+        seqAfterHalfFail,
+        blockedAfterDesync,
+        recovered,
+        afterRecoveryPatch,
+        halfFinal,
+      }
+    })
+    await nextFrame(page)
+
+    assert.deepEqual(result.listRes1, { ok: true, seq: 1 })
+    assert.equal(result.listAfter1, '<ul><li>AAA</li><li>changed</li><li>CCC</li></ul>')
+    assert.deepEqual(result.listRes2, { ok: true, seq: 2 })
+    assert.deepEqual(result.listRes3, { ok: true, seq: 3 })
+    assert.equal(result.listAfter3, '<ul><li>big-v2</li><li>AAA</li><li>changed</li><li>CCC</li><li>DDD-v2</li></ul>')
+    assert.deepEqual(result.dupInsertRes, { ok: false, reason: 'op_failed' })
+
+    assert.deepEqual(result.tableRes, { ok: true, seq: 1 })
+    assert.equal(result.tableAfter, '<table><tbody><tr data-kx-s="0" data-id="1"><td>1</td><td>AAA</td><td>next</td></tr><tr data-kx-s="0" data-id="2"><td>2</td><td>changed</td><td>next</td></tr><tr data-kx-s="0" data-id="3"><td>3</td><td>CCC</td><td>next</td></tr></tbody></table>')
+
+    assert.deepEqual(result.nestedRes1, { ok: true, seq: 1 })
+    assert.equal(result.nestedAfter1, '<div><b>parent</b><span>changed</span><p>tail</p></div>')
+    assert.deepEqual(result.nestedRes2, { ok: true, seq: 2 })
+    assert.equal(result.nestedAfter2, '<div><b>parent</b><span>changed</span><p>tail-2</p></div>')
+    assert.deepEqual(result.nestedMissingRes, { ok: false, reason: 'op_failed' })
+    assert.equal(result.nestedSeqAfterMissing, 2)
+
+    assert.deepEqual(result.escapedRes, { ok: true, seq: 1 })
+    assert.equal(result.escapedText, 'C & D <E>')
+    assert.equal(result.escapedAfter, '<p>C &amp; D &lt;E&gt;</p>')
+
+    assert.deepEqual(result.attrRes1, { ok: true, seq: 1 })
+    assert.equal(result.attrAfter, '<p data-kx-s="0,1" title="new">second</p>')
+
+    assert.deepEqual(result.halfFail, { ok: false, reason: 'op_failed' })
+    assert.equal(result.seqAfterHalfFail, 0)
+    assert.deepEqual(result.blockedAfterDesync, { ok: false, reason: 'desynced' })
+    assert.deepEqual(result.recovered, { ok: true, seq: 2 })
+    assert.deepEqual(result.afterRecoveryPatch, { ok: true, seq: 3 })
+    assert.equal(result.halfFinal, '<div><span>healthy</span></div>')
+
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

@@ -17,7 +17,7 @@ export interface WireCommandError {
   fields?: Record<string, string[]>
 }
 
-export type WireListKey = { UInt: number } | { Int: number } | { Str: string }
+export type WireListKey = { UInt: number | string } | { Int: number | string } | { Str: string }
 
 export interface WireTemplateDef {
   id: number
@@ -88,6 +88,15 @@ const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'rev
 const EFFECT_KEYS = ['kind', 'target', 'html', 'frame', 'url', 'errors', 'name', 'payload', 'reason', 'key', 'at', 'limit'] as const
 const REMOUNT_REASONS = new Set(['gone', 'unavailable'])
 const MAX_U32 = 0xffffffff
+const MAX_U64_STR = '18446744073709551615'
+const MAX_I64_STR = '9223372036854775807'
+const MIN_I64_ABS_STR = '9223372036854775808'
+const UINT_STRING_RE = /^(?:0|[1-9][0-9]{0,19})$/
+const INT_STRING_RE = /^-?(?:0|[1-9][0-9]{0,18})$/
+
+function isDecimalWithin(digits: string, maxDigits: string): boolean {
+  return digits.length < maxDigits.length || (digits.length === maxDigits.length && digits <= maxDigits)
+}
 
 export function decodeWireResponse(value: unknown): WireResponse {
   auditJsonFrame(value)
@@ -257,11 +266,24 @@ function decodeListKey(value: unknown, path: string): WireListKey {
   const keys = Object.keys(record)
   if (keys.length !== 1) invalid(path, 'must be a single-variant ListKey')
   const tag = keys[0]
-  if (tag === 'UInt') return { UInt: readSafeInteger(record.UInt, `${path}.UInt`) }
+  if (tag === 'UInt') {
+    const raw = record.UInt
+    if (typeof raw === 'string') {
+      if (!UINT_STRING_RE.test(raw) || !isDecimalWithin(raw, MAX_U64_STR)) invalid(`${path}.UInt`, 'must be an unsigned 64-bit integer string')
+      return { UInt: raw }
+    }
+    return { UInt: readSafeInteger(raw, `${path}.UInt`) }
+  }
   if (tag === 'Int') {
-    const num = record.Int
-    if (typeof num !== 'number' || !Number.isSafeInteger(num)) invalid(`${path}.Int`, 'must be a safe integer')
-    return { Int: num }
+    const raw = record.Int
+    if (typeof raw === 'string') {
+      if (!INT_STRING_RE.test(raw) || raw === '-0') invalid(`${path}.Int`, 'must be a signed 64-bit integer string')
+      const within = raw.startsWith('-') ? isDecimalWithin(raw.slice(1), MIN_I64_ABS_STR) : isDecimalWithin(raw, MAX_I64_STR)
+      if (!within) invalid(`${path}.Int`, 'must be a signed 64-bit integer string')
+      return { Int: raw }
+    }
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw)) invalid(`${path}.Int`, 'must be a safe integer')
+    return { Int: raw }
   }
   return { Str: readString(record.Str, `${path}.Str`, MAX_WIRE_FIELD_BYTES, true) }
 }
