@@ -259,10 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn live_workspace_plan_includes_all_17_crates_with_layers_before_facade() {
+    fn live_workspace_plan_includes_all_20_crates_with_layers_before_facade() {
         let root = crate::support::workspace_root();
         let plan = super::load(&root).unwrap();
-        assert_eq!(plan.crates.len(), 17);
+        assert_eq!(plan.crates.len(), 20);
         let pos = |name: &str| {
             plan.crates
                 .iter()
@@ -271,6 +271,18 @@ mod tests {
         };
         let facade = pos("kxed");
         assert_eq!(facade, plan.crates.len() - 1, "kxed must be published last");
+        assert!(
+            pos("kxed-view-core") < pos("kxed-view"),
+            "kxed-view-core must be published before kxed-view"
+        );
+        assert!(
+            pos("kxed-view-macros") < pos("kxed-view"),
+            "kxed-view-macros must be published before kxed-view"
+        );
+        assert!(
+            pos("kxed-view") < pos("kxed-livecell"),
+            "kxed-view must be published before kxed-livecell"
+        );
         for upstream in [
             "kxed-chitchat",
             "kxed-fred",
@@ -279,6 +291,9 @@ mod tests {
             "kxed-duration",
             "kxed-i18n",
             "kxed-utils",
+            "kxed-view-core",
+            "kxed-view-macros",
+            "kxed-view",
             "kxed-macros",
             "kxed-core",
             "kxed-cli-ops",

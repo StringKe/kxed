@@ -117,7 +117,7 @@ fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
             </body>
         </html>
     }
-    .render_to_string()
+    .render_to_clean_string()
 }
 
 #[derive(Default)]
@@ -160,7 +160,8 @@ impl kxed_view::View for TitleTagView<'_> {
             kxed_view::EvalMode::EvalSlot { .. }
             | kxed_view::EvalMode::DispatchEvent { .. }
             | kxed_view::EvalMode::CountEventMatches { .. }
-            | kxed_view::EvalMode::DispatchByPath { .. } => {}
+            | kxed_view::EvalMode::DispatchByPath { .. }
+            | kxed_view::EvalMode::CountByPath { .. } => {}
         }
     }
 }

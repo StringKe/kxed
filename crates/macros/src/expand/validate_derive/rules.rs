@@ -14,15 +14,15 @@ pub(super) struct FieldRules {
 }
 
 pub(super) enum BoundRange {
-    Min(Expr),
-    Max(Expr),
-    Between(Expr, Expr),
-    Equal(Expr),
+    Min(Box<Expr>),
+    Max(Box<Expr>),
+    Between(Box<Expr>, Box<Expr>),
+    Equal(Box<Expr>),
 }
 
 pub(super) enum PatternArg {
     Lit(LitStr),
-    Expr(Expr),
+    Expr(Box<Expr>),
 }
 
 pub(super) enum Rule {
@@ -33,7 +33,7 @@ pub(super) enum Rule {
     Range(BoundRange),
     Unit(&'static str),
     Ip(&'static str),
-    Arg(&'static str, Expr),
+    Arg(&'static str, Box<Expr>),
     Matches(Path),
     Pattern(PatternArg),
 }
@@ -115,7 +115,8 @@ fn parse_one_rule(out: &mut FieldRules, meta: &ParseNestedMeta<'_>) -> syn::Resu
     {
         let content;
         syn::parenthesized!(content in meta.input);
-        out.rules.push(Rule::Arg(arg_rule, content.parse()?));
+        out.rules
+            .push(Rule::Arg(arg_rule, Box::new(content.parse()?)));
     } else if meta.path.is_ident("matches") {
         let content;
         syn::parenthesized!(content in meta.input);
@@ -126,7 +127,7 @@ fn parse_one_rule(out: &mut FieldRules, meta: &ParseNestedMeta<'_>) -> syn::Resu
         let arg = if content.peek(LitStr) {
             PatternArg::Lit(content.parse()?)
         } else {
-            PatternArg::Expr(content.parse()?)
+            PatternArg::Expr(Box::new(content.parse()?))
         };
         out.rules.push(Rule::Pattern(arg));
     } else {
@@ -194,13 +195,13 @@ fn finish_bounds(
     meta: &ParseNestedMeta<'_>,
 ) -> syn::Result<BoundRange> {
     match (min, max, equal) {
-        (None, None, Some(eq)) => Ok(BoundRange::Equal(eq)),
+        (None, None, Some(eq)) => Ok(BoundRange::Equal(Box::new(eq))),
         (Some(_), _, Some(_)) | (_, Some(_), Some(_)) => {
             Err(meta.error("`equal` cannot be combined with `min` or `max`"))
         }
-        (Some(lo), Some(hi), None) => Ok(BoundRange::Between(lo, hi)),
-        (Some(lo), None, None) => Ok(BoundRange::Min(lo)),
-        (None, Some(hi), None) => Ok(BoundRange::Max(hi)),
+        (Some(lo), Some(hi), None) => Ok(BoundRange::Between(Box::new(lo), Box::new(hi))),
+        (Some(lo), None, None) => Ok(BoundRange::Min(Box::new(lo))),
+        (None, Some(hi), None) => Ok(BoundRange::Max(Box::new(hi))),
         (None, None, None) => Err(meta.error("specify at least one of `min`, `max`, or `equal`")),
     }
 }
