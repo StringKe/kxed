@@ -1,6 +1,5 @@
 use super::{
-    map_store_error, ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectWriter,
-    MAX_LIST_PAGE,
+    ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectWriter, MAX_LIST_PAGE,
 };
 use futures_util::TryStreamExt;
 use object_store::path::Path;
@@ -93,7 +92,10 @@ impl ObjectStoreClient {
         from: &Path,
         to: &Path,
     ) -> Result<(), ObjectStoreError> {
-        self.store.copy(from, to).await.map_err(map_store_error)?;
+        self.store
+            .copy(from, to)
+            .await
+            .map_err(super::map_store_error)?;
         self.mirror_object(to).await
     }
 

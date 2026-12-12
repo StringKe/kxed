@@ -729,7 +729,7 @@ export interface Rpc {
     toggle(input: ToggleTaskInput, options?: CallOptions): Promise<TaskItem>
   }
   session: {
-    /** 当前身份、租户、角色与权限。 */
+    /** 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。 */
     current(input?: null, options?: CallOptions): Promise<SessionSnapshot>
   }
   task: {
