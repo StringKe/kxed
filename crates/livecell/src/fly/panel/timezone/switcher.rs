@@ -249,10 +249,10 @@ impl TimezoneSwitcher {
             ));
         }
         ctx.render(switch, sink);
-        sink.buf
-            .push_static("<span hidden=\"\" data-kxed-tz-set-cookie=\"");
-        sink.buf.push_attr_escaped(&self.set_cookie_header(current));
-        sink.buf.push_static("\"></span>");
+        let set_cookie = self.set_cookie_header(current);
+        sink.render(kxed_view::view! {
+            <span hidden data-kxed-tz-set-cookie=&set_cookie></span>
+        });
         push_script(sink, timezone_cookie_script());
     }
 

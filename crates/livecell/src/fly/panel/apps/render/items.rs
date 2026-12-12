@@ -3,6 +3,7 @@ use super::super::AppLink;
 use crate::fly::i18n;
 use crate::sdui::icons;
 use crate::sdui::{PreEscaped, RenderCtx, RenderSink, RenderSsr};
+use kxed_view::{view, Lazy};
 
 pub(super) fn render_category(
     ctx: &RenderCtx<'_>,
@@ -14,18 +15,21 @@ pub(super) fn render_category(
         .name
         .map(str::to_owned)
         .unwrap_or_else(|| i18n::text(ctx, "fly-apps-uncategorized", &[]));
-    sink.buf.push_static(
-        "<section class=\"kxed-fly-app-category\" data-kxed-app-category=\"\"><div class=\"kxed-fly-app-category-header\"><span class=\"kxed-fly-app-category-title\">",
-    );
-    sink.buf.push_escaped(&title);
-    sink.buf.push_static(
-        "</span><span class=\"kxed-fly-app-category-count\" aria-hidden=\"true\">",
-    );
-    sink.buf.push_usize(section.total_items);
-    sink.buf
-        .push_static("</span></div><div class=\"kxed-fly-app-switcher-group\">");
-    render_entries(&section.entries, is_flat_menu, sink);
-    sink.buf.push_static("</div></section>");
+    sink.render(view! {
+        <section class="kxed-fly-app-category" data-kxed-app-category="">
+            <div class="kxed-fly-app-category-header">
+                <span class="kxed-fly-app-category-title">{&title}</span>
+                <span class="kxed-fly-app-category-count" aria-hidden="true">
+                    {section.total_items}
+                </span>
+            </div>
+            <div class="kxed-fly-app-switcher-group">
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    render_entries(&section.entries, is_flat_menu, s);
+                })}
+            </div>
+        </section>
+    });
 }
 
 pub(super) fn render_entries(
@@ -45,46 +49,47 @@ fn render_folder(folder: &AppFolder<'_>, sink: &mut RenderSink<'_>) {
     let expanded = if folder.has_active { "true" } else { "false" };
     let body_id = format!("kxed-fly-app-{}", folder.key);
 
-    sink.buf
-        .push_static("<div class=\"kxed-fly-app-folder\" data-kxed-app-folder=\"");
-    sink.buf.push_attr_escaped(&folder.key);
-    sink.buf.push_static("\" data-kxed-folder-open=\"");
-    sink.buf.push_static(expanded);
-    sink.buf.push_static(
-        "\"><button type=\"button\" class=\"kxed-fly-app-folder-trigger\" data-kxed-folder-toggle=\"",
-    );
-    sink.buf.push_attr_escaped(&folder.key);
-    sink.buf.push_static("\" aria-expanded=\"");
-    sink.buf.push_static(expanded);
-    sink.buf.push_static("\" aria-controls=\"");
-    sink.buf.push_attr_escaped(&body_id);
-    sink.buf.push_static(
-        "\" x-on:click=\"toggleFolder($event)\"><span class=\"kxed-fly-app-folder-icon\" aria-hidden=\"true\">",
-    );
-    icons::folder().render_to(sink);
-    sink.buf
-        .push_static("</span><span class=\"kxed-fly-app-folder-name\">");
-    sink.buf.push_escaped(folder.name);
-    sink.buf.push_static(
-        "</span><span class=\"kxed-fly-app-folder-count\" aria-hidden=\"true\">",
-    );
-    sink.buf.push_usize(folder.items.len());
-    sink.buf.push_static("</span></button><div id=\"");
-    sink.buf.push_attr_escaped(&body_id);
-    sink.buf
-        .push_static("\" class=\"kxed-fly-app-folder-body\" role=\"region\" aria-label=\"");
-    sink.buf.push_attr_escaped(folder.name);
-    sink.buf.push_static("\"");
-    if !folder.has_active {
-        sink.buf.push_static(" inert=\"\"");
-    }
-    sink.buf.push_static(
-        "><div class=\"kxed-fly-app-folder-items\"><div class=\"kxed-fly-app-folder-list\">",
-    );
-    for app in &folder.items {
-        render_item(app, false, sink);
-    }
-    sink.buf.push_static("</div></div></div></div>");
+    sink.render(view! {
+        <div
+            class="kxed-fly-app-folder"
+            data-kxed-app-folder=&folder.key
+            data-kxed-folder-open=expanded
+        >
+            <button
+                type="button"
+                class="kxed-fly-app-folder-trigger"
+                data-kxed-folder-toggle=&folder.key
+                aria-expanded=expanded
+                aria-controls=&body_id
+                x-on:click="toggleFolder($event)"
+            >
+                <span class="kxed-fly-app-folder-icon" aria-hidden="true">
+                    {Lazy::new(|s: &mut RenderSink<'_>| icons::folder().render_to(s))}
+                </span>
+                <span class="kxed-fly-app-folder-name">{folder.name}</span>
+                <span class="kxed-fly-app-folder-count" aria-hidden="true">
+                    {folder.items.len()}
+                </span>
+            </button>
+            <div
+                id=&body_id
+                class="kxed-fly-app-folder-body"
+                role="region"
+                aria-label=folder.name
+                inert={!folder.has_active}
+            >
+                <div class="kxed-fly-app-folder-items">
+                    <div class="kxed-fly-app-folder-list">
+                        {Lazy::new(|s: &mut RenderSink<'_>| {
+                            for app in &folder.items {
+                                render_item(app, false, s);
+                            }
+                        })}
+                    </div>
+                </div>
+            </div>
+        </div>
+    });
 }
 
 pub(super) fn render_leading(app: &AppLink, sink: &mut RenderSink<'_>) {
@@ -95,10 +100,11 @@ pub(super) fn render_leading(app: &AppLink, sink: &mut RenderSink<'_>) {
 }
 
 fn render_icon(icon: &PreEscaped<String>, sink: &mut RenderSink<'_>) {
-    sink.buf
-        .push_static("<span class=\"kxed-fly-app-icon\" aria-hidden=\"true\">");
-    icon.render_to(sink);
-    sink.buf.push_static("</span>");
+    sink.render(view! {
+        <span class="kxed-fly-app-icon" aria-hidden="true">
+            {Lazy::new(|s: &mut RenderSink<'_>| icon.render_to(s))}
+        </span>
+    });
 }
 
 fn render_initial(name: &str, sink: &mut RenderSink<'_>) {
@@ -107,10 +113,9 @@ fn render_initial(name: &str, sink: &mut RenderSink<'_>) {
         .next()
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_default();
-    sink.buf
-        .push_static("<span class=\"kxed-fly-app-badge\" aria-hidden=\"true\">");
-    sink.buf.push_escaped(&initial);
-    sink.buf.push_static("</span>");
+    sink.render(view! {
+        <span class="kxed-fly-app-badge" aria-hidden="true">{&initial}</span>
+    });
 }
 
 fn search_haystack(app: &AppLink) -> String {
@@ -129,18 +134,16 @@ fn search_haystack(app: &AppLink) -> String {
 }
 
 fn render_item_body(app: &AppLink, sink: &mut RenderSink<'_>) {
-    render_leading(app, sink);
-    sink.buf
-        .push_static("<span class=\"kxed-fly-app-meta\"><span class=\"kxed-fly-app-name\">");
-    sink.buf.push_escaped(app.name());
-    sink.buf.push_static("</span>");
-    if let Some(description) = app.description_text().filter(|d| !d.is_empty()) {
-        sink.buf
-            .push_static("<span class=\"kxed-fly-app-description\">");
-        sink.buf.push_escaped(description);
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</span>");
+    let description = app.description_text().filter(|d| !d.is_empty());
+    sink.render(view! {
+        {Lazy::new(|s: &mut RenderSink<'_>| render_leading(app, s))}
+        <span class="kxed-fly-app-meta">
+            <span class="kxed-fly-app-name">{app.name()}</span>
+            @if let Some(description) = description {
+                <span class="kxed-fly-app-description">{description}</span>
+            }
+        </span>
+    });
 }
 
 fn render_item(app: &AppLink, is_flat_menu: bool, sink: &mut RenderSink<'_>) {
@@ -150,37 +153,36 @@ fn render_item(app: &AppLink, is_flat_menu: bool, sink: &mut RenderSink<'_>) {
         "kxed-fly-app-item"
     };
     let haystack = search_haystack(app);
+    let menu_role = is_flat_menu.then_some("menuitem");
+    let menu_tabindex = is_flat_menu.then_some("-1");
     if !crate::sdui::url::is_safe_href(app.url()) {
-        sink.buf.push_static("<span class=\"");
-        sink.buf.push_static(classes);
-        sink.buf
-            .push_static("\" data-kxed-app-item=\"\" data-kxed-app-search=\"");
-        sink.buf.push_attr_escaped(&haystack);
-        sink.buf.push_static("\" aria-disabled=\"true\"");
-        if is_flat_menu {
-            sink.buf.push_static(" role=\"menuitem\" tabindex=\"-1\"");
-        }
-        sink.buf.push_static(">");
-        render_item_body(app, sink);
-        sink.buf.push_static("</span>");
+        sink.render(view! {
+            <span
+                class=classes
+                data-kxed-app-item=""
+                data-kxed-app-search=&haystack
+                aria-disabled="true"
+                role=menu_role
+                tabindex=menu_tabindex
+            >
+                {Lazy::new(|s: &mut RenderSink<'_>| render_item_body(app, s))}
+            </span>
+        });
         return;
     }
 
-    sink.buf.push_static("<a href=\"");
-    sink.buf.push_attr_escaped(app.url());
-    sink.buf.push_static("\" class=\"");
-    sink.buf.push_static(classes);
-    sink.buf
-        .push_static("\" data-kxed-app-item=\"\" data-kxed-app-search=\"");
-    sink.buf.push_attr_escaped(&haystack);
-    sink.buf.push_static("\"");
-    if is_flat_menu {
-        sink.buf.push_static(" role=\"menuitem\" tabindex=\"-1\"");
-    }
-    if app.is_active() {
-        sink.buf.push_static(" aria-current=\"true\"");
-    }
-    sink.buf.push_static(">");
-    render_item_body(app, sink);
-    sink.buf.push_static("</a>");
+    let aria_current = app.is_active().then_some("true");
+    sink.render(view! {
+        <a
+            href={app.url()}
+            class=classes
+            data-kxed-app-item=""
+            data-kxed-app-search=&haystack
+            role=menu_role
+            tabindex=menu_tabindex
+            aria-current=aria_current
+        >
+            {Lazy::new(|s: &mut RenderSink<'_>| render_item_body(app, s))}
+        </a>
+    });
 }

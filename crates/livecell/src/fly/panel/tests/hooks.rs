@@ -114,8 +114,9 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
             .scope(HookScope::StatusError),
         )
         .with_render_hook(DocumentHook::HeadEnd, |_, sink| {
-            sink.buf
-                .push_static("<meta name=\"x-panel-hook\" content=\"ok\">");
+            sink.render(kxed_view::view! {
+                <meta name="x-panel-hook" content="ok">
+            });
         });
 
     let doc_layout = DocumentLayout::new().with_render_hooks(panel.render_hooks());

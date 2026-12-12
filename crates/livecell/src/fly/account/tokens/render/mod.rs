@@ -6,6 +6,7 @@ mod tests;
 use super::page::{ApiTokensPage, ACTION_DISMISS_TOKEN};
 use super::IssuedApiToken;
 use crate::sdui::{Alert, Button, Code, RenderCtx, RenderSink, SchemaRender, Size};
+use kxed_view::{view, Lazy};
 
 pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
@@ -15,59 +16,74 @@ pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderS
     } else {
         "fly-api-tokens-subheading"
     };
-    sink.buf
-        .push_static("<div class=\"kxed-fly-pat\"><div class=\"kxed-fly-pat-header\"><h1 class=\"kxed-fly-pat-heading\">");
-    sink.buf.push_escaped(&t("fly-api-tokens-title"));
-    sink.buf
-        .push_static("</h1><p class=\"kxed-fly-pat-subheading\">");
-    sink.buf.push_escaped(&t(subheading_key));
-    sink.buf.push_static("</p></div>");
-    if let Some(raw_reason) = paused_reason {
-        let description = if raw_reason.trim().is_empty() {
-            t("fly-api-tokens-issuance-paused")
-        } else {
-            raw_reason.trim().to_owned()
-        };
-        ctx.render(
-            Alert::warning(t("fly-api-tokens-paused-title")).description(description),
-            sink,
-        );
-    }
-    if page.impersonating {
-        ctx.render(
-            Alert::warning(t("fly-api-tokens-impersonation-forbidden")),
-            sink,
-        );
-    }
-    if let Some(issued) = &page.newly_issued {
-        reveal_card(ctx, issued, sink);
-    }
-    if let Some(error) = page.form_error {
-        ctx.render(Alert::error(t(error.message_key())), sink);
-    }
-    if paused_reason.is_none() {
-        issue::issue_card(page, ctx, sink);
-    }
-    list::list_card(page, ctx, sink);
-    sink.buf.push_static("</div>");
+    let heading = t("fly-api-tokens-title");
+    let subheading = t(subheading_key);
+    sink.render(view! {
+        <div class="kxed-fly-pat">
+            <div class="kxed-fly-pat-header">
+                <h1 class="kxed-fly-pat-heading">{&heading}</h1>
+                <p class="kxed-fly-pat-subheading">{&subheading}</p>
+            </div>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                if let Some(raw_reason) = paused_reason {
+                    let description = if raw_reason.trim().is_empty() {
+                        t("fly-api-tokens-issuance-paused")
+                    } else {
+                        raw_reason.trim().to_owned()
+                    };
+                    ctx.render(
+                        Alert::warning(t("fly-api-tokens-paused-title")).description(description),
+                        s,
+                    );
+                }
+                if page.impersonating {
+                    ctx.render(
+                        Alert::warning(t("fly-api-tokens-impersonation-forbidden")),
+                        s,
+                    );
+                }
+                if let Some(issued) = &page.newly_issued {
+                    reveal_card(ctx, issued, s);
+                }
+                if let Some(error) = page.form_error {
+                    ctx.render(Alert::error(t(error.message_key())), s);
+                }
+                if paused_reason.is_none() {
+                    issue::issue_card(page, ctx, s);
+                }
+                list::list_card(page, ctx, s);
+            })}
+        </div>
+    });
 }
 
 fn reveal_card(ctx: &RenderCtx<'_>, issued: &IssuedApiToken, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
-    let warning = Alert::warning(t("fly-api-tokens-reveal-title"))
-        .description(t("fly-api-tokens-reveal-warning"));
-    let code = Code::block(issued.plain_token.clone())
-        .copyable()
-        .copy_label(t("fly-api-tokens-copy"));
-    let dismiss = Button::make(t("fly-api-tokens-dismiss"))
-        .size(Size::Sm)
-        .action(ACTION_DISMISS_TOKEN.to_owned());
-    sink.buf
-        .push_static("<section class=\"kxed-fly-pat-reveal\" role=\"status\">");
-    ctx.render(warning, sink);
-    ctx.render(code, sink);
-    sink.buf
-        .push_static("<div class=\"kxed-fly-pat-reveal-actions\">");
-    ctx.render(dismiss, sink);
-    sink.buf.push_static("</div></section>");
+    sink.render(view! {
+        <section class="kxed-fly-pat-reveal" role="status">
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render(
+                    Alert::warning(t("fly-api-tokens-reveal-title"))
+                        .description(t("fly-api-tokens-reveal-warning")),
+                    s,
+                );
+                ctx.render(
+                    Code::block(issued.plain_token.clone())
+                        .copyable()
+                        .copy_label(t("fly-api-tokens-copy")),
+                    s,
+                );
+            })}
+            <div class="kxed-fly-pat-reveal-actions">
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    ctx.render(
+                        Button::make(t("fly-api-tokens-dismiss"))
+                            .size(Size::Sm)
+                            .action(ACTION_DISMISS_TOKEN.to_owned()),
+                        s,
+                    );
+                })}
+            </div>
+        </section>
+    });
 }

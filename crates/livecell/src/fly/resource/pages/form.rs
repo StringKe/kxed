@@ -8,6 +8,8 @@ use crate::sdui::{
     observe_wizard, render_with_assets, Alert, Button, ElementKind, FormState, Link, MountReason,
     PageLanguage, RenderCtx, RenderSink, Schema, SchemaRender, Viewer,
 };
+use kxed_view::{view, Lazy, PreEscaped};
+use std::cell::RefCell;
 
 /// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
@@ -72,47 +74,50 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>, sink: &mut RenderS
         is_dirty: view.unsaved,
     };
 
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::RESOURCE_FORM.default_classes());
-    sink.buf.push_static(
-        "\" data-livecell-confirm-leave=\"\" data-livecell-validate-scope=\"true\" data-livecell-limit-message=\"",
-    );
-    sink.buf.push_attr_escaped(&limit_message);
-    sink.buf.push_static("\"");
-    if let Some(key) = view.key {
-        sink.buf.push_static(" data-livecell-key=\"");
-        sink.buf.push_attr_escaped(&key);
-        sink.buf.push_static("\"");
-    }
-    if view.unsaved {
-        sink.buf.push_static(" data-kxed-unsaved=\"\"");
-    }
-    sink.buf.push_static(">");
+    let form_classes = ElementKind::RESOURCE_FORM.default_classes();
+    let actions_classes = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
+    let unsaved_attr = view.unsaved.then_some("");
+    let actions_cell = RefCell::new(Some(actions));
+    let error = view.error;
+    let fields_html = fields_html.as_str();
 
-    ctx.render_hook_to(FormHook::FieldsBefore, payload, sink);
-    if !fields_html.is_empty() {
-        sink.buf.push_raw(&fields_html);
-    }
     sink.assets.extend_assets(&fields_assets);
-    ctx.render_hook_to(FormHook::FieldsAfter, payload, sink);
-
-    if let Some(error) = view.error {
-        ctx.render(Alert::error(error.to_string()), sink);
-    }
-
-    ctx.render_hook_to(FormHook::ActionsBefore, payload, sink);
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::RESOURCE_FORM_ACTIONS.default_classes());
-    sink.buf.push_static("\">");
-    ctx.render_hook_to(FormHook::ActionsStart, payload, sink);
-    ctx.render(actions, sink);
-    ctx.render_hook_to(FormHook::ActionsEnd, payload, sink);
-    sink.buf.push_static("</div>");
-    ctx.render_hook_to(FormHook::ActionsAfter, payload, sink);
-
-    sink.buf.push_static("</div>");
+    sink.render(view! {
+        <div
+            class=form_classes
+            data-livecell-confirm-leave=""
+            data-livecell-validate-scope="true"
+            data-livecell-limit-message=&limit_message
+            data-livecell-key=view.key.as_deref()
+            data-kxed-unsaved=unsaved_attr
+        >
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
+            })}
+            @if !fields_html.is_empty() {
+                {PreEscaped(fields_html)}
+            }
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
+                if let Some(error) = error {
+                    ctx.render(Alert::error(error.to_string()), s);
+                }
+                ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
+            })}
+            <div class=actions_classes>
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    ctx.render_hook_to(FormHook::ActionsStart, payload, s);
+                    if let Some(actions) = actions_cell.borrow_mut().take() {
+                        ctx.render(actions, s);
+                    }
+                    ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
+                })}
+            </div>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
+            })}
+        </div>
+    });
 }
 
 #[cfg(test)]
@@ -126,9 +131,9 @@ mod tests {
     use crate::sdui::{render_to_string, Button, Link, RenderCtx, RenderSink, Schema};
 
     fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<span data-hook=\"");
-        sink.buf.push_static(tag);
-        sink.buf.push_static("\"></span>");
+        sink.render(kxed_view::view! {
+            <span data-hook=tag></span>
+        });
     }
 
     fn build_view() -> FormView<'static> {

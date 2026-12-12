@@ -247,12 +247,19 @@ impl Shell<'_> {
                 layout = layout.topbar_end(item);
             }
         }
-        sink.buf.push_static("<div class=\"kxed-fly\">");
-        if offline_notice {
-            ctx.render(OfflineNotice::make(), sink);
-        }
-        ctx.render(layout, sink);
-        sink.buf.push_static("</div>");
+        let layout = std::cell::RefCell::new(Some(layout));
+        sink.render(kxed_view::view! {
+            <div class="kxed-fly">
+                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                    if offline_notice {
+                        ctx.render(OfflineNotice::make(), s);
+                    }
+                    if let Some(layout) = layout.borrow_mut().take() {
+                        ctx.render(layout, s);
+                    }
+                })}
+            </div>
+        });
     }
 }
 
@@ -305,10 +312,14 @@ pub(in crate::fly::panel) fn wrap_impersonation_banner(
     if has_banner {
         let banner = banner.unwrap_or_default();
         return RenderedFragment::capture(|sink| {
-            sink.buf.push_static("<div class=\"kxed-fly-impersonating\">");
-            banner.render_to(sink);
-            content.render_to(sink);
-            sink.buf.push_static("</div>");
+            sink.render(kxed_view::view! {
+                <div class="kxed-fly-impersonating">
+                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                        banner.render_to(s);
+                        content.render_to(s);
+                    })}
+                </div>
+            });
         })
         .into_node();
     }

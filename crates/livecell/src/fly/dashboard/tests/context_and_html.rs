@@ -79,17 +79,19 @@ impl DashboardContract for SharedContextBoard {
         let table = TableWidget::make("Summary")
             .column_with(
                 TableWidgetColumn::make("status", "Status").format_html(|val, sink| {
-                    sink.buf.push_static("<span class=\"kxed-badge\">");
-                    sink.buf.push_escaped(val.as_str().unwrap_or(""));
-                    sink.buf.push_static("</span>");
+                    let text = val.as_str().unwrap_or("");
+                    sink.render(kxed_view::view! {
+                        <span class="kxed-badge">{text}</span>
+                    });
                 }),
             )
             .column_with(TableWidgetColumn::make("orders", "Orders").render_row_html(
                 |row, _locale, sink| {
                     let count = row.get("orders").and_then(|v| v.as_u64()).unwrap_or(0);
-                    sink.buf.push_static("<span class=\"kxed-count\">");
-                    sink.buf.push_escaped(&format!("{count} items"));
-                    sink.buf.push_static("</span>");
+                    let label = format!("{count} items");
+                    sink.render(kxed_view::view! {
+                        <span class="kxed-count">{&label}</span>
+                    });
                 },
             ))
             .load_with_context(|_viewer, _filters, ctx| async move {

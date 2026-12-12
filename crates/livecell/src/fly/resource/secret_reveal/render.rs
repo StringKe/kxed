@@ -3,6 +3,8 @@
 use super::{OneTimeSecret, ACTION_DISMISS_SECRET};
 use crate::fly::i18n;
 use crate::sdui::{push_style, Alert, Button, Code, RenderCtx, RenderSink, SchemaRender, Size};
+use kxed_view::{view, Lazy};
+use std::cell::RefCell;
 
 /// 一次性密文回显视图组件；复用 Livecell `data-livecell-copy` 一键复制能力，零内联复杂表达式。
 pub struct SecretReveal<'a> {
@@ -42,45 +44,58 @@ impl<'a> SecretReveal<'a> {
             .map(str::to_owned)
             .unwrap_or_else(|| i18n::text(ctx, "fly-secret-reveal-copy", &[]));
 
-        let alert = Alert::warning(title).description(warning);
-        let code = Code::block(self.secret.expose().to_owned())
-            .copyable()
-            .copy_label(copy_label);
+        let alert = RefCell::new(Some(Alert::warning(title).description(warning)));
+        let code = RefCell::new(Some(
+            Code::block(self.secret.expose().to_owned())
+                .copyable()
+                .copy_label(copy_label),
+        ));
+        let label = self.secret.label_text().filter(|value| !value.is_empty());
 
         push_style(sink, crate::sdui::style!(file: "assets/resource.css"));
-        sink.buf.push_static(
-            "<section class=\"kxed-secret-reveal\" role=\"status\" aria-live=\"polite\" data-kxed-secret-reveal=\"once\">",
-        );
-        ctx.render(alert, sink);
-
-        if let Some(label) = self.secret.label_text().filter(|value| !value.is_empty()) {
-            sink.buf
-                .push_static("<p class=\"kxed-secret-reveal-label\">");
-            sink.buf.push_escaped(label);
-            sink.buf.push_static("</p>");
-        }
-
-        sink.buf
-            .push_static("<div class=\"kxed-secret-reveal-value\">");
-        ctx.render(code, sink);
-        sink.buf.push_static("</div>");
-
-        if let Some(action) = &self.dismiss_action {
-            let dismiss_label = self
-                .secret
-                .dismiss_label_text()
-                .map(str::to_owned)
-                .unwrap_or_else(|| i18n::text(ctx, "fly-secret-reveal-dismiss", &[]));
-            let dismiss = Button::make(dismiss_label)
-                .size(Size::Sm)
-                .action(action.clone());
-            sink.buf
-                .push_static("<div class=\"kxed-secret-reveal-actions\">");
-            ctx.render(dismiss, sink);
-            sink.buf.push_static("</div>");
-        }
-
-        sink.buf.push_static("</section>");
+        sink.render(view! {
+            <section
+                class="kxed-secret-reveal"
+                role="status"
+                aria-live="polite"
+                data-kxed-secret-reveal="once"
+            >
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    if let Some(alert) = alert.borrow_mut().take() {
+                        ctx.render(alert, s);
+                    }
+                })}
+                @if let Some(label) = label {
+                    <p class="kxed-secret-reveal-label">{label}</p>
+                }
+                <div class="kxed-secret-reveal-value">
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        if let Some(code) = code.borrow_mut().take() {
+                            ctx.render(code, s);
+                        }
+                    })}
+                </div>
+                @if let Some(action) = &self.dismiss_action {
+                    <div class="kxed-secret-reveal-actions">
+                        {Lazy::new(|s: &mut RenderSink<'_>| {
+                            let dismiss_label = self
+                                .secret
+                                .dismiss_label_text()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| {
+                                    i18n::text(ctx, "fly-secret-reveal-dismiss", &[])
+                                });
+                            ctx.render(
+                                Button::make(dismiss_label)
+                                    .size(Size::Sm)
+                                    .action(action.clone()),
+                                s,
+                            );
+                        })}
+                    </div>
+                }
+            </section>
+        });
     }
 }
 

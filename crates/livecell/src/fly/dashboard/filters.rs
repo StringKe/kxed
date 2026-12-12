@@ -5,6 +5,7 @@ use crate::sdui::{
     push_style, Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSink,
     SchemaRender,
 };
+use kxed_view::{view, Lazy};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -170,24 +171,28 @@ pub(super) fn render_bar(
     let state = serde_json::json!({ FILTER_FIELD_ROOT: filters.to_value() });
     let closure_ctx = closure_ctx(ctx, &state);
     push_style(sink, crate::sdui::style!(file: "assets/widget.css"));
-    sink.buf.push_static(
-        "<section class=\"kxed-dashboard-filters\" data-kxed-dashboard-filters=\"true\"><div class=\"kxed-dashboard-filters-fields\">",
-    );
-    schema.render(&closure_ctx, sink);
-    sink.buf
-        .push_static("</div><div class=\"kxed-dashboard-filters-actions\">");
-    ctx.render(
-        Action::make(ACTION_FILTER_APPLY)
-            .label(crate::sdui::i18n::msg("sdui-filters-apply"))
-            .color(Color::Primary),
-        sink,
-    );
-    ctx.render(
-        Action::make(ACTION_FILTER_RESET)
-            .label(crate::sdui::i18n::msg("sdui-filters-reset"))
-            .color(Color::Default)
-            .outlined(),
-        sink,
-    );
-    sink.buf.push_static("</div></section>");
+    sink.render(view! {
+        <section class="kxed-dashboard-filters" data-kxed-dashboard-filters="true">
+            <div class="kxed-dashboard-filters-fields">
+                {Lazy::new(|s: &mut RenderSink<'_>| schema.render(&closure_ctx, s))}
+            </div>
+            <div class="kxed-dashboard-filters-actions">
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    ctx.render(
+                        Action::make(ACTION_FILTER_APPLY)
+                            .label(crate::sdui::i18n::msg("sdui-filters-apply"))
+                            .color(Color::Primary),
+                        s,
+                    );
+                    ctx.render(
+                        Action::make(ACTION_FILTER_RESET)
+                            .label(crate::sdui::i18n::msg("sdui-filters-reset"))
+                            .color(Color::Default)
+                            .outlined(),
+                        s,
+                    );
+                })}
+            </div>
+        </section>
+    });
 }

@@ -7,6 +7,7 @@ use crate::i18n::Locale;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::TableDensity;
 use crate::sdui::{ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
+use kxed_view::{view, Lazy};
 use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
@@ -261,39 +262,40 @@ fn render_table_body(
     sink: &mut RenderSink<'_>,
 ) {
     if rows.is_empty() {
-        sink.buf.push_static("<p class=\"kxed-table-widget-empty\">");
-        sink.buf.push_escaped(empty_message);
-        sink.buf.push_static("</p>");
+        sink.render(view! {
+            <p class="kxed-table-widget-empty">{empty_message}</p>
+        });
         return;
     }
-    sink.buf
-        .push_static("<div class=\"kxed-table-widget-scroll\"><table class=\"kxed-table-widget\" data-density=\"");
-    sink.buf.push_attr_escaped(density.as_str());
-    sink.buf.push_static("\"");
-    if striped {
-        sink.buf.push_static(" data-striped=\"true\"");
-    }
-    sink.buf.push_static("><thead><tr>");
-    for col in columns {
-        sink.buf
-            .push_static("<th class=\"kxed-table-widget-th\" data-align=\"");
-        sink.buf.push_attr_escaped(col.align.as_str());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&col.label);
-        sink.buf.push_static("</th>");
-    }
-    sink.buf.push_static("</tr></thead><tbody>");
-    for row in rows {
-        sink.buf.push_static("<tr>");
-        for col in columns {
-            sink.buf
-                .push_static("<td class=\"kxed-table-widget-td\" data-align=\"");
-            sink.buf.push_attr_escaped(col.align.as_str());
-            sink.buf.push_static("\">");
-            col.render_cell(row, locale, sink);
-            sink.buf.push_static("</td>");
-        }
-        sink.buf.push_static("</tr>");
-    }
-    sink.buf.push_static("</tbody></table></div>");
+    let striped_attr = striped.then_some("true");
+    sink.render(view! {
+        <div class="kxed-table-widget-scroll">
+            <table
+                class="kxed-table-widget"
+                data-density={density.as_str()}
+                data-striped=striped_attr
+            >
+                <thead>
+                    <tr>
+                        @for (idx, col) in columns.iter().enumerate() key=idx {
+                            <th class="kxed-table-widget-th" data-align={col.align.as_str()}>
+                                {&col.label}
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (row_idx, row) in rows.iter().enumerate() key=row_idx {
+                        <tr>
+                            @for (col_idx, col) in columns.iter().enumerate() key=col_idx {
+                                <td class="kxed-table-widget-td" data-align={col.align.as_str()}>
+                                    {Lazy::new(|s: &mut RenderSink<'_>| col.render_cell(row, locale, s))}
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    });
 }

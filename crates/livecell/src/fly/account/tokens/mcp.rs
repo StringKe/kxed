@@ -1,6 +1,7 @@
 //! `/account/tokens` 可选的「AI / MCP 接入指南与提示词」配置与渲染器。
 
 use crate::sdui::{render_to_string, Code, RenderSink};
+use kxed_view::{view, Lazy, PreEscaped};
 use serde_json::{Map, Value};
 
 /// 单个业务应用的 MCP 接入端点描述。
@@ -115,94 +116,89 @@ pub fn render_mcp_guide_to(guide: &McpGuideConfig, lang: &str, sink: &mut Render
     let zh = is_zh(lang);
     let title = guide.resolved_title(lang);
     let copy_label = if zh { "复制" } else { "Copy" };
+    let endpoints_heading = if zh {
+        "MCP 端点地址"
+    } else {
+        "MCP Endpoints"
+    };
+    let config_heading = if zh {
+        "Claude Code / Cursor / Codex 配置（JSON）"
+    } else {
+        "Claude Code / Cursor / Codex Configuration (JSON)"
+    };
+    let config_hint = if zh {
+        "将 <YOUR_API_TOKEN> 替换为上方签发的个人 API 令牌后即可直接粘贴使用。"
+    } else {
+        "Replace <YOUR_API_TOKEN> with a personal API token issued above."
+    };
+    let prompt_heading = if zh {
+        "AI 提示词模板"
+    } else {
+        "AI Prompt Template"
+    };
+    let json = if guide.endpoints.is_empty() {
+        None
+    } else {
+        Some(build_mcp_json(&guide.endpoints))
+    };
+    let json = json.as_deref();
+    let title = title.as_str();
 
-    sink.buf.push_static("<div class=\"kxed-fly-pat-mcp\"><h2>");
-    sink.buf.push_escaped(&title);
-    sink.buf.push_static("</h2>");
-
-    if let Some(desc) = &guide.description {
-        sink.buf.push_static("<p class=\"kxed-account-note\">");
-        sink.buf.push_escaped(desc);
-        sink.buf.push_static("</p>");
-    }
-
-    if !guide.endpoints.is_empty() {
-        let endpoints_heading = if zh {
-            "MCP 端点地址"
-        } else {
-            "MCP Endpoints"
-        };
-        sink.buf
-            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
-        sink.buf.push_escaped(endpoints_heading);
-        sink.buf
-            .push_static("</h3><div class=\"kxed-fly-pat-mcp-endpoints\">");
-        for ep in &guide.endpoints {
-            sink.buf
-                .push_static("<div class=\"kxed-fly-pat-mcp-endpoint\"><div class=\"kxed-fly-pat-mcp-endpoint-info\"><span class=\"kxed-fly-pat-mcp-endpoint-name\">");
-            sink.buf.push_escaped(&ep.name);
-            sink.buf.push_static("</span>");
-            if let Some(desc) = &ep.description {
-                sink.buf
-                    .push_static("<p class=\"kxed-fly-pat-ability-desc\">");
-                sink.buf.push_escaped(desc);
-                sink.buf.push_static("</p>");
+    sink.render(view! {
+        <div class="kxed-fly-pat-mcp">
+            <h2>{title}</h2>
+            @if let Some(desc) = &guide.description {
+                <p class="kxed-account-note">{desc}</p>
             }
-            sink.buf.push_static(
-                "</div><div class=\"kxed-fly-pat-mcp-endpoint-url\"><span class=\"kxed-fly-pat-ability-code\">POST</span><code class=\"kxed-code\">",
-            );
-            sink.buf.push_escaped(&ep.url);
-            sink.buf.push_static("</code></div></div>");
-        }
-        sink.buf.push_static("</div></div>");
-
-        let config_heading = if zh {
-            "Claude Code / Cursor / Codex 配置（JSON）"
-        } else {
-            "Claude Code / Cursor / Codex Configuration (JSON)"
-        };
-        let config_hint = if zh {
-            "将 <YOUR_API_TOKEN> 替换为上方签发的个人 API 令牌后即可直接粘贴使用。"
-        } else {
-            "Replace <YOUR_API_TOKEN> with a personal API token issued above."
-        };
-        let json = build_mcp_json(&guide.endpoints);
-        sink.buf
-            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
-        sink.buf.push_escaped(config_heading);
-        sink.buf
-            .push_static("</h3><p class=\"kxed-fly-pat-ability-desc\">");
-        sink.buf.push_escaped(config_hint);
-        sink.buf.push_static("</p>");
-        Code::block(json)
-            .copyable()
-            .copy_label(copy_label)
-            .render(sink);
-        sink.buf.push_static("</div>");
-    }
-
-    if let Some(prompt) = &guide.prompt_template {
-        let prompt_heading = if zh {
-            "AI 提示词模板"
-        } else {
-            "AI Prompt Template"
-        };
-        sink.buf
-            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
-        sink.buf.push_escaped(prompt_heading);
-        sink.buf.push_static("</h3>");
-        Code::block(prompt.clone())
-            .copyable()
-            .copy_label(copy_label)
-            .render(sink);
-        sink.buf.push_static("</div>");
-    }
-
-    if let Some(extra) = &guide.extra_html {
-        sink.buf.push_raw(extra);
-    }
-
-    sink.buf.push_static("</div>");
+            @if !guide.endpoints.is_empty() {
+                <div class="kxed-fly-pat-mcp-section">
+                    <h3>{endpoints_heading}</h3>
+                    <div class="kxed-fly-pat-mcp-endpoints">
+                        @for ep in &guide.endpoints key=&ep.name {
+                            <div class="kxed-fly-pat-mcp-endpoint">
+                                <div class="kxed-fly-pat-mcp-endpoint-info">
+                                    <span class="kxed-fly-pat-mcp-endpoint-name">{&ep.name}</span>
+                                    @if let Some(desc) = &ep.description {
+                                        <p class="kxed-fly-pat-ability-desc">{desc}</p>
+                                    }
+                                </div>
+                                <div class="kxed-fly-pat-mcp-endpoint-url">
+                                    <span class="kxed-fly-pat-ability-code">"POST"</span>
+                                    <code class="kxed-code">{&ep.url}</code>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="kxed-fly-pat-mcp-section">
+                    <h3>{config_heading}</h3>
+                    <p class="kxed-fly-pat-ability-desc">{config_hint}</p>
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        if let Some(json) = json {
+                            Code::block(json.to_owned())
+                                .copyable()
+                                .copy_label(copy_label)
+                                .render(s);
+                        }
+                    })}
+                </div>
+            }
+            @if let Some(prompt) = &guide.prompt_template {
+                <div class="kxed-fly-pat-mcp-section">
+                    <h3>{prompt_heading}</h3>
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        Code::block(prompt.clone())
+                            .copyable()
+                            .copy_label(copy_label)
+                            .render(s);
+                    })}
+                </div>
+            }
+            @if let Some(extra) = &guide.extra_html {
+                {PreEscaped(extra.as_str())}
+            }
+        </div>
+    });
 }
 
 fn build_mcp_json(endpoints: &[McpEndpoint]) -> String {

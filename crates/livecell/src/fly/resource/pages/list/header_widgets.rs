@@ -69,10 +69,13 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
             _ => ClosureCtx::with_validation("", None, ctx.validation_errors()),
         }
         .with_page_language(ctx);
-        sink.buf
-            .push_static("<div class=\"kxed-list-header-widgets\" data-kxed-header-widgets=\"true\">");
-        widgets.render_schema(&closure_ctx, sink);
-        sink.buf.push_static("</div>");
+        sink.render(kxed_view::view! {
+            <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
+                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                    widgets.render_schema(&closure_ctx, s);
+                })}
+            </div>
+        });
     }
 }
 

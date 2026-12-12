@@ -11,6 +11,7 @@ use crate::sdui::{
     ResultView, Schema,
 };
 use crate::{Layout, StaticDocumentOptions};
+use kxed_view::view;
 
 /// 预渲染的导入导出页面内容块（保留 HTML 与上浮资产）。
 pub(super) struct RenderedBlock {
@@ -76,15 +77,20 @@ fn framed(
     head: &Head,
     blocks: Vec<RenderedBlock>,
 ) -> String {
+    let blocks = blocks.as_slice();
     let shell = frame.render(
         language,
         title,
         Lazy(|sink: &mut crate::RenderSink<'_>| {
-            sink.buf.push_static("<div class=\"kxed-fly-transfer\">");
-            for block in &blocks {
-                block.render_to(sink);
-            }
-            sink.buf.push_static("</div>");
+            sink.render(view! {
+                <div class="kxed-fly-transfer">
+                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                        for block in blocks {
+                            block.render_to(s);
+                        }
+                    })}
+                </div>
+            });
         }),
     );
     let extra_styles = [crate::fly::ADMIN_STYLE];
@@ -165,14 +171,15 @@ pub(super) fn result(
 }
 
 pub(super) fn bullet_list(items: impl IntoIterator<Item = String>) -> RenderedBlock {
+    let items: Vec<String> = items.into_iter().collect();
     RenderedBlock::from_sink(|sink| {
-        sink.buf.push_static("<ul class=\"kxed-account-note\">");
-        for item in items {
-            sink.buf.push_static("<li>");
-            sink.buf.push_escaped(&item);
-            sink.buf.push_static("</li>");
-        }
-        sink.buf.push_static("</ul>");
+        sink.render(view! {
+            <ul class="kxed-account-note">
+                @for (idx, item) in items.iter().enumerate() key=idx {
+                    <li>{item}</li>
+                }
+            </ul>
+        });
     })
 }
 
@@ -191,43 +198,47 @@ pub(super) fn upload_form(
     let file_label = t("fly-import-file");
     let cancel_label = t("fly-cancel");
     RenderedBlock::from_sink(|sink| {
-        sink.buf
-            .push_static("<form class=\"kxed-account-form\" method=\"post\" enctype=\"multipart/form-data\" action=\"");
-        sink.buf.push_attr_escaped(action);
-        sink.buf.push_static("\" aria-label=\"");
-        sink.buf.push_attr_escaped(&submit_label);
-        sink.buf.push_static("\">");
-
-        sink.buf
-            .push_static("<input name=\"csrf\" type=\"hidden\" value=\"");
-        sink.buf.push_attr_escaped(csrf);
-        sink.buf.push_static("\">");
-
-        sink.buf.push_static("<p class=\"kxed-account-note\">");
-        sink.buf.push_escaped(note);
-        sink.buf.push_static("</p>");
-
-        sink.buf.push_static("<div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-import-file\">");
-        sink.buf.push_escaped(&file_label);
-        sink.buf.push_static("</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"file\" name=\"file\" id=\"kxed-import-file\" accept=\"");
-        sink.buf.push_attr_escaped(accept);
-        sink.buf
-            .push_static("\" required=\"\" aria-required=\"true\"></div></div>");
-
-        sink.buf.push_static("<div class=\"kxed-account-actions\"><button class=\"kxed-button kxed-color-primary\" type=\"submit\">");
-        sink.buf.push_escaped(&submit_label);
-        sink.buf.push_static("</button>");
-
-        Link::make(cancel_label, cancel.to_string())
-            .button()
-            .render(sink);
-        for link in template_links {
-            Link::make(link.label.clone(), link.href.clone())
-                .button()
-                .render(sink);
-        }
-
-        sink.buf.push_static("</div></form>");
+        sink.render(view! {
+            <form
+                class="kxed-account-form"
+                method="post"
+                enctype="multipart/form-data"
+                action=action
+                aria-label=&submit_label
+            >
+                <input name="csrf" type="hidden" value=csrf>
+                <p class="kxed-account-note">{note}</p>
+                <div class="kxed-field">
+                    <label class="kxed-label" for="kxed-import-file">{&file_label}</label>
+                    <div class="kxed-input-wrap">
+                        <input
+                            class="kxed-input"
+                            type="file"
+                            name="file"
+                            id="kxed-import-file"
+                            accept=accept
+                            required
+                            aria-required="true"
+                        >
+                    </div>
+                </div>
+                <div class="kxed-account-actions">
+                    <button class="kxed-button kxed-color-primary" type="submit">
+                        {&submit_label}
+                    </button>
+                    {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                        Link::make(cancel_label.clone(), cancel.to_string())
+                            .button()
+                            .render(s);
+                        for link in template_links {
+                            Link::make(link.label.clone(), link.href.clone())
+                                .button()
+                                .render(s);
+                        }
+                    })}
+                </div>
+            </form>
+        });
     })
 }
 
@@ -239,31 +250,24 @@ pub(super) fn error_receipt_form(
     formats: &[(&'static str, String)],
 ) -> RenderedBlock {
     RenderedBlock::from_sink(|sink| {
-        sink.buf
-            .push_static("<form class=\"kxed-account-form\" method=\"post\" action=\"");
-        sink.buf.push_attr_escaped(action);
-        sink.buf.push_static("\">");
-
-        sink.buf
-            .push_static("<input name=\"csrf\" type=\"hidden\" value=\"");
-        sink.buf.push_attr_escaped(csrf);
-        sink.buf.push_static("\">");
-
-        sink.buf
-            .push_static("<input type=\"hidden\" name=\"receipt\" value=\"");
-        sink.buf.push_attr_escaped(payload);
-        sink.buf.push_static("\">");
-
-        sink.buf.push_static("<div class=\"kxed-account-actions\">");
-        for (id, label) in formats {
-            sink.buf
-                .push_static("<button class=\"kxed-button\" type=\"submit\" name=\"format\" value=\"");
-            sink.buf.push_attr_escaped(id);
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(label);
-            sink.buf.push_static("</button>");
-        }
-        sink.buf.push_static("</div></form>");
+        sink.render(view! {
+            <form class="kxed-account-form" method="post" action=action>
+                <input name="csrf" type="hidden" value=csrf>
+                <input type="hidden" name="receipt" value=payload>
+                <div class="kxed-account-actions">
+                    @for (id, label) in formats key=*id {
+                        <button
+                            class="kxed-button"
+                            type="submit"
+                            name="format"
+                            value=*id
+                        >
+                            {label}
+                        </button>
+                    }
+                </div>
+            </form>
+        });
     })
 }
 

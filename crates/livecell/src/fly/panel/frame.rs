@@ -410,9 +410,16 @@ impl PanelFrame {
                 for item in host_topbar_end_items(&self.shared, ctx, &topbar, true) {
                     layout = layout.topbar_end(item);
                 }
-                sink.buf.push_static("<div class=\"kxed-fly\">");
-                ctx.render(layout, sink);
-                sink.buf.push_static("</div>");
+                let layout = RefCell::new(Some(layout));
+                sink.render(kxed_view::view! {
+                    <div class="kxed-fly">
+                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                            if let Some(layout) = layout.borrow_mut().take() {
+                                ctx.render(layout, s);
+                            }
+                        })}
+                    </div>
+                });
             },
         );
     }

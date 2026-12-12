@@ -9,6 +9,7 @@ use crate::sdui::{
     Action, Alert, Color, ComponentEvent, ComponentFuture, EventCtx, Lazy, LiveComponent,
     LiveResult, RenderCtx, RenderSink, ResourcePage, Style, Tabs,
 };
+use kxed_view::view;
 use serde_json::Value;
 use std::future::Future;
 use std::sync::Arc;
@@ -126,9 +127,12 @@ impl PageSchema {
             span: 12,
             kind: "form",
             render: Box::new(move |ctx, sink| {
-                sink.buf.push_static("<div class=\"kxed-page-schema-form\">");
-                schema.get(ctx).render(ctx, sink);
-                sink.buf.push_static("</div>");
+                let schema = &schema;
+                sink.render(view! {
+                    <div class="kxed-page-schema-form">
+                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| schema.get(ctx).render(ctx, s))}
+                    </div>
+                });
             }),
         });
         self
@@ -149,12 +153,16 @@ impl PageSchema {
             span: 12,
             kind: "form",
             render: Box::new(move |ctx, sink| {
-                sink.buf.push_static("<div class=\"kxed-page-schema-form\">");
-                schema.get(ctx).render(ctx, sink);
-                sink.buf
-                    .push_static("<div class=\"kxed-page-schema-form-actions\">");
-                submit.render_schema(ctx, sink);
-                sink.buf.push_static("</div></div>");
+                let schema = &schema;
+                let submit = &submit;
+                sink.render(view! {
+                    <div class="kxed-page-schema-form">
+                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| schema.get(ctx).render(ctx, s))}
+                        <div class="kxed-page-schema-form-actions">
+                            {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| submit.render_schema(ctx, s))}
+                        </div>
+                    </div>
+                });
             }),
         });
         self
@@ -243,27 +251,31 @@ impl LiveComponent for PageSchema {
             page = page.action(help.clone());
         }
         let closure_ctx = closure_ctx(&ctx, &self.state);
+        let grid_class = format!("{} kxed-page-schema", ElementKind::GRID.default_classes());
+        let grid_style = format!("--kxed-cols:{}", self.columns);
+        let grid_class = grid_class.as_str();
+        let grid_style = grid_style.as_str();
+        let closure_ctx = &closure_ctx;
         page.render(
             &ctx,
             Lazy(|sink: &mut crate::RenderSink<'_>| {
-                sink.buf.push_static("<div class=\"");
-                sink.buf.push_attr_escaped(ElementKind::GRID.default_classes());
-                sink.buf.push_static(
-                    " kxed-page-schema\" data-kxed-page-schema=\"true\" style=\"--kxed-cols:",
-                );
-                sink.buf.push_u64(u64::from(self.columns));
-                sink.buf.push_static("\">");
-                for item in &self.items {
-                    sink.buf
-                        .push_static("<div class=\"kxed-page-schema-item\" data-kxed-block-kind=\"");
-                    sink.buf.push_attr_escaped(item.kind);
-                    sink.buf.push_static("\" style=\"grid-column:span ");
-                    sink.buf.push_u64(u64::from(item.span));
-                    sink.buf.push_static("\">");
-                    (item.render)(&closure_ctx, sink);
-                    sink.buf.push_static("</div>");
-                }
-                sink.buf.push_static("</div>");
+                sink.render(view! {
+                    <div
+                        class=grid_class
+                        data-kxed-page-schema="true"
+                        style=grid_style
+                    >
+                        @for (idx, item) in self.items.iter().enumerate() key=idx {
+                            <div
+                                class="kxed-page-schema-item"
+                                data-kxed-block-kind=item.kind
+                                style={format!("grid-column:span {}", item.span)}
+                            >
+                                {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| (item.render)(closure_ctx, s))}
+                            </div>
+                        }
+                    </div>
+                });
             }),
             sink,
         );

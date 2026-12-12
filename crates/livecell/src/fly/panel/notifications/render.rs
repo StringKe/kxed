@@ -7,8 +7,10 @@ use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::widgets::iso_utc;
 use crate::sdui::{
     ActionChrome, Badge, Button, Closure, Color, Drawer, EmptyState, Link, MessageArg, RenderCtx,
-    Schema, SchemaNode, SchemaRender, Size, StatusView, Timeline, TimelineItem, Variant, ViewState,
+    RenderSink, Schema, SchemaNode, SchemaRender, Size, StatusView, Timeline, TimelineItem,
+    Variant, ViewState,
 };
+use kxed_view::{view, Lazy};
 use serde_json::json;
 
 /// 徽标最多写到 99，更多写 `99+`，与 SDUI `Indicator` 的缺省上限一致。
@@ -70,16 +72,24 @@ impl Inbox {
             List::Ready { .. } => ViewState::Ready,
         };
         let content = if let List::Ready { items, next } = &self.list {
-            let timeline = Timeline::make().items(items.iter().map(|item| entry(ctx, item)));
+            let timeline = std::cell::RefCell::new(Some(
+                Timeline::make().items(items.iter().map(|item| entry(ctx, item))),
+            ));
             RenderedFragment::capture(|sink| {
-                sink.buf.push_static("<div class=\"kxed-fly-inbox\">");
-                ctx.render(timeline, sink);
-                if next.is_some() {
-                    let more = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
-                    let more = Button::make(more).action(ACTION_MORE.to_owned());
-                    ctx.render(more, sink);
-                }
-                sink.buf.push_static("</div>");
+                sink.render(view! {
+                    <div class="kxed-fly-inbox">
+                        {Lazy::new(|s: &mut RenderSink<'_>| {
+                            if let Some(timeline) = timeline.borrow_mut().take() {
+                                ctx.render(timeline, s);
+                            }
+                            if next.is_some() {
+                                let more = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
+                                let more = Button::make(more).action(ACTION_MORE.to_owned());
+                                ctx.render(more, s);
+                            }
+                        })}
+                    </div>
+                });
             })
         } else {
             RenderedFragment::default()
@@ -108,47 +118,56 @@ impl Inbox {
 /// 「查看」与「标为已读」是同一行的行内操作，与表格行操作同为 sm 档主色 ghost 按钮。
 fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
     let unread = item.read_at.is_none();
+    let body_text = item
+        .body
+        .as_ref()
+        .map(|body| crate::fly::i18n::label(ctx, body));
+    let has_actions = item.url.is_some() || unread;
     let content = RenderedFragment::capture(|sink| {
-        sink.buf.push_static("<div class=\"kxed-fly-inbox-entry\">");
-        if unread {
-            let badge = Badge::make(crate::fly::i18n::text(
-                ctx,
-                "fly-notifications-unread-badge",
-                &[],
-            ))
-            .color(Color::Primary);
-            ctx.render(badge, sink);
-        }
-        if let Some(body) = &item.body {
-            let body = crate::fly::i18n::label(ctx, body);
-            sink.buf.push_static("<p>");
-            sink.buf.push_escaped(&body);
-            sink.buf.push_static("</p>");
-        }
-        if item.url.is_some() || unread {
-            sink.buf
-                .push_static("<div class=\"kxed-fly-inbox-actions\">");
-            if let Some(url) = &item.url {
-                let open = crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
-                let open = Link::make(open, url.clone())
-                    .ghost()
-                    .size(Size::Sm)
-                    .color(Color::Primary);
-                ctx.render(open, sink);
-            }
-            if unread {
-                let label = crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
-                let read = Button::make(label)
-                    .ghost()
-                    .size(Size::Sm)
-                    .color(Color::Primary)
-                    .action(ACTION_READ.to_owned())
-                    .arguments(vec![json!(item.id)]);
-                ctx.render(read, sink);
-            }
-            sink.buf.push_static("</div>");
-        }
-        sink.buf.push_static("</div>");
+        sink.render(view! {
+            <div class="kxed-fly-inbox-entry">
+                @if unread {
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        let badge = Badge::make(crate::fly::i18n::text(
+                            ctx,
+                            "fly-notifications-unread-badge",
+                            &[],
+                        ))
+                        .color(Color::Primary);
+                        ctx.render(badge, s);
+                    })}
+                }
+                @if let Some(body) = &body_text {
+                    <p>{body}</p>
+                }
+                @if has_actions {
+                    <div class="kxed-fly-inbox-actions">
+                        {Lazy::new(|s: &mut RenderSink<'_>| {
+                            if let Some(url) = &item.url {
+                                let open =
+                                    crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
+                                let open = Link::make(open, url.clone())
+                                    .ghost()
+                                    .size(Size::Sm)
+                                    .color(Color::Primary);
+                                ctx.render(open, s);
+                            }
+                            if unread {
+                                let label =
+                                    crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
+                                let read = Button::make(label)
+                                    .ghost()
+                                    .size(Size::Sm)
+                                    .color(Color::Primary)
+                                    .action(ACTION_READ.to_owned())
+                                    .arguments(vec![json!(item.id)]);
+                                ctx.render(read, s);
+                            }
+                        })}
+                    </div>
+                }
+            </div>
+        });
     });
     let datetime = iso_utc(item.created_at);
     TimelineItem::content(content)

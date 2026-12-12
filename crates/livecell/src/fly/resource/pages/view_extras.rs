@@ -39,16 +39,17 @@ impl CopyableHeading {
             None => format!("{copy_word} {heading}"),
         };
         let html = render_to_string(|sink| {
-            sink.buf
-                .push_static("<button type=\"button\" class=\"kxed-copy-button\" data-kxed-copy=\"");
-            sink.buf.push_attr_escaped(heading);
-            sink.buf.push_static("\" data-livecell-copy=\"");
-            sink.buf.push_attr_escaped(heading);
-            sink.buf.push_static("\" aria-label=\"");
-            sink.buf.push_attr_escaped(&aria_label);
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&copy_word);
-            sink.buf.push_static("</button>");
+            sink.render(kxed_view::view! {
+                <button
+                    type="button"
+                    class="kxed-copy-button"
+                    data-kxed-copy=heading
+                    data-livecell-copy=heading
+                    aria-label=&aria_label
+                >
+                    {&copy_word}
+                </button>
+            });
         });
         Some(SchemaNode::raw_html(html))
     }

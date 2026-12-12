@@ -1,6 +1,7 @@
 use super::filters::{self, DashboardFilters};
 use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::{Dashboard, Lazy, LiveComponent, RenderCtx, RenderSink, ResourcePage, Schema};
+use kxed_view::{view, PreEscaped};
 
 pub(super) fn render_dashboard_page(
     page: &ResourcePage,
@@ -21,26 +22,36 @@ pub(super) fn render_dashboard_page(
     if let Some(schema) = filters_schema {
         let empty = serde_json::Value::Null;
         let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
+        let closure = &closure;
+        let filters_before = filters_before.as_str();
+        let filters_after = filters_after.as_str();
+        let before_assets = before_assets.as_slice();
+        let after_assets = after_assets.as_slice();
         page.render(
             &ctx,
             Lazy(|sink: &mut crate::RenderSink<'_>| {
-                sink.buf
-                    .push_static("<div class=\"kxed-dashboard-with-filters\">");
-                if !filters_before.is_empty() {
-                    sink.buf.push_raw(&filters_before);
-                }
-                for asset in before_assets.as_slice() {
+                for asset in before_assets {
                     sink.push_asset(asset.clone());
                 }
-                filters::render_bar(schema, current_filters, &ctx, sink);
-                if !filters_after.is_empty() {
-                    sink.buf.push_raw(&filters_after);
-                }
-                for asset in after_assets.as_slice() {
+                for asset in after_assets {
                     sink.push_asset(asset.clone());
                 }
-                dashboard.render_widgets(&closure, sink);
-                sink.buf.push_static("</div>");
+                sink.render(view! {
+                    <div class="kxed-dashboard-with-filters">
+                        @if !filters_before.is_empty() {
+                            {PreEscaped(filters_before)}
+                        }
+                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                            filters::render_bar(schema, current_filters, &ctx, s);
+                        })}
+                        @if !filters_after.is_empty() {
+                            {PreEscaped(filters_after)}
+                        }
+                        {kxed_view::Lazy::new(|s: &mut RenderSink<'_>| {
+                            dashboard.render_widgets(closure, s);
+                        })}
+                    </div>
+                });
             }),
             sink,
         );
