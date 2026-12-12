@@ -134,6 +134,12 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                             {
                                 break;
                             }
+                            if spread_tokens.len() > 2
+                                && is_punct(&tokens[i], '.')
+                                && is_punct_at(&tokens, i + 1, '.')
+                            {
+                                break;
+                            }
                             if matches!(tokens[i], TokenTree::Ident(_))
                                 && spread_tokens.len() > 2
                                 && !matches!(
@@ -176,6 +182,8 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                                 i += 1;
                                 continue;
                             }
+                            let val_span = tokens[i].span();
+                            let mut val_tokens = Vec::new();
                             let mut in_closure_params = false;
                             while i < tokens.len() {
                                 if is_punct(&tokens[i], '>') {
@@ -201,7 +209,11 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                                 }
                                 if !in_closure_params
                                     && matches!(tokens[i], TokenTree::Ident(_))
-                                    && is_punct_at(&tokens, i + 1, '=')
+                                    && (is_punct_at(&tokens, i + 1, '=')
+                                        || ((is_punct_at(&tokens, i + 1, '-')
+                                            || (is_punct_at(&tokens, i + 1, ':')
+                                                && !is_punct_at(&tokens, i + 2, ':')))
+                                            && is_value_end_token(val_tokens.last())))
                                 {
                                     break;
                                 }
@@ -211,8 +223,24 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                                 {
                                     break;
                                 }
-                                out.push(tokens[i].clone());
+                                val_tokens.push(tokens[i].clone());
                                 i += 1;
+                            }
+                            let followed_by_brace_or_spread = (is_punct_at(&tokens, i, '.')
+                                && is_punct_at(&tokens, i + 1, '.'))
+                                || matches!(
+                                    tokens.get(i),
+                                    Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace
+                                );
+                            if followed_by_brace_or_spread && !val_tokens.is_empty() {
+                                let mut group = Group::new(
+                                    Delimiter::Brace,
+                                    val_tokens.into_iter().collect::<TokenStream>(),
+                                );
+                                group.set_span(val_span);
+                                out.push(TokenTree::Group(group));
+                            } else {
+                                out.extend(val_tokens);
                             }
                         }
                         continue;
@@ -245,6 +273,34 @@ fn is_directly_after_ident_or_colon(prev: Option<&TokenTree>, cur: &TokenTree) -
     };
     let is_ident_or_colon = matches!(prev, TokenTree::Ident(_)) || is_punct(prev, ':');
     is_ident_or_colon && prev.span().end() == cur.span().start()
+}
+
+fn is_value_end_token(prev: Option<&TokenTree>) -> bool {
+    match prev {
+        Some(TokenTree::Literal(_) | TokenTree::Group(_)) => true,
+        Some(TokenTree::Ident(id)) => !matches!(
+            id.to_string().as_str(),
+            "as" | "async"
+                | "await"
+                | "const"
+                | "dyn"
+                | "else"
+                | "for"
+                | "if"
+                | "impl"
+                | "in"
+                | "let"
+                | "loop"
+                | "match"
+                | "move"
+                | "mut"
+                | "ref"
+                | "return"
+                | "unsafe"
+                | "while"
+        ),
+        _ => false,
+    }
 }
 
 pub fn decode_prefixed_attr(raw: &str) -> (&'static str, String) {

@@ -33,6 +33,14 @@ pub trait GlobalAttributes: HtmlElement {
     fn nonce(&self) {}
     fn autocapitalize(&self) {}
     fn is(&self) {}
+    fn itemscope(&self) {}
+    fn itemtype(&self) {}
+    fn itemprop(&self) {}
+    fn itemid(&self) {}
+    fn itemref(&self) {}
+    fn exportparts(&self) {}
+    fn virtualkeyboardpolicy(&self) {}
+    fn writingsuggestions(&self) {}
 }
 
 impl<T: HtmlElement> GlobalAttributes for T {}
@@ -53,6 +61,56 @@ macro_rules! define_elements {
                     )*
                 }
             )?
+        )*
+    };
+}
+
+macro_rules! define_svg_elements {
+    ($( $name:ident $( { $( $attr:ident ),* $(,)? } )? ),* $(,)?) => {
+        $(
+            #[derive(Clone, Copy, Debug, Default)]
+            pub struct $name;
+
+            impl HtmlElement for $name {}
+
+            impl $name {
+                #[inline] pub fn fill(&self) {}
+                #[inline] pub fn fill_opacity(&self) {}
+                #[inline] pub fn fill_rule(&self) {}
+                #[inline] pub fn stroke(&self) {}
+                #[inline] pub fn stroke_width(&self) {}
+                #[inline] pub fn stroke_opacity(&self) {}
+                #[inline] pub fn stroke_linecap(&self) {}
+                #[inline] pub fn stroke_linejoin(&self) {}
+                #[inline] pub fn stroke_dasharray(&self) {}
+                #[inline] pub fn stroke_dashoffset(&self) {}
+                #[inline] pub fn stroke_miterlimit(&self) {}
+                #[inline] pub fn opacity(&self) {}
+                #[inline] pub fn transform(&self) {}
+                #[inline] pub fn clip_path(&self) {}
+                #[inline] pub fn clip_rule(&self) {}
+                #[inline] pub fn mask(&self) {}
+                #[inline] pub fn filter(&self) {}
+                #[inline] pub fn color(&self) {}
+                #[inline] pub fn visibility(&self) {}
+                #[inline] pub fn display(&self) {}
+                #[inline] pub fn cursor(&self) {}
+                #[inline] pub fn pointer_events(&self) {}
+                #[inline] pub fn vector_effect(&self) {}
+                #[inline] pub fn shape_rendering(&self) {}
+                #[inline] pub fn text_anchor(&self) {}
+                #[inline] pub fn dominant_baseline(&self) {}
+                #[inline] pub fn font_size(&self) {}
+                #[inline] pub fn font_weight(&self) {}
+                #[inline] pub fn font_family(&self) {}
+                #[inline] pub fn letter_spacing(&self) {}
+                $(
+                    $(
+                        #[inline]
+                        pub fn $attr(&self) {}
+                    )*
+                )?
+            }
         )*
     };
 }
@@ -174,18 +232,39 @@ define_elements!(
     Legend,
     Details { open, name },
     Summary,
-    Dialog { open },
-    Script { src, r#type, nomodule, r#async, defer, crossorigin, integrity, referrerpolicy, fetchpriority },
+    Search,
+    Dialog { open, closedby },
+    Script { src, r#type, nomodule, r#async, defer, crossorigin, integrity, referrerpolicy, fetchpriority, blocking, charset },
     Noscript,
     Template { shadowrootmode },
     Slot { name },
     Canvas { width, height },
-    Svg { xmlns, viewbox, width, height, fill, stroke, stroke_width, stroke_linecap, stroke_linejoin, preserveaspectratio },
-    Path { d, fill, stroke, stroke_width, stroke_linecap, stroke_linejoin, fill_rule, clip_rule, transform },
-    Circle { cx, cy, r, fill, stroke, stroke_width },
-    Rect { x, y, width, height, rx, ry, fill, stroke, stroke_width },
-    Line { x1, y1, x2, y2, stroke, stroke_width },
-    G { fill, stroke, transform },
+);
+
+define_svg_elements!(
+    Svg { xmlns, viewbox, width, height, x, y, preserveaspectratio, version, focusable },
+    Path { d, pathlength },
+    Circle { cx, cy, r, pathlength },
+    Ellipse { cx, cy, rx, ry, pathlength },
+    Rect { x, y, width, height, rx, ry, pathlength },
+    Line { x1, y1, x2, y2, pathlength },
+    Polyline { points, pathlength },
+    Polygon { points, pathlength },
+    G,
     Defs,
+    LinearGradient { x1, y1, x2, y2, gradientunits, gradienttransform, spreadmethod, href },
+    RadialGradient { cx, cy, r, fx, fy, fr, gradientunits, gradienttransform, spreadmethod, href },
+    Stop { offset, stop_color, stop_opacity },
+    ClipPath { clippathunits },
+    Mask { x, y, width, height, maskunits, maskcontentunits, mask_type },
     Use { href, x, y, width, height },
+    Symbol { viewbox, width, height, x, y, preserveaspectratio, refx, refy },
+    Text { x, y, dx, dy, rotate, textlength, lengthadjust },
+    Tspan { x, y, dx, dy, rotate, textlength, lengthadjust },
+    ForeignObject { x, y, width, height },
+    Desc,
+    Image { href, x, y, width, height, preserveaspectratio, crossorigin },
+    Pattern { x, y, width, height, viewbox, preserveaspectratio, patternunits, patterncontentunits, patterntransform, href },
+    Marker { viewbox, preserveaspectratio, refx, refy, markerunits, markerwidth, markerheight, orient },
+    Filter { x, y, width, height, filterunits, primitiveunits },
 );

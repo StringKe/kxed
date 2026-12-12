@@ -32,7 +32,7 @@ pub use reactive::{
 };
 pub use render::{
     call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, EventHandler,
-    IntoOptionalAttr, Lazy, RenderSink, RenderSsr, RenderSsrExt, View,
+    IntoOptionalAttr, Lazy, RenderAttrs, RenderSink, RenderSsr, RenderSsrExt, View,
 };
 pub use wire::{
     BinaryPatchFrame, HydrateManifest, JsonPatchFrame, KeyedPatchOp, PatchOp, WireTemplateDef,

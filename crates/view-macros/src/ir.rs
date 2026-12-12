@@ -8,7 +8,7 @@ use syn::{Expr, ExprPath, Lit, Pat, Stmt};
 use crate::custom_nodes::ControlFlowNode;
 use crate::elements_map::{
     attr_to_check_ident, html_element_struct, html_void_elements, is_boolean_html_attr,
-    is_escape_hatch_attr, is_safe_static_url, is_url_attr,
+    is_escape_hatch_attr, is_rcdata_or_raw_text_element, is_safe_static_url, is_url_attr,
 };
 use crate::preprocess::decode_prefixed_attr;
 
@@ -92,6 +92,7 @@ pub enum IrNode {
         iter: Box<Expr>,
         key_expr: Box<Expr>,
         body_tpl: Box<IrTemplate>,
+        emit_anchors: bool,
     },
     /// Component invocation `<Card title=...><slot:header>...</slot:header>...</Card>`.
     Component {
@@ -140,6 +141,7 @@ enum RawIrNode {
         iter: Box<Expr>,
         key_expr: Box<Expr>,
         body_tpl: Box<IrTemplate>,
+        emit_anchors: bool,
     },
     Component {
         slot_id: u32,
@@ -156,16 +158,18 @@ struct LowerCtx {
     events: Vec<IrEventHandler>,
     attr_checks: Vec<AttrCheck>,
     errors: Vec<syn::Error>,
+    in_raw_text: bool,
 }
 
 impl LowerCtx {
-    fn new() -> Self {
+    fn new(in_raw_text: bool) -> Self {
         Self {
             raw: Vec::new(),
             next_slot: 0,
             events: Vec::new(),
             attr_checks: Vec::new(),
             errors: Vec::new(),
+            in_raw_text,
         }
     }
 
@@ -199,7 +203,14 @@ impl LowerCtx {
 }
 
 pub fn lower_nodes(nodes: &[Node<ControlFlowNode>]) -> Result<IrTemplate, Vec<syn::Error>> {
-    let mut ctx = LowerCtx::new();
+    lower_nodes_with_raw(nodes, false)
+}
+
+fn lower_nodes_with_raw(
+    nodes: &[Node<ControlFlowNode>],
+    in_raw_text: bool,
+) -> Result<IrTemplate, Vec<syn::Error>> {
+    let mut ctx = LowerCtx::new(in_raw_text);
     for node in nodes {
         lower_node(&mut ctx, node);
     }
@@ -301,6 +312,7 @@ pub fn lower_nodes(nodes: &[Node<ControlFlowNode>]) -> Result<IrTemplate, Vec<sy
                 iter,
                 key_expr,
                 body_tpl,
+                emit_anchors,
             } => {
                 hasher.update(b"F:");
                 hasher.update(&slot_id.to_le_bytes());
@@ -311,6 +323,7 @@ pub fn lower_nodes(nodes: &[Node<ControlFlowNode>]) -> Result<IrTemplate, Vec<sy
                     iter,
                     key_expr,
                     body_tpl,
+                    emit_anchors,
                 });
             }
             RawIrNode::Component {
@@ -370,9 +383,13 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
             if let NodeBlock::ValidBlock(block) = b {
                 let expr = block_to_expr(block);
                 let slot_id = ctx.alloc_slot();
-                ctx.push_static("<!--kx:t-->");
+                if !ctx.in_raw_text {
+                    ctx.push_static("<!--kx:t-->");
+                }
                 ctx.raw.push(RawIrNode::DynamicText { slot_id, expr });
-                ctx.push_static("<!--/kx:t-->");
+                if !ctx.in_raw_text {
+                    ctx.push_static("<!--/kx:t-->");
+                }
             }
         }
         Node::Element(el) => {
@@ -389,7 +406,7 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
                 else_nodes,
             } => {
                 let slot_id = ctx.alloc_slot();
-                let then_tpl = match lower_nodes(then_nodes) {
+                let then_tpl = match lower_nodes_with_raw(then_nodes, ctx.in_raw_text) {
                     Ok(t) => t,
                     Err(errs) => {
                         ctx.errors.extend(errs);
@@ -397,7 +414,7 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
                     }
                 };
                 let else_tpl = match else_nodes {
-                    Some(en) => match lower_nodes(en) {
+                    Some(en) => match lower_nodes_with_raw(en, ctx.in_raw_text) {
                         Ok(t) => Some(Box::new(t)),
                         Err(errs) => {
                             ctx.errors.extend(errs);
@@ -406,20 +423,24 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
                     },
                     None => None,
                 };
-                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                }
                 ctx.raw.push(RawIrNode::Conditional {
                     slot_id,
                     cond: cond.clone(),
                     then_tpl: Box::new(then_tpl),
                     else_tpl,
                 });
-                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                }
             }
             ControlFlowNode::Match { scrutinee, arms } => {
                 let slot_id = ctx.alloc_slot();
                 let mut ir_arms = Vec::with_capacity(arms.len());
                 for (idx, arm) in arms.iter().enumerate() {
-                    match lower_nodes(&arm.body_nodes) {
+                    match lower_nodes_with_raw(&arm.body_nodes, ctx.in_raw_text) {
                         Ok(body_tpl) => {
                             ir_arms.push(IrMatchArm {
                                 branch_id: (idx as u32) + 1,
@@ -431,13 +452,17 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
                         Err(errs) => ctx.errors.extend(errs),
                     }
                 }
-                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                }
                 ctx.raw.push(RawIrNode::Match {
                     slot_id,
                     scrutinee: scrutinee.clone(),
                     arms: ir_arms,
                 });
-                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                }
             }
             ControlFlowNode::For {
                 pat,
@@ -446,22 +471,27 @@ fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
                 body_nodes,
             } => {
                 let slot_id = ctx.alloc_slot();
-                let body_tpl = match lower_nodes(body_nodes) {
+                let body_tpl = match lower_nodes_with_raw(body_nodes, ctx.in_raw_text) {
                     Ok(t) => t,
                     Err(errs) => {
                         ctx.errors.extend(errs);
                         return;
                     }
                 };
-                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                }
                 ctx.raw.push(RawIrNode::KeyedFor {
                     slot_id,
                     pat: pat.clone(),
                     iter: iter.clone(),
                     key_expr: key_expr.clone(),
                     body_tpl: Box::new(body_tpl),
+                    emit_anchors: !ctx.in_raw_text,
                 });
-                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                if !ctx.in_raw_text {
+                    ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+                }
             }
         },
     }
@@ -688,9 +718,14 @@ fn lower_html_element(ctx: &mut LowerCtx, el: &NodeElement<ControlFlowNode>) {
 
     let is_void = html_void_elements().contains(tag.as_str());
     if !is_void {
+        let prev_raw = ctx.in_raw_text;
+        if is_rcdata_or_raw_text_element(&tag) {
+            ctx.in_raw_text = true;
+        }
         for child in &el.children {
             lower_node(ctx, child);
         }
+        ctx.in_raw_text = prev_raw;
         ctx.push_static("</");
         ctx.push_static(&tag);
         ctx.push_static(">");

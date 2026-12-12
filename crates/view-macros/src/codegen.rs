@@ -125,7 +125,7 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
             quote! {
                 #core::block::DynamicSlot::Attr {
                     name: ::std::string::ToString::to_string(#name),
-                    value: #core::render::IntoOptionalAttr::into_optional_attr(#expr),
+                    value: #core::render::IntoOptionalAttr::into_optional_attr(&(#expr)),
                 }
             },
         )),
@@ -145,7 +145,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
         IrNode::AttrSpread { slot_id, expr } => Some((
             *slot_id,
             quote! {
-                #core::block::DynamicSlot::Spread((#expr).clone())
+                #core::block::DynamicSlot::Spread(
+                    #core::render::RenderAttrs::to_attr_bag(&(#expr))
+                )
             },
         )),
         IrNode::Conditional {
@@ -233,6 +235,7 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
             iter,
             key_expr,
             body_tpl,
+            ..
         } => {
             let body_view = generate_view_with_core(body_tpl, core);
             Some((
@@ -305,7 +308,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
                 let prefix = format!(" {name}=\"");
                 quote! {
                     if let ::core::option::Option::Some(__kx_v) =
-                        #core::render::IntoOptionalAttr::into_optional_attr(#expr)
+                        #core::render::IntoOptionalAttr::into_optional_attr(&(#expr))
                     {
                         __kx_sink.buf.push_static(#prefix);
                         __kx_sink.buf.push_attr_escaped(&__kx_v);
@@ -323,7 +326,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
             }
             IrNode::AttrSpread { expr, .. } => {
                 quote! {
-                    (&(#expr)).write_to(__kx_sink.buf);
+                    #core::render::RenderAttrs::write_attrs_to(&(#expr), __kx_sink.buf);
                 }
             }
             IrNode::Conditional {
@@ -377,20 +380,31 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
                 iter,
                 key_expr,
                 body_tpl,
+                emit_anchors,
                 ..
             } => {
                 let body_view = generate_view_with_core(body_tpl, core);
-                quote! {
-                    for #pat in #iter {
-                        let __kx_k = ::std::string::ToString::to_string(&(#key_expr));
-                        __kx_sink.buf.push_static("<!--kx:k:");
-                        __kx_sink.buf.push_escaped(&__kx_k);
-                        __kx_sink.buf.push_static("-->");
-                        let __kx_item = #body_view;
-                        #core::render::RenderSsr::render_to(&__kx_item, __kx_sink);
-                        __kx_sink.buf.push_static("<!--/kx:k:");
-                        __kx_sink.buf.push_escaped(&__kx_k);
-                        __kx_sink.buf.push_static("-->");
+                if *emit_anchors {
+                    quote! {
+                        for #pat in #iter {
+                            let __kx_k = ::std::string::ToString::to_string(&(#key_expr));
+                            __kx_sink.buf.push_static("<!--kx:k:");
+                            __kx_sink.buf.push_escaped(&__kx_k);
+                            __kx_sink.buf.push_static("-->");
+                            let __kx_item = #body_view;
+                            #core::render::RenderSsr::render_to(&__kx_item, __kx_sink);
+                            __kx_sink.buf.push_static("<!--/kx:k:");
+                            __kx_sink.buf.push_escaped(&__kx_k);
+                            __kx_sink.buf.push_static("-->");
+                        }
+                    }
+                } else {
+                    quote! {
+                        for #pat in #iter {
+                            let _ = &(#key_expr);
+                            let __kx_item = #body_view;
+                            #core::render::RenderSsr::render_to(&__kx_item, __kx_sink);
+                        }
                     }
                 }
             }

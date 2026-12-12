@@ -10,9 +10,10 @@ pub mod prelude {
         batch, diff_blocks, diff_keyed_list, effect, memo, on_cleanup, signal, with_runtime,
         Asset, AssetCollector, Assets, AttrBag, BinaryPatchFrame, BlockSnapshot, BoxView,
         CompiledView, ComponentCache, DepEpoch, DepStore, DepTracker, DynView, DynamicSlot,
-        EvalMode, GlobalAttributes, HtmlBuffer, HtmlElement, JsonPatchFrame, KeyedItemSnapshot,
-        KeyedPatchOp, ListKey, Memo, PatchFlags, PatchOp, PreEscaped, RenderSink, RenderSsr,
-        RenderSsrExt, ScopedRuntime, Signal, SlotId, View, WireTemplateId,
+        EvalMode, GlobalAttributes, HtmlBuffer, HtmlElement, IntoOptionalAttr, JsonPatchFrame,
+        KeyedItemSnapshot, KeyedPatchOp, Lazy, ListKey, Memo, PatchFlags, PatchOp, PreEscaped,
+        RenderAttrs, RenderSink, RenderSsr, RenderSsrExt, ScopedRuntime, Signal, SlotId, View,
+        WireTemplateId,
     };
     pub use kxed_view_macros::view;
 }

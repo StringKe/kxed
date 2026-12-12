@@ -295,3 +295,181 @@ fn global_attributes_compile_and_invalid_attributes_fail_to_compile() {
     t.compile_fail("tests/ui/invalid_attr_on_div.rs");
     t.compile_fail("tests/ui/unsafe_javascript_url.rs");
 }
+
+#[test]
+fn rcdata_and_raw_text_elements_omit_comment_anchors() {
+    let page_title = "Dashboard & Metrics";
+    let bio = "Line 1 <tag>";
+    let css = PreEscaped(".a > .b { color: red; }");
+    let js = PreEscaped("window.x = 1 < 2;");
+    let normal = "Visible";
+
+    let v = view! {
+        <div>
+            <title>{page_title}</title>
+            <textarea name="bio">{bio}</textarea>
+            <style>{css}</style>
+            <script>{js}</script>
+            <p>{normal}</p>
+        </div>
+    };
+
+    let html = v.render_to_string();
+    assert!(html.contains("<title>Dashboard &amp; Metrics</title>"));
+    assert!(html.contains(r#"<textarea name="bio">Line 1 &lt;tag&gt;</textarea>"#));
+    assert!(html.contains("<style>.a > .b { color: red; }</style>"));
+    assert!(html.contains("<script>window.x = 1 < 2;</script>"));
+    assert!(html.contains("<p><!--kx:t-->Visible<!--/kx:t--></p>"));
+}
+
+#[test]
+fn html5_and_svg_elements_with_attributes_compile_and_render() {
+    let v = view! {
+        <section>
+            <dialog open>
+                <details open>
+                    <summary>"More"</summary>
+                    <fieldset>
+                        <legend>"Form"</legend>
+                        <select name="choice">
+                            <optgroup label="G1">
+                                <option value="a" selected>"A"</option>
+                            </optgroup>
+                        </select>
+                        <datalist id="items"><option value="x"></option></datalist>
+                        <output for="in" name="out">"42"</output>
+                        <progress value="50" max="100"></progress>
+                        <meter value="0.6" min="0" max="1" low="0.2" high="0.8" optimum="0.5"></meter>
+                    </fieldset>
+                </details>
+            </dialog>
+            <p>
+                <time datetime="2026-12-12">"2026"</time>
+                <mark>"hi"</mark>
+                <kbd>"Ctrl+K"</kbd>
+                <abbr title="HyperText">"HTML"</abbr>
+            </p>
+            <dl><dt>"Key"</dt><dd>"Val"</dd></dl>
+            <figure>
+                <picture>
+                    <source srcset="/a.webp" type="image/webp">
+                    <img src="/a.png" alt="a">
+                </picture>
+                <figcaption>"Cap"</figcaption>
+            </figure>
+            <table>
+                <caption>"Data"</caption>
+                <colgroup><col span="2"></colgroup>
+                <thead><tr><th>"H"</th></tr></thead>
+                <tbody><tr><td>"D"</td></tr></tbody>
+                <tfoot><tr><td>"F"</td></tr></tfoot>
+            </table>
+            <template><slot name="x"></slot></template>
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                preserveAspectRatio="xMidYMid meet"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-dasharray="4 2"
+                stroke-dashoffset="1"
+                opacity="0.9"
+                aria-hidden="true"
+                data-icon="demo"
+            >
+                <defs>
+                    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#fff"></stop>
+                    </linearGradient>
+                    <clipPath id="clip"><rect x="0" y="0" width="24" height="24" rx="2" ry="2"></rect></clipPath>
+                    <mask id="m"><circle cx="12" cy="12" r="10"></circle></mask>
+                    <symbol id="sym" viewBox="0 0 10 10"><path d="M0 0L10 10"></path></symbol>
+                </defs>
+                <g transform="translate(1,1)">
+                    <ellipse cx="12" cy="12" rx="8" ry="4"></ellipse>
+                    <line x1="0" y1="0" x2="24" y2="24"></line>
+                    <polyline points="0,0 10,10 20,0"></polyline>
+                    <polygon points="0,10 10,0 20,10"></polygon>
+                    <use href="#sym" x="0" y="0"></use>
+                    <text x="2" y="10"><tspan dx="1">"Hi"</tspan></text>
+                </g>
+            </svg>
+        </section>
+    };
+
+    let html = v.render_to_string();
+    assert!(html.contains(r#"viewBox="0 0 24 24""#));
+    assert!(html.contains(r#"preserveAspectRatio="xMidYMid meet""#));
+    assert!(html.contains(r#"stroke-dasharray="4 2""#));
+    assert!(html.contains("<linearGradient"));
+    assert!(html.contains("<clipPath"));
+    assert!(html.contains("<kbd>Ctrl+K</kbd>"));
+}
+
+#[test]
+fn ergonomics_render_sink_borrowed_attr_spread_options_and_lazy() {
+    let owned_bag = AttrBag::new().attr("data-owned", "1");
+    let borrowed_bag = AttrBag::new().attr("data-borrowed", "2");
+    let bag_ref: &AttrBag = &borrowed_bag;
+    let opt_bag: Option<&AttrBag> = Some(bag_ref);
+
+    let opt_str: Option<&str> = Some("id-1");
+    let opt_string: Option<String> = Some("val-2".to_string());
+    let s_inner = String::from("ref-3");
+    let opt_string_ref: Option<&String> = Some(&s_inner);
+    let owned_opt_for_ref: Option<String> = Some("title-4".to_string());
+    let ref_to_opt: &Option<String> = &owned_opt_for_ref;
+    let none_attr: Option<&str> = None;
+
+    let some_text: Option<&str> = Some("hello");
+    let none_text: Option<String> = None;
+    let count: usize = 99;
+    let raw = PreEscaped("<b>raw</b>");
+    let lazy = Lazy::new(|sink: &mut RenderSink<'_>| {
+        sink.render(view! { <em>"lazy"</em> });
+    });
+
+    let v = view! {
+        <div
+            id=opt_str
+            title=ref_to_opt
+            data-none=none_attr
+            ..owned_bag
+            ..bag_ref
+            ..opt_bag
+        >
+            <input type="text" value=opt_string name=opt_string_ref>
+            <span>{some_text}</span>
+            <span>{none_text}</span>
+            <span>{count}</span>
+            <span>{raw}</span>
+            <span>{lazy}</span>
+        </div>
+    };
+
+    let mut buf = HtmlBuffer::new();
+    let mut assets = AssetCollector::new();
+    let mut sink = RenderSink::new(&mut buf, &mut assets);
+    sink.render(&v);
+    let html = buf.into_string();
+
+    assert!(html.contains(r#"id="id-1""#));
+    assert!(html.contains(r#"title="title-4""#));
+    assert!(!html.contains("data-none"));
+    assert!(html.contains(r#"data-owned="1""#));
+    assert!(html.contains(r#"data-borrowed="2""#));
+    assert!(html.contains(r#"value="val-2""#));
+    assert!(html.contains(r#"name="ref-3""#));
+    assert!(html.contains("<span><!--kx:t-->hello<!--/kx:t--></span>"));
+    assert!(html.contains("<span><!--kx:t--><!--/kx:t--></span>"));
+    assert!(html.contains("<span><!--kx:t-->99<!--/kx:t--></span>"));
+    assert!(html.contains("<span><!--kx:t--><b>raw</b><!--/kx:t--></span>"));
+    assert!(html.contains("<span><!--kx:t--><em>lazy</em><!--/kx:t--></span>"));
+
+    // Verify snapshot works seamlessly with borrowed AttrBag and non-Copy Option<String> attributes
+    let snap = v.snapshot();
+    assert!(!snap.slots.is_empty());
+}
