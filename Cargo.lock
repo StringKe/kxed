@@ -4433,6 +4433,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-view-core"
+version = "0.0.19-alpha"
+dependencies = [
+ "bitflags",
+ "itoa",
+ "postcard",
+ "proptest",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
 name = "kxed-web-site"
 version = "0.0.19-alpha"
 dependencies = [

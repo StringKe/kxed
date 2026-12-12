@@ -1,0 +1,25 @@
+[package]
+name = "kxed-view-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Zero-unsafe high-performance HTML rendering, BlockSnapshot diff, and fine-grained reactive runtime core for kxed-view"
+keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
+categories = ["web-programming", "template-engine"]
+
+[dependencies]
+bitflags = { workspace = true, features = ["serde"] }
+itoa = { workspace = true }
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+smallvec = { workspace = true, features = ["union"] }
+
+[dev-dependencies]
+proptest = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

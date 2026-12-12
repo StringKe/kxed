@@ -1,0 +1,224 @@
+//! 基于依赖版本号（Epoch）与多租户权限隔离键的组件级缓存。
+
+use smallvec::SmallVec;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// 单调递增依赖版本号（支持多线程原子读取与递增）。
+#[derive(Debug, Default)]
+pub struct DepEpoch {
+    inner: AtomicU64,
+}
+
+impl DepEpoch {
+    pub const fn new(initial: u64) -> Self {
+        Self {
+            inner: AtomicU64::new(initial),
+        }
+    }
+
+    #[inline]
+    pub fn load(&self) -> u64 {
+        self.inner.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub fn bump(&self) -> u64 {
+        self.inner.fetch_add(1, Ordering::AcqRel) + 1
+    }
+}
+
+/// 依赖版本仓库（全局/应用级共享），含 `global_version` 快路径。
+pub struct DepStore {
+    global_version: AtomicU64,
+    epochs: Vec<DepEpoch>,
+}
+
+impl DepStore {
+    pub fn new(num_deps: usize) -> Self {
+        let mut epochs = Vec::with_capacity(num_deps);
+        for _ in 0..num_deps {
+            epochs.push(DepEpoch::new(1));
+        }
+        Self {
+            global_version: AtomicU64::new(1),
+            epochs,
+        }
+    }
+
+    #[inline]
+    pub fn global_version(&self) -> u64 {
+        self.global_version.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub fn epoch(&self, dep_id: u32) -> u64 {
+        self.epochs
+            .get(dep_id as usize)
+            .map(DepEpoch::load)
+            .unwrap_or(0)
+    }
+
+    #[inline]
+    pub fn bump(&self, dep_id: u32) -> u64 {
+        self.global_version.fetch_add(1, Ordering::AcqRel);
+        self.epochs[dep_id as usize].bump()
+    }
+}
+
+/// 渲染期依赖自动采集器（栈上 `SmallVec` 存储前 4 个依赖，零堆分配）。
+pub struct DepTracker<'a> {
+    store: &'a DepStore,
+    recorded: SmallVec<[(u32, u64); 4]>,
+}
+
+impl<'a> DepTracker<'a> {
+    #[inline]
+    pub fn new(store: &'a DepStore) -> Self {
+        Self {
+            store,
+            recorded: SmallVec::new(),
+        }
+    }
+
+    #[inline]
+    pub fn track(&mut self, dep_id: u32) -> u64 {
+        let ep = self.store.epoch(dep_id);
+        if !self.recorded.iter().any(|&(id, _)| id == dep_id) {
+            self.recorded.push((dep_id, ep));
+        }
+        ep
+    }
+
+    #[inline]
+    pub fn finish(self) -> SmallVec<[(u32, u64); 4]> {
+        self.recorded
+    }
+}
+
+/// 强隔离缓存键：包含组件标识、多租户 `tenant_id` 与权限版本 `auth_epoch`，严防跨租户/越权缓存污染。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CacheKey {
+    pub component_id: u64,
+    pub tenant_id: u64,
+    pub auth_epoch: u64,
+}
+
+impl CacheKey {
+    pub const fn new(component_id: u64, tenant_id: u64, auth_epoch: u64) -> Self {
+        Self {
+            component_id,
+            tenant_id,
+            auth_epoch,
+        }
+    }
+}
+
+struct CacheEntry<P, V> {
+    props: P,
+    seen_global: u64,
+    deps: SmallVec<[(u32, u64); 4]>,
+    value: V,
+}
+
+/// 组件级渲染缓存：
+/// - 强类型 `P: PartialEq` 校验（消除手算 props_hash 碰撞风险）；
+/// - `global_version` O(1) 快路径；
+/// - 渲染期自动采集的 `deps` Epoch 校验与自动失效；
+/// - 内置容量上限，防止无限增长。
+pub struct ComponentCache<P, V> {
+    entries: HashMap<CacheKey, CacheEntry<P, V>>,
+    max_entries: usize,
+    hits: u64,
+    misses: u64,
+}
+
+impl<P, V> Default for ComponentCache<P, V> {
+    fn default() -> Self {
+        Self::with_capacity(64, 1_024)
+    }
+}
+
+impl<P, V> ComponentCache<P, V> {
+    pub fn with_capacity(initial_cap: usize, max_entries: usize) -> Self {
+        Self {
+            entries: HashMap::with_capacity(initial_cap),
+            max_entries: max_entries.max(1),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    #[inline]
+    pub fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    #[inline]
+    pub fn misses(&self) -> u64 {
+        self.misses
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub fn invalidate_tenant(&mut self, tenant_id: u64) {
+        self.entries.retain(|k, _| k.tenant_id != tenant_id);
+    }
+
+    pub fn get_or_render<F>(&mut self, key: CacheKey, props: P, store: &DepStore, render: F) -> &V
+    where
+        P: PartialEq,
+        F: FnOnce(&mut DepTracker<'_>) -> V,
+    {
+        let current_global = store.global_version();
+        let hit = self.entries.get(&key).is_some_and(|entry| {
+            if entry.props != props {
+                return false;
+            }
+            if entry.seen_global == current_global {
+                return true;
+            }
+            entry
+                .deps
+                .iter()
+                .all(|&(dep_id, seen_ep)| store.epoch(dep_id) == seen_ep)
+        });
+
+        if hit {
+            self.hits += 1;
+            let entry = self.entries.get_mut(&key).unwrap();
+            entry.seen_global = current_global;
+            return &entry.value;
+        }
+
+        self.misses += 1;
+        if self.entries.len() >= self.max_entries && !self.entries.contains_key(&key) {
+            self.entries.clear();
+        }
+        let mut tracker = DepTracker::new(store);
+        let value = render(&mut tracker);
+        let deps = tracker.finish();
+        self.entries.insert(
+            key.clone(),
+            CacheEntry {
+                props,
+                seen_global: current_global,
+                deps,
+                value,
+            },
+        );
+        &self.entries.get(&key).unwrap().value
+    }
+}
