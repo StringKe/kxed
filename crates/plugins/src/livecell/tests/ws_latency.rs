@@ -360,6 +360,8 @@ async fn ws_navigate_shares_per_turn_closure_cache_parity_with_post() {
         .unwrap();
     let nav_reply_2 = browser.frame(2).await;
     assert_eq!(nav_reply_2["event_id"], "nav-ws-2");
+    assert!(nav_reply_2["page"].is_string());
+    assert_ne!(nav_reply_2["page"], nav_reply["page"]);
     assert_eq!(
         store.calls(),
         1,

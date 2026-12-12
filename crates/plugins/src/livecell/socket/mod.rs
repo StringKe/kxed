@@ -119,6 +119,7 @@ pub(super) async fn websocket(
                 _ => {}
             }
         }
+        // 每个连接只装箱一次，留出 Cedar 的求值栈空间，避免逐帧分配。
         Box::pin(local_websocket(
             socket,
             runtime,
@@ -248,16 +249,9 @@ async fn connected_loop(
                         revision: &mut revision,
                         lease,
                     };
-                    if Box::pin(rebind::handle(
-                        &socket,
-                        &runtime,
-                        &forward_slot,
-                        &viewer,
-                        message.into_message(),
-                        state,
-                    ))
-                    .await?
-                    .is_break()
+                    if rebind::handle(&socket, &runtime, &forward_slot, &viewer, message.into_message(), state)
+                        .await?
+                        .is_break()
                     {
                         return Ok(());
                     }
@@ -274,14 +268,8 @@ async fn connected_loop(
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
-                    Box::pin(appended::handle_with_frames(
-                        &socket,
-                        runtime.as_ref(),
-                        commands,
-                        message,
-                        &viewer,
-                    ))
-                    .await
+                    appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer)
+                        .await
                 })
                 .await?;
                 let ControlFlow::Continue(handled) = handled else {

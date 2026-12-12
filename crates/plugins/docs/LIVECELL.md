@@ -68,6 +68,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 宿主接线要点
 
+使用 Cedar 时，同一条 WebSocket 导航命令中的多次授权检查可以复用同一份实体闭包。下一条命令会重新读取实体，缓存范围与单次 HTTP 请求一致。
+
 `LivecellPlugin` 在进程各生命周期阶段承担以下职责：
 
 - **生命周期与指标**：`build` 期挂载 WebSocket 路由与能力发现端点并执行配置预检；`start` 期挂载页面 HTTP 路由、过期清扫协程与跨节点转发面；`drain` 期回收远端附着连接；`/metrics` 输出全套 `kxed_livecell_*` 指标（含未激活时的零值 `idle_metrics`）。
