@@ -126,3 +126,128 @@ fn leaked_http_url(bytes: usize) -> &'static str {
     let prefix = "https://example.test/";
     Box::leak(format!("{prefix}{}", "a".repeat(bytes - prefix.len())).into_boxed_str())
 }
+
+#[test]
+fn patch_frame_key_and_attr_limits_match_browser_256_byte_ceiling() {
+    use crate::{JsonPatchFrame, KeyedPatchOp, PatchOp};
+    use kxed_view::ListKey;
+
+    let runtime = LivecellRuntime::default();
+    let patch_msg = |ops: Vec<PatchOp>| {
+        with_effect(Effect::Patch {
+            target: "page".to_string(),
+            frame: JsonPatchFrame {
+                base_seq: 0,
+                next_seq: 1,
+                templates: Vec::new(),
+                ops,
+            },
+        })
+    };
+
+    let ascii_256 = "x".repeat(crate::MAX_BROWSER_WIRE_FIELD_BYTES);
+    let ascii_257 = "x".repeat(crate::MAX_BROWSER_WIRE_FIELD_BYTES + 1);
+    let utf8_3b_256 = format!("{}中", "a".repeat(253));
+    let utf8_3b_257 = format!("{}中", "a".repeat(254));
+    let utf8_4b_256 = format!("{}🚀", "a".repeat(252));
+    let utf8_4b_257 = format!("{}🚀", "a".repeat(253));
+    assert_eq!(utf8_3b_256.len(), 256);
+    assert_eq!(utf8_3b_257.len(), 257);
+    assert_eq!(utf8_4b_256.len(), 256);
+    assert_eq!(utf8_4b_257.len(), 257);
+
+    // 恰好 256 字节（含多字节 UTF-8）均应通过
+    for valid_key in [&ascii_256, &utf8_3b_256, &utf8_4b_256] {
+        let ops = vec![PatchOp::KeyedList {
+            slot: 0,
+            ops: vec![
+                KeyedPatchOp::Patch {
+                    key: ListKey::Str(valid_key.clone()),
+                    ops: vec![PatchOp::SetText {
+                        slot: 0,
+                        text: "ok".into(),
+                    }],
+                },
+                KeyedPatchOp::InsertBefore {
+                    before_key: Some(ListKey::Str(valid_key.clone())),
+                    key: ListKey::Str(valid_key.clone()),
+                    html: "<li>ok</li>".into(),
+                },
+            ],
+        }];
+        runtime.encode_response(&patch_msg(ops)).unwrap();
+    }
+
+    // 超过 256 字节（ASCII 257 与多字节 UTF-8 跨界 257）在所有 KeyedPatchOp 中均被拒绝
+    for bad_key in [&ascii_257, &utf8_3b_257, &utf8_4b_257] {
+        for keyed in [
+            KeyedPatchOp::Remove {
+                key: ListKey::Str(bad_key.clone()),
+            },
+            KeyedPatchOp::Replace {
+                key: ListKey::Str(bad_key.clone()),
+                html: "<li>x</li>".into(),
+            },
+            KeyedPatchOp::Patch {
+                key: ListKey::Str(bad_key.clone()),
+                ops: Vec::new(),
+            },
+            KeyedPatchOp::InsertBefore {
+                before_key: None,
+                key: ListKey::Str(bad_key.clone()),
+                html: "<li>x</li>".into(),
+            },
+            KeyedPatchOp::InsertBefore {
+                before_key: Some(ListKey::Str(bad_key.clone())),
+                key: ListKey::Str("ok".into()),
+                html: "<li>x</li>".into(),
+            },
+            KeyedPatchOp::MoveBefore {
+                before_key: Some(ListKey::Str(bad_key.clone())),
+                key: ListKey::Str("ok".into()),
+            },
+            KeyedPatchOp::MoveBefore {
+                before_key: None,
+                key: ListKey::Str(bad_key.clone()),
+            },
+        ] {
+            let msg = patch_msg(vec![PatchOp::KeyedList {
+                slot: 0,
+                ops: vec![keyed],
+            }]);
+            assert!(
+                runtime.encode_response(&msg).is_err(),
+                "expected >256-byte ListKey::Str to be rejected"
+            );
+        }
+    }
+
+    // 属性名同样对齐 256 字节上限
+    runtime
+        .encode_response(&patch_msg(vec![PatchOp::SetAttr {
+            slot: 0,
+            name: ascii_256.clone(),
+            value: "v".into(),
+            force: false,
+        }]))
+        .unwrap();
+    for op in [
+        PatchOp::SetAttr {
+            slot: 0,
+            name: ascii_257.clone(),
+            value: "v".into(),
+            force: false,
+        },
+        PatchOp::RemoveAttr {
+            slot: 0,
+            name: ascii_257.clone(),
+        },
+        PatchOp::SetBoolProp {
+            slot: 0,
+            name: ascii_257,
+            enabled: true,
+        },
+    ] {
+        assert!(runtime.encode_response(&patch_msg(vec![op])).is_err());
+    }
+}

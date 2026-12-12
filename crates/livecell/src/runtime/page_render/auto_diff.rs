@@ -104,10 +104,8 @@ pub(in crate::runtime) fn diff_auto_slots(old_html: &str, new_html: &str) -> Opt
                     if in_template {
                         return None;
                     }
-                    ops.push(PatchOp::SetText {
-                        slot: n_id,
-                        text: html_unescape(n_text),
-                    });
+                    let text = html_unescape(n_text)?;
+                    ops.push(PatchOp::SetText { slot: n_id, text });
                 }
                 old_pos = o_next;
                 new_pos = n_next;

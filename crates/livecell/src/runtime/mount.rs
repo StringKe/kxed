@@ -164,6 +164,7 @@ impl LivecellRuntime {
             registry.extend(&assets);
         }
         let mut block_arena = BlockArena::new();
+        let mut snapshot_epoch = None;
         let hydrate = rendered
             .snapshot
             .map(|snap| {
@@ -175,6 +176,7 @@ impl LivecellRuntime {
                     templates: Vec::new(),
                 };
                 block_arena.push_current(snap);
+                snapshot_epoch = Some(0);
                 manifest
             })
             .or_else(|| super::page_render::auto_hydrate_manifest(&rendered.html));
@@ -198,6 +200,8 @@ impl LivecellRuntime {
             loads: Default::default(),
             reactive,
             block_arena,
+            render_epoch: 0,
+            snapshot_epoch,
             diff_scratch: kxed_view::DiffScratch::default(),
             patch_seq: 0,
             patch_history: PatchHistoryRing::new(

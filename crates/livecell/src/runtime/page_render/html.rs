@@ -1,8 +1,10 @@
 //! HTML 低层扫描与实体解码工具，供属性差分与锚点扫描器共用。
 
-pub(super) fn html_unescape(raw: &str) -> String {
+/// 严格解码基础 XML 实体与安全数值实体；遇到命名实体（如 `&nbsp;`）、Windows-1252 映射区、
+/// `&#0;` 或未转义 `&` 时返回 `None`，通知上层回退 `Effect::Morph` 交给浏览器原生 HTML5 解析器。
+pub(super) fn html_unescape(raw: &str) -> Option<String> {
     if !raw.contains('&') {
-        return raw.to_owned();
+        return Some(raw.to_owned());
     }
     let mut out = String::with_capacity(raw.len());
     let mut cursor = 0;
@@ -10,45 +12,63 @@ pub(super) fn html_unescape(raw: &str) -> String {
         let start = cursor + rel;
         out.push_str(&raw[cursor..start]);
         let rest = &raw[start + 1..];
-        if let Some(semi) = rest.find(';') {
-            let entity = &rest[..semi];
-            let decoded = match entity {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" => Some('\''),
-                _ if entity.starts_with('#') => {
-                    let num = &entity[1..];
-                    let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
-                        u32::from_str_radix(hex, 16).ok()
-                    } else {
-                        num.parse::<u32>().ok()
-                    };
-                    code.and_then(char::from_u32)
+        let semi = rest.find(';')?;
+        let entity = &rest[..semi];
+        let ch = match entity {
+            "amp" => '&',
+            "lt" => '<',
+            "gt" => '>',
+            "quot" => '"',
+            "apos" => '\'',
+            _ if entity.starts_with('#') => {
+                let num = &entity[1..];
+                let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
+                    if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return None;
+                    }
+                    u32::from_str_radix(hex, 16).ok()?
+                } else {
+                    if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit()) {
+                        return None;
+                    }
+                    num.parse::<u32>().ok()?
+                };
+                if code == 0 || (0x80..=0x9F).contains(&code) {
+                    return None;
                 }
-                _ => None,
-            };
-            if let Some(ch) = decoded {
-                out.push(ch);
-                cursor = start + 1 + semi + 1;
-                continue;
+                char::from_u32(code)?
             }
-        }
-        out.push('&');
-        cursor = start + 1;
+            _ => return None,
+        };
+        out.push(ch);
+        cursor = start + 1 + semi + 1;
     }
     out.push_str(&raw[cursor..]);
-    out
+    Some(out)
 }
 
-pub(super) fn raw_text_close_tag(tag_lower: &str) -> Option<&'static str> {
-    match tag_lower {
-        "script" => Some("</script"),
-        "style" => Some("</style"),
-        "textarea" => Some("</textarea"),
-        "title" => Some("</title"),
-        _ => None,
+/// 启用脚本的浏览器按原始文本/RCDATA 解析的标签闭合前缀，避免服务端误扫其内部锚点导致槽位错位。
+pub(super) fn raw_text_close_tag(tag: &str) -> Option<&'static str> {
+    if tag.eq_ignore_ascii_case("script") {
+        Some("</script")
+    } else if tag.eq_ignore_ascii_case("style") {
+        Some("</style")
+    } else if tag.eq_ignore_ascii_case("textarea") {
+        Some("</textarea")
+    } else if tag.eq_ignore_ascii_case("title") {
+        Some("</title")
+    } else if tag.eq_ignore_ascii_case("noscript") {
+        Some("</noscript")
+    } else if tag.eq_ignore_ascii_case("iframe") {
+        Some("</iframe")
+    } else if tag.eq_ignore_ascii_case("noembed") {
+        Some("</noembed")
+    } else if tag.eq_ignore_ascii_case("noframes") {
+        Some("</noframes")
+    } else if tag.eq_ignore_ascii_case("xmp") {
+        Some("</xmp")
+    } else {
+        None
     }
 }
 
@@ -114,10 +134,22 @@ pub(super) fn skip_raw_text_body(
     body_start: usize,
     close_needle: &str,
 ) -> Option<usize> {
-    let close_rel = find_case_insensitive(&html[body_start..], close_needle)?;
-    let close_start = body_start + close_rel;
-    let close_gt = html[close_start..].find('>')?;
-    Some(close_start + close_gt + 1)
+    let bytes = html.as_bytes();
+    let mut search = body_start;
+    while search < bytes.len() {
+        let close_rel = find_case_insensitive(&html[search..], close_needle)?;
+        let close_start = search + close_rel;
+        let after_name = close_start + close_needle.len();
+        if bytes
+            .get(after_name)
+            .is_some_and(|b| matches!(b, b'>' | b'/') || b.is_ascii_whitespace())
+        {
+            let close_gt = html[after_name..].find('>')?;
+            return Some(after_name + close_gt + 1);
+        }
+        search = after_name;
+    }
+    None
 }
 
 /// 在同一 DOM 元素深度查找与 `<!--kx:t-->` / `<!--kx:t:N-->` 配对的闭合注释，与浏览器 `findMatchingTextEnd` 保持严格一致。
@@ -127,7 +159,6 @@ pub(super) fn find_matching_text_end(
     raw_id: &str,
 ) -> Option<(usize, usize)> {
     let bytes = html.as_bytes();
-    let explicit_close = (!raw_id.is_empty()).then(|| format!("<!--/kx:t:{raw_id}-->"));
     let mut cursor = after_open;
     let mut el_depth = 0usize;
     let mut t_depth = 1usize;
@@ -147,9 +178,10 @@ pub(super) fn find_matching_text_end(
                 } else if data == "/kx:t" || data.starts_with("/kx:t:") {
                     t_depth -= 1;
                     if t_depth == 0 {
-                        let matched = match &explicit_close {
-                            Some(exp) => &html[pos..next_after] == exp.as_str() || data == "/kx:t",
-                            None => true,
+                        let matched = if raw_id.is_empty() {
+                            true
+                        } else {
+                            data == "/kx:t" || data.strip_prefix("/kx:t:") == Some(raw_id)
                         };
                         return matched.then_some((pos, next_after));
                     }

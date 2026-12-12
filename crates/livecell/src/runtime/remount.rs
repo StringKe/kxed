@@ -298,9 +298,11 @@ impl LivecellRuntime {
         );
         state.sensitive = known_sensitive;
         state.collections = std::sync::Arc::new(collections);
+        state.advance_render_epoch();
         if let Some(snap) = rendered.snapshot {
-            state.block_arena.begin_frame();
-            state.block_arena.push_current(snap);
+            state.record_snapshot_baseline(snap);
+        } else {
+            state.invalidate_snapshot_baseline();
         }
         state.last_html = Some(rendered.html.clone());
         state.patch_seq = 0;

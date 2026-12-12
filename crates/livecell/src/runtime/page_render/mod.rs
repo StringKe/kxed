@@ -5,6 +5,8 @@ mod auto_diff;
 mod html;
 mod scan;
 #[cfg(test)]
+mod scan_tests;
+#[cfg(test)]
 mod tests;
 
 pub(in crate::runtime) use auto_diff::{auto_hydrate_manifest, diff_auto_slots};

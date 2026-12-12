@@ -172,6 +172,10 @@ struct PageState {
     reactive: crate::ScopedRuntime,
     /// 本页双缓冲 `BlockSnapshot` 竞技场，用于 `Effect::Patch` 增量 Diff。
     block_arena: crate::BlockArena,
+    /// 本页已下发给浏览器的视图代次，任何跳快照的渲染均推进此代次以使旧快照基线失效。
+    render_epoch: u64,
+    /// `block_arena` 当前快照对应的 `render_epoch`；与 `render_epoch` 不等时禁止复用旧基线做 Diff。
+    snapshot_epoch: Option<u64>,
     /// 会话级 Diff 复用缓冲区，避免每次 Diff 重新分配哈希表与 LIS 临时数组。
     diff_scratch: kxed_view::DiffScratch,
     /// 本页增量 Patch 单调递增序号。
@@ -188,6 +192,26 @@ impl PageState {
             return Err(RuntimeError::PageNotFound);
         }
         Ok(())
+    }
+
+    pub(super) fn advance_render_epoch(&mut self) -> u64 {
+        self.render_epoch = self.render_epoch.wrapping_add(1);
+        self.render_epoch
+    }
+
+    pub(super) fn has_valid_snapshot_baseline(&self) -> bool {
+        self.snapshot_epoch == Some(self.render_epoch)
+    }
+
+    pub(super) fn invalidate_snapshot_baseline(&mut self) {
+        self.block_arena = crate::BlockArena::new();
+        self.snapshot_epoch = None;
+    }
+
+    pub(super) fn record_snapshot_baseline(&mut self, snapshot: crate::BlockSnapshot) {
+        self.block_arena = crate::BlockArena::new();
+        self.block_arena.push_current(snapshot);
+        self.snapshot_epoch = Some(self.render_epoch);
     }
 }
 

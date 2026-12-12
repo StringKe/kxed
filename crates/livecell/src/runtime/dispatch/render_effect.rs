@@ -38,35 +38,48 @@ impl LivecellRuntime {
         view_assets.extend_assets(&rendered.view_assets);
 
         if let Some(next_snap) = rendered.snapshot {
-            state.block_arena.begin_frame();
-            let idx = state.block_arena.push_current(next_snap);
-            if let (Some(prev), Some(curr)) = (
-                state.block_arena.previous(idx),
-                state.block_arena.current(idx),
-            ) {
-                let mut ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
-                if ops.iter().any(|op| matches!(op, PatchOp::FullSync { .. })) {
-                    if rendered.html.is_empty() {
-                        return fallback_morph(page, state, rendered.html);
+            if state.has_valid_snapshot_baseline() {
+                state.block_arena.begin_frame();
+                let idx = state.block_arena.push_current(next_snap);
+                if let (Some(prev), Some(curr)) = (
+                    state.block_arena.previous(idx),
+                    state.block_arena.current(idx),
+                ) {
+                    let mut ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
+                    if ops.iter().any(|op| matches!(op, PatchOp::FullSync { .. })) {
+                        if rendered.html.is_empty() {
+                            return fallback_morph(page, state, rendered.html, true);
+                        }
+                        ops = vec![PatchOp::FullSync {
+                            html: rendered.html.clone(),
+                        }];
                     }
-                    ops = vec![PatchOp::FullSync {
-                        html: rendered.html.clone(),
-                    }];
+                    if crate::runtime::outbound::validate_patch_ops(&ops, &self.inner.config)
+                        .is_ok()
+                    {
+                        return commit_patch_frame(page, state, ops, rendered.html, true);
+                    }
                 }
-                return commit_patch_frame(page, state, ops, rendered.html);
+                return fallback_morph(page, state, rendered.html, true);
             }
-            return fallback_morph(page, state, rendered.html);
+            let effect = fallback_morph(page, state, rendered.html, false);
+            state.record_snapshot_baseline(next_snap);
+            return effect;
         }
 
+        state.invalidate_snapshot_baseline();
         if let Some(ops) = state
             .last_html
             .as_deref()
             .and_then(|prev| crate::runtime::page_render::diff_auto_slots(prev, &rendered.html))
+            .filter(|ops| {
+                crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()
+            })
         {
-            return commit_patch_frame(page, state, ops, rendered.html);
+            return commit_patch_frame(page, state, ops, rendered.html, false);
         }
 
-        fallback_morph(page, state, rendered.html)
+        fallback_morph(page, state, rendered.html, false)
     }
 }
 
@@ -75,7 +88,14 @@ fn commit_patch_frame(
     state: &mut PageState,
     ops: Vec<PatchOp>,
     html: String,
+    keep_snapshot_baseline: bool,
 ) -> Effect {
+    let epoch = state.advance_render_epoch();
+    if keep_snapshot_baseline {
+        state.snapshot_epoch = Some(epoch);
+    } else {
+        state.invalidate_snapshot_baseline();
+    }
     let base_seq = state.patch_seq;
     let next_seq = base_seq.wrapping_add(1);
     state.patch_seq = next_seq;
@@ -93,7 +113,18 @@ fn commit_patch_frame(
     }
 }
 
-fn fallback_morph(page: &str, state: &mut PageState, html: String) -> Effect {
+fn fallback_morph(
+    page: &str,
+    state: &mut PageState,
+    html: String,
+    keep_snapshot_baseline: bool,
+) -> Effect {
+    let epoch = state.advance_render_epoch();
+    if keep_snapshot_baseline {
+        state.snapshot_epoch = Some(epoch);
+    } else {
+        state.invalidate_snapshot_baseline();
+    }
     state.patch_history.reset_evicted(state.patch_seq);
     state.last_html = Some(html.clone());
     Effect::Morph {

@@ -292,7 +292,9 @@ pub(super) fn diff_tag_attributes(
                 }
             }
             AttrValue::Value(raw) => {
-                let value = html_unescape(raw);
+                let Some(value) = html_unescape(raw) else {
+                    return false;
+                };
                 if is_url_attr(new_name) && !is_safe_url(&value) {
                     return false;
                 }

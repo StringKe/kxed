@@ -42,6 +42,7 @@ mod replay;
 mod resource;
 mod route;
 mod session;
+mod snapshot_baseline;
 mod store;
 mod stream;
 mod support;

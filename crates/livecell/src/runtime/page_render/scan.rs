@@ -9,6 +9,8 @@ pub(super) struct ScanState {
     pub(super) template_depth: u32,
     pub(super) svg_depth: u32,
     pending_raw_close: Option<&'static str>,
+    #[cfg(test)]
+    pub(super) scanned_bytes: usize,
 }
 
 pub(super) enum ScanEvent<'a> {
@@ -55,6 +57,88 @@ fn advance_auto_slot(auto_slot: &mut u32, id: u32) -> bool {
     true
 }
 
+/// 单向游标配对 `<!--kx:b:{raw_id}-->` 的闭合注释：顺序消费注释与标签并跳过原始文本体，
+/// 保证每个字节最多扫描一次（O(N)）且不产生额外堆分配。
+fn find_matching_block_end(
+    html: &str,
+    inner_start: usize,
+    raw_id: &str,
+    state: &mut ScanState,
+) -> Option<(usize, usize)> {
+    let bytes = html.as_bytes();
+    let mut scan = inner_start;
+    let mut depth = 1usize;
+
+    while scan < bytes.len() {
+        let rel = html[scan..].find('<')?;
+        let pos = scan + rel;
+        #[cfg(test)]
+        {
+            state.scanned_bytes += rel + 1;
+        }
+        let rest = &html[pos..];
+
+        if rest.starts_with("<!--") {
+            let comment_end = rest.find("-->")?;
+            let next_after = pos + comment_end + 3;
+            #[cfg(test)]
+            {
+                state.scanned_bytes += comment_end + 3;
+            }
+            let data = &rest[4..comment_end];
+            if data.strip_prefix("kx:b:") == Some(raw_id) {
+                depth += 1;
+            } else if data.strip_prefix("/kx:b:") == Some(raw_id) {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((pos, next_after));
+                }
+            }
+            scan = next_after;
+            continue;
+        }
+
+        if rest.starts_with("</") {
+            let gt = find_tag_end(rest)?;
+            #[cfg(test)]
+            {
+                state.scanned_bytes += gt;
+            }
+            scan = pos + gt + 1;
+            continue;
+        }
+
+        if bytes.get(pos + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            let mut tag_end = pos + 1;
+            while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
+                tag_end += 1;
+            }
+            let open_gt = find_tag_end(rest)?;
+            #[cfg(test)]
+            {
+                state.scanned_bytes += open_gt;
+            }
+            let tag_name = &html[pos + 1..tag_end];
+            if let Some(close_needle) = raw_text_close_tag(tag_name) {
+                let after_raw = skip_raw_text_body(html, pos + open_gt + 1, close_needle)?;
+                #[cfg(test)]
+                {
+                    state.scanned_bytes += after_raw - (pos + open_gt + 1);
+                }
+                scan = after_raw;
+                continue;
+            }
+            scan = pos + open_gt + 1;
+            continue;
+        }
+
+        scan = pos + 1;
+    }
+
+    let _ = state;
+    None
+}
+
 pub(super) fn next_scan_event<'a>(
     html: &'a str,
     from: usize,
@@ -66,14 +150,26 @@ pub(super) fn next_scan_event<'a>(
         let Some(after_raw) = skip_raw_text_body(html, cursor, close_needle) else {
             return ScanEvent::Abort;
         };
+        #[cfg(test)]
+        {
+            state.scanned_bytes += after_raw - cursor;
+        }
         cursor = after_raw;
     }
 
     while cursor < bytes.len() {
         let Some(rel) = html[cursor..].find('<') else {
+            #[cfg(test)]
+            {
+                state.scanned_bytes += bytes.len() - cursor;
+            }
             break;
         };
         let pos = cursor + rel;
+        #[cfg(test)]
+        {
+            state.scanned_bytes += rel + 1;
+        }
         let rest = &html[pos..];
 
         if let Some(after_open) = rest.strip_prefix("<!--kx:t") {
@@ -137,40 +233,22 @@ pub(super) fn next_scan_event<'a>(
                     return ScanEvent::Abort;
                 }
             }
-            let open_tag = format!("<!--kx:b:{raw_id}-->");
-            let close_tag = format!("<!--/kx:b:{raw_id}-->");
-            let inner_start = pos + open_tag.len();
-            let mut depth = 1usize;
-            let mut scan = inner_start;
-            let mut inner_end = inner_start;
-            while scan < bytes.len() {
-                let next_open = html[scan..].find(&open_tag).map(|i| scan + i);
-                let next_close = html[scan..].find(&close_tag).map(|i| scan + i);
-                match (next_open, next_close) {
-                    (Some(o), Some(c)) if o < c => {
-                        depth += 1;
-                        scan = o + open_tag.len();
-                    }
-                    (_, Some(c)) => {
-                        depth -= 1;
-                        inner_end = c;
-                        scan = c + close_tag.len();
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => return ScanEvent::Abort,
-                }
+            let inner_start = pos + "<!--kx:b:".len() + end_rel + "-->".len();
+            #[cfg(test)]
+            {
+                state.scanned_bytes += inner_start - pos;
             }
-            if depth != 0 {
+            let Some((inner_end, next_pos)) =
+                find_matching_block_end(html, inner_start, raw_id, state)
+            else {
                 return ScanEvent::Abort;
-            }
+            };
             return ScanEvent::Block {
                 static_end: pos,
                 block_id,
                 raw_id,
                 inner: &html[inner_start..inner_end],
-                next_pos: scan,
+                next_pos,
                 in_template: state.template_depth > 0,
                 in_svg: state.svg_depth > 0,
             };

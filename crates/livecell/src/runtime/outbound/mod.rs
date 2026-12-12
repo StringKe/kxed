@@ -10,10 +10,18 @@ use crate::{
 mod effect;
 mod json;
 use crate::url::{is_content_addressed_asset, is_safe_href};
-use effect::effect_fields;
+use effect::{effect_fields, validate_patch_ops as validate_patch_ops_fields};
 use json::{check_len, invalid, serialized_len, JsonBudget};
 
 pub(super) const RESPONSE_RESERVE_BYTES: usize = 4096;
+
+pub(super) fn validate_patch_ops(
+    ops: &[crate::PatchOp],
+    config: &LivecellLimits,
+) -> Result<(), RuntimeError> {
+    let mut budget = JsonBudget { nodes: 6 };
+    validate_patch_ops_fields(ops, 4, &mut budget, config)
+}
 
 pub(super) fn validate_effect(
     effect: &Effect,

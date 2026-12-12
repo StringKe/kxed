@@ -291,6 +291,15 @@ impl LivecellRuntime {
                 &mut view_assets,
             );
             effects.insert(0, page_effect);
+        } else if effects.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::Morph { target, .. } | Effect::Patch { target, .. }
+                    if target == &message.page
+            )
+        }) {
+            state.advance_render_epoch();
+            state.invalidate_snapshot_baseline();
         }
         effects.splice(0..0, output.appended);
         let mut asset_descriptors = assets.descriptors();

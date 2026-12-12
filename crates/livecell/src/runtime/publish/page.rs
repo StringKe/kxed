@@ -197,6 +197,8 @@ impl LivecellRuntime {
         };
         state.sensitive = known_sensitive;
         state.collections = Arc::new(collections);
+        state.advance_render_epoch();
+        state.invalidate_snapshot_baseline();
         state.last_html = Some(rendered.0.clone());
         state.patch_history.reset_evicted(state.patch_seq);
         Ok(rendered)
