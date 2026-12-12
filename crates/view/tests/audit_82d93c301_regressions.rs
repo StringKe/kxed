@@ -282,6 +282,34 @@ fn comment_key_control_chars_cr_lf_null_fffd_stay_distinct_in_ssr_and_diff() {
     );
 }
 
+#[test]
+fn keyed_list_wire_key_256b_limit_and_utf8_boundary_fallback() {
+    let mut s = DiffScratch::new();
+    let k256 = "a".repeat(256);
+    let k257 = "a".repeat(257);
+    let k_utf8_ok = "中".repeat(85); // 255 UTF-8 bytes
+    let k_utf8_over = "中".repeat(86); // 258 UTF-8 bytes (86 chars)
+
+    for (key, expect_replace) in [
+        (&k256, false),
+        (&k257, true),
+        (&k_utf8_ok, false),
+        (&k_utf8_over, true),
+    ] {
+        let old = [(key.as_str(), "v1")];
+        let new = [(key.as_str(), "v2")];
+        let v1 = view! { <ul>@for r in &old key=r.0 { <li>{r.1}</li> }</ul> };
+        let v2 = view! { <ul>@for r in &new key=r.0 { <li>{r.1}</li> }</ul> };
+        let ops = diff_blocks(&v1.snapshot(), &v2.snapshot(), &mut s);
+        assert_eq!(ops.len(), 1);
+        if expect_replace {
+            assert!(matches!(&ops[0], PatchOp::ReplaceBlock { slot: 0, html } if html.contains("v2")));
+        } else {
+            assert!(matches!(&ops[0], PatchOp::KeyedList { slot: 0, .. }));
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 64, failure_persistence: None, ..ProptestConfig::default() })]
 

@@ -1,9 +1,51 @@
 use super::diff::{diff_blocks_into, is_full_sync_ops};
+use super::slot::write_list_key_anchor;
 use super::{DiffScratch, KeyedItemSnapshot, ListKey};
 use crate::render::EventPathSegment;
 use crate::wire::KeyedPatchOp;
+use crate::HtmlBuffer;
 use smallvec::SmallVec;
 use std::collections::HashMap;
+
+pub(super) const MAX_WIRE_KEY_BYTES: usize = 256;
+
+pub(super) fn has_oversized_wire_key(
+    old: &[KeyedItemSnapshot],
+    new: &[KeyedItemSnapshot],
+) -> bool {
+    old.iter()
+        .chain(new.iter())
+        .any(|item| matches!(&item.key, ListKey::Str(s) if s.len() > MAX_WIRE_KEY_BYTES))
+}
+
+pub(super) fn materialize_keyed_list_inner_html(
+    items: &[KeyedItemSnapshot],
+    slot_id: u32,
+    event_path: &mut SmallVec<[EventPathSegment; 4]>,
+) -> String {
+    let mut buf = HtmlBuffer::new();
+    for item in items {
+        buf.push_static("<!--kx:k:");
+        write_list_key_anchor(&item.key, &mut buf);
+        buf.push_static("-->");
+        if !item.html.is_empty() {
+            buf.push_raw(&item.html);
+        } else {
+            event_path.push(EventPathSegment::Keyed {
+                slot_id,
+                key: item.key.clone(),
+            });
+            let mut rcdata_depth = 0u16;
+            item.snapshot
+                .write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_path);
+            event_path.pop();
+        }
+        buf.push_static("<!--/kx:k:");
+        write_list_key_anchor(&item.key, &mut buf);
+        buf.push_static("-->");
+    }
+    buf.into_string()
+}
 
 /// O(k log k) 最长递增子序列（跳过 0），返回严格递增的输入下标序列（与 Vue 3 `getSequence` 一致）。
 pub fn longest_increasing_subsequence(arr: &[usize]) -> Vec<usize> {

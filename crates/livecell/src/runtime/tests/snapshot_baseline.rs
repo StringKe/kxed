@@ -322,25 +322,20 @@ async fn snapshot_keyed_list_over_256_bytes_falls_back_to_morph() {
         ("/kutf8", format!("{}中", "a".repeat(254))),
     ] {
         assert_eq!(key.len(), 257);
-        runtime
-            .page(path, move || KeyedSnapshotPage {
-                key: key.clone(),
-                value: "A".to_owned(),
-            })
-            .unwrap();
-        let mounted = runtime
-            .mount(path, None, viewer.clone())
-            .await
-            .expect("mount oversized key");
-        let resp = runtime
-            .handle(command(&mounted, "update", "u1", 0), &viewer)
-            .await
-            .expect("update oversized key");
-        assert!(
-            matches!(&resp.effects[0], Effect::Morph { html, .. } if html.contains("B")),
-            "{path}: expected Morph fallback for >256-byte key, got {:?}",
-            resp.effects[0]
-        );
+        runtime.page(path, move || KeyedSnapshotPage { key: key.clone(), value: "A".to_owned() }).unwrap();
+        let mounted = runtime.mount(path, None, viewer.clone()).await.expect("mount");
+        let resp = runtime.handle(command(&mounted, "update", "u1", 0), &viewer).await.expect("update");
+        let ok = match &resp.effects[0] {
+            Effect::Morph { html, .. } => html.contains("B"),
+            Effect::Patch { frame, .. } => {
+                !frame.ops.is_empty()
+                    && frame.ops.iter().all(|op| {
+                        matches!(op, kxed_view::wire::PatchOp::ReplaceBlock { html, .. } if html.contains("B"))
+                    })
+            }
+            _ => false,
+        };
+        assert!(ok, "{path}: expected Morph/ReplaceBlock fallback, got {:?}", resp.effects[0]);
         runtime.encode_response(&resp).expect("encode fallback");
     }
 }

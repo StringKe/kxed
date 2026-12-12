@@ -58,7 +58,6 @@ function syncAttributes(from: Element, to: Element) {
       input.defaultChecked = checked
       if (input.checked !== checked) input.checked = checked
     } else if (!to.hasAttribute('value') && input.value !== '') {
-      input.defaultValue = ''
       input.value = ''
     }
   } else if (from.tagName === 'TEXTAREA' && !formProtected) {

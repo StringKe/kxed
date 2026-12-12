@@ -1,4 +1,6 @@
-use super::keyed::diff_keyed_list_scoped;
+use super::keyed::{
+    diff_keyed_list_scoped, has_oversized_wire_key, materialize_keyed_list_inner_html,
+};
 use super::{BlockSnapshot, DiffScratch, DynamicSlot};
 use crate::render::EventPathSegment;
 use crate::wire::PatchOp;
@@ -255,12 +257,19 @@ pub(super) fn diff_blocks_into(
                 event_path.pop();
             }
             (DynamicSlot::KeyedList(ol), DynamicSlot::KeyedList(nl)) => {
-                let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_path, scratch);
-                if !list_ops.is_empty() {
-                    out.push(PatchOp::KeyedList {
-                        slot,
-                        ops: list_ops,
-                    });
+                if has_oversized_wire_key(ol, nl) {
+                    if ol != nl {
+                        let html = materialize_keyed_list_inner_html(nl, slot, event_path);
+                        out.push(PatchOp::ReplaceBlock { slot, html });
+                    }
+                } else {
+                    let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_path, scratch);
+                    if !list_ops.is_empty() {
+                        out.push(PatchOp::KeyedList {
+                            slot,
+                            ops: list_ops,
+                        });
+                    }
                 }
             }
             (

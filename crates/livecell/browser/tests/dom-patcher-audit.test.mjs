@@ -138,7 +138,19 @@ test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Ch
         next_seq: 2,
         ops: [{ RemoveAttr: { slot: 0, name: 'value' } }, { RemoveAttr: { slot: 1, name: 'value' } }],
       })
-      const inputClear = { cleanValue: document.getElementById('clean-inp').value, dirtyValue: dirtyInp.value }
+      const cleanInp = document.getElementById('clean-inp')
+      const morphHost = document.createElement('div')
+      morphHost.innerHTML = '<input id="morph-inp" value="old">'
+      stage.appendChild(morphHost)
+      window.Kxed.patchDomTree(morphHost, '<div><input id="morph-inp"></div>')
+      const morphInp = document.getElementById('morph-inp')
+      const inputClear = {
+        cleanValue: cleanInp.value,
+        cleanHasAttr: cleanInp.hasAttribute('value'),
+        dirtyValue: dirtyInp.value,
+        morphValue: morphInp.value,
+        morphHasAttr: morphInp.hasAttribute('value'),
+      }
       clearPatcher.destroy()
 
       // #6: atomic failure frames (ReplaceBlock + bad PatchChild, InsertBefore + bad Patch, and file input value)
@@ -269,7 +281,13 @@ test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Ch
       foNs: 'http://www.w3.org/1999/xhtml',
       tdIsCell: true,
     })
-    assert.deepEqual(result.inputClear, { cleanValue: '', dirtyValue: 'user-typed' })
+    assert.deepEqual(result.inputClear, {
+      cleanValue: '',
+      cleanHasAttr: false,
+      dirtyValue: 'user-typed',
+      morphValue: '',
+      morphHasAttr: false,
+    })
     assert.deepEqual(result.repCheck, { ok: false, seq: 0, desynced: true, unchanged: true })
     assert.deepEqual(result.insCheck, { ok: false, seq: 0, desynced: true, unchanged: true })
     assert.deepEqual(result.fileCheck, { ok: false, nextReason: 'desynced', seq: 0, desynced: true, unchanged: true })

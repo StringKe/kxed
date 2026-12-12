@@ -92,7 +92,6 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
         if (host.isProtected(el, false)) return true
         ;(el as Element).removeAttribute(op.name)
         if (el.tagName === 'INPUT') {
-          ;(el as HTMLInputElement).defaultValue = ''
           ;(el as HTMLInputElement).value = ''
         } else if (el.tagName === 'TEXTAREA') {
           ;(el as HTMLTextAreaElement).defaultValue = ''
