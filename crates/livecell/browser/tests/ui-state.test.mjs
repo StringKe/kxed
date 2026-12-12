@@ -416,3 +416,84 @@ test('disconnect detail populates diagnostic dataset attributes and clears on re
   assert.equal(offline.dataset.kxedDisconnectCode, undefined)
   assert.equal(offline.dataset.kxedDisconnectStage, undefined)
 })
+
+test('offline scent appends inside .kxed-alert-body instead of flexing beside it in .kxed-alert', () => {
+  const windowListeners = new Map()
+  const frames = []
+  const timers = new Map()
+  class FakeElement {
+    constructor(className = '') {
+      this.className = className
+      this.dataset = {}
+      this.hidden = true
+      this.attributes = new Map()
+      this.children = []
+      this.classList = { toggle() {} }
+    }
+    setAttribute(name, value) {
+      this.attributes.set(name, value)
+    }
+    hasAttribute(name) {
+      return this.attributes.has(name)
+    }
+    append(child) {
+      this.children.push(child)
+    }
+    querySelector(selector) {
+      if (selector === '.kxed-alert-body') return this.alertBody ?? null
+      if (selector === '.kxed-alert') return this.alert ?? null
+      if (selector === '.kxed-offline-scent') return this.alertBody?.children.find((c) => c.className === 'kxed-offline-scent') ?? null
+      return null
+    }
+  }
+  const docEl = new FakeElement()
+  const alert = new FakeElement('kxed-alert')
+  const alertBody = new FakeElement('kxed-alert-body')
+  const offline = new FakeElement('kxed-offline-notice')
+  offline.alert = alert
+  offline.alertBody = alertBody
+  globalThis.Element = FakeElement
+  globalThis.document = {
+    documentElement: docEl,
+    createElement() {
+      return new FakeElement()
+    },
+    addEventListener() {},
+    querySelectorAll(selector) {
+      return selector === '[data-livecell-offline]' ? [offline] : []
+    },
+    querySelector() {
+      return null
+    },
+  }
+  globalThis.window = {
+    addEventListener(name, handler) {
+      windowListeners.set(name, handler)
+    },
+    setTimeout(callback, ms) {
+      const id = timers.size + 1
+      timers.set(id, { callback, ms })
+      return id
+    },
+    clearTimeout(id) {
+      timers.delete(id)
+    },
+  }
+  globalThis.requestAnimationFrame = (callback) => {
+    frames.push(callback)
+    return frames.length
+  }
+  globalThis.cancelAnimationFrame = () => {}
+
+  new KxedUiState(new KxedHooks()).start()
+  windowListeners.get('livecell:disconnected')({
+    detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 },
+  })
+  for (const { callback } of timers.values()) callback()
+  timers.clear()
+  while (frames.length) frames.shift()(0)
+
+  assert.equal(alert.children.length, 0, 'scent must not be appended directly to horizontal flex .kxed-alert')
+  assert.equal(alertBody.children.length, 1, 'scent must be appended inside vertical grid .kxed-alert-body')
+  assert.equal(alertBody.children[0].className, 'kxed-offline-scent')
+})

@@ -47,6 +47,10 @@
     text-overflow: ellipsis;
   }
 
+  .kxed-offline-notice .kxed-offline-scent {
+    display: none;
+  }
+
   body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
     translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-offline-notice-block-size)));
   }
@@ -102,6 +106,7 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+  overflow-wrap: break-word;
 }
 
 .kxed-reconnected-toast {

@@ -206,7 +206,7 @@ export class KxedUiState {
   private syncOfflineScent(element: HTMLElement, active: boolean) {
     this.syncDisconnectAttrs(active ? this.lastDisconnect : null, element)
     if (!active || typeof document.createElement !== 'function' || typeof element.querySelector !== 'function') return
-    const host = element.querySelector<HTMLElement>('.kxed-alert') ?? element
+    const host = element.querySelector<HTMLElement>('.kxed-alert-body') ?? element.querySelector<HTMLElement>('.kxed-alert') ?? element
     let scent = element.querySelector<HTMLElement>('.kxed-offline-scent')
     const base = connectionNoticeText(element).offlineScent
     const hint = disconnectReasonHint(this.lastDisconnect)
