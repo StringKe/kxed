@@ -4,7 +4,7 @@ use crate::assets::{Asset, AssetCollector, Assets};
 use crate::block::{
     BlockSnapshot, DynamicSlot, KeyedItemSnapshot, ListKey, SnapshotRenderOp, WireTemplateId,
 };
-use crate::buffer::{escape_text_into, AttrBag, AttrStr, HtmlBuffer, PreEscaped};
+use crate::buffer::{AttrBag, AttrStr, HtmlBuffer, PreEscaped};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt::Display;
@@ -37,12 +37,139 @@ impl Event {
     }
 }
 
+/// 零分配事件作用域哈希构造器（FNV-1a 64 位）。
+#[derive(Clone, Copy, Debug)]
+pub struct ScopeHasher(u64);
+
+impl ScopeHasher {
+    #[inline]
+    const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    #[inline]
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        self.0 = h;
+    }
+
+    #[inline]
+    pub fn write_u64_key(&mut self, value: u64) {
+        self.write_bytes(b"U");
+        self.write_bytes(&value.to_le_bytes());
+    }
+
+    #[inline]
+    pub fn write_i64_key(&mut self, value: i64) {
+        self.write_bytes(b"I");
+        self.write_bytes(&value.to_le_bytes());
+    }
+
+    #[inline]
+    pub fn write_str_key(&mut self, value: &str) {
+        self.write_bytes(b"S");
+        self.write_bytes(&(value.len() as u64).to_le_bytes());
+        self.write_bytes(value.as_bytes());
+    }
+
+    #[inline]
+    pub fn write_list_key(&mut self, key: &ListKey) {
+        match key {
+            ListKey::UInt(v) => self.write_u64_key(*v),
+            ListKey::Int(v) => self.write_i64_key(*v),
+            ListKey::Str(s) => self.write_str_key(s),
+        }
+    }
+
+    #[inline]
+    const fn finish(self) -> u64 {
+        self.0
+    }
+}
+
+/// 零堆分配事件作用域指纹：区分 `@for` 多行与多子组件实例的同模板事件处理器。
+///
+/// 根作用域下 `handler_id(local_id)` 原样返回 `local_id`（`0, 1, 2, ...`）；
+/// 进入 `@for` 行或子组件后返回高位标记的确定性 `u32`（`0x8000_0000..=u32::MAX`），
+/// 跨插入、重排、删除与重新挂载保持稳定且与根作用域永不冲突。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct EventScope {
+    hash: u64,
+    scoped: bool,
+}
+
+impl Default for EventScope {
+    #[inline]
+    fn default() -> Self {
+        Self::ROOT
+    }
+}
+
+impl EventScope {
+    pub const ROOT: Self = Self {
+        hash: 0xcbf2_9ce4_8422_2325,
+        scoped: false,
+    };
+
+    #[inline]
+    pub fn enter_keyed<K: RenderKey + ?Sized>(self, slot_id: u32, key: &K) -> Self {
+        let mut h = ScopeHasher::new(self.hash);
+        h.write_bytes(b"K:");
+        h.write_bytes(&slot_id.to_le_bytes());
+        key.hash_into_scope(&mut h);
+        Self {
+            hash: h.finish(),
+            scoped: true,
+        }
+    }
+
+    #[inline]
+    pub fn enter_keyed_list_key(self, slot_id: u32, key: &ListKey) -> Self {
+        let mut h = ScopeHasher::new(self.hash);
+        h.write_bytes(b"K:");
+        h.write_bytes(&slot_id.to_le_bytes());
+        h.write_list_key(key);
+        Self {
+            hash: h.finish(),
+            scoped: true,
+        }
+    }
+
+    #[inline]
+    pub fn enter_component(self, slot_id: u32) -> Self {
+        let mut h = ScopeHasher::new(self.hash);
+        h.write_bytes(b"C:");
+        h.write_bytes(&slot_id.to_le_bytes());
+        Self {
+            hash: h.finish(),
+            scoped: true,
+        }
+    }
+
+    #[inline]
+    pub const fn handler_id(self, local_id: u32) -> u32 {
+        if !self.scoped {
+            return local_id;
+        }
+        let mut x = self.hash ^ (local_id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        ((x as u32) ^ ((x >> 32) as u32)) | 0x8000_0000
+    }
+}
+
 /// 渲染汇集器：聚合共享 `HtmlBuffer` 与去重 `AssetCollector`，使整个组件树与插件边界共享同一输出缓冲。
 pub struct RenderSink<'a> {
     pub buf: &'a mut HtmlBuffer,
     pub assets: &'a mut AssetCollector,
     pub emit_anchors: bool,
     rcdata_depth: u16,
+    event_scope: EventScope,
 }
 
 impl<'a> RenderSink<'a> {
@@ -53,6 +180,7 @@ impl<'a> RenderSink<'a> {
             assets,
             emit_anchors: true,
             rcdata_depth: 0,
+            event_scope: EventScope::ROOT,
         }
     }
 
@@ -64,7 +192,33 @@ impl<'a> RenderSink<'a> {
             assets,
             emit_anchors: false,
             rcdata_depth: 0,
+            event_scope: EventScope::ROOT,
         }
+    }
+
+    /// 当前事件作用域指纹。
+    #[inline]
+    pub fn event_scope(&self) -> EventScope {
+        self.event_scope
+    }
+
+    /// 在指定事件作用域内渲染子节点；即使发生 panic 也能通过 RAII 恢复原作用域。
+    #[inline]
+    pub fn with_event_scope<R>(&mut self, scope: EventScope, f: impl FnOnce(&mut Self) -> R) -> R {
+        struct ScopeGuard<'s, 'a> {
+            sink: &'s mut RenderSink<'a>,
+            prev: EventScope,
+        }
+        impl Drop for ScopeGuard<'_, '_> {
+            #[inline]
+            fn drop(&mut self) {
+                self.sink.event_scope = self.prev;
+            }
+        }
+        let prev = self.event_scope;
+        self.event_scope = scope;
+        let guard = ScopeGuard { sink: self, prev };
+        f(guard.sink)
     }
 
     /// 当前是否位于 RCDATA / RawText 元素（`<textarea>`/`<title>`/`<style>`/`<script>`）上下文内。
@@ -124,13 +278,13 @@ impl<'a> RenderSink<'a> {
 pub trait RenderSsr {
     fn render_to(&self, sink: &mut RenderSink<'_>);
 
-    /// 将当前节点转换为 `DynamicSlot`（整数零堆分配，字符串一次精确分配，其余回退至 SSR 字符串）。
+    /// 将当前节点转换为 `DynamicSlot`（整数零堆分配，纯文本原样存储，其余回退至预转义 HTML 片段）。
     fn to_dynamic_slot(&self) -> DynamicSlot {
         let mut buf = HtmlBuffer::new();
         let mut assets = AssetCollector::new();
         let mut sink = RenderSink::new(&mut buf, &mut assets);
         self.render_to(&mut sink);
-        DynamicSlot::Text(buf.into_string())
+        DynamicSlot::RawHtml(buf.into_string())
     }
 }
 
@@ -177,9 +331,7 @@ impl RenderSsr for &str {
 
     #[inline]
     fn to_dynamic_slot(&self) -> DynamicSlot {
-        let mut out = String::with_capacity(self.len());
-        escape_text_into(&mut out, self);
-        DynamicSlot::Text(out)
+        DynamicSlot::Text((*self).to_owned())
     }
 }
 
@@ -191,9 +343,7 @@ impl RenderSsr for String {
 
     #[inline]
     fn to_dynamic_slot(&self) -> DynamicSlot {
-        let mut out = String::with_capacity(self.len());
-        escape_text_into(&mut out, self);
-        DynamicSlot::Text(out)
+        DynamicSlot::Text(self.clone())
     }
 }
 
@@ -262,6 +412,15 @@ impl RenderSsr for bool {
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         sink.buf.push_static(if *self { "true" } else { "false" });
     }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(if *self {
+            "true".to_owned()
+        } else {
+            "false".to_owned()
+        })
+    }
 }
 
 impl RenderSsr for u8 {
@@ -329,12 +488,22 @@ impl RenderSsr for f32 {
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         sink.buf.push_display_escaped(self);
     }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(self.to_string())
+    }
 }
 
 impl RenderSsr for f64 {
     #[inline]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         sink.buf.push_display_escaped(self);
+    }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(self.to_string())
     }
 }
 
@@ -344,11 +513,21 @@ impl RenderSsr for char {
         let mut buf = [0u8; 4];
         sink.buf.push_escaped(self.encode_utf8(&mut buf));
     }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(self.to_string())
+    }
 }
 
 impl RenderSsr for () {
     #[inline]
     fn render_to(&self, _sink: &mut RenderSink<'_>) {}
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(String::new())
+    }
 }
 
 impl RenderSsr for u128 {
@@ -356,12 +535,22 @@ impl RenderSsr for u128 {
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         sink.buf.push_display_escaped(self);
     }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(self.to_string())
+    }
 }
 
 impl RenderSsr for i128 {
     #[inline]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         sink.buf.push_display_escaped(self);
+    }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::Text(self.to_string())
     }
 }
 
@@ -373,9 +562,7 @@ impl RenderSsr for Cow<'_, str> {
 
     #[inline]
     fn to_dynamic_slot(&self) -> DynamicSlot {
-        let mut out = String::with_capacity(self.len());
-        escape_text_into(&mut out, self.as_ref());
-        DynamicSlot::Text(out)
+        DynamicSlot::Text(self.as_ref().to_owned())
     }
 }
 
@@ -387,7 +574,7 @@ impl<T: AsRef<str>> RenderSsr for PreEscaped<T> {
 
     #[inline]
     fn to_dynamic_slot(&self) -> DynamicSlot {
-        DynamicSlot::Text(self.as_str().to_owned())
+        DynamicSlot::RawHtml(self.as_str().to_owned())
     }
 }
 
@@ -455,6 +642,14 @@ impl<T: RenderSsr> RenderSsr for Option<T> {
             inner.render_to(sink);
         }
     }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        match self {
+            Some(inner) => inner.to_dynamic_slot(),
+            None => DynamicSlot::Text(String::new()),
+        }
+    }
 }
 
 impl<T: RenderSsr> RenderSsr for Vec<T> {
@@ -494,6 +689,8 @@ pub enum EvalMode<'a, 'b> {
     DispatchEvent {
         handler_id: u32,
         event: &'a Event,
+        scope: EventScope,
+        dispatched: &'a mut bool,
     },
 }
 
@@ -520,7 +717,19 @@ pub trait View: RenderSsr {
     }
 
     fn dispatch_event(&self, handler_id: u32, event: &Event) {
-        self.eval(EvalMode::DispatchEvent { handler_id, event });
+        let _ = self.dispatch_event_handled(handler_id, event);
+    }
+
+    /// 精确派发事件并返回是否命中有效处理器（失效/已删除行的事件返回 `false` 且执行零次）。
+    fn dispatch_event_handled(&self, handler_id: u32, event: &Event) -> bool {
+        let mut dispatched = false;
+        self.eval(EvalMode::DispatchEvent {
+            handler_id,
+            event,
+            scope: EventScope::ROOT,
+            dispatched: &mut dispatched,
+        });
+        dispatched
     }
 }
 
@@ -1056,6 +1265,11 @@ impl RenderAttrValue for bool {
 pub trait RenderKey {
     fn write_key_to(&self, buf: &mut HtmlBuffer);
     fn to_list_key(&self) -> ListKey;
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        hasher.write_list_key(&self.to_list_key());
+    }
 }
 
 impl<T: RenderKey + ?Sized> RenderKey for &T {
@@ -1067,6 +1281,11 @@ impl<T: RenderKey + ?Sized> RenderKey for &T {
     #[inline(always)]
     fn to_list_key(&self) -> ListKey {
         (**self).to_list_key()
+    }
+
+    #[inline(always)]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        (**self).hash_into_scope(hasher);
     }
 }
 
@@ -1082,6 +1301,11 @@ macro_rules! impl_render_key_uint {
                 #[inline(always)]
                 fn to_list_key(&self) -> ListKey {
                     ListKey::UInt(*self as u64)
+                }
+
+                #[inline(always)]
+                fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+                    hasher.write_u64_key(*self as u64);
                 }
             }
         )*
@@ -1101,6 +1325,11 @@ macro_rules! impl_render_key_int {
                 fn to_list_key(&self) -> ListKey {
                     ListKey::Int(*self as i64)
                 }
+
+                #[inline(always)]
+                fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+                    hasher.write_i64_key(*self as i64);
+                }
             }
         )*
     };
@@ -1119,6 +1348,11 @@ impl RenderKey for str {
     fn to_list_key(&self) -> ListKey {
         ListKey::Str(self.to_owned())
     }
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        hasher.write_str_key(self);
+    }
 }
 
 impl RenderKey for String {
@@ -1131,6 +1365,11 @@ impl RenderKey for String {
     fn to_list_key(&self) -> ListKey {
         ListKey::Str(self.clone())
     }
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        hasher.write_str_key(self);
+    }
 }
 
 impl RenderKey for Cow<'_, str> {
@@ -1142,6 +1381,11 @@ impl RenderKey for Cow<'_, str> {
     #[inline]
     fn to_list_key(&self) -> ListKey {
         ListKey::Str(self.as_ref().to_owned())
+    }
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        hasher.write_str_key(self.as_ref());
     }
 }
 
@@ -1156,6 +1400,12 @@ impl RenderKey for char {
     fn to_list_key(&self) -> ListKey {
         ListKey::Str(self.to_string())
     }
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        let mut tmp = [0u8; 4];
+        hasher.write_str_key(self.encode_utf8(&mut tmp));
+    }
 }
 
 impl RenderKey for bool {
@@ -1168,6 +1418,11 @@ impl RenderKey for bool {
     fn to_list_key(&self) -> ListKey {
         ListKey::UInt(u64::from(*self))
     }
+
+    #[inline]
+    fn hash_into_scope(&self, hasher: &mut ScopeHasher) {
+        hasher.write_u64_key(u64::from(*self));
+    }
 }
 
 /// 供 `view!` 宏实现 $O(n)$ 线性单份展开的内部统一槽位分发操作。
@@ -1176,7 +1431,12 @@ pub enum SlotOp<'a, 'b> {
     Ssr(&'a mut RenderSink<'b>),
     Snapshot(&'a mut BlockSnapshot),
     EvalSlot(&'a mut Option<DynamicSlot>),
-    DispatchEvent { handler_id: u32, event: &'a Event },
+    DispatchEvent {
+        handler_id: u32,
+        event: &'a Event,
+        scope: EventScope,
+        dispatched: &'a mut bool,
+    },
 }
 
 #[doc(hidden)]
@@ -1198,8 +1458,20 @@ pub fn apply_branch_op<V: View>(view: &V, branch_id: u32, op: SlotOp<'_, '_>) {
                 inner: Some(Box::new(view.snapshot())),
             });
         }
-        SlotOp::DispatchEvent { handler_id, event } => {
-            view.dispatch_event(handler_id, event);
+        SlotOp::DispatchEvent {
+            handler_id,
+            event,
+            scope,
+            dispatched,
+        } => {
+            if !*dispatched {
+                view.eval(EvalMode::DispatchEvent {
+                    handler_id,
+                    event,
+                    scope,
+                    dispatched,
+                });
+            }
         }
     }
 }
@@ -1228,9 +1500,12 @@ pub fn apply_empty_branch_op(op: SlotOp<'_, '_>) {
 
 #[doc(hidden)]
 #[inline]
-pub fn apply_component_op<V: View>(comp: &V, op: SlotOp<'_, '_>) {
+pub fn apply_component_op<V: View>(comp: &V, slot_id: u32, op: SlotOp<'_, '_>) {
     match op {
-        SlotOp::Ssr(sink) => comp.render_to(sink),
+        SlotOp::Ssr(sink) => {
+            let child_scope = sink.event_scope().enter_component(slot_id);
+            sink.with_event_scope(child_scope, |sink| comp.render_to(sink));
+        }
         SlotOp::Snapshot(snap) => {
             snap.push_slot(DynamicSlot::Component {
                 html: String::new(),
@@ -1243,8 +1518,21 @@ pub fn apply_component_op<V: View>(comp: &V, op: SlotOp<'_, '_>) {
                 inner: Box::new(comp.snapshot()),
             });
         }
-        SlotOp::DispatchEvent { handler_id, event } => {
-            comp.dispatch_event(handler_id, event);
+        SlotOp::DispatchEvent {
+            handler_id,
+            event,
+            scope,
+            dispatched,
+        } => {
+            if !*dispatched {
+                let child_scope = scope.enter_component(slot_id);
+                comp.eval(EvalMode::DispatchEvent {
+                    handler_id,
+                    event,
+                    scope: child_scope,
+                    dispatched,
+                });
+            }
         }
     }
 }
@@ -1252,7 +1540,10 @@ pub fn apply_component_op<V: View>(comp: &V, op: SlotOp<'_, '_>) {
 /// 供 `view!` 宏 `@for` 单份线性展开使用的零分配循环状态机。
 #[doc(hidden)]
 pub enum KeyedSlotState<'a, 'b> {
-    Ssr(&'a mut RenderSink<'b>),
+    Ssr {
+        sink: &'a mut RenderSink<'b>,
+        slot_id: u32,
+    },
     Snapshot {
         target: &'a mut BlockSnapshot,
         items: Vec<KeyedItemSnapshot>,
@@ -1264,14 +1555,17 @@ pub enum KeyedSlotState<'a, 'b> {
     DispatchEvent {
         handler_id: u32,
         event: &'a Event,
+        scope: EventScope,
+        dispatched: &'a mut bool,
+        slot_id: u32,
     },
 }
 
 impl<'a, 'b> KeyedSlotState<'a, 'b> {
     #[inline(always)]
-    pub fn new(op: SlotOp<'a, 'b>, cap_hint: usize) -> Self {
+    pub fn new(op: SlotOp<'a, 'b>, cap_hint: usize, slot_id: u32) -> Self {
         match op {
-            SlotOp::Ssr(sink) => Self::Ssr(sink),
+            SlotOp::Ssr(sink) => Self::Ssr { sink, slot_id },
             SlotOp::Snapshot(target) => Self::Snapshot {
                 target,
                 items: Vec::with_capacity(cap_hint),
@@ -1280,9 +1574,18 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                 out,
                 items: Vec::with_capacity(cap_hint),
             },
-            SlotOp::DispatchEvent { handler_id, event } => {
-                Self::DispatchEvent { handler_id, event }
-            }
+            SlotOp::DispatchEvent {
+                handler_id,
+                event,
+                scope,
+                dispatched,
+            } => Self::DispatchEvent {
+                handler_id,
+                event,
+                scope,
+                dispatched,
+                slot_id,
+            },
         }
     }
 
@@ -1294,18 +1597,21 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
         emit_anchors: bool,
     ) {
         match self {
-            Self::Ssr(sink) => {
-                if emit_anchors && sink.should_emit_anchors() {
-                    sink.buf.push_static("<!--kx:k:");
-                    key.write_key_to(sink.buf);
-                    sink.buf.push_static("-->");
-                    item.render_to(sink);
-                    sink.buf.push_static("<!--/kx:k:");
-                    key.write_key_to(sink.buf);
-                    sink.buf.push_static("-->");
-                } else {
-                    item.render_to(sink);
-                }
+            Self::Ssr { sink, slot_id } => {
+                let child_scope = sink.event_scope().enter_keyed(*slot_id, key);
+                sink.with_event_scope(child_scope, |sink| {
+                    if emit_anchors && sink.should_emit_anchors() {
+                        sink.buf.push_static("<!--kx:k:");
+                        key.write_key_to(sink.buf);
+                        sink.buf.push_static("-->");
+                        item.render_to(sink);
+                        sink.buf.push_static("<!--/kx:k:");
+                        key.write_key_to(sink.buf);
+                        sink.buf.push_static("-->");
+                    } else {
+                        item.render_to(sink);
+                    }
+                });
             }
             Self::Snapshot { items, .. } | Self::EvalSlot { items, .. } => {
                 items.push(KeyedItemSnapshot {
@@ -1314,8 +1620,22 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
                     snapshot: item.snapshot(),
                 });
             }
-            Self::DispatchEvent { handler_id, event } => {
-                item.dispatch_event(*handler_id, event);
+            Self::DispatchEvent {
+                handler_id,
+                event,
+                scope,
+                dispatched,
+                slot_id,
+            } => {
+                if !**dispatched {
+                    let child_scope = scope.enter_keyed(*slot_id, key);
+                    item.eval(EvalMode::DispatchEvent {
+                        handler_id: *handler_id,
+                        event,
+                        scope: child_scope,
+                        dispatched,
+                    });
+                }
             }
         }
     }
@@ -1323,7 +1643,7 @@ impl<'a, 'b> KeyedSlotState<'a, 'b> {
     #[inline(always)]
     pub fn finish(self) {
         match self {
-            Self::Ssr(_) | Self::DispatchEvent { .. } => {}
+            Self::Ssr { .. } | Self::DispatchEvent { .. } => {}
             Self::Snapshot { target, items } => {
                 target.push_slot(DynamicSlot::KeyedList(items));
             }

@@ -32,11 +32,11 @@ fn static_ssr_escapes_void_bool_alpine_and_attr_spread() {
 
     let html = v.render_to_string();
     assert!(html.starts_with(
-        r#"<section class="hero" id="top" x-data="{ open: false }" @click.prevent="open = !open" :class="open ? 'open' : ''" data-role="hero" title="A &amp; &quot;B&quot;" data-active>"#
+        r#"<section class="hero" id="top" x-data="{ open: false }" @click.prevent="open = !open" :class="open ? 'open' : ''" data-role="hero" title="A &amp; &quot;B&quot;" data-active data-kx-s="0">"#
     ));
     assert!(html.contains("<h1>Hello &amp; Welcome</h1>"));
     assert!(html.contains("<p><!--kx:t-->&lt;script&gt;alert(1)&lt;/script&gt;<!--/kx:t--></p>"));
-    assert!(html.contains(r#"<input type="text" disabled><br></section>"#));
+    assert!(html.contains(r#"<input type="text" disabled data-kx-s="2"><br></section>"#));
     assert!(v.template_id().is_js_safe());
     assert_ne!(v.template_id().0, 0);
 }
@@ -83,7 +83,7 @@ fn component_with_named_slot_and_children_renders_and_snapshots() {
     };
 
     let html = v.render_to_string();
-    assert!(html.contains(r#"<article class="card" data-title="Profile">"#));
+    assert!(html.contains(r#"<article class="card" data-title="Profile" data-kx-s="0">"#));
     assert!(html.contains("&lt;h2&gt;Top&lt;/h2&gt;"));
     assert!(html.contains("&lt;p&gt;Body&lt;/p&gt;"));
 

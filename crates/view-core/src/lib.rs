@@ -31,9 +31,9 @@ pub use reactive::{
     RuntimeId, ScopedRuntime, Signal, SlotId,
 };
 pub use render::{
-    call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, EventHandler,
+    call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, EventHandler, EventScope,
     IntoOptionalAttr, Lazy, RenderAttrValue, RenderAttrs, RenderKey, RenderSink, RenderSsr,
-    RenderSsrExt, View,
+    RenderSsrExt, ScopeHasher, View,
 };
 pub use wire::{
     BinaryPatchFrame, HydrateManifest, JsonPatchFrame, KeyedPatchOp, PatchOp, WireTemplateDef,

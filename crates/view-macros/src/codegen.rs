@@ -124,7 +124,24 @@ fn collect_render_ops(nodes: &[IrNode], core: &TokenStream, out: &mut Vec<TokenS
                 out.push(quote! { #core::block::SnapshotRenderOp::Static(#idx) });
             }
             IrNode::RcdataScope(children) => {
+                out.push(quote! { #core::block::SnapshotRenderOp::EnterRcdata });
                 collect_render_ops(children, core, out);
+                out.push(quote! { #core::block::SnapshotRenderOp::ExitRcdata });
+            }
+            IrNode::AttrAnchor { slots } => {
+                let attr_str = format!(" data-kx-s=\"{slots}\"");
+                out.push(quote! { #core::block::SnapshotRenderOp::AttrAnchor(#attr_str) });
+            }
+            IrNode::EventAttr {
+                event_name,
+                handler_id,
+            } => {
+                out.push(quote! {
+                    #core::block::SnapshotRenderOp::EventAttr {
+                        event_name: #event_name,
+                        handler_id: #handler_id,
+                    }
+                });
             }
             IrNode::DynamicText {
                 slot_id,
@@ -253,6 +270,7 @@ fn collect_child_slot_helpers(nodes: &[IrNode], core: &TokenStream, out: &mut Ve
                         let mut __kx_list_state = #core::render::KeyedSlotState::new(
                             __kx_op,
                             ::core::iter::Iterator::size_hint(&__kx_iter).0,
+                            #slot_id,
                         );
                         for #pat in __kx_iter {
                             let __kx_key_ref = &(#key_expr);
@@ -276,7 +294,7 @@ fn collect_child_slot_helpers(nodes: &[IrNode], core: &TokenStream, out: &mut Ve
                 out.push(quote! {
                     let #fn_ident = |__kx_op: #core::render::SlotOp<'_, '_>| {
                         let __kx_comp = #call;
-                        #core::render::apply_component_op(&__kx_comp, __kx_op);
+                        #core::render::apply_component_op(&__kx_comp, #slot_id, __kx_op);
                     };
                 });
             }
@@ -337,6 +355,25 @@ fn generate_ssr_stmt(node: &IrNode, core: &TokenStream) -> TokenStream {
                 #core::render::RenderAttrs::write_attrs_to(&(#expr), __kx_sink.buf);
             }
         }
+        IrNode::AttrAnchor { slots } => {
+            let attr_str = format!(" data-kx-s=\"{slots}\"");
+            quote! {
+                __kx_sink.push_anchor(#attr_str);
+            }
+        }
+        IrNode::EventAttr {
+            event_name,
+            handler_id,
+        } => {
+            let prefix = format!(" data-kx-on-{event_name}=\"");
+            quote! {
+                __kx_sink.buf.push_static(#prefix);
+                __kx_sink.buf.push_u64(::core::primitive::u64::from(
+                    __kx_sink.event_scope().handler_id(#handler_id),
+                ));
+                __kx_sink.buf.push_static("\"");
+            }
+        }
         IrNode::Conditional {
             slot_id,
             emit_anchors,
@@ -382,7 +419,7 @@ fn collect_slot_stmts(
 ) {
     for node in nodes {
         match node {
-            IrNode::StaticChunk(_) => {}
+            IrNode::StaticChunk(_) | IrNode::AttrAnchor { .. } | IrNode::EventAttr { .. } => {}
             IrNode::RcdataScope(children) => {
                 collect_slot_stmts(children, core, snap_stmts, eval_slot_arms);
             }
@@ -494,10 +531,14 @@ fn collect_nested_dispatch_stmts(
                 {
                     let fn_ident = slot_fn_ident(*slot_id);
                     out.push(quote! {
-                        #fn_ident(#core::render::SlotOp::DispatchEvent {
-                            handler_id: __kx_handler_id,
-                            event: __kx_event,
-                        });
+                        if !*__kx_dispatched {
+                            #fn_ident(#core::render::SlotOp::DispatchEvent {
+                                handler_id: __kx_handler_id,
+                                event: __kx_event,
+                                scope: __kx_scope,
+                                dispatched: __kx_dispatched,
+                            });
+                        }
                     });
                 }
             }
@@ -505,10 +546,14 @@ fn collect_nested_dispatch_stmts(
                 if arms.iter().any(|a| tpl_has_dispatch_target(&a.body_tpl)) {
                     let fn_ident = slot_fn_ident(*slot_id);
                     out.push(quote! {
-                        #fn_ident(#core::render::SlotOp::DispatchEvent {
-                            handler_id: __kx_handler_id,
-                            event: __kx_event,
-                        });
+                        if !*__kx_dispatched {
+                            #fn_ident(#core::render::SlotOp::DispatchEvent {
+                                handler_id: __kx_handler_id,
+                                event: __kx_event,
+                                scope: __kx_scope,
+                                dispatched: __kx_dispatched,
+                            });
+                        }
                     });
                 }
             }
@@ -518,20 +563,28 @@ fn collect_nested_dispatch_stmts(
                 if tpl_has_dispatch_target(body_tpl) {
                     let fn_ident = slot_fn_ident(*slot_id);
                     out.push(quote! {
-                        #fn_ident(#core::render::SlotOp::DispatchEvent {
-                            handler_id: __kx_handler_id,
-                            event: __kx_event,
-                        });
+                        if !*__kx_dispatched {
+                            #fn_ident(#core::render::SlotOp::DispatchEvent {
+                                handler_id: __kx_handler_id,
+                                event: __kx_event,
+                                scope: __kx_scope,
+                                dispatched: __kx_dispatched,
+                            });
+                        }
                     });
                 }
             }
             IrNode::Component { slot_id, .. } => {
                 let fn_ident = slot_fn_ident(*slot_id);
                 out.push(quote! {
-                    #fn_ident(#core::render::SlotOp::DispatchEvent {
-                        handler_id: __kx_handler_id,
-                        event: __kx_event,
-                    });
+                    if !*__kx_dispatched {
+                        #fn_ident(#core::render::SlotOp::DispatchEvent {
+                            handler_id: __kx_handler_id,
+                            event: __kx_event,
+                            scope: __kx_scope,
+                            dispatched: __kx_dispatched,
+                        });
+                    }
                 });
             }
             _ => {}
@@ -570,14 +623,15 @@ fn generate_template_expr(
     let mut eval_slot_arms = Vec::new();
     collect_slot_stmts(&tpl.nodes, core, &mut snap_stmts, &mut eval_slot_arms);
 
-    let event_arms: Vec<TokenStream> = tpl
+    let event_checks: Vec<TokenStream> = tpl
         .events
         .iter()
         .map(|ev| {
             let id = ev.handler_id;
             let expr = &ev.expr;
             quote! {
-                #id => {
+                if !*__kx_dispatched && __kx_scope.handler_id(#id) == __kx_handler_id {
+                    *__kx_dispatched = true;
                     #core::render::call_event_handler(&(#expr), __kx_event);
                 }
             }
@@ -624,12 +678,12 @@ fn generate_template_expr(
                         #core::render::EvalMode::DispatchEvent {
                             handler_id: __kx_handler_id,
                             event: __kx_event,
+                            scope: __kx_scope,
+                            dispatched: __kx_dispatched,
                         } => {
-                            match __kx_handler_id {
-                                #(#event_arms)*
-                                _ => {
-                                    #(#nested_dispatch_stmts)*
-                                }
+                            #(#event_checks)*
+                            if !*__kx_dispatched {
+                                #(#nested_dispatch_stmts)*
                             }
                         }
                     }

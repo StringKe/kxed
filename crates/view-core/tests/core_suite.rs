@@ -138,7 +138,10 @@ fn test_compiled_view_and_event_handler_dispatch() {
             EvalMode::DispatchEvent {
                 handler_id: 0,
                 event,
+                dispatched,
+                ..
             } => {
+                *dispatched = true;
                 call_event_handler(
                     &|| {
                         c1.fetch_add(1, Ordering::SeqCst);

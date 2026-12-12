@@ -76,6 +76,15 @@ pub enum IrNode {
         slot_id: u32,
         expr: Expr,
     },
+    /// Element dynamic-attribute hydration anchor (`data-kx-s="0"` / `data-kx-s="0,1"`).
+    AttrAnchor {
+        slots: String,
+    },
+    /// Scoped DOM event binding attribute (`data-kx-on-{event_name}="{scoped_handler_id}"`).
+    EventAttr {
+        event_name: String,
+        handler_id: u32,
+    },
     /// Conditional branch `@if cond { ... } else { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
     Conditional {
         slot_id: u32,
@@ -132,6 +141,13 @@ enum RawIrNode {
     AttrSpread {
         slot_id: u32,
         expr: Expr,
+    },
+    AttrAnchor {
+        slots: String,
+    },
+    EventAttr {
+        event_name: String,
+        handler_id: u32,
     },
     Conditional {
         slot_id: u32,
@@ -316,6 +332,23 @@ fn finalize_raw_nodes(
                 hasher.update(b"P:");
                 hasher.update(&slot_id.to_le_bytes());
                 ir_nodes.push(IrNode::AttrSpread { slot_id, expr });
+            }
+            RawIrNode::AttrAnchor { slots } => {
+                hasher.update(b"X:");
+                hasher.update(slots.as_bytes());
+                ir_nodes.push(IrNode::AttrAnchor { slots });
+            }
+            RawIrNode::EventAttr {
+                event_name,
+                handler_id,
+            } => {
+                hasher.update(b"E:");
+                hasher.update(event_name.as_bytes());
+                hasher.update(&handler_id.to_le_bytes());
+                ir_nodes.push(IrNode::EventAttr {
+                    event_name,
+                    handler_id,
+                });
             }
             RawIrNode::Conditional {
                 slot_id,
@@ -617,6 +650,8 @@ fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>)
     ctx.push_static("<");
     ctx.push_static(&tag);
 
+    let mut attr_slot_ids: Vec<u32> = Vec::new();
+
     for attr in &el.open_tag.attributes {
         match attr {
             NodeAttribute::Block(NodeBlock::ValidBlock(block)) => {
@@ -635,6 +670,7 @@ fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>)
                     other => other,
                 };
                 let slot_id = ctx.alloc_slot();
+                attr_slot_ids.push(slot_id);
                 ctx.raw.push(RawIrNode::AttrSpread {
                     slot_id,
                     expr: spread_expr,
@@ -649,7 +685,10 @@ fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>)
                 if let Some(event_name) = decoded_key.strip_prefix("on:") {
                     if let Some(expr) = ka.value() {
                         let handler_id = ctx.alloc_event(event_name.to_string(), expr.clone());
-                        ctx.push_static(format!(" data-kx-on-{event_name}=\"{handler_id}\""));
+                        ctx.raw.push(RawIrNode::EventAttr {
+                            event_name: event_name.to_string(),
+                            handler_id,
+                        });
                     } else {
                         ctx.errors.push(syn::Error::new(
                             key_span,
@@ -726,6 +765,7 @@ fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>)
                             }
 
                             let slot_id = ctx.alloc_slot();
+                            attr_slot_ids.push(slot_id);
                             if is_boolean_html_attr(&decoded_key) {
                                 ctx.raw.push(RawIrNode::DynamicBoolAttr {
                                     slot_id,
@@ -744,6 +784,17 @@ fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>)
                 }
             }
         }
+    }
+
+    if !attr_slot_ids.is_empty() && !ctx.in_raw_text {
+        let mut slots = String::new();
+        for (idx, id) in attr_slot_ids.iter().enumerate() {
+            if idx > 0 {
+                slots.push(',');
+            }
+            slots.push_str(&id.to_string());
+        }
+        ctx.raw.push(RawIrNode::AttrAnchor { slots });
     }
 
     ctx.push_static(">");

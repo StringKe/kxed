@@ -2,6 +2,7 @@
 //! 双缓冲 `BlockArena`、会话级 `DiffScratch` 与 Vue 3 五步法（头尾双指针 + LIS）Keyed Diff。
 
 use crate::buffer::{AttrBag, AttrStr, HtmlBuffer};
+use crate::render::EventScope;
 use crate::wire::{KeyedPatchOp, PatchOp};
 use bitflags::bitflags;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -52,11 +53,36 @@ bitflags! {
 }
 
 /// 精确强类型列表键（避免字符串哈希碰撞）。
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum ListKey {
     UInt(u64),
     Int(i64),
     Str(String),
+}
+
+impl Serialize for ListKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let human = serializer.is_human_readable();
+        match self {
+            Self::UInt(v) => {
+                if human && *v > JS_MAX_SAFE_INTEGER {
+                    let s = v.to_string();
+                    serializer.serialize_newtype_variant("ListKey", 2, "Str", &s)
+                } else {
+                    serializer.serialize_newtype_variant("ListKey", 0, "UInt", v)
+                }
+            }
+            Self::Int(v) => {
+                if human && v.unsigned_abs() > JS_MAX_SAFE_INTEGER {
+                    let s = v.to_string();
+                    serializer.serialize_newtype_variant("ListKey", 2, "Str", &s)
+                } else {
+                    serializer.serialize_newtype_variant("ListKey", 1, "Int", v)
+                }
+            }
+            Self::Str(s) => serializer.serialize_newtype_variant("ListKey", 2, "Str", s),
+        }
+    }
 }
 
 impl ListKey {
@@ -65,6 +91,15 @@ impl ListKey {
             Self::UInt(v) => v.to_string(),
             Self::Int(v) => v.to_string(),
             Self::Str(s) => s.clone(),
+        }
+    }
+
+    #[inline]
+    pub const fn is_js_safe(&self) -> bool {
+        match self {
+            Self::UInt(v) => *v <= JS_MAX_SAFE_INTEGER,
+            Self::Int(v) => v.unsigned_abs() <= JS_MAX_SAFE_INTEGER,
+            Self::Str(_) => true,
         }
     }
 }
@@ -117,10 +152,16 @@ impl KeyedItemSnapshot {
     /// 获取该项的完整 HTML：若已预渲染则直接返回，否则从 `snapshot` 按需物化。
     #[inline]
     pub fn resolve_html(&self) -> String {
+        self.resolve_html_in_scope(EventScope::ROOT)
+    }
+
+    /// 在给定事件作用域下获取该项的完整 HTML。
+    #[inline]
+    pub fn resolve_html_in_scope(&self, event_scope: EventScope) -> String {
         if !self.html.is_empty() {
             self.html.clone()
         } else {
-            self.snapshot.materialize_html()
+            self.snapshot.materialize_html_in_scope(event_scope)
         }
     }
 }
@@ -130,12 +171,22 @@ impl KeyedItemSnapshot {
 pub enum SnapshotRenderOp {
     Static(usize),
     Slot { slot_id: u32, emit_anchors: bool },
+    EnterRcdata,
+    ExitRcdata,
+    AttrAnchor(&'static str),
+    EventAttr {
+        event_name: &'static str,
+        handler_id: u32,
+    },
 }
 
 /// 扁平动态槽位枚举（仅记录动态点，静态子树零节点、零遍历）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DynamicSlot {
+    /// 原始未转义纯文本（`PatchOp::SetText` 直接传输纯文本，`write_to_buf` 物化 HTML 时执行转义）。
     Text(String),
+    /// 预转义 HTML 片段（用于 `PreEscaped<T>` 与通用 `RenderSsr` 回退）。
+    RawHtml(String),
     UIntText(u64),
     IntText(i64),
     Attr {
@@ -182,32 +233,49 @@ impl DynamicSlot {
         }
     }
 
-    fn write_to_buf(&self, slot_id: u32, emit_anchors: bool, buf: &mut HtmlBuffer) {
+    fn write_to_buf(
+        &self,
+        slot_id: u32,
+        emit_anchors: bool,
+        rcdata_depth: &mut u16,
+        event_scope: EventScope,
+        buf: &mut HtmlBuffer,
+    ) {
+        let emit = emit_anchors && *rcdata_depth == 0;
         match self {
             Self::Text(s) => {
-                if emit_anchors {
+                if emit {
+                    buf.push_static("<!--kx:t-->");
+                }
+                buf.push_escaped(s);
+                if emit {
+                    buf.push_static("<!--/kx:t-->");
+                }
+            }
+            Self::RawHtml(s) => {
+                if emit {
                     buf.push_static("<!--kx:t-->");
                 }
                 buf.push_raw(s);
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:t-->");
                 }
             }
             Self::UIntText(n) => {
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--kx:t-->");
                 }
                 buf.push_u64(*n);
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:t-->");
                 }
             }
             Self::IntText(n) => {
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--kx:t-->");
                 }
                 buf.push_i64(*n);
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:t-->");
                 }
             }
@@ -244,7 +312,7 @@ impl DynamicSlot {
                 bag.write_to(buf);
             }
             Self::Branch { html, inner, .. } => {
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
@@ -252,22 +320,22 @@ impl DynamicSlot {
                 if !html.is_empty() {
                     buf.push_raw(html);
                 } else if let Some(sub) = inner {
-                    sub.write_materialized_to(buf);
+                    sub.write_materialized_with_ctx(buf, rcdata_depth, event_scope);
                 }
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
                 }
             }
             Self::KeyedList(items) => {
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
                 }
                 for item in items {
-                    if emit_anchors {
+                    if emit {
                         buf.push_static("<!--kx:k:");
                         match &item.key {
                             ListKey::UInt(v) => buf.push_u64(*v),
@@ -279,9 +347,11 @@ impl DynamicSlot {
                     if !item.html.is_empty() {
                         buf.push_raw(&item.html);
                     } else {
-                        item.snapshot.write_materialized_to(buf);
+                        let item_scope = event_scope.enter_keyed_list_key(slot_id, &item.key);
+                        item.snapshot
+                            .write_materialized_with_ctx(buf, rcdata_depth, item_scope);
                     }
-                    if emit_anchors {
+                    if emit {
                         buf.push_static("<!--/kx:k:");
                         match &item.key {
                             ListKey::UInt(v) => buf.push_u64(*v),
@@ -291,14 +361,14 @@ impl DynamicSlot {
                         buf.push_static("-->");
                     }
                 }
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
                 }
             }
             Self::Component { html, inner } => {
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
@@ -306,9 +376,10 @@ impl DynamicSlot {
                 if !html.is_empty() {
                     buf.push_raw(html);
                 } else {
-                    inner.write_materialized_to(buf);
+                    let comp_scope = event_scope.enter_component(slot_id);
+                    inner.write_materialized_with_ctx(buf, rcdata_depth, comp_scope);
                 }
-                if emit_anchors {
+                if emit {
                     buf.push_static("<!--/kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
@@ -431,16 +502,32 @@ impl BlockSnapshot {
 
     /// 按需从静态片段与动态槽位物化完整 HTML（仅在新增/替换分支或列表项时调用）。
     pub fn materialize_html(&self) -> String {
+        self.materialize_html_in_scope(EventScope::ROOT)
+    }
+
+    /// 在指定事件作用域下按需物化完整 HTML。
+    pub fn materialize_html_in_scope(&self, event_scope: EventScope) -> String {
         if self.render_ops.is_empty() && self.statics.is_empty() {
             return String::new();
         }
         let est: usize = self.statics.iter().map(|s| s.len()).sum::<usize>() + self.slots.len() * 16;
         let mut buf = HtmlBuffer::with_capacity(est);
-        self.write_materialized_to(&mut buf);
+        let mut rcdata_depth = 0u16;
+        self.write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_scope);
         buf.into_string()
     }
 
     pub fn write_materialized_to(&self, buf: &mut HtmlBuffer) {
+        let mut rcdata_depth = 0u16;
+        self.write_materialized_with_ctx(buf, &mut rcdata_depth, EventScope::ROOT);
+    }
+
+    fn write_materialized_with_ctx(
+        &self,
+        buf: &mut HtmlBuffer,
+        rcdata_depth: &mut u16,
+        event_scope: EventScope,
+    ) {
         for &op in self.render_ops {
             match op {
                 SnapshotRenderOp::Static(idx) => {
@@ -453,8 +540,29 @@ impl BlockSnapshot {
                     emit_anchors,
                 } => {
                     if let Some(slot) = self.slots.get(slot_id as usize) {
-                        slot.write_to_buf(slot_id, emit_anchors, buf);
+                        slot.write_to_buf(slot_id, emit_anchors, rcdata_depth, event_scope, buf);
                     }
+                }
+                SnapshotRenderOp::EnterRcdata => {
+                    *rcdata_depth = rcdata_depth.saturating_add(1);
+                }
+                SnapshotRenderOp::ExitRcdata => {
+                    *rcdata_depth = rcdata_depth.saturating_sub(1);
+                }
+                SnapshotRenderOp::AttrAnchor(attr) => {
+                    if *rcdata_depth == 0 {
+                        buf.push_static(attr);
+                    }
+                }
+                SnapshotRenderOp::EventAttr {
+                    event_name,
+                    handler_id,
+                } => {
+                    buf.push_static(" data-kx-on-");
+                    buf.push_static(event_name);
+                    buf.push_static("=\"");
+                    buf.push_u64(u64::from(event_scope.handler_id(handler_id)));
+                    buf.push_static("\"");
                 }
             }
         }
@@ -579,13 +687,14 @@ pub fn diff_blocks(
     scratch: &mut DiffScratch,
 ) -> Vec<PatchOp> {
     let mut ops = Vec::new();
-    diff_blocks_into(old, new, scratch, &mut ops);
+    diff_blocks_into(old, new, EventScope::ROOT, scratch, &mut ops);
     ops
 }
 
 fn diff_blocks_into(
     old: &BlockSnapshot,
     new: &BlockSnapshot,
+    event_scope: EventScope,
     scratch: &mut DiffScratch,
     out: &mut Vec<PatchOp>,
 ) {
@@ -620,6 +729,41 @@ fn diff_blocks_into(
                     out.push(PatchOp::SetText {
                         slot,
                         text: nv.to_string(),
+                    });
+                }
+            }
+            (DynamicSlot::Text(ot), DynamicSlot::UIntText(nv)) => {
+                let nt = nv.to_string();
+                if ot != &nt {
+                    out.push(PatchOp::SetText { slot, text: nt });
+                }
+            }
+            (DynamicSlot::UIntText(ov), DynamicSlot::Text(nt)) => {
+                if ov.to_string() != *nt {
+                    out.push(PatchOp::SetText {
+                        slot,
+                        text: nt.clone(),
+                    });
+                }
+            }
+            (DynamicSlot::Text(ot), DynamicSlot::IntText(nv)) => {
+                let nt = nv.to_string();
+                if ot != &nt {
+                    out.push(PatchOp::SetText { slot, text: nt });
+                }
+            }
+            (DynamicSlot::IntText(ov), DynamicSlot::Text(nt)) => {
+                if ov.to_string() != *nt {
+                    out.push(PatchOp::SetText {
+                        slot,
+                        text: nt.clone(),
+                    });
+                }
+            }
+            (DynamicSlot::RawHtml(oh), DynamicSlot::RawHtml(nh)) => {
+                if oh != nh {
+                    out.push(PatchOp::FullSync {
+                        html: String::new(),
                     });
                 }
             }
@@ -752,20 +896,21 @@ fn diff_blocks_into(
                     let html = if !nh.is_empty() {
                         nh.clone()
                     } else if let Some(ns) = ni {
-                        ns.materialize_html()
+                        ns.materialize_html_in_scope(event_scope)
                     } else {
                         String::new()
                     };
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else if let (Some(os), Some(ns)) = (oi, ni) {
-                    let sub = diff_blocks(os, ns, scratch);
+                    let mut sub = Vec::new();
+                    diff_blocks_into(os, ns, event_scope, scratch, &mut sub);
                     if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
                     }
                 }
             }
             (DynamicSlot::KeyedList(ol), DynamicSlot::KeyedList(nl)) => {
-                let list_ops = diff_keyed_list(ol, nl, scratch);
+                let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_scope, scratch);
                 if !list_ops.is_empty() {
                     out.push(PatchOp::KeyedList {
                         slot,
@@ -774,15 +919,17 @@ fn diff_blocks_into(
                 }
             }
             (DynamicSlot::Component { inner: oi, .. }, DynamicSlot::Component { html: nh, inner: ni }) => {
+                let comp_scope = event_scope.enter_component(slot);
                 if oi.template_id != ni.template_id {
                     let html = if !nh.is_empty() {
                         nh.clone()
                     } else {
-                        ni.materialize_html()
+                        ni.materialize_html_in_scope(comp_scope)
                     };
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else {
-                    let sub = diff_blocks(oi, ni, scratch);
+                    let mut sub = Vec::new();
+                    diff_blocks_into(oi, ni, comp_scope, scratch, &mut sub);
                     if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
                     }
@@ -803,6 +950,16 @@ pub fn diff_keyed_list(
     new: &[KeyedItemSnapshot],
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
+    diff_keyed_list_scoped(old, new, 0, EventScope::ROOT, scratch)
+}
+
+fn diff_keyed_list_scoped(
+    old: &[KeyedItemSnapshot],
+    new: &[KeyedItemSnapshot],
+    list_slot_id: u32,
+    parent_scope: EventScope,
+    scratch: &mut DiffScratch,
+) -> Vec<KeyedPatchOp> {
     let mut ops = Vec::new();
     let mut i = 0usize;
     let l2 = new.len();
@@ -814,7 +971,8 @@ pub fn diff_keyed_list(
         let o = &old[i];
         let n = &new[i];
         if o.key == n.key {
-            patch_keyed_item(o, n, scratch, &mut ops);
+            let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &n.key);
+            patch_keyed_item(o, n, item_scope, scratch, &mut ops);
             i += 1;
         } else {
             break;
@@ -826,7 +984,8 @@ pub fn diff_keyed_list(
         let o = &old[e1 as usize];
         let n = &new[e2 as usize];
         if o.key == n.key {
-            patch_keyed_item(o, n, scratch, &mut ops);
+            let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &n.key);
+            patch_keyed_item(o, n, item_scope, scratch, &mut ops);
             e1 -= 1;
             e2 -= 1;
         } else {
@@ -839,10 +998,11 @@ pub fn diff_keyed_list(
         if i as isize <= e2 {
             let anchor = new.get((e2 + 1) as usize).map(|it| it.key.clone());
             for n in &new[i..=e2 as usize] {
+                let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &n.key);
                 ops.push(KeyedPatchOp::InsertBefore {
                     before_key: anchor.clone(),
                     key: n.key.clone(),
-                    html: n.resolve_html(),
+                    html: n.resolve_html_in_scope(item_scope),
                 });
             }
         }
@@ -879,7 +1039,8 @@ pub fn diff_keyed_list(
             } else {
                 moved = true;
             }
-            patch_keyed_item(o, &new[new_idx], scratch, &mut ops);
+            let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &new[new_idx].key);
+            patch_keyed_item(o, &new[new_idx], item_scope, scratch, &mut ops);
         } else {
             ops.push(KeyedPatchOp::Remove { key: o.key.clone() });
         }
@@ -902,10 +1063,11 @@ pub fn diff_keyed_list(
         let anchor = new.get(next_idx + 1).map(|it| it.key.clone());
         if new_to_old[rel] == 0 {
             let item = &new[next_idx];
+            let item_scope = parent_scope.enter_keyed_list_key(list_slot_id, &item.key);
             ops.push(KeyedPatchOp::InsertBefore {
                 before_key: anchor,
                 key: item.key.clone(),
-                html: item.resolve_html(),
+                html: item.resolve_html_in_scope(item_scope),
             });
         } else if moved {
             if j < 0 || rel != increasing_seq[j as usize] {
@@ -925,16 +1087,18 @@ pub fn diff_keyed_list(
 fn patch_keyed_item(
     old: &KeyedItemSnapshot,
     new: &KeyedItemSnapshot,
+    item_scope: EventScope,
     scratch: &mut DiffScratch,
     ops: &mut Vec<KeyedPatchOp>,
 ) {
     if old.snapshot.template_id != new.snapshot.template_id {
         ops.push(KeyedPatchOp::Replace {
             key: new.key.clone(),
-            html: new.resolve_html(),
+            html: new.resolve_html_in_scope(item_scope),
         });
     } else {
-        let sub = diff_blocks(&old.snapshot, &new.snapshot, scratch);
+        let mut sub = Vec::new();
+        diff_blocks_into(&old.snapshot, &new.snapshot, item_scope, scratch, &mut sub);
         if !sub.is_empty() {
             ops.push(KeyedPatchOp::Patch {
                 key: new.key.clone(),

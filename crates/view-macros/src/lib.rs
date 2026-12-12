@@ -111,12 +111,10 @@ mod tests {
         assert_eq!(tpl.events.len(), 1);
         assert_eq!(tpl.events[0].handler_id, 0);
         assert_eq!(tpl.events[0].event, "click");
-        assert_eq!(tpl.static_chunks.len(), 2);
+        assert_eq!(tpl.static_chunks.len(), 3);
         assert_eq!(tpl.static_chunks[0], "<div><span>");
-        assert_eq!(
-            tpl.static_chunks[1],
-            r#"</span><button data-kx-on-click="0">增加</button></div>"#
-        );
+        assert_eq!(tpl.static_chunks[1], "</span><button");
+        assert_eq!(tpl.static_chunks[2], ">增加</button></div>");
         assert!(matches!(
             tpl.nodes[1],
             IrNode::DynamicText {
@@ -124,6 +122,13 @@ mod tests {
                 emit_anchors: true,
                 ..
             }
+        ));
+        assert!(matches!(
+            &tpl.nodes[3],
+            IrNode::EventAttr {
+                event_name,
+                handler_id: 0,
+            } if event_name == "click"
         ));
     }
 
