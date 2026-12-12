@@ -260,7 +260,13 @@ impl<T: RenderSsr> RenderSsr for Option<T> {
         dispatched: &mut bool,
     ) {
         if let Some(inner) = self {
-            inner.dispatch_event_by_path(target_segments, depth, target_local_id, event, dispatched);
+            inner.dispatch_event_by_path(
+                target_segments,
+                depth,
+                target_local_id,
+                event,
+                dispatched,
+            );
         }
     }
 }
@@ -289,8 +295,12 @@ impl<T: RenderSsr> RenderSsr for Vec<T> {
         target_local_id: u32,
         matches: &mut u32,
     ) {
-        self.as_slice()
-            .count_event_matches_by_path(target_segments, depth, target_local_id, matches);
+        self.as_slice().count_event_matches_by_path(
+            target_segments,
+            depth,
+            target_local_id,
+            matches,
+        );
     }
 
     #[inline]
@@ -302,8 +312,13 @@ impl<T: RenderSsr> RenderSsr for Vec<T> {
         event: &Event,
         dispatched: &mut bool,
     ) {
-        self.as_slice()
-            .dispatch_event_by_path(target_segments, depth, target_local_id, event, dispatched);
+        self.as_slice().dispatch_event_by_path(
+            target_segments,
+            depth,
+            target_local_id,
+            event,
+            dispatched,
+        );
     }
 }
 

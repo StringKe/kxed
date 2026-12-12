@@ -104,11 +104,7 @@ pub(super) fn collect_nested_event_stmts(
     }
 }
 
-fn push_nested_slot_event_calls(
-    slot_id: u32,
-    core: &TokenStream,
-    out: &mut NestedEventStmts,
-) {
+fn push_nested_slot_event_calls(slot_id: u32, core: &TokenStream, out: &mut NestedEventStmts) {
     let fn_ident = slot_fn_ident(slot_id);
     out.count.push(quote! {
         if *__kx_matches <= 1 {

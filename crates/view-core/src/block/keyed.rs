@@ -9,10 +9,7 @@ use std::collections::HashMap;
 
 pub(super) const MAX_WIRE_KEY_BYTES: usize = 256;
 
-pub(super) fn has_oversized_wire_key(
-    old: &[KeyedItemSnapshot],
-    new: &[KeyedItemSnapshot],
-) -> bool {
+pub(super) fn has_oversized_wire_key(old: &[KeyedItemSnapshot], new: &[KeyedItemSnapshot]) -> bool {
     old.iter()
         .chain(new.iter())
         .any(|item| matches!(&item.key, ListKey::Str(s) if s.len() > MAX_WIRE_KEY_BYTES))

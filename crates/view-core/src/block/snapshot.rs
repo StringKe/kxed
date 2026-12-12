@@ -134,7 +134,10 @@ impl BlockSnapshot {
     }
 
     /// 在指定完整事件路径下按需物化完整 HTML（与直接 SSR 走同一无碰撞事件路径）。
-    pub fn materialize_html_at_path(&self, event_path: &mut SmallVec<[EventPathSegment; 4]>) -> String {
+    pub fn materialize_html_at_path(
+        &self,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    ) -> String {
         if self.render_ops.is_empty() && self.statics.is_empty() {
             return String::new();
         }

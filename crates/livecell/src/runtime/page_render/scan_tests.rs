@@ -196,8 +196,10 @@ fn scanner_sibling_blocks_scale_linearly_and_diff_correctly() {
 #[test]
 fn scanner_handles_nested_same_id_missing_close_template_and_decoy_closes() {
     // 同 ID 嵌套块正确配对
-    let nested_old = "<div><!--kx:b:0-->outer<!--kx:b:0-->inner<!--/kx:b:0-->tail<!--/kx:b:0--></div>";
-    let nested_new = "<div><!--kx:b:0-->outer<!--kx:b:0-->changed<!--/kx:b:0-->tail<!--/kx:b:0--></div>";
+    let nested_old =
+        "<div><!--kx:b:0-->outer<!--kx:b:0-->inner<!--/kx:b:0-->tail<!--/kx:b:0--></div>";
+    let nested_new =
+        "<div><!--kx:b:0-->outer<!--kx:b:0-->changed<!--/kx:b:0-->tail<!--/kx:b:0--></div>";
     assert_eq!(count_auto_slots(nested_old), 1);
     assert_eq!(
         diff_auto_slots(nested_old, nested_new),

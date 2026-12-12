@@ -178,7 +178,11 @@ fn static_template_fingerprint_collision_never_skips_update() {
     // 1. 报告固定用例：Item 7059 -> Item 381056
     let old_v = view! { <p>"Item 7059"</p> };
     let new_v = view! { <p>"Item 381056"</p> };
-    let ops = diff_blocks(&old_v.snapshot(), &new_v.snapshot(), &mut DiffScratch::new());
+    let ops = diff_blocks(
+        &old_v.snapshot(),
+        &new_v.snapshot(),
+        &mut DiffScratch::new(),
+    );
     assert_eq!(
         ops,
         vec![PatchOp::FullSync {
@@ -303,7 +307,9 @@ fn keyed_list_wire_key_256b_limit_and_utf8_boundary_fallback() {
         let ops = diff_blocks(&v1.snapshot(), &v2.snapshot(), &mut s);
         assert_eq!(ops.len(), 1);
         if expect_replace {
-            assert!(matches!(&ops[0], PatchOp::ReplaceBlock { slot: 0, html } if html.contains("v2")));
+            assert!(
+                matches!(&ops[0], PatchOp::ReplaceBlock { slot: 0, html } if html.contains("v2"))
+            );
         } else {
             assert!(matches!(&ops[0], PatchOp::KeyedList { slot: 0, .. }));
         }
