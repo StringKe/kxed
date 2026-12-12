@@ -45,7 +45,7 @@ export class CommandPump {
     // 关闭后的泵不会再发送：排进队列只会让调用方永远等不到结果。
     if (this.closed) return Promise.reject(new Error('Livecell page closed'))
     if (this.state.detached && command.kind !== 'remount') return this.afterAttach(command)
-    captureCommandDirtySnapshots(command, this.state.root())
+    captureCommandDirtySnapshots(command, typeof this.state.root === 'function' ? this.state.root() : null)
     return new Promise((resolve, reject) => {
       this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
       this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))

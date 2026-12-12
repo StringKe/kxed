@@ -115,10 +115,6 @@ export class ResponseApply {
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livecell navigation response omitted page credentials'))
     if (connecting && response.revision < this.state.revision) {
-      if (command && !command.superseded && !response.error && !hasValidation) {
-        const snapshots = takeCommandDirtySnapshots(command)
-        if (snapshots) confirmDirtyFields(snapshots)
-      }
       this.hooks.emit('message.received', response)
       this.pump.completeHandshake()
       return

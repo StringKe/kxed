@@ -43,8 +43,8 @@ export class HttpChannel {
   private async request(init: RequestInit) {
     const response = await fetch(this.endpoint(), init)
     if (!response.ok) {
-      const retryAfter = response.headers.get('retry-after')
-      const headerRequestId = response.headers.get('x-request-id')?.trim() || ''
+      const retryAfter = response.headers?.get('retry-after') ?? null
+      const headerRequestId = response.headers?.get('x-request-id')?.trim() || ''
       const parsed = await errorMeta(response)
       const requestId = headerRequestId || parsed.requestId
       throw new LivecellHttpError(response.status, retryAfter !== null, parsed.code, retryAfterMs(retryAfter), requestId)
