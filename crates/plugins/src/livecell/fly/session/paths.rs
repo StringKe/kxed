@@ -1,6 +1,7 @@
 //! 账户路由与落点的地址：账户路由前缀下的路径、按租户展开的 home、路径里写的租户与站内返回地址的校验。
 
 use super::FlyAccounts;
+use kxed_core::plugin::PluginError;
 use kxed_livecell::Viewer;
 use percent_encoding::percent_decode_str;
 use std::sync::Arc;
@@ -33,6 +34,33 @@ impl FlyAccounts {
             None if self.home.contains("{tenant}") => self.path("profile"),
             None => self.home.to_string(),
         }
+    }
+
+    pub(in crate::livecell::fly) fn set_tenant_login_home(
+        &mut self,
+        tenant: &str,
+        path: &str,
+    ) -> Result<(), PluginError> {
+        checked_account_paths(self.base(), path).map_err(PluginError::config)?;
+        if tenant.is_empty()
+            || path.contains('{')
+            || self.tenant_in_path(path).as_deref() != Some(tenant)
+        {
+            return Err(PluginError::config(format!(
+                "Fly login home {path:?} must be a fixed path for tenant {tenant:?} under {:?}",
+                self.home
+            )));
+        }
+        self.tenant_login_homes
+            .insert(tenant.to_owned(), path.to_owned());
+        Ok(())
+    }
+
+    pub(in crate::livecell::fly) fn login_home(&self, tenant: Option<&str>) -> String {
+        tenant
+            .and_then(|id| self.tenant_login_homes.get(id))
+            .cloned()
+            .unwrap_or_else(|| self.home(tenant))
     }
 
     /// home 的 `{tenant}` 段上写的租户（已解码）；home 不带租户段或 `path` 不在 home 之下时为 `None`。

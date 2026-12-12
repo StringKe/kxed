@@ -9,6 +9,7 @@ use kxed_livecell::fly::account::{
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::Text;
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -79,6 +80,7 @@ pub(in crate::livecell::fly) struct Installed {
 pub struct FlyAccounts {
     base: Arc<str>,
     home: Arc<str>,
+    tenant_login_homes: BTreeMap<String, String>,
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
     principal_type: Option<Arc<str>>,
@@ -125,6 +127,7 @@ impl FlyAccounts {
         Ok(Self {
             base: Arc::from(base),
             home: Arc::from(home),
+            tenant_login_homes: BTreeMap::new(),
             external_login: None,
             guard: None,
             principal_type: None,

@@ -9,14 +9,23 @@ const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 const BANNER = '.kxed-fly-impersonating > .kxed-alert'
 let browser
 
+async function signInOperator(page, returnTo) {
+  const login = new URL('/account/login', BASE)
+  if (returnTo) login.searchParams.set('return_to', returnTo)
+  await page.goto(login.href)
+  await page.locator('input[name="username"]').fill('olivia')
+  await page.locator('input[name="password"]').fill(PASSWORD)
+  const [redirect] = await Promise.all([page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/account/login'), page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
+  assert.equal(redirect.status(), 303)
+  const expected = returnTo ?? '/t/ops/users'
+  assert.equal(redirect.headers().location, expected)
+  assert.equal(new URL(page.url()).pathname, expected)
+}
+
 async function actAsBob(viewport) {
   const context = await browser.newContext({ viewport, locale: 'en' })
   const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill('olivia')
-  await page.locator('input[name="password"]').fill(PASSWORD)
-  await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
-  await page.goto(`${BASE}/t/ops/users`)
+  await signInOperator(page)
   await page.getByRole('row').filter({ hasText: 'bob' }).first().waitFor()
   const confirm = await page.evaluate(() => {
     const row = [...document.querySelectorAll('tr')].find((tr) => tr.textContent.includes('bob'))
@@ -35,6 +44,20 @@ describe('fly-tenant impersonation', () => {
 
   afterAll(async () => {
     await browser?.close()
+  })
+
+  test('an explicit return to orders is honored and still denied to the operator', async () => {
+    const context = await browser.newContext({ locale: 'en' })
+    try {
+      const page = await context.newPage()
+      await signInOperator(page, '/t/ops/orders')
+      await page.getByRole('heading', { name: 'Access denied' }).waitFor()
+      const home = await page.goto(`${BASE}/account/login`)
+      assert.equal(home.status(), 200)
+      assert.equal(new URL(page.url()).pathname, '/t/ops/users')
+    } finally {
+      await context.close()
+    }
   })
 
   test('the confirm page, entering and leaving land on pages the operator can use', async () => {

@@ -38,7 +38,7 @@ pub(in crate::livecell::fly::http) async fn login(
             safe_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
         let mut target = explicit_target
             .clone()
-            .unwrap_or_else(|| accounts.home(viewer.tenant()));
+            .unwrap_or_else(|| accounts.login_home(viewer.tenant()));
         if accounts.current(&session).await?.is_some() {
             if viewer.tenant().is_none() {
                 let entered =
@@ -46,7 +46,7 @@ pub(in crate::livecell::fly::http) async fn login(
                         .await?;
                 if explicit_target.is_none() {
                     if let Some(tenant) = entered.as_deref() {
-                        target = accounts.home(Some(tenant));
+                        target = accounts.login_home(Some(tenant));
                     }
                 }
             }

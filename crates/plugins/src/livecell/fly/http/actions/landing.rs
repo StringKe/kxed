@@ -21,7 +21,7 @@ pub(in crate::livecell::fly::http) async fn landing(
     if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
         return Ok(required);
     }
-    Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
+    Ok(intended.unwrap_or_else(|| accounts.login_home(entered.as_deref())))
 }
 
 /// 为已建立登录的会话确定当前租户：若路径带可进入的租户段则优先进入，否则账户仅属于单一租户时自动进入该租户，并写回 session。

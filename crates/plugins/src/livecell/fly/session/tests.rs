@@ -1,6 +1,44 @@
 use super::shell::derive_hub_account_base;
+use super::FlyAccounts;
 use crate::livecell::fly::FlySsoConfig;
 use axum::http::{header::HOST, HeaderMap, HeaderValue};
+
+#[test]
+fn tenant_login_home_only_overrides_login_for_the_named_tenant() {
+    let mut accounts = FlyAccounts::deferred("/account", "/t/{tenant}/orders").unwrap();
+    assert_eq!(accounts.login_home(Some("ops")), "/t/ops/orders");
+    accounts
+        .set_tenant_login_home("ops", "/t/ops/users")
+        .unwrap();
+    assert_eq!(accounts.login_home(Some("ops")), "/t/ops/users");
+    assert_eq!(accounts.login_home(Some("acme")), "/t/acme/orders");
+    assert_eq!(accounts.login_home(None), "/account/profile");
+    assert_eq!(accounts.home(Some("ops")), "/t/ops/orders");
+}
+
+#[test]
+fn tenant_login_home_rejects_unsafe_or_mismatched_paths() {
+    let mut accounts = FlyAccounts::deferred("/account", "/t/{tenant}/orders").unwrap();
+    for path in [
+        "https://example.org/t/ops/users",
+        "//example.org/t/ops/users",
+        "/account/login",
+        "/t/acme/users",
+        "/t/ops/../acme/users",
+        "/t/ops/%2e%2e/acme/users",
+        "/t/ops/{tenant}",
+        "/other/ops/users",
+    ] {
+        assert!(
+            accounts.set_tenant_login_home("ops", path).is_err(),
+            "{path}"
+        );
+    }
+    assert!(accounts.set_tenant_login_home("", "/t//users").is_err());
+    assert_eq!(accounts.login_home(Some("ops")), "/t/ops/orders");
+    let mut plain = FlyAccounts::deferred("/account", "/orders").unwrap();
+    assert!(plain.set_tenant_login_home("ops", "/t/ops/users").is_err());
+}
 
 #[test]
 fn derives_hub_account_base_from_login_url() {

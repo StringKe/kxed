@@ -53,6 +53,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())?
             .with_tenancy(Tenancy::Multi)
+            .with_tenant_login_home(seed::OPERATIONS, "/t/ops/users")?
             .with_registration()
             .with_account_brand(brand::account_brand("kxed"))
             .with_authorizer(std::sync::Arc::new(authorizer))

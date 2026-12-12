@@ -8,6 +8,7 @@ use crate::auth::{
 };
 use crate::session::SessionPlugin;
 use kxed_core::auth::{Authorizer, SchemaFragment};
+use kxed_core::plugin::PluginError;
 use kxed_livecell::fly::account::{LoginFieldConfig, Tenancy};
 use kxed_livecell::fly::seaorm::AccountTables;
 use std::sync::Arc;
@@ -216,6 +217,13 @@ impl FlyDatabaseAccountPlugin {
     /// 同 [`FlyAccountPlugin::with_tenancy`]：显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
     pub fn with_tenancy(self, tenancy: Tenancy) -> Self {
         self.with_accounts(|accounts| accounts.with_tenancy(tenancy))
+    }
+
+    /// 同 [`FlyAccountPlugin::with_tenant_login_home`]，只覆盖该租户的默认登录落点。
+    pub fn with_tenant_login_home(mut self, tenant: &str, path: &str) -> Result<Self, PluginError> {
+        self.routes = self.routes.with_tenant_login_home(tenant, path)?;
+        self.assemble();
+        Ok(self)
     }
 
     /// 同 [`FlyAccountPlugin::with_sso`]：配置跨应用统一登录态（SSO），覆盖 TOML `[fly.accounts.sso]`。

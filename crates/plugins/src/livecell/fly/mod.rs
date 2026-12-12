@@ -88,7 +88,7 @@ pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
 
 use kxed_core::command::RouteInfo;
-use kxed_core::plugin::PluginDeclaration;
+use kxed_core::plugin::{PluginDeclaration, PluginError};
 use std::sync::Arc;
 
 /// Fly 账户路由。常用入口是 [`FlyAccountPlugin::seaorm`]；`new` 只注册账户路由，`SessionPlugin` 与带 session 的 `AuthPlugin` 由应用另行注册，用于自选认证存储或 session 后端。
@@ -290,6 +290,12 @@ impl FlyAccountPlugin {
     /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
     pub fn with_tenancy(self, tenancy: Tenancy) -> Self {
         self.map_accounts(|a| a.with_tenancy(tenancy))
+    }
+
+    /// 仅在登录没有指定返回地址时覆盖该租户的默认落点。路径须为站内固定地址，且在 `home` 的 `{tenant}` 段写明同一租户。
+    pub fn with_tenant_login_home(mut self, tenant: &str, path: &str) -> Result<Self, PluginError> {
+        Arc::make_mut(&mut self.accounts).set_tenant_login_home(tenant, path)?;
+        Ok(self)
     }
 
     /// 启用外部登录模式：校验 `login_url` 为合法站内路径，不挂载内置用户名+密码表单路由，未登录拦截与登出重定向到 `login_url`。
