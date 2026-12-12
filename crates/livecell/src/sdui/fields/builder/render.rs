@@ -1,8 +1,11 @@
 //! Builder 的渲染：块外壳、折叠体、只读预览与 block picker。
 
 use super::block::owned_blocks;
-use super::target::{encode, BlockTarget};
+use super::target::BlockTarget;
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
+use crate::sdui::fields::{
+    encode_action_params, render_collapsible_collection_body, render_collection_toggle_button,
+};
 use crate::sdui::schema::{
     field::FieldChrome,
     nested::{register_copies, register_rendered, RenderedPaths},
@@ -169,7 +172,12 @@ impl Builder {
         sink: &mut RenderSink<'_>,
     ) {
         if plan.collapsible {
-            render_toggle_button(block_ctx, sink);
+            render_collection_toggle_button(
+                ElementKind::BUILDER_TOGGLE.default_classes(),
+                "sdui-builder-toggle-block",
+                block_ctx,
+                sink,
+            );
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             let icon_class = ElementKind::BUILDER_ICON.default_classes();
@@ -209,23 +217,12 @@ impl Builder {
             }
             _ => block.schema.get(block_ctx).render(block_ctx, s),
         };
-        if !plan.collapsible {
-            render_inner(sink);
-            return;
-        }
-        let body_attrs = crate::sdui::fields::repeater::ITEM_BODY_TRANSITION
-            .into_iter()
-            .fold(
-                AttrBag::new()
-                    .class(ElementKind::BUILDER_BODY.default_classes())
-                    .attr("x-show", "open"),
-                |body, (name, value)| body.attr(name, value),
-            );
-        sink.render(view! {
-            <div ..body_attrs>
-                {Lazy::new(|s: &mut RenderSink<'_>| render_inner(s))}
-            </div>
-        });
+        render_collapsible_collection_body(
+            plan.collapsible,
+            ElementKind::BUILDER_BODY.default_classes(),
+            sink,
+            Lazy::new(|s: &mut RenderSink<'_>| render_inner(s)),
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -295,7 +292,7 @@ impl Builder {
                 };
                 let label = block_type.label.get(ctx);
                 let icon_html = block_type.icon.as_ref().map(|icon| icon.get(ctx));
-                (encode(&params), label, icon_html)
+                (encode_action_params(&params), label, icon_html)
             })
             .collect();
         let add_ref = add.as_str();
@@ -369,21 +366,4 @@ impl Builder {
             .iter()
             .find(|block_type| block_type.name.get(ctx) == kind)
     }
-}
-
-fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    let class = ElementKind::BUILDER_TOGGLE.default_classes();
-    let aria_label = ctx.sdui("sdui-builder-toggle-block");
-    let label = ctx.sdui("sdui-toggle");
-    sink.render(view! {
-        <button
-            type="button"
-            class=class
-            x-on:click="open=!open"
-            :aria-expanded="open"
-            aria-label=aria_label.as_str()
-        >
-            {label.as_str()}
-        </button>
-    });
 }

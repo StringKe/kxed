@@ -1,9 +1,12 @@
 //! Section：分节容器，可紧凑、可选外观、可折叠。折叠态放在 Alpine 的 `x-data` 里会被每一次服务端 morph 重新初始化，因此用 `<details>` 拿原生开合，再用 `$set` 把结果暂存进 field store；暂存值随下一次批次与重挂回到服务端，渲染出的 `open` 与浏览器一致。
 
-use super::span::{layouts_style, span_declarations, style_attribute, token, GridColumns};
+use super::builders::layout_children_builders;
+use super::span::{
+    layouts_style, render_children, span_declarations, state_segment, style_attribute, GridColumns,
+};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
+    IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -96,20 +99,7 @@ impl Section {
         self
     }
 
-    pub fn child(mut self, child: impl SchemaComponent) -> Self {
-        self.children.push(SchemaNode::component(child));
-        self
-    }
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
-        self.children.extend(children);
-        self
-    }
+    layout_children_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let collapsed = self.collapsed.get(ctx);
@@ -144,13 +134,25 @@ impl Section {
             Some(key) => key.get(ctx),
             None => self.heading.get(ctx),
         };
-        let key = token(&raw, "section");
-        // 纯数字段会被 store 当成数组下标：`$section` 被建成数组，所有分节的写入都落空。
-        if key.bytes().all(|byte| byte.is_ascii_digit()) {
-            format!("_{key}")
-        } else {
-            key
+        state_segment(&raw, "section")
+    }
+
+    fn shell_attrs(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        modifiers: &[&'static str],
+        style: Option<String>,
+    ) -> AttrBag {
+        let mut attrs = AttrBag::new()
+            .class(ElementKind::SECTION.default_classes())
+            .data(Surface::DATA, self.surface.get(ctx).name());
+        for class in modifiers {
+            attrs = attrs.class(*class);
         }
+        if let Some(style) = style {
+            attrs = attrs.attr("style", style);
+        }
+        attrs
     }
 
     fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -161,10 +163,7 @@ impl Section {
                 .attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-            for child in &self.children {
-                child.render(ctx, s);
-            }
+            render_children(&self.schema, &self.children, ctx, s);
         });
         crate::view! {
             <div ..attrs>{body}</div>
@@ -179,15 +178,7 @@ impl Section {
         style: Option<String>,
         sink: &mut RenderSink<'_>,
     ) {
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::SECTION.default_classes())
-            .data(Surface::DATA, self.surface.get(ctx).name());
-        for class in modifiers {
-            attrs = attrs.class(*class);
-        }
-        if let Some(style) = style {
-            attrs = attrs.attr("style", style);
-        }
+        let attrs = self.shell_attrs(ctx, modifiers, style);
         let heading = self.heading.get(ctx);
         let description = self.description.as_ref().map(|d| d.get(ctx));
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
@@ -219,9 +210,8 @@ impl Section {
             .get(&path)
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(!collapsed);
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::SECTION.default_classes())
-            .data(Surface::DATA, self.surface.get(ctx).name())
+        let mut attrs = self
+            .shell_attrs(ctx, modifiers, style)
             .data("livecell-key", format!("section:{key}"));
         if open {
             attrs = attrs.boolean("open", true);
@@ -229,12 +219,6 @@ impl Section {
         attrs = attrs
             .attr("x-data", "{}")
             .attr("x-on:toggle", format!("$set('{path}', $el.open)"));
-        for class in modifiers {
-            attrs = attrs.class(*class);
-        }
-        if let Some(style) = style {
-            attrs = attrs.attr("style", style);
-        }
         let summary = Lazy::new(|s: &mut RenderSink<'_>| self.render_summary(ctx, s));
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
         crate::view! {

@@ -1,8 +1,8 @@
 //! Badge：独立展示型徽标。纯展示，不取数、不响应事件；颜色统一走 `Color` 语义色，外观由 `data-variant` 与 `data-kxed-size` 驱动样式表。
 
 use super::display_style;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BadgeVariant {
@@ -63,23 +63,7 @@ impl Badge {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-
-    pub fn render_to_string(&self) -> String {
-        RenderSsrExt::render_to_string(self)
-    }
-}
-
-impl RenderSsr for Badge {
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-}
-
-impl SchemaComponent for Badge {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
         let class = format!("kxed-badge {}", color.class());
         let variant = self.variant.token();

@@ -1,8 +1,12 @@
 //! Repeater 的条目按钮。`$field.*` 由 runtime 直接改 store，自定义动作名则转发给组件，两者的参数形状不同，因此每个按钮都按动作名分支。
 
 use super::{ItemPlan, RepeaterLayout};
+use crate::sdui::fields::{
+    collection_located_params, encode_action_params, render_collection_action_button,
+    render_collection_toggle_button,
+};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, Lazy, RenderSink};
 use serde_json::{json, Value};
 
 pub(super) fn action_name(
@@ -58,20 +62,20 @@ impl ItemActions<'_> {
 
     fn render_step(&self, direction: i8, label: &str, sink: &mut RenderSink<'_>) {
         let params = if self.reorder.starts_with("$field.") {
-            self.located(vec![json!(direction)])
+            collection_located_params(self.name, self.index, vec![json!(direction)], self.identity.as_ref())
         } else {
             json!([self.index, self.key, direction])
         };
-        render_button(label, &self.reorder, &params, None, sink);
+        render_collection_action_button(label, &self.reorder, &params, None, sink);
     }
 
     fn render_remove(&self, label: &str, sink: &mut RenderSink<'_>) {
         let params = if self.delete.starts_with("$field.") {
-            self.located(Vec::new())
+            collection_located_params(self.name, self.index, Vec::new(), self.identity.as_ref())
         } else {
             json!([self.index, self.key, 0])
         };
-        render_button(
+        render_collection_action_button(
             label,
             &self.delete,
             &params,
@@ -84,19 +88,11 @@ impl ItemActions<'_> {
     /// 自定义动作仍收到下标与 key，由组件自己找回记录。
     fn render_clone_button(&self, label: &str, sink: &mut RenderSink<'_>) {
         if self.add.starts_with("$field.") {
-            let params = self.located(Vec::new());
-            render_button(label, crate::sdui::FIELD_DUPLICATE, &params, None, sink);
+            let params = collection_located_params(self.name, self.index, Vec::new(), self.identity.as_ref());
+            render_collection_action_button(label, crate::sdui::FIELD_DUPLICATE, &params, None, sink);
             return;
         }
-        render_button(label, &self.add, &json!([self.index, self.key]), None, sink);
-    }
-
-    /// `[name, index, ...extra, identity?]`：下标是渲染时的位置，身份让服务端在位置变了时找回条目。
-    fn located(&self, extra: Vec<Value>) -> Value {
-        let mut params = vec![json!(self.name), json!(self.index)];
-        params.extend(extra);
-        params.extend(self.identity.clone());
-        Value::Array(params)
+        render_collection_action_button(label, &self.add, &json!([self.index, self.key]), None, sink);
     }
 }
 
@@ -114,7 +110,7 @@ pub(super) fn render_add_button(
         (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
-    let params_str = encode(&params);
+    let params_str = encode_action_params(&params);
     sink.render(view! {
         <button
             class={ElementKind::REPEATER_ADD.default_classes()}
@@ -129,41 +125,10 @@ pub(super) fn render_add_button(
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
 pub(super) fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    let aria_label = ctx.sdui("sdui-repeater-toggle-item");
-    let text = ctx.sdui("sdui-toggle");
-    sink.render(view! {
-        <button
-            type="button"
-            class={ElementKind::REPEATER_TOGGLE.default_classes()}
-            x-on:click="open=!open"
-            :aria-expanded="open"
-            aria-label={&aria_label}
-        >
-            {&text}
-        </button>
-    });
-}
-
-fn render_button(
-    label: &str,
-    action: &str,
-    params: &Value,
-    extra_class: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
-    let mut attrs = AttrBag::new()
-        .attr("type", "button")
-        .aria("label", label)
-        .data("livecell-click", action)
-        .data("livecell-params", encode(params));
-    if let Some(class) = extra_class {
-        attrs = attrs.class(class);
-    }
-    sink.render(view! {
-        <button ..attrs>{label}</button>
-    });
-}
-
-fn encode(params: &Value) -> String {
-    serde_json::to_string(params).expect("repeater action params serialize")
+    render_collection_toggle_button(
+        ElementKind::REPEATER_TOGGLE.default_classes(),
+        "sdui-repeater-toggle-item",
+        ctx,
+        sink,
+    );
 }

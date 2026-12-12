@@ -24,3 +24,5 @@ pub use tag::Tag;
 pub(crate) fn display_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/data-display.css")
 }
+
+crate::sdui::schema::impl_schema_render!(Badge, Code, Divider, Indicator, NumberFormatter, Tag);

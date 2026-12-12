@@ -318,15 +318,10 @@ fn render_collapsible_body(
     sink: &mut RenderSink<'_>,
     content: impl RenderSsr,
 ) {
-    if !plan.collapsible {
-        content.render_to(sink);
-        return;
-    }
-    let attrs = super::ITEM_BODY_TRANSITION.into_iter().fold(
-        AttrBag::new()
-            .class(ElementKind::REPEATER_BODY.default_classes())
-            .attr("x-show", "open"),
-        |body, (name, value)| body.attr(name, value),
+    crate::sdui::fields::render_collapsible_collection_body(
+        plan.collapsible,
+        ElementKind::REPEATER_BODY.default_classes(),
+        sink,
+        content,
     );
-    sink.render(view! { <div ..attrs>{content}</div> });
 }

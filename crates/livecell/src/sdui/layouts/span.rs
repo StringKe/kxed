@@ -1,6 +1,7 @@
 //! 布局组件共用的栅格接线与标识符规整。服务端只写 `--kxed-cols*` 与 `--kxed-span*` 变量，30rem / 48rem / 64rem 三档断点在 layout.css 里由 `@media` 与 `@container kxed` 同时消费，组件因此不必知道自己被放进多宽的位置，也不存在第二套断点机制。
 
-use crate::sdui::schema::{Closure, ClosureCtx, ColumnSpan};
+use crate::sdui::schema::{Closure, ClosureCtx, ColumnSpan, SchemaNode, SchemaSource};
+use crate::sdui::RenderSink;
 
 /// 栅格列数的四档取值。缺省的档由 CSS 沿断点链向上一档取值，Rust 侧不做回填。
 #[derive(Clone, Default)]
@@ -59,5 +60,27 @@ pub(crate) fn token(value: &str, fallback: &'static str) -> String {
         fallback.to_string()
     } else {
         token
+    }
+}
+
+/// store 路径段：纯数字会被 store 当成数组下标，因此补 `_` 前缀。
+pub(super) fn state_segment(raw: &str, fallback: &'static str) -> String {
+    let segment = token(raw, fallback);
+    if segment.bytes().all(|byte| byte.is_ascii_digit()) {
+        format!("_{segment}")
+    } else {
+        segment
+    }
+}
+
+pub(super) fn render_children(
+    schema: &SchemaSource,
+    children: &[SchemaNode],
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    schema.get(ctx).render(ctx, sink);
+    for child in children {
+        child.render(ctx, sink);
     }
 }

@@ -1,10 +1,11 @@
 //! FusedGroup：把若干控件熔接成一个视觉整体，效果全部由 CSS 完成，服务端只给外壳一个 class。
 //! 熔接把多个控件呈现为一个控件，屏幕阅读器需要一个 group 名字才说得清它们是一组，`label` 因此写成 `aria-label`，没有 label 时不写空属性。
 
-use super::span::{layouts_style, span_declarations, style_attribute};
+use super::builders::{layout_children_builders, layout_visibility_builders};
+use super::span::{layouts_style, render_children, span_declarations, style_attribute};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+    IntoSchema, Schema, SchemaNode, SchemaSource,
 };
 use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
 
@@ -38,35 +39,8 @@ impl FusedGroup {
         self
     }
 
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    pub fn child(mut self, child: impl SchemaComponent) -> Self {
-        self.children.push(SchemaNode::component(child));
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
-        self.children.extend(children);
-        self
-    }
-
-    pub fn visible(mut self, visible: impl IntoClosure<bool>) -> Self {
-        self.visible = visible.into_closure();
-        self
-    }
-
-    pub fn hidden(self) -> Self {
-        self.hidden_if(true)
-    }
-
-    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
-        let hidden = hidden.into_closure();
-        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
-        self
-    }
+    layout_children_builders!();
+    layout_visibility_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {
@@ -79,10 +53,7 @@ impl FusedGroup {
             .filter(|text| !text.is_empty());
         let style = style_attribute(span_declarations(&self.span, ctx));
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-            for child in &self.children {
-                child.render(ctx, s);
-            }
+            render_children(&self.schema, &self.children, ctx, s);
         });
         crate::view! {
             <div

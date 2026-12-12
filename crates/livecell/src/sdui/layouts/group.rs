@@ -1,9 +1,10 @@
 //! Group：不带任何 chrome 的分组容器，只负责把一组组件收进一个栅格单元并统一控制可见性。
 
+use super::builders::layout_visibility_builders;
 use super::span::{span_declarations, style_attribute};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaSource,
+    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoSchema,
+    Schema, SchemaSource,
 };
 use crate::sdui::{push_assets, Assets, Lazy, RenderSink, RenderSsr};
 
@@ -32,20 +33,7 @@ impl Group {
         self
     }
 
-    pub fn visible(mut self, visible: impl IntoClosure<bool>) -> Self {
-        self.visible = visible.into_closure();
-        self
-    }
-
-    pub fn hidden(self) -> Self {
-        self.hidden_if(true)
-    }
-
-    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
-        let hidden = hidden.into_closure();
-        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
-        self
-    }
+    layout_visibility_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(ctx) {

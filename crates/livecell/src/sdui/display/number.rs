@@ -2,8 +2,8 @@
 
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr};
 
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
@@ -135,25 +135,7 @@ impl NumberFormatter {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-
-    pub fn render_to_string(&self) -> String {
-        RenderSsrExt::render_to_string(self)
-    }
-}
-
-number_format_builders!(NumberFormatter);
-
-impl RenderSsr for NumberFormatter {
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-}
-
-impl SchemaComponent for NumberFormatter {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut text = String::new();
         if let Some(prefix) = &self.prefix {
             text.push_str(&prefix.get(ctx));
@@ -169,6 +151,8 @@ impl SchemaComponent for NumberFormatter {
         push_style(sink, display_style());
     }
 }
+
+number_format_builders!(NumberFormatter);
 
 /// 千分位与小数位格式化，独立于组件供表格列与 infolist entry 直接调用。非有限数写成 `-`，不把 `NaN` 或 `inf` 交给最终用户。
 pub fn format_number(

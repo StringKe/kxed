@@ -1,7 +1,8 @@
 //! Collapse / Accordion：一组可折叠面板。每个面板是原生 `<details>`，开合写进 field store 的 `$collapse.<组>.<面板>`，服务端据此渲染 `open`，morph 与重挂之后开合不丢。
 //! 手风琴模式由三层保证互斥：浏览器的 `<details name>`、切换脚本收起同组其他面板、服务端只认第一个展开项。
 
-use super::span::{layouts_style, span_declarations, style_attribute, token};
+use super::builders::layout_visibility_builders;
+use super::span::{layouts_style, span_declarations, state_segment, style_attribute};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
     Schema, SchemaSource, Size, Surface,
@@ -65,20 +66,7 @@ impl CollapsePanel {
         self
     }
 
-    pub fn visible(mut self, visible: impl IntoClosure<bool>) -> Self {
-        self.visible = visible.into_closure();
-        self
-    }
-
-    pub fn hidden(self) -> Self {
-        self.hidden_if(true)
-    }
-
-    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
-        let hidden = hidden.into_closure();
-        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
-        self
-    }
+    layout_visibility_builders!();
 
     pub fn key(&self) -> &str {
         &self.key
@@ -321,15 +309,5 @@ impl Collapse {
         } else {
             format!("$set('{path}', $el.open)")
         }
-    }
-}
-
-/// store 路径段：纯数字会被 store 当成数组下标，把 `$collapse` 建成数组，因此补 `_` 前缀。
-fn state_segment(raw: &str, fallback: &'static str) -> String {
-    let segment = token(raw, fallback);
-    if segment.bytes().all(|byte| byte.is_ascii_digit()) {
-        format!("_{segment}")
-    } else {
-        segment
     }
 }

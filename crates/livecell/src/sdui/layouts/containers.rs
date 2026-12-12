@@ -1,9 +1,10 @@
 //! 无状态容器：`Fieldset` 给一组字段加语义边框与 legend，`Grid` 声明栅格列数。两者都只写 `--kxed-cols*` 与 `--kxed-span*` 变量，断点规则在 layout.css 里。
 
-use super::span::{layouts_style, span_declarations, style_attribute, GridColumns};
+use super::builders::layout_children_builders;
+use super::span::{layouts_style, render_children, span_declarations, style_attribute, GridColumns};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
-    IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
+    IntoSchema, Schema, SchemaNode, SchemaSource, Surface,
 };
 use crate::sdui::{
     push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
@@ -54,20 +55,7 @@ impl Fieldset {
         self
     }
 
-    pub fn child(mut self, child: impl SchemaComponent) -> Self {
-        self.children.push(SchemaNode::component(child));
-        self
-    }
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
-        self.children.extend(children);
-        self
-    }
+    layout_children_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut attrs = AttrBag::new()
@@ -88,10 +76,7 @@ impl Fieldset {
         }
         let legend = self.legend.get(ctx);
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-            for child in &self.children {
-                child.render(ctx, s);
-            }
+            render_children(&self.schema, &self.children, ctx, s);
         });
         crate::view! {
             <fieldset ..attrs>
@@ -133,20 +118,7 @@ impl Grid {
     crate::sdui::layouts::layout_span_builders!(span);
     crate::sdui::layouts::layout_columns_builders!(columns);
 
-    pub fn child(mut self, child: impl SchemaComponent) -> Self {
-        self.children.push(SchemaNode::component(child));
-        self
-    }
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
-        self.children.extend(children);
-        self
-    }
+    layout_children_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut declarations = self.columns.declarations(ctx);
@@ -156,10 +128,7 @@ impl Grid {
             attrs = attrs.attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.schema.get(ctx).render(ctx, s);
-            for child in &self.children {
-                child.render(ctx, s);
-            }
+            render_children(&self.schema, &self.children, ctx, s);
         });
         crate::view! {
             <div ..attrs>{body}</div>

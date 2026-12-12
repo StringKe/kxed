@@ -48,3 +48,46 @@ macro_rules! layout_columns_builders {
 
 // `#[macro_export]` 把宏放到 crate root 而不是本 module，这一行把它引回来，`kxed_livecell_sdui::layouts::layout_span_builders` 因此与其他 builder 宏同一形状。
 pub use crate::sdui::{layout_columns_builders, layout_span_builders};
+
+macro_rules! layout_children_builders {
+    () => {
+        pub fn child(mut self, child: impl $crate::sdui::schema::SchemaComponent) -> Self {
+            self.children.push($crate::sdui::schema::SchemaNode::component(child));
+            self
+        }
+
+        pub fn schema(mut self, schema: impl $crate::sdui::schema::IntoSchema) -> Self {
+            self.schema = schema.into_schema();
+            self
+        }
+
+        pub fn children(
+            mut self,
+            children: impl IntoIterator<Item = $crate::sdui::schema::SchemaNode>,
+        ) -> Self {
+            self.children.extend(children);
+            self
+        }
+    };
+}
+pub(super) use layout_children_builders;
+
+macro_rules! layout_visibility_builders {
+    () => {
+        pub fn visible(mut self, visible: impl $crate::sdui::schema::IntoClosure<bool>) -> Self {
+            self.visible = visible.into_closure();
+            self
+        }
+
+        pub fn hidden(self) -> Self {
+            self.hidden_if(true)
+        }
+
+        pub fn hidden_if(mut self, hidden: impl $crate::sdui::schema::IntoClosure<bool>) -> Self {
+            let hidden = hidden.into_closure();
+            self.visible = $crate::sdui::schema::Closure::new(move |ctx| !hidden.get(ctx));
+            self
+        }
+    };
+}
+pub(super) use layout_visibility_builders;

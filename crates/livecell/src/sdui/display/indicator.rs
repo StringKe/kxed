@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorPosition {
@@ -81,23 +81,7 @@ impl Indicator {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-
-    pub fn render_to_string(&self) -> String {
-        RenderSsrExt::render_to_string(self)
-    }
-}
-
-impl RenderSsr for Indicator {
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-}
-
-impl SchemaComponent for Indicator {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let count = self.value.as_ref().map(|value| value.get(ctx));
         let visible = !matches!(count, Some(0)) || self.show_zero;
         let badge = visible.then(|| {

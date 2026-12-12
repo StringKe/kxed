@@ -1,10 +1,8 @@
 //! Tag：独立展示型标签。纯展示时只是一枚语义色标签；可关闭时移除键通过 `data-livecell-click` 回传一次动作，wire 约定与 `Action`、`Button` 共用同一套。
 
 use super::display_style;
-use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size,
-};
-use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
+use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
 pub struct Tag {
@@ -54,14 +52,6 @@ impl Tag {
         self
     }
 
-    pub fn render(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-
-    pub fn render_to_string(&self) -> String {
-        RenderSsrExt::render_to_string(self)
-    }
-
     fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let classes = ElementKind::TAG_CLOSE.default_classes();
         let label = self.close_label.get(ctx);
@@ -82,16 +72,7 @@ impl Tag {
         }
         .render_to(sink);
     }
-}
-
-impl RenderSsr for Tag {
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        self.render_schema(&ClosureCtx::empty(), sink);
-    }
-}
-
-impl SchemaComponent for Tag {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    pub(super) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
         let class = format!("{} {}", ElementKind::TAG.default_classes(), color.class());
         let size = self.size.get(ctx).data_value();
