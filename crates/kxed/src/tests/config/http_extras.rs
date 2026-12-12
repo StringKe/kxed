@@ -170,7 +170,7 @@ fn static_spa_layers_defaults_file_and_env() {
     let (_root, load) = layered(
         (
             "static_files.toml",
-            "[spa]\ndir = \"/srv/file\"\nindex = \"app.html\"\nassets_prefix = \"static\"\napi_prefixes = [\"/_rpc\", \"/api\"]\nprecompressed = [\"br\"]\nclean_urls = true\nfallback_extensions = [\".HTML\", \".htm\"]\n",
+            "[spa]\ndir = \"/srv/file\"\nindex = \"app.html\"\nimmutable = [\"static/**\", \"*.*.js\", \"static/**\"]\nnavigation_accept_any = true\napi_prefixes = [\"/_rpc\", \"/api\"]\nprecompressed = [\"br\"]\nclean_urls = true\nfallback_extensions = [\".HTML\", \".htm\"]\n",
         ),
         "KXED__STATIC_FILES__SPA__DIR=/srv/env\nKXED__STATIC_FILES__SPA__CSP=\"default-src 'self'\"\n",
     );
@@ -181,7 +181,9 @@ fn static_spa_layers_defaults_file_and_env() {
     assert!(file.host.is_none());
     assert_eq!(file.dir, std::path::Path::new("/srv/file"));
     assert_eq!(file.index, std::path::Path::new("app.html"));
-    assert_eq!(file.assets_prefix, "/static");
+    let immutable: Vec<&str> = file.immutable.iter().map(|p| p.as_str()).collect();
+    assert_eq!(immutable, vec!["static/**", "*.*.js"]);
+    assert!(file.navigation_accept_any);
     assert_eq!(file.api_prefixes, vec!["/_rpc", "/api"]);
     assert!(file.precompressed_br && !file.precompressed_gzip);
     assert!(file.clean_urls);
@@ -204,12 +206,31 @@ fn static_spa_rejects_invalid_values_without_echoing_them() {
     for (path, value) in [
         ("static_files.spa.index", "../secret.html"),
         ("static_files.spa.index", "/abs/secret.html"),
-        ("static_files.spa.assets_prefix", "../secret"),
         ("static_files.spa.csp", "default-src 'self'\nsecret"),
     ] {
         let error = rejection(&[("static_files.spa.dir", "/srv/web"), (path, value)]);
         assert!(error.contains("spa."), "{path}: {error}");
         assert!(!error.contains("secret"), "{path}: {error}");
+    }
+    // 入口文件被列为不可变会让客户端一年拿不到新版本，必须启动失败。
+    for bad_glob in [
+        "../secret/**",
+        "/secret/**",
+        "secret/[",
+        "secret//x",
+        "*.html",
+    ] {
+        let loader = ConfigLoader::testing()
+            .with_override("static_files.spa.dir", "/srv/web")
+            .unwrap()
+            .with_override("static_files.spa.immutable", [bad_glob])
+            .unwrap();
+        let error = RuntimeConfig::from_repository(loader.load().unwrap())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("spa.immutable[0]"), "{bad_glob}: {error}");
+        assert!(!error.contains("secret"), "{bad_glob}: {error}");
     }
     for bad_prefix in ["/", "secret", "/secret/", "/a/../secret"] {
         let loader = ConfigLoader::testing()

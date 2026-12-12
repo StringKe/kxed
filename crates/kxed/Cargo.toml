@@ -172,6 +172,7 @@ kxed-livecell = { workspace = true, optional = true }
 kxed-plugins = { workspace = true, optional = true }
 kxed-spreadsheet = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
+glob = "0.3.4"
 http-body = { workspace = true, default-features = true }
 httpdate = "1.0.3"
 kxed-duration = { workspace = true, default-features = true }

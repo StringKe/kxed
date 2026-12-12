@@ -779,22 +779,24 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `static_files.mounts[].precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spa.dir` | 未设（不启用）；SPA 产物根目录（如 `vite build` 的 `dist`），设置即启用，目录不存在或不可读启动失败，多节点部署时目录内文件须一致 |
 | `static_files.spa.index` | `index.html`；相对 `dir` 的入口文件路径，必须存在于 `dir` 内且可读，否则启动失败 |
-| `static_files.spa.assets_prefix` | `assets`；该前缀下的文件返回 `Cache-Control: public, max-age=31536000, immutable`；其余文件（含 `index.html`）返回 `no-cache` 并以 blake3 内容哈希作为 ETag |
+| `static_files.spa.immutable` | `["assets/**"]`；相对 `dir`、不带前导 `/` 的 glob 列表（`*`、`?` 不跨 `/`，`**` 跨目录，大小写敏感），命中的文件及其预压缩变体返回 `Cache-Control: public, max-age=31536000, immutable`；其余文件（含 `index.html`）返回 `no-cache` 并以 blake3 内容哈希作为 ETag；规则命中 `index` 入口时启动失败。根目录带内容哈希的产物可写 `["assets/**", "*.*.js", "chunk.*/**"]` 这类规则 |
 | `static_files.spa.api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，这些前缀下未命中业务路由的请求恒返回 404，绝不回退 `index.html` |
 | `static_files.spa.csp` | 空串；留空时对 SPA 响应写入默认 CSP（`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`），不改变业务路由全局 `default-src 'none'` |
 | `static_files.spa.precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spa.clean_urls` | `false`；是否启用伪静态探测（按顺序查找 `<rel>.html` 与 `<rel>/index.html`，经符号链接边界校验） |
 | `static_files.spa.fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（以 `.` 开头、2..=16 位 ASCII 字母数字，拒绝 `.js`/`.css`/`.json`/`.wasm`/图片/字体/音视频等静态资源后缀） |
+| `static_files.spa.navigation_accept_any` | `false`；为 `true` 时，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index`（服务链接预览与广告审核爬虫）；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。开启后前端 `fetch` 访问不存在的无扩展名路径会得到 200 HTML 而不是 404 |
 | `static_files.spas[].route` | `/`；以 `/` 开头的字面路径前缀（不能含 `..` 或空白，非根自动去尾斜杠）；与 `static_files.spa` 合并后 `(host, route)` 必须唯一 |
 | `static_files.spas[].host` | 未设；可选域名绑定（规范化为小写，不含协议/路径/端口/空白），支持不同域名挂同一 `route` |
 | `static_files.spas[].dir` | 必填；该 SPA 产物根目录，不存在或不可读启动失败，多节点部署时目录内文件须一致 |
 | `static_files.spas[].index` | `index.html`；相对 `dir` 的入口文件路径，必须存在于 `dir` 内且可读 |
-| `static_files.spas[].assets_prefix` | `assets`；相对该 SPA 内部路径的不可变静态资源前缀，命中时返回 `public, max-age=31536000, immutable` |
+| `static_files.spas[].immutable` | `["assets/**"]`；相对该 SPA 内部路径的 glob 列表，命中时返回 `public, max-age=31536000, immutable`（与 `static_files.spa.immutable` 规则一致） |
 | `static_files.spas[].api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，命中时恒返回 404 且绝不穿透到其他 SPA |
 | `static_files.spas[].csp` | 空串；留空时写入默认 SPA CSP，不改变业务路由全局 `default-src 'none'` |
 | `static_files.spas[].precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spas[].clean_urls` | `false`；是否启用伪静态探测（`<rel>.html` 与 `<rel>/index.html`） |
 | `static_files.spas[].fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（与 `static_files.spa.fallback_extensions` 校验规则一致） |
+| `static_files.spas[].navigation_accept_any` | `false`；与 `static_files.spa.navigation_accept_any` 行为一致，非根子 SPA 精确无尾斜杠路径的 308 补尾斜杠同样适用 |
 
 **OpenTelemetry 遥测导出（feature `otel`）：**
 
