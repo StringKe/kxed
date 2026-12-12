@@ -1,5 +1,48 @@
 //! HTML 低层扫描与实体解码工具，供属性差分与锚点扫描器共用。
 
+use std::hash::{Hash, Hasher};
+
+/// ASCII 大小写无关的零分配哈希键，用于大属性列表的 O(1) 查重与双向匹配。
+#[derive(Copy, Clone)]
+pub(super) struct AsciiCi<'a>(pub(super) &'a str);
+
+impl PartialEq for AsciiCi<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(other.0)
+    }
+}
+
+impl Eq for AsciiCi<'_> {}
+
+impl Hash for AsciiCi<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for &b in self.0.as_bytes() {
+            state.write_u8(b.to_ascii_lowercase());
+        }
+        state.write_u8(0xff);
+    }
+}
+
+/// 按 HTML5 标签名边界读取完整标签名（含自定义元素的 `-` 等字符），直到空白、`/` 或 `>`。
+pub(super) fn read_tag_name(html: &str, name_start: usize) -> &str {
+    let bytes = html.as_bytes();
+    let mut end = name_start;
+    while end < bytes.len()
+        && !bytes[end].is_ascii_whitespace()
+        && !matches!(bytes[end], b'/' | b'>')
+    {
+        end += 1;
+    }
+    &html[name_start..end]
+}
+
+/// 从 `<!--` 完整 4 字节之后查找闭合 `-->`，返回注释体与闭合后的偏移；无法配对时返回 `None`。
+pub(super) fn split_html_comment(rest: &str) -> Option<(&str, usize)> {
+    let after_open = rest.strip_prefix("<!--")?;
+    let end_rel = after_open.find("-->")?;
+    Some((&after_open[..end_rel], 4 + end_rel + 3))
+}
+
 /// 严格解码基础 XML 实体与安全数值实体；遇到命名实体（如 `&nbsp;`）、Windows-1252 映射区、
 /// `&#0;` 或未转义 `&` 时返回 `None`，通知上层回退 `Effect::Morph` 交给浏览器原生 HTML5 解析器。
 pub(super) fn html_unescape(raw: &str) -> Option<String> {
@@ -169,10 +212,9 @@ pub(super) fn find_matching_text_end(
         let rest = &html[pos..];
 
         if rest.starts_with("<!--") {
-            let comment_end = rest.find("-->")?;
-            let next_after = pos + comment_end + 3;
+            let (data, consumed) = split_html_comment(rest)?;
+            let next_after = pos + consumed;
             if el_depth == 0 {
-                let data = &rest[4..comment_end];
                 if data == "kx:t" || data.starts_with("kx:t:") {
                     t_depth += 1;
                 } else if data == "/kx:t" || data.starts_with("/kx:t:") {
@@ -202,13 +244,10 @@ pub(super) fn find_matching_text_end(
         }
 
         if bytes.get(pos + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
-            let mut tag_end = pos + 1;
-            while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
-                tag_end += 1;
-            }
+            let tag_name = read_tag_name(html, pos + 1);
             let open_gt = find_tag_end(rest)?;
             let tag_open = &rest[..=open_gt];
-            let tag_lower = html[pos + 1..tag_end].to_ascii_lowercase();
+            let tag_lower = tag_name.to_ascii_lowercase();
             let self_closing = tag_open[..open_gt].trim_end().ends_with('/');
             if let Some(close_needle) = raw_text_close_tag(&tag_lower) {
                 cursor = skip_raw_text_body(html, pos + open_gt + 1, close_needle)?;

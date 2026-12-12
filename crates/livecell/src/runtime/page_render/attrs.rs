@@ -1,7 +1,10 @@
 //! 开标签属性解析、安全校验与轻量属性差分（与浏览器端 `KxedViewPatcher` 保持语义等价）。
 
-use super::html::html_unescape;
+use super::html::{html_unescape, AsciiCi};
 use crate::PatchOp;
+use std::collections::{HashMap, HashSet};
+
+const ATTR_INDEX_THRESHOLD: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum AttrValue<'a> {
@@ -118,6 +121,7 @@ pub(super) fn parse_open_tag(tag_open: &str) -> Option<ParsedTag<'_>> {
     }
 
     let mut attrs: Vec<(&str, AttrValue<'_>)> = Vec::new();
+    let mut seen: Option<HashSet<AsciiCi<'_>>> = None;
     while i < end {
         while i < end && bytes[i].is_ascii_whitespace() {
             i += 1;
@@ -138,11 +142,20 @@ pub(super) fn parse_open_tag(tag_open: &str) -> Option<ParsedTag<'_>> {
             return None;
         }
         let attr_name = &tag_open[attr_start..i];
-        if attrs
+        if let Some(set) = seen.as_mut() {
+            if !set.insert(AsciiCi(attr_name)) {
+                return None;
+            }
+        } else if attrs
             .iter()
             .any(|(existing, _)| existing.eq_ignore_ascii_case(attr_name))
         {
             return None;
+        } else if attrs.len() + 1 >= ATTR_INDEX_THRESHOLD {
+            let mut set = HashSet::with_capacity(ATTR_INDEX_THRESHOLD * 2);
+            set.extend(attrs.iter().map(|&(name, _)| AsciiCi(name)));
+            set.insert(AsciiCi(attr_name));
+            seen = Some(set);
         }
         while i < end && bytes[i].is_ascii_whitespace() {
             i += 1;
@@ -232,15 +245,20 @@ pub(super) fn diff_tag_attributes(
         return false;
     }
 
+    let new_names: Option<HashSet<AsciiCi<'_>>> = (new_tag.attrs.len() >= ATTR_INDEX_THRESHOLD)
+        .then(|| new_tag.attrs.iter().map(|&(n, _)| AsciiCi(n)).collect());
     for &(old_name, _) in &old_tag.attrs {
         if old_name.eq_ignore_ascii_case("data-kx-s") {
             continue;
         }
-        if !new_tag
-            .attrs
-            .iter()
-            .any(|(new_name, _)| new_name.eq_ignore_ascii_case(old_name))
-        {
+        let exists = match &new_names {
+            Some(set) => set.contains(&AsciiCi(old_name)),
+            None => new_tag
+                .attrs
+                .iter()
+                .any(|(new_name, _)| new_name.eq_ignore_ascii_case(old_name)),
+        };
+        if !exists {
             if !is_safe_attr_name(old_name) {
                 return false;
             }
@@ -259,15 +277,21 @@ pub(super) fn diff_tag_attributes(
         }
     }
 
+    let old_map: Option<HashMap<AsciiCi<'_>, &AttrValue<'_>>> = (old_tag.attrs.len()
+        >= ATTR_INDEX_THRESHOLD)
+        .then(|| old_tag.attrs.iter().map(|(n, v)| (AsciiCi(n), v)).collect());
     for &(new_name, ref new_val) in &new_tag.attrs {
         if new_name.eq_ignore_ascii_case("data-kx-s") {
             continue;
         }
-        let old_val = old_tag
-            .attrs
-            .iter()
-            .find(|(old_name, _)| old_name.eq_ignore_ascii_case(new_name))
-            .map(|(_, val)| val);
+        let old_val = match &old_map {
+            Some(map) => map.get(&AsciiCi(new_name)).copied(),
+            None => old_tag
+                .attrs
+                .iter()
+                .find(|(old_name, _)| old_name.eq_ignore_ascii_case(new_name))
+                .map(|(_, val)| val),
+        };
         if old_val == Some(new_val) {
             continue;
         }

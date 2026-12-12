@@ -109,41 +109,63 @@ impl LivecellRuntime {
         } else {
             None
         };
-        // 断线重连增量 Patch 补发：命中历史环则按序下发缺失帧，落后于淘汰边界则回退 `PatchOp::FullSync`。
+        // 断线重连基线同步：未带序号或未跨过 Morph 屏障时补发完整对齐，否则按历史环补发或回退 `FullSync`。
         let mut patch_replays = Vec::new();
         if loaded.is_none() {
-            if let Some(client_seq) = message.last_applied_seq {
-                if client_seq != page_state.patch_seq {
-                    match page_state
-                        .patch_history
-                        .replay_since(client_seq, page_state.patch_seq)
-                    {
-                        Some(frames) => {
-                            for frame in frames {
-                                patch_replays.push(crate::EffectDelivery::patch(
-                                    message.page.clone(),
-                                    frame,
-                                ));
+            match message.last_applied_seq {
+                None => {
+                    if page_state.patch_seq != 0 || page_state.last_morph_patch_seq.is_some() {
+                        patch_replays.push(
+                            self.render_published(&message.page, &mut page_state)
+                                .await?,
+                        );
+                    }
+                }
+                Some(client_seq) => {
+                    let behind_morph = page_state
+                        .last_morph_patch_seq
+                        .is_some_and(|morph_seq| client_seq <= morph_seq);
+                    if behind_morph && client_seq == page_state.patch_seq {
+                        patch_replays.push(
+                            self.render_published(&message.page, &mut page_state)
+                                .await?,
+                        );
+                    } else if behind_morph || client_seq != page_state.patch_seq {
+                        let replayed = (!behind_morph)
+                            .then(|| {
+                                page_state
+                                    .patch_history
+                                    .replay_since(client_seq, page_state.patch_seq)
+                            })
+                            .flatten();
+                        match replayed {
+                            Some(frames) => {
+                                for frame in frames {
+                                    patch_replays.push(crate::EffectDelivery::patch(
+                                        message.page.clone(),
+                                        frame,
+                                    ));
+                                }
                             }
-                        }
-                        None => {
-                            let (html, assets, view_assets) = self
-                                .render_published_html(&message.page, &mut page_state)
-                                .await?;
-                            let frame = crate::JsonPatchFrame {
-                                base_seq: client_seq,
-                                next_seq: page_state.patch_seq,
-                                templates: Vec::new(),
-                                ops: vec![crate::PatchOp::FullSync { html }],
-                            };
-                            patch_replays.push(crate::EffectDelivery {
-                                effect: crate::Effect::Patch {
-                                    target: message.page.clone(),
-                                    frame,
-                                },
-                                assets,
-                                view_assets,
-                            });
+                            None => {
+                                let (html, assets, view_assets) = self
+                                    .render_published_html(&message.page, &mut page_state)
+                                    .await?;
+                                let frame = crate::JsonPatchFrame {
+                                    base_seq: client_seq,
+                                    next_seq: page_state.patch_seq,
+                                    templates: Vec::new(),
+                                    ops: vec![crate::PatchOp::FullSync { html }],
+                                };
+                                patch_replays.push(crate::EffectDelivery {
+                                    effect: crate::Effect::Patch {
+                                        target: message.page.clone(),
+                                        frame,
+                                    },
+                                    assets,
+                                    view_assets,
+                                });
+                            }
                         }
                     }
                 }

@@ -204,6 +204,7 @@ impl LivecellRuntime {
             snapshot_epoch,
             diff_scratch: kxed_view::DiffScratch::default(),
             patch_seq: 0,
+            last_morph_patch_seq: None,
             patch_history: PatchHistoryRing::new(
                 self.inner.config.max_patch_history,
                 self.inner.config.max_patch_history_bytes,

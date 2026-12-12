@@ -306,6 +306,7 @@ impl LivecellRuntime {
         }
         state.last_html = Some(rendered.html.clone());
         state.patch_seq = 0;
+        state.last_morph_patch_seq = None;
         state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
         let mut descriptors = assets.descriptors();

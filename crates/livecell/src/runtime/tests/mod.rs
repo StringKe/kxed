@@ -33,6 +33,7 @@ mod push_budget;
 mod query;
 mod realtime;
 mod recipient;
+mod reconnect_morph;
 mod redirect;
 mod relayed;
 mod remount;

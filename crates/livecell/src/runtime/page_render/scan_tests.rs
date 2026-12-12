@@ -240,3 +240,73 @@ fn scanner_handles_nested_same_id_missing_close_template_and_decoy_closes() {
         }])
     );
 }
+
+#[test]
+fn custom_elements_sharing_raw_text_prefixes_do_not_skip_inner_slots() {
+    let old = r#"<div><textarea-group><p><!--kx:t-->label<!--/kx:t--></p><textarea></textarea></textarea-group><p><!--kx:t-->A<!--/kx:t--></p></div>"#;
+    let new = r#"<div><textarea-group><p><!--kx:t-->label<!--/kx:t--></p><textarea></textarea></textarea-group><p><!--kx:t-->A2<!--/kx:t--></p></div>"#;
+    assert_eq!(count_auto_slots(old), 2);
+    assert_eq!(
+        diff_auto_slots(old, new),
+        Some(vec![PatchOp::SetText {
+            slot: 1,
+            text: "A2".into(),
+        }])
+    );
+
+    let panel_old = r#"<div><style-panel><span title="v1" data-kx-s="0"><!--kx:t-->head<!--/kx:t--></span></style-panel><p><!--kx:t-->A<!--/kx:t--></p><p><!--kx:t-->B<!--/kx:t--></p></div>"#;
+    let panel_new = r#"<div><style-panel><span title="v2" data-kx-s="0"><!--kx:t-->head<!--/kx:t--></span></style-panel><p><!--kx:t-->A2<!--/kx:t--></p><p><!--kx:t-->B<!--/kx:t--></p></div>"#;
+    assert_eq!(count_auto_slots(panel_old), 4);
+    assert_eq!(
+        diff_auto_slots(panel_old, panel_new),
+        Some(vec![
+            PatchOp::SetAttr {
+                slot: 0,
+                name: "title".into(),
+                value: "v2".into(),
+                force: false,
+            },
+            PatchOp::SetText {
+                slot: 2,
+                text: "A2".into(),
+            },
+        ])
+    );
+
+    // 块与嵌入子树内的自定义元素同样不误判为 raw-text 标签
+    let block_old = r#"<div><!--kx:b:0--><script-runner><p>A</p></script-runner><!--/kx:b:0--><noscript-box><p><!--kx:t-->X<!--/kx:t--></p></noscript-box><iframe-card><p><!--kx:t-->Y<!--/kx:t--></p></iframe-card></div>"#;
+    let block_new = r#"<div><!--kx:b:0--><script-runner><p>A</p></script-runner><!--/kx:b:0--><noscript-box><p><!--kx:t-->X2<!--/kx:t--></p></noscript-box><iframe-card><p><!--kx:t-->Y<!--/kx:t--></p></iframe-card></div>"#;
+    assert_eq!(
+        diff_auto_slots(block_old, block_new),
+        Some(vec![PatchOp::SetText {
+            slot: 1,
+            text: "X2".into(),
+        }])
+    );
+}
+
+#[test]
+fn short_and_truncated_html_comments_never_panic() {
+    let malformed = [
+        "<!--kx:b:0--><!--><!--/kx:b:0-->",
+        "<!--kx:t--><!--><!--/kx:t-->",
+        "<!--kx:b:0--><!---><!--/kx:b:0-->",
+        "<!--kx:t--><!---><!--/kx:t-->",
+        "<div><!--><span><!--kx:t-->A<!--/kx:t--></span></div>",
+        "<div><!---><span><!--kx:t-->A<!--/kx:t--></span></div>",
+        "<!--",
+        "<!-->",
+        "<!--->",
+    ];
+    for input in malformed {
+        assert_eq!(count_auto_slots(input), 0, "input={input}");
+        assert!(diff_auto_slots(input, input).is_none(), "input={input}");
+    }
+
+    let sample = "<div><!--kx:b:0--><!--><!--/kx:b:0--><!--kx:t--><!---><!--/kx:t--></div>";
+    for end in 0..=sample.len() {
+        let prefix = &sample[..end];
+        let _ = count_auto_slots(prefix);
+        let _ = diff_auto_slots(prefix, prefix);
+    }
+}

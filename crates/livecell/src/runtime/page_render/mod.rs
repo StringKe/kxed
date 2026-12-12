@@ -1,6 +1,8 @@
 //! page region（`lc-{page}`）的共享缓冲区渲染、BlockSnapshot 捕获与断线重连 Patch 历史环。
 
 mod attrs;
+#[cfg(test)]
+mod attrs_tests;
 mod auto_diff;
 mod html;
 mod scan;

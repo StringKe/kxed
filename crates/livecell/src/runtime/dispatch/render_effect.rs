@@ -125,6 +125,7 @@ fn fallback_morph(
     } else {
         state.invalidate_snapshot_baseline();
     }
+    state.last_morph_patch_seq = Some(state.patch_seq);
     state.patch_history.reset_evicted(state.patch_seq);
     state.last_html = Some(html.clone());
     Effect::Morph {

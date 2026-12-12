@@ -180,6 +180,8 @@ struct PageState {
     diff_scratch: kxed_view::DiffScratch,
     /// 本页增量 Patch 单调递增序号。
     patch_seq: u32,
+    /// 最近一次整页 `Effect::Morph` 发生时所处的 `patch_seq`；未跨过该屏障的重连必须完整对齐。
+    last_morph_patch_seq: Option<u32>,
     /// 有界增量 Patch 历史环，用于 `Connect` 握手 `last_applied_seq` 断线补发。
     patch_history: PatchHistoryRing,
     /// 上一帧下发给浏览器的整页 HTML，用于未实现 `snapshot()` 的组件自动执行 O(N) 文本槽位 Diff。

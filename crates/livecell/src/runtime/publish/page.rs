@@ -148,6 +148,7 @@ impl LivecellRuntime {
         state: &mut PageState,
     ) -> Result<EffectDelivery, RuntimeError> {
         let (html, assets, view_assets) = self.render_published_html(page, state).await?;
+        state.last_morph_patch_seq = Some(state.patch_seq);
         Ok(EffectDelivery {
             effect: Effect::Morph {
                 target: page.to_string(),

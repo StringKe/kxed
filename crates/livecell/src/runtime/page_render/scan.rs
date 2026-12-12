@@ -1,7 +1,10 @@
 //! HTML 水合锚点扫描器：按浏览器 `KxedViewPatcher` 槽位语义顺序产出文本槽位、嵌套子树、`data-kx-s` 元素槽位与顶层块事件。
 
 use super::attrs::parse_data_kx_s_slots;
-use super::html::{find_matching_text_end, find_tag_end, raw_text_close_tag, skip_raw_text_body};
+use super::html::{
+    find_matching_text_end, find_tag_end, raw_text_close_tag, read_tag_name, skip_raw_text_body,
+    split_html_comment,
+};
 
 #[derive(Default)]
 pub(super) struct ScanState {
@@ -79,13 +82,12 @@ fn find_matching_block_end(
         let rest = &html[pos..];
 
         if rest.starts_with("<!--") {
-            let comment_end = rest.find("-->")?;
-            let next_after = pos + comment_end + 3;
+            let (data, consumed) = split_html_comment(rest)?;
+            let next_after = pos + consumed;
             #[cfg(test)]
             {
-                state.scanned_bytes += comment_end + 3;
+                state.scanned_bytes += consumed;
             }
-            let data = &rest[4..comment_end];
             if data.strip_prefix("kx:b:") == Some(raw_id) {
                 depth += 1;
             } else if data.strip_prefix("/kx:b:") == Some(raw_id) {
@@ -109,16 +111,12 @@ fn find_matching_block_end(
         }
 
         if bytes.get(pos + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
-            let mut tag_end = pos + 1;
-            while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
-                tag_end += 1;
-            }
+            let tag_name = read_tag_name(html, pos + 1);
             let open_gt = find_tag_end(rest)?;
             #[cfg(test)]
             {
                 state.scanned_bytes += open_gt;
             }
-            let tag_name = &html[pos + 1..tag_end];
             if let Some(close_needle) = raw_text_close_tag(tag_name) {
                 let after_raw = skip_raw_text_body(html, pos + open_gt + 1, close_needle)?;
                 #[cfg(test)]
@@ -262,10 +260,10 @@ pub(super) fn next_scan_event<'a>(
         }
 
         if rest.starts_with("<!--") {
-            let Some(comment_end) = rest.find("-->") else {
+            let Some((_, consumed)) = split_html_comment(rest) else {
                 return ScanEvent::Abort;
             };
-            cursor = pos + comment_end + 3;
+            cursor = pos + consumed;
             continue;
         }
 
@@ -284,15 +282,12 @@ pub(super) fn next_scan_event<'a>(
         }
 
         if bytes.get(pos + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
-            let mut tag_end = pos + 1;
-            while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
-                tag_end += 1;
-            }
+            let tag_name = read_tag_name(html, pos + 1);
             let Some(open_gt) = find_tag_end(rest) else {
                 return ScanEvent::Abort;
             };
             let tag_open = &rest[..=open_gt];
-            let tag_lower = html[pos + 1..tag_end].to_ascii_lowercase();
+            let tag_lower = tag_name.to_ascii_lowercase();
             let self_closing = tag_open[..open_gt].trim_end().ends_with('/');
             if !self_closing {
                 if tag_lower == "template" {
