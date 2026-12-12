@@ -1,8 +1,9 @@
 import { assetRegistry } from '../assets'
+import * as domExports from '../dom'
 import { playEntrance } from '../dom/entrance'
 import type { KxedInteractions } from '../dom/interactions'
 import { KxedEffects, KxedHooks } from '../extensions'
-import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireResponse } from '../protocol'
+import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireEffect, type WirePatchFrame, type WireResponse } from '../protocol'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { KxedCommandError, reportError } from './errors'
@@ -10,10 +11,35 @@ import { LivecellPageState } from './page-state'
 import { BUSY, PAGE_GONE, REVISION_CONFLICT, TOPIC_LAGGED, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
+interface DirtyFieldSnapshot {
+  readonly scope: Element | Document
+  readonly path: string
+  readonly version: number
+}
+
+interface FormDirtyBridge {
+  snapshotDirtyFields?: (scope?: ParentNode | null, paths?: readonly string[]) => DirtyFieldSnapshot[]
+  confirmDirtyFields?: (snapshots: readonly DirtyFieldSnapshot[]) => void
+  clearDirtyFields?: (scope?: ParentNode | null) => void
+}
+
+const formDirty = domExports as unknown as FormDirtyBridge
+const DOM_EFFECT_KINDS = new Set(['morph', 'patch', 'append', 'stream_insert', 'stream_delete'])
+
+function hasFullSync(frame: WirePatchFrame) {
+  return frame.ops.some((op) => 'FullSync' in op)
+}
+
+function isSeqAlreadyApplied(applied: number, base: number, next: number) {
+  return ((base - applied) | 0) < 0 && ((next - applied) | 0) <= 0
+}
+
 // 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
 // Effect::Remount 是控制信号：在 asset/effect 应用之前拦截并移交 RemountController，绝不进入 applyAll。
 export class ResponseApply {
   private responses = Promise.resolve()
+  private readonly appliedPatchSeq = new Map<string, number>()
+  private readonly dirtySnapshots = new WeakMap<ActiveCommand, DirtyFieldSnapshot[]>()
 
   constructor(
     private readonly hooks: KxedHooks,
@@ -23,7 +49,12 @@ export class ResponseApply {
     private readonly pump: CommandPump,
     private readonly remount: RemountController,
     private readonly recover: (action: RecoveryAction) => void,
-  ) {}
+  ) {
+    this.hooks.core?.('message.sent', (detail) => {
+      const eventId = (detail as { event_id?: string } | null)?.event_id
+      if (eventId) this.captureDirtySnapshots(eventId)
+    })
+  }
 
   receive(response: unknown) {
     this.responses = this.responses.then(() => this.apply(response)).catch(reportError)
@@ -125,6 +156,7 @@ export class ResponseApply {
     let element = this.state.root()
     if (!element) return this.rejectResponse(response, new Error('Missing Livecell page root'))
     const previousPage = this.state.page
+    const previousRevision = this.state.revision
     if (response.page !== previousPage) this.transitionPage(previousPage, response.page)
     this.state.page = response.page
     if (!latePush) this.state.revision = response.revision
@@ -143,17 +175,29 @@ export class ResponseApply {
     if (previousPage !== this.state.page) {
       this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
     }
-    // 回执就是这条命令的服务端结论：它的乐观写入不再在本次 morph 后重放，被取代的命令不 morph，不算。
+    // 被取代的命令仍须连续应用 patch/morph 以推进 appliedSeq 并保持 DOM 基线一致，仅抑制过期的校验提示与乐观确认。
     if (!command?.superseded) command?.optimistic?.forEach((tag) => tag.respond())
-    // 低 revision 推送绝不覆盖更新的 POST 命令结果：只放行不会回退主页面的通知与非覆盖型事件。
-    const effects = command?.superseded
-      ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'patch' && effect.kind !== 'validation')
-      : latePush
-        ? response.effects.filter((effect: any) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'patch' && effect.kind !== 'navigate' && effect.kind !== 'redirect'))
-        : response.effects
+    const hasValidation = response.effects.some((effect) => effect.kind === 'validation')
+    if (command && !command.superseded && !response.error && !hasValidation) {
+      const snapshots = this.dirtySnapshots.get(command)
+      this.dirtySnapshots.delete(command)
+      if (snapshots) formDirty.confirmDirtyFields?.(snapshots)
+    }
+    const effects = this.selectEffects(response, command, latePush)
     if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     try {
-      await this.effects.applyAll(effects)
+      const synced = await this.applyEffects(effects)
+      if (!synced) {
+        if (response.page === previousPage && !latePush) {
+          this.state.revision = previousRevision
+          element.dataset.livecellRevision = String(previousRevision)
+        }
+        const error = new Error('Livecell patch desynced')
+        if (command) this.pump.failActive(command.eventId, error, false)
+        else if (connecting) reportError(error)
+        this.recover('reconcile')
+        return
+      }
       element = this.state.root()
       if (!element) throw new Error('Missing Livecell page root after morph')
       this.state.readPushConfig()
@@ -199,7 +243,65 @@ export class ResponseApply {
     }
   }
 
+  private selectEffects(response: WireResponse, command: ActiveCommand | undefined, latePush: boolean): WireEffect[] {
+    // 低 revision 推送绝不覆盖更新的 POST 命令结果：只放行不会回退主页面的通知与非覆盖型事件。
+    const base = command?.superseded
+      ? response.effects.filter((effect) => effect.kind !== 'validation')
+      : latePush
+        ? response.effects.filter((effect) => (effect.kind === 'morph' ? effect.target === 'livecell-notifications' : effect.kind !== 'patch' && effect.kind !== 'navigate' && effect.kind !== 'redirect'))
+        : response.effects
+    if (response.event_id) return base
+    return base.filter((effect) => {
+      if (effect.kind !== 'patch' || hasFullSync(effect.frame)) return true
+      const applied = this.appliedPatchSeq.get(effect.target)
+      return applied === undefined || !isSeqAlreadyApplied(applied, effect.frame.base_seq, effect.frame.next_seq)
+    })
+  }
+
+  private async applyEffects(effects: WireEffect[]): Promise<boolean> {
+    if (!effects.some((effect) => effect.kind === 'patch')) {
+      await this.effects.applyAll(effects)
+      return true
+    }
+    const desynced = new Set<string>()
+    const onDesync = (event: Event) => {
+      const target = (event as CustomEvent<{ target?: string }>).detail?.target
+      desynced.add(typeof target === 'string' ? target : '*')
+    }
+    const listen = typeof window !== 'undefined' && typeof window.addEventListener === 'function' && typeof window.removeEventListener === 'function'
+    if (listen) window.addEventListener('livecell:patch-desynced', onDesync)
+    try {
+      const domEffects = effects.filter((effect) => DOM_EFFECT_KINDS.has(effect.kind))
+      const tailEffects = effects.filter((effect) => !DOM_EFFECT_KINDS.has(effect.kind))
+      let batch: WireEffect[] = []
+      for (const effect of domEffects) {
+        batch.push(effect)
+        if (effect.kind !== 'patch') continue
+        await this.effects.applyAll(batch)
+        batch = []
+        if (desynced.size > 0) return false
+        this.appliedPatchSeq.set(effect.target, effect.frame.next_seq)
+      }
+      if (batch.length > 0) await this.effects.applyAll(batch)
+      if (desynced.size > 0) return false
+      if (tailEffects.length > 0) await this.effects.applyAll(tailEffects)
+      return desynced.size === 0
+    } finally {
+      if (listen) window.removeEventListener('livecell:patch-desynced', onDesync)
+    }
+  }
+
+  private captureDirtySnapshots(eventId: string) {
+    const command = this.pump.pending(eventId)
+    const paths = command?.dispatch?.updates?.map((update) => update.path)
+    if (!command || !paths || paths.length === 0) return
+    const snapshots = formDirty.snapshotDirtyFields?.(this.state.root(), paths)
+    if (snapshots && snapshots.length > 0) this.dirtySnapshots.set(command, snapshots)
+  }
+
   private transitionPage(from: string, to: string) {
+    this.appliedPatchSeq.clear()
+    formDirty.clearDirtyFields?.(this.state.root())
     this.effects.clear()
     this.interactions.clear()
     this.pump.transitionCommands(from, to)
