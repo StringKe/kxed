@@ -19,6 +19,7 @@ members = [
     "crates/plugins",
     "crates/ledger",
     "crates/spreadsheet",
+    "crates/view-macros",
     "crates/kxed",
     "crates/smoke",
     "benchmark",
@@ -63,6 +64,7 @@ default-members = [
     "crates/plugins",
     "crates/ledger",
     "crates/spreadsheet",
+    "crates/view-macros",
     "crates/kxed",
     "crates/smoke",
     "benchmark",
@@ -124,6 +126,7 @@ kxed-plugins = { version = "0.0.19-alpha", path = "crates/plugins" }
 kxed-runtime = { version = "0.0.19-alpha", path = "crates/runtime" }
 kxed-spreadsheet = { version = "0.0.19-alpha", path = "crates/spreadsheet" }
 kxed-utils = { version = "0.0.19-alpha", path = "crates/utils" }
+kxed-view-macros = { version = "0.0.19-alpha", path = "crates/view-macros" }
 anstream = { version = "1.0.0", default-features = false }
 anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }
@@ -194,6 +197,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 quote = { version = "1.0.47", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 ring = { version = "0.17.14", default-features = false }
+rstml = { version = "0.13.1", default-features = false }
 rust_xlsxwriter = { version = "0.104.0", default-features = false }
 rustls = { version = "0.23.46", default-features = false }
 rustls-native-certs = { version = "0.8.5", default-features = false }

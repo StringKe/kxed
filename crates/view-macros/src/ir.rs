@@ -1,0 +1,764 @@
+use proc_macro2::{Ident, Span};
+use rstml::node::{
+    KVAttributeValue, KeyedAttributeValue, Node, NodeAttribute, NodeBlock, NodeElement, NodeName,
+};
+use syn::spanned::Spanned;
+use syn::{Expr, ExprPath, Lit, Pat, Stmt};
+
+use crate::custom_nodes::ControlFlowNode;
+use crate::elements_map::{
+    attr_to_check_ident, html_element_struct, html_void_elements, is_boolean_html_attr,
+    is_escape_hatch_attr, is_safe_static_url, is_url_attr,
+};
+use crate::preprocess::decode_prefixed_attr;
+
+/// Compile-time HTML attribute type-check record (emitted as zero-cost method check).
+#[derive(Clone, Debug)]
+pub struct AttrCheck {
+    pub element_struct: &'static str,
+    pub attr_ident: Ident,
+}
+
+/// Unified compile-time IR template (output of parser + optimizer, input to codegen).
+#[derive(Clone, Debug)]
+pub struct IrTemplate {
+    pub template_id: u32,
+    pub nodes: Vec<IrNode>,
+    pub static_chunks: Vec<String>,
+    pub slot_count: u32,
+    pub events: Vec<IrEventHandler>,
+    pub attr_checks: Vec<AttrCheck>,
+}
+
+#[derive(Clone, Debug)]
+pub struct IrEventHandler {
+    pub handler_id: u32,
+    #[allow(dead_code)]
+    pub event: String,
+    pub expr: Expr,
+}
+
+#[derive(Clone, Debug)]
+pub struct IrMatchArm {
+    pub branch_id: u32,
+    pub pat: Pat,
+    pub guard: Option<Expr>,
+    pub body_tpl: IrTemplate,
+}
+
+#[derive(Clone, Debug)]
+pub enum IrNode {
+    /// Index into `IrTemplate::static_chunks` (merged contiguous `&'static str`).
+    StaticChunk(usize),
+    /// Dynamic text expression inside `<!--kx:t-->...<!--/kx:t-->`.
+    DynamicText {
+        slot_id: u32,
+        expr: Expr,
+    },
+    /// Dynamic string/optional attribute `name={expr}`.
+    DynamicAttr {
+        slot_id: u32,
+        name: String,
+        expr: Expr,
+    },
+    /// Dynamic boolean attribute `disabled={expr}`.
+    DynamicBoolAttr {
+        slot_id: u32,
+        name: String,
+        expr: Expr,
+    },
+    /// Attribute spread `..attrs` / `{..attrs}`.
+    AttrSpread {
+        slot_id: u32,
+        expr: Expr,
+    },
+    /// Conditional branch `@if cond { ... } else { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    Conditional {
+        slot_id: u32,
+        cond: Expr,
+        then_tpl: Box<IrTemplate>,
+        else_tpl: Option<Box<IrTemplate>>,
+    },
+    /// Pattern match `@match expr { pat => { ... }, ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    Match {
+        slot_id: u32,
+        scrutinee: Expr,
+        arms: Vec<IrMatchArm>,
+    },
+    /// Keyed list `@for pat in iter key=expr { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    KeyedFor {
+        slot_id: u32,
+        pat: Box<Pat>,
+        iter: Box<Expr>,
+        key_expr: Box<Expr>,
+        body_tpl: Box<IrTemplate>,
+    },
+    /// Component invocation `<Card title=...><slot:header>...</slot:header>...</Card>`.
+    Component {
+        slot_id: u32,
+        path: ExprPath,
+        props: Vec<(Ident, Expr)>,
+        slots: Vec<(Ident, IrTemplate)>,
+        children: Option<Box<IrTemplate>>,
+    },
+}
+
+enum RawIrNode {
+    Static(String),
+    DynamicText {
+        slot_id: u32,
+        expr: Expr,
+    },
+    DynamicAttr {
+        slot_id: u32,
+        name: String,
+        expr: Expr,
+    },
+    DynamicBoolAttr {
+        slot_id: u32,
+        name: String,
+        expr: Expr,
+    },
+    AttrSpread {
+        slot_id: u32,
+        expr: Expr,
+    },
+    Conditional {
+        slot_id: u32,
+        cond: Expr,
+        then_tpl: Box<IrTemplate>,
+        else_tpl: Option<Box<IrTemplate>>,
+    },
+    Match {
+        slot_id: u32,
+        scrutinee: Expr,
+        arms: Vec<IrMatchArm>,
+    },
+    KeyedFor {
+        slot_id: u32,
+        pat: Box<Pat>,
+        iter: Box<Expr>,
+        key_expr: Box<Expr>,
+        body_tpl: Box<IrTemplate>,
+    },
+    Component {
+        slot_id: u32,
+        path: ExprPath,
+        props: Vec<(Ident, Expr)>,
+        slots: Vec<(Ident, IrTemplate)>,
+        children: Option<Box<IrTemplate>>,
+    },
+}
+
+struct LowerCtx {
+    raw: Vec<RawIrNode>,
+    next_slot: u32,
+    events: Vec<IrEventHandler>,
+    attr_checks: Vec<AttrCheck>,
+    errors: Vec<syn::Error>,
+}
+
+impl LowerCtx {
+    fn new() -> Self {
+        Self {
+            raw: Vec::new(),
+            next_slot: 0,
+            events: Vec::new(),
+            attr_checks: Vec::new(),
+            errors: Vec::new(),
+        }
+    }
+
+    fn alloc_slot(&mut self) -> u32 {
+        let id = self.next_slot;
+        self.next_slot += 1;
+        id
+    }
+
+    fn alloc_event(&mut self, event: String, expr: Expr) -> u32 {
+        let id = self.events.len() as u32;
+        self.events.push(IrEventHandler {
+            handler_id: id,
+            event,
+            expr,
+        });
+        id
+    }
+
+    fn push_static(&mut self, s: impl Into<String>) {
+        let s = s.into();
+        if s.is_empty() {
+            return;
+        }
+        if let Some(RawIrNode::Static(prev)) = self.raw.last_mut() {
+            prev.push_str(&s);
+        } else {
+            self.raw.push(RawIrNode::Static(s));
+        }
+    }
+}
+
+pub fn lower_nodes(nodes: &[Node<ControlFlowNode>]) -> Result<IrTemplate, Vec<syn::Error>> {
+    let mut ctx = LowerCtx::new();
+    for node in nodes {
+        lower_node(&mut ctx, node);
+    }
+
+    if !ctx.errors.is_empty() {
+        return Err(ctx.errors);
+    }
+
+    let mut static_chunks = Vec::new();
+    let mut ir_nodes = Vec::with_capacity(ctx.raw.len());
+    let mut hasher = Fnv1a32::new();
+
+    for raw in ctx.raw {
+        match raw {
+            RawIrNode::Static(s) => {
+                hasher.update(b"S:");
+                hasher.update(s.as_bytes());
+                let idx = static_chunks.len();
+                static_chunks.push(s);
+                ir_nodes.push(IrNode::StaticChunk(idx));
+            }
+            RawIrNode::DynamicText { slot_id, expr } => {
+                hasher.update(b"T:");
+                hasher.update(&slot_id.to_le_bytes());
+                ir_nodes.push(IrNode::DynamicText { slot_id, expr });
+            }
+            RawIrNode::DynamicAttr {
+                slot_id,
+                name,
+                expr,
+            } => {
+                hasher.update(b"A:");
+                hasher.update(name.as_bytes());
+                hasher.update(&slot_id.to_le_bytes());
+                ir_nodes.push(IrNode::DynamicAttr {
+                    slot_id,
+                    name,
+                    expr,
+                });
+            }
+            RawIrNode::DynamicBoolAttr {
+                slot_id,
+                name,
+                expr,
+            } => {
+                hasher.update(b"B:");
+                hasher.update(name.as_bytes());
+                hasher.update(&slot_id.to_le_bytes());
+                ir_nodes.push(IrNode::DynamicBoolAttr {
+                    slot_id,
+                    name,
+                    expr,
+                });
+            }
+            RawIrNode::AttrSpread { slot_id, expr } => {
+                hasher.update(b"P:");
+                hasher.update(&slot_id.to_le_bytes());
+                ir_nodes.push(IrNode::AttrSpread { slot_id, expr });
+            }
+            RawIrNode::Conditional {
+                slot_id,
+                cond,
+                then_tpl,
+                else_tpl,
+            } => {
+                hasher.update(b"C:");
+                hasher.update(&slot_id.to_le_bytes());
+                hasher.update(&then_tpl.template_id.to_le_bytes());
+                if let Some(ref e) = else_tpl {
+                    hasher.update(&e.template_id.to_le_bytes());
+                }
+                ir_nodes.push(IrNode::Conditional {
+                    slot_id,
+                    cond,
+                    then_tpl,
+                    else_tpl,
+                });
+            }
+            RawIrNode::Match {
+                slot_id,
+                scrutinee,
+                arms,
+            } => {
+                hasher.update(b"M:");
+                hasher.update(&slot_id.to_le_bytes());
+                for arm in &arms {
+                    hasher.update(&arm.branch_id.to_le_bytes());
+                    hasher.update(&arm.body_tpl.template_id.to_le_bytes());
+                }
+                ir_nodes.push(IrNode::Match {
+                    slot_id,
+                    scrutinee,
+                    arms,
+                });
+            }
+            RawIrNode::KeyedFor {
+                slot_id,
+                pat,
+                iter,
+                key_expr,
+                body_tpl,
+            } => {
+                hasher.update(b"F:");
+                hasher.update(&slot_id.to_le_bytes());
+                hasher.update(&body_tpl.template_id.to_le_bytes());
+                ir_nodes.push(IrNode::KeyedFor {
+                    slot_id,
+                    pat,
+                    iter,
+                    key_expr,
+                    body_tpl,
+                });
+            }
+            RawIrNode::Component {
+                slot_id,
+                path,
+                props,
+                slots,
+                children,
+            } => {
+                hasher.update(b"K:");
+                hasher.update(&slot_id.to_le_bytes());
+                ir_nodes.push(IrNode::Component {
+                    slot_id,
+                    path,
+                    props,
+                    slots,
+                    children,
+                });
+            }
+        }
+    }
+
+    Ok(IrTemplate {
+        template_id: hasher.finish(),
+        nodes: ir_nodes,
+        static_chunks,
+        slot_count: ctx.next_slot,
+        events: ctx.events,
+        attr_checks: ctx.attr_checks,
+    })
+}
+
+fn lower_node(ctx: &mut LowerCtx, node: &Node<ControlFlowNode>) {
+    match node {
+        Node::Text(t) => {
+            ctx.push_static(escape_html_text(&t.value_string()));
+        }
+        Node::RawText(r) => {
+            ctx.push_static(escape_html_text(&r.to_string_best()));
+        }
+        Node::Comment(c) => {
+            ctx.push_static("<!--");
+            ctx.push_static(c.value.to_string_best());
+            ctx.push_static("-->");
+        }
+        Node::Doctype(d) => {
+            ctx.push_static("<!DOCTYPE ");
+            ctx.push_static(d.value.to_string_best());
+            ctx.push_static(">");
+        }
+        Node::Fragment(f) => {
+            for child in &f.children {
+                lower_node(ctx, child);
+            }
+        }
+        Node::Block(b) => {
+            if let NodeBlock::ValidBlock(block) = b {
+                let expr = block_to_expr(block);
+                let slot_id = ctx.alloc_slot();
+                ctx.push_static("<!--kx:t-->");
+                ctx.raw.push(RawIrNode::DynamicText { slot_id, expr });
+                ctx.push_static("<!--/kx:t-->");
+            }
+        }
+        Node::Element(el) => {
+            if is_component_element(el) {
+                lower_component(ctx, el);
+            } else {
+                lower_html_element(ctx, el);
+            }
+        }
+        Node::Custom(cf) => match cf {
+            ControlFlowNode::If {
+                cond,
+                then_nodes,
+                else_nodes,
+            } => {
+                let slot_id = ctx.alloc_slot();
+                let then_tpl = match lower_nodes(then_nodes) {
+                    Ok(t) => t,
+                    Err(errs) => {
+                        ctx.errors.extend(errs);
+                        return;
+                    }
+                };
+                let else_tpl = match else_nodes {
+                    Some(en) => match lower_nodes(en) {
+                        Ok(t) => Some(Box::new(t)),
+                        Err(errs) => {
+                            ctx.errors.extend(errs);
+                            return;
+                        }
+                    },
+                    None => None,
+                };
+                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                ctx.raw.push(RawIrNode::Conditional {
+                    slot_id,
+                    cond: cond.clone(),
+                    then_tpl: Box::new(then_tpl),
+                    else_tpl,
+                });
+                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+            }
+            ControlFlowNode::Match { scrutinee, arms } => {
+                let slot_id = ctx.alloc_slot();
+                let mut ir_arms = Vec::with_capacity(arms.len());
+                for (idx, arm) in arms.iter().enumerate() {
+                    match lower_nodes(&arm.body_nodes) {
+                        Ok(body_tpl) => {
+                            ir_arms.push(IrMatchArm {
+                                branch_id: (idx as u32) + 1,
+                                pat: arm.pat.clone(),
+                                guard: arm.guard.clone(),
+                                body_tpl,
+                            });
+                        }
+                        Err(errs) => ctx.errors.extend(errs),
+                    }
+                }
+                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                ctx.raw.push(RawIrNode::Match {
+                    slot_id,
+                    scrutinee: scrutinee.clone(),
+                    arms: ir_arms,
+                });
+                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+            }
+            ControlFlowNode::For {
+                pat,
+                iter,
+                key_expr,
+                body_nodes,
+            } => {
+                let slot_id = ctx.alloc_slot();
+                let body_tpl = match lower_nodes(body_nodes) {
+                    Ok(t) => t,
+                    Err(errs) => {
+                        ctx.errors.extend(errs);
+                        return;
+                    }
+                };
+                ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+                ctx.raw.push(RawIrNode::KeyedFor {
+                    slot_id,
+                    pat: pat.clone(),
+                    iter: iter.clone(),
+                    key_expr: key_expr.clone(),
+                    body_tpl: Box::new(body_tpl),
+                });
+                ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+            }
+        },
+    }
+}
+
+fn is_component_element(el: &NodeElement<ControlFlowNode>) -> bool {
+    match &el.open_tag.name {
+        NodeName::Path(path) => path
+            .path
+            .segments
+            .last()
+            .and_then(|seg| seg.ident.to_string().chars().next())
+            .is_some_and(|ch| ch.is_ascii_uppercase()),
+        _ => false,
+    }
+}
+
+fn lower_component(ctx: &mut LowerCtx, el: &NodeElement<ControlFlowNode>) {
+    let NodeName::Path(path) = &el.open_tag.name else {
+        unreachable!("is_component_element guarantees NodeName::Path");
+    };
+    let mut props = Vec::new();
+    for attr in &el.open_tag.attributes {
+        match attr {
+            NodeAttribute::Attribute(ka) => {
+                let key_str = ka.key.to_string();
+                let ident = Ident::new(&key_str, ka.key.span());
+                match ka.value() {
+                    Some(expr) => props.push((ident, expr.clone())),
+                    None => {
+                        let lit_true: Expr = syn::parse_quote!(true);
+                        props.push((ident, lit_true));
+                    }
+                }
+            }
+            NodeAttribute::Block(b) => {
+                ctx.errors.push(syn::Error::new(
+                    b.span(),
+                    "attribute spread blocks are not supported on component tags",
+                ));
+            }
+        }
+    }
+
+    let mut slots = Vec::new();
+    let mut regular_children = Vec::new();
+
+    for child in &el.children {
+        if let Node::Element(child_el) = child {
+            let child_name = child_el.open_tag.name.to_string();
+            if let Some(slot_name) = child_name.strip_prefix("slot:") {
+                let slot_ident = Ident::new(slot_name, child_el.open_tag.name.span());
+                match lower_nodes(&child_el.children) {
+                    Ok(tpl) => slots.push((slot_ident, tpl)),
+                    Err(errs) => ctx.errors.extend(errs),
+                }
+                continue;
+            }
+        }
+        regular_children.push(child.clone());
+    }
+
+    let children = if regular_children.is_empty() {
+        None
+    } else {
+        match lower_nodes(&regular_children) {
+            Ok(tpl) => Some(Box::new(tpl)),
+            Err(errs) => {
+                ctx.errors.extend(errs);
+                None
+            }
+        }
+    };
+
+    let slot_id = ctx.alloc_slot();
+    ctx.push_static(format!("<!--kx:b:{slot_id}-->"));
+    ctx.raw.push(RawIrNode::Component {
+        slot_id,
+        path: path.clone(),
+        props,
+        slots,
+        children,
+    });
+    ctx.push_static(format!("<!--/kx:b:{slot_id}-->"));
+}
+
+fn lower_html_element(ctx: &mut LowerCtx, el: &NodeElement<ControlFlowNode>) {
+    let tag = el.open_tag.name.to_string();
+    let element_struct = html_element_struct(&tag);
+
+    ctx.push_static("<");
+    ctx.push_static(&tag);
+
+    for attr in &el.open_tag.attributes {
+        match attr {
+            NodeAttribute::Block(NodeBlock::ValidBlock(block)) => {
+                let expr = block_to_expr(block);
+                let spread_expr = match expr {
+                    Expr::Range(range) if range.start.is_none() => match range.end {
+                        Some(inner) => *inner,
+                        None => {
+                            ctx.errors.push(syn::Error::new(
+                                block.span(),
+                                "attribute spread requires a target expression, e.g. `..attrs`",
+                            ));
+                            continue;
+                        }
+                    },
+                    other => other,
+                };
+                let slot_id = ctx.alloc_slot();
+                ctx.raw.push(RawIrNode::AttrSpread {
+                    slot_id,
+                    expr: spread_expr,
+                });
+            }
+            NodeAttribute::Block(NodeBlock::Invalid(_)) => {}
+            NodeAttribute::Attribute(ka) => {
+                let raw_key = ka.key.to_string();
+                let key_span = ka.key.span();
+                let (kind, decoded_key) = decode_prefixed_attr(&raw_key);
+
+                if let Some(event_name) = decoded_key.strip_prefix("on:") {
+                    if let Some(expr) = ka.value() {
+                        let handler_id = ctx.alloc_event(event_name.to_string(), expr.clone());
+                        ctx.push_static(format!(" data-kx-on-{event_name}=\"{handler_id}\""));
+                    } else {
+                        ctx.errors.push(syn::Error::new(
+                            key_span,
+                            format!("event handler `on:{event_name}` requires a closure value"),
+                        ));
+                    }
+                    continue;
+                }
+
+                if kind == "normal"
+                    && !is_escape_hatch_attr(&decoded_key)
+                    && let Some(el_struct) = element_struct
+                    && let Some(check_ident) = attr_to_check_ident(&decoded_key, key_span)
+                {
+                    ctx.attr_checks.push(AttrCheck {
+                        element_struct: el_struct,
+                        attr_ident: check_ident,
+                    });
+                }
+
+                match &ka.possible_value {
+                    KeyedAttributeValue::None => {
+                        ctx.push_static(" ");
+                        ctx.push_static(&decoded_key);
+                    }
+                    KeyedAttributeValue::Binding(_) => {
+                        ctx.errors.push(syn::Error::new(
+                            key_span,
+                            "function binding syntax `attr(x)` is not supported on HTML elements",
+                        ));
+                    }
+                    KeyedAttributeValue::Value(val) => match &val.value {
+                        KVAttributeValue::InvalidBraced(_) => {}
+                        KVAttributeValue::Expr(expr) => {
+                            if let Expr::Lit(lit_expr) = expr {
+                                match &lit_expr.lit {
+                                    Lit::Bool(b) => {
+                                        if b.value {
+                                            ctx.push_static(" ");
+                                            ctx.push_static(&decoded_key);
+                                        }
+                                        continue;
+                                    }
+                                    Lit::Str(s) => {
+                                        let val_str = s.value();
+                                        if is_url_attr(&decoded_key)
+                                            && !is_safe_static_url(&val_str)
+                                        {
+                                            ctx.errors.push(syn::Error::new(
+                                                s.span(),
+                                                format!(
+                                                    "unsafe URL scheme in `{decoded_key}` attribute"
+                                                ),
+                                            ));
+                                            continue;
+                                        }
+                                        ctx.push_static(" ");
+                                        ctx.push_static(&decoded_key);
+                                        ctx.push_static("=\"");
+                                        ctx.push_static(escape_html_attr(&val_str));
+                                        ctx.push_static("\"");
+                                        continue;
+                                    }
+                                    Lit::Int(i) => {
+                                        ctx.push_static(" ");
+                                        ctx.push_static(&decoded_key);
+                                        ctx.push_static("=\"");
+                                        ctx.push_static(i.base10_digits());
+                                        ctx.push_static("\"");
+                                        continue;
+                                    }
+                                    _ => {}
+                                }
+                            }
+
+                            let slot_id = ctx.alloc_slot();
+                            if is_boolean_html_attr(&decoded_key) {
+                                ctx.raw.push(RawIrNode::DynamicBoolAttr {
+                                    slot_id,
+                                    name: decoded_key,
+                                    expr: expr.clone(),
+                                });
+                            } else {
+                                ctx.raw.push(RawIrNode::DynamicAttr {
+                                    slot_id,
+                                    name: decoded_key,
+                                    expr: expr.clone(),
+                                });
+                            }
+                        }
+                    },
+                }
+            }
+        }
+    }
+
+    ctx.push_static(">");
+
+    let is_void = html_void_elements().contains(tag.as_str());
+    if !is_void {
+        for child in &el.children {
+            lower_node(ctx, child);
+        }
+        ctx.push_static("</");
+        ctx.push_static(&tag);
+        ctx.push_static(">");
+    }
+}
+
+fn block_to_expr(block: &syn::Block) -> Expr {
+    if block.stmts.len() == 1
+        && let Stmt::Expr(expr, None) = &block.stmts[0]
+    {
+        return expr.clone();
+    }
+    Expr::Block(syn::ExprBlock {
+        attrs: Vec::new(),
+        label: None,
+        block: block.clone(),
+    })
+}
+
+fn escape_html_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn escape_html_attr(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+struct Fnv1a32(u32);
+
+impl Fnv1a32 {
+    fn new() -> Self {
+        Self(0x811c_9dc5)
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 ^= b as u32;
+            self.0 = self.0.wrapping_mul(0x0100_0193);
+        }
+    }
+
+    fn finish(self) -> u32 {
+        if self.0 == 0 {
+            1
+        } else {
+            self.0
+        }
+    }
+}
+
+#[allow(dead_code)]
+fn _span_anchor(_: Span) {}
