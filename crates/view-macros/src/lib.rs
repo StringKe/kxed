@@ -13,15 +13,7 @@ use crate::custom_nodes::make_parser_config;
 use crate::ir::lower_nodes;
 use crate::preprocess::preprocess_tokens;
 
-/// Unified `view!` procedural macro for `kxed-view`.
-///
-/// Parses HTML5, void elements, boolean attributes, Alpine (`x-*` / `@click` / `:class`),
-/// attribute spreads (`..attrs` / `{..attrs}`), reactive events (`on:click=...`),
-/// components (`<Card title=...>`), named slots (`<slot:header>`), and control flow
-/// (`@if` / `@for ... key=...` / `@match`) via `rstml 0.13.1`, lowers to a unified
-/// compile-time IR (static chunk coalescing, `<!--kx:*-->` anchor injection, JS-safe
-/// `WireTemplateId(u32)`, compile-time `GlobalAttributes` & element attribute checking),
-/// and emits a single `CompiledView` supporting SSR, `BlockSnapshot`, and Reactive modes.
+/// Unified `view!` procedural macro for `kxed-view` (`rstml` HTML5 + control flow + components -> `CompiledView`).
 #[proc_macro]
 pub fn view(input: TokenStream) -> TokenStream {
     expand_view(input.into()).into()
@@ -68,7 +60,7 @@ mod tests {
 
     use crate::codegen::generate_view_with_core;
     use crate::custom_nodes::make_parser_config;
-    use crate::ir::{lower_nodes, IrNode};
+    use crate::ir::{IrNode, lower_nodes};
     use crate::preprocess::preprocess_tokens;
 
     fn parse_to_ir(tokens: proc_macro2::TokenStream) -> crate::ir::IrTemplate {
@@ -148,7 +140,10 @@ mod tests {
         assert_eq!(tpl.slot_count, 2);
         assert!(tpl.static_chunks[0].contains(r#"@click.prevent="open = !open""#));
         assert!(tpl.static_chunks[0].contains(r#":class="open ? 'open' : ''""#));
-        assert!(matches!(tpl.nodes[1], IrNode::AttrSpread { slot_id: 0, .. }));
+        assert!(matches!(
+            tpl.nodes[1],
+            IrNode::AttrSpread { slot_id: 0, .. }
+        ));
         // Only `class` should be in attr_checks (not x-data / @click / :class)
         assert_eq!(tpl.attr_checks.len(), 1);
         assert_eq!(tpl.attr_checks[0].element_struct, "Div");

@@ -4,7 +4,7 @@ use rstml::node::{CustomNode, Node};
 use rstml::recoverable::{ParseRecoverable, RecoverableContext};
 use rstml::{Parser, ParserConfig};
 use syn::parse::ParseStream;
-use syn::{braced, Expr, Ident, Pat, Token};
+use syn::{Expr, Ident, Pat, Token, braced};
 
 use crate::elements_map::html_void_elements;
 use crate::preprocess::preprocess_tokens;
@@ -24,10 +24,7 @@ pub struct MatchArmNode {
     pub body_nodes: Vec<Node<ControlFlowNode>>,
 }
 
-/// First-class control flow nodes parsed via `rstml 0.13.1`'s `CustomNode` hook:
-/// - `@if cond { <view> } [else if cond { <view> }]* [else { <view> }]`
-/// - `@for pat in iter key=expr { <view> }`
-/// - `@match expr { pat [if guard] => { <view> }, ... }`
+/// First-class control flow nodes (`@if`, `@for ... key=...`, `@match`) parsed via `rstml::CustomNode`.
 #[derive(Clone, Debug)]
 pub enum ControlFlowNode {
     If {
@@ -89,10 +86,7 @@ fn parse_braced_view(
     Some(nodes)
 }
 
-fn parse_if_tail(
-    parser: &mut RecoverableContext,
-    input: ParseStream,
-) -> Option<ControlFlowNode> {
+fn parse_if_tail(parser: &mut RecoverableContext, input: ParseStream) -> Option<ControlFlowNode> {
     let cond = match Expr::parse_without_eager_brace(input) {
         Ok(c) => c,
         Err(err) => {

@@ -19,8 +19,8 @@ pub use block::{
     TemplateDef, WireTemplateId, JS_MAX_SAFE_INTEGER,
 };
 pub use buffer::{
-    escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url, is_url_attr, AttrBag,
-    AttrStr, HtmlBuffer, PreEscaped,
+    encode_comment_key_into, escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url,
+    is_url_attr, AttrBag, AttrStr, HtmlBuffer, PreEscaped,
 };
 pub use cache::{CacheKey, ComponentCache, DepEpoch, DepStore, DepTracker};
 pub use elements::{GlobalAttributes, HtmlElement};
@@ -31,9 +31,10 @@ pub use reactive::{
     RuntimeId, ScopedRuntime, Signal, SlotId,
 };
 pub use render::{
-    call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, EventHandler, EventScope,
-    IntoOptionalAttr, Lazy, RenderAttrValue, RenderAttrs, RenderKey, RenderSink, RenderSsr,
-    RenderSsrExt, ScopeHasher, View,
+    call_event_handler, BoxView, CompiledView, DispatchOutcome, DynView, EvalMode, Event,
+    EventHandler, EventPath, EventPathSegment, EventRegistry, EventScope, IntoOptionalAttr, Lazy,
+    RenderAttrValue, RenderAttrs, RenderKey, RenderSink, RenderSsr, RenderSsrExt, ScopeHasher,
+    View,
 };
 pub use wire::{
     BinaryPatchFrame, HydrateManifest, JsonPatchFrame, KeyedPatchOp, PatchOp, WireTemplateDef,

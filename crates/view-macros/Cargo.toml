@@ -10,6 +10,7 @@ keywords = ["html", "template", "view", "proc-macro", "ssr"]
 categories = ["web-programming", "template-engine"]
 description = "Unified rstml-based view! procedural macro and compile-time IR for kxed-view"
 documentation = "https://docs.rs/kxed-view-macros"
+readme = "README.md"
 
 [lib]
 proc-macro = true

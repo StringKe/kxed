@@ -185,13 +185,17 @@ fn self_snapshot_and_keyed_list_diff_produce_minimal_patches() {
     let ops = diff_blocks(&snap1, &snap2, &mut scratch);
 
     // Slot 0: @if branch changed -> ReplaceBlock
-    assert!(ops
-        .iter()
-        .any(|op| matches!(op, PatchOp::ReplaceBlock { slot: 0, html } if html.contains("Idle"))));
+    assert!(
+        ops.iter().any(
+            |op| matches!(op, PatchOp::ReplaceBlock { slot: 0, html } if html.contains("Idle"))
+        )
+    );
     // Slot 1: @match branch changed -> ReplaceBlock
-    assert!(ops
-        .iter()
-        .any(|op| matches!(op, PatchOp::ReplaceBlock { slot: 1, html } if html.contains("ERR"))));
+    assert!(
+        ops.iter().any(
+            |op| matches!(op, PatchOp::ReplaceBlock { slot: 1, html } if html.contains("ERR"))
+        )
+    );
     // Slot 2: @for keyed list -> KeyedList containing Remove(1), Insert(4), Move(3), and PatchItem(2)
     let keyed_ops = ops
         .iter()
@@ -201,9 +205,11 @@ fn self_snapshot_and_keyed_list_diff_produce_minimal_patches() {
         })
         .expect("expected keyed list patch on slot 2");
 
-    assert!(keyed_ops
-        .iter()
-        .any(|op| matches!(op, KeyedPatchOp::Remove { key } if key.as_wire_string() == "1")));
+    assert!(
+        keyed_ops
+            .iter()
+            .any(|op| matches!(op, KeyedPatchOp::Remove { key } if key.as_wire_string() == "1"))
+    );
     assert!(keyed_ops.iter().any(|op| matches!(
         op,
         KeyedPatchOp::InsertBefore { key, html, .. }
@@ -315,11 +321,18 @@ fn rcdata_and_raw_text_elements_omit_comment_anchors() {
     };
 
     let html = v.render_to_string();
-    assert!(html.contains("<title>Dashboard &amp; Metrics</title>"));
-    assert!(html.contains(r#"<textarea name="bio">Line 1 &lt;tag&gt;</textarea>"#));
-    assert!(html.contains("<style>.a > .b { color: red; }</style>"));
-    assert!(html.contains("<script>window.x = 1 < 2;</script>"));
+    assert!(html.contains(r#"<title data-kx-s="0">Dashboard &amp; Metrics</title>"#));
+    assert!(html.contains(r#"<textarea name="bio" data-kx-s="1">Line 1 &lt;tag&gt;</textarea>"#));
+    assert!(html.contains(r#"<style data-kx-s="2">.a > .b { color: red; }</style>"#));
+    assert!(html.contains(r#"<script data-kx-s="3">window.x = 1 < 2;</script>"#));
     assert!(html.contains("<p><!--kx:t-->Visible<!--/kx:t--></p>"));
+
+    let clean = v.render_to_clean_string();
+    assert!(clean.contains("<title>Dashboard &amp; Metrics</title>"));
+    assert!(clean.contains(r#"<textarea name="bio">Line 1 &lt;tag&gt;</textarea>"#));
+    assert!(clean.contains("<style>.a > .b { color: red; }</style>"));
+    assert!(clean.contains("<script>window.x = 1 < 2;</script>"));
+    assert!(clean.contains("<p>Visible</p>"));
 }
 
 #[test]

@@ -26,6 +26,11 @@ impl DepEpoch {
     pub fn bump(&self) -> u64 {
         self.inner.fetch_add(1, Ordering::AcqRel) + 1
     }
+
+    #[inline]
+    pub fn reset(&self, version: u64) {
+        self.inner.store(version, Ordering::Release);
+    }
 }
 
 /// 依赖版本仓库（全局/应用级共享），含 `global_version` 快路径。
@@ -62,7 +67,17 @@ impl DepStore {
     #[inline]
     pub fn bump(&self, dep_id: u32) -> u64 {
         self.global_version.fetch_add(1, Ordering::AcqRel);
-        self.epochs[dep_id as usize].bump()
+        let next = self.epochs[dep_id as usize].bump();
+        self.global_version.fetch_add(1, Ordering::Release);
+        next
+    }
+
+    #[inline]
+    pub fn reset_all(&self, version: u64) {
+        for ep in &self.epochs {
+            ep.reset(version);
+        }
+        self.global_version.store(version, Ordering::Release);
     }
 }
 
@@ -121,11 +136,7 @@ struct CacheEntry<P, V> {
     value: V,
 }
 
-/// 组件级渲染缓存：
-/// - 强类型 `P: PartialEq` 校验（消除手算 props_hash 碰撞风险）；
-/// - `global_version` O(1) 快路径；
-/// - 渲染期自动采集的 `deps` Epoch 校验与自动失效；
-/// - 内置容量上限，防止无限增长。
+/// 组件级渲染缓存：强类型 `P: PartialEq` 校验、`global_version` 快路径与 `deps` 自动失效。
 pub struct ComponentCache<P, V> {
     entries: HashMap<CacheKey, CacheEntry<P, V>>,
     max_entries: usize,

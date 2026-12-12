@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "Zero-unsafe high-performance HTML rendering, BlockSnapshot diff, and fine-grained reactive runtime core for kxed-view"
+documentation = "https://docs.rs/kxed-view-core"
+readme = "README.md"
 keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
 categories = ["web-programming", "template-engine"]
 

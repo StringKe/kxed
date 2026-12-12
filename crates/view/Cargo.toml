@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 description = "Unified facade crate for kxed-view: HTML rendering, BlockSnapshot diff, fine-grained reactivity, and view! macro"
+documentation = "https://docs.rs/kxed-view"
+readme = "README.md"
 keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
 categories = ["web-programming", "template-engine"]
 
