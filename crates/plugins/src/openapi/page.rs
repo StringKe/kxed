@@ -73,6 +73,8 @@ pub(crate) fn router(config: &OpenApiConfig, document: Bytes) -> Router {
 }
 
 fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
+    use kxed_view::prelude::*;
+
     let lang = config
         .lang
         .as_deref()
@@ -85,25 +87,84 @@ fn page(config: &OpenApiConfig, scalar: &str, script: &str) -> String {
     } else {
         format!("{raw_title} · API Reference")
     };
-    let favicon = config
+    let favicon_href = config
         .favicon
         .as_deref()
         .map(str::trim)
-        .filter(|href| !href.is_empty())
-        .map(|href| {
-            let escaped = kxed_utils::text::escape_html_attr(href);
-            if href.ends_with(".svg") {
-                format!("<link rel=\"icon\" type=\"image/svg+xml\" href=\"{escaped}\">\n")
-            } else {
-                format!("<link rel=\"icon\" href=\"{escaped}\">\n")
+        .filter(|href| !href.is_empty());
+    let favicon_type =
+        favicon_href.and_then(|href| href.ends_with(".svg").then_some("image/svg+xml"));
+    let scalar_src = format!("{scalar}?v={SCALAR_VERSION}");
+
+    view! {
+        <!DOCTYPE html>
+        <html lang={lang}>
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <TitleTag text={title.as_str()} />
+                @match favicon_href {
+                    Some(href) => {
+                        <link rel="icon" type={favicon_type} href={href}>
+                    },
+                    None => {},
+                }
+            </head>
+            <body>
+                <div id="app"></div>
+                <script src={scalar_src.as_str()}></script>
+                <script src={script}></script>
+            </body>
+        </html>
+    }
+    .render_to_string()
+}
+
+#[derive(Default)]
+struct TitleTagProps<'a> {
+    text: &'a str,
+}
+
+struct TitleTagView<'a>(&'a str);
+
+impl kxed_view::RenderSsr for TitleTagView<'_> {
+    fn render_to(&self, sink: &mut kxed_view::RenderSink<'_>) {
+        sink.buf.push_static("<title>");
+        sink.buf.push_escaped(self.0);
+        sink.buf.push_static("</title>");
+    }
+}
+
+impl kxed_view::View for TitleTagView<'_> {
+    fn template_id(&self) -> kxed_view::WireTemplateId {
+        kxed_view::WireTemplateId(0)
+    }
+
+    fn statics(&self) -> &'static [&'static str] {
+        &["<title>", "</title>"]
+    }
+
+    fn slot_count(&self) -> u32 {
+        1
+    }
+
+    fn eval(&self, mode: kxed_view::EvalMode<'_, '_>) {
+        match mode {
+            kxed_view::EvalMode::Ssr(sink) => kxed_view::RenderSsr::render_to(self, sink),
+            kxed_view::EvalMode::Snapshot(snap) => {
+                snap.push_slot(kxed_view::DynamicSlot::Text(self.0.to_owned()))
             }
-        })
-        .unwrap_or_default();
-    let escaped_lang = kxed_utils::text::escape_html_attr(lang);
-    let escaped_title = kxed_utils::text::escape_html_text(&title);
-    format!(
-        "<!doctype html>\n<html lang=\"{escaped_lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n{favicon}</head>\n<body>\n<div id=\"app\"></div>\n<script src=\"{scalar}?v={SCALAR_VERSION}\"></script>\n<script src=\"{script}\"></script>\n</body>\n</html>\n"
-    )
+            kxed_view::EvalMode::EvalSlot { slot_id: 0, out } => {
+                *out = Some(kxed_view::DynamicSlot::Text(self.0.to_owned()));
+            }
+            kxed_view::EvalMode::EvalSlot { .. } | kxed_view::EvalMode::DispatchEvent { .. } => {}
+        }
+    }
+}
+
+#[allow(non_snake_case)]
+fn TitleTag<'a>(props: TitleTagProps<'a>) -> TitleTagView<'a> {
+    TitleTagView(props.text)
 }
 
 #[cfg(test)]
@@ -141,5 +202,35 @@ mod tests {
             "{fallback}"
         );
         assert!(!fallback.contains("rel=\"icon\""), "{fallback}");
+    }
+
+    #[test]
+    fn scalar_page_escapes_title_lang_and_non_svg_favicon() {
+        let config = OpenApiConfig {
+            path: "/openapi.json".to_owned(),
+            docs_path: Some("/docs".to_owned()),
+            title: "Acme <script>alert(1)</script> & Co".to_owned(),
+            version: "1.0.0".to_owned(),
+            lang: Some("zh\" onclick=\"x".to_owned()),
+            favicon: Some("/brand/icon.ico?a=1&b=\"2\"".to_owned()),
+        };
+        let html = page(&config, "/docs/scalar.js", "/docs/init.js");
+        assert!(html.starts_with("<!DOCTYPE html>"), "{html}");
+        assert!(
+            html.contains("<html lang=\"zh&quot; onclick=&quot;x\">"),
+            "{html}"
+        );
+        assert!(
+            html.contains(
+                "<title>Acme &lt;script&gt;alert(1)&lt;/script&gt; &amp; Co · API Reference</title>"
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains("<link rel=\"icon\" href=\"/brand/icon.ico?a=1&amp;b=&quot;2&quot;\">"),
+            "{html}"
+        );
+        assert!(!html.contains("type=\"image/svg+xml\""), "{html}");
+        assert!(!html.contains("<script>alert(1)</script>"), "{html}");
     }
 }

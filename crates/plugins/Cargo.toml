@@ -269,7 +269,7 @@ livecell = [
     "dep:utoipa",
 ]
 livecell-sdui = ["livecell", "kxed-livecell/sdui"]
-livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "auth-session", "auth-passkey", "dep:time"]
+livecell-fly = ["livecell-sdui", "kxed-livecell/fly", "session", "livecell-auth", "auth-session", "auth-passkey", "dep:kxed-view", "dep:time"]
 livecell-fly-seaorm = [
     "livecell-fly",
     "kxed-livecell/fly-seaorm",
@@ -448,6 +448,7 @@ openapi = [
     "dep:axum",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
+    "dep:kxed-view",
     "dep:serde",
     "dep:serde_json",
     "dep:tracing",
@@ -750,6 +751,7 @@ kxed-livecell = { workspace = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
 kxed-runtime = { workspace = true, optional = true }
 kxed-utils.workspace = true
+kxed-view = { workspace = true, optional = true }
 kxed-web-site = { workspace = true, optional = true }
 
 arc-swap = { workspace = true, default-features = true, optional = true }

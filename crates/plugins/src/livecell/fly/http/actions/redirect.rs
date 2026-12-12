@@ -81,10 +81,12 @@ fn is_cross_origin(
 }
 
 fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
-    let lang = escape_html_attr(words.locale().as_str());
-    let dir = escape_html_attr(words.locale().direction().as_str());
-    let href = escape_html_attr(target);
-    let (title, hint, action) = if words.locale().as_str().starts_with("zh") {
+    use kxed_view::prelude::*;
+
+    let lang = words.locale().as_str();
+    let dir = words.locale().direction().as_str();
+    let refresh_content = format!("0;url={target}");
+    let (title, hint, action) = if lang.starts_with("zh") {
         ("正在跳转…", "登录成功，正在跳转到目标页面。", "立即跳转")
     } else {
         (
@@ -93,24 +95,69 @@ fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
             "Continue",
         )
     };
-    let html = format!(
-        "<!DOCTYPE html><html lang=\"{lang}\" dir=\"{dir}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"0;url={href}\"><title>{title}</title></head><body><p>{hint} <a href=\"{href}\">{action}</a></p></body></html>"
-    );
+    let html = view! {
+        <!DOCTYPE html>
+        <html lang={lang} dir={dir}>
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1">
+                <meta http-equiv="refresh" content={refresh_content.as_str()}>
+                <TitleTag text={title} />
+            </head>
+            <body>
+                <p>{hint}" "<a href={target}>{action}</a></p>
+            </body>
+        </html>
+    }
+    .render_to_string();
     protected(axum::response::Html(html).into_response())
 }
 
-fn escape_html_attr(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '"' => out.push_str("&quot;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(ch),
+#[derive(Default)]
+struct TitleTagProps<'a> {
+    text: &'a str,
+}
+
+struct TitleTagView<'a>(&'a str);
+
+impl kxed_view::RenderSsr for TitleTagView<'_> {
+    fn render_to(&self, sink: &mut kxed_view::RenderSink<'_>) {
+        sink.buf.push_static("<title>");
+        sink.buf.push_escaped(self.0);
+        sink.buf.push_static("</title>");
+    }
+}
+
+impl kxed_view::View for TitleTagView<'_> {
+    fn template_id(&self) -> kxed_view::WireTemplateId {
+        kxed_view::WireTemplateId(0)
+    }
+
+    fn statics(&self) -> &'static [&'static str] {
+        &["<title>", "</title>"]
+    }
+
+    fn slot_count(&self) -> u32 {
+        1
+    }
+
+    fn eval(&self, mode: kxed_view::EvalMode<'_, '_>) {
+        match mode {
+            kxed_view::EvalMode::Ssr(sink) => kxed_view::RenderSsr::render_to(self, sink),
+            kxed_view::EvalMode::Snapshot(snap) => {
+                snap.push_slot(kxed_view::DynamicSlot::Text(self.0.to_owned()))
+            }
+            kxed_view::EvalMode::EvalSlot { slot_id: 0, out } => {
+                *out = Some(kxed_view::DynamicSlot::Text(self.0.to_owned()));
+            }
+            kxed_view::EvalMode::EvalSlot { .. } | kxed_view::EvalMode::DispatchEvent { .. } => {}
         }
     }
-    out
+}
+
+#[allow(non_snake_case)]
+fn TitleTag<'a>(props: TitleTagProps<'a>) -> TitleTagView<'a> {
+    TitleTagView(props.text)
 }
 
 pub(in crate::livecell::fly::http) fn attach_cookie(
