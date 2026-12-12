@@ -19,7 +19,7 @@ kxed = { workspace = true, features = ["inspect", "livecell-fly-seaorm", "notify
 kxed-view.workspace = true
 
 [dev-dependencies]
-kxed = { workspace = true, features = ["testing"] }
+kxed = { workspace = true, features = ["task-sqlite", "testing"] }
 tempfile = { workspace = true, default-features = true }
 
 [target.'cfg(unix)'.dev-dependencies]

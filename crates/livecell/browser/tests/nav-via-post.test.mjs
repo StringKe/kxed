@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { test, vi } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, settleFrames } from './support/remount-harness.mjs'
@@ -41,6 +41,10 @@ const eventJson = (request, page, revision, html) => ({
 
 function makeNavRoot(commandTransport) {
   const root = makeRoot('{}', [])
+  const attributes = new Map()
+  root.setAttribute = (key, value) => attributes.set(key, value)
+  root.getAttribute = (key) => attributes.get(key) ?? null
+  root.removeAttribute = (key) => attributes.delete(key)
   if (commandTransport) root.dataset.livecellCommandTransport = commandTransport
   root.addEventListener = () => {}
   root.removeEventListener = () => {}
@@ -195,9 +199,9 @@ test('WS disconnect does not block user navigation or commands under default HTT
   assert.equal(named(events, 'livecell:error').length, 0)
 })
 
-test('simulated CloudFront latency benchmark: 5 consecutive navigations (WS 280ms RTT + 900ms connect vs POST 180ms RTT)', async () => {
-  // 真实时间缩放 10x（28ms = 280ms, 90ms = 900ms, 18ms = 180ms）保持单测快速，同时精确测出端到端比例与换算毫秒。
-  const SCALE = 10
+test('five navigations take one simulated round trip per page, without waiting for WS connection in POST mode', async ({ onTestFinished }) => {
+  vi.useFakeTimers()
+  onTestFinished(() => vi.useRealTimers())
   const WS_CONNECT_MS = 900
   const WS_RTT_MS = 280
   const POST_RTT_MS = 180
@@ -216,7 +220,7 @@ test('simulated CloudFront latency benchmark: 5 consecutive navigations (WS 280m
       const req = JSON.parse(init.body)
       const nextPage = req.target.replace(/^\//, 'page-')
       return new Promise((resolve) => {
-        setTimeout(() => resolve(navJson(req, nextPage, 0)), POST_RTT_MS / SCALE)
+        setTimeout(() => resolve(navJson(req, nextPage, 0)), POST_RTT_MS)
       })
     }
 
@@ -227,58 +231,44 @@ test('simulated CloudFront latency benchmark: 5 consecutive navigations (WS 280m
       origSend(raw)
       const msg = JSON.parse(raw)
       if (msg.kind === 'connect') {
-        setTimeout(() => socket.emit('message', connectReply(msg.page, msg.event_id, msg.revision)), WS_RTT_MS / SCALE)
+        setTimeout(() => socket.emit('message', connectReply(msg.page, msg.event_id, msg.revision)), WS_RTT_MS)
       } else if (msg.kind === 'navigate') {
         const nextPage = msg.target.replace(/^\//, 'page-')
-        setTimeout(
-          () =>
-            socket.emit('message', {
-              data: JSON.stringify({
-                version: 1,
-                page: nextPage,
-                connection: `conn-${nextPage}`,
-                csrf: `csrf-${nextPage}`,
-                event_id: msg.event_id,
-                revision: 0,
-                returns: [],
-                assets: [],
-                effects: [{ kind: 'navigate', url: msg.target }],
-              }),
-            }),
-          WS_RTT_MS / SCALE,
-        )
+        setTimeout(async () => socket.emit('message', { data: JSON.stringify(await navJson(msg, nextPage).json()) }), WS_RTT_MS)
       }
     }
 
-    // 模拟生产 WS 建连 900ms：WS 模式下等待 WS 就绪（或在就绪后测连续 5 页），POST 模式下不等待 WS 建连。
+    // WS 模式等握手确认，POST 模式在连接建立前就可发起导航。
     const openTimer = setTimeout(() => {
       socket.readyState = FakeWebSocket.OPEN
       socket.emit('open')
-    }, WS_CONNECT_MS / SCALE)
+    }, WS_CONNECT_MS)
 
     if (mode === 'websocket') {
-      await new Promise((resolve) => setTimeout(resolve, (WS_CONNECT_MS + WS_RTT_MS + 30) / SCALE))
+      await vi.advanceTimersByTimeAsync(WS_CONNECT_MS + WS_RTT_MS)
     }
 
     const perPage = []
-    for (const slug of PAGES) {
-      const t0 = performance.now()
-      await window.$kxed.navigate(`/${slug}`)
-      perPage.push(Math.round((performance.now() - t0) * SCALE))
+    for (const [index, slug] of PAGES.entries()) {
+      const t0 = Date.now()
+      const navigation = window.$kxed.navigate(`/${slug}`).then(() => perPage.push(Date.now() - t0))
+      const rtt = mode === 'websocket' ? WS_RTT_MS : POST_RTT_MS
+      // DOM 更新由测试环境用嵌套的零延时计时器模拟，虚拟时钟在下一毫秒执行它。
+      await vi.advanceTimersByTimeAsync(rtt + 1)
+      assert.equal(perPage.length, index + 1, `${mode} navigation to ${slug} did not finish in one RTT`)
+      await navigation
+      assert.ok(perPage[index] >= rtt && perPage[index] <= rtt + 1)
+      assert.equal(root.dataset.livecellPage, `page-${slug}`)
     }
     clearTimeout(openTimer)
     return { perPage, total: perPage.reduce((a, b) => a + b, 0), wsInstances: FakeWebSocket.instances.length }
   }
 
   const wsResult = await measure('websocket')
+  vi.clearAllTimers()
   const postResult = await measure('http')
 
-  // POST 模式每页稳定快于 WS 模式（~180ms vs ~280ms），且 5 页总耗时显著降低。
-  assert.ok(postResult.total < wsResult.total, `expected POST (${postResult.total}ms) < WS (${wsResult.total}ms)`)
-  for (let i = 0; i < PAGES.length; i += 1) {
-    assert.ok(postResult.perPage[i] < wsResult.perPage[i], `page ${PAGES[i]}: POST ${postResult.perPage[i]}ms < WS ${wsResult.perPage[i]}ms`)
-  }
+  assert.ok(postResult.perPage.every((ms, index) => ms < wsResult.perPage[index]))
+  assert.ok(postResult.total < wsResult.total)
   assert.equal(postResult.wsInstances, 1, 'POST mode keeps at most 1 WS socket without reconnecting on page switches')
-  // eslint-disable-next-line no-console
-  console.log('[benchmark 5-page nav]', JSON.stringify({ ws: wsResult, post: postResult }))
 })
