@@ -112,7 +112,7 @@ pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{
     modal_field, modal_scope, Action, ActionChrome, ActionGroup, ActionGroupAlignment,
     ActionOutcome, ActionPlacement, ActionSet, ActionTrigger, Button, CreateAction, DeleteAction,
-    EditAction, Link, Modal, ReplicateAction, ViewAction, MODAL_FIELD_ROOT,
+    EditAction, Link, Modal, PostForm, ReplicateAction, ViewAction, MODAL_FIELD_ROOT,
 };
 pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
 pub use card::{Card, CardSection};

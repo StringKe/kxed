@@ -222,6 +222,36 @@ fn viewer_profile_feeds_the_account_chrome() {
     assert!(switcher.contains("kxed-tenant-switcher-current"));
 }
 
+#[test]
+fn user_menu_and_menu_support_post_form_items_and_reject_unsafe_actions() {
+    use crate::sdui::{Menu, PostForm};
+
+    let html = UserMenu::make("Ada")
+        .post_form(
+            PostForm::make("Sign out", "/account/logout")
+                .csrf("csrf-abc")
+                .field("return_to", "/"),
+        )
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-user-menu-form\""), "{html}");
+    assert!(html.contains("method=\"post\""), "{html}");
+    assert!(html.contains("action=\"/account/logout\""), "{html}");
+    assert!(html.contains("name=\"csrf\""), "{html}");
+    assert!(html.contains("value=\"csrf-abc\""), "{html}");
+    assert!(html.contains("name=\"return_to\""), "{html}");
+    assert!(html.contains("value=\"/\""), "{html}");
+    assert!(html.contains("type=\"submit\""), "{html}");
+    assert!(html.contains("role=\"menuitem\""), "{html}");
+
+    let menu_html = Menu::make("More")
+        .post_form(PostForm::make("Logout", "javascript:alert(1)").csrf("x"))
+        .render()
+        .into_string();
+    assert!(!menu_html.contains("javascript:"), "{menu_html}");
+    assert!(menu_html.contains("disabled"), "{menu_html}");
+}
+
 /// 导航式条目只产出带租户段的地址，服务端没有任何状态被改。
 #[test]
 fn switching_tenants_navigates_by_url_instead_of_mutating_server_state() {

@@ -168,3 +168,30 @@ fn database_account_plugin_exposes_with_app_launcher() {
         Some("https://hub.example.com/apps")
     );
 }
+
+/// 真实 HTTP 登录进入后台后，首屏顶栏「退出登录」自带当前会话 CSRF 表单，一次 POST 直接退出无需经 GET 确认页。
+#[tokio::test]
+async fn panel_topbar_renders_one_click_post_logout_form_with_valid_session_csrf() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+    let admin = fixture.browser.open("/t/alpha/work").await;
+    assert_eq!(admin.status, StatusCode::OK, "{}", admin.html);
+    assert!(
+        admin.html.contains("method=\"post\"") && admin.html.contains("action=\"/account/logout\""),
+        "{}",
+        admin.html
+    );
+    let csrf = admin.csrf();
+    assert!(!csrf.is_empty());
+
+    let signed_out = fixture.browser.post("/account/logout", &csrf, &[]).await;
+    assert_eq!(signed_out.status, StatusCode::SEE_OTHER);
+    let after = fixture.browser.open("/t/alpha/work").await;
+    assert_eq!(after.status, StatusCode::SEE_OTHER);
+    fixture.running.shutdown().await.unwrap();
+}

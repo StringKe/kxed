@@ -9,7 +9,7 @@ pub use item::MenuItem;
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
-use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
+use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, PostForm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
 pub(crate) const TRIGGER_REF: &str = "kxedMenuTrigger";
@@ -95,6 +95,10 @@ impl Menu {
 
     pub fn link(self, link: Link) -> Self {
         self.item(MenuItem::link(link))
+    }
+
+    pub fn post_form(self, form: PostForm) -> Self {
+        self.item(MenuItem::post_form(form))
     }
 
     pub fn popconfirm(self, popconfirm: Popconfirm) -> Self {

@@ -18,6 +18,23 @@ pub(crate) async fn ctx_enriched_viewer(
     Ok(with_request_origin(super::ctx_viewer(ctx, guard)?, headers))
 }
 
+/// 为已认证 `Viewer` 注入当前会话的 CSRF 令牌（供顶栏「退出登录」一键 POST 表单提交）；匿名访问不触碰会话。
+pub(crate) async fn attach_session_csrf(
+    viewer: Viewer,
+    extensions: &axum::http::Extensions,
+) -> Viewer {
+    #[cfg(feature = "session")]
+    if viewer.is_authenticated() {
+        if let Ok(session) = crate::session::Session::from_extensions(extensions) {
+            if let Ok(token) = crate::session::csrf_token(&session).await {
+                return viewer.with_csrf_token(token);
+            }
+        }
+    }
+    let _ = extensions;
+    viewer
+}
+
 /// 将当前 HTTP 请求的合法无端口 `Host` 与协议注入 `Viewer` 元信息（供多 Host `{host}` 链接展开）。
 pub(crate) fn with_request_origin(mut viewer: Viewer, headers: &HeaderMap) -> Viewer {
     if let Some(host) = parse_request_host(headers) {

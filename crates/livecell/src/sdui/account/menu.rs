@@ -5,12 +5,13 @@ use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
-use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlSpan, Link, ToHtml};
+use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlSpan, Link, PostForm, ToHtml};
 
-/// 两个载荷都远大于分隔线，装箱后枚举本身只有一个指针宽，`Vec` 不必按最大变体对齐。
+/// 变体载荷远大于分隔线，装箱后枚举本身只有一个指针宽，`Vec` 不必按最大变体对齐。
 enum UserMenuItem {
     Action(Box<Action>),
     Link(Box<Link>),
+    PostForm(Box<PostForm>),
     Divider,
 }
 
@@ -80,6 +81,15 @@ impl UserMenu {
         self.items.push(UserMenuItem::Link(Box::new(
             link.extra_attribute("role", "menuitem")
                 .extra_attribute("tabindex", "-1"),
+        )));
+        self
+    }
+
+    pub fn post_form(mut self, form: PostForm) -> Self {
+        self.items.push(UserMenuItem::PostForm(Box::new(
+            form.extra_attribute("role", "menuitem")
+                .extra_attribute("tabindex", "-1")
+                .form_class("kxed-user-menu-form"),
         )));
         self
     }
@@ -227,6 +237,7 @@ impl UserMenuItem {
         match self {
             Self::Action(action) => action.render_with_context(ctx),
             Self::Link(link) => link.render_with_context(ctx),
+            Self::PostForm(form) => form.render_with_context(ctx),
             Self::Divider => HtmlHr::new()
                 .class(ElementKind::USER_MENU_DIVIDER.default_classes())
                 .role("separator")

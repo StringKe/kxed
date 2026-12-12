@@ -77,7 +77,10 @@ pub(super) fn page_route(
                     )
                     .await
                     {
-                        Ok(viewer) => viewer,
+                        Ok(viewer) => {
+                            crate::livecell::viewer_grants::attach_session_csrf(viewer, &extensions)
+                                .await
+                        }
                         Err(error) => return error.into_response(),
                     };
                     let ingress = Ingress {

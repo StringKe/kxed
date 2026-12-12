@@ -171,7 +171,7 @@
 
 :is(
   .kxed-menu-panel .kxed-menu-item,
-  .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"],
+  .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"],
   .kxed-tenant-switcher-item,
   .kxed-select-option,
   .kxed-picker-option,

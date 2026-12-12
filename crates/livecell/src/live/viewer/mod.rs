@@ -20,6 +20,8 @@ pub struct Viewer {
     /// 当前请求的无端口主机名与协议，不参与比对；用于多 Host 场景下展开侧栏应用链接中的 `{host}` / `{scheme}`。
     request_host: Option<Arc<str>>,
     request_scheme: Option<Arc<str>>,
+    /// 当前会话的表单 CSRF 令牌（不参与比对、不进 Debug），供顶栏一键退出等原生 POST 表单使用。
+    csrf_token: Option<Arc<str>>,
     /// 强类型主体标识（显式注入优先，缺省由 `(guard, subject)` 派生）。
     principal: Option<PrincipalUid>,
     /// 请求安全上下文（不参与页面身份比对）。
@@ -212,6 +214,15 @@ impl Viewer {
 
     pub fn request_scheme(&self) -> Option<&str> {
         self.request_scheme.as_deref()
+    }
+
+    pub fn with_csrf_token(mut self, token: impl Into<Arc<str>>) -> Self {
+        self.csrf_token = Some(token.into());
+        self
+    }
+
+    pub fn csrf_token(&self) -> Option<&str> {
+        self.csrf_token.as_deref()
     }
 
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Self {

@@ -8,6 +8,7 @@ mod group;
 mod keybinding;
 mod link;
 mod modal;
+mod post_form;
 mod presets;
 mod scope;
 mod set;
@@ -26,7 +27,8 @@ pub use chrome::ActionChrome;
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
 pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};
+pub use post_form::PostForm;
 pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewAction};
 pub use set::{ActionOutcome, ActionPlacement, ActionSet, ActionTrigger};
 
-crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link);
+crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link, PostForm);

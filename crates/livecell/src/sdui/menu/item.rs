@@ -2,14 +2,17 @@
 
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, ToHtml};
+use crate::sdui::{
+    Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, PostForm, ToHtml,
+};
 
 const ITEM_CLASS: &str = "kxed-menu-item";
 
-/// Action、Link 与 Popconfirm 远大于其余变体，装箱后 `Vec<MenuItem>` 不必按它们对齐。
+/// Action、Link、PostForm 与 Popconfirm 远大于其余变体，装箱后 `Vec<MenuItem>` 不必按它们对齐。
 enum Kind {
     Action(Box<Action>),
     Link(Box<Link>),
+    PostForm(Box<PostForm>),
     Popconfirm(Box<Popconfirm>),
     Group(Closure<String>, Vec<MenuItem>),
     Submenu(Box<Submenu>),
@@ -56,6 +59,16 @@ impl MenuItem {
             .extra_attribute("tabindex", "-1")
             .class(ITEM_CLASS);
         Self::new(Kind::Link(Box::new(link)))
+    }
+
+    /// 原生 POST 表单提交菜单项（如带 CSRF 令牌的一键退出登录）。
+    pub fn post_form(form: PostForm) -> Self {
+        let form = form
+            .extra_attribute("role", "menuitem")
+            .extra_attribute("tabindex", "-1")
+            .class(ITEM_CLASS)
+            .form_class("kxed-menu-form");
+        Self::new(Kind::PostForm(Box::new(form)))
     }
 
     /// 在菜单项内就地确认的危险操作：触发按钮是菜单项，确认面板贴着它弹出，菜单保持打开，动作成功完成后面板与菜单一起收起。授权、`visible` 与禁用沿用 `Popconfirm` 自身。
@@ -107,6 +120,7 @@ impl MenuItem {
         let kind = match self.kind {
             Kind::Action(action) => Kind::Action(Box::new((*action).color(Color::Danger))),
             Kind::Link(link) => Kind::Link(Box::new((*link).color(Color::Danger))),
+            Kind::PostForm(form) => Kind::PostForm(Box::new((*form).color(Color::Danger))),
             Kind::Popconfirm(popconfirm) => {
                 Kind::Popconfirm(Box::new((*popconfirm).color(Color::Danger)))
             }
@@ -128,6 +142,9 @@ impl MenuItem {
             Kind::Link(link) => Kind::Link(Box::new(
                 (*link).extra_attribute("aria-keyshortcuts", shortcut.clone()),
             )),
+            Kind::PostForm(form) => Kind::PostForm(Box::new(
+                (*form).extra_attribute("aria-keyshortcuts", shortcut.clone()),
+            )),
             Kind::Popconfirm(popconfirm) => Kind::Popconfirm(Box::new(
                 (*popconfirm).extra_attribute("aria-keyshortcuts", shortcut.clone()),
             )),
@@ -143,6 +160,7 @@ impl MenuItem {
         match &self.kind {
             Kind::Action(action) => action.is_danger(ctx),
             Kind::Link(link) => link.is_danger(ctx),
+            Kind::PostForm(form) => form.is_danger(ctx),
             Kind::Popconfirm(popconfirm) => popconfirm.is_danger(ctx),
             _ => false,
         }
@@ -155,6 +173,7 @@ impl MenuItem {
             Kind::Submenu(submenu) => return submenu.render(ctx, id),
             Kind::Action(action) => action.render_with_context(ctx),
             Kind::Link(link) => link.render_with_context(ctx),
+            Kind::PostForm(form) => form.render_with_context(ctx),
             Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx),
         };
         (!html.__rendered().is_empty()).then(|| Piece::Row(self.row(html, ctx)))

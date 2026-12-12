@@ -81,6 +81,7 @@
 .kxed-menu-row { position: relative; }
 .kxed-menu-row > .kxed-action,
 .kxed-menu-row > .kxed-popconfirm { display: block; }
+.kxed-menu-form { display: contents; }
 
 /* 菜单项档位写在根面板的 data-kxed-size 上，子菜单继承：md 是 32 行高放 14/22 字阶，xs 与 sm 取 --kxed-control-height-sm 放 12/20，lg 取 --kxed-row-height-default 放 16/24。 */
 .kxed-menu-panel:not(.kxed-menu-submenu) {

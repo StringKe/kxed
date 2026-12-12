@@ -1,13 +1,12 @@
-//! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。用户菜单链到账户页与退出确认页，成员租户多于一个时另挂租户切换器。
-//! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
+//! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。持有会话 CSRF 令牌时「退出登录」直接提交 POST 表单一键退出，缺令牌时回退确认页链接；成员租户多于一个时另挂租户切换器。
 
 use super::access::ErasedPanelAccess;
 use super::hook_runtime::wrap_shell_slot;
 use super::{AccountLinks, PanelDefaults, ViewerTimezone};
 use crate::hooks::ShellHook;
 use crate::sdui::{
-    Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
-    Viewer, ViewerProfile, ViewerTenant,
+    Alert, Html, Link, MessageArg, PostForm, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher,
+    UserMenu, Viewer, ViewerProfile, ViewerTenant,
 };
 use kxed_utils::codec::encode_url_component;
 
@@ -69,6 +68,7 @@ impl<'a> TopbarCtx<'a> {
                     self.return_to,
                     self.api_tokens_url,
                     fallback_tokens.as_deref(),
+                    self.viewer.csrf_token(),
                 )
             }
             _ => Vec::new(),
@@ -114,6 +114,7 @@ impl AccountLinks {
         return_to: &str,
         api_tokens_url: Option<&str>,
         account_tokens_url: Option<&str>,
+        csrf_token: Option<&str>,
     ) -> Vec<Html> {
         let back = format!("return_to={}", encode_url_component(return_to));
         let mut slots = Vec::new();
@@ -148,10 +149,20 @@ impl AccountLinks {
         } else if let Some(tokens_url) = account_tokens_url.filter(|url| !url.is_empty()) {
             menu = menu.link(link("fly-api-tokens-title", format!("{tokens_url}?{back}")));
         }
-        let menu = menu.divider().link(link(
-            "fly-account-sign-out",
-            format!("{}?{back}", self.logout),
-        ));
+        let menu = menu.divider();
+        let menu = match csrf_token.filter(|token| !token.is_empty()) {
+            Some(csrf) => menu.post_form(
+                PostForm::make(
+                    crate::fly::i18n::msg("fly-account-sign-out"),
+                    self.logout.clone(),
+                )
+                .csrf(csrf),
+            ),
+            None => menu.link(link(
+                "fly-account-sign-out",
+                format!("{}?{back}", self.logout),
+            )),
+        };
         slots.push(wrap_shell_slot(
             ctx,
             ShellHook::UserMenuBefore,

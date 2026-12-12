@@ -184,3 +184,26 @@ async fn an_impersonated_viewer_sees_the_banner_with_the_way_back() {
     let plain = open(2, |panel| panel, Viewer::authenticated("ada")).await;
     assert!(!plain.contains("You are acting as"), "{plain}");
 }
+
+/// 持有会话 CSRF 令牌时，顶栏「退出登录」渲染为一键提交的 POST 表单，不再跳 GET 确认页。
+#[tokio::test]
+async fn viewer_with_csrf_token_renders_one_click_post_logout_form() {
+    let viewer = Viewer::authenticated("ada").with_csrf_token("tok-123");
+    let html = open(2, |panel| panel, viewer).await;
+    assert!(
+        html.contains("method=\"post\"") && html.contains("action=\"/account/logout\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("name=\"csrf\"") && html.contains("value=\"tok-123\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("type=\"submit\"") && html.contains("role=\"menuitem\""),
+        "{html}"
+    );
+    assert!(
+        !html.contains(&format!("href=\"/account/logout?{BACK}\"")),
+        "{html}"
+    );
+}

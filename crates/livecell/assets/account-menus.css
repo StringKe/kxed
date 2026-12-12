@@ -129,8 +129,12 @@
   gap: var(--kxed-space-half);
 }
 
-/* 条目可以是 Link 或 Action，统一成菜单行，盖过链接色、悬停下划线与按钮外观。 */
-.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"] {
+/* 条目可以是 Link、Action 或 PostForm，表单外壳不占布局，统一成菜单行盖过链接色、悬停下划线与按钮外观。 */
+.kxed-user-menu-form {
+  display: contents;
+}
+
+.kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"] {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -146,18 +150,18 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
+.kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
 
-.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:hover,
-.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:focus-visible {
+.kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:hover,
+.kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:focus-visible {
   background: var(--kxed-default-hover);
   text-decoration: none;
 }
 
-.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:focus-visible,
+.kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:focus-visible,
 .kxed-tenant-switcher-item:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
