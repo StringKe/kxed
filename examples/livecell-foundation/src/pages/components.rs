@@ -176,7 +176,7 @@ fn invoices(pager: &PaginationState, sink: &mut RenderSink<'_>) {
     let (start, end) = pager.range();
     view! {
         <ul id="invoice-list">
-            @for number in start..=end {
+            @for number in start..=end key=number {
                 <li>{format!("Invoice {number:03}")}</li>
             }
         </ul>

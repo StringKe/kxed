@@ -34,19 +34,16 @@ fn assert_ladder(component: &str, render: impl Fn(Size) -> String) {
 #[test]
 fn display_components_write_every_tier_and_leave_md_unwritten() {
     assert_ladder("Badge", |size| {
-        Badge::make("New").size(size).render().into_string()
+        Badge::make("New").size(size).render_to_string()
     });
     assert_ladder("Tag", |size| {
-        Tag::make("New").size(size).render().into_string()
+        Tag::make("New").size(size).render_to_string()
     });
     assert_ladder("Avatar", |size| {
-        Avatar::make("Ada Lovelace")
-            .size(size)
-            .render()
-            .into_string()
+        Avatar::make("Ada Lovelace").size(size).render_to_string()
     });
     assert_ladder("Spin", |size| {
-        Spin::make().size(size).render().into_string()
+        Spin::make().size(size).render_to_string()
     });
 }
 
@@ -61,21 +58,18 @@ fn progress_kinds_ring_progress_and_descriptions_write_every_tier() {
             Progress::make(40.0)
                 .kind(kind)
                 .size(size)
-                .render()
-                .into_string()
+                .render_to_string()
         });
     }
     assert_ladder("RingProgress", |size| {
         RingProgress::make([RingSection::new(40.0, Color::Primary, "Done")])
             .size(size)
-            .render()
-            .into_string()
+            .render_to_string()
     });
     assert_ladder("Descriptions", |size| {
         Infolist::make(json!({"name": "kxed"}))
             .entry(TextEntry::make("name"))
             .size(size)
-            .render()
-            .into_string()
+            .render_to_string()
     });
 }

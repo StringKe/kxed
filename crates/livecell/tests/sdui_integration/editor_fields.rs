@@ -9,12 +9,10 @@ impl LiveComponent for EditorsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(RichText::make("note")),
-            ctx.render(CodeEditor::make("snippet").syntax(CodeSyntax::Rust)),
-            ctx.render(MarkdownEditor::make("body")),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(RichText::make("note"), sink);
+        ctx.render(CodeEditor::make("snippet").syntax(CodeSyntax::Rust), sink);
+        ctx.render(MarkdownEditor::make("body"), sink);
     }
 }
 

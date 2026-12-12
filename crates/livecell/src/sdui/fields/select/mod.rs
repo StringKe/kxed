@@ -244,7 +244,7 @@ impl Select {
             );
         });
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 s.buf.push_raw(&panel_html);
                 s.merge_assets(&panel_assets);
             }),

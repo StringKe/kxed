@@ -2,8 +2,9 @@
 
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, Field, FieldChrome, IntoClosure, Lazy,
-    PreparedField, RenderSink, RenderSsr as _, SchemaComponent,
+    AssetCollector, ChoiceControlKind, Closure, ClosureCtx, ElementKind, Field, FieldChrome,
+    HtmlBuffer, IntoClosure, Lazy, PreEscaped, PreparedField, RenderSink, RenderSsr as _,
+    SchemaComponent,
 };
 use kxed::plugins::livecell::style;
 use kxed::view::view;
@@ -43,20 +44,26 @@ impl SchemaComponent for Rating {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, selected) = self.field.bind(&self.value, ctx);
         let stars = self.stars;
-        let group = Lazy::new(|sink: &mut RenderSink<'_>| {
-            let group_class = RATING_GROUP.default_classes();
+        let group_class = RATING_GROUP.default_classes();
+        let mut group_buf = HtmlBuffer::new();
+        let mut group_assets = AssetCollector::new();
+        {
+            let prepared_ref = &prepared;
+            let selected_ref = selected.as_str();
+            let mut group_sink = RenderSink::new(&mut group_buf, &mut group_assets);
             view! {
                 <div class={group_class} role="radiogroup">
                     {Lazy::new(|sink: &mut RenderSink<'_>| {
                         for star in 1..=stars {
-                            star_option(&prepared, star, &selected, sink);
+                            star_option(prepared_ref, star, selected_ref, sink);
                         }
                     })}
                 </div>
             }
-            .render_to(sink);
-        });
-        prepared.wrap(group, FieldChrome::Group, None, sink);
+            .render_to(&mut group_sink);
+        }
+        sink.merge_assets(&group_assets.finish());
+        prepared.wrap(PreEscaped(group_buf.into_string()), FieldChrome::Group, None, sink);
     }
 }
 

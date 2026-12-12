@@ -67,14 +67,14 @@ pub(super) fn render_view_ready<R: ResourceContract>(
         .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
     page.chrome().render(
         &ctx,
-        Lazy(|s| {
+        Lazy(|s: &mut crate::RenderSink<'_>| {
             crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
             hook_bridge::render_view_body(
                 &page.resource,
                 &ctx,
                 &page.record,
-                Lazy(|detail_sink| ctx.render(R::detail(&page.record), detail_sink)),
-                Lazy(|rel_sink| {
+                Lazy(|detail_sink: &mut crate::RenderSink<'_>| ctx.render(R::detail(&page.record), detail_sink)),
+                Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
                     if let Some(hooks) = &relation_hooks {
                         page.relations
                             .render(ctx, owner.as_deref(), hooks, rel_sink);

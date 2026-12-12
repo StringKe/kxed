@@ -4,7 +4,7 @@
 
 mod render;
 
-pub(super) use render::{render_slots, render_slots_with_assets};
+pub(super) use render::render_slots_with_assets;
 
 use super::brand::Brand;
 use super::theme_switch::ThemeSwitch;

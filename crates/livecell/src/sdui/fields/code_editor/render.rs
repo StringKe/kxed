@@ -22,7 +22,7 @@ impl CodeEditor {
         };
         let syntax = self.syntax;
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &wrap_attrs, |s2| {
                     if show_line_numbers {
                         render_gutter(&value, s2);

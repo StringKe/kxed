@@ -63,6 +63,7 @@ fn render_block(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_cards(
     subheading: Option<&str>,
     feedback: Option<&(String, bool)>,

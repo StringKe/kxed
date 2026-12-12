@@ -250,7 +250,7 @@ pub(crate) fn render_failure_outcome<R: ResourceContract>(
     let ctx = error_ctx(ctx, &slug, kind, error.page_status());
     page.render_outcome(
         &ctx,
-        Lazy(|s| {
+        Lazy(|s: &mut crate::RenderSink<'_>| {
             let back =
                 super::feedback::back_link(R::localized_plural_label(&ctx), list_url.clone());
             let view = super::feedback::failure_view(error, Some(back), location.clone());

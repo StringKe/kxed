@@ -232,6 +232,14 @@ pub use widgets::{
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 
 
+/// 关闭与移除键里的叉号图标（对读屏隐藏）。
+pub fn close_icon() -> crate::PreEscaped<String> {
+    crate::PreEscaped(format!(
+        r#"<span class="kxed-close-icon" aria-hidden="true">{}</span>"#,
+        icons::x().as_str()
+    ))
+}
+
 #[cfg(doctest)]
 #[doc = include_str!("../../docs/SDUI.md")]
 mod sdui_guide_examples {}

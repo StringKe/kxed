@@ -83,7 +83,7 @@ pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>, sink: &mut Rende
     let status = widget.status(ctx).unwrap_or_else(|| chrome.status(ctx));
     match status.state {
         crate::sdui::ViewState::Ready => {
-            chrome.card_with(ctx, Lazy(|s| widget.body(ctx, s)), status, sink);
+            chrome.card_with(ctx, Lazy(|s: &mut crate::RenderSink<'_>| widget.body(ctx, s)), status, sink);
         }
         crate::sdui::ViewState::Loading => {
             let mut skeleton_buf = HtmlBuffer::new();
@@ -97,7 +97,7 @@ pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>, sink: &mut Rende
                 let assets = skeleton_assets.finish();
                 chrome.card_loading(
                     ctx,
-                    Lazy(|s| {
+                    Lazy(|s: &mut crate::RenderSink<'_>| {
                         s.buf.push_raw(&html);
                         s.assets.extend_assets(&assets);
                     }),

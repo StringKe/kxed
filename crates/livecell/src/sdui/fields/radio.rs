@@ -106,7 +106,6 @@ impl Radio {
                         .id(&id)
                         .attr("type", "radio")
                         .name(&prepared.name)
-                        .class(ElementKind::RADIO.default_classes())
                         .attr("value", &value);
                     if self.boolean {
                         input = input.data("livecell-value", "boolean");
@@ -132,7 +131,7 @@ impl Radio {
             });
         });
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 s.buf.push_raw(&control_html);
                 s.merge_assets(&control_assets);
             }),

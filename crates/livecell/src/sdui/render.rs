@@ -8,6 +8,8 @@ use crate::sdui::{
 pub trait SchemaRender {
     fn render<C: SchemaComponent>(&self, component: C, sink: &mut RenderSink<'_>);
 
+    fn render_ref<C: SchemaComponent>(&self, component: &C, sink: &mut RenderSink<'_>);
+
     fn render_to_string<C: SchemaComponent>(&self, component: C) -> String {
         render_to_string(|sink| self.render(component, sink))
     }
@@ -15,6 +17,10 @@ pub trait SchemaRender {
 
 impl SchemaRender for RenderCtx<'_> {
     fn render<C: SchemaComponent>(&self, component: C, sink: &mut RenderSink<'_>) {
+        self.render_ref(&component, sink);
+    }
+
+    fn render_ref<C: SchemaComponent>(&self, component: &C, sink: &mut RenderSink<'_>) {
         let ctx = match (self.schema_state(), self.viewer()) {
             (Some(state), Some(viewer)) => ClosureCtx::for_render(
                 self.validation_errors(),

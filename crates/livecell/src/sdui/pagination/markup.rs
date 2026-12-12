@@ -99,6 +99,7 @@ pub(crate) fn render_link(
 }
 
 /// 页码按钮的骨架。无处可去的控件由调用方加 `disabled`：没有 href 的 `<a>` 不可聚焦，键盘用户会直接跳过它而不知道原因。
+#[allow(dead_code)]
 pub(crate) fn button_attrs(label: &str) -> AttrBag {
     AttrBag::new()
         .class(PAGINATION_ITEM.default_classes())

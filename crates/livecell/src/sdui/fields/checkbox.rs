@@ -34,7 +34,7 @@ impl Checkbox {
             attrs = attrs.boolean("checked", true);
         }
         prepared.wrap(
-            Lazy(|s| write_void_el(s.buf, "input", &attrs)),
+            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &attrs)),
             FieldChrome::Boolean,
             Some(ElementKind::CHECKBOX_FIELD.default_classes()),
             sink,

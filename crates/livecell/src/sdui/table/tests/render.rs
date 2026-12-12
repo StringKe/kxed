@@ -131,8 +131,8 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     let first = Table::make(&located(None).await)
         .column(TextColumn::make("name"))
         .render_schema_to_string(&context.ctx());
-    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" type=\"button\" aria-label=\"Previous\" disabled><span class=\"kxed-pagination-icon\" data-icon=\"prev\" aria-hidden=\"true\"></span></button></li>"), "{first}");
-    assert!(first.contains("<a class=\"kxed-pagination-item\" href=\"/users\" aria-label=\"Page 1\" data-livecell-navigate=\"\" aria-current=\"page\">1</a>"), "{first}");
+    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
+    assert!(first.contains("<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" data-livecell-navigate=\"\" href=\"/users\">1</a>"), "{first}");
     assert!(first.contains("href=\"/users?users_page=2\""));
     assert!(
         first.contains("href=\"/users?users_page=3\""),
@@ -150,7 +150,7 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     let last = Table::make(&located(Some("users_page=4")).await)
         .column(TextColumn::make("name"))
         .render_schema_to_string(&context.ctx());
-    assert!(last.contains("<button class=\"kxed-pagination-item\" type=\"button\" aria-label=\"Next\" disabled><span class=\"kxed-pagination-icon\" data-icon=\"next\" aria-hidden=\"true\"></span></button>"), "{last}");
+    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"), "{last}");
     assert!(last.contains("rel=\"prev\""));
 }
 
@@ -202,7 +202,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
     );
     assert!(
         middle.contains(
-            "href=\"/users?users_page=5\" aria-label=\"Page 5\" data-livecell-navigate=\"\" aria-current=\"page\">5</a>"
+            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
         ),
         "{middle}"
     );

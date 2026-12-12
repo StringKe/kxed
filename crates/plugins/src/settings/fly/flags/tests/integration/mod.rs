@@ -115,6 +115,7 @@ async fn send_commit(
         payload: Value::Object(serde_json::Map::new()),
         updates,
         calls,
+        last_applied_seq: None,
     };
     let response = runtime.handle(message, viewer).await.unwrap();
     *revision = response.revision;

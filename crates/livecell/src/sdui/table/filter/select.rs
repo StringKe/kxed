@@ -281,14 +281,15 @@ impl SelectFilter {
             let mut input_attrs = AttrBag::new()
                 .class(ElementKind::CHECKBOX.default_classes())
                 .attr("type", "checkbox")
-                .attr("value", &option_value)
-                .data("livecell-model", &target)
-                .data("livecell-events", "change")
-                .data("livecell-debounce", "0")
-                .data("livecell-value", "array");
+                .attr("value", &option_value);
             if contains_option(value, &option_value) {
                 input_attrs = input_attrs.bool_attr("checked", true);
             }
+            input_attrs = input_attrs
+                .data("livecell-debounce", "0")
+                .data("livecell-events", "change")
+                .data("livecell-model", &target)
+                .data("livecell-value", "array");
             sink.buf.push_static("<label");
             label_attrs.write_to(sink.buf);
             sink.buf.push_static("><input");

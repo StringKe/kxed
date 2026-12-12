@@ -139,7 +139,7 @@ impl SchemaComponent for Tree {
                 .push_attr_escaped(ElementKind::TREE_SHOW_LINE.default_classes());
         }
         sink.buf.push_static("\" data-livecell-key=\"tree:");
-        sink.buf.push_attr_escaped(self.state.field_root());
+        sink.buf.push_attr_escaped(&self.state.field_root());
         sink.buf.push_static("\">");
         if self.searchable.get(ctx) {
             let placeholder = self.search_placeholder.get(ctx);
@@ -215,7 +215,7 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
         .push_attr_escaped(ElementKind::TREE_LIST.default_classes());
     sink.buf
         .push_static("\" role=\"tree\" data-livecell-tree=\"");
-    sink.buf.push_attr_escaped(markup.state.field_root());
+    sink.buf.push_attr_escaped(&markup.state.field_root());
     sink.buf.push_static("\"");
     if let Some(label) = markup.label.as_deref().filter(|label| !label.is_empty()) {
         sink.buf.push_static(" aria-label=\"");

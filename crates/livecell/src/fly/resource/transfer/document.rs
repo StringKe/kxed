@@ -79,7 +79,7 @@ fn framed(
     let shell = frame.render(
         language,
         title,
-        Lazy(|sink| {
+        Lazy(|sink: &mut crate::RenderSink<'_>| {
             sink.buf.push_static("<div class=\"kxed-fly-transfer\">");
             for block in &blocks {
                 block.render_to(sink);
@@ -199,7 +199,7 @@ pub(super) fn upload_form(
         sink.buf.push_static("\">");
 
         sink.buf
-            .push_static("<input type=\"hidden\" name=\"csrf\" value=\"");
+            .push_static("<input name=\"csrf\" type=\"hidden\" value=\"");
         sink.buf.push_attr_escaped(csrf);
         sink.buf.push_static("\">");
 
@@ -245,7 +245,7 @@ pub(super) fn error_receipt_form(
         sink.buf.push_static("\">");
 
         sink.buf
-            .push_static("<input type=\"hidden\" name=\"csrf\" value=\"");
+            .push_static("<input name=\"csrf\" type=\"hidden\" value=\"");
         sink.buf.push_attr_escaped(csrf);
         sink.buf.push_static("\">");
 

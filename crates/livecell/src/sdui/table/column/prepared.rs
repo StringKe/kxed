@@ -53,15 +53,16 @@ impl RecordLink {
 
     pub fn wrap(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
         if let Some(url) = &self.url {
-            let mut attrs = AttrBag::new()
-                .class(ElementKind::LINK.default_classes())
-                .attr("href", url);
-            attrs = if self.open_in_new_tab {
+            let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
+            let attrs = if self.open_in_new_tab {
                 attrs
+                    .attr("href", url)
                     .attr("target", "_blank")
                     .attr("rel", "noopener noreferrer")
             } else {
-                declare_skeleton(attrs.data("livecell-navigate", ""), self.skeleton)
+                declare_skeleton(attrs, self.skeleton)
+                    .data("livecell-navigate", "")
+                    .attr("href", url)
             };
             sink.buf.push_static("<a");
             attrs.write_to(sink.buf);
@@ -217,16 +218,17 @@ impl<'a> PreparedColumn<'a> {
             self.record_linked(content, sink);
             return;
         }
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::LINK.default_classes())
-            .attr("href", url);
-        if self.column.open_in_new_tab {
-            attrs = attrs
+        let attrs = AttrBag::new().class(ElementKind::LINK.default_classes());
+        let attrs = if self.column.open_in_new_tab {
+            attrs
+                .attr("href", url)
                 .attr("target", "_blank")
-                .attr("rel", "noopener noreferrer");
+                .attr("rel", "noopener noreferrer")
         } else {
-            attrs = declare_skeleton(attrs.data("livecell-navigate", ""), self.column.skeleton);
-        }
+            declare_skeleton(attrs, self.column.skeleton)
+                .data("livecell-navigate", "")
+                .attr("href", url)
+        };
         sink.buf.push_static("<a");
         attrs.write_to(sink.buf);
         sink.buf.push_static(">");

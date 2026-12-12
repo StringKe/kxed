@@ -350,3 +350,9 @@ impl Stat {
         }
     }
 }
+
+impl crate::sdui::SchemaComponent for Stat {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render(ctx, sink);
+    }
+}

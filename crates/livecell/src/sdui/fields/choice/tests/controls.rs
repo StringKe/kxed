@@ -16,13 +16,13 @@ fn radio_boolean_selects_the_value_a_toggle_wrote() {
     assert!(html.contains("Ja") && html.contains("Nein"), "{html}");
     assert!(
         html.contains(
-            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"1\""
+            "data-livecell-bind=\"field:agree\" id=\"agree-0\" type=\"radio\" name=\"agree\" value=\"1\" data-livecell-value=\"boolean\" checked"
         ),
         "{html}"
     );
     assert!(
         !html.contains(
-            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"0\""
+            "data-livecell-bind=\"field:agree\" id=\"agree-1\" type=\"radio\" name=\"agree\" value=\"0\" data-livecell-value=\"boolean\" checked"
         ),
         "{html}"
     );
@@ -51,9 +51,10 @@ fn form_boolean_controls_agree_with_truthy_for_every_stored_shape() {
             "{stored}: {checkbox}"
         );
         let selected = if expected { "1" } else { "0" };
+        let index = if expected { 0 } else { 1 };
         assert!(
             radio.contains(&format!(
-                "checked data-livecell-bind=\"field:flag\" data-livecell-value=\"boolean\" name=\"flag\" type=\"radio\" value=\"{selected}\""
+                "data-livecell-bind=\"field:flag\" id=\"flag-{index}\" type=\"radio\" name=\"flag\" value=\"{selected}\" data-livecell-value=\"boolean\" checked"
             )),
             "{stored}: {radio}"
         );
@@ -150,7 +151,7 @@ fn toggle_buttons_boolean_normalises_a_stored_boolean_literal() {
 
     assert!(
         html.contains(
-            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"1\""
+            "data-livecell-bind=\"field:agree\" id=\"agree-0\" type=\"radio\" name=\"agree\" value=\"1\" data-livecell-value=\"boolean\" checked"
         ),
         "{html}"
     );

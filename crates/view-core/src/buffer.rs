@@ -163,6 +163,13 @@ pub fn is_url_attr(name: &str) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PreEscaped<T>(pub T);
 
+impl<T> PreEscaped<T> {
+    #[inline]
+    pub const fn new(inner: T) -> Self {
+        Self(inner)
+    }
+}
+
 impl<T: AsRef<str>> PreEscaped<T> {
     #[inline]
     pub fn as_str(&self) -> &str {
@@ -229,6 +236,11 @@ impl HtmlBuffer {
     #[inline]
     pub fn push_raw(&mut self, s: &str) {
         self.inner.push_str(s);
+    }
+
+    #[inline]
+    pub fn push_text(&mut self, s: &str) {
+        self.push_escaped(s);
     }
 
     #[inline]

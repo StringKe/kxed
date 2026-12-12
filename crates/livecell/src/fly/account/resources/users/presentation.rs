@@ -160,7 +160,7 @@ mod presentation_tests {
             .capabilities()
             .declared_columns()
             .contains(&"id".to_owned()));
-        let html = tbl.render().into_string();
+        let html = tbl.render_to_string();
         assert!(html.contains("alice"), "{html}");
         assert!(html.contains(r#"type="checkbox" value="id""#), "{html}");
         assert!(!html.contains(">usr_hidden_default_999<"), "{html}");
@@ -171,7 +171,13 @@ mod presentation_tests {
     fn users_form_renders_two_column_section_and_grid_with_expected_fields() {
         let schema = form();
         assert_eq!(schema.field_names(), vec!["username", "display_name"]);
-        let html = schema.render(&ClosureCtx::empty()).into_string();
+        let html = {
+            let mut buf = crate::HtmlBuffer::new();
+            let mut assets = crate::AssetCollector::new();
+            let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+            schema.render(&ClosureCtx::empty(), &mut sink);
+            buf.into_string()
+        };
         assert!(html.contains("kxed-section"), "{html}");
         assert!(html.contains("kxed-grid"), "{html}");
         assert!(html.contains("--kxed-cols:2"), "{html}");

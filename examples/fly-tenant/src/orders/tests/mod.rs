@@ -308,11 +308,11 @@ fn amounts_render_with_currency_and_two_decimals_and_the_column_aligns_right() {
         json!({"id": 1, "reference": "A-1", "title": "t", "amount": 1234567, "owner": "ada"});
     let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(vec![record.clone()])));
     runtime().block_on(state.load());
-    let table = Orders::table(&state).render().into_string();
+    let table = Orders::table(&state).render_to_string();
     let cell = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
     assert!(table.contains(cell), "{table}");
     assert!(table.contains("¥1,234,567.00"), "{table}");
-    let detail = Orders::infolist(&record).render().into_string();
+    let detail = Orders::infolist(&record).render_to_string();
     assert!(!detail.contains("text-align:end"), "{detail}");
     assert!(detail.contains("¥1,234,567.00"), "{detail}");
 }

@@ -110,7 +110,7 @@ impl LiveComponent for ClusterPage {
         let note = &self.note;
         let announcement = &self.announcement;
         sink.buf.push_raw("<section>");
-        view! { <h1>"Livecell Cluster Demo"</h1> }.render_ssr(sink);
+        view! { <h1>"Livecell Cluster Demo"</h1> }.render_to(sink);
         render_cluster_form(ctx, note, &self.token_key, sink);
         view! {
             <p>{format!("Note: {note}")}</p>

@@ -189,7 +189,7 @@ impl Autocomplete {
             (interactive, target, input_attrs, root_attrs, popup_data)
         };
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &root_attrs, |s2| {
                     write_void_el(s2.buf, "input", &input_attrs);
                     if interactive {

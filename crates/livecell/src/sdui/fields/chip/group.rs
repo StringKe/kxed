@@ -126,7 +126,7 @@ impl ChipGroup {
         let group_attrs = AttrBag::new().class(CHIP_GROUP.default_classes());
         let text_attrs = AttrBag::new().class(CHIP_TEXT.default_classes());
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &group_attrs, |s2| {
                     for (item_attrs, input_attrs, label) in &items {
                         write_el(s2, "label", item_attrs, |s3| {

@@ -130,6 +130,9 @@ fn menu_without_visible_items_renders_nothing() {
 
 #[test]
 fn menu_ships_its_stylesheet() {
-    let html = Menu::make("More").action(Action::make("edit")).render();
-    assert_ne!(html.assets(), &crate::sdui::Assets::default());
+    let mut buf = crate::HtmlBuffer::new();
+    let mut assets = crate::AssetCollector::new();
+    let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+    Menu::make("More").action(Action::make("edit")).render(&mut sink);
+    assert!(!assets.finish().is_empty());
 }

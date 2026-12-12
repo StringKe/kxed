@@ -17,18 +17,17 @@ impl LiveComponent for FormPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(TextInput::make("name").live()),
-            ctx.render(TextInput::make("note")),
-            ctx.render(
-                Select::make("region")
-                    .options([SelectOption::new("eu", "EU"), SelectOption::new("us", "US")])
-                    .multiple()
-                    .searchable(),
-            ),
-            ctx.render(FileUpload::make("attachment")),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(TextInput::make("name").live(), sink);
+        ctx.render(TextInput::make("note"), sink);
+        ctx.render(
+            Select::make("region")
+                .options([SelectOption::new("eu", "EU"), SelectOption::new("us", "US")])
+                .multiple()
+                .searchable(),
+            sink,
+        );
+        ctx.render(FileUpload::make("attachment"), sink);
     }
 }
 
@@ -65,11 +64,9 @@ impl LiveComponent for SecretsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(TextInput::make("name").live()),
-            ctx.render(TextInput::make("password").password().live()),
-            ctx.render(TextInput::make("pin").password().restorable()),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(TextInput::make("name").live(), sink);
+        ctx.render(TextInput::make("password").password().live(), sink);
+        ctx.render(TextInput::make("pin").password().restorable(), sink);
     }
 }

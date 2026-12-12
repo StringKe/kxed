@@ -193,9 +193,17 @@ fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
         message: "Saved".to_string(),
         read: false,
     };
-    let notification = crate::sdui::NotificationTheme::new()
-        .render_localized(std::slice::from_ref(&record), &english)
-        .into_string();
+    let notification = {
+        let mut buf = crate::HtmlBuffer::new();
+        let mut assets = crate::AssetCollector::new();
+        let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+        crate::sdui::NotificationTheme::new().render_localized(
+            std::slice::from_ref(&record),
+            &english,
+            &mut sink,
+        );
+        buf.into_string()
+    };
     assert!(
         notification.contains("aria-label=\"Dismiss\""),
         "{notification}"

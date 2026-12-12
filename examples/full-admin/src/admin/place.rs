@@ -186,16 +186,16 @@ impl LiveComponent for Place {
     }
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let submit = Button::make("提交订单")
-            .action("place")
-            .color(Color::Primary);
-        let cancel = Link::make("返回订单列表", self.ctx.url("/orders"));
-        let schema = self.schema();
         ResourcePage::make("代客下单")
             .subheading("电话或门店客户由店员代为下单，下单即确认收款")
             .render(
                 &ctx,
                 Lazy::new(|sink: &mut RenderSink<'_>| {
+                    let submit = Button::make("提交订单")
+                        .action("place")
+                        .color(Color::Primary);
+                    let cancel = Link::make("返回订单列表", self.ctx.url("/orders"));
+                    let schema = self.schema();
                     render_form(&ctx, schema, submit, Some(cancel), sink);
                 }),
                 sink,

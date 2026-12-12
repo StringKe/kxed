@@ -21,20 +21,21 @@ impl LiveComponent for OrderForm {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(TextInput::make("reference")),
-            ctx.render(TextInput::make("title").live()),
-            ctx.render(
-                Radio::make("plan")
-                    .options([RadioOption::new("a", "A"), RadioOption::new("b", "B")]),
-            ),
-            ctx.render(CheckboxList::make("roles").options([
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(TextInput::make("reference"), sink);
+        ctx.render(TextInput::make("title").live(), sink);
+        ctx.render(
+            Radio::make("plan").options([RadioOption::new("a", "A"), RadioOption::new("b", "B")]),
+            sink,
+        );
+        ctx.render(
+            CheckboxList::make("roles").options([
                 CheckboxOption::new("ops", "Ops"),
                 CheckboxOption::new("dev", "Dev"),
-            ])),
-            ctx.render(TextInput::make("secret").password()),
-        ])
+            ]),
+            sink,
+        );
+        ctx.render(TextInput::make("secret").password(), sink);
     }
 
     fn schema_state(&self) -> Value {

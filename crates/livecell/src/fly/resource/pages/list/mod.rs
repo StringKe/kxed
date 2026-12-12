@@ -263,10 +263,10 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::List, error.page_status());
             self.chrome().render(
                 &ctx,
-                Lazy(|s| {
+                Lazy(|s: &mut crate::RenderSink<'_>| {
                     hook_bridge::wrap_error_body(
                         &ctx,
-                        Lazy(|inner| ctx.render(self.body(), inner)),
+                        Lazy(|inner: &mut crate::RenderSink<'_>| ctx.render(self.body(), inner)),
                         s,
                     );
                 }),
@@ -277,13 +277,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::List, None);
         self.chrome().render(
             &ctx,
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                 hook_bridge::render_list_body(
                     self.resource.as_ref(),
                     &ctx,
-                    Lazy(|w| self.render_header_widgets(ctx, w)),
-                    Lazy(|b| ctx.render(self.body(), b)),
+                    Lazy(|w: &mut crate::RenderSink<'_>| self.render_header_widgets(ctx, w)),
+                    Lazy(|b: &mut crate::RenderSink<'_>| ctx.render(self.body(), b)),
                     s,
                 );
             }),

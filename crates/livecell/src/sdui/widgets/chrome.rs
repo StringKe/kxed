@@ -156,7 +156,7 @@ impl WidgetChrome {
                 let status_copy = shown.clone();
                 self.assemble(
                     ctx,
-                    Lazy(|s| status::body(&status_copy, ctx, s)),
+                    Lazy(|s: &mut crate::RenderSink<'_>| status::body(&status_copy, ctx, s)),
                     shown,
                     sink,
                 );

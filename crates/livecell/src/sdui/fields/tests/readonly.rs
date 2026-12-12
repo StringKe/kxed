@@ -122,7 +122,7 @@ impl SchemaComponent for PlanCard {
             .name(&prepared.name)
             .attr("value", "a");
         prepared.wrap(
-            Lazy(|s| write_void_el(s.buf, "input", &control)),
+            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &control)),
             FieldChrome::Group,
             None,
             sink,
@@ -156,7 +156,7 @@ impl SchemaComponent for PermissionMatrix {
             })
             .collect();
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 for row in &rows {
                     write_void_el(s.buf, "input", row);
                 }

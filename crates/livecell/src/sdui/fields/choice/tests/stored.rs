@@ -46,15 +46,15 @@ fn stored_selections_win_over_declared_defaults() {
             .multiple()
     };
     let html = render(json!({"roles": ["editor"]}), roles());
-    assert!(html.contains("checked data-livecell-bind=\"field:roles\" data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"editor\""), "{html}");
-    assert!(!html.contains("checked data-livecell-bind=\"field:roles\" data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"admin\""), "{html}");
+    assert!(html.contains("data-livecell-bind=\"field:roles\" id=\"roles-1\" type=\"checkbox\" name=\"roles\" value=\"editor\" data-livecell-value=\"array\" checked"), "{html}");
+    assert!(!html.contains("data-livecell-bind=\"field:roles\" id=\"roles-0\" type=\"checkbox\" name=\"roles\" value=\"admin\" data-livecell-value=\"array\" checked"), "{html}");
     let html = render(
         json!({"agree": false}),
         ToggleButtons::make("agree").boolean().value("true"),
     );
     assert!(
         html.contains(
-            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"0\""
+            "data-livecell-bind=\"field:agree\" id=\"agree-1\" type=\"radio\" name=\"agree\" value=\"0\" data-livecell-value=\"boolean\" checked"
         ),
         "{html}"
     );

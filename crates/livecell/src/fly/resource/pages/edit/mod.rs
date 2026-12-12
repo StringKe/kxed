@@ -271,7 +271,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::Edit, error.page_status());
             self.chrome().render_outcome(
                 &ctx,
-                Lazy(|s| {
+                Lazy(|s: &mut crate::RenderSink<'_>| {
                     let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
                     ctx.render(failure_view(error, Some(back), self.location.clone()), s);
                 }),
@@ -283,13 +283,13 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         self.version.remember(&ctx, R::version_field());
         self.chrome().render(
             &ctx,
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                 hook_bridge::wrap_edit_body(
                     &self.resource,
                     &ctx,
                     &self.record,
-                    Lazy(|inner| {
+                    Lazy(|inner: &mut crate::RenderSink<'_>| {
                         let submit = if self.refresh_pending {
                             Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
                                 .action(submit::ACTION_RELOAD)

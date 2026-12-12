@@ -16,10 +16,12 @@ use std::sync::Arc;
 type PageEventHandler =
     Arc<dyn Fn(ComponentEvent, Value) -> ComponentFuture<'static, LiveResult> + Send + Sync>;
 
+type GridItemRenderFn = Box<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
+
 struct GridItem {
     span: u8,
     kind: &'static str,
-    render: Box<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>,
+    render: GridItemRenderFn,
 }
 
 /// 声明式组合页：类似 Filament v5 `content(Schema)`，直接实现 `LiveComponent`。
@@ -243,7 +245,7 @@ impl LiveComponent for PageSchema {
         let closure_ctx = closure_ctx(&ctx, &self.state);
         page.render(
             &ctx,
-            Lazy(|sink| {
+            Lazy(|sink: &mut crate::RenderSink<'_>| {
                 sink.buf.push_static("<div class=\"");
                 sink.buf.push_attr_escaped(ElementKind::GRID.default_classes());
                 sink.buf.push_static(

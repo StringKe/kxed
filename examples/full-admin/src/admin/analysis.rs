@@ -341,7 +341,7 @@ impl LiveComponent for Analysis {
             .action(Schema::new().component(range))
             .render(
                 &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
                 sink,
             );
     }

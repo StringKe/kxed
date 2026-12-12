@@ -195,9 +195,9 @@ pub(super) fn header_cell(
     // 排序走链接而不是按钮：单列点击切换主排序，Shift+点击走 data-kxed-multi-sort-url 组合排序。
     let link_attrs = AttrBag::new()
         .class(ElementKind::TABLE_SORT.default_classes())
-        .attr("href", frame.state.sort_url(key))
+        .data("kxed-multi-sort-url", frame.state.multi_sort_url(key))
         .data("livecell-navigate", "")
-        .data("kxed-multi-sort-url", frame.state.multi_sort_url(key));
+        .attr("href", frame.state.sort_url(key));
     sink.buf.push_static("<a");
     link_attrs.write_to(sink.buf);
     sink.buf.push_static(">");

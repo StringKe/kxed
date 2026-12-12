@@ -65,7 +65,7 @@ impl LiveComponent for Placed {
                 .extra(Schema::new().component(again));
             ResourcePage::make("下单结果").render(
                 &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&view, sink)),
                 sink,
             );
             return;
@@ -94,7 +94,7 @@ impl LiveComponent for Placed {
             .extra(Schema::new().component(detail).component(again));
         ResourcePage::make("下单结果").render(
             &ctx,
-            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&view, sink)),
             sink,
         );
     }
@@ -145,7 +145,7 @@ impl LiveComponent for Failed {
             .extra(Schema::new().component(back).component(orders));
         ResourcePage::make("下单结果").render(
             &ctx,
-            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&view, sink)),
             sink,
         );
     }

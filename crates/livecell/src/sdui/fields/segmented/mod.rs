@@ -138,7 +138,7 @@ impl SegmentedControl {
             .class(SEGMENTED_ICON.default_classes())
             .aria("hidden", "true");
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &group, |s| {
                     for (label_attrs, input, icon, label_text) in &resolved {
                         write_el(s, "label", label_attrs, |s| {

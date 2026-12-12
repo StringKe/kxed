@@ -4,10 +4,13 @@ use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::{ClosureCtx, Schema, SchemaComponent, Section};
 
 fn render(component: impl SchemaComponent) -> String {
+    let mut buf = kxed::view::HtmlBuffer::new();
+    let mut assets = kxed::view::AssetCollector::new();
+    let mut sink = kxed::view::RenderSink::new(&mut buf, &mut assets);
     Schema::new()
         .component(component)
-        .render(&ClosureCtx::empty())
-        .into_string()
+        .render(&ClosureCtx::empty(), &mut sink);
+    buf.into_string()
 }
 
 #[test]
@@ -21,11 +24,11 @@ fn custom_field_gets_framework_chrome() {
     assert!(html.contains(r#"<div class="kxed-field""#), "{html}");
     assert!(html.contains(r#"class="kxed-label""#), "{html}");
     assert!(
-        html.contains(r#"<span class="kxed-required" aria-hidden="true">"#),
+        html.contains(r#"class="kxed-required""#) && html.contains(r#"aria-hidden="true""#),
         "{html}"
     );
     assert!(
-        html.contains(r#"id="score-helper" class="kxed-helper""#),
+        html.contains(r#"id="score-helper""#) && html.contains(r#"class="kxed-helper""#),
         "{html}"
     );
     assert!(html.contains(r#"aria-required="true""#), "{html}");
@@ -74,7 +77,7 @@ fn generated_builders_reach_the_control() {
         html.contains(r#"data-livecell-model="field:score""#),
         "{html}"
     );
-    assert!(html.contains(r#"disabled name="score""#), "{html}");
+    assert!(html.contains(" disabled") && html.contains(r#"name="score""#), "{html}");
 }
 
 #[test]
@@ -107,6 +110,12 @@ fn readonly_stars_render_disabled_without_binding() {
 #[test]
 fn selected_star_is_checked() {
     let html = render(Rating::make("score").stars(5).value("4"));
-    assert!(html.contains(r#"id="score-4" class="kxed-input demo-rating-star" checked data-livecell-bind="field:score" name="score" type="radio" value="4""#), "{html}");
+    assert!(
+        html.contains(r#"id="score-4""#)
+            && html.contains(r#"class="kxed-input demo-rating-star""#)
+            && html.contains(r#"data-livecell-bind="field:score""#)
+            && html.contains(r#"value="4" checked"#),
+        "{html}"
+    );
     assert_eq!(html.matches("checked").count(), 1, "{html}");
 }

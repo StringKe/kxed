@@ -155,7 +155,7 @@ impl NumberInput {
         let controls_attrs = AttrBag::new().class(NUMBER_CONTROLS.default_classes());
 
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &wrap_attrs, |s| {
                     if let Some(prefix) = &prefix {
                         render_affix(prefix, s);

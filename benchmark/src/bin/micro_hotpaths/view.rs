@@ -44,6 +44,7 @@ fn bench_view_ssr_table() {
     let started = Instant::now();
     let mut bytes = 0usize;
     for _ in 0..iters {
+        let rows = rows.as_slice();
         buf.clear();
         assets.clear();
         let mut sink = RenderSink::new(&mut buf, &mut assets);
@@ -59,7 +60,7 @@ fn bench_view_ssr_table() {
                         </tr>
                     </thead>
                     <tbody>
-                        @for row in rows.iter() {
+                        @for row in rows.iter() key=row.id {
                             <tr data-id={row.id} data-status={row.status}>
                                 <td>{row.id}</td>
                                 <td>{row.name.as_str()}</td>

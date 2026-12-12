@@ -17,6 +17,16 @@ fn tag<'a>(reply: &'a Reply, class_name: &str) -> &'a str {
     element(&reply.html, class_name).unwrap_or_else(|| panic!("{class_name}: {}", reply.html))
 }
 
+fn has_stylesheet(html: &str, filename: &str) -> bool {
+    html.split('<')
+        .filter_map(|part| part.split_once('>').map(|(tag, _)| tag))
+        .any(|tag| {
+            tag.starts_with("link ")
+                && tag.contains("rel=\"stylesheet\"")
+                && tag.contains(filename)
+        })
+}
+
 fn assert_alert(reply: &Reply, kind: &str, role: &str, message: &str) {
     let alert = tag(reply, "kxed-alert");
     assert!(alert.contains(&format!("data-kind=\"{kind}\"")), "{alert}");
@@ -29,8 +39,9 @@ fn assert_alert(reply: &Reply, kind: &str, role: &str, message: &str) {
         reply.html
     );
     assert!(
-        reply.html.contains(".kxed-alert {"),
-        "feedback style missing"
+        has_stylesheet(&reply.html, "feedback.css"),
+        "feedback style missing: {}",
+        reply.html
     );
     assert!(
         element(&reply.html, "kxed-result").is_none(),
@@ -209,8 +220,9 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
         assert!(extra.contains("href=\"/account/login\""), "{extra}");
         assert!(extra.contains(recovery), "{extra}");
         assert!(
-            reply.html.contains(".kxed-result {"),
-            "feedback style missing"
+            has_stylesheet(&reply.html, "feedback.css"),
+            "feedback style missing: {}",
+            reply.html
         );
         assert!(
             element(&reply.html, "kxed-alert").is_none(),

@@ -7,39 +7,44 @@ impl LiveComponent for OwnedFields {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(
-                Repeater::make("members")
-                    .schema(Schema::new().component(TextInput::make("email").live())),
-            ),
-            ctx.render(
-                Select::make("status")
-                    .options([
-                        SelectOption::new("open", "Open"),
-                        SelectOption::new("closed", "Closed"),
-                    ])
-                    .searchable(),
-            ),
-            ctx.render(Wizard::make("onboarding").steps([
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(
+            Repeater::make("members")
+                .schema(Schema::new().component(TextInput::make("email").live())),
+            sink,
+        );
+        ctx.render(
+            Select::make("status")
+                .options([
+                    SelectOption::new("open", "Open"),
+                    SelectOption::new("closed", "Closed"),
+                ])
+                .searchable(),
+            sink,
+        );
+        ctx.render(
+            Wizard::make("onboarding").steps([
                 Step::make("Profile").schema(Schema::new().component(TextInput::make("name"))),
                 Step::make("Team").schema(Schema::new().component(TextInput::make("role"))),
-            ])),
-            ctx.render(KeyValue::make("headers").live()),
-            ctx.render(TagsInput::make("tags").live()),
-            ctx.render(
-                Builder::make("content").types([BuilderType::new("hero", "Hero")
-                    .schema(Schema::new().component(TextInput::make("headline").live()))]),
-            ),
-            ctx.render(Checkbox::make("agree").live()),
-            ctx.render(Toggle::make("enabled").live()),
-            ctx.render(Slider::make("volume").live()),
-            ctx.render(
-                Radio::make("choice")
-                    .options([RadioOption::new("a", "A"), RadioOption::new("b", "B")])
-                    .live(),
-            ),
-        ])
+            ]),
+            sink,
+        );
+        ctx.render(KeyValue::make("headers").live(), sink);
+        ctx.render(TagsInput::make("tags").live(), sink);
+        ctx.render(
+            Builder::make("content").types([BuilderType::new("hero", "Hero")
+                .schema(Schema::new().component(TextInput::make("headline").live()))]),
+            sink,
+        );
+        ctx.render(Checkbox::make("agree").live(), sink);
+        ctx.render(Toggle::make("enabled").live(), sink);
+        ctx.render(Slider::make("volume").live(), sink);
+        ctx.render(
+            Radio::make("choice")
+                .options([RadioOption::new("a", "A"), RadioOption::new("b", "B")])
+                .live(),
+            sink,
+        );
     }
 }
 

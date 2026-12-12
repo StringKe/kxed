@@ -207,7 +207,7 @@ impl PinInput {
             carrier::carrier(carrier_prepared, &value, s);
         });
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &group, |s| {
                     for attrs in &cell_attrs {
                         write_void_el(s.buf, "input", attrs);

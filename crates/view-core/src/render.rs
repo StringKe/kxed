@@ -48,6 +48,13 @@ impl<'a> RenderSink<'a> {
     pub fn push_asset(&mut self, asset: Asset) {
         self.assets.push(asset);
     }
+
+    #[inline]
+    pub fn merge_assets(&mut self, assets: &Assets) {
+        for asset in assets.items() {
+            self.assets.push(asset.clone());
+        }
+    }
 }
 
 /// 核心 SSR 渲染 trait（严格保持 dyn-compatible，确保 `&dyn RenderSsr` 与 `Box<dyn RenderSsr>` 插件边界零摩擦）。
@@ -138,6 +145,70 @@ impl RenderSsr for bool {
     }
 }
 
+impl RenderSsr for u8 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_u64(u64::from(*self));
+    }
+}
+
+impl RenderSsr for u16 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_u64(u64::from(*self));
+    }
+}
+
+impl RenderSsr for i8 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_i64(i64::from(*self));
+    }
+}
+
+impl RenderSsr for i16 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_i64(i64::from(*self));
+    }
+}
+
+impl RenderSsr for isize {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_i64(*self as i64);
+    }
+}
+
+impl RenderSsr for f32 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_display_escaped(self);
+    }
+}
+
+impl RenderSsr for f64 {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_display_escaped(self);
+    }
+}
+
+impl RenderSsr for char {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        let mut buf = [0u8; 4];
+        sink.buf.push_escaped(self.encode_utf8(&mut buf));
+    }
+}
+
+impl RenderSsr for std::borrow::Cow<'_, str> {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(self.as_ref());
+    }
+}
+
 impl<T: AsRef<str>> RenderSsr for PreEscaped<T> {
     #[inline]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
@@ -179,6 +250,13 @@ impl<T: RenderSsr> RenderSsr for Vec<T> {
 
 /// 惰性闭包视图包装器（零中间分配）。
 pub struct Lazy<F>(pub F);
+
+impl<F: Fn(&mut RenderSink<'_>)> Lazy<F> {
+    #[inline]
+    pub fn new(f: F) -> Self {
+        Self(f)
+    }
+}
 
 impl<F: Fn(&mut RenderSink<'_>)> RenderSsr for Lazy<F> {
     #[inline]

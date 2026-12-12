@@ -151,7 +151,7 @@ where
                 };
                 ResourcePage::make(R::localized_plural_label(&ctx)).render_outcome(
                     &ctx,
-                    Lazy(|s| {
+                    Lazy(|s: &mut crate::RenderSink<'_>| {
                         let missing = ResultView::not_found()
                             .title(crate::fly::i18n::msg("fly-record-not-found"))
                             .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))

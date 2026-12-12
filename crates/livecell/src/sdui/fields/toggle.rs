@@ -75,7 +75,7 @@ impl Toggle {
         }
         let icons = self.resolve_state_icons(&ctx);
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_void_el(s.buf, "input", &input);
                 for (kind, icon) in &icons {
                     let span_attrs = AttrBag::new()

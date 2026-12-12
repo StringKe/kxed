@@ -1,6 +1,8 @@
 //! `markdown_to_html` 与 `markdown_body` 的公开合同：开启的四个扩展各自产出什么标签、关着的扩展不改写源文本、原始 HTML 与危险 URL 在哪一步被丢掉，以及代码内容的转义。断言只看返回的 HTML 字符串。
 
-use kxed_livecell::sdui::{markdown_body, markdown_to_html};
+use kxed_livecell::sdui::{
+    markdown_body, markdown_to_html, AssetCollector, HtmlBuffer, RenderSink, RenderSsr, ViewAsset,
+};
 
 #[test]
 fn tables_keep_the_alignment_declared_in_the_delimiter_row() {
@@ -187,28 +189,35 @@ fn code_keeps_its_content_as_text_in_both_block_and_span_form() {
 #[test]
 fn the_read_only_body_wraps_rendered_markdown_and_carries_its_stylesheet() {
     let body = markdown_body("# Title");
+    let mut buf = HtmlBuffer::new();
+    let mut collector = AssetCollector::new();
+    let mut sink = RenderSink::new(&mut buf, &mut collector);
+    body.render_to(&mut sink);
+    let rendered = buf.into_string();
+    let assets = collector.finish();
+
     assert!(
-        body.__rendered()
-            .starts_with("<div class=\"kxed-markdown-body\">"),
-        "{}",
-        body.__rendered()
+        rendered.starts_with("<div class=\"kxed-markdown-body\">"),
+        "{rendered}"
     );
-    assert!(
-        body.__rendered().contains("<h1>Title</h1>"),
-        "{}",
-        body.__rendered()
-    );
-    let keys: Vec<String> = body
-        .assets()
-        .descriptors()
+    assert!(rendered.contains("<h1>Title</h1>"), "{rendered}");
+    let hrefs: Vec<&str> = assets
+        .items()
         .iter()
-        .map(|descriptor| descriptor.key().to_string())
+        .filter_map(|asset| match asset {
+            ViewAsset::StyleSheet { href, .. } => Some(href.as_str()),
+            _ => None,
+        })
         .collect();
     assert!(
-        keys.iter().any(|key| key.contains("assets/markdown.css")),
-        "{keys:?}"
+        hrefs.iter().any(|href| href.ends_with("markdown.css")),
+        "{hrefs:?}"
     );
 
     // 空源不进 DOM，外层的 `:empty` 规则因此仍然成立。
-    assert!(markdown_body("   ").__rendered().is_empty());
+    let mut empty_buf = HtmlBuffer::new();
+    let mut empty_collector = AssetCollector::new();
+    let mut empty_sink = RenderSink::new(&mut empty_buf, &mut empty_collector);
+    markdown_body("   ").render_to(&mut empty_sink);
+    assert!(empty_buf.into_string().is_empty());
 }

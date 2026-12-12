@@ -336,7 +336,7 @@ fn transfer_single_and_framed_documents_include_dir_favicon_title_suffix_and_met
         vec![super::document::RenderedBlock::text("body")],
     );
     assert!(
-        single_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
+        single_html.contains("<html dir=\"rtl\" lang=\"ar\">"),
         "{single_html}"
     );
     assert!(

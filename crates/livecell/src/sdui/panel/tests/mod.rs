@@ -305,8 +305,7 @@ async fn render_reads_the_resolved_tree_and_never_asks_authz_again() {
         let html = PanelLayout::make()
             .navigation(tree.clone())
             .breadcrumb(Breadcrumb::from_navigation(&tree))
-            .render()
-            .into_string();
+            .render_to_string();
         assert!(html.contains("/orders"));
         assert!(html.contains("class=\"kxed-navigation\""));
     }

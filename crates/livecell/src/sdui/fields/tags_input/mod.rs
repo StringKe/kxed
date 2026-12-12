@@ -197,7 +197,7 @@ impl TagsInput {
         let field_name = prepared.name.clone();
         let control_attrs = AttrBag::new().class(ElementKind::TAGS_INPUT.default_classes());
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &control_attrs, |s| {
                     for (index, value) in &tags {
                         render_tag(&field_name, &target, *index, value, remove_label.as_deref(), s);

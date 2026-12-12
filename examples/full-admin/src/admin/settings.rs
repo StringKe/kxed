@@ -237,10 +237,11 @@ impl LiveComponent for Settings {
                 .iter()
                 .map(|(key, heading)| AnchorLink::new(anchor_id(key), *heading)),
         );
+        let anchor_ref = &anchor;
         let body = Lazy::new(|sink: &mut RenderSink<'_>| {
             view! {
                 <div>
-                    {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(anchor, sink))}
+                    {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(anchor_ref, sink))}
                     {Lazy::new(|sink: &mut RenderSink<'_>| {
                         render_form(
                             &ctx,

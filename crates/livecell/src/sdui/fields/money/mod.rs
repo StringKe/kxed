@@ -251,7 +251,7 @@ impl MoneyInput {
         let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
 
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &wrap_attrs, |s2| {
                     if let Some(prefix) = &prefix_raw {
                         render_affix_raw(prefix, false, s2);

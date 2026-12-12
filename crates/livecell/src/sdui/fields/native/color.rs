@@ -152,7 +152,7 @@ impl ColorPicker {
         let swatches_attrs = AttrBag::new().class(COLOR_SWATCHES.default_classes());
 
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &root, |s| {
                     write_el(s, "div", &wrap_attrs, |s| {
                         if let Some(prefix) = &prefix {

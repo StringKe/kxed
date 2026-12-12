@@ -71,11 +71,11 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         AttrBag::new()
             .id(&id)
             .class(ElementKind::QUERY_FILTER.default_classes())
+            .tabindex(-1)
             .role("search")
             .aria("label", area.text(&area.texts.label)),
         sheet_open(area),
     )
-    .tabindex(-1)
     .attr("x-ref", PANEL_REF)
     .attr("x-on:keydown.escape", "kxedEscape($event)")
     .data(

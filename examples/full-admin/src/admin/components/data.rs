@@ -291,7 +291,7 @@ impl LiveComponent for Stocktake {
             .subheading("按类目挑出规格逐个勾选，勾选只保存在本页")
             .render(
                 &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
                 sink,
             );
     }

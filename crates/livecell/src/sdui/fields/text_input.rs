@@ -179,7 +179,7 @@ impl TextInput {
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_void_el(s.buf, "input", &input);
                 if !datalist.is_empty() {
                     let list_attrs = AttrBag::new().id(&list_id);

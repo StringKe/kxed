@@ -242,7 +242,7 @@ impl Mentions {
             (textarea_attrs, root_attrs, query_input_attrs, popup_data)
         };
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &root_attrs, |s2| {
                     write_el(s2, "textarea", &textarea_attrs, |s3| {
                         s3.buf.push_escaped(&text);

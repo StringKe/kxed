@@ -215,7 +215,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
     assert_eq!(all_sessions.len(), 2);
     let sessions_page = dev1.get("/account/sessions").await;
     assert_eq!(sessions_page.status, StatusCode::OK);
-    let marker = "name=\"session_id\" type=\"hidden\" value=\"";
+    let marker = "type=\"hidden\" name=\"session_id\" value=\"";
     let start = sessions_page
         .html
         .find(marker)

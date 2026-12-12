@@ -74,6 +74,7 @@ impl Repeater {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_table_row(
         &self,
         prepared: &PreparedField<'_>,

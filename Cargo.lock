@@ -3656,6 +3656,7 @@ dependencies = [
  "kxed-sea-orm",
  "kxed-spreadsheet",
  "kxed-utils",
+ "kxed-view",
  "kxed-web-site",
  "libc",
  "loom",
@@ -3705,6 +3706,7 @@ dependencies = [
  "kxed-fred",
  "kxed-runtime",
  "kxed-sea-orm",
+ "kxed-view",
  "libc",
  "moka",
  "sha2 0.11.1",
@@ -3831,6 +3833,7 @@ dependencies = [
  "futures-util",
  "garde",
  "kxed",
+ "kxed-view",
  "nix 0.32.0",
  "tempfile",
 ]
@@ -3840,6 +3843,7 @@ name = "kxed-example-full-admin"
 version = "0.0.19-alpha"
 dependencies = [
  "kxed",
+ "kxed-view",
  "tempfile",
 ]
 
@@ -3886,6 +3890,7 @@ name = "kxed-example-livecell-cluster"
 version = "0.0.19-alpha"
 dependencies = [
  "kxed",
+ "kxed-view",
  "subtle",
 ]
 
@@ -3894,6 +3899,7 @@ name = "kxed-example-livecell-custom-field"
 version = "0.0.19-alpha"
 dependencies = [
  "kxed",
+ "kxed-view",
 ]
 
 [[package]]
@@ -3902,6 +3908,7 @@ version = "0.0.19-alpha"
 dependencies = [
  "garde",
  "kxed",
+ "kxed-view",
 ]
 
 [[package]]
@@ -4170,6 +4177,7 @@ dependencies = [
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
  "kxed-utils",
+ "kxed-view",
  "kxed-web-site",
  "lettre",
  "log",

@@ -150,7 +150,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         "POST /account/tokens under pure SSO cookie must reveal issued token: {}",
         issued.html
     );
-    let marker = "name=\"token_id\" type=\"hidden\" value=\"";
+    let marker = "type=\"hidden\" name=\"token_id\" value=\"";
     let start = issued
         .html
         .find(marker)

@@ -23,7 +23,7 @@ pub(super) fn render_dashboard_page(
         let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
         page.render(
             &ctx,
-            Lazy(|sink| {
+            Lazy(|sink: &mut crate::RenderSink<'_>| {
                 sink.buf
                     .push_static("<div class=\"kxed-dashboard-with-filters\">");
                 if !filters_before.is_empty() {
@@ -56,7 +56,7 @@ pub(super) fn render_dashboard_page(
         let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
         page.render(
             &ctx,
-            Lazy(|sink| {
+            Lazy(|sink: &mut crate::RenderSink<'_>| {
                 if !filters_before.is_empty() {
                     sink.buf.push_raw(&filters_before);
                 }

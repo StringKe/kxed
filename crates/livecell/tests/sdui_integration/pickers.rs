@@ -19,21 +19,25 @@ impl LiveComponent for Pickers {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let loaded = self.loaded.clone();
-        Html::fragment([
-            ctx.render(Cascader::make("region").options_with(move |_| {
+        ctx.render(
+            Cascader::make("region").options_with(move |_| {
                 let mut shanghai = CascaderOption::new("sh", "Shanghai").lazy();
                 if loaded.iter().any(|parent| parent == "sh") {
                     shanghai = shanghai.children([CascaderOption::new("pd", "Pudong")]);
                 }
                 vec![shanghai]
-            })),
-            ctx.render(Transfer::make("members").items([
+            }),
+            sink,
+        );
+        ctx.render(
+            Transfer::make("members").items([
                 TransferItem::new("1", "Alice"),
                 TransferItem::new("2", "Bob"),
-            ])),
-        ])
+            ]),
+            sink,
+        );
     }
 }
 

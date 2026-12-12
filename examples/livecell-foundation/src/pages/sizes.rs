@@ -191,11 +191,12 @@ fn controls(ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 /// 一个组件的四档样本，标题是组件名，每档包一层带 `data-size-sample` 的容器。
 fn ladder(component: &str, sink: &mut RenderSink<'_>, sample: impl Fn(Size, &mut RenderSink<'_>)) {
+    let sample = &sample;
     view! {
         <section>
             <h2>{component}</h2>
             <div style="display:flex;flex-wrap:wrap;align-items:start;gap:1rem">
-                @for (size, tier) in TIERS {
+                @for (size, tier) in TIERS key=tier {
                     <div data-size-sample={format!("{component}-{tier}")}>
                         {Lazy::new(|sink: &mut RenderSink<'_>| sample(size, sink))}
                     </div>

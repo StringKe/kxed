@@ -176,7 +176,7 @@ impl LiveComponent for OrderDetail {
             .action(actions)
             .render(
                 &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
                 sink,
             );
     }

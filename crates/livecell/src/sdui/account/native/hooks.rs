@@ -8,7 +8,7 @@ use crate::sdui::{RenderCtx, RenderSink, RenderSsr, SimplePage};
 
 /// 供账户页与主表单消费的轻量 Hook 视图（Copy）。
 #[derive(Clone, Copy)]
-pub(super) struct AccountHookView<'a> {
+pub(in crate::sdui::account) struct AccountHookView<'a> {
     pub(super) ctx: &'a RenderCtx<'a>,
     pub(super) payload: HookPayload<'a>,
 }

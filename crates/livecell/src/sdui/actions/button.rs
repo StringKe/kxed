@@ -59,7 +59,7 @@ impl Button {
             return;
         }
         self.chrome
-            .wrap_tooltip(ctx, Lazy(|sink| self.render_control(ctx, sink)), sink);
+            .wrap_tooltip(ctx, Lazy(|sink: &mut crate::RenderSink<'_>| self.render_control(ctx, sink)), sink);
     }
 
     /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。

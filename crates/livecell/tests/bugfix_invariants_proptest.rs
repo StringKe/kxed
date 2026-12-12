@@ -10,7 +10,7 @@ use kxed_livecell::sdui::{
     NavigationGroup, NavigationItem, NavigationMode, PanelLayout, Schema, SchemaRender, Select,
     SelectFilter, SelectOption, Table, TableState, TextColumn, TextInput, Viewer,
 };
-use kxed_livecell::{Html, LiveComponent, LivecellRuntime, RenderCtx};
+use kxed_livecell::{LiveComponent, LivecellRuntime, PreEscaped, RenderCtx, RenderSink};
 use proptest::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -84,7 +84,7 @@ impl LiveComponent for SelectPage {
         self.async_state.clone()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let select = Select::make("tenant")
             .options(
                 self.static_opts
@@ -92,7 +92,7 @@ impl LiveComponent for SelectPage {
                     .map(|(v, l)| SelectOption::new(v.clone(), l.clone())),
             )
             .options_async(|_| async { Ok(Vec::new()) });
-        ctx.render(Schema::new().component(select))
+        ctx.render(Schema::new().component(select), sink);
     }
 }
 
@@ -107,7 +107,7 @@ impl LiveComponent for SelectFilterPage {
         self.async_state.clone()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let filter = SelectFilter::make("status")
             .options(
                 self.static_opts
@@ -119,7 +119,8 @@ impl LiveComponent for SelectFilterPage {
             Table::make(&self.table)
                 .column(TextColumn::make("id"))
                 .filter(filter),
-        )
+            sink,
+        );
     }
 }
 
@@ -129,7 +130,7 @@ struct CustomFilterPage {
 }
 
 impl LiveComponent for CustomFilterPage {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let outer = self.label.clone();
         let inner = self.label.clone();
         ctx.render(
@@ -141,15 +142,16 @@ impl LiveComponent for CustomFilterPage {
                         TextInput::make(filter.field_name("entity")).label(inner.clone()),
                     )
                 })),
-        )
+            sink,
+        );
     }
 }
 
 struct WorkPage;
 
 impl LiveComponent for WorkPage {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Workbench");
     }
 }
 
@@ -343,7 +345,8 @@ proptest! {
                 .html()
                 .to_owned()
         });
-        let escaped = Html::text(&label).into_string();
+        let mut escaped = String::new();
+        kxed_livecell::escape_text_into(&mut escaped, &label);
         let needle = format!(">{escaped}</");
         prop_assert_eq!(html.matches(&needle).count(), 1, "html={}", html);
     }
@@ -437,8 +440,7 @@ proptest! {
         let app_unsafe = AppLayout::make()
             .brand(Brand::make(brand_name.clone()))
             .app_launcher(unsafe_url.clone(), "Launcher")
-            .render()
-            .into_string();
+            .render_to_string();
         prop_assert!(!app_unsafe.contains("kxed-launcher-trigger"));
         prop_assert!(!app_unsafe.to_ascii_lowercase().contains("javascript:"));
         prop_assert!(!app_unsafe.contains("href=\"//"));
@@ -446,8 +448,7 @@ proptest! {
         let app_safe = AppLayout::make()
             .brand(Brand::make(brand_name.clone()))
             .app_launcher(safe_url.clone(), "Launcher")
-            .render()
-            .into_string();
+            .render_to_string();
         prop_assert!(app_safe.contains("kxed-launcher-trigger"));
         prop_assert!(app_safe.contains(&expected_href));
 
@@ -457,11 +458,11 @@ proptest! {
             .navigation(admin_navigation().resolve_public("/admin/users"))
             .navigation_mode(mode);
         if with_switcher {
-            panel_unsafe = panel_unsafe.app_switcher(Html::dangerously_from_raw(
-                "<div class=\"prop-app-switcher\">Switcher</div>",
+            panel_unsafe = panel_unsafe.app_switcher(PreEscaped(
+                "<div class=\"prop-app-switcher\">Switcher</div>".to_owned(),
             ));
         }
-        let unsafe_html = panel_unsafe.render().into_string();
+        let unsafe_html = panel_unsafe.render_to_string();
         prop_assert!(!unsafe_html.contains("kxed-launcher-trigger"));
         prop_assert!(!unsafe_html.contains("kxed-sidebar-launcher-link"));
         prop_assert!(!unsafe_html.to_ascii_lowercase().contains("javascript:"));
@@ -472,11 +473,11 @@ proptest! {
             .navigation(admin_navigation().resolve_public("/admin/users"))
             .navigation_mode(mode);
         if with_switcher {
-            panel_safe = panel_safe.app_switcher(Html::dangerously_from_raw(
-                "<div class=\"prop-app-switcher\">Switcher</div>",
+            panel_safe = panel_safe.app_switcher(PreEscaped(
+                "<div class=\"prop-app-switcher\">Switcher</div>".to_owned(),
             ));
         }
-        let safe_html = panel_safe.render().into_string();
+        let safe_html = panel_safe.render_to_string();
         prop_assert!(safe_html.contains("kxed-launcher-trigger"));
         prop_assert!(safe_html.contains(&expected_href));
 

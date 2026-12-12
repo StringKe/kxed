@@ -33,7 +33,7 @@ impl Placeholder {
         let content = content.into_closure();
         self.content = Closure::new(move |ctx| {
             let mut out = String::new();
-            escape_text_into(&content.get(ctx), &mut out);
+            escape_text_into(&mut out, &content.get(ctx));
             PreEscaped(out)
         });
         self
@@ -86,7 +86,7 @@ impl Placeholder {
         let content = self.content.get(&prepared.ctx());
         let attributes = prepared.control_attributes();
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "p", &attributes, |s| {
                     s.buf.push_raw(content.as_str());
                 });

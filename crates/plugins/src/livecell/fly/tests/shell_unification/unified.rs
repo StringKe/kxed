@@ -254,7 +254,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         "POST /account/tokens under pure SSO cookie must reveal issued token: {}",
         issued.html
     );
-    let marker = "name=\"token_id\" type=\"hidden\" value=\"";
+    let marker = "type=\"hidden\" name=\"token_id\" value=\"";
     let start = issued
         .html
         .find(marker)

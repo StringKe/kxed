@@ -207,8 +207,8 @@ impl ResultView {
         let mut attrs = AttrBag::new()
             .class("kxed-result")
             .class(self.status.color().class())
-            .data("status", self.status.token())
-            .role(self.status.role());
+            .role(self.status.role())
+            .data("status", self.status.token());
         if self.full_page {
             attrs = attrs.data("full-page", "true");
         }

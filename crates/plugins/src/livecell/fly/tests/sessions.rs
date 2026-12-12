@@ -126,8 +126,12 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
         "{}",
         page.html
     );
-    // 必须内联 Badge 样式表，且当前设备为语义徽章，不再裸铺多行原始 UA
-    assert!(page.html.contains(".kxed-badge {"), "{}", page.html);
+    // 必须通过资产上浮引入 Badge 样式表，且当前设备为语义徽章，不再裸铺多行原始 UA
+    assert!(
+        page.html.contains("data-display.css") && page.html.contains("rel=\"stylesheet\""),
+        "{}",
+        page.html
+    );
     assert!(
         page.html.contains("kxed-badge kxed-color-success"),
         "{}",

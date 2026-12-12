@@ -98,7 +98,7 @@ impl MaskInput {
             carrier::carrier(prepared_ref, &carried, s);
         });
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_void_el(s.buf, "input", &input_attrs);
                 s.buf.push_raw(&carrier_html);
             }),

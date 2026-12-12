@@ -18,9 +18,11 @@ pub trait SchemaComponentExt: SchemaComponent {
 
 impl<T: SchemaComponent + ?Sized> SchemaComponentExt for T {}
 
+type SchemaNodeRenderFn = Arc<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SchemaNode {
-    render: Arc<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>,
+    render: SchemaNodeRenderFn,
 }
 
 impl SchemaNode {

@@ -22,7 +22,7 @@ pub fn nav_bar(current: &str, sink: &mut RenderSink<'_>) {
                 <span>"Livecell Foundation"</span>
             </a>
             <div class="foundation-nav-links">
-                @for (label, href) in LINKS {
+                @for (label, href) in LINKS key=href {
                     @if href == current {
                         <a class="foundation-nav-link" href={href} data-livecell-navigate="" aria-current="page">{label}</a>
                     } else {

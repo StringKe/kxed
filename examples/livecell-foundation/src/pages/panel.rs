@@ -176,7 +176,7 @@ impl LiveComponent for PanelPage {
         ));
         let tiles_grid = SchemaNode::view(view! {
             <div class="foundation-panel-grid">
-                @for (href, title, desc) in tiles {
+                @for (href, title, desc) in tiles key=href {
                     <a class="foundation-panel-tile" href={href} data-livecell-navigate="">
                         <strong>{title}</strong>
                         <span>{desc}</span>

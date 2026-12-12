@@ -151,12 +151,25 @@ impl AssetCollector {
         self.items.is_empty()
     }
 
+    pub fn clear(&mut self) {
+        self.seen.clear();
+        self.items.clear();
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
     pub fn items(&self) -> &[Asset] {
         &self.items
+    }
+
+    pub fn as_slice(&self) -> &[Asset] {
+        &self.items
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, Asset> {
+        self.items.iter()
     }
 
     pub fn finish(self) -> Assets {
@@ -177,6 +190,14 @@ impl Assets {
 
     pub fn items(&self) -> &[Asset] {
         &self.items
+    }
+
+    pub fn as_slice(&self) -> &[Asset] {
+        &self.items
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, Asset> {
+        self.items.iter()
     }
 
     pub fn is_empty(&self) -> bool {

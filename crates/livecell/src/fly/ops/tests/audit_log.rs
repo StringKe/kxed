@@ -32,7 +32,7 @@ fn audit_log_resource_is_constructible_as_pure_caller() {
 #[test]
 fn table_exposes_kind_entity_and_actor_filters_and_detail_renders_redacted_summary() {
     let state = TableState::new("audit_logs", Arc::new(MemoryRecords::new([])));
-    let table_html = AuditLogResource::table(&state).render().into_string();
+    let table_html = AuditLogResource::table(&state).render_to_string();
     assert!(table_html.contains("kind"), "{table_html}");
     assert!(table_html.contains("entity"), "{table_html}");
     assert!(table_html.contains("actor_id"), "{table_html}");
@@ -49,9 +49,13 @@ fn table_exposes_kind_entity_and_actor_filters_and_detail_renders_redacted_summa
         "redacted_summary": "password_hash, api_secret",
         "changes_pretty": "{\n  \"before\": {\"name\": \"a\"},\n  \"after\": {\"name\": \"b\"},\n  \"redacted\": [\"password_hash\", \"api_secret\"]\n}"
     });
-    let detail_html = AuditLogResource::detail(&record)
-        .render_schema(&ClosureCtx::new("", None))
-        .into_string();
+    let detail_html = {
+        let mut buf = crate::HtmlBuffer::new();
+        let mut assets = crate::AssetCollector::new();
+        let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
+        AuditLogResource::detail(&record).render_schema(&ClosureCtx::new("", None), &mut sink);
+        buf.into_string()
+    };
     assert!(
         detail_html.contains("password_hash, api_secret"),
         "{detail_html}"

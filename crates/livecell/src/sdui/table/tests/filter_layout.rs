@@ -111,14 +111,13 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
     assert!(closed.contains("<span class=\"kxed-query-filter-count\">2</span>"));
     assert_eq!(
         closed
-            .matches("x-cloak=\"\" x-on:click=\"kxedSet(false)\" x-show=\"kxedOpen()\"")
-            .count()
-            + closed
-                .matches("x-cloak=\"\" x-on:keydown.escape=\"kxedEscape($event)\"")
-                .count(),
+            .matches("x-show=\"kxedOpen()\" x-cloak=\"\"")
+            .count(),
         2,
         "抽屉与遮罩收起时盖住"
     );
+    assert!(closed.contains("class=\"kxed-query-filter-backdrop\" x-on:click=\"kxedSet(false)\""));
+    assert!(closed.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
     let toolbar = closed.find("kxed-table-toolbar").expect("toolbar");
     let trigger = closed.find("kxed-query-filter-trigger").expect("trigger");
     assert!(toolbar < trigger, "入口在工具条里，与搜索框同排");

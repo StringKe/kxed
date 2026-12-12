@@ -50,8 +50,7 @@ fn number_input_constraints_run_in_validator_and_client_rules() {
         .min("1")
         .max("10")
         .integer()
-        .render()
-        .into_string();
+        .render_to_string();
     let rules = published_rules(&qty_html);
     let names: Vec<_> = rules.iter().map(|r| r["rule"].as_str().unwrap()).collect();
     assert!(names.contains(&"integer"), "{rules:?}");
@@ -88,8 +87,7 @@ fn text_input_length_and_value_constraints_run_in_validator_and_client_rules() {
         &TextInput::make("code")
             .min_length(3)
             .max_length(5)
-            .render()
-            .into_string(),
+            .render_to_string(),
     );
     assert_eq!(code_rules[0]["rule"], json!("min_length"));
     assert_eq!(code_rules[0]["value"], json!(3));
@@ -100,7 +98,7 @@ fn text_input_length_and_value_constraints_run_in_validator_and_client_rules() {
 #[test]
 fn slider_validates_bounds_and_step_relative_to_min() {
     let slider = Slider::make("level").range("1", "10").step("2");
-    let html = slider.render().into_string();
+    let html = slider.render_to_string();
     let validator = Validator::from_schema(Schema::new().component(slider));
 
     assert!(validator.run(&json!({})).is_empty());
@@ -133,7 +131,7 @@ fn date_picker_constraints_reject_out_of_range_and_disabled_dates() {
         .min("2025-03-01")
         .max("2025-03-31")
         .disabled_dates(vec!["2025-03-15".to_string()]);
-    let html = picker.render().into_string();
+    let html = picker.render_to_string();
     let validator = Validator::from_schema(Schema::new().component(picker));
 
     assert!(validator.run(&json!({})).is_empty());

@@ -13,7 +13,7 @@ impl LiveComponent for SchemaStatePage {
         json!({"status": "active"})
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             TextInput::make("company")
                 .visible(|ctx: &ClosureCtx| {
@@ -31,7 +31,8 @@ impl LiveComponent for SchemaStatePage {
                         operation
                     )
                 }),
-        )
+            sink,
+        );
     }
 }
 
@@ -43,6 +44,6 @@ async fn component_schema_state_identity_and_operation_reach_product_closures() 
         .mount("/schema", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    assert!(mounted.html.__rendered().contains("alice:mount"));
-    assert!(mounted.html.__rendered().contains("name=\"company\""));
+    assert!(mounted.html.contains("alice:mount"));
+    assert!(mounted.html.contains("name=\"company\""));
 }

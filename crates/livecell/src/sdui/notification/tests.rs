@@ -297,7 +297,7 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
         &Notification::warning("Record archived").action(
             &Action::make("undo")
                 .label("Undo")
-                .icon(PreEscaped("<svg></svg>"))
+                .icon(PreEscaped("<svg></svg>".to_owned()))
                 .color(Color::Danger)
                 .tooltip("撤销归档"),
         ),

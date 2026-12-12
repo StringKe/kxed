@@ -211,7 +211,7 @@ impl Slider {
             .aria("hidden", "true");
 
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &root_attrs, |s| {
                     write_void_el(s.buf, "input", &carrier);
                     write_el(s, "div", &track_attrs, |s| {

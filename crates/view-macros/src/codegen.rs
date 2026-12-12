@@ -111,7 +111,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
         IrNode::DynamicText { slot_id, expr } => Some((
             *slot_id,
             quote! {
-                #core::block::DynamicSlot::Text(::std::string::ToString::to_string(&(#expr)))
+                #core::block::DynamicSlot::Text(
+                    #core::render::RenderSsrExt::render_to_string(&(#expr))
+                )
             },
         )),
         IrNode::DynamicAttr {
@@ -296,7 +298,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
             }
             IrNode::DynamicText { expr, .. } => {
                 quote! {
-                    __kx_sink.buf.push_escaped(&::std::string::ToString::to_string(&(#expr)));
+                    #core::render::RenderSsr::render_to(&(#expr), __kx_sink);
                 }
             }
             IrNode::DynamicAttr { name, expr, .. } => {

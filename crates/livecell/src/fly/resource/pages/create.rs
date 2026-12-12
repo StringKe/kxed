@@ -311,12 +311,12 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             .page(self.page.clone(), None, PageHeader::default())
             .render(
                 &ctx,
-                Lazy(|s| {
+                Lazy(|s: &mut crate::RenderSink<'_>| {
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                     hook_bridge::wrap_create_body(
                         &self.resource,
                         &ctx,
-                        Lazy(|inner| {
+                        Lazy(|inner: &mut crate::RenderSink<'_>| {
                             let submit = Button::make(i18n::label(&ctx, &self.submit_label))
                                 .action(ACTION_SAVE)
                                 .color(Color::Primary);

@@ -19,10 +19,11 @@ impl LiveComponent for MembersForm {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Repeater::make("members").schema(Schema::new().component(TextInput::make("email"))),
-        )
+            sink,
+        );
     }
 
     fn schema_state(&self) -> Value {

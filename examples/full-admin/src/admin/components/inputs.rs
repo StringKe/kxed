@@ -162,7 +162,6 @@ impl LiveComponent for Inputs {
     }
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let schema = self.schema();
         ResourcePage::make("输入组件")
             .subheading("业务页里没有位置的输入控件，提交只校验不写库")
             .render(
@@ -170,7 +169,7 @@ impl LiveComponent for Inputs {
                 Lazy::new(|sink: &mut RenderSink<'_>| {
                     render_form(
                         &ctx,
-                        schema,
+                        self.schema(),
                         Button::make("校验草稿")
                             .action("check")
                             .color(Color::Primary),

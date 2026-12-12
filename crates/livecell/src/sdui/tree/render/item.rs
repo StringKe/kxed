@@ -52,7 +52,7 @@ impl Walk<'_> {
             .push_attr_escaped(ElementKind::TREE_ITEM.default_classes());
         sink.buf
             .push_static("\" role=\"treeitem\" data-livecell-key=\"tree:");
-        sink.buf.push_attr_escaped(state.field_root());
+        sink.buf.push_attr_escaped(&state.field_root());
         sink.buf.push_static(":");
         sink.buf.push_attr_escaped(&node.id);
         sink.buf.push_static("\" data-kxed-tree-id=\"");

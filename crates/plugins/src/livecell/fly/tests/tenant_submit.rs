@@ -17,8 +17,8 @@ async fn switcher(CsrfToken(token): CsrfToken) -> Page<String> {
         TenantChoice::new("globex", "Globex"),
     ])
     .submit_to(TenantSubmit::new("/switch", token))
-    .render();
-    Page(html.into_string())
+    .render_to_string();
+    Page(html)
 }
 
 #[derive(Deserialize)]
@@ -50,7 +50,7 @@ async fn submit_items_post_the_session_token_to_the_host_endpoint() {
     assert_eq!(page.status, StatusCode::OK, "{}", page.html);
     for expected in [
         "action=\"/switch\"",
-        "name=\"tenant\" type=\"hidden\" value=\"globex\"",
+        "type=\"hidden\" name=\"tenant\" value=\"globex\"",
     ] {
         assert!(page.html.contains(expected), "{}", page.html);
     }

@@ -74,9 +74,9 @@ fn write_item(
     let mut trigger_attrs = AttrBag::new()
         .class(ElementKind::LIGHT_FILTER_TRIGGER.default_classes())
         .attr("type", "button")
-        .aria("haspopup", "dialog")
         .aria("controls", &panel_id)
         .aria("expanded", "false")
+        .aria("haspopup", "dialog")
         .attr("x-ref", TRIGGER_REF)
         .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
         .attr("x-on:click", "toggle('first')");
@@ -100,9 +100,9 @@ fn write_item(
     if summary.is_some() {
         let clear_attrs = AttrBag::new()
             .class("kxed-light-filter-clear")
-            .attr("href", applied.clear_url())
+            .aria("label", format!("{clear} {label}"))
             .data("livecell-navigate", "")
-            .aria("label", format!("{clear} {label}"));
+            .attr("href", applied.clear_url());
         sink.buf.push_static("<a");
         clear_attrs.write_to(sink.buf);
         sink.buf.push_static(">");

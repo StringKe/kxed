@@ -122,9 +122,9 @@ impl SimpleSelect {
         }
         if let Some(model) = &self.model {
             hidden = hidden
-                .data("livecell-model", model)
+                .data("livecell-debounce", &self.debounce_ms)
                 .data("livecell-events", "change")
-                .data("livecell-debounce", &self.debounce_ms);
+                .data("livecell-model", model);
         }
         if self.disabled {
             hidden = hidden.boolean("disabled", true);
@@ -134,18 +134,22 @@ impl SimpleSelect {
             .attr("type", "button")
             .class(ElementKind::INPUT.default_classes())
             .class(SELECT_TRIGGER.default_classes())
-            .role("combobox")
-            .aria("haspopup", "listbox")
-            .aria("expanded", "false")
-            .aria("label", &self.aria_label);
+            .role("combobox");
         if let Some(id) = &self.id {
             trigger = trigger.id(id);
         }
         if let Some(class) = self.trigger_class {
             trigger = trigger.class(class);
         }
+        if self.disabled {
+            trigger = trigger.aria("disabled", "true");
+        }
+        trigger = trigger
+            .aria("expanded", "false")
+            .aria("haspopup", "listbox")
+            .aria("label", &self.aria_label);
         trigger = if self.disabled {
-            trigger.boolean("disabled", true).aria("disabled", "true")
+            trigger.boolean("disabled", true)
         } else {
             trigger
                 .attr("x-bind:aria-expanded", "open")
@@ -169,17 +173,18 @@ impl SimpleSelect {
 
         let mut root = AttrBag::new()
             .class(ElementKind::SELECT_PANEL.default_classes())
-            .class(ROOT.default_classes())
-            .data("livecell-custom-select", "")
-            .attr("x-data", "kxedPicker()")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open = false");
+            .class(ROOT.default_classes());
         if self.compact {
             root = root.class("kxed-select-compact");
         }
         if let Some(size) = self.size.and_then(Size::data_value) {
             root = root.data(Size::DATA, size);
         }
+        root = root
+            .data("livecell-custom-select", "")
+            .attr("x-data", "kxedPicker()")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:click.outside", "open = false");
 
         write_el(sink, "div", &root, |s| {
             write_void_el(s.buf, "input", &hidden);
@@ -197,8 +202,8 @@ impl SimpleSelect {
                             .attr("type", "button")
                             .role("option")
                             .aria("selected", selected.to_string())
-                            .data("kxed-value", &option.value)
                             .data("kxed-label", &option.label)
+                            .data("kxed-value", &option.value)
                             .attr("x-on:click", "open = false");
                         if let Some(key) = &option.key {
                             button = button.data("livecell-key", key);

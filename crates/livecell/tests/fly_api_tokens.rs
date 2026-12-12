@@ -7,15 +7,17 @@ use kxed_livecell::fly::account::{
     ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN, ACTION_ISSUE, MAX_API_TOKEN_NAME_CHARS,
 };
 use kxed_livecell::fly::{AccountLinks, Panel, PanelAccess};
-use kxed_livecell::{Html, LiveComponent, LivecellRuntime, Locale, MountError, RenderCtx, Viewer};
+use kxed_livecell::{
+    LiveComponent, LivecellRuntime, Locale, MountError, RenderCtx, RenderSink, Viewer,
+};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Workbench");
     }
 }
 
@@ -237,7 +239,7 @@ async fn disabled_by_default_leaves_navigation_user_menu_and_routes_untouched() 
         .mount("/admin/work", None, viewer.clone())
         .await
         .unwrap();
-    let html = work.html.__rendered();
+    let html = work.html.as_str();
     assert!(!html.contains("/admin/account/tokens"), "{html}");
     assert!(!html.contains("API tokens"), "{html}");
 
@@ -245,7 +247,7 @@ async fn disabled_by_default_leaves_navigation_user_menu_and_routes_untouched() 
         .mount("/admin/account/tokens", None, viewer)
         .await
         .unwrap();
-    assert!(missing.html.__rendered().contains("Page not found"));
+    assert!(missing.html.contains("Page not found"));
 }
 
 #[test]

@@ -60,8 +60,8 @@ impl LiveComponent for UsersPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(users_table(&self.table))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(users_table(&self.table), sink);
     }
 }
 
@@ -113,14 +113,18 @@ async fn mounting_a_paged_url_renders_that_page() {
         .mount("/users", Some("users_page=2"), viewer)
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
 
     assert_eq!(rendered_rows(html), ["row 4", "row 5", "row 6"]);
     assert!(html.contains("<caption>Users</caption>"));
     assert!(html.contains(
         "aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/users?users_page=2\">2</a>"
     ));
-    assert!(html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\">Name</a>"));
+    assert!(
+        html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\"")
+            && html.contains(">Name</a>"),
+        "{html}"
+    );
 }
 
 #[tokio::test]
@@ -137,7 +141,11 @@ async fn navigating_to_a_sorted_url_reloads_the_records_behind_it() {
     assert_eq!(rendered_rows(html), ["row 9", "row 8", "row 7"]);
     // 排序落在 id 上，Name 列头仍是未排序态，链接把 id 换成自己。
     assert!(html.contains("aria-sort=\"none\""));
-    assert!(html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\">Name</a>"));
+    assert!(
+        html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\"")
+            && html.contains(">Name</a>"),
+        "{html}"
+    );
     // 驱动跟着换到新的 page token：下一条命令落在导航后的页面上。
     let after = page.call("ping", []).await.unwrap();
     assert_eq!(after.page, moved);

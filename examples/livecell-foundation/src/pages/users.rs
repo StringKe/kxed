@@ -224,7 +224,7 @@ impl LiveComponent for UsersPage {
         view! {
             <section>
                 <h1>"Users"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(table, sink))}
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&table, sink))}
                 <a href="/a" data-livecell-navigate="">"Page A"</a>
             </section>
         }

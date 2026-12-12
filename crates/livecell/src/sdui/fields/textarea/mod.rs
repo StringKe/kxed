@@ -84,7 +84,7 @@ impl Textarea {
                 .data("enable-grammarly", "false");
         }
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "textarea", &textarea, |s| {
                     s.buf.push_escaped(&value);
                 });

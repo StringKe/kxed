@@ -181,7 +181,7 @@ impl Transfer {
             render::render(self, &prepared, &values, s);
         });
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 s.buf.push_raw(&control_html);
                 s.merge_assets(&control_assets);
             }),

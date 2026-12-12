@@ -40,6 +40,7 @@ struct Calendar {
     close_on_select: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_picker(
     prepared: &PreparedField<'_>,
     ctx: &ClosureCtx<'_>,
@@ -164,6 +165,7 @@ impl Calendar {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_panel(
         &self,
         ctx: &ClosureCtx<'_>,

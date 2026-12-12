@@ -331,7 +331,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             );
             self.chrome().render_outcome(
                 &ctx,
-                Lazy(|s| {
+                Lazy(|s: &mut crate::RenderSink<'_>| {
                     let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
                     ctx.render(failure_view(error, Some(back), self.location.clone()), s);
                 }),

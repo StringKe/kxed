@@ -46,12 +46,11 @@ pub(super) fn render_combobox(
     if state.multiple && field.field.visible.get(ctx) {
         register_toggled(ctx, &state);
     }
-    let mut list_attrs = state
-        .list_name
-        .clone()
+    let mut list_attrs = AttrBag::new()
         .id(list_id(state.name))
         .class(ElementKind::SELECT_LIST.default_classes())
-        .role("listbox");
+        .role("listbox")
+        .merge(&state.list_name);
     if state.multiple {
         list_attrs = list_attrs.aria("multiselectable", "true");
     }

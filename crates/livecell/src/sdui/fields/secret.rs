@@ -149,7 +149,7 @@ impl SecretInput {
             prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_void_el(s.buf, "input", &input);
             }),
             FieldChrome::Input,

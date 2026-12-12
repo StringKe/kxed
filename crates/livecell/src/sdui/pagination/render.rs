@@ -190,7 +190,7 @@ fn render_link(
         match reachable {
             Some(page) => {
                 sink.buf.push_static(" data-livecell-click=\"");
-                sink.buf.push_attr_escaped(state.page_action());
+                sink.buf.push_attr_escaped(&state.page_action());
                 sink.buf.push_static("\" data-livecell-params=\"[");
                 sink.buf.push_u64(u64::from(page));
                 sink.buf.push_static("]\"");

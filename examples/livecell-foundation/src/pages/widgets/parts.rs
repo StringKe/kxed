@@ -62,7 +62,7 @@ pub fn spoiler() -> Spoiler {
     Spoiler::make("release-notes")
         .max_height("3rem")
         .content(SchemaNode::view(view! {
-            @for line in lines {
+            @for line in lines key=line {
                 <p>{line}</p>
             }
         }))

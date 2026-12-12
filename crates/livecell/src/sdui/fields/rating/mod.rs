@@ -90,7 +90,7 @@ impl Rating {
         if prepared.field().readonly.get(&ctx) {
             let color = self.color;
             prepared.wrap(
-                Lazy(|s| render_display(count, selected, color, s)),
+                Lazy(|s: &mut crate::RenderSink<'_>| render_display(count, selected, color, s)),
                 FieldChrome::Group,
                 None,
                 sink,
@@ -110,7 +110,7 @@ impl Rating {
             group = group.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
         }
         prepared.wrap(
-            Lazy(|s| {
+            Lazy(|s: &mut crate::RenderSink<'_>| {
                 write_el(s, "div", &group, |s| {
                     for step in (1..=steps).rev() {
                         let star_value = f64::from(step) / if allow_half { 2.0 } else { 1.0 };

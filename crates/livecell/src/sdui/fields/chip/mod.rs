@@ -54,7 +54,7 @@ impl Chip {
             attrs = attrs.boolean("checked", true);
         }
         prepared.wrap(
-            Lazy(|s| write_void_el(s.buf, "input", &attrs)),
+            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &attrs)),
             FieldChrome::Boolean,
             Some(CHIP_SINGLE.default_classes()),
             sink,

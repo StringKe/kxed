@@ -86,7 +86,7 @@ impl LiveComponent for EventsPage {
         view! {
             <section>
                 <h1>"Live events"</h1>
-                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(schema, sink))}
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&schema, sink))}
                 <button type="button" data-livecell-on-click={save_action.as_str()}>"Save"</button>
                 <pre id="event-state">{state}</pre>
             </section>

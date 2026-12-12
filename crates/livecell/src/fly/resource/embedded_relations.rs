@@ -229,10 +229,10 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             sink.buf.push_static("</span>");
             if let Some(count) = self.badges.get(index).copied().flatten() {
                 sink.buf.push_static(
-                    "<span class=\"kxed-badge\" data-variant=\"light\" data-kxed-relation-badge=\"",
+                    "<span class=\"kxed-badge\" data-kxed-relation-badge=\"",
                 );
                 sink.buf.push_attr_escaped(&tab.slug);
-                sink.buf.push_static("\">");
+                sink.buf.push_static("\" data-variant=\"light\">");
                 sink.buf.push_usize(count);
                 sink.buf.push_static("</span>");
             }

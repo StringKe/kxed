@@ -129,7 +129,7 @@ fn cell(
             None
         } else {
             let (html, assets) = render_with_assets(|s| {
-                prepared.wrap_cell_tooltip(Lazy(|inner| column.cell(&prepared, inner)), s);
+                prepared.wrap_cell_tooltip(Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)), s);
             });
             if html.is_empty() {
                 // 没有内容的格子在卡片里不留列名，否则整张卡片多出一行只有标签的空白。
@@ -153,7 +153,7 @@ fn cell(
         sink.assets.extend_assets(&assets);
         sink.buf.push_raw(&html);
     } else {
-        prepared.wrap_cell_tooltip(Lazy(|inner| column.cell(&prepared, inner)), sink);
+        prepared.wrap_cell_tooltip(Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)), sink);
     }
     if let Some(text) = &chrome.description_below {
         write_description(&text.get(ctx), sink);

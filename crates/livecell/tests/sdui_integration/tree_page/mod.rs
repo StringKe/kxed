@@ -46,8 +46,8 @@ impl LiveComponent for FilesPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(Tree::make(&self.tree).label("Files"))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(Tree::make(&self.tree).label("Files"), sink);
     }
 }
 
@@ -62,8 +62,8 @@ impl LiveComponent for CategoryPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(TreeSelect::make("category", &self.tree).label("Category"))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(TreeSelect::make("category", &self.tree).label("Category"), sink);
     }
 }
 

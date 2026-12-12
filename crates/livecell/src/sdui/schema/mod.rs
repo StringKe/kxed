@@ -57,3 +57,9 @@ macro_rules! impl_schema_render {
     )+};
 }
 pub(crate) use impl_schema_render;
+
+impl SchemaComponent for crate::PreEscaped<String> {
+    fn render_schema(&self, _ctx: &ClosureCtx<'_>, sink: &mut crate::RenderSink<'_>) {
+        sink.buf.push_raw(self.as_str());
+    }
+}

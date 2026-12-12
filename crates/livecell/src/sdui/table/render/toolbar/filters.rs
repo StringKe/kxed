@@ -152,8 +152,8 @@ pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
 fn tag(text: &str, clear_url: &str, sink: &mut RenderSink<'_>) {
     let attrs = AttrBag::new()
         .class(ElementKind::TAG.default_classes())
-        .attr("href", clear_url)
-        .data("livecell-navigate", "");
+        .data("livecell-navigate", "")
+        .attr("href", clear_url);
     sink.buf.push_static("<a");
     attrs.write_to(sink.buf);
     sink.buf.push_static(">");

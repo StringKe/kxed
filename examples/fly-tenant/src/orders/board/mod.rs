@@ -159,7 +159,7 @@ impl LiveComponent for Board {
             .render(
                 &ctx,
                 Lazy::new(|sink: &mut RenderSink<'_>| {
-                    ctx.render(table, sink);
+                    ctx.render_ref(&table, sink);
                 }),
                 sink,
             );

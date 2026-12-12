@@ -48,7 +48,7 @@ impl LiveComponent for AnalyticsPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let option = CustomIslandState {
             selected: self.selected_stage.clone(),
             island: self.last_island.clone(),
@@ -82,7 +82,8 @@ impl LiveComponent for AnalyticsPage {
                 .widget(heatmap)
                 .widget(overlay)
                 .widget(island),
-        )
+            sink,
+        );
     }
 }
 
@@ -109,7 +110,7 @@ async fn visualizations_and_js_island_update_across_livecell_round_trip() {
         .await
         .expect("mount analytics page");
 
-    let initial_html = mounted.html.__rendered();
+    let initial_html = mounted.html.as_str();
     assert!(initial_html.contains("aria-label=\"Funnel chart: Visit, Signup, Paid\""));
     assert!(initial_html.contains("aria-label=\"Heatmap: Mon, Tue (10..90)\""));
     assert!(initial_html.contains("data-livecell-key=\"island:funnel-main\""));
@@ -118,23 +119,28 @@ async fn visualizations_and_js_island_update_across_livecell_round_trip() {
     assert!(initial_html.contains("data-livecell-island-kind=\"kxed.heatmap-overlay\""));
     assert!(initial_html.contains("data-livecell-key=\"island:custom-flow\""));
     assert!(initial_html.contains("data-livecell-ignore=\"\""));
-    assert!(mounted.html.assets().file("chart.css").is_some());
-    assert!(mounted
-        .html
-        .assets()
-        .file("vendor/echarts.min.js")
-        .is_some());
-    assert!(mounted.html.assets().file("echarts-driver.js").is_some());
-    assert!(mounted.html.assets().file("heatmap-overlay.js").is_some());
-    assert!(mounted.html.assets().file("heatmap-overlay.css").is_some());
-    assert!(mounted.html.assets().file("island.css").is_some());
+    let has_asset = |suffix: &str| {
+        mounted.view_assets.items().iter().any(|asset| match asset {
+            ViewAsset::StyleSheet { href, .. } => href.ends_with(suffix),
+            ViewAsset::Script { src, .. } => src.ends_with(suffix),
+            _ => false,
+        })
+    };
+    assert!(has_asset("chart.css"));
+    assert!(has_asset("vendor/echarts.min.js"));
+    assert!(has_asset("echarts-driver.js"));
+    assert!(has_asset("heatmap-overlay.js"));
+    assert!(has_asset("heatmap-overlay.css"));
+    assert!(has_asset("island.css"));
 
     let echarts_asset_count = mounted
-        .html
-        .assets()
-        .descriptors()
+        .view_assets
+        .items()
         .iter()
-        .filter(|asset| asset.key().contains("vendor/echarts.min.js"))
+        .filter(|asset| match asset {
+            ViewAsset::Script { src, .. } => src.contains("vendor/echarts.min.js"),
+            _ => false,
+        })
         .count();
     assert_eq!(
         echarts_asset_count, 1,
@@ -165,6 +171,7 @@ async fn visualizations_and_js_island_update_across_livecell_round_trip() {
             params: vec![json!({"name": "Paid"})],
             metadata: json!({"island": "funnel-main", "kind": "kxed.echarts"}),
         }],
+        last_applied_seq: None,
     };
     let response = runtime
         .handle(message, &viewer)

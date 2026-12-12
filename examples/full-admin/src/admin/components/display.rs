@@ -246,7 +246,7 @@ impl LiveComponent for Display {
             .subheading("业务页里没有位置的展示类组件，数据取自本店")
             .render(
                 &ctx,
-                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render_ref(&body, sink)),
                 sink,
             );
     }

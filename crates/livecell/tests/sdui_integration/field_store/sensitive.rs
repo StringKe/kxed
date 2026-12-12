@@ -1,6 +1,6 @@
 use super::support::*;
 use kxed_livecell::sdui::*;
-use kxed_livecell::sdui::{EventCtx, Html, Repeater, Schema, Step, TextInput, Wizard};
+use kxed_livecell::sdui::{EventCtx, Repeater, Schema, Step, TextInput, Wizard};
 use serde_json::json;
 
 /// Repeater 的 item 作用域把敏感字段限定成 `members.0.password`，快照剔除必须能穿数组。
@@ -11,14 +11,15 @@ impl LiveComponent for TeamPage {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Repeater::make("members").schema(
                 Schema::new()
                     .component(TextInput::make("name").live())
                     .component(TextInput::make("password").password().live()),
             ),
-        )
+            sink,
+        );
     }
 }
 
@@ -30,7 +31,7 @@ impl LiveComponent for FlowPage {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Wizard::make("flow").steps([
                 Step::make("Credentials")
@@ -38,7 +39,8 @@ impl LiveComponent for FlowPage {
                 Step::make("Profile")
                     .schema(Schema::new().component(TextInput::make("nickname").live())),
             ]),
-        )
+            sink,
+        );
     }
 }
 

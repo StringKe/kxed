@@ -10,13 +10,14 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload append",
             page: Page {
                 state: json!({"docs": [file("a.txt")]}),
-                render: |ctx| {
+                render: |ctx, sink| {
                     ctx.render(
                         FileUpload::make("docs")
                             .unverified_tokens()
                             .multiple()
                             .keep_existing_files(),
-                    )
+                        sink,
+                    );
                 },
             },
             actions: |html| vec![Act::Click(upload_appends(html))],
@@ -27,7 +28,9 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload removes two files clicked on one render",
             page: Page {
                 state: json!({"docs": [file("a.txt"), file("b.txt"), file("c.txt")]}),
-                render: |ctx| ctx.render(FileUpload::make("docs").unverified_tokens().multiple()),
+                render: |ctx, sink| {
+                    ctx.render(FileUpload::make("docs").unverified_tokens().multiple(), sink);
+                },
             },
             actions: |html| {
                 ["a", "b"]
@@ -44,7 +47,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard next from a declared step",
             page: Page {
                 state: json!({}),
-                render: |ctx| {
+                render: |ctx, sink| {
                     ctx.render(
                         Wizard::make("flow").active(1_usize).steps([
                             Step::make("One")
@@ -54,7 +57,8 @@ pub(super) fn rows() -> Vec<Row> {
                             Step::make("Three")
                                 .schema(Schema::new().component(TextInput::make("three"))),
                         ]),
-                    )
+                        sink,
+                    );
                 },
             },
             actions: |html| {
@@ -70,7 +74,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard next on a blocked step, then the fix, lands on the next step",
             page: Page {
                 state: json!({"flow": 1}),
-                render: |ctx| ctx.render(checked_flow(0)),
+                render: |ctx, sink| ctx.render(checked_flow(0), sink),
             },
             actions: |html| {
                 vec![
@@ -85,7 +89,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard back on a blocked step returns to the step before the shown one",
             page: Page {
                 state: json!({"flow": 2}),
-                render: |ctx| ctx.render(checked_flow(1)),
+                render: |ctx, sink| ctx.render(checked_flow(1), sink),
             },
             actions: |html| {
                 vec![Act::Click(clicked(
@@ -100,7 +104,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Calendar previous then next on one render returns to the shown month",
             page: Page {
                 state: json!({"due": "2026-05-10"}),
-                render: |ctx| ctx.render(DatePicker::make("due").calendar()),
+                render: |ctx, sink| ctx.render(DatePicker::make("due").calendar(), sink),
             },
             actions: |html| {
                 ["Previous month", "Next month"]
@@ -114,7 +118,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Select multiple toggles two options clicked on one render",
             page: Page {
                 state: json!({}),
-                render: |ctx| {
+                render: |ctx, sink| {
                     ctx.render(
                         Select::make("langs")
                             .options([
@@ -125,7 +129,8 @@ pub(super) fn rows() -> Vec<Row> {
                             .values(["rust"])
                             .multiple()
                             .searchable(),
-                    )
+                        sink,
+                    );
                 },
             },
             actions: |html| {
@@ -143,7 +148,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Select multiple toggles one option",
             page: Page {
                 state: json!({"langs": ["rust"]}),
-                render: |ctx| {
+                render: |ctx, sink| {
                     ctx.render(
                         Select::make("langs")
                             .options([
@@ -152,7 +157,8 @@ pub(super) fn rows() -> Vec<Row> {
                             ])
                             .multiple()
                             .searchable(),
-                    )
+                        sink,
+                    );
                 },
             },
             actions: |html| {
@@ -168,14 +174,15 @@ pub(super) fn rows() -> Vec<Row> {
             name: "CheckboxList write keeps a stored value that is not among its options",
             page: Page {
                 state: json!({"roles": ["admin", "legacy"]}),
-                render: |ctx| {
-                    Html::fragment([
-                        ctx.render(CheckboxList::make("roles").options([
+                render: |ctx, sink| {
+                    ctx.render(
+                        CheckboxList::make("roles").options([
                             CheckboxOption::new("admin", "Admin"),
                             CheckboxOption::new("editor", "Editor"),
-                        ])),
-                        ctx.render(observer("roles")),
-                    ])
+                        ]),
+                        sink,
+                    );
+                    ctx.render(observer("roles"), sink);
                 },
             },
             actions: |_| vec![Act::Type("field:roles", json!(["admin", "editor"]))],
@@ -186,18 +193,17 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Native multiple Select write keeps a stored value that is not among its options",
             page: Page {
                 state: json!({"langs": ["rust", "cobol"]}),
-                render: |ctx| {
-                    Html::fragment([
-                        ctx.render(
-                            Select::make("langs")
-                                .options([
-                                    SelectOption::new("rust", "Rust"),
-                                    SelectOption::new("go", "Go"),
-                                ])
-                                .multiple(),
-                        ),
-                        ctx.render(observer("langs")),
-                    ])
+                render: |ctx, sink| {
+                    ctx.render(
+                        Select::make("langs")
+                            .options([
+                                SelectOption::new("rust", "Rust"),
+                                SelectOption::new("go", "Go"),
+                            ])
+                            .multiple(),
+                        sink,
+                    );
+                    ctx.render(observer("langs"), sink);
                 },
             },
             actions: |_| vec![Act::Type("field:langs", json!(["go"]))],

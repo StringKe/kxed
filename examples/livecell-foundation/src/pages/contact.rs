@@ -3,7 +3,7 @@
 
 use super::SAVES;
 use kxed::plugins::livecell::sdui::{
-    Checkbox, Grid, Html, NumberInput, Schema, Select, SelectOption, TextInput, TextTransform,
+    Checkbox, Grid, NumberInput, Schema, Select, SelectOption, TextInput, TextTransform,
 };
 use kxed::prelude::*;
 use std::sync::atomic::Ordering;
