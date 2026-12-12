@@ -5,8 +5,8 @@ mod render_panic;
 use super::super::{ConnectOutcome, ConnectedPage, LivecellRuntime, PageCell};
 use super::TopicMessage;
 use crate::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, RenderSink,
-    LiveComponent, LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, RenderCtx,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, LiveComponent,
+    LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, RenderCtx, RenderSink,
     SessionPush, Viewer, PROTOCOL_VERSION,
 };
 use kxed_core::testing::EVENT_LIMIT;
@@ -59,7 +59,8 @@ impl LiveComponent for Feed {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw(&format!("<p>{} saw {:?}</p>", self.subject, self.seen));
+        sink.buf
+            .push_raw(&format!("<p>{} saw {:?}</p>", self.subject, self.seen));
     }
 }
 

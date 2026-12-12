@@ -215,7 +215,19 @@ impl LiveTest<'_> {
         message: ClientMessage,
     ) -> Result<&ServerMessage, RuntimeError> {
         let response = self.runtime.handle(message, &self.viewer).await?;
+        let patched_self = response.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::Patch { target, .. }
+                    if *target == self.page || *target == response.page
+            )
+        });
         self.absorb(&response);
+        if patched_self {
+            if let Some(latest) = self.runtime.page_last_html(&response.page).await {
+                self.html = latest;
+            }
+        }
         Ok(self.last.insert(response))
     }
 

@@ -200,10 +200,7 @@ async fn injected_relay_receives_frames_carrying_the_delivery() {
     runtime.set_cluster_relay(ClusterRelay::new(move |frame| {
         sink.lock().unwrap().push(frame);
     }));
-    let delivery = Arc::new(EffectDelivery::morph(
-        "page-a",
-        PreEscaped("<p>hi</p>"),
-    ));
+    let delivery = Arc::new(EffectDelivery::morph("page-a", PreEscaped("<p>hi</p>")));
     runtime
         .inner
         .relay_delivery(RelayTarget::Topic("widgets".to_string()), &delivery);
@@ -227,10 +224,7 @@ async fn injected_relay_receives_frames_carrying_the_delivery() {
 #[tokio::test]
 async fn missing_relay_makes_fanout_a_no_op() {
     let runtime = LivecellRuntime::default();
-    let delivery = Arc::new(EffectDelivery::morph(
-        "page-a",
-        PreEscaped("<p>hi</p>"),
-    ));
+    let delivery = Arc::new(EffectDelivery::morph("page-a", PreEscaped("<p>hi</p>")));
     runtime.inner.relay_delivery(RelayTarget::All, &delivery);
 }
 

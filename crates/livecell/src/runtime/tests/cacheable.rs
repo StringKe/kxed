@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    ClientKind, ClientMessage, RenderSink, LiveComponent, MountCtx, MountReason, RenderCtx, DETACHED_PAGE,
+    ClientKind, ClientMessage, LiveComponent, MountCtx, MountReason, RenderCtx, RenderSink,
+    DETACHED_PAGE,
 };
 use std::sync::Mutex;
 

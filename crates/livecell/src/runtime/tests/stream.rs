@@ -27,7 +27,8 @@ impl LiveComponent for Chat {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<ul data-kxed-stream=\"messages\"></ul>");
+        sink.buf
+            .push_static("<ul data-kxed-stream=\"messages\"></ul>");
     }
 }
 
@@ -131,7 +132,8 @@ impl LiveComponent for EmptyItem {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<ul data-kxed-stream=\"messages\"></ul>");
+        sink.buf
+            .push_static("<ul data-kxed-stream=\"messages\"></ul>");
     }
 }
 

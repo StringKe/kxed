@@ -157,7 +157,8 @@ async fn navigation_mounts_new_page_and_drops_old_page() {
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let returned = runtime
         .handle(navigate_back.clone(), &viewer)
         .await
@@ -248,7 +249,8 @@ async fn event_navigation_runs_the_page_lifecycle_and_retires_the_original_event
             params: Vec::new(),
             metadata: json!({}),
         }],
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let next_response = runtime.handle(next, &viewer).await.unwrap();
     assert_eq!(next_response.revision, 1);
     assert!(

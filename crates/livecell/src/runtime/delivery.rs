@@ -1,6 +1,4 @@
-use crate::{
-    AssetCollector, Assets, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr,
-};
+use crate::{AssetCollector, Assets, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr};
 
 use super::{outbound, RuntimeError, RuntimeInner};
 

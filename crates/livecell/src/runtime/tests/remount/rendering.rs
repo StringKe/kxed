@@ -31,7 +31,8 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
         payload: json!({"value": "alice"}),
         updates: vec![field_update("field:name", json!("alice"))],
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let response = runtime.handle(event, &viewer).await.unwrap();
     assert!(!morph_html(&response).contains("data-livecell-store"));
 
@@ -79,7 +80,8 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
         payload: json!({"value": "alice"}),
         updates: vec![field_update("field:name", json!("alice"))],
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let response = runtime.handle(event, &viewer).await.unwrap();
     let html = morph_html(&response);
     assert!(html.contains(STORE_SCRIPT));
@@ -113,7 +115,8 @@ async fn oversized_store_snapshot_is_omitted_and_marked_truncated() {
         payload: json!({"value": "x"}),
         updates: vec![field_update("field:name", json!("a".repeat(128)))],
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let response = runtime.handle(event, &viewer).await.unwrap();
     let html = morph_html(&response);
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
@@ -145,7 +148,8 @@ async fn mount_reasons_distinguish_initial_navigate_and_remount() {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     runtime.handle(navigate, &viewer).await.unwrap();
     let dead = first.page.clone();
     let remounted = runtime

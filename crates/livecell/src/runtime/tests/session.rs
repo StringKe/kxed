@@ -124,7 +124,8 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
             payload: json!({}),
             updates: Vec::new(),
             calls: Vec::new(),
-         last_applied_seq: None, },
+            last_applied_seq: None,
+        },
         &viewer,
     )
     .await;

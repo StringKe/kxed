@@ -43,9 +43,7 @@ async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budge
         &viewer,
     )
     .await;
-    let morph = |label: &str| {
-        PreEscaped(format!("<div>{label}{}</div>", "x".repeat(30 * 1024)))
-    };
+    let morph = |label: &str| PreEscaped(format!("<div>{label}{}</div>", "x".repeat(30 * 1024)));
     for label in ["first", "second", "third"] {
         runtime
             .realtime("public:counters", "region", morph(label))

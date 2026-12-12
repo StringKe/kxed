@@ -89,10 +89,7 @@ fn every_head_script_is_same_origin_and_the_theme_script_runs_synchronously_firs
     let theme = scripts[0];
     assert!(theme.contains("/theme.js\""), "{theme}");
     assert!(!theme.contains("defer"), "{theme}");
-    assert!(
-        scripts[1].contains("/runtime.js\""),
-        "{scripts:?}"
-    );
+    assert!(scripts[1].contains("/runtime.js\""), "{scripts:?}");
 }
 
 /// page root 带上 mount 时解析好的全部提示文案；离开前确认只由表单声明。

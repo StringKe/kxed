@@ -154,7 +154,7 @@ async fn read_then_write_fields_build_on_the_merged_value() {
                 Act::Input(path, value) => page.set(path, value).sync().await.unwrap(),
             };
             assert_eq!(reply.error, None, "{name} {step}");
-            html = morph_html(reply).to_owned();
+            html = page.html().to_owned();
         }
         let stripped = {
             let mut out = String::with_capacity(html.len());

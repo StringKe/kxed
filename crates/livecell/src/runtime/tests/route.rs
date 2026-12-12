@@ -130,7 +130,8 @@ async fn navigation_resolves_the_actual_dynamic_url() {
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
 
     let response = runtime.handle(request, &viewer).await.unwrap();
     assert_ne!(response.page, mounted.page);

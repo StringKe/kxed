@@ -84,6 +84,21 @@ impl RuntimeInner {
         }
         MountError::Capacity
     }
+
+    pub(crate) async fn page_last_html(&self, page_id: &str) -> Option<String> {
+        let cell = {
+            let pages = self.pages.read().unwrap_or_else(|e| e.into_inner());
+            pages.get(page_id).cloned()
+        }?;
+        let state = cell.lock().await;
+        state.last_html.clone()
+    }
+}
+
+impl super::LivecellRuntime {
+    pub(crate) async fn page_last_html(&self, page_id: &str) -> Option<String> {
+        self.inner.page_last_html(page_id).await
+    }
 }
 
 /// 重挂替换本进程仍在册的 page 时名额不变，不算满载。

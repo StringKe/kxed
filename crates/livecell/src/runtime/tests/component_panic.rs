@@ -66,7 +66,8 @@ async fn panics_once_and_retires(method: &str) {
             params: Vec::new(),
             metadata: json!({}),
         }],
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
 
     let first = runtime.handle(message.clone(), &viewer).await;
     assert!(

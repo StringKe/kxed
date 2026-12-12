@@ -157,7 +157,10 @@ impl kxed_view::View for TitleTagView<'_> {
             kxed_view::EvalMode::EvalSlot { slot_id: 0, out } => {
                 *out = Some(kxed_view::DynamicSlot::Text(self.0.to_owned()));
             }
-            kxed_view::EvalMode::EvalSlot { .. } | kxed_view::EvalMode::DispatchEvent { .. } => {}
+            kxed_view::EvalMode::EvalSlot { .. }
+            | kxed_view::EvalMode::DispatchEvent { .. }
+            | kxed_view::EvalMode::CountEventMatches { .. }
+            | kxed_view::EvalMode::DispatchByPath { .. } => {}
         }
     }
 }

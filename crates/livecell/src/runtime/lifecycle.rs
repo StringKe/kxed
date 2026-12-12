@@ -103,7 +103,8 @@ async fn retire(
 mod tests {
     use super::*;
     use crate::{
-        ComponentEvent, EventCtx, RenderSink, LiveComponent, LiveResult, MountError, RenderCtx, Viewer,
+        ComponentEvent, EventCtx, LiveComponent, LiveResult, MountError, RenderCtx, RenderSink,
+        Viewer,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -115,8 +116,8 @@ mod tests {
         }
 
         fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("page");
-    }
+            sink.buf.push_escaped("page");
+        }
 
         async fn drop_component(&mut self) -> LiveResult {
             self.0.fetch_add(1, Ordering::AcqRel);
@@ -160,8 +161,8 @@ mod tests {
         }
 
         fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("stuck");
-    }
+            sink.buf.push_escaped("stuck");
+        }
 
         async fn drop_component(&mut self) -> LiveResult {
             std::future::pending().await
@@ -214,8 +215,8 @@ mod tests {
         }
 
         fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_escaped("failing");
-    }
+            sink.buf.push_escaped("failing");
+        }
 
         async fn drop_component(&mut self) -> LiveResult {
             Err(crate::LiveError::internal("drop failed"))

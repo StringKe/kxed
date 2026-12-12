@@ -51,7 +51,7 @@ mod tests {
             payload,
             updates: Vec::new(),
             calls: Vec::new(),
-        last_applied_seq: None,
+            last_applied_seq: None,
         }
     }
 

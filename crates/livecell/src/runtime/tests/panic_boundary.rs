@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, RenderSink, QueryCtx, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, QueryCtx, RenderSink, PROTOCOL_VERSION};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -232,7 +232,8 @@ async fn a_component_render_panic_during_remount_replay_drops_the_new_page() {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let outcome = runtime.remount(remount, &viewer, None).await;
     assert!(
         matches!(outcome, Err(RuntimeError::Component(_))),

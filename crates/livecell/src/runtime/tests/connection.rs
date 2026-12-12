@@ -1,5 +1,5 @@
 use super::*;
-use crate::{RenderSink, QueryCtx};
+use crate::{QueryCtx, RenderSink};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};

@@ -1,6 +1,6 @@
 use super::support::{message, Counter};
 use super::*;
-use crate::{Catalog, ComponentUpdate, RenderSink, Locale, QueryCtx};
+use crate::{Catalog, ComponentUpdate, Locale, QueryCtx, RenderSink};
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
 

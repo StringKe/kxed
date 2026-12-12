@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentCall, PreEscaped, RenderSink, LiveResult};
+use crate::{ComponentCall, LiveResult, PreEscaped, RenderSink};
 use serde_json::json;
 
 const ITEMS: usize = 300;
@@ -11,17 +11,15 @@ impl LiveComponent for Log {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         let count = event.payload["count"].as_u64().unwrap_or_default();
         for index in 0..count {
-            ctx.append_html(
-                "log",
-                PreEscaped(format!("<li>{index}</li>")),
-            );
+            ctx.append_html("log", PreEscaped(format!("<li>{index}</li>")));
         }
         ctx.skip_render();
         Ok(())
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
+        sink.buf
+            .push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
     }
 }
 
@@ -133,8 +131,9 @@ async fn append_html_without_a_frame_channel_precedes_the_page_morph_on_the_rece
         }
 
         fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
-    }
+            sink.buf
+                .push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
+        }
     }
     let runtime = LivecellRuntime::default();
     runtime.page("/rendered", || Rendered).unwrap();

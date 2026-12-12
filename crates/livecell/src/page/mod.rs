@@ -280,23 +280,18 @@ impl Layout {
         tags.push(tag);
     }
 
-    fn apply_theme_html_attributes(&self, mut attrs: BTreeMap<String, String>) -> BTreeMap<String, String> {
-        let Some(theme) = &self.theme else {
-            return attrs;
+    fn apply_theme_html_attributes(
+        &self,
+        mut attrs: BTreeMap<String, String>,
+    ) -> BTreeMap<String, String> {
+        let mode = match self.theme.as_ref().map(PanelTheme::current_default_mode) {
+            Some(ThemePreference::Dark) => "dark",
+            Some(ThemePreference::Light) => "light",
+            _ => return attrs,
         };
-        match theme.current_default_mode() {
-            ThemePreference::Dark => {
-                attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), "dark".to_owned());
-                attrs.insert("data-kxed-default-theme".to_owned(), "dark".to_owned());
-                attrs
-            }
-            ThemePreference::Light => {
-                attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), "light".to_owned());
-                attrs.insert("data-kxed-default-theme".to_owned(), "light".to_owned());
-                attrs
-            }
-            ThemePreference::System => attrs,
-        }
+        attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), mode.to_owned());
+        attrs.insert("data-kxed-default-theme".to_owned(), mode.to_owned());
+        attrs
     }
 
     /// 只取同步配色脚本的 head 元素：账户页、结果页这类没有 runtime 的宿主页面带上它，才跟随访客选过的明暗方案。

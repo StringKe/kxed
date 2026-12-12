@@ -268,7 +268,8 @@ async fn invalid_patch_output_is_terminal_replayable_and_keeps_the_region_morph(
             params: Vec::new(),
             metadata: json!({}),
         }],
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
     let terminal = runtime.handle(request.clone(), &viewer).await.unwrap();
     assert_eq!(terminal.revision, 1);
     assert_eq!(terminal.error.as_ref().unwrap().code, "finalization_error");

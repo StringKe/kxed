@@ -72,10 +72,15 @@ async fn revoked_access_stops_each_page_before_updates_or_actions() {
         let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
         notes.set_access(ResourceAccess::none());
         page.set("field:title", "forged edit");
-        page.call(ACTION_SAVE, []).await.unwrap();
-        let response = page.call(ACTION_DELETE, [json!(1)]).await.unwrap();
+        let save_response = page.call(ACTION_SAVE, []).await.unwrap();
+        let save_html = rendered(save_response);
+        assert!(
+            save_html.contains("permission to view or change these records"),
+            "{path}: {save_html}"
+        );
+        let _ = page.call(ACTION_DELETE, [json!(1)]).await.unwrap();
         assert_eq!(notes.titles(), ["First note", "Second note"], "{path}");
-        let html = rendered(response);
+        let html = page.html();
         assert!(
             html.contains("permission to view or change these records"),
             "{path}: {html}"

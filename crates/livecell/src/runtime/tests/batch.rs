@@ -57,7 +57,8 @@ async fn failed_batch_consumes_revision_and_replays_terminal_outcome() {
         payload: json!({}),
         updates: Vec::new(),
         calls: vec![call("first"), call("fail")],
-     last_applied_seq: None, };
+        last_applied_seq: None,
+    };
 
     let first = runtime.handle(request.clone(), &viewer).await.unwrap();
     assert_eq!(first.revision, 1);
