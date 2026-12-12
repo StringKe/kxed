@@ -128,6 +128,11 @@ describe('fly-tenant user and member pages', () => {
       await setUpTenant(operator.page, `e2e-${stamp}`, username)
 
       victim = await signIn(username, `e2e-${stamp}`)
+      await victim.page.setViewportSize({ width: 375, height: 812 })
+      await victim.page.goto(`${BASE}/t/e2e-${stamp}/members`)
+      const ownName = victim.page.getByText(`${username} (you)`, { exact: true })
+      await ownName.waitFor()
+      assert.ok(await ownName.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight), 'the full username and self marker are visible')
       await operator.page.goto(`${BASE}/t/ops/users`)
       const remove = await rowAction(operator.page, username, 'Delete')
       await field(remove, 'input', 'current_password').fill(PASSWORD)

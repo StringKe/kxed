@@ -178,7 +178,7 @@ fn username_column() -> TextColumn {
     TextColumn::make("username")
         .label(msg("fly-users-username"))
         .format_state_using(username_text)
-        .nowrap()
+        .wrap()
 }
 
 fn username_entry() -> TextEntry {

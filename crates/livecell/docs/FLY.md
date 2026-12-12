@@ -401,6 +401,8 @@ pass show app/alice | ./app fly user create alice
 
 ### 内置成员页与用户管理页
 
+成员页和用户页的用户名可以换行。窄屏卡片会保留长用户名末尾的本人标记。
+
 多租户模式下，账户页只在已经选中唯一租户时隐藏它的切换入口。若会话还没有选中租户，例如刚开始模拟登录，用户仍可进入唯一可用的租户。单组织模式始终隐藏切换入口。
 
 Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 `Tenancy::Single`。在账户插件上调用 `.with_tenancy(Tenancy::Multi)` 可启用多租户。应用的 `Authorizer` 根据请求的动作、当前租户和实际成员关系决定能否访问管理页。[fly-tenant 示例](../../../examples/fly-tenant/src/roles.rs)在每次判定时查询当前角色。
