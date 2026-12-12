@@ -1,7 +1,7 @@
 use kxed::plugins::livecell::sdui::{
-    Action, ComponentEvent, EventCtx, FileUpload, LiveComponent, LiveResult, MountCtx, RenderCtx,
-    RenderSink, RenderSsr as _, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
-    TextInput, TopicMessage, UploadTokenKey, Wizard,
+    Action, ComponentEvent, EventCtx, FileUpload, Lazy, LiveComponent, LiveResult, MountCtx,
+    RenderCtx, RenderSink, RenderSsr as _, Repeater, Schema, SchemaRender, Select, SelectOption,
+    Step, TextInput, TopicMessage, UploadTokenKey, Wizard,
 };
 use kxed::view::view;
 use kxed::serde_json;
@@ -109,15 +109,17 @@ impl LiveComponent for ClusterPage {
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let note = &self.note;
         let announcement = &self.announcement;
-        sink.buf.push_raw("<section>");
-        view! { <h1>"Livecell Cluster Demo"</h1> }.render_to(sink);
-        render_cluster_form(ctx, note, &self.token_key, sink);
         view! {
-            <p>{format!("Note: {note}")}</p>
-            <p>{format!("Announcement: {announcement}")}</p>
+            <section>
+                <h1>"Livecell Cluster Demo"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    render_cluster_form(ctx, note, &self.token_key, sink);
+                })}
+                <p>{format!("Note: {note}")}</p>
+                <p>{format!("Announcement: {announcement}")}</p>
+            </section>
         }
         .render_to(sink);
-        sink.buf.push_raw("</section>");
     }
 }
 

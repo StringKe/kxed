@@ -259,8 +259,8 @@ test('private topic page rejects an anonymous visitor', async () => {
   }
 })
 
-// 每次点击的 morph 之后，用同一段 HTML 连续直接调 BASELINE_REPEATS 次 Alpine.morph 取均值作空 morph 基线：
-// 单次空 morph 短于页面上 performance.now 的计时粒度，累计后再除才不被取整左右。比值通过时也打印，供性能基线取数。
+// 每次点击的 patch 之后，用同一段 HTML 连续直接调 BASELINE_REPEATS 次 window.Kxed.patchDomTree 取均值作空 patch 基线：
+// 单次空 patch 短于页面上 performance.now 的计时粒度，累计后再除才不被取整左右。比值通过时也打印，供性能基线取数。
 test('runtime size and morph work stay within budget', async () => {
   const runtime = readFileSync(new URL('../assets/runtime.js', import.meta.url))
   assert.ok(runtime.length <= RUNTIME_BYTES_BUDGET, `runtime.js is ${runtime.length} bytes`)
@@ -276,7 +276,7 @@ test('runtime size and morph work stay within budget', async () => {
           started = performance.now()
         })
         window.addEventListener('kxed:morph.updated', () => morphs.push(performance.now() - started))
-        const key = (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
+        const key = (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
         const button = () => document.querySelector('button[data-livecell-click="increment"]')
         for (let index = 1; index <= clicks; index += 1) {
           button().click()
@@ -285,7 +285,7 @@ test('runtime size and morph work stay within budget', async () => {
             check()
           })
           const base = performance.now()
-          for (let repeat = 0; repeat < repeats; repeat += 1) window.Alpine.morph(last.element, last.html, { key, lookahead: true })
+          for (let repeat = 0; repeat < repeats; repeat += 1) window.Kxed.patchDomTree(last.element, last.html, { key })
           baselines.push((performance.now() - base) / repeats)
         }
         return { morphs, baselines }

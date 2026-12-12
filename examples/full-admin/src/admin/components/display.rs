@@ -12,6 +12,7 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::plugins::livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 
 pub const PATH: &str = "/components/display";
 
@@ -21,14 +22,19 @@ struct InlineRow(Vec<SchemaNode>);
 
 impl SchemaComponent for InlineRow {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_raw("<p>");
-        for (index, item) in self.0.iter().enumerate() {
-            if index > 0 {
-                sink.buf.push_text(" ");
-            }
-            item.render(ctx, sink);
+        view! {
+            <p>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    for (index, item) in self.0.iter().enumerate() {
+                        if index > 0 {
+                            sink.buf.push_text(" ");
+                        }
+                        item.render(ctx, sink);
+                    }
+                })}
+            </p>
         }
-        sink.buf.push_raw("</p>");
+        .render_to(sink);
     }
 }
 

@@ -47,16 +47,16 @@ kxed = { version = "0.0.19-alpha", features = ["livecell-sdui"] }
 
 <!-- 不编译：完整工程由 guide-check 按 1.1 到 1.3 节重建后编译，style!(file:) 要读工程里的 assets/duration.css -->
 ```rust,ignore
-use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlInput, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    Closure, ClosureCtx, ComponentEvent, ElementKind, EventCtx, Field, FieldChrome, Html,
-    IntoClosure, LiveComponent, LiveError, LiveResult, RenderCtx, Schema, SchemaComponent,
-    SchemaRender, Section,
+    Closure, ClosureCtx, ComponentEvent, ElementKind, EventCtx, Field, FieldChrome, IntoClosure,
+    Lazy, LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink, RenderSsr as _, Schema,
+    SchemaComponent, SchemaRender, Section,
 };
 use kxed::plugins::livecell::style;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::*;
+use kxed::view::view;
 
 /// 输入控件槽位。`input_control` 让 `Field::new` 先写入 kxed-input 基类，
 /// 自定义控件因此与内置 TEXT_INPUT 共用同一套输入外观。
@@ -90,19 +90,23 @@ impl Duration {
 }
 
 impl SchemaComponent for Duration {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (mut prepared, text) = self.field.bind(&self.value, context);
         let unit = self.unit.get(&prepared.ctx());
-        prepared.set_suffix_if_absent(Closure::value(Html::text(&unit)));
-        let control = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
-            .id(&prepared.name)
-            .r#type("text")
-            .inputmode("numeric")
-            .name(&prepared.name)
-            .value(&text)
-            .to_html();
-        prepared.wrap(control, FieldChrome::Input, None)
+        prepared.set_suffix_if_absent(Closure::value(unit));
+        let attrs = prepared.control_attributes();
+        let name = prepared.name.clone();
+        let control = view! {
+            <input
+                ..attrs
+                id={name.as_str()}
+                type="text"
+                inputmode="numeric"
+                name={name.as_str()}
+                value={text.as_str()}
+            >
+        };
+        prepared.wrap(control, FieldChrome::Input, None, sink);
     }
 }
 
@@ -128,21 +132,29 @@ impl LiveComponent for Booking {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Booking")))
-            .child(ctx.render(Section::make("Slot").schema(
-                Schema::new().component(
-                    Duration::make("minutes")
-                        .label("Duration")
-                        .helper_text("整数分钟")
-                        .unit("min")
-                        .value(self.minutes.clone())
-                        .required()
-                        .live(),
-                ),
-            )))
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! {
+            <section>
+                <h1>"Booking"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(
+                        Section::make("Slot").schema(
+                            Schema::new().component(
+                                Duration::make("minutes")
+                                    .label("Duration")
+                                    .helper_text("整数分钟")
+                                    .unit("min")
+                                    .value(self.minutes.clone())
+                                    .required()
+                                    .live(),
+                            ),
+                        ),
+                        sink,
+                    );
+                })}
+            </section>
+        }
+        .render_to(sink);
     }
 }
 
@@ -194,19 +206,23 @@ impl Duration {
 }
 
 impl SchemaComponent for Duration {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (mut prepared, text) = self.field.bind(&self.value, context);
         let unit = self.unit.get(&prepared.ctx());
-        prepared.set_suffix_if_absent(Closure::value(Html::text(&unit)));
-        let control = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
-            .id(&prepared.name)
-            .r#type("text")
-            .inputmode("numeric")
-            .name(&prepared.name)
-            .value(&text)
-            .to_html();
-        prepared.wrap(control, FieldChrome::Input, None)
+        prepared.set_suffix_if_absent(Closure::value(unit));
+        let attrs = prepared.control_attributes();
+        let name = prepared.name.clone();
+        let control = view! {
+            <input
+                ..attrs
+                id={name.as_str()}
+                type="text"
+                inputmode="numeric"
+                name={name.as_str()}
+                value={text.as_str()}
+            >
+        };
+        prepared.wrap(control, FieldChrome::Input, None, sink);
     }
 }
 
@@ -235,7 +251,7 @@ impl LiveComponent for Booking {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Section::make("时段").schema(
                 Schema::new().component(
@@ -248,7 +264,8 @@ impl LiveComponent for Booking {
                         .live(),
                 ),
             ),
-        )
+            sink,
+        );
     }
 }
 ```
@@ -312,27 +329,28 @@ impl LiveComponent for Booking {
 `PreparedField` 负责一次性装配 HTML 控件属性并包裹外部表单容器；原生不支持 `readonly` 的选择类控件使用 `choice_control_attributes` 渲染：
 
 ```rust
-use kxed::plugins::livecell::sdui::elements::{HtmlInput, HtmlLabel, ToHtml};
-use kxed::plugins::livecell::sdui::{ChoiceControlKind, Html, PreparedField};
+use kxed::plugins::livecell::sdui::{ChoiceControlKind, PreparedField, RenderSink, RenderSsr as _};
+use kxed::view::view;
 
-fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str) -> Html {
+fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str, sink: &mut RenderSink<'_>) {
     let id = format!("{}-{value}", prepared.name);
-    let mut input = HtmlInput::new()
-        .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
-        .id(&id)
-        .r#type("radio")
-        .name(&prepared.name)
-        .value(value);
-    if selected == value {
-        input = input.checked();
+    let key = format!("plan:{}:{value}", prepared.name);
+    let attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+    let checked = selected == value;
+    view! {
+        <label for={id.as_str()} class="acme-plan-card" data-livecell-key={key.as_str()}>
+            <input
+                ..attrs
+                id={id.as_str()}
+                type="radio"
+                name={prepared.name.as_str()}
+                value={value}
+                checked={checked}
+            >
+            {value}
+        </label>
     }
-    HtmlLabel::new()
-        .r#for(id)
-        .class("acme-plan-card")
-        .data("livecell-key", format!("plan:{}:{value}", prepared.name))
-        .child(input)
-        .child(Html::text(value))
-        .to_html()
+    .render_to(sink);
 }
 ```
 
@@ -450,14 +468,14 @@ let submitted = Dehydrator::new()
 
 <!-- 不编译：style!(file:) 在编译期读取应用 crate 里的 assets/callout.css -->
 ```rust,ignore
-use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlH3, ToHtml};
 use kxed::plugins::livecell::sdui::layouts::layout_span_builders;
 use kxed::plugins::livecell::sdui::schema::field_api::component_asset_builders;
 use kxed::plugins::livecell::sdui::{
-    Assets, Closure, ClosureCtx, ColumnSpan, ElementKind, Html, IntoClosure, IntoSchema, Schema,
-    SchemaComponent, SchemaSource,
+    Assets, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Lazy,
+    RenderSink, RenderSsr as _, Schema, SchemaComponent, SchemaSource,
 };
 use kxed::plugins::livecell::style;
+use kxed::view::view;
 
 const CALLOUT: ElementKind = ElementKind::new("app-callout");
 const CALLOUT_TITLE: ElementKind = ElementKind::new("app-callout-title");
@@ -496,39 +514,38 @@ impl Callout {
 }
 
 impl SchemaComponent for Callout {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.visible.get(context) {
-            return Html::default();
+            return;
         }
-        let mut callout = HtmlDiv::new().class(CALLOUT.default_classes());
-        if let Some(style) = self.span.style(context) {
-            callout = callout.attr("style", style);
+        sink.merge_assets(&self.assets);
+        let style = self.span.style(context);
+        let title = self.title.get(context);
+        view! {
+            <div class={CALLOUT.default_classes()} style={style.as_deref()}>
+                <h3 class={CALLOUT_TITLE.default_classes()}>{title}</h3>
+                {Lazy::new(|sink: &mut RenderSink<'_>| self.schema.get(context).render(context, sink))}
+            </div>
         }
-        callout
-            .child(
-                HtmlH3::new()
-                    .class(CALLOUT_TITLE.default_classes())
-                    .child(Html::text(&self.title.get(context))),
-            )
-            .child(self.schema.get(context).render(context))
-            .to_html()
-            .with_assets(&self.assets)
+        .render_to(sink);
     }
 }
 ```
 
 - `IntoSchema` 支持直接传入 `Schema`、数组、`Vec`、最多 12 元元组或按运行期状态动态构建子树的 `Fn(&ClosureCtx) -> Schema` 闭包。
-- 必须原样传递当前上下文 `self.schema.get(context).render(context)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
-- 隐藏时返回 `Html::default()` 让 morph 直接移除节点；自身作为多列栅格时可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，并将 `GridColumns::declarations(ctx)` 拼入 `style`；样式通过 `.with_assets(&self.assets)` 挂载并自动按哈希去重。
+- 必须原样传递当前上下文 `self.schema.get(context).render(context, sink)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
+- 隐藏时直接 `return` 不向 `sink` 写入内容，让补丁器移除节点；自身作为多列栅格时可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，并将 `GridColumns::declarations(ctx)` 拼入 `style`；样式通过 `sink.merge_assets(&self.assets)` 写入 `AssetCollector` 并自动按哈希去重。
 
 ## 5. 自定义 Entry
 
 `Entry` 用于详情描述列表（`<dl>`）中的只读数据展示，以单条业务记录为求值根，实现 `InfolistEntry` 即可与内置项混排进 `Infolist`：
 
 ```rust
-use kxed::plugins::livecell::sdui::elements::{HtmlSpan, ToHtml};
 use kxed::plugins::livecell::sdui::infolist::entry_builders;
-use kxed::plugins::livecell::sdui::{ElementKind, Entry, Html, InfolistEntry, PreparedEntry};
+use kxed::plugins::livecell::sdui::{
+    ElementKind, Entry, InfolistEntry, PreparedEntry, RenderSink, RenderSsr as _,
+};
+use kxed::view::view;
 
 const RATIO_VALUE: ElementKind = ElementKind::new("app-ratio");
 
@@ -556,21 +573,22 @@ impl InfolistEntry for RatioEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let state = prepared.state();
         let Ok(done) = state.parse::<f64>() else {
-            return prepared.text_or_placeholder(&state);
+            prepared.text_or_placeholder(&state, sink);
+            return;
         };
         let percent = if self.total > 0.0 {
             done / self.total * 100.0
         } else {
             0.0
         };
-        HtmlSpan::new()
-            .role("img")
-            .aria("label", format!("{done} / {}", self.total))
-            .child(Html::text(&format!("{percent:.0}%")))
-            .to_html()
+        let label = format!("{done} / {}", self.total);
+        view! {
+            <span role="img" aria-label={label.as_str()}>{format!("{percent:.0}%")}</span>
+        }
+        .render_to(sink);
     }
 }
 
@@ -583,7 +601,7 @@ entry_builders!(RatioEntry);
 | --- | --- |
 | `value()` / `resolved()` | `value()` 取记录原始值；`resolved()` 在字段缺席或 `null` 时回退到 `.default(...)` |
 | `state()` | `resolved()` 转成的展示字符串（可能为空串） |
-| `placeholder()` / `text_or_placeholder(text)` | 空串渲染占位符，非空经 `Html::text` 安全转义 |
+| `placeholder(sink)` / `text_or_placeholder(text, sink)` | 空串渲染占位符，非空经 `RenderSink` 自动 HTML 转义 |
 | `ctx()` / `entry()` | 以整条记录为根的 `ClosureCtx` 与底层 `Entry` 配置 |
 
 - 宏选型（位于 `sdui::infolist`）：`entry_builders!(T)` 生成含 `icon`、`color` 的全套装饰方法；值本身代表图标或颜色的组件改用 `entry_common_builders!(T)` 以避免方法重名。
@@ -594,9 +612,11 @@ entry_builders!(RatioEntry);
 `Column` 用于渲染表格数据列，实现 `TableColumn` 并通过 `PreparedColumn::decorated` 统一挂载图标、链接与复制按钮后，即可放入 `Table::make(&state).column(...)`：
 
 ```rust
-use kxed::plugins::livecell::sdui::elements::{HtmlSpan, ToHtml};
 use kxed::plugins::livecell::sdui::table::column::column_builders;
-use kxed::plugins::livecell::sdui::{Column, ElementKind, Html, PreparedColumn, TableColumn};
+use kxed::plugins::livecell::sdui::{
+    Column, ElementKind, PreparedColumn, RenderSink, TableColumn,
+};
+use kxed::view::view;
 
 const INITIALS_CELL: ElementKind = ElementKind::new("app-initials");
 
@@ -617,21 +637,20 @@ impl TableColumn for InitialsColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let text = cell.display_text();
         let initials: String = text
             .split_whitespace()
             .filter_map(|word| word.chars().next())
             .collect();
         if initials.is_empty() {
-            return cell.decorated(Html::text(&text));
+            cell.decorated(text.as_str(), sink);
+            return;
         }
-        let body = HtmlSpan::new()
-            .role("img")
-            .aria("label", &text)
-            .child(Html::text(&initials))
-            .to_html();
-        cell.decorated(body)
+        cell.decorated(
+            view! { <span role="img" aria-label={text.as_str()}>{initials}</span> },
+            sink,
+        );
     }
 }
 
@@ -657,9 +676,11 @@ column_builders!(InitialsColumn);
 仪表盘卡片持有 `WidgetChrome` 并实现 `Widget` trait，标题、描述、页脚、跨列宽度与可见性均由框架自动包裹：
 
 ```rust
-use kxed::plugins::livecell::sdui::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::widgets::widget_chrome_builders;
-use kxed::plugins::livecell::sdui::{ClosureCtx, Html, Widget, WidgetChrome};
+use kxed::plugins::livecell::sdui::{
+    ClosureCtx, RenderSink, RenderSsr as _, Widget, WidgetChrome,
+};
+use kxed::view::view;
 
 pub struct NoteWidget {
     chrome: WidgetChrome,
@@ -680,8 +701,8 @@ impl Widget for NoteWidget {
         &self.chrome
     }
 
-    fn body(&self, _context: &ClosureCtx<'_>) -> Html {
-        HtmlP::new().child(Html::text(&self.text)).to_html()
+    fn body(&self, _context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! { <p>{self.text.as_str()}</p> }.render_to(sink);
     }
 }
 
@@ -715,13 +736,13 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
 ### 9.1 允许与禁止
 
-组件样式与脚本统一通过编译期宏或远程 URL 声明，随渲染产出的 `Html` 自动去重收集并注入页面 `<head>`。
+组件样式与脚本统一通过编译期宏或远程 URL 声明，渲染期间写入 `RenderSink` 的 `AssetCollector`，自动去重收集并注入页面 `<head>`。
 
 | 维度 | 允许做法 | 禁止做法 |
 | --- | --- | --- |
 | 样式来源 | `style!(file: "assets/your.css")`（相对本 crate `Cargo.toml`）、外部 `style!(remote: "https://...")`、语义化 class | 内联 `<style>`、任何原子类 CSS 框架（utility CSS framework）、PostCSS |
 | 脚本来源 | `script!(file: "assets/your.js")`（默认 `defer` 归入 `Application` 组，此时 `window.$kxed` 已就绪）；`Alpine.data` 归入 `before_alpine` 组并在 `alpine:init` 内注册 | 内联 `<script>`、在 `before_alpine` 脚本顶层直接读取 `window.$kxed` |
-| 资产挂载 | 字段调用 `.style(...)`/`.script(...)`，其他组件用 `component_asset_builders!` 或 `Html::with_assets(&assets)` | 同一页面重复下发相同哈希的静态文件（`Assets` 自动按内容哈希去重） |
+| 资产挂载 | 字段调用 `.style(...)`/`.script(...)`，其他组件用 `component_asset_builders!` 或 `sink.merge_assets(&assets)` | 同一页面重复下发相同哈希的静态文件（`AssetCollector` 自动按内容哈希去重） |
 
 - 脚本加载次序详见 [LIVECELL 第 3 节](LIVECELL.md#3-html-与浏览器运行时)。
 
@@ -778,28 +799,31 @@ const BRAND: Color = Color::custom("acme-color-brand").with_var("var(--acme-bran
 
 <!-- 不编译：Swatch 类型按第 3.1 节的形状由应用定义，这里只给 render_schema -->
 ```rust,ignore
-use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlElement, HtmlInput, ToHtml};
-use kxed::plugins::livecell::sdui::{ClosureCtx, ElementKind, FieldChrome, Html, SchemaComponent};
+use kxed::plugins::livecell::sdui::{
+    ClosureCtx, ElementKind, FieldChrome, RenderSink, SchemaComponent,
+};
+use kxed::view::view;
 
 const SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
 impl SchemaComponent for Swatch {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, text) = self.field.bind(&self.value, context);
-        let control = HtmlDiv::new()
-            .class(SWATCH_GRID.default_classes())
-            .data("acme-swatch", "")
-            .child(
-                HtmlInput::new()
-                    .with_attributes(prepared.control_attributes())
-                    .id(&prepared.name)
-                    .r#type("hidden")
-                    .name(&prepared.name)
-                    .value(&text),
-            )
-            .child(HtmlElement::new("acme-swatch-picker").attr("value", &text))
-            .to_html();
-        prepared.wrap(control, FieldChrome::Group, None)
+        let attrs = prepared.control_attributes();
+        let name = prepared.name.clone();
+        let control = view! {
+            <div class={SWATCH_GRID.default_classes()} data-acme-swatch="">
+                <input
+                    ..attrs
+                    id={name.as_str()}
+                    type="hidden"
+                    name={name.as_str()}
+                    value={text.as_str()}
+                >
+                <acme-swatch-picker value={text.as_str()}></acme-swatch-picker>
+            </div>
+        };
+        prepared.wrap(control, FieldChrome::Group, None, sink);
     }
 }
 ```
@@ -1093,7 +1117,7 @@ async fn store_value_wins_over_the_authored_default() {
 
 - 依赖与拆分：组件 crate 仅依赖 `kxed-livecell`（按需开启 `sdui` 特性），不反向依赖 `kxed` facade；单个 `.rs` 文件不超过 350 物理行、连续注释不超过 3 行，超限按职责拆分子模块。
 - 样式与命名：自定义槽位与语义色 class 使用自有前缀（不用 `kxed-`）；不使用原子类 CSS 框架（utility CSS framework）或 PostCSS，CSS 与 Rust 代码不按列宽折行。
-- 渲染与安全：`render` 内不含 `.await` 或 SQL；所有外部文本经 `Html::text` 转义，调用 `Html::dangerously_from_raw` 处必须在文档中注明清洗责任。
+- 渲染与安全：`render` 内不含 `.await` 或 SQL；所有外部文本经 `view!` 与 `RenderSink` 自动 HTML 转义，使用 `PreEscaped` 处必须在文档中注明清洗责任。
 - 交互与恢复：自定义前端事件已桥接为隐藏输入载体上的冒泡 `input` 事件；需跨重挂保留的状态存放在 field store、URL 或外部存储中。
 - 测试覆盖：单测覆盖外壳结构、槽位 class、错误态与链式 builder，并包含至少一次 `LivecellRuntime` 进程级真实往返断言。
 

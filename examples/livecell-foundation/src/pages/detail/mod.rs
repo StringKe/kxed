@@ -4,7 +4,7 @@ mod dashboard;
 use kxed::plugins::livecell::sdui::{
     ColorEntry, ComponentEvent, EventCtx, IconEntry, Infolist, Lazy, ListEntry, LiveComponent,
     LiveError, LiveResult, NumberEntry, PreEscaped, RenderCtx, RenderSink, RenderSsr as _,
-    RepeatableEntry, SchemaRender, TextEntry,
+    RenderSsrExt as _, RepeatableEntry, SchemaRender, TextEntry,
 };
 use kxed::serde_json::{json, Value};
 use kxed::view::view;
@@ -13,10 +13,13 @@ use std::sync::Arc;
 /// 自定义色画在图形上而不是文字上：单一色值无法在亮暗两套底色上都达到文字 4.5 的对比度。
 fn shipped_icon() -> PreEscaped<String> {
     let icon = kxed::plugins::livecell::sdui::icons::check();
-    PreEscaped(format!(
-        "{}<span class=\"kxed-sr-only\">shipped</span>",
-        icon.0
-    ))
+    PreEscaped(
+        view! {
+            {icon}
+            <span class="kxed-sr-only">"shipped"</span>
+        }
+        .render_to_string(),
+    )
 }
 
 /// 订单金额按美元存储，详情条目与仪表盘统计卡都写成带千分位与两位小数的 `$1,200.00`。

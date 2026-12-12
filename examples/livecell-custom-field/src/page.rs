@@ -2,7 +2,7 @@
 
 use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink,
+    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink,
     RenderSsr as _, Schema, SchemaRender, Section, TextInput,
 };
 use kxed::view::view;
@@ -33,12 +33,14 @@ impl LiveComponent for Feedback {
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let rating = &self.rating;
-        sink.buf.push_raw("<section>");
-        view! { <h1>"Custom field"</h1> }.render_to(sink);
-        ctx.render(self.form(), sink);
-        view! { <p data-selected-rating={rating.as_str()}>{format!("selected {rating}")}</p> }
-            .render_to(sink);
-        sink.buf.push_raw("</section>");
+        view! {
+            <section>
+                <h1>"Custom field"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(self.form(), sink))}
+                <p data-selected-rating={rating.as_str()}>{format!("selected {rating}")}</p>
+            </section>
+        }
+        .render_to(sink);
     }
 }
 

@@ -48,38 +48,35 @@ flowchart LR
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
-fn browser(_ctx: RenderCtx<'_>) -> Html {
-    let theme = HtmlButton::new()
-        .r#type("button")
-        .class("kxed-button kxed-color-default kxed-button-outlined")
-        .attr("x-on:click", "$theme.toggle()")
-        .child(Html::text("切换主题"));
-    let pick = HtmlButton::new()
-        .r#type("button")
-        .class("kxed-button kxed-color-default kxed-button-outlined")
-        .attr("x-on:click", "$set('browser_choice', 'dark')")
-        .child(Html::text("设置 browser_choice"));
-    let copy = HtmlButton::new()
-        .r#type("button")
-        .class("kxed-button kxed-color-default kxed-button-outlined")
-        .data("livecell-copy", "cargo run --locked -p kxed-example-site")
-        .child(Html::text("复制运行命令"));
-    HtmlDiv::new()
-        .attr("x-data", "{}")
-        .child(
-            HtmlP::new()
-                .child(Html::text("主题："))
-                .child(HtmlSpan::new().attr("x-text", "$theme.resolved")),
-        )
-        .child(theme)
-        .child(
-            HtmlP::new()
-                .child(Html::text("存储值："))
-                .child(HtmlSpan::new().attr("x-text", "$get('browser_choice')")),
-        )
-        .child(pick)
-        .child(copy)
-        .to_html()
+fn browser(_ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+    view! {
+        <div x-data="{}">
+            <p>"主题："<span x-text="$theme.resolved"></span></p>
+            <button
+                type="button"
+                class="kxed-button kxed-color-default kxed-button-outlined"
+                x-on:click="$theme.toggle()"
+            >
+                "切换主题"
+            </button>
+            <p>"存储值："<span x-text="$get('browser_choice')"></span></p>
+            <button
+                type="button"
+                class="kxed-button kxed-color-default kxed-button-outlined"
+                x-on:click="$set('browser_choice', 'dark')"
+            >
+                "设置 browser_choice"
+            </button>
+            <button
+                type="button"
+                class="kxed-button kxed-color-default kxed-button-outlined"
+                data-livecell-copy="cargo run --locked -p kxed-example-site"
+            >
+                "复制运行命令"
+            </button>
+        </div>
+    }
+    .render_to(sink);
 }
 ```
 
@@ -87,10 +84,10 @@ HTML 构建、资产加载、客户端 API 与导航骨架反馈的核心规则�
 
 | 机制 | 规则与接口 |
 | --- | --- |
-| 类型化 HTML 构建 | 提供 `HtmlAttributes`、`HtmlElement`、typed `HtmlXXXX` 与 `html!`（文本 `@text`、引号属性 `@attr`）；动态 `attr` 命中 `id`/`class`/`role`/`tabindex` 时自动归入具名槽位 |
-| 链接协议过滤 | typed `href`/`src`/`action` 仅做属性转义；外部输入须先经 `kxed_livecell::url::is_safe_href` 放行相对路径与 `http`/`https`（SDUI `Link` 已内置），配合 CSP 双重防护 |
+| 统一视图与响应式渲染（`kxed-view`） | 使用 `view!` 过程宏与 `RenderSsr` trait 直接向 `RenderSink`（内部含 `HtmlBuffer` 与 `AssetCollector`）流式写入 HTML 与静态资产；支持基于 `Signal`/`Memo` 的细粒度响应式求值与 `KxedViewPatcher` 差量补丁 |
+| 链接协议过滤 | `href`/`src`/`action` 默认做属性转义；外部输入须先经 `kxed_livecell::url::is_safe_href` 放行相对路径与 `http`/`https`（SDUI `Link` 已内置），配合 CSP 双重防护 |
 | 静态资产宏 | `style!` 与 `script!` 仅接受编译期 `file:`（`include_str!` + `inventory` 全局登记）与 `remote:`，无任何内联样式或脚本；动态导航仅允许新增 `Application` 脚本 |
-| 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. alpine-morph.min.js -> 3. runtime.js -> 4. before_alpine -> 5. alpine-csp.min.js (3.17.5) -> 6. application` 输出 |
+| 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）；含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise；字段 `Err` 保留 store 并写校验信息 |
 | 忙碌态（Busy） | 在途命令写 `aria-busy="true"`、`data-kxed-busy="true"`（按钮加 `aria-disabled="true"` 保焦点），超 `--kxed-delay-busy`（`0.1s`）显 16px 加载环；乐观动作与表单控件照常排队 |
@@ -262,7 +259,7 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let summary = match &self.file {
             Some(file) => format!(
                 "{} · {} 字节 · {}",
@@ -272,15 +269,14 @@ impl LiveComponent for Probe {
             ),
             None => "未选择文件".to_owned(),
         };
-        Html::fragment([
-            ctx.render(
-                FileUpload::make("probe_file")
-                    .label("不超过 1 MB 的文件")
-                    .max_size(1_000_000)
-                    .unverified_tokens(),
-            ),
-            HtmlP::new().child(Html::text(&summary)).to_html(),
-        ])
+        ctx.render(
+            FileUpload::make("probe_file")
+                .label("不超过 1 MB 的文件")
+                .max_size(1_000_000)
+                .unverified_tokens(),
+            sink,
+        );
+        view! { <p>{summary}</p> }.render_to(sink);
     }
 }
 ```
@@ -441,17 +437,18 @@ struct Messages {
     next: u64,
 }
 
-fn message_row(id: u64) -> Html {
+fn message_row(id: u64) -> impl RenderSsr {
     let remove = Button::make("删除")
         .action("message_remove")
         .arguments([json!(id)])
         .ghost()
         .size(Size::Sm);
-    HtmlLi::new()
-        .data("kxed-stream-key", id.to_string())
-        .child(Html::text(&format!("消息 {id} ")))
-        .child(remove.render())
-        .to_html()
+    view! {
+        <li data-kxed-stream-key={id.to_string()}>
+            {format!("消息 {id} ")}
+            {Lazy::new(move |sink: &mut RenderSink<'_>| remove.render_to(sink))}
+        </li>
+    }
 }
 
 impl LiveComponent for Messages {
@@ -481,11 +478,9 @@ impl LiveComponent for Messages {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::fragment([
-            ctx.render(Button::make("添加消息").action("message_add").primary()),
-            HtmlUl::new().data("kxed-stream", "messages").to_html(),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(Button::make("添加消息").action("message_add").primary(), sink);
+        view! { <ul data-kxed-stream="messages"></ul> }.render_to(sink);
     }
 }
 ```
@@ -494,11 +489,11 @@ impl LiveComponent for Messages {
 
 <!-- 不编译：本文不作为 doctest 引入，片段是组件 event 或 info 里调用的辅助函数 -->
 ```rust,ignore
-use kxed_livecell::elements::{HtmlLi, ToHtml};
-use kxed_livecell::{EventCtx, Html, StreamAt};
+use kxed::view::view;
+use kxed_livecell::{EventCtx, StreamAt};
 
 fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
-    let row = HtmlLi::new().child(Html::text(body)).to_html();
+    let row = view! { <li>{body}</li> };
     ctx.stream_insert("messages", id.to_string(), row, StreamAt::end().limit(200));
 }
 ```
@@ -585,7 +580,7 @@ sequenceDiagram
     H->>R: 更新 field_store -> event() -> render()
     R-->>H: revision+1 + morph effects + 最新 store 快照
     H-->>B: ServerMessage 响应帧
-    B->>B: Alpine Morph 增量更新 DOM
+    B->>B: KxedViewPatcher / patchDomTree 增量更新 DOM
 
     Note over B,R: 连接中断且旧 Page 已回收或节点切换
     B->>H: 命令或重连命中死页
@@ -620,16 +615,13 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let count = HtmlSpan::new().child(Html::text(&self.count.to_string()));
-        Html::fragment([
-            HtmlP::new()
-                .child(Html::text("计数："))
-                .child(count)
-                .to_html(),
-            ctx.render(Button::make("加一").action("counter_add").primary()),
-            ctx.render(Button::make("重置").action("counter_reset").outlined()),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! {
+            <p>"计数："<span>{self.count}</span></p>
+        }
+        .render_to(sink);
+        ctx.render(Button::make("加一").action("counter_add").primary(), sink);
+        ctx.render(Button::make("重置").action("counter_reset").outlined(), sink);
     }
 }
 ```
@@ -644,12 +636,13 @@ struct Region {
 }
 
 impl Region {
-    fn card(&self) -> Html {
-        HtmlDiv::new()
-            .id("lc-region-card")
-            .data("livecell-id", "region-card")
-            .child(HtmlP::new().child(Html::text(&format!("区域已更新 {} 次", self.patches))))
-            .to_html()
+    fn card(&self) -> impl RenderSsr {
+        let patches = self.patches;
+        view! {
+            <div id="lc-region-card" data-livecell-id="region-card">
+                <p>{format!("区域已更新 {patches} 次")}</p>
+            </div>
+        }
     }
 }
 
@@ -666,20 +659,20 @@ impl LiveComponent for Region {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let link = HtmlA::new()
-            .href("/docs/reference/livecell")
-            .data("livecell-navigate", "")
-            .child(Html::text("打开 Livecell 参考文档"));
-        Html::fragment([
-            self.card(),
-            ctx.render(
-                Button::make("只更新这一区域")
-                    .action("region_patch")
-                    .primary(),
-            ),
-            link.to_html(),
-        ])
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.card().render_to(sink);
+        ctx.render(
+            Button::make("只更新这一区域")
+                .action("region_patch")
+                .primary(),
+            sink,
+        );
+        view! {
+            <a href="/docs/reference/livecell" data-livecell-navigate="">
+                "打开 Livecell 参考文档"
+            </a>
+        }
+        .render_to(sink);
     }
 }
 ```
@@ -753,7 +746,7 @@ impl LiveComponent for Slugger {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render(
             Schema::new()
                 .component(TextInput::make("sync_title").label("标题").live())
@@ -763,7 +756,8 @@ impl LiveComponent for Slugger {
                         .helper_text("由服务端写入，可在这里修改")
                         .live(),
                 ),
-        )
+            sink,
+        );
     }
 }
 ```
@@ -922,7 +916,7 @@ Livecell 默认将所有客户端输入与跨节点广播帧视为不可信数�
 
 | 推送方法 | 载荷与渲染方式 |
 | --- | --- |
-| `LivecellRuntime::realtime(topic, target, html)` | 直接将渲染好的局部 `Html`（连同动态 `Assets`）作为 `morph` 推送给订阅了该 topic 的所有在线页面 |
+| `LivecellRuntime::realtime(topic, target, view)` | 直接将实现 `RenderSsr` 的局部视图（连同经 `AssetCollector` 收集的动态 `Assets`）作为 `morph` 推送给订阅了该 topic 的所有在线页面 |
 | `LivecellRuntime::publish(topic, name, payload)` | 广播最大 `32 KiB` 的结构化消息（经集群 relay 扇出），每个订阅页面在自身页锁与自身 `Viewer` 下执行 `LiveComponent::info` 并按各自状态重绘，渲染产物绝不跨节点共享 |
 | `broadcast(topic, effect)` / `broadcast_all(effect)` | 向指定 topic 或全集群所有打开的页面扇出通用 `Effect`（如受限前端事件或列表差量） |
 | `NotificationRenderer` | 基于不可变快照在通知锁外渲染会话通知列表（支持 `new_localized` 多语言），默认条目通过 `$notifications.read` 与 `$notifications.close` 结构化调用交互 |
@@ -1012,13 +1006,11 @@ impl LiveComponent for Ticker {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let label = if self.running { "暂停" } else { "开始" };
-        Html::fragment([
-            ctx.render(Progress::make(f64::from(self.percent)).label("服务端每秒推送一拍")),
-            ctx.render(Button::make(label).action("ticker_toggle").primary()),
-            ctx.render(Button::make("重置").action("ticker_reset").outlined()),
-        ])
+        ctx.render(Progress::make(f64::from(self.percent)).label("服务端每秒推送一拍"), sink);
+        ctx.render(Button::make(label).action("ticker_toggle").primary(), sink);
+        ctx.render(Button::make("重置").action("ticker_reset").outlined(), sink);
     }
 }
 ```
