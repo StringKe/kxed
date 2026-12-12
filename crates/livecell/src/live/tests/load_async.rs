@@ -166,9 +166,9 @@ async fn load_async_delivers_a_burst_beyond_the_command_queue_limits() {
     assert_eq!(stats.command_busy_reject_total, 0);
 }
 
-/// 导航后目标页尚未接上连接时完成的加载，经既有连接的推送送达目标页；之后重连不随回执重复下发整页。
+/// 推送已交给传输层但客户端未确认基线时，重连必须带上目标页的最新加载结果。
 #[tokio::test]
-async fn load_async_delivered_after_navigation_is_not_resent_on_reconnect() {
+async fn load_async_after_navigation_resyncs_unconfirmed_morph_on_reconnect() {
     let (runtime, _) = loader_runtime(|ctx| {
         ctx.load_async("total", async { "7".to_string() });
     });
@@ -216,11 +216,10 @@ async fn load_async_delivered_after_navigation_is_not_resent_on_reconnect() {
         ConnectOutcome::Attached(reconnected) => reconnected,
         ConnectOutcome::Remount(_) => panic!("expected an attached page"),
     };
-    assert!(
-        morphs(&reconnected.response).is_empty(),
-        "{:?}",
-        reconnected.response
-    );
+    let restored = morphs(&reconnected.response);
+    assert_eq!(restored.len(), 1);
+    assert!(restored[0].contains("total=7"));
+    assert_eq!(reconnected.response.revision, navigated.revision);
 }
 
 /// 空 topic 只属于本页的加载结果，`publish` 不能冒充它。

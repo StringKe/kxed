@@ -210,11 +210,15 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     assert_eq!(response["revision"], 1);
     assert_eq!(response["returns"], json!([1]));
     assert_eq!(response["dispatches"][0]["name"], "counter:incremented");
-    assert_eq!(response["effects"][0]["kind"], "morph");
-    assert!(response["effects"][0]["html"]
-        .as_str()
-        .unwrap()
-        .contains(">1</button>"));
+    let counter = &response["effects"][0];
+    assert_eq!(counter["kind"], "patch");
+    assert_eq!(counter["target"], first["page"]);
+    assert_eq!(counter["frame"]["base_seq"], 0);
+    assert_eq!(counter["frame"]["next_seq"], 1);
+    assert_eq!(
+        counter["frame"]["ops"],
+        json!([{"SetText": {"slot": 1, "text": "1"}}])
+    );
 
     let mut query = event(&mounted, 1, "query-1", "value", json!({}));
     query["kind"] = json!("query");
@@ -237,6 +241,7 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
         .await
         .expect("WebSocket upgrade");
     let mut connect = event(&mounted, 1, "connect-1", "connect", json!({}));
+    connect["last_applied_seq"] = counter["frame"]["next_seq"].clone();
     connect["kind"] = json!("connect");
     connect["calls"] = json!([]);
     ws_send(&mut socket, &connect).await;

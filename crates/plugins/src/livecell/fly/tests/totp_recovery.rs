@@ -31,9 +31,20 @@ fn extract_recovery_codes(html: &str) -> Vec<String> {
     while let Some(pos) = rest.find(marker) {
         let after = &rest[pos + marker.len()..];
         let end = after.find("</li>").expect("unterminated recovery code li");
-        codes.push(after[..end].to_owned());
+        let content = &after[..end];
+        let code = content
+            .strip_prefix("<!--kx:t-->")
+            .and_then(|text| text.strip_suffix("<!--/kx:t-->"))
+            .unwrap_or(content);
+        assert!(!code.is_empty() && !code.contains('<'));
+        codes.push(code.to_owned());
         rest = &after[end + 5..];
     }
+    assert_eq!(codes.len(), RECOVERY_CODES);
+    assert!(
+        html.contains(&format!("data-livecell-copy=\"{}\"", codes.join("\n"))),
+        "复制按钮必须按展示顺序包含全部恢复码"
+    );
     codes
 }
 
@@ -119,12 +130,12 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
                 &[("username", "alice"), ("password", PASSWORD)],
             )
             .await;
-        assert_eq!(posted.status, StatusCode::SEE_OTHER, "{}", posted.html);
+        assert_eq!(posted.status, StatusCode::SEE_OTHER);
     }
 
     // 1. 开始绑定 TOTP 并取出待确认的密钥与 8 个恢复码。
     let profile = browser.get("/account/profile").await;
-    assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
+    assert_eq!(profile.status, StatusCode::OK);
     let setup = browser
         .post(
             "/account/totp-start",
@@ -132,13 +143,12 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
             &[("current_password", PASSWORD)],
         )
         .await;
-    assert_eq!(setup.status, StatusCode::OK, "{}", setup.html);
+    assert_eq!(setup.status, StatusCode::OK);
     let secret_b32 = extract_first_copy_value(&setup.html);
     let secret_bytes = data_encoding::BASE32_NOPAD
         .decode(secret_b32.as_bytes())
         .expect("valid base32 secret");
     let initial_codes = extract_recovery_codes(&setup.html);
-    assert_eq!(initial_codes.len(), RECOVERY_CODES);
 
     // 2. 提交 6 位码确认启用：303 跳转 /account/profile，不踢回登录页，且 URL 不含恢复码。
     let step = now_secs() / STEP_SECONDS;
@@ -150,12 +160,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
             &[("code", confirm_code.as_str())],
         )
         .await;
-    assert_eq!(
-        confirmed.status,
-        StatusCode::SEE_OTHER,
-        "{}",
-        confirmed.html
-    );
+    assert_eq!(confirmed.status, StatusCode::SEE_OTHER);
     assert_eq!(confirmed.location.as_deref(), Some("/account/profile"));
 
     // 另一端旧会话被安全戳轮换立即作废。
@@ -168,44 +173,23 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
 
     // 3. 首次进入 /account/profile 一次性展示全部 8 个恢复码与复制按钮。
     let after_confirm = browser.get("/account/profile").await;
-    assert_eq!(
-        after_confirm.status,
-        StatusCode::OK,
-        "{}",
-        after_confirm.html
-    );
-    assert!(
-        after_confirm
-            .html
-            .contains("data-kxed-recovery-codes-once=\"true\""),
-        "{}",
-        after_confirm.html
-    );
+    assert_eq!(after_confirm.status, StatusCode::OK);
+    assert!(after_confirm
+        .html
+        .contains("data-kxed-recovery-codes-once=\"true\""));
     let flashed_initial = extract_recovery_codes(&after_confirm.html);
-    assert_eq!(flashed_initial, initial_codes);
     assert!(
-        after_confirm.html.contains(&format!(
-            "data-livecell-copy=\"{}\"",
-            initial_codes.join("\n")
-        )),
-        "{}",
-        after_confirm.html
+        flashed_initial == initial_codes,
+        "首次展示的恢复码与绑定时不一致"
     );
-    assert!(
-        after_confirm.html.contains("/account/totp/recovery-codes"),
-        "{}",
-        after_confirm.html
-    );
+    assert!(after_confirm.html.contains("/account/totp/recovery-codes"));
 
     // 4. 二次刷新 /account/profile 不再展示任何明文恢复码（一次性销毁）。
     let refreshed = browser.get("/account/profile").await;
-    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.html);
+    assert_eq!(refreshed.status, StatusCode::OK);
     assert!(!refreshed.html.contains("data-kxed-recovery-codes-once"));
     for code in &initial_codes {
-        assert!(
-            !refreshed.html.contains(code),
-            "code leaked after refresh: {code}"
-        );
+        assert!(!refreshed.html.contains(code), "刷新后仍包含明文恢复码");
     }
 
     // 5. 重新生成恢复码：输错 6 位码拒绝，不作废旧恢复码。
@@ -217,12 +201,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
             &[("code", wrong_code(&next_code))],
         )
         .await;
-    assert_eq!(
-        bad_regen.status,
-        StatusCode::UNAUTHORIZED,
-        "{}",
-        bad_regen.html
-    );
+    assert_eq!(bad_regen.status, StatusCode::UNAUTHORIZED);
 
     // 6. 正确 6 位码重新生成恢复码：303 -> /account/profile，一次性展示新 8 个恢复码。
     let regen = browser
@@ -232,20 +211,20 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
             &[("code", next_code.as_str())],
         )
         .await;
-    assert_eq!(regen.status, StatusCode::SEE_OTHER, "{}", regen.html);
+    assert_eq!(regen.status, StatusCode::SEE_OTHER);
     assert_eq!(regen.location.as_deref(), Some("/account/profile"));
 
     let after_regen = browser.get("/account/profile").await;
-    assert_eq!(after_regen.status, StatusCode::OK, "{}", after_regen.html);
+    assert_eq!(after_regen.status, StatusCode::OK);
     assert!(after_regen
         .html
         .contains("data-kxed-recovery-codes-once=\"true\""));
     let new_codes = extract_recovery_codes(&after_regen.html);
-    assert_eq!(new_codes.len(), RECOVERY_CODES);
-    assert_ne!(new_codes, initial_codes);
+    assert!(new_codes != initial_codes, "重新生成后恢复码未变更");
 
     // 二次刷新后新恢复码不再展示。
     let after_regen_refresh = browser.get("/account/profile").await;
+    assert_eq!(after_regen_refresh.status, StatusCode::OK);
     assert!(!after_regen_refresh
         .html
         .contains("data-kxed-recovery-codes-once"));
@@ -306,8 +285,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
     assert_eq!(
         new_code_attempt.status,
         StatusCode::SEE_OTHER,
-        "new recovery code must succeed: {}",
-        new_code_attempt.html
+        "new recovery code must succeed"
     );
 
     running.shutdown().await.unwrap();
