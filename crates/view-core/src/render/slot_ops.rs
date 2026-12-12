@@ -1,4 +1,7 @@
-use super::event::{Event, EventPathSegment, EventScope};
+use super::attr_value::RenderAttrValue;
+use super::attrs::RenderAttrs;
+use super::event::{Event, EventPathSegment};
+use super::event_scope::EventScope;
 use super::sink::RenderSink;
 use super::ssr::RenderSsr;
 use super::view::{EvalMode, View};
@@ -13,6 +16,25 @@ pub fn render_rcdata_slot<T: RenderSsr + ?Sized>(val: &T) -> DynamicSlot {
     let mut assets = AssetCollector::new();
     let mut sink = RenderSink::ssr_clean(&mut buf, &mut assets);
     sink.with_rcdata(|sink| val.render_to(sink));
+    DynamicSlot::RawHtml(buf.into_string())
+}
+
+#[doc(hidden)]
+#[inline]
+pub fn render_rcdata_attr_slot<T: RenderAttrValue + ?Sized>(
+    val: &T,
+    prefix: &'static str,
+) -> DynamicSlot {
+    let mut buf = HtmlBuffer::new();
+    val.write_attr_to(prefix, &mut buf);
+    DynamicSlot::RawHtml(buf.into_string())
+}
+
+#[doc(hidden)]
+#[inline]
+pub fn render_rcdata_spread_slot<T: RenderAttrs + ?Sized>(val: &T) -> DynamicSlot {
+    let mut buf = HtmlBuffer::new();
+    val.write_attrs_to(&mut buf);
     DynamicSlot::RawHtml(buf.into_string())
 }
 

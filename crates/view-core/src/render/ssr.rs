@@ -247,3 +247,20 @@ impl RenderSsr for isize {
         DynamicSlot::IntText(*self as i64)
     }
 }
+
+/// 惰性闭包视图包装器（零中间分配）。
+pub struct Lazy<F>(pub F);
+
+impl<F: Fn(&mut RenderSink<'_>)> Lazy<F> {
+    #[inline]
+    pub fn new(f: F) -> Self {
+        Self(f)
+    }
+}
+
+impl<F: Fn(&mut RenderSink<'_>)> RenderSsr for Lazy<F> {
+    #[inline]
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        (self.0)(sink);
+    }
+}

@@ -1,5 +1,5 @@
 use super::binding::{MountBatch, MountOp};
-use super::handles::{flush_dirty_effects, recompute_memo, run_effect};
+use super::handles::{flush_dirty_effects, recompute_memo, remove_subscriber, run_effect};
 use super::runtime::ScopedRuntime;
 use super::scope::{check_runtime_id, try_with_rt_mut, with_rt_mut, ACTIVE_RT};
 use super::types::{
@@ -106,20 +106,17 @@ fn dispose_owner_inner(
     }
     cleanups.extend(cell.cleanups);
     for eid in cell.effects {
+        rt.dirty_effects.retain(|id| *id != eid);
         if let Some(eff) = rt.effects.remove(eid) {
             for dep in eff.deps {
-                if let Some(sig) = rt.signals.get_mut(dep) {
-                    sig.subscribers.retain(|s| *s != Subscriber::Effect(eid));
-                }
+                remove_subscriber(rt, dep, Subscriber::Effect(eid));
             }
         }
     }
     for mid in cell.memos {
         if let Some(m) = rt.memos.remove(mid) {
             for dep in m.deps {
-                if let Some(sig) = rt.signals.get_mut(dep) {
-                    sig.subscribers.retain(|s| *s != Subscriber::Memo(mid));
-                }
+                remove_subscriber(rt, dep, Subscriber::Memo(mid));
             }
         }
     }

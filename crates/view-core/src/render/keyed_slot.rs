@@ -1,4 +1,5 @@
-use super::event::{Event, EventPathSegment, EventScope};
+use super::event::{Event, EventPathSegment};
+use super::event_scope::EventScope;
 use super::key::RenderKey;
 use super::sink::RenderSink;
 use super::slot_ops::SlotOp;

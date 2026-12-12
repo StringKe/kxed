@@ -1,7 +1,8 @@
 use super::event::{
     resolve_interned_event_path, DispatchOutcome, Event, EventPath, EventPathSegment,
-    EventRegistry, EventScope, INTERNED_EVENT_ID_BIT,
+    EventRegistry, INTERNED_EVENT_ID_BIT,
 };
+use super::event_scope::EventScope;
 use super::sink::RenderSink;
 use super::ssr::RenderSsr;
 use crate::block::{BlockSnapshot, DynamicSlot, WireTemplateId};
@@ -228,6 +229,11 @@ where
     #[inline(always)]
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         (self.runner)(EvalMode::Ssr(sink));
+    }
+
+    #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        DynamicSlot::DynamicView(Box::new(self.snapshot()))
     }
 
     #[inline(always)]

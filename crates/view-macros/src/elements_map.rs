@@ -68,12 +68,21 @@ pub fn is_safe_static_url(url: &str) -> bool {
     !trimmed.starts_with("javascript:") && !trimmed.starts_with("vbscript:")
 }
 
-/// Returns true if `tag` is an HTML5 RCDATA (`<title>`, `<textarea>`) or RawText (`<style>`, `<script>`)
-/// element where HTML comment anchors (`<!--kx:*-->`) would be parsed as literal text/code.
+/// Returns true if `tag` is an HTML5 RCDATA/RawText or browser-opaque container
+/// (`<title>`, `<textarea>`, `<style>`, `<script>`, `<noscript>`, `<iframe>`, `<noembed>`, `<noframes>`, `<xmp>`)
+/// whose inner content cannot host live hydration anchors.
 pub fn is_rcdata_or_raw_text_element(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
-        "title" | "textarea" | "style" | "script"
+        "title"
+            | "textarea"
+            | "style"
+            | "script"
+            | "noscript"
+            | "iframe"
+            | "noembed"
+            | "noframes"
+            | "xmp"
     )
 }
 

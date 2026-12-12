@@ -1,6 +1,6 @@
-use super::handles::mark_subscribers_dirty;
+use super::handles::{add_subscriber, mark_subscribers_dirty, remove_subscriber};
 use super::runtime::ScopedRuntime;
-use super::types::{MemoComputeFn, RuntimeError, RuntimeId, SlotId, Subscriber};
+use super::types::{Dep, MemoComputeFn, RuntimeError, RuntimeId, SlotId, Subscriber};
 use smallvec::SmallVec;
 use std::any::Any;
 use std::cell::RefCell;
@@ -116,7 +116,7 @@ impl Drop for RestoreSignalGuard {
 pub(super) struct EffectRunGuard {
     pub(super) eid: SlotId,
     pub(super) cb: Option<Box<dyn FnMut() + Send>>,
-    pub(super) old_deps: SmallVec<[SlotId; 4]>,
+    pub(super) old_deps: SmallVec<[Dep; 4]>,
     pub(super) succeeded: bool,
 }
 
@@ -134,20 +134,13 @@ impl Drop for EffectRunGuard {
                             .unwrap_or_default();
                         for old_dep in &self.old_deps {
                             if !new_deps.contains(old_dep) {
-                                if let Some(sig) = rt.signals.get_mut(*old_dep) {
-                                    sig.subscribers
-                                        .retain(|s| *s != Subscriber::Effect(self.eid));
-                                }
+                                remove_subscriber(rt, *old_dep, Subscriber::Effect(self.eid));
                             }
                         }
                     } else {
                         let old_deps = std::mem::take(&mut self.old_deps);
                         for dep in &old_deps {
-                            if let Some(sig) = rt.signals.get_mut(*dep) {
-                                if !sig.subscribers.contains(&Subscriber::Effect(self.eid)) {
-                                    sig.subscribers.push(Subscriber::Effect(self.eid));
-                                }
-                            }
+                            add_subscriber(rt, *dep, Subscriber::Effect(self.eid));
                         }
                         if let Some(eff) = rt.effects.get_mut(self.eid) {
                             for dep in old_deps {
@@ -169,7 +162,7 @@ impl Drop for EffectRunGuard {
 pub(super) struct MemoRunGuard {
     pub(super) mid: SlotId,
     pub(super) compute: Option<MemoComputeFn>,
-    pub(super) old_deps: SmallVec<[SlotId; 4]>,
+    pub(super) old_deps: SmallVec<[Dep; 4]>,
     pub(super) succeeded: bool,
 }
 
@@ -187,19 +180,13 @@ impl Drop for MemoRunGuard {
                             .unwrap_or_default();
                         for old_dep in &self.old_deps {
                             if !new_deps.contains(old_dep) {
-                                if let Some(sig) = rt.signals.get_mut(*old_dep) {
-                                    sig.subscribers.retain(|s| *s != Subscriber::Memo(self.mid));
-                                }
+                                remove_subscriber(rt, *old_dep, Subscriber::Memo(self.mid));
                             }
                         }
                     } else {
                         let old_deps = std::mem::take(&mut self.old_deps);
                         for dep in &old_deps {
-                            if let Some(sig) = rt.signals.get_mut(*dep) {
-                                if !sig.subscribers.contains(&Subscriber::Memo(self.mid)) {
-                                    sig.subscribers.push(Subscriber::Memo(self.mid));
-                                }
-                            }
+                            add_subscriber(rt, *dep, Subscriber::Memo(self.mid));
                         }
                         if let Some(m) = rt.memos.get_mut(self.mid) {
                             m.dirty = true;

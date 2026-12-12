@@ -3,7 +3,7 @@ use super::scope::{
     check_runtime_id, try_with_rt_mut, with_rt_mut, EffectRunGuard, MemoRunGuard,
     RestoreSignalGuard,
 };
-use super::types::{Memo, RuntimeError, Signal, SlotId, Subscriber};
+use super::types::{Dep, Memo, RuntimeError, Signal, SlotId, Subscriber};
 use smallvec::SmallVec;
 
 impl<T: Clone + Send + 'static> Signal<T> {
@@ -15,7 +15,7 @@ impl<T: Clone + Send + 'static> Signal<T> {
             if slot.value.is_none() {
                 return Err(RuntimeError::ReentrantSelfAccess);
             }
-            record_dep(rt, self.id);
+            record_dep(rt, Dep::Signal(self.id));
             let slot = rt.signals.get(self.id).unwrap();
             slot.value
                 .as_ref()
@@ -123,27 +123,17 @@ impl<T: Clone + Send + 'static> Memo<T> {
     pub fn try_get(self) -> Result<T, RuntimeError> {
         let need_recompute = try_with_rt_mut(|rt| {
             check_runtime_id(self.runtime_id, rt)?;
-            let active = rt.active_stack.last().copied();
-            let slot = rt.memos.get_mut(self.id).ok_or(RuntimeError::Disposed)?;
-            if let Some(sub) = active {
-                if !slot.subscribers.contains(&sub) {
-                    slot.subscribers.push(sub);
-                }
-            }
-            Ok(slot.dirty || slot.value.is_none())
+            let slot = rt.memos.get(self.id).ok_or(RuntimeError::Disposed)?;
+            let dirty = slot.dirty || slot.value.is_none();
+            record_dep(rt, Dep::Memo(self.id));
+            Ok(dirty)
         })??;
         if need_recompute {
             recompute_memo(self.id);
         }
         try_with_rt_mut(|rt| {
             check_runtime_id(self.runtime_id, rt)?;
-            if let Some(&active) = rt.active_stack.last() {
-                if let Some(m) = rt.memos.get_mut(self.id) {
-                    if !m.subscribers.contains(&active) {
-                        m.subscribers.push(active);
-                    }
-                }
-            }
+            record_dep(rt, Dep::Memo(self.id));
             rt.memos
                 .get(self.id)
                 .ok_or(RuntimeError::Disposed)?
@@ -162,27 +152,57 @@ impl<T: Clone + Send + 'static> Memo<T> {
     }
 }
 
-fn record_dep(rt: &mut ScopedRuntime, sig_id: SlotId) {
+pub(super) fn add_subscriber(rt: &mut ScopedRuntime, dep: Dep, sub: Subscriber) {
+    match dep {
+        Dep::Signal(sig_id) => {
+            if let Some(sig) = rt.signals.get_mut(sig_id) {
+                if !sig.subscribers.contains(&sub) {
+                    sig.subscribers.push(sub);
+                }
+            }
+        }
+        Dep::Memo(memo_id) => {
+            if let Some(m) = rt.memos.get_mut(memo_id) {
+                if !m.subscribers.contains(&sub) {
+                    m.subscribers.push(sub);
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn remove_subscriber(rt: &mut ScopedRuntime, dep: Dep, sub: Subscriber) {
+    match dep {
+        Dep::Signal(sig_id) => {
+            if let Some(sig) = rt.signals.get_mut(sig_id) {
+                sig.subscribers.retain(|s| *s != sub);
+            }
+        }
+        Dep::Memo(memo_id) => {
+            if let Some(m) = rt.memos.get_mut(memo_id) {
+                m.subscribers.retain(|s| *s != sub);
+            }
+        }
+    }
+}
+
+fn record_dep(rt: &mut ScopedRuntime, dep: Dep) {
     let Some(&active) = rt.active_stack.last() else {
         return;
     };
-    if let Some(sig) = rt.signals.get_mut(sig_id) {
-        if !sig.subscribers.contains(&active) {
-            sig.subscribers.push(active);
-        }
-    }
+    add_subscriber(rt, dep, active);
     match active {
         Subscriber::Effect(eid) => {
             if let Some(eff) = rt.effects.get_mut(eid) {
-                if !eff.deps.contains(&sig_id) {
-                    eff.deps.push(sig_id);
+                if !eff.deps.contains(&dep) {
+                    eff.deps.push(dep);
                 }
             }
         }
         Subscriber::Memo(mid) => {
             if let Some(m) = rt.memos.get_mut(mid) {
-                if !m.deps.contains(&sig_id) {
-                    m.deps.push(sig_id);
+                if !m.deps.contains(&dep) {
+                    m.deps.push(dep);
                 }
             }
         }
@@ -234,25 +254,19 @@ pub(super) fn mark_subscribers_dirty(subs: SmallVec<[Subscriber; 2]>) {
 }
 
 pub(super) fn recompute_memo(mid: SlotId) {
-    let (old_deps, compute) = with_rt_mut(|rt| {
-        let Some(m) = rt.memos.get_mut(mid) else {
-            return (SmallVec::new(), None);
-        };
+    let Some((old_deps, compute)) = with_rt_mut(|rt| {
+        let m = rt.memos.get_mut(mid)?;
+        let cb = m.compute.take()?;
         let old_deps = std::mem::take(&mut m.deps);
-        let cb = m.compute.take();
         rt.active_stack.push(Subscriber::Memo(mid));
-        (old_deps, cb)
-    });
-    if compute.is_none() {
-        with_rt_mut(|rt| {
-            rt.active_stack.pop();
-        });
+        Some((old_deps, cb))
+    }) else {
         return;
-    }
+    };
 
     let mut guard = MemoRunGuard {
         mid,
-        compute,
+        compute: Some(compute),
         old_deps,
         succeeded: false,
     };
@@ -268,25 +282,19 @@ pub(super) fn recompute_memo(mid: SlotId) {
 }
 
 pub(super) fn run_effect(eid: SlotId) {
-    let (old_deps, cb) = with_rt_mut(|rt| {
-        let Some(eff) = rt.effects.get_mut(eid) else {
-            return (SmallVec::new(), None);
-        };
+    let Some((old_deps, cb)) = with_rt_mut(|rt| {
+        let eff = rt.effects.get_mut(eid)?;
+        let cb = eff.callback.take()?;
         let old_deps = std::mem::take(&mut eff.deps);
-        let cb = eff.callback.take();
         rt.active_stack.push(Subscriber::Effect(eid));
-        (old_deps, cb)
-    });
-    if cb.is_none() {
-        with_rt_mut(|rt| {
-            rt.active_stack.pop();
-        });
+        Some((old_deps, cb))
+    }) else {
         return;
-    }
+    };
 
     let mut guard = EffectRunGuard {
         eid,
-        cb,
+        cb: Some(cb),
         old_deps,
         succeeded: false,
     };

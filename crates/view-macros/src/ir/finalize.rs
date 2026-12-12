@@ -42,6 +42,7 @@ pub(super) fn finalize_raw_nodes(
                 slot_id,
                 name,
                 expr,
+                rcdata_raw,
             } => {
                 hasher.update(b"A:");
                 hasher.update(name.as_bytes());
@@ -50,12 +51,14 @@ pub(super) fn finalize_raw_nodes(
                     slot_id,
                     name,
                     expr,
+                    rcdata_raw,
                 });
             }
             RawIrNode::DynamicBoolAttr {
                 slot_id,
                 name,
                 expr,
+                rcdata_raw,
             } => {
                 hasher.update(b"B:");
                 hasher.update(name.as_bytes());
@@ -64,12 +67,21 @@ pub(super) fn finalize_raw_nodes(
                     slot_id,
                     name,
                     expr,
+                    rcdata_raw,
                 });
             }
-            RawIrNode::AttrSpread { slot_id, expr } => {
+            RawIrNode::AttrSpread {
+                slot_id,
+                expr,
+                rcdata_raw,
+            } => {
                 hasher.update(b"P:");
                 hasher.update(&slot_id.to_le_bytes());
-                ir_nodes.push(IrNode::AttrSpread { slot_id, expr });
+                ir_nodes.push(IrNode::AttrSpread {
+                    slot_id,
+                    expr,
+                    rcdata_raw,
+                });
             }
             RawIrNode::AttrAnchor { slots } => {
                 hasher.update(b"X:");

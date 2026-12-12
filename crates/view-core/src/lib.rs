@@ -14,9 +14,9 @@ pub mod wire;
 
 pub use assets::{Asset, AssetCollector, Assets};
 pub use block::{
-    diff_blocks, diff_keyed_list, longest_increasing_subsequence, BlockArena, BlockSnapshot,
-    DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, PatchFlags, SnapshotRenderOp,
-    TemplateDef, WireTemplateId, JS_MAX_SAFE_INTEGER,
+    diff_blocks, diff_blocks_with_registry, diff_keyed_list, longest_increasing_subsequence,
+    BlockArena, BlockSnapshot, DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, PatchFlags,
+    SnapshotRenderOp, TemplateDef, WireTemplateId, JS_MAX_SAFE_INTEGER,
 };
 pub use buffer::{
     encode_comment_key_into, escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url,

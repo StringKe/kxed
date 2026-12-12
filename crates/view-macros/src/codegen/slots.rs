@@ -240,9 +240,17 @@ pub(super) fn collect_slot_stmts(
                 slot_id,
                 name,
                 expr,
+                rcdata_raw,
             } => {
-                let val_expr = quote! {
-                    #core::render::IntoOptionalAttr::to_attr_slot(&(#expr), #name)
+                let val_expr = if *rcdata_raw {
+                    let prefix = format!(" {name}=\"");
+                    quote! {
+                        #core::render::render_rcdata_attr_slot(&(#expr), #prefix)
+                    }
+                } else {
+                    quote! {
+                        #core::render::IntoOptionalAttr::to_attr_slot(&(#expr), #name)
+                    }
                 };
                 snap_stmts.push(quote! { __kx_snap.push_slot(#val_expr); });
                 eval_slot_arms.push(quote! {
@@ -253,11 +261,23 @@ pub(super) fn collect_slot_stmts(
                 slot_id,
                 name,
                 expr,
+                rcdata_raw,
             } => {
-                let val_expr = quote! {
-                    #core::block::DynamicSlot::BoolAttr {
-                        name: #core::buffer::AttrStr::from_static(#name),
-                        enabled: (#expr),
+                let val_expr = if *rcdata_raw {
+                    let prefix = format!(" {name}");
+                    quote! {
+                        #core::block::DynamicSlot::RawHtml(if #expr {
+                            ::std::string::String::from(#prefix)
+                        } else {
+                            ::std::string::String::new()
+                        })
+                    }
+                } else {
+                    quote! {
+                        #core::block::DynamicSlot::BoolAttr {
+                            name: #core::buffer::AttrStr::from_static(#name),
+                            enabled: (#expr),
+                        }
                     }
                 };
                 snap_stmts.push(quote! { __kx_snap.push_slot(#val_expr); });
@@ -265,11 +285,21 @@ pub(super) fn collect_slot_stmts(
                     #slot_id => { *__kx_out = ::core::option::Option::Some(#val_expr); }
                 });
             }
-            IrNode::AttrSpread { slot_id, expr } => {
-                let val_expr = quote! {
-                    #core::block::DynamicSlot::Spread(
-                        #core::render::RenderAttrs::to_attr_bag(&(#expr))
-                    )
+            IrNode::AttrSpread {
+                slot_id,
+                expr,
+                rcdata_raw,
+            } => {
+                let val_expr = if *rcdata_raw {
+                    quote! {
+                        #core::render::render_rcdata_spread_slot(&(#expr))
+                    }
+                } else {
+                    quote! {
+                        #core::block::DynamicSlot::Spread(
+                            #core::render::RenderAttrs::to_attr_bag(&(#expr))
+                        )
+                    }
                 };
                 snap_stmts.push(quote! { __kx_snap.push_slot(#val_expr); });
                 eval_slot_arms.push(quote! {

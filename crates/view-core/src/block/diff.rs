@@ -2,13 +2,29 @@ use super::keyed::{
     diff_keyed_list_scoped, has_oversized_wire_key, materialize_keyed_list_inner_html,
 };
 use super::{BlockSnapshot, DiffScratch, DynamicSlot};
-use crate::render::EventPathSegment;
+use crate::render::{EventPathSegment, EventRegistry};
 use crate::wire::PatchOp;
 use smallvec::SmallVec;
 
 #[inline]
 pub(super) fn is_full_sync_ops(ops: &[PatchOp]) -> bool {
     ops.len() == 1 && matches!(ops[0], PatchOp::FullSync { .. })
+}
+
+#[inline]
+fn materialize_or_inline(
+    inline_html: &str,
+    snapshot: Option<&BlockSnapshot>,
+    event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    registry: Option<&mut EventRegistry>,
+) -> String {
+    if !inline_html.is_empty() {
+        inline_html.to_owned()
+    } else if let Some(snap) = snapshot {
+        snap.materialize_html_at_path_opt_registry(event_path, registry)
+    } else {
+        String::new()
+    }
 }
 
 /// 对比两个 `BlockSnapshot` 产出最小 `PatchOp` 列表（仅遍历动态槽位）。
@@ -19,7 +35,20 @@ pub fn diff_blocks(
 ) -> Vec<PatchOp> {
     let mut ops = Vec::new();
     let mut event_path = SmallVec::new();
-    diff_blocks_into(old, new, &mut event_path, scratch, &mut ops);
+    diff_blocks_into(old, new, &mut event_path, None, scratch, &mut ops);
+    ops
+}
+
+/// 对比两个 `BlockSnapshot` 并在物化新分支/列表项时写入指定页级 `EventRegistry`。
+pub fn diff_blocks_with_registry(
+    old: &BlockSnapshot,
+    new: &BlockSnapshot,
+    scratch: &mut DiffScratch,
+    registry: &mut EventRegistry,
+) -> Vec<PatchOp> {
+    let mut ops = Vec::new();
+    let mut event_path = SmallVec::new();
+    diff_blocks_into(old, new, &mut event_path, Some(registry), scratch, &mut ops);
     ops
 }
 
@@ -27,13 +56,14 @@ pub(super) fn diff_blocks_into(
     old: &BlockSnapshot,
     new: &BlockSnapshot,
     event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    mut registry: Option<&mut EventRegistry>,
     scratch: &mut DiffScratch,
     out: &mut Vec<PatchOp>,
 ) {
     if !old.has_same_layout(new) || old.slots.len() != new.slots.len() {
         out.clear();
         out.push(PatchOp::FullSync {
-            html: new.materialize_html_at_path(event_path),
+            html: new.materialize_html_at_path_opt_registry(event_path, registry),
         });
         return;
     }
@@ -41,66 +71,25 @@ pub(super) fn diff_blocks_into(
     for (idx, (o, n)) in old.slots.iter().zip(new.slots.iter()).enumerate() {
         let slot = idx as u32;
         match (o, n) {
-            (DynamicSlot::Text(ot), DynamicSlot::Text(nt)) => {
-                if ot != nt {
-                    out.push(PatchOp::SetText {
-                        slot,
-                        text: nt.clone(),
-                    });
+            (
+                DynamicSlot::Text(_) | DynamicSlot::UIntText(_) | DynamicSlot::IntText(_),
+                DynamicSlot::Text(_) | DynamicSlot::UIntText(_) | DynamicSlot::IntText(_),
+            ) => {
+                if let Some(text) = super::slot::diff_text_slot(o, n) {
+                    out.push(PatchOp::SetText { slot, text });
                 }
             }
-            (DynamicSlot::UIntText(ov), DynamicSlot::UIntText(nv)) => {
-                if ov != nv {
-                    out.push(PatchOp::SetText {
-                        slot,
-                        text: nv.to_string(),
-                    });
-                }
-            }
-            (DynamicSlot::IntText(ov), DynamicSlot::IntText(nv)) => {
-                if ov != nv {
-                    out.push(PatchOp::SetText {
-                        slot,
-                        text: nv.to_string(),
-                    });
-                }
-            }
-            (DynamicSlot::Text(ot), DynamicSlot::UIntText(nv)) => {
-                let nt = nv.to_string();
-                if ot != &nt {
-                    out.push(PatchOp::SetText { slot, text: nt });
-                }
-            }
-            (DynamicSlot::UIntText(ov), DynamicSlot::Text(nt)) => {
-                if ov.to_string() != *nt {
-                    out.push(PatchOp::SetText {
-                        slot,
-                        text: nt.clone(),
-                    });
-                }
-            }
-            (DynamicSlot::Text(ot), DynamicSlot::IntText(nv)) => {
-                let nt = nv.to_string();
-                if ot != &nt {
-                    out.push(PatchOp::SetText { slot, text: nt });
-                }
-            }
-            (DynamicSlot::IntText(ov), DynamicSlot::Text(nt)) => {
-                if ov.to_string() != *nt {
-                    out.push(PatchOp::SetText {
-                        slot,
-                        text: nt.clone(),
-                    });
-                }
-            }
-            (DynamicSlot::RawHtml(oh), DynamicSlot::RawHtml(nh)) => {
-                if oh != nh {
-                    out.clear();
-                    out.push(PatchOp::FullSync {
-                        html: new.materialize_html_at_path(event_path),
-                    });
-                    return;
-                }
+            (DynamicSlot::RawHtml(oh), DynamicSlot::RawHtml(nh)) if oh == nh => {}
+            (DynamicSlot::DynamicView(ov), DynamicSlot::DynamicView(nv)) if ov == nv => {}
+            (DynamicSlot::DynamicList(ol), DynamicSlot::DynamicList(nl)) if ol == nl => {}
+            (DynamicSlot::RawHtml(_), DynamicSlot::RawHtml(_))
+            | (DynamicSlot::DynamicView(_), DynamicSlot::DynamicView(_))
+            | (DynamicSlot::DynamicList(_), DynamicSlot::DynamicList(_)) => {
+                out.clear();
+                out.push(PatchOp::FullSync {
+                    html: new.materialize_html_at_path_opt_registry(event_path, registry),
+                });
+                return;
             }
             (
                 DynamicSlot::Attr {
@@ -232,23 +221,30 @@ pub(super) fn diff_blocks_into(
                     branch_id: *nb,
                 });
                 if ob != nb {
-                    let html = if !nh.is_empty() {
-                        nh.clone()
-                    } else if let Some(ns) = ni {
-                        ns.materialize_html_at_path(event_path)
-                    } else {
-                        String::new()
-                    };
+                    let html = materialize_or_inline(
+                        nh,
+                        ni.as_deref(),
+                        event_path,
+                        registry.as_deref_mut(),
+                    );
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else if let (Some(os), Some(ns)) = (oi, ni) {
                     let mut sub = Vec::new();
-                    diff_blocks_into(os, ns, event_path, scratch, &mut sub);
+                    diff_blocks_into(
+                        os,
+                        ns,
+                        event_path,
+                        registry.as_deref_mut(),
+                        scratch,
+                        &mut sub,
+                    );
                     if is_full_sync_ops(&sub) {
-                        let html = if !nh.is_empty() {
-                            nh.clone()
-                        } else {
-                            ns.materialize_html_at_path(event_path)
-                        };
+                        let html = materialize_or_inline(
+                            nh,
+                            Some(ns),
+                            event_path,
+                            registry.as_deref_mut(),
+                        );
                         out.push(PatchOp::ReplaceBlock { slot, html });
                     } else if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
@@ -259,11 +255,23 @@ pub(super) fn diff_blocks_into(
             (DynamicSlot::KeyedList(ol), DynamicSlot::KeyedList(nl)) => {
                 if has_oversized_wire_key(ol, nl) {
                     if ol != nl {
-                        let html = materialize_keyed_list_inner_html(nl, slot, event_path);
+                        let html = materialize_keyed_list_inner_html(
+                            nl,
+                            slot,
+                            event_path,
+                            registry.as_deref_mut(),
+                        );
                         out.push(PatchOp::ReplaceBlock { slot, html });
                     }
                 } else {
-                    let list_ops = diff_keyed_list_scoped(ol, nl, slot, event_path, scratch);
+                    let list_ops = diff_keyed_list_scoped(
+                        ol,
+                        nl,
+                        slot,
+                        event_path,
+                        registry.as_deref_mut(),
+                        scratch,
+                    );
                     if !list_ops.is_empty() {
                         out.push(PatchOp::KeyedList {
                             slot,
@@ -281,21 +289,26 @@ pub(super) fn diff_blocks_into(
             ) => {
                 event_path.push(EventPathSegment::Component { slot_id: slot });
                 if !oi.has_same_layout(ni) {
-                    let html = if !nh.is_empty() {
-                        nh.clone()
-                    } else {
-                        ni.materialize_html_at_path(event_path)
-                    };
+                    let html =
+                        materialize_or_inline(nh, Some(ni), event_path, registry.as_deref_mut());
                     out.push(PatchOp::ReplaceBlock { slot, html });
                 } else {
                     let mut sub = Vec::new();
-                    diff_blocks_into(oi, ni, event_path, scratch, &mut sub);
+                    diff_blocks_into(
+                        oi,
+                        ni,
+                        event_path,
+                        registry.as_deref_mut(),
+                        scratch,
+                        &mut sub,
+                    );
                     if is_full_sync_ops(&sub) {
-                        let html = if !nh.is_empty() {
-                            nh.clone()
-                        } else {
-                            ni.materialize_html_at_path(event_path)
-                        };
+                        let html = materialize_or_inline(
+                            nh,
+                            Some(ni),
+                            event_path,
+                            registry.as_deref_mut(),
+                        );
                         out.push(PatchOp::ReplaceBlock { slot, html });
                     } else if !sub.is_empty() {
                         out.push(PatchOp::PatchChild { slot, ops: sub });
@@ -306,7 +319,7 @@ pub(super) fn diff_blocks_into(
             _ => {
                 out.clear();
                 out.push(PatchOp::FullSync {
-                    html: new.materialize_html_at_path(event_path),
+                    html: new.materialize_html_at_path_opt_registry(event_path, registry),
                 });
                 return;
             }

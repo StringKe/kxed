@@ -63,15 +63,21 @@ pub enum IrNode {
         slot_id: u32,
         name: String,
         expr: Expr,
+        rcdata_raw: bool,
     },
     /// Dynamic boolean attribute `disabled={expr}`.
     DynamicBoolAttr {
         slot_id: u32,
         name: String,
         expr: Expr,
+        rcdata_raw: bool,
     },
     /// Attribute spread `..attrs` / `{..attrs}`.
-    AttrSpread { slot_id: u32, expr: Expr },
+    AttrSpread {
+        slot_id: u32,
+        expr: Expr,
+        rcdata_raw: bool,
+    },
     /// Element dynamic-attribute hydration anchor (`data-kx-s="0"` / `data-kx-s="0,1"`).
     AttrAnchor { slots: String },
     /// Scoped DOM event binding attribute (`data-kx-on-{event_name}="{scoped_handler_id}"`).
@@ -124,15 +130,18 @@ pub(super) enum RawIrNode {
         slot_id: u32,
         name: String,
         expr: Expr,
+        rcdata_raw: bool,
     },
     DynamicBoolAttr {
         slot_id: u32,
         name: String,
         expr: Expr,
+        rcdata_raw: bool,
     },
     AttrSpread {
         slot_id: u32,
         expr: Expr,
+        rcdata_raw: bool,
     },
     AttrAnchor {
         slots: String,

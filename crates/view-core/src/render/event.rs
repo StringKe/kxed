@@ -1,4 +1,4 @@
-use super::key::RenderKey;
+use super::event_scope::EventScope;
 use crate::block::ListKey;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -55,6 +55,12 @@ pub struct EventPath {
     pub local_id: u32,
 }
 
+/// 页级 `EventRegistry` 顺序 ID 标志位（第 30 位为 1，与根局部 ID 和驻留路径 ID 互斥）。
+pub const REGISTRY_EVENT_ID_BIT: u32 = 0x4000_0000;
+
+/// 进程级无碰撞事件路径驻留 ID 标志位（最高位为 1，与根局部 ID 和 `EventRegistry` ID 互斥）。
+pub const INTERNED_EVENT_ID_BIT: u32 = 0x8000_0000;
+
 /// 页级无碰撞事件注册表：为每个完整 `EventPath` 分配稳定且双射唯一的 `u32` ID。
 #[derive(Clone, Debug, Default)]
 pub struct EventRegistry {
@@ -86,7 +92,8 @@ impl EventRegistry {
         if let Some(&id) = self.path_to_id.get(&path) {
             return id;
         }
-        let id = (self.id_to_path.len() as u32) + 1;
+        let seq = (self.id_to_path.len() as u32) + 1;
+        let id = REGISTRY_EVENT_ID_BIT | seq;
         self.path_to_id.insert(path.clone(), id);
         self.id_to_path.push(path);
         id
@@ -94,18 +101,18 @@ impl EventRegistry {
 
     #[inline]
     pub fn resolve(&self, handler_id: u32) -> Option<&EventPath> {
-        let idx = handler_id.checked_sub(1)? as usize;
+        if (handler_id & REGISTRY_EVENT_ID_BIT) == 0 || handler_id >= INTERNED_EVENT_ID_BIT {
+            return None;
+        }
+        let idx = (handler_id & !REGISTRY_EVENT_ID_BIT).checked_sub(1)? as usize;
         self.id_to_path.get(idx)
     }
 }
 
-/// 进程级无碰撞事件路径驻留 ID 标志位（最高位为 1，与根局部 ID 和 `EventRegistry` 顺序 ID 互斥）。
-pub const INTERNED_EVENT_ID_BIT: u32 = 0x8000_0000;
-
 #[derive(Default)]
 struct GlobalEventTable {
     path_to_id: HashMap<EventPath, u32>,
-    id_to_path: Vec<EventPath>,
+    id_to_path: HashMap<u32, EventPath>,
 }
 
 fn global_event_table() -> &'static RwLock<GlobalEventTable> {
@@ -113,7 +120,22 @@ fn global_event_table() -> &'static RwLock<GlobalEventTable> {
     TABLE.get_or_init(|| RwLock::new(GlobalEventTable::default()))
 }
 
-/// 为完整 `EventPath` 分配全局双射唯一的 `u32` ID（消除 31 位哈希碰撞）。
+fn deterministic_path_id(path: &EventPath) -> u32 {
+    let mut scope = EventScope::ROOT;
+    for seg in &path.segments {
+        scope = match seg {
+            EventPathSegment::Branch { slot_id, branch_id } => {
+                scope.enter_branch(*slot_id, *branch_id)
+            }
+            EventPathSegment::Component { slot_id } => scope.enter_component(*slot_id),
+            EventPathSegment::Keyed { slot_id, key } => scope.enter_keyed_list_key(*slot_id, key),
+            EventPathSegment::Dynamic { slot_id } => scope.enter_dynamic(*slot_id),
+        };
+    }
+    scope.scoped_handler_id(path.local_id)
+}
+
+/// 为完整 `EventPath` 分配确定性且进程内双射唯一的 `u32` ID（跨进程顺序无关、同进程零碰撞）。
 pub fn intern_event_path(path: EventPath) -> u32 {
     let table = global_event_table();
     if let Ok(guard) = table.read() {
@@ -125,11 +147,13 @@ pub fn intern_event_path(path: EventPath) -> u32 {
     if let Some(&id) = guard.path_to_id.get(&path) {
         return id;
     }
-    let seq = (guard.id_to_path.len() as u32) + 1;
-    let id = INTERNED_EVENT_ID_BIT | seq;
-    guard.path_to_id.insert(path.clone(), id);
-    guard.id_to_path.push(path);
-    id
+    let mut candidate = deterministic_path_id(&path);
+    while guard.id_to_path.contains_key(&candidate) {
+        candidate = INTERNED_EVENT_ID_BIT | (candidate.wrapping_add(1) & !INTERNED_EVENT_ID_BIT);
+    }
+    guard.path_to_id.insert(path.clone(), candidate);
+    guard.id_to_path.insert(candidate, path);
+    candidate
 }
 
 /// 将驻留事件 ID 还原为精确 `EventPath`。
@@ -137,14 +161,13 @@ pub fn resolve_interned_event_path(handler_id: u32) -> Option<EventPath> {
     if handler_id < INTERNED_EVENT_ID_BIT {
         return None;
     }
-    let idx = (handler_id & !INTERNED_EVENT_ID_BIT).checked_sub(1)? as usize;
     let guard = global_event_table()
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    guard.id_to_path.get(idx).cloned()
+    guard.id_to_path.get(&handler_id).cloned()
 }
 
-/// 统一按完整路径产出事件 ID：有显式 `EventRegistry` 时优先登记，否则根路径返回局部 ID，嵌套路径走无碰撞驻留表。
+/// 统一按完整路径产出事件 ID：有显式 `EventRegistry` 时优先登记，否则根路径返回局部 ID，嵌套路径走确定性驻留表。
 #[inline]
 pub fn emit_event_id_for_path(
     segments: &[EventPathSegment],
@@ -164,156 +187,6 @@ pub fn emit_event_id_for_path(
         segments: segments.iter().cloned().collect(),
         local_id,
     })
-}
-
-/// 零分配事件作用域哈希构造器（64 位强雪崩混合）。
-#[derive(Clone, Copy, Debug)]
-pub struct ScopeHasher(u64);
-
-impl ScopeHasher {
-    #[inline]
-    const fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-
-    #[inline]
-    fn mix_u64(&mut self, v: u64) {
-        let mut x = self.0 ^ v.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        self.0 = x ^ (x >> 31);
-    }
-
-    #[inline]
-    fn write_bytes(&mut self, bytes: &[u8]) {
-        let (chunks, rem) = bytes.as_chunks::<8>();
-        for &chunk in chunks {
-            self.mix_u64(u64::from_le_bytes(chunk));
-        }
-        if !rem.is_empty() {
-            let mut tail = [0u8; 8];
-            tail[..rem.len()].copy_from_slice(rem);
-            self.mix_u64(u64::from_le_bytes(tail) ^ ((rem.len() as u64) << 56));
-        }
-    }
-
-    #[inline]
-    pub fn write_u64_key(&mut self, value: u64) {
-        self.mix_u64(0x5555_0001);
-        self.mix_u64(value);
-    }
-
-    #[inline]
-    pub fn write_i64_key(&mut self, value: i64) {
-        self.mix_u64(0x4949_0002);
-        self.mix_u64(value as u64);
-    }
-
-    #[inline]
-    pub fn write_str_key(&mut self, value: &str) {
-        self.mix_u64(0x5353_0003 ^ (value.len() as u64));
-        self.write_bytes(value.as_bytes());
-    }
-
-    #[inline]
-    pub fn write_list_key(&mut self, key: &ListKey) {
-        match key {
-            ListKey::UInt(v) => self.write_u64_key(*v),
-            ListKey::Int(v) => self.write_i64_key(*v),
-            ListKey::Str(s) => self.write_str_key(s),
-        }
-    }
-
-    #[inline]
-    const fn finish(self) -> u64 {
-        self.0
-    }
-}
-
-/// 零堆分配事件作用域指纹：区分条件分支、`@for` 多行与多子组件实例的同模板事件处理器。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct EventScope {
-    hash: u64,
-    scoped: bool,
-}
-
-impl Default for EventScope {
-    #[inline]
-    fn default() -> Self {
-        Self::ROOT
-    }
-}
-
-impl EventScope {
-    pub const ROOT: Self = Self {
-        hash: 0x243f_6a88_85a3_08d3,
-        scoped: false,
-    };
-
-    #[inline]
-    pub fn enter_branch(self, slot_id: u32, branch_id: u32) -> Self {
-        let mut h = ScopeHasher::new(self.hash);
-        h.mix_u64(0x4242_0004);
-        h.mix_u64((u64::from(slot_id) << 32) | u64::from(branch_id));
-        Self {
-            hash: h.finish(),
-            scoped: true,
-        }
-    }
-
-    #[inline]
-    pub fn enter_keyed<K: RenderKey + ?Sized>(self, slot_id: u32, key: &K) -> Self {
-        let mut h = ScopeHasher::new(self.hash);
-        h.mix_u64(0x4b4b_0005 ^ u64::from(slot_id));
-        key.hash_into_scope(&mut h);
-        Self {
-            hash: h.finish(),
-            scoped: true,
-        }
-    }
-
-    #[inline]
-    pub fn enter_keyed_list_key(self, slot_id: u32, key: &ListKey) -> Self {
-        let mut h = ScopeHasher::new(self.hash);
-        h.mix_u64(0x4b4b_0005 ^ u64::from(slot_id));
-        h.write_list_key(key);
-        Self {
-            hash: h.finish(),
-            scoped: true,
-        }
-    }
-
-    #[inline]
-    pub fn enter_component(self, slot_id: u32) -> Self {
-        let mut h = ScopeHasher::new(self.hash);
-        h.mix_u64(0x4343_0006 ^ u64::from(slot_id));
-        Self {
-            hash: h.finish(),
-            scoped: true,
-        }
-    }
-
-    #[inline]
-    pub fn enter_dynamic(self, slot_id: u32) -> Self {
-        let mut h = ScopeHasher::new(self.hash);
-        h.mix_u64(0x4444_0007 ^ u64::from(slot_id));
-        Self {
-            hash: h.finish(),
-            scoped: true,
-        }
-    }
-
-    #[inline]
-    pub const fn handler_id(self, local_id: u32) -> u32 {
-        if !self.scoped {
-            return local_id;
-        }
-        let mut x = self.hash ^ (local_id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        x ^= x >> 31;
-        ((x as u32) ^ ((x >> 32) as u32)) | 0x8000_0000
-    }
 }
 
 /// 事件处理器适配器：同时支持 `move || ...` 无参闭包与 `move |ev: &Event| ...` 带参闭包。

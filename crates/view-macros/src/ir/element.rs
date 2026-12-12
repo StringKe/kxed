@@ -42,6 +42,7 @@ pub(super) fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<Contro
                 ctx.raw.push(RawIrNode::AttrSpread {
                     slot_id,
                     expr: spread_expr,
+                    rcdata_raw: false,
                 });
             }
             NodeAttribute::Block(NodeBlock::Invalid(_)) => {}
@@ -139,12 +140,14 @@ pub(super) fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<Contro
                                     slot_id,
                                     name: decoded_key,
                                     expr: expr.clone(),
+                                    rcdata_raw: false,
                                 });
                             } else {
                                 ctx.raw.push(RawIrNode::DynamicAttr {
                                     slot_id,
                                     name: decoded_key,
                                     expr: expr.clone(),
+                                    rcdata_raw: false,
                                 });
                             }
                         }
@@ -236,6 +239,21 @@ fn collect_and_mark_rcdata_slots(nodes: &mut [RawIrNode], slot_ids: &mut Vec<u32
     for node in nodes {
         match node {
             RawIrNode::DynamicText {
+                slot_id,
+                rcdata_raw,
+                ..
+            }
+            | RawIrNode::DynamicAttr {
+                slot_id,
+                rcdata_raw,
+                ..
+            }
+            | RawIrNode::DynamicBoolAttr {
+                slot_id,
+                rcdata_raw,
+                ..
+            }
+            | RawIrNode::AttrSpread {
                 slot_id,
                 rcdata_raw,
                 ..

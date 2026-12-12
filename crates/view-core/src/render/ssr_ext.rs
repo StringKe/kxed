@@ -151,6 +151,19 @@ impl<T: RenderSsr> RenderSsr for [T] {
     }
 
     #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        if self.may_have_events() {
+            return DynamicSlot::DynamicList(self.iter().map(RenderSsr::to_dynamic_slot).collect());
+        }
+        let (mut buf, mut assets) = (
+            crate::buffer::HtmlBuffer::new(),
+            crate::assets::AssetCollector::new(),
+        );
+        self.render_to(&mut RenderSink::new(&mut buf, &mut assets));
+        DynamicSlot::RawHtml(buf.into_string())
+    }
+
+    #[inline]
     fn may_have_events(&self) -> bool {
         self.iter().any(RenderSsr::may_have_events)
     }
@@ -278,6 +291,11 @@ impl<T: RenderSsr> RenderSsr for Vec<T> {
     }
 
     #[inline]
+    fn to_dynamic_slot(&self) -> DynamicSlot {
+        self.as_slice().to_dynamic_slot()
+    }
+
+    #[inline]
     fn may_have_events(&self) -> bool {
         self.as_slice().may_have_events()
     }
@@ -319,22 +337,5 @@ impl<T: RenderSsr> RenderSsr for Vec<T> {
             event,
             dispatched,
         );
-    }
-}
-
-/// 惰性闭包视图包装器（零中间分配）。
-pub struct Lazy<F>(pub F);
-
-impl<F: Fn(&mut RenderSink<'_>)> Lazy<F> {
-    #[inline]
-    pub fn new(f: F) -> Self {
-        Self(f)
-    }
-}
-
-impl<F: Fn(&mut RenderSink<'_>)> RenderSsr for Lazy<F> {
-    #[inline]
-    fn render_to(&self, sink: &mut RenderSink<'_>) {
-        (self.0)(sink);
     }
 }

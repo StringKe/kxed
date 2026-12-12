@@ -1,7 +1,7 @@
 use kxed_view::{
     DiffScratch,
     prelude::*,
-    render::{DispatchOutcome, Event, EventRegistry},
+    render::{DispatchOutcome, Event, EventRegistry, REGISTRY_EVENT_ID_BIT},
 };
 use proptest::prelude::*;
 use std::sync::{
@@ -120,14 +120,15 @@ fn event_registry_guarantees_collision_free_dispatch_across_reorder_and_delete()
             extract_click_ids(buf.as_str())
         };
 
+        let r = |seq: u32| REGISTRY_EVENT_ID_BIT | seq;
         let initial = [8942u64, 16615, 42];
         let ids = render_with_reg(&initial, &mut registry);
-        assert_eq!(ids, vec![1, 2, 3]);
+        assert_eq!(ids, vec![r(1), r(2), r(3)]);
 
         // Reordered: same registry IDs map to the exact same row keys
         let reordered = [42u64, 8942, 16615];
         let reordered_ids = render_with_reg(&reordered, &mut registry);
-        assert_eq!(reordered_ids, vec![3, 1, 2]);
+        assert_eq!(reordered_ids, vec![r(3), r(1), r(2)]);
 
         let v_reordered = view! {
             <ul>

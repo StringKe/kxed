@@ -33,8 +33,11 @@ impl DepEpoch {
     }
 }
 
+static NEXT_DEP_STORE_ID: AtomicU64 = AtomicU64::new(1);
+
 /// 依赖版本仓库（全局/应用级共享），含 `global_version` 快路径与独立内部失效代次。
 pub struct DepStore {
+    store_id: u64,
     global_version: AtomicU64,
     invalidation_gen: AtomicU64,
     epochs: Vec<DepEpoch>,
@@ -47,10 +50,16 @@ impl DepStore {
             epochs.push(DepEpoch::new(1));
         }
         Self {
+            store_id: NEXT_DEP_STORE_ID.fetch_add(1, Ordering::Relaxed),
             global_version: AtomicU64::new(1),
             invalidation_gen: AtomicU64::new(1),
             epochs,
         }
+    }
+
+    #[inline]
+    pub fn store_id(&self) -> u64 {
+        self.store_id
     }
 
     #[inline]
@@ -139,6 +148,7 @@ impl CacheKey {
 }
 
 struct CacheEntry<P, V> {
+    store_id: u64,
     props: P,
     seen_gen: u64,
     seen_global: u64,
@@ -203,10 +213,11 @@ impl<P, V> ComponentCache<P, V> {
         P: PartialEq,
         F: FnOnce(&mut DepTracker<'_>) -> V,
     {
+        let store_id = store.store_id();
         let current_gen = store.reset_epoch();
         let current_global = store.global_version();
         let hit = self.entries.get(&key).is_some_and(|entry| {
-            if entry.props != props || entry.seen_gen != current_gen {
+            if entry.store_id != store_id || entry.props != props || entry.seen_gen != current_gen {
                 return false;
             }
             if entry.seen_global == current_global {
@@ -235,6 +246,7 @@ impl<P, V> ComponentCache<P, V> {
         self.entries.insert(
             key.clone(),
             CacheEntry {
+                store_id,
                 props,
                 seen_gen: current_gen,
                 seen_global: current_global,

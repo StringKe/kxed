@@ -260,6 +260,12 @@ pub(super) enum Subscriber {
     Memo(SlotId),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Dep {
+    Signal(SlotId),
+    Memo(SlotId),
+}
+
 // ============================================================================
 // 3. MountBatch / MountOp / BindingTree
 // ============================================================================
@@ -274,13 +280,13 @@ pub(super) type MemoComputeFn = Box<dyn FnMut() -> (Box<dyn Any + Send>, bool) +
 pub(super) struct MemoSlot {
     pub(super) value: Option<Box<dyn Any + Send>>,
     pub(super) dirty: bool,
-    pub(super) deps: SmallVec<[SlotId; 4]>,
+    pub(super) deps: SmallVec<[Dep; 4]>,
     pub(super) subscribers: SmallVec<[Subscriber; 2]>,
     pub(super) compute: Option<MemoComputeFn>,
 }
 
 pub(super) struct EffectSlot {
-    pub(super) deps: SmallVec<[SlotId; 4]>,
+    pub(super) deps: SmallVec<[Dep; 4]>,
     pub(super) callback: Option<Box<dyn FnMut() + Send>>,
 }
 

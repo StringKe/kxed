@@ -1,6 +1,6 @@
 use super::{DynamicSlot, ListKey, PatchFlags, SnapshotRenderOp, WireTemplateId};
 use crate::buffer::HtmlBuffer;
-use crate::render::{emit_event_id_for_path, EventPathSegment};
+use crate::render::{emit_event_id_for_path, EventPathSegment, EventRegistry};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::SmallVec;
 use std::collections::HashMap;
@@ -130,13 +130,36 @@ impl BlockSnapshot {
     /// 按需从静态片段与动态槽位物化完整 HTML（仅在新增/替换分支或列表项时调用）。
     pub fn materialize_html(&self) -> String {
         let mut path = SmallVec::new();
-        self.materialize_html_at_path(&mut path)
+        self.materialize_html_at_path_opt_registry(&mut path, None)
+    }
+
+    /// 使用指定页级 `EventRegistry` 按需物化完整 HTML（与注册表 SSR 共享同一事件 ID 表）。
+    pub fn materialize_html_with_registry(&self, registry: &mut EventRegistry) -> String {
+        let mut path = SmallVec::new();
+        self.materialize_html_at_path_opt_registry(&mut path, Some(registry))
     }
 
     /// 在指定完整事件路径下按需物化完整 HTML（与直接 SSR 走同一无碰撞事件路径）。
     pub fn materialize_html_at_path(
         &self,
         event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    ) -> String {
+        self.materialize_html_at_path_opt_registry(event_path, None)
+    }
+
+    /// 在指定完整事件路径与页级 `EventRegistry` 下按需物化完整 HTML。
+    pub fn materialize_html_at_path_with_registry(
+        &self,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
+        registry: &mut EventRegistry,
+    ) -> String {
+        self.materialize_html_at_path_opt_registry(event_path, Some(registry))
+    }
+
+    pub(super) fn materialize_html_at_path_opt_registry(
+        &self,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
+        registry: Option<&mut EventRegistry>,
     ) -> String {
         if self.render_ops.is_empty() && self.statics.is_empty() {
             return String::new();
@@ -145,14 +168,14 @@ impl BlockSnapshot {
             self.statics.iter().map(|s| s.len()).sum::<usize>() + self.slots.len() * 16;
         let mut buf = HtmlBuffer::with_capacity(est);
         let mut rcdata_depth = 0u16;
-        self.write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_path);
+        self.write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_path, registry);
         buf.into_string()
     }
 
     pub fn write_materialized_to(&self, buf: &mut HtmlBuffer) {
         let mut rcdata_depth = 0u16;
         let mut path = SmallVec::new();
-        self.write_materialized_with_ctx(buf, &mut rcdata_depth, &mut path);
+        self.write_materialized_with_ctx(buf, &mut rcdata_depth, &mut path, None);
     }
 
     pub(super) fn write_materialized_with_ctx(
@@ -160,6 +183,7 @@ impl BlockSnapshot {
         buf: &mut HtmlBuffer,
         rcdata_depth: &mut u16,
         event_path: &mut SmallVec<[EventPathSegment; 4]>,
+        mut registry: Option<&mut EventRegistry>,
     ) {
         for &op in self.render_ops {
             match op {
@@ -173,7 +197,14 @@ impl BlockSnapshot {
                     emit_anchors,
                 } => {
                     if let Some(slot) = self.slots.get(slot_id as usize) {
-                        slot.write_to_buf(slot_id, emit_anchors, rcdata_depth, event_path, buf);
+                        slot.write_to_buf(
+                            slot_id,
+                            emit_anchors,
+                            rcdata_depth,
+                            event_path,
+                            registry.as_deref_mut(),
+                            buf,
+                        );
                     }
                 }
                 SnapshotRenderOp::EnterRcdata => {
@@ -194,7 +225,8 @@ impl BlockSnapshot {
                     buf.push_static(" data-kx-on-");
                     buf.push_static(event_name);
                     buf.push_static("=\"");
-                    let ev_id = emit_event_id_for_path(event_path, handler_id, None);
+                    let ev_id =
+                        emit_event_id_for_path(event_path, handler_id, registry.as_deref_mut());
                     buf.push_u64(u64::from(ev_id));
                     buf.push_static("\"");
                 }

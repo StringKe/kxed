@@ -1,7 +1,7 @@
 use super::diff::{diff_blocks_into, is_full_sync_ops};
 use super::slot::write_list_key_anchor;
 use super::{DiffScratch, KeyedItemSnapshot, ListKey};
-use crate::render::EventPathSegment;
+use crate::render::{EventPathSegment, EventRegistry};
 use crate::wire::KeyedPatchOp;
 use crate::HtmlBuffer;
 use smallvec::SmallVec;
@@ -19,6 +19,7 @@ pub(super) fn materialize_keyed_list_inner_html(
     items: &[KeyedItemSnapshot],
     slot_id: u32,
     event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    mut registry: Option<&mut EventRegistry>,
 ) -> String {
     let mut buf = HtmlBuffer::new();
     for item in items {
@@ -33,8 +34,12 @@ pub(super) fn materialize_keyed_list_inner_html(
                 key: item.key.clone(),
             });
             let mut rcdata_depth = 0u16;
-            item.snapshot
-                .write_materialized_with_ctx(&mut buf, &mut rcdata_depth, event_path);
+            item.snapshot.write_materialized_with_ctx(
+                &mut buf,
+                &mut rcdata_depth,
+                event_path,
+                registry.as_deref_mut(),
+            );
             event_path.pop();
         }
         buf.push_static("<!--/kx:k:");
@@ -108,7 +113,7 @@ pub fn diff_keyed_list(
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
     let mut event_path = SmallVec::new();
-    diff_keyed_list_scoped(old, new, 0, &mut event_path, scratch)
+    diff_keyed_list_scoped(old, new, 0, &mut event_path, None, scratch)
 }
 
 pub(super) fn diff_keyed_list_scoped(
@@ -116,6 +121,7 @@ pub(super) fn diff_keyed_list_scoped(
     new: &[KeyedItemSnapshot],
     list_slot_id: u32,
     event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    mut registry: Option<&mut EventRegistry>,
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
     let mut ops = Vec::new();
@@ -129,7 +135,15 @@ pub(super) fn diff_keyed_list_scoped(
         let o = &old[i];
         let n = &new[i];
         if o.key == n.key {
-            patch_keyed_item(o, n, list_slot_id, event_path, scratch, &mut ops);
+            patch_keyed_item(
+                o,
+                n,
+                list_slot_id,
+                event_path,
+                registry.as_deref_mut(),
+                scratch,
+                &mut ops,
+            );
             i += 1;
         } else {
             break;
@@ -141,7 +155,15 @@ pub(super) fn diff_keyed_list_scoped(
         let o = &old[e1 as usize];
         let n = &new[e2 as usize];
         if o.key == n.key {
-            patch_keyed_item(o, n, list_slot_id, event_path, scratch, &mut ops);
+            patch_keyed_item(
+                o,
+                n,
+                list_slot_id,
+                event_path,
+                registry.as_deref_mut(),
+                scratch,
+                &mut ops,
+            );
             e1 -= 1;
             e2 -= 1;
         } else {
@@ -158,7 +180,7 @@ pub(super) fn diff_keyed_list_scoped(
                     slot_id: list_slot_id,
                     key: n.key.clone(),
                 });
-                let html = n.resolve_html_at_path(event_path);
+                let html = n.resolve_html_at_path_opt_registry(event_path, registry.as_deref_mut());
                 event_path.pop();
                 ops.push(KeyedPatchOp::InsertBefore {
                     before_key: anchor.clone(),
@@ -205,6 +227,7 @@ pub(super) fn diff_keyed_list_scoped(
                 &new[new_idx],
                 list_slot_id,
                 event_path,
+                registry.as_deref_mut(),
                 scratch,
                 &mut ops,
             );
@@ -234,7 +257,7 @@ pub(super) fn diff_keyed_list_scoped(
                 slot_id: list_slot_id,
                 key: item.key.clone(),
             });
-            let html = item.resolve_html_at_path(event_path);
+            let html = item.resolve_html_at_path_opt_registry(event_path, registry.as_deref_mut());
             event_path.pop();
             ops.push(KeyedPatchOp::InsertBefore {
                 before_key: anchor,
@@ -262,6 +285,7 @@ fn patch_keyed_item(
     new: &KeyedItemSnapshot,
     list_slot_id: u32,
     event_path: &mut SmallVec<[EventPathSegment; 4]>,
+    mut registry: Option<&mut EventRegistry>,
     scratch: &mut DiffScratch,
     ops: &mut Vec<KeyedPatchOp>,
 ) {
@@ -270,7 +294,7 @@ fn patch_keyed_item(
             slot_id: list_slot_id,
             key: new.key.clone(),
         });
-        let html = new.resolve_html_at_path(event_path);
+        let html = new.resolve_html_at_path_opt_registry(event_path, registry);
         event_path.pop();
         ops.push(KeyedPatchOp::Replace {
             key: new.key.clone(),
@@ -282,9 +306,16 @@ fn patch_keyed_item(
             key: new.key.clone(),
         });
         let mut sub = Vec::new();
-        diff_blocks_into(&old.snapshot, &new.snapshot, event_path, scratch, &mut sub);
+        diff_blocks_into(
+            &old.snapshot,
+            &new.snapshot,
+            event_path,
+            registry.as_deref_mut(),
+            scratch,
+            &mut sub,
+        );
         if is_full_sync_ops(&sub) {
-            let html = new.resolve_html_at_path(event_path);
+            let html = new.resolve_html_at_path_opt_registry(event_path, registry);
             event_path.pop();
             ops.push(KeyedPatchOp::Replace {
                 key: new.key.clone(),

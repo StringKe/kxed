@@ -1,9 +1,40 @@
-use super::event::{emit_event_id_for_path, EventPathSegment, EventRegistry, EventScope};
-use super::key::RenderKey;
+use super::event::{emit_event_id_for_path, EventPathSegment, EventRegistry};
+use super::event_scope::EventScope;
+use super::key::{RenderKey, SinkPathKey};
 use super::ssr::RenderSsr;
 use crate::assets::{Asset, AssetCollector, Assets};
 use crate::buffer::HtmlBuffer;
 use smallvec::SmallVec;
+
+enum SinkPathSegment<'a> {
+    Branch { slot_id: u32, branch_id: u32 },
+    Component { slot_id: u32 },
+    Keyed { slot_id: u32, key: SinkPathKey<'a> },
+    Dynamic { slot_id: u32 },
+}
+
+impl SinkPathSegment<'_> {
+    #[inline]
+    fn to_owned_segment(&self) -> EventPathSegment {
+        match self {
+            Self::Branch { slot_id, branch_id } => EventPathSegment::Branch {
+                slot_id: *slot_id,
+                branch_id: *branch_id,
+            },
+            Self::Component { slot_id } => EventPathSegment::Component { slot_id: *slot_id },
+            Self::Keyed { slot_id, key } => EventPathSegment::Keyed {
+                slot_id: *slot_id,
+                key: key.to_list_key(),
+            },
+            Self::Dynamic { slot_id } => EventPathSegment::Dynamic { slot_id: *slot_id },
+        }
+    }
+}
+
+struct SinkPathNode<'a> {
+    parent: Option<&'a SinkPathNode<'a>>,
+    segment: SinkPathSegment<'a>,
+}
 
 /// 渲染汇集器：聚合共享 `HtmlBuffer` 与去重 `AssetCollector`，使整个组件树与插件边界共享同一输出缓冲。
 pub struct RenderSink<'a> {
@@ -13,7 +44,7 @@ pub struct RenderSink<'a> {
     rcdata_depth: u16,
     event_scope: EventScope,
     event_registry: Option<&'a mut EventRegistry>,
-    event_path: SmallVec<[EventPathSegment; 4]>,
+    event_path: Option<&'a SinkPathNode<'a>>,
 }
 
 impl<'a> RenderSink<'a> {
@@ -26,7 +57,7 @@ impl<'a> RenderSink<'a> {
             rcdata_depth: 0,
             event_scope: EventScope::ROOT,
             event_registry: None,
-            event_path: SmallVec::new(),
+            event_path: None,
         }
     }
 
@@ -40,7 +71,7 @@ impl<'a> RenderSink<'a> {
             rcdata_depth: 0,
             event_scope: EventScope::ROOT,
             event_registry: None,
-            event_path: SmallVec::new(),
+            event_path: None,
         }
     }
 
@@ -51,14 +82,20 @@ impl<'a> RenderSink<'a> {
         self
     }
 
-    /// 产出当前完整路径下事件处理器的唯一 ID（绑定 `EventRegistry` 优先登记，否则走无碰撞路径驻留表）。
+    /// 产出当前完整路径下事件处理器的唯一 ID（绑定 `EventRegistry` 优先登记，否则走确定性驻留表）。
     #[inline]
     pub fn emit_event_handler_id(&mut self, local_id: u32) -> u32 {
-        emit_event_id_for_path(
-            &self.event_path,
-            local_id,
-            self.event_registry.as_deref_mut(),
-        )
+        if self.event_path.is_none() && self.event_registry.is_none() {
+            return local_id;
+        }
+        let mut segments: SmallVec<[EventPathSegment; 4]> = SmallVec::new();
+        let mut cur = self.event_path;
+        while let Some(node) = cur {
+            segments.push(node.segment.to_owned_segment());
+            cur = node.parent;
+        }
+        segments.reverse();
+        emit_event_id_for_path(&segments, local_id, self.event_registry.as_deref_mut())
     }
 
     /// 当前事件作用域指纹。
@@ -87,17 +124,25 @@ impl<'a> RenderSink<'a> {
     }
 
     #[inline]
-    fn with_path_segment<R>(&mut self, seg: EventPathSegment, f: impl FnOnce(&mut Self) -> R) -> R {
-        struct PathGuard<'s, 'a>(&'s mut RenderSink<'a>);
-        impl Drop for PathGuard<'_, '_> {
-            #[inline]
-            fn drop(&mut self) {
-                self.0.event_path.pop();
-            }
-        }
-        self.event_path.push(seg);
-        let guard = PathGuard(self);
-        f(guard.0)
+    fn with_path_segment<R>(
+        &mut self,
+        segment: SinkPathSegment<'_>,
+        f: impl FnOnce(&mut RenderSink<'_>) -> R,
+    ) -> R {
+        let node = SinkPathNode {
+            parent: self.event_path,
+            segment,
+        };
+        let mut child = RenderSink {
+            buf: self.buf,
+            assets: self.assets,
+            emit_anchors: self.emit_anchors,
+            rcdata_depth: self.rcdata_depth,
+            event_scope: self.event_scope,
+            event_registry: self.event_registry.as_deref_mut(),
+            event_path: Some(&node),
+        };
+        f(&mut child)
     }
 
     #[inline]
@@ -105,19 +150,27 @@ impl<'a> RenderSink<'a> {
         &mut self,
         slot_id: u32,
         branch_id: u32,
-        f: impl FnOnce(&mut Self) -> R,
+        f: impl FnOnce(&mut RenderSink<'_>) -> R,
     ) -> R {
-        self.with_path_segment(EventPathSegment::Branch { slot_id, branch_id }, f)
+        self.with_path_segment(SinkPathSegment::Branch { slot_id, branch_id }, f)
     }
 
     #[inline]
-    pub fn with_component_scope<R>(&mut self, slot_id: u32, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.with_path_segment(EventPathSegment::Component { slot_id }, f)
+    pub fn with_component_scope<R>(
+        &mut self,
+        slot_id: u32,
+        f: impl FnOnce(&mut RenderSink<'_>) -> R,
+    ) -> R {
+        self.with_path_segment(SinkPathSegment::Component { slot_id }, f)
     }
 
     #[inline]
-    pub fn with_dynamic_scope<R>(&mut self, slot_id: u32, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.with_path_segment(EventPathSegment::Dynamic { slot_id }, f)
+    pub fn with_dynamic_scope<R>(
+        &mut self,
+        slot_id: u32,
+        f: impl FnOnce(&mut RenderSink<'_>) -> R,
+    ) -> R {
+        self.with_path_segment(SinkPathSegment::Dynamic { slot_id }, f)
     }
 
     #[inline]
@@ -125,16 +178,20 @@ impl<'a> RenderSink<'a> {
         &mut self,
         slot_id: u32,
         key: &K,
-        f: impl FnOnce(&mut Self) -> R,
+        f: impl FnOnce(&mut RenderSink<'_>) -> R,
     ) -> R {
-        let seg = EventPathSegment::Keyed {
-            slot_id,
-            key: key.to_list_key(),
-        };
-        self.with_path_segment(seg, f)
+        key.with_sink_key(|sink_key| {
+            self.with_path_segment(
+                SinkPathSegment::Keyed {
+                    slot_id,
+                    key: sink_key,
+                },
+                f,
+            )
+        })
     }
 
-    /// 当前是否位于 RCDATA / RawText 元素（`<textarea>`/`<title>`/`<style>`/`<script>`）上下文内。
+    /// 当前是否位于 RCDATA / RawText 元素上下文内。
     #[inline]
     pub fn is_in_rcdata(&self) -> bool {
         self.rcdata_depth > 0

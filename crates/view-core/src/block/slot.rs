@@ -1,6 +1,6 @@
 use super::{BlockSnapshot, KeyedItemSnapshot, ListKey};
 use crate::buffer::{AttrBag, AttrStr, HtmlBuffer};
-use crate::render::EventPathSegment;
+use crate::render::{EventPathSegment, EventRegistry};
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
@@ -10,6 +10,40 @@ pub(super) fn write_list_key_anchor(key: &ListKey, buf: &mut HtmlBuffer) {
         ListKey::UInt(v) => buf.push_u64(*v),
         ListKey::Int(v) => buf.push_i64_comment_key(*v),
         ListKey::Str(s) => buf.push_comment_key(s),
+    }
+}
+
+#[inline]
+pub(super) fn diff_text_slot(old: &DynamicSlot, new: &DynamicSlot) -> Option<String> {
+    match (old, new) {
+        (DynamicSlot::Text(ot), DynamicSlot::Text(nt)) => (ot != nt).then(|| nt.clone()),
+        (DynamicSlot::UIntText(ov), DynamicSlot::UIntText(nv)) => {
+            (ov != nv).then(|| nv.to_string())
+        }
+        (DynamicSlot::IntText(ov), DynamicSlot::IntText(nv)) => (ov != nv).then(|| nv.to_string()),
+        (DynamicSlot::Text(ot), DynamicSlot::UIntText(nv)) => {
+            let nt = nv.to_string();
+            (ot != &nt).then_some(nt)
+        }
+        (DynamicSlot::UIntText(ov), DynamicSlot::Text(nt)) => {
+            (ov.to_string() != *nt).then(|| nt.clone())
+        }
+        (DynamicSlot::Text(ot), DynamicSlot::IntText(nv)) => {
+            let nt = nv.to_string();
+            (ot != &nt).then_some(nt)
+        }
+        (DynamicSlot::IntText(ov), DynamicSlot::Text(nt)) => {
+            (ov.to_string() != *nt).then(|| nt.clone())
+        }
+        (DynamicSlot::UIntText(ov), DynamicSlot::IntText(nv)) => {
+            let nt = nv.to_string();
+            (ov.to_string() != nt).then_some(nt)
+        }
+        (DynamicSlot::IntText(ov), DynamicSlot::UIntText(nv)) => {
+            let nt = nv.to_string();
+            (ov.to_string() != nt).then_some(nt)
+        }
+        _ => None,
     }
 }
 
@@ -49,6 +83,10 @@ pub enum DynamicSlot {
         html: String,
         inner: Box<BlockSnapshot>,
     },
+    /// 动态子视图快照（保留 `Dynamic(slot_id)` 事件路径，避免切分支物化丢失父路径）。
+    DynamicView(Box<BlockSnapshot>),
+    /// 动态子视图列表快照（保留索引级 `Dynamic` 事件路径）。
+    DynamicList(Vec<DynamicSlot>),
 }
 
 impl DynamicSlot {
@@ -72,6 +110,7 @@ impl DynamicSlot {
         emit_anchors: bool,
         rcdata_depth: &mut u16,
         event_path: &mut SmallVec<[EventPathSegment; 4]>,
+        mut registry: Option<&mut EventRegistry>,
         buf: &mut HtmlBuffer,
     ) {
         let emit = emit_anchors && *rcdata_depth == 0;
@@ -161,7 +200,12 @@ impl DynamicSlot {
                         slot_id,
                         branch_id: *branch_id,
                     });
-                    sub.write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                    sub.write_materialized_with_ctx(
+                        buf,
+                        rcdata_depth,
+                        event_path,
+                        registry.as_deref_mut(),
+                    );
                     event_path.pop();
                 }
                 if emit {
@@ -189,8 +233,12 @@ impl DynamicSlot {
                             slot_id,
                             key: item.key.clone(),
                         });
-                        item.snapshot
-                            .write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                        item.snapshot.write_materialized_with_ctx(
+                            buf,
+                            rcdata_depth,
+                            event_path,
+                            registry.as_deref_mut(),
+                        );
                         event_path.pop();
                     }
                     if emit {
@@ -215,13 +263,54 @@ impl DynamicSlot {
                     buf.push_raw(html);
                 } else {
                     event_path.push(EventPathSegment::Component { slot_id });
-                    inner.write_materialized_with_ctx(buf, rcdata_depth, event_path);
+                    inner.write_materialized_with_ctx(
+                        buf,
+                        rcdata_depth,
+                        event_path,
+                        registry.as_deref_mut(),
+                    );
                     event_path.pop();
                 }
                 if emit {
                     buf.push_static("<!--/kx:b:");
                     buf.push_u64(u64::from(slot_id));
                     buf.push_static("-->");
+                }
+            }
+            Self::DynamicView(sub) => {
+                if emit {
+                    buf.push_static("<!--kx:t-->");
+                }
+                event_path.push(EventPathSegment::Dynamic { slot_id });
+                sub.write_materialized_with_ctx(
+                    buf,
+                    rcdata_depth,
+                    event_path,
+                    registry.as_deref_mut(),
+                );
+                event_path.pop();
+                if emit {
+                    buf.push_static("<!--/kx:t-->");
+                }
+            }
+            Self::DynamicList(items) => {
+                if emit {
+                    buf.push_static("<!--kx:t-->");
+                }
+                event_path.push(EventPathSegment::Dynamic { slot_id });
+                for (idx, item) in items.iter().enumerate() {
+                    item.write_to_buf(
+                        idx as u32,
+                        false,
+                        rcdata_depth,
+                        event_path,
+                        registry.as_deref_mut(),
+                        buf,
+                    );
+                }
+                event_path.pop();
+                if emit {
+                    buf.push_static("<!--/kx:t-->");
                 }
             }
         }

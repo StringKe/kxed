@@ -5,12 +5,12 @@ mod keyed;
 mod slot;
 mod snapshot;
 
-pub use diff::diff_blocks;
+pub use diff::{diff_blocks, diff_blocks_with_registry};
 pub use keyed::{diff_keyed_list, longest_increasing_subsequence};
 pub use slot::DynamicSlot;
 pub use snapshot::{BlockArena, BlockSnapshot, DiffScratch};
 
-use crate::render::EventPathSegment;
+use crate::render::{EventPathSegment, EventRegistry};
 use bitflags::bitflags;
 use serde::{Deserialize, Serialize, Serializer};
 use smallvec::SmallVec;
@@ -165,10 +165,19 @@ impl KeyedItemSnapshot {
     /// 在给定完整事件路径下获取该项的完整 HTML。
     #[inline]
     pub fn resolve_html_at_path(&self, event_path: &mut SmallVec<[EventPathSegment; 4]>) -> String {
+        self.resolve_html_at_path_opt_registry(event_path, None)
+    }
+
+    pub(super) fn resolve_html_at_path_opt_registry(
+        &self,
+        event_path: &mut SmallVec<[EventPathSegment; 4]>,
+        registry: Option<&mut EventRegistry>,
+    ) -> String {
         if !self.html.is_empty() {
             self.html.clone()
         } else {
-            self.snapshot.materialize_html_at_path(event_path)
+            self.snapshot
+                .materialize_html_at_path_opt_registry(event_path, registry)
         }
     }
 }
