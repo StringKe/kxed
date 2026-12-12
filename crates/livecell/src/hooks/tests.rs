@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Html, RenderCtx};
+use crate::{PreEscaped, RenderCtx};
 use serde_json::json;
 use std::collections::HashSet;
 
@@ -175,62 +175,38 @@ fn scope_matching_and_subdomain_ambient_overrides_work() {
 fn registry_orders_by_weight_and_seq_and_merges_pre_rendered_hooks() {
     let mut registry = RenderHookRegistry::new();
     registry.add(
-        RenderHookRegistration::html(AccountHook::PageBefore, |_| {
-            Html::dangerously_from_raw("[sync-0-a]")
-        })
-        .id("sync-0-a"),
+        RenderHookRegistration::view(AccountHook::PageBefore, |_| PreEscaped("[sync-0-a]"))
+            .id("sync-0-a"),
     );
     registry.add(
-        RenderHookRegistration::html(AccountHook::PageBefore, |_| {
-            Html::dangerously_from_raw("[sync-neg]")
-        })
-        .weight(-10),
+        RenderHookRegistration::view(AccountHook::PageBefore, |_| PreEscaped("[sync-neg]"))
+            .weight(-10),
     );
     registry.add(
-        RenderHookRegistration::html(AccountHook::PageBefore, |_| {
-            Html::dangerously_from_raw("[sync-0-b]")
-        })
-        .weight(0),
+        RenderHookRegistration::view(AccountHook::PageBefore, |_| PreEscaped("[sync-0-b]"))
+            .weight(0),
     );
     registry.add(
-        RenderHookRegistration::html(AccountHook::PageBefore, |_| {
-            Html::dangerously_from_raw("[filtered-out]")
-        })
-        .when(|_| false),
+        RenderHookRegistration::view(AccountHook::PageBefore, |_| PreEscaped("[filtered-out]"))
+            .when(|_| false),
     );
 
     let pre = [
-        PreRenderedHook::new(
-            AccountHook::PageBefore,
-            0,
-            1,
-            Html::dangerously_from_raw("[async-0]"),
-        ),
-        PreRenderedHook::new(
-            AccountHook::PageBefore,
-            -20,
-            5,
-            Html::dangerously_from_raw("[async-first]"),
-        ),
-        PreRenderedHook::new(
-            AccountHook::PageAfter,
-            0,
-            0,
-            Html::dangerously_from_raw("[other-slot]"),
-        ),
+        PreRenderedHook::new(AccountHook::PageBefore, 0, 1, "[async-0]"),
+        PreRenderedHook::new(AccountHook::PageBefore, -20, 5, "[async-first]"),
+        PreRenderedHook::new(AccountHook::PageAfter, 0, 0, "[other-slot]"),
     ];
 
     let ambient = HookAmbient::new().with_account_page(HookAccountPageKind::Profile);
     let runtime = RenderHookRuntime::new(&registry, ambient).with_pre_rendered(&pre);
     let ctx = RenderCtx::new("account", 0).with_hook_runtime(runtime);
-    let rendered = ctx.render_hook(
+    let (joined, _) = ctx.render_hook_string(
         AccountHook::PageBefore,
         HookPayload::Account {
             base: "/account",
             csrf: "tok",
         },
     );
-    let joined: String = rendered.into_iter().map(Html::into_string).collect();
     assert_eq!(
         joined,
         "[async-first][sync-neg][sync-0-a][async-0][sync-0-b]"
@@ -242,18 +218,17 @@ fn empty_runtime_and_record_payload_and_single_item_fast_paths_work() {
     let bare_ctx = RenderCtx::new("bare", 0);
     assert!(!bare_ctx.has_hook(ShellHook::Footer));
     assert!(bare_ctx
-        .render_hook(ShellHook::Footer, HookPayload::Shell)
+        .render_hook_string(ShellHook::Footer, HookPayload::Shell)
+        .0
         .is_empty());
-    assert!(bare_ctx
-        .render_hook_html(ShellHook::Footer, HookPayload::Shell)
-        .is_none());
 
     let mut registry = RenderHookRegistry::new();
     assert!(!registry.has_any_document_hook());
     registry.add(
-        RenderHookRegistration::new(ResourceHook::EditFormBefore, |ctx| {
-            let id = ctx.record()?.get("id")?.as_str()?;
-            Some(Html::text(id))
+        RenderHookRegistration::new(ResourceHook::EditFormBefore, |ctx, sink| {
+            if let Some(id) = ctx.record().and_then(|r| r.get("id")).and_then(|v| v.as_str()) {
+                sink.buf.push_escaped(id);
+            }
         })
         .scope(HookScope::resource("orders")),
     );
@@ -265,24 +240,23 @@ fn empty_runtime_and_record_payload_and_single_item_fast_paths_work() {
     let ambient = HookAmbient::new().with_resource("orders", HookResourcePageKind::Edit, None);
     let ctx =
         RenderCtx::new("edit", 1).with_hook_runtime(RenderHookRuntime::new(&registry, ambient));
-    let html = ctx
-        .render_hook_html(
-            ResourceHook::EditFormBefore,
-            HookPayload::Resource {
-                record: Some(&record),
-            },
-        )
-        .expect("single hook html");
-    assert_eq!(html.into_string(), "ord_42");
+    let (html, _) = ctx.render_hook_string(
+        ResourceHook::EditFormBefore,
+        HookPayload::Resource {
+            record: Some(&record),
+        },
+    );
+    assert_eq!(html, "ord_42");
 
     let sub_ctx =
         ctx.with_hook_ambient(ambient.with_resource("other", HookResourcePageKind::Edit, None));
     assert!(sub_ctx
-        .render_hook_html(
+        .render_hook_string(
             ResourceHook::EditFormBefore,
             HookPayload::Resource {
                 record: Some(&record),
             },
         )
-        .is_none());
+        .0
+        .is_empty());
 }

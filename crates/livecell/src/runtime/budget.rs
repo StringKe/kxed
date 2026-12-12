@@ -79,7 +79,12 @@ impl RuntimeInner {
         let recoverable_effects = response
             .effects
             .iter()
-            .filter(|effect| matches!(effect, Effect::Morph { .. } | Effect::Validation { .. }))
+            .filter(|effect| {
+                matches!(
+                    effect,
+                    Effect::Morph { .. } | Effect::Patch { .. } | Effect::Validation { .. }
+                )
+            })
             .filter(|effect| self.check_effect(effect).is_ok())
             .cloned()
             .collect::<Vec<_>>();

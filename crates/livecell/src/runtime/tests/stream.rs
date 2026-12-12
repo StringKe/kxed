@@ -1,15 +1,24 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentCall, Html, LiveResult, StreamAt};
+use crate::{ComponentCall, Lazy, LiveResult, RenderSink, StreamAt, ViewAsset};
 use serde_json::json;
 
 struct Chat;
 
 impl LiveComponent for Chat {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        let item = Html::dangerously_from_raw("<li>hi</li>")
-            .style(crate::style!(file: "tests/fixtures/plugin.css"));
-        ctx.stream_insert("messages", "m1", item, StreamAt::start().limit(20));
+        ctx.stream_insert(
+            "messages",
+            "m1",
+            Lazy(|sink: &mut RenderSink<'_>| {
+                sink.push_asset(ViewAsset::StyleSheet {
+                    href: "https://example.test/plugin.css".to_owned(),
+                    integrity: None,
+                });
+                sink.buf.push_static("<li>hi</li>");
+            }),
+            StreamAt::start().limit(20),
+        );
         ctx.stream_delete("messages", "m0");
         if event.target == "invalid" {
             ctx.add_error("body", "required");
@@ -17,8 +26,8 @@ impl LiveComponent for Chat {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<ul data-kxed-stream=\"messages\"></ul>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<ul data-kxed-stream=\"messages\"></ul>");
     }
 }
 
@@ -117,12 +126,12 @@ struct EmptyItem;
 
 impl LiveComponent for EmptyItem {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        ctx.stream_insert("messages", "m1", Html::text("no element"), StreamAt::end());
+        ctx.stream_insert("messages", "m1", "no element", StreamAt::end());
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<ul data-kxed-stream=\"messages\"></ul>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<ul data-kxed-stream=\"messages\"></ul>");
     }
 }
 

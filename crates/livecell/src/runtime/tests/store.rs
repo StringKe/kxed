@@ -13,8 +13,8 @@ impl LiveComponent for Form {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<form></form>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<form></form>");
     }
 }
 
@@ -32,6 +32,7 @@ fn batch(mounted: &MountedPage, round: u64) -> ClientMessage {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 

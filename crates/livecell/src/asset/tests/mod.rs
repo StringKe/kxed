@@ -87,7 +87,7 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
     let alpine = crate::script!(remote: "https://example.test/alpine.js").alpine_core();
     let app = crate::script!(remote: "https://example.test/app.js");
     let document = crate::Document {
-        html: crate::HtmlHtml::new(),
+        html_attributes: Default::default(),
         title: "assets".to_string(),
         head: render::render_assets(
             &render::HeadUrls::for_endpoint("/_livecell"),
@@ -95,7 +95,7 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
             &[app, plugin, alpine, app],
         ),
         body_attributes: Default::default(),
-        body: vec![crate::Slot::new("main", "main", crate::Html::default())
+        body: vec![crate::Slot::new("main", "main", "")
             .attribute("data-livecell-page", "p")
             .attribute("data-livecell-connection", "c")
             .attribute("data-livecell-csrf", "x")

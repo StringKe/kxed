@@ -14,8 +14,8 @@ impl LiveComponent for Wide {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&"w".repeat(WIDE_TEXT_BYTES))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&"w".repeat(WIDE_TEXT_BYTES));
     }
 }
 
@@ -47,6 +47,7 @@ fn event(mounted: &MountedPage, round: u64) -> ClientMessage {
             params: Vec::new(),
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     }
 }
 

@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentCall, Html, LiveResult};
+use crate::{ComponentCall, PreEscaped, RenderSink, LiveResult};
 use serde_json::json;
 
 const ITEMS: usize = 300;
@@ -13,15 +13,15 @@ impl LiveComponent for Log {
         for index in 0..count {
             ctx.append_html(
                 "log",
-                Html::dangerously_from_raw(format!("<li>{index}</li>")),
+                PreEscaped(format!("<li>{index}</li>")),
             );
         }
         ctx.skip_render();
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
     }
 }
 
@@ -126,15 +126,15 @@ async fn append_html_without_a_frame_channel_precedes_the_page_morph_on_the_rece
     struct Rendered;
     impl LiveComponent for Rendered {
         async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-            ctx.append_html("log", Html::dangerously_from_raw("<li>a</li>"));
-            ctx.append_html("other", Html::dangerously_from_raw("<p>x</p>"));
-            ctx.append_html("log", Html::dangerously_from_raw("<li>b</li>"));
+            ctx.append_html("log", PreEscaped("<li>a</li>"));
+            ctx.append_html("other", PreEscaped("<p>x</p>"));
+            ctx.append_html("log", PreEscaped("<li>b</li>"));
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::dangerously_from_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
+    }
     }
     let runtime = LivecellRuntime::default();
     runtime.page("/rendered", || Rendered).unwrap();

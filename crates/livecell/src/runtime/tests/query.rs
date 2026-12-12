@@ -1,6 +1,6 @@
 use super::support::{message, Counter};
 use super::*;
-use crate::{Catalog, ComponentUpdate, Html, Locale, QueryCtx};
+use crate::{Catalog, ComponentUpdate, RenderSink, Locale, QueryCtx};
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
 
@@ -21,8 +21,8 @@ impl LiveComponent for Greeting {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div></div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div></div>");
     }
 }
 

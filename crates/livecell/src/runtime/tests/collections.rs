@@ -28,7 +28,7 @@ impl LiveComponent for RecordForm {
         })
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let state = ctx.schema_state().cloned().unwrap_or(Value::Null);
         let labels = match state.get("labels") {
             Some(Value::Array(items)) => {
@@ -51,14 +51,14 @@ impl LiveComponent for RecordForm {
                 .collect::<Vec<_>>()
                 .join("+")
         };
-        Html::text(&format!(
+        sink.buf.push_escaped(&format!(
             "name={} team={} ids={} emails={} labels={}",
             state["profile"]["name"].as_str().unwrap_or(""),
             state["profile"]["team"].as_str().unwrap_or(""),
             text(&members, Some("id")),
             text(&members, Some("email")),
             text(&labels, None),
-        ))
+        ));
     }
 }
 
@@ -76,6 +76,7 @@ fn batch(mounted: &MountedPage, round: u64) -> ClientMessage {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 
@@ -136,7 +137,7 @@ async fn collection_calls_act_on_the_declared_items_the_page_rendered() {
     runtime.page("/edit", || RecordForm).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
-    let first = mounted.html.rendered();
+    let first = mounted.html.as_str();
     assert!(first.contains("labels=a+b"), "{first}");
 
     let mut remove = batch(&mounted, 0);

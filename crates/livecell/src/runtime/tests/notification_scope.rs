@@ -3,7 +3,7 @@
 use super::connection::connect_attached;
 use super::session::{message, Subscribed};
 use super::*;
-use crate::Html;
+use crate::RenderSink;
 use tokio::sync::broadcast::error::TryRecvError;
 
 struct Navigator;
@@ -15,8 +15,8 @@ impl LiveComponent for Navigator {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("Page A")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Page A");
     }
 }
 

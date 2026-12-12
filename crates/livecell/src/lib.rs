@@ -1,22 +1,15 @@
+#![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod address;
 mod asset;
 mod document;
-pub mod elements;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub mod fly;
 pub mod hooks;
-mod html;
 pub mod i18n;
-#[cfg(not(feature = "sdui"))]
-#[allow(dead_code, unused_imports)]
-#[path = "sdui/icons/mod.rs"]
-mod icons;
-pub mod lint;
 mod live;
-mod markup;
 mod notification;
 mod page;
 mod protocol;
@@ -40,14 +33,22 @@ pub use document::{
     Document, DocumentError, DocumentHookMeta, DocumentHooks, HeadTag, Slot, THEME_ATTRIBUTE,
     THEME_STORAGE_KEY,
 };
-pub use elements::{DomEvent, EventAction};
 pub use hooks::{
     AccountHook, DashboardHook, DocumentHook, FormHook, HookAccountPageKind, HookAmbient,
     HookLayoutKind, HookPayload, HookResourcePageKind, HookScope, OverlayHook, OverrideHookMode,
     PageHook, PreRenderedHook, RenderHookCtx, RenderHookRegistration, RenderHookRegistry,
     RenderHookRuntime, RenderHookSlot, ResourceHook, ShellHook, TableHook,
 };
-pub use html::{escape_attribute, escape_text, Html};
+pub use kxed_view::{
+    self, batch, diff_blocks, diff_keyed_list, effect, escape_attr_into, escape_text_into,
+    is_safe_attr_name, is_safe_url, memo, on_cleanup, signal, view, with_runtime,
+    Asset as ViewAsset, AssetCollector, AttrBag, BinaryPatchFrame, BlockArena, BlockSnapshot,
+    BoxView, CompiledView, ComponentCache, DepEpoch, DepStore, DepTracker, DynView, DynamicSlot,
+    EvalMode, GlobalAttributes, HtmlBuffer, HtmlElement, HydrateManifest, JsonPatchFrame,
+    KeyedItemSnapshot, KeyedPatchOp, Lazy, ListKey, Memo, PatchFlags, PatchOp, PreEscaped,
+    ReactiveLimits, RenderSink, RenderSsr, RenderSsrExt, ScopedRuntime, Signal, SlotId, View,
+    WireTemplateDef, WireTemplateId,
+};
 pub use i18n::{
     Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
     Text, LOCALE_COOKIE,
@@ -59,8 +60,6 @@ pub use live::{
     ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, Viewer, ViewerProfile,
     ViewerTenant,
 };
-#[doc(hidden)]
-pub use markup::append_html;
 
 #[doc(hidden)]
 pub mod __private {
@@ -109,5 +108,3 @@ pub use store::{
 pub use testing::LiveBrowser;
 pub use testing::LiveTest;
 pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
-
-use elements::*;

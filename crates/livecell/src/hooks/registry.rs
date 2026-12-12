@@ -1,11 +1,11 @@
 use super::{HookScope, RenderHookCtx, RenderHookSlot};
-use crate::Html;
+use crate::{RenderSink, RenderSsr, RenderSsrExt};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 
-pub type RenderHookFn = Arc<dyn Fn(&RenderHookCtx<'_>) -> Option<Html> + Send + Sync>;
+pub type RenderHookFn = Arc<dyn Fn(&RenderHookCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
 pub type RenderHookPredicate = Arc<dyn Fn(&RenderHookCtx<'_>) -> bool + Send + Sync>;
 
 /// 异步预渲染钩子条目，与同步注册表按 `(weight, seq)` 归并输出。
@@ -14,17 +14,45 @@ pub struct PreRenderedHook {
     pub slot: RenderHookSlot,
     pub weight: i32,
     pub seq: u64,
-    pub html: Html,
+    pub html: String,
+    pub assets: kxed_view::Assets,
 }
 
 impl PreRenderedHook {
-    pub fn new(slot: impl Into<RenderHookSlot>, weight: i32, seq: u64, html: Html) -> Self {
+    pub fn new(
+        slot: impl Into<RenderHookSlot>,
+        weight: i32,
+        seq: u64,
+        html: impl Into<String>,
+    ) -> Self {
+        Self {
+            slot: slot.into(),
+            weight,
+            seq,
+            html: html.into(),
+            assets: kxed_view::Assets::new(),
+        }
+    }
+
+    pub fn from_view(
+        slot: impl Into<RenderHookSlot>,
+        weight: i32,
+        seq: u64,
+        view: &impl RenderSsr,
+    ) -> Self {
+        let (html, assets) = view.render_with_assets();
         Self {
             slot: slot.into(),
             weight,
             seq,
             html,
+            assets,
         }
+    }
+
+    pub fn with_assets(mut self, assets: kxed_view::Assets) -> Self {
+        self.assets = assets;
+        self
     }
 }
 
@@ -66,7 +94,7 @@ pub struct RenderHookRegistration {
 impl RenderHookRegistration {
     pub fn new<F>(slot: impl Into<RenderHookSlot>, f: F) -> Self
     where
-        F: Fn(&RenderHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
+        F: Fn(&RenderHookCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
     {
         Self {
             slot: slot.into(),
@@ -78,11 +106,14 @@ impl RenderHookRegistration {
         }
     }
 
-    pub fn html<F>(slot: impl Into<RenderHookSlot>, f: F) -> Self
+    pub fn view<F, V>(slot: impl Into<RenderHookSlot>, f: F) -> Self
     where
-        F: Fn(&RenderHookCtx<'_>) -> Html + Send + Sync + 'static,
+        F: Fn(&RenderHookCtx<'_>) -> V + Send + Sync + 'static,
+        V: RenderSsr,
     {
-        Self::new(slot, move |ctx| Some(f(ctx)))
+        Self::new(slot, move |ctx, sink| {
+            f(ctx).render_to(sink);
+        })
     }
 
     pub fn scope(mut self, scope: HookScope) -> Self {
@@ -158,7 +189,7 @@ impl RenderHookRegistry {
 
     pub fn register<F>(&mut self, slot: impl Into<RenderHookSlot>, f: F) -> &mut Self
     where
-        F: Fn(&RenderHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
+        F: Fn(&RenderHookCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
     {
         self.add(RenderHookRegistration::new(slot, f))
     }
@@ -198,19 +229,20 @@ impl RenderHookRegistry {
         self.document_hook_count > 0
     }
 
-    pub fn render_slot(
+    pub fn render_slot_to(
         &self,
         slot: &RenderHookSlot,
         ctx: &RenderHookCtx<'_>,
         pre_rendered: &[PreRenderedHook],
-    ) -> Vec<Html> {
+        sink: &mut RenderSink<'_>,
+    ) -> bool {
         let bucket = self.buckets.get(slot).map(Vec::as_slice).unwrap_or(&[]);
         let has_pre = pre_rendered.iter().any(|item| &item.slot == slot);
         if bucket.is_empty() && !has_pre {
-            return Vec::new();
+            return false;
         }
+        let start_len = sink.buf.len();
         if !has_pre {
-            let mut items = Vec::new();
             for entry in bucket {
                 if !entry.scope.matches(&ctx.ambient) {
                     continue;
@@ -222,13 +254,15 @@ impl RenderHookRegistry {
                 {
                     continue;
                 }
-                if let Some(html) = (entry.render)(ctx) {
-                    items.push(html);
-                }
+                (entry.render)(ctx, sink);
             }
-            return items;
+            return sink.buf.len() > start_len;
         }
-        let mut merged: Vec<(i32, u64, Html)> = Vec::new();
+        enum Source<'a> {
+            Sync(&'a RenderHookEntry),
+            Pre(&'a PreRenderedHook),
+        }
+        let mut merged: Vec<(i32, u64, Source<'_>)> = Vec::new();
         for entry in bucket {
             if !entry.scope.matches(&ctx.ambient) {
                 continue;
@@ -240,31 +274,24 @@ impl RenderHookRegistry {
             {
                 continue;
             }
-            if let Some(html) = (entry.render)(ctx) {
-                merged.push((entry.weight, entry.seq, html));
-            }
+            merged.push((entry.weight, entry.seq, Source::Sync(entry)));
         }
         for item in pre_rendered {
             if &item.slot == slot {
-                merged.push((item.weight, item.seq, item.html.clone()));
+                merged.push((item.weight, item.seq, Source::Pre(item)));
             }
         }
         merged.sort_by_key(|(weight, seq, _)| (*weight, *seq));
-        merged.into_iter().map(|(_, _, html)| html).collect()
-    }
-
-    pub fn render_slot_html(
-        &self,
-        slot: &RenderHookSlot,
-        ctx: &RenderHookCtx<'_>,
-        pre_rendered: &[PreRenderedHook],
-    ) -> Option<Html> {
-        let mut items = self.render_slot(slot, ctx, pre_rendered);
-        match items.len() {
-            0 => None,
-            1 => items.pop(),
-            _ => Some(Html::fragment(items)),
+        for (_, _, source) in merged {
+            match source {
+                Source::Sync(entry) => (entry.render)(ctx, sink),
+                Source::Pre(item) => {
+                    sink.buf.push_raw(&item.html);
+                    sink.assets.extend_assets(&item.assets);
+                }
+            }
         }
+        sink.buf.len() > start_len
     }
 }
 

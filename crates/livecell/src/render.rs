@@ -1,6 +1,6 @@
 use crate::hooks::{HookAmbient, HookPayload, RenderHookRuntime, RenderHookSlot};
 use crate::i18n::{Catalog, Locale, MessageArg, PageLanguage};
-use crate::{Html, Viewer, ViewerProfile};
+use crate::{AssetCollector, HtmlBuffer, RenderSink, Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -154,24 +154,28 @@ impl<'a> RenderCtx<'a> {
         runtime.has_slot(&slot)
     }
 
-    pub fn render_hook(
+    pub fn render_hook_to(
         &self,
         slot: impl Into<RenderHookSlot>,
         payload: HookPayload<'_>,
-    ) -> Vec<Html> {
+        sink: &mut RenderSink<'_>,
+    ) -> bool {
         let Some(runtime) = self.hook_runtime else {
-            return Vec::new();
+            return false;
         };
-        runtime.render_slot(self, slot, payload)
+        runtime.render_slot_to(self, slot, payload, sink)
     }
 
-    pub fn render_hook_html(
+    pub fn render_hook_string(
         &self,
         slot: impl Into<RenderHookSlot>,
         payload: HookPayload<'_>,
-    ) -> Option<Html> {
-        let runtime = self.hook_runtime?;
-        runtime.render_slot_html(self, slot, payload)
+    ) -> (String, kxed_view::Assets) {
+        let mut buf = HtmlBuffer::new();
+        let mut assets = AssetCollector::new();
+        let mut sink = RenderSink::new(&mut buf, &mut assets);
+        self.render_hook_to(slot, payload, &mut sink);
+        (buf.into_string(), assets.finish())
     }
 
     pub const fn with_viewer_profile<'b>(&'b self, profile: &'b ViewerProfile) -> RenderCtx<'b> {

@@ -1,12 +1,12 @@
 use super::super::*;
-use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, Html, ScriptOrder};
+use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, RenderSink, ScriptOrder};
 use serde_json::{json, Map, Value};
 
 pub(super) struct InvalidOutput;
 
 impl LiveComponent for InvalidOutput {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
-        ctx.patch("region", Html::text("patched"));
+        ctx.patch("region", "patched");
         ctx.effect(Effect::Custom {
             kind: "morph".to_string(),
             payload: json!({}),
@@ -14,8 +14,8 @@ impl LiveComponent for InvalidOutput {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("authoritative")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("authoritative");
     }
 }
 
@@ -30,8 +30,8 @@ impl LiveComponent for UnsafeAsset {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("unsafe")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("unsafe");
     }
 
     fn styles(&self) -> Vec<crate::Style> {

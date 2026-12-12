@@ -2,20 +2,20 @@ use crate::hooks::{
     DocumentHook, HookAccountPageKind, HookAmbient, HookLayoutKind, HookPayload,
     RenderHookRegistry, RenderHookRuntime,
 };
-use crate::{Catalog, HeadTag, Html, Locale, RenderCtx, Viewer};
+use crate::{Catalog, HeadTag, HtmlBuffer, Locale, RenderCtx, Viewer};
 use std::sync::Arc;
 
 /// `Document` 8 个 `DocumentHook` 槽位的分段输出载体，保持 `HeadTag` 强类型不被破坏。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocumentHooks {
-    pub head_start: Vec<Html>,
-    pub styles_before: Vec<Html>,
-    pub styles_after: Vec<Html>,
-    pub scripts_before: Vec<Html>,
-    pub scripts_after: Vec<Html>,
-    pub head_end: Vec<Html>,
-    pub body_start: Vec<Html>,
-    pub body_end: Vec<Html>,
+    pub head_start: String,
+    pub styles_before: String,
+    pub styles_after: String,
+    pub scripts_before: String,
+    pub scripts_after: String,
+    pub head_end: String,
+    pub body_start: String,
+    pub body_end: String,
 }
 
 /// 供 `Layout::document_with_hooks` / `Layout::static_document` 求值 `DocumentHook` 时的上下文元信息。
@@ -128,14 +128,14 @@ impl DocumentHooks {
         }
         let payload = HookPayload::Document { title, is_static };
         Self {
-            head_start: ctx.render_hook(DocumentHook::HeadStart, payload),
-            styles_before: ctx.render_hook(DocumentHook::StylesBefore, payload),
-            styles_after: ctx.render_hook(DocumentHook::StylesAfter, payload),
-            scripts_before: ctx.render_hook(DocumentHook::ScriptsBefore, payload),
-            scripts_after: ctx.render_hook(DocumentHook::ScriptsAfter, payload),
-            head_end: ctx.render_hook(DocumentHook::HeadEnd, payload),
-            body_start: ctx.render_hook(DocumentHook::BodyStart, payload),
-            body_end: ctx.render_hook(DocumentHook::BodyEnd, payload),
+            head_start: ctx.render_hook_string(DocumentHook::HeadStart, payload).0,
+            styles_before: ctx.render_hook_string(DocumentHook::StylesBefore, payload).0,
+            styles_after: ctx.render_hook_string(DocumentHook::StylesAfter, payload).0,
+            scripts_before: ctx.render_hook_string(DocumentHook::ScriptsBefore, payload).0,
+            scripts_after: ctx.render_hook_string(DocumentHook::ScriptsAfter, payload).0,
+            head_end: ctx.render_hook_string(DocumentHook::HeadEnd, payload).0,
+            body_start: ctx.render_hook_string(DocumentHook::BodyStart, payload).0,
+            body_end: ctx.render_hook_string(DocumentHook::BodyEnd, payload).0,
         }
     }
 
@@ -146,7 +146,7 @@ impl DocumentHooks {
             }
             return;
         }
-        write_fragments(output, &self.head_start);
+        output.push_str(&self.head_start);
         let mut lead = Vec::new();
         let mut styles = Vec::new();
         let mut scripts = Vec::new();
@@ -165,34 +165,28 @@ impl DocumentHooks {
         for tag in lead {
             tag.write_html(output);
         }
-        write_fragments(output, &self.styles_before);
+        output.push_str(&self.styles_before);
         for tag in styles {
             tag.write_html(output);
         }
-        write_fragments(output, &self.styles_after);
-        write_fragments(output, &self.scripts_before);
+        output.push_str(&self.styles_after);
+        output.push_str(&self.scripts_before);
         for tag in scripts {
             tag.write_html(output);
         }
-        write_fragments(output, &self.scripts_after);
+        output.push_str(&self.scripts_after);
         for tag in tail {
             tag.write_html(output);
         }
-        write_fragments(output, &self.head_end);
+        output.push_str(&self.head_end);
     }
 
-    pub(crate) fn write_body_start(&self, output: &mut String) {
-        write_fragments(output, &self.body_start);
+    pub(crate) fn write_body_start(&self, output: &mut HtmlBuffer) {
+        output.push_raw(&self.body_start);
     }
 
-    pub(crate) fn write_body_end(&self, output: &mut String) {
-        write_fragments(output, &self.body_end);
-    }
-}
-
-fn write_fragments(output: &mut String, fragments: &[Html]) {
-    for fragment in fragments {
-        output.push_str(fragment.rendered());
+    pub(crate) fn write_body_end(&self, output: &mut HtmlBuffer) {
+        output.push_raw(&self.body_end);
     }
 }
 

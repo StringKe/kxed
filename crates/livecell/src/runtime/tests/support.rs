@@ -1,5 +1,5 @@
 use super::*;
-use crate::{escape_text, ComponentCall, Html, LiveResult};
+use crate::{ComponentCall, LiveResult, RenderSink};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -35,13 +35,15 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw(format!(
-            "<p>{}</p><div data-livecell-id=\"{}\">{}</div>",
-            escape_text(ctx.validation_error("name").unwrap_or_default()),
-            escape_text(ctx.component_id()),
-            self.value
-        ))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<p>");
+        sink.buf
+            .push_escaped(ctx.validation_error("name").unwrap_or_default());
+        sink.buf.push_static("</p><div data-livecell-id=\"");
+        sink.buf.push_attr_escaped(ctx.component_id());
+        sink.buf.push_static("\">");
+        sink.buf.push_u64(self.value);
+        sink.buf.push_static("</div>");
     }
 
     async fn query(&self, event: ComponentEvent, ctx: &mut crate::QueryCtx<'_>) -> LiveResult {
@@ -76,5 +78,6 @@ pub(super) fn message(mounted: &MountedPage) -> ClientMessage {
             params: Vec::new(),
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     }
 }

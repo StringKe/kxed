@@ -1,7 +1,7 @@
 use super::delivery::EffectDelivery;
 use super::relay::RelayTarget;
 use super::{LivecellRuntime, RuntimeError};
-use crate::{Effect, Html};
+use crate::{Effect, RenderSsr};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -67,9 +67,9 @@ impl LivecellRuntime {
         &self,
         topic: &str,
         target: impl Into<String>,
-        html: Html,
+        view: impl RenderSsr,
     ) -> Result<usize, RuntimeError> {
-        self.deliver_to_topic(topic, EffectDelivery::morph(target, html))
+        self.deliver_to_topic(topic, EffectDelivery::morph(target, view))
             .await
     }
 

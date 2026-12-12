@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
 use crate::{
-    ClientMessage, ComponentEvent, Effect, EventCtx, Html, MountCtx, RenderCtx, PROTOCOL_VERSION,
+    ClientMessage, ComponentEvent, Effect, EventCtx, MountCtx, PreEscaped, RenderCtx, RenderSink,
+    PROTOCOL_VERSION,
 };
 
 mod authorize;
@@ -57,7 +58,7 @@ use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{MountError, MountedPage, RuntimeError};
 use page_cell::PageCell;
-use page_render::{render_page, Snapshot};
+use page_render::{render_page, PatchHistoryRing, Snapshot};
 pub use procedure_uses::{
     is_recording_procedure_uses, probe_page_uses, record_procedure_use, ProcedureUsage,
 };
@@ -166,6 +167,16 @@ struct PageState {
     /// 本条命令待输出的告警，命令释放页锁后才写日志，慢日志端不拖住同页排队者。
     written_failure: Option<dispatch::WrittenFieldFailure>,
     loads: publish::PageLoads,
+    /// 本页隔离的 `kxed-view` 细粒度响应式运行时。
+    reactive: crate::ScopedRuntime,
+    /// 本页双缓冲 `BlockSnapshot` 竞技场，用于 `Effect::Patch` 增量 Diff。
+    block_arena: crate::BlockArena,
+    /// 会话级 Diff 复用缓冲区，避免每次 Diff 重新分配哈希表与 LIS 临时数组。
+    diff_scratch: kxed_view::DiffScratch,
+    /// 本页增量 Patch 单调递增序号。
+    patch_seq: u32,
+    /// 有界增量 Patch 历史环，用于 `Connect` 握手 `last_applied_seq` 断线补发。
+    patch_history: PatchHistoryRing,
 }
 
 impl PageState {

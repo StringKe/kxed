@@ -22,7 +22,7 @@ async fn remount_rebuilds_the_page_with_restored_form_state() {
         payload: json!({"value": "alice"}),
         updates: vec![field_update("field:name", json!("alice"))],
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     runtime.handle(event, &viewer).await.unwrap();
 
     // 旧 page 仍注册在 session 里：重挂产物必须继承同一个 session。

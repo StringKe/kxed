@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    ClientKind, ClientMessage, Html, LiveComponent, MountCtx, MountReason, RenderCtx, DETACHED_PAGE,
+    ClientKind, ClientMessage, RenderSink, LiveComponent, MountCtx, MountReason, RenderCtx, DETACHED_PAGE,
 };
 use std::sync::Mutex;
 
@@ -18,6 +18,7 @@ fn message(page: &str, revision: u64, event_id: &str, target: &str) -> ClientMes
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 
@@ -54,8 +55,8 @@ impl LiveComponent for DocPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw(format!("<p>docs {}</p>", self.greeting))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&format!("<p>docs {}</p>", self.greeting));
     }
 }
 
@@ -81,8 +82,8 @@ async fn a_cacheable_first_screen_has_no_page_and_the_same_bytes_for_every_reade
     let second = mount_cached(&runtime, "/docs/a").await.unwrap();
     assert!(first.detached && first.session.is_empty());
     assert_eq!(first.page, DETACHED_PAGE);
-    assert!(first.html.rendered().contains("id=\"lc-detached\""));
-    assert_eq!(first.html.rendered(), second.html.rendered());
+    assert!(first.html.as_str().contains("id=\"lc-detached\""));
+    assert_eq!(first.html.as_str(), second.html.as_str());
     assert!(runtime.inner.pages.read().unwrap().is_empty());
     assert_eq!(runtime.inner.sessions.read().unwrap().len(), 0);
 }

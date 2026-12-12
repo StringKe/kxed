@@ -16,8 +16,8 @@ impl LiveComponent for RedirectPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("form")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("form");
     }
 }
 
@@ -48,7 +48,7 @@ async fn successful_action_can_return_a_browser_redirect() {
                     params: Vec::new(),
                     metadata: json!({}),
                 }],
-            },
+             last_applied_seq: None, },
             &viewer,
         )
         .await
@@ -92,7 +92,7 @@ async fn redirect_event_id_replays_after_drop_without_saving_twice() {
             params: Vec::new(),
             metadata: json!({}),
         }],
-    };
+     last_applied_seq: None, };
     let first = runtime.handle(message.clone(), &viewer).await.unwrap();
     assert_eq!(saves.load(Ordering::Acquire), 1);
     runtime.drop_page(&mounted.page).await.unwrap();

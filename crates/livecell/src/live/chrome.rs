@@ -56,7 +56,7 @@ impl PageChrome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx};
+    use crate::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink};
 
     struct Silent;
 
@@ -65,9 +65,7 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::default()
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
     }
 
     struct Titled;
@@ -89,9 +87,7 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::default()
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
     }
 
     #[test]
@@ -122,9 +118,7 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::default()
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
     }
 
     #[test]
@@ -174,9 +168,7 @@ mod tests {
             ]
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::default()
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
     }
 
     #[tokio::test]

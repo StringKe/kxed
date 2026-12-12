@@ -23,8 +23,8 @@ impl LiveComponent for Parked {
         Ok(())
     }
 
-    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
-        crate::Html::text("parked")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("parked");
     }
 }
 
@@ -53,8 +53,8 @@ impl LiveComponent for StuckFirstDrop {
         self.parked.event(event, ctx).await
     }
 
-    fn render(&self, ctx: crate::RenderCtx<'_>) -> crate::Html {
-        self.parked.render(ctx)
+    fn render(&self, ctx: crate::RenderCtx<'_>, sink: &mut crate::RenderSink<'_>) {
+        self.parked.render(ctx, sink)
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -85,6 +85,7 @@ fn slow_event(old: &MountedPage) -> crate::ClientMessage {
             params: Vec::new(),
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     }
 }
 

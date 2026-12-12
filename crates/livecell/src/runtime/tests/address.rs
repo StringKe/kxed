@@ -14,9 +14,7 @@ impl LiveComponent for PlainPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::default()
-    }
+    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
 }
 
 struct StyledPage;
@@ -30,9 +28,7 @@ impl LiveComponent for StyledPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::default()
-    }
+    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
 
     fn styles(&self) -> Vec<crate::Style> {
         vec![crate::style!(file: "assets/livecell.css")]
@@ -51,8 +47,10 @@ impl LiveComponent for RenderStyledPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::default().style(crate::style!(file: "assets/components.css"))
+    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
+
+    fn styles(&self) -> Vec<crate::Style> {
+        vec![crate::style!(file: "assets/components.css")]
     }
 }
 
@@ -204,7 +202,7 @@ async fn injected_relay_receives_frames_carrying_the_delivery() {
     }));
     let delivery = Arc::new(EffectDelivery::morph(
         "page-a",
-        Html::dangerously_from_raw("<p>hi</p>"),
+        PreEscaped("<p>hi</p>"),
     ));
     runtime
         .inner
@@ -231,7 +229,7 @@ async fn missing_relay_makes_fanout_a_no_op() {
     let runtime = LivecellRuntime::default();
     let delivery = Arc::new(EffectDelivery::morph(
         "page-a",
-        Html::dangerously_from_raw("<p>hi</p>"),
+        PreEscaped("<p>hi</p>"),
     ));
     runtime.inner.relay_delivery(RelayTarget::All, &delivery);
 }

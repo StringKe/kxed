@@ -40,6 +40,11 @@ pub enum Effect {
         target: String,
         html: String,
     },
+    /// `kxed-view` 增量 DOM Patch 帧（由 `BlockSnapshot` Diff 或细粒度响应式产出）。
+    Patch {
+        target: String,
+        frame: kxed_view::JsonPatchFrame,
+    },
     Redirect {
         url: String,
     },
@@ -80,8 +85,9 @@ pub enum Effect {
 }
 
 /// 框架 effect 的 wire kind，`Effect::custom` 不能占用。
-pub(crate) const RESERVED_EFFECT_KINDS: [&str; 9] = [
+pub(crate) const RESERVED_EFFECT_KINDS: [&str; 10] = [
     "morph",
+    "patch",
     "redirect",
     "navigate",
     "validation",
@@ -122,6 +128,7 @@ impl Serialize for Effect {
         let fields = match self {
             Self::StreamInsert { at, .. } => 5 + usize::from(at.max_items().is_some()),
             Self::Morph { .. }
+            | Self::Patch { .. }
             | Self::Event { .. }
             | Self::Append { .. }
             | Self::StreamDelete { .. } => 3,
@@ -137,6 +144,11 @@ impl Serialize for Effect {
                 map.serialize_entry("kind", "morph")?;
                 map.serialize_entry("target", target)?;
                 map.serialize_entry("html", html)?;
+            }
+            Self::Patch { target, frame } => {
+                map.serialize_entry("kind", "patch")?;
+                map.serialize_entry("target", target)?;
+                map.serialize_entry("frame", frame)?;
             }
             Self::Redirect { url } => {
                 map.serialize_entry("kind", "redirect")?;

@@ -1,7 +1,9 @@
 use crate::runtime::TopicMessage;
 use crate::store::rendered::RenderedCollections;
 use crate::store::FieldView;
-use crate::{Assets, Dispatch, Effect, Html};
+use crate::{
+    AssetCollector, Assets, Dispatch, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -57,6 +59,8 @@ pub struct EventCtx<'a> {
     effects: Vec<Effect>,
     assets: Assets,
     retained_assets: Assets,
+    view_assets: AssetCollector,
+    retained_view_assets: AssetCollector,
     frames: Option<crate::runtime::FrameSink>,
     /// 没能单独送出的 `append_html` 片段，按 target 合并后随回执送达。
     appended: Vec<(String, String)>,
@@ -92,6 +96,8 @@ pub(crate) struct EventOutput {
     pub assets: Assets,
     /// 权威整页渲染也不撤销的 effect（列表差量与追加片段）所需的资产。
     pub retained_assets: Assets,
+    pub view_assets: kxed_view::Assets,
+    pub retained_view_assets: kxed_view::Assets,
     /// 随回执送达的追加片段，排在 page region morph 之前。
     pub appended: Vec<Effect>,
     pub validation_errors: BTreeMap<String, Vec<String>>,
@@ -109,6 +115,8 @@ impl<'a> EventCtx<'a> {
             effects: Vec::new(),
             assets: Assets::default(),
             retained_assets: Assets::default(),
+            view_assets: AssetCollector::new(),
+            retained_view_assets: AssetCollector::new(),
             frames: None,
             appended: Vec::new(),
             errors: BTreeMap::new(),
@@ -200,16 +208,26 @@ impl<'a> EventCtx<'a> {
         }
     }
 
-    pub fn morph(&mut self, target: impl Into<String>, html: Html) {
-        self.assets.extend(html.assets());
+    pub fn morph(&mut self, target: impl Into<String>, view: impl RenderSsr) {
+        let mut buf = HtmlBuffer::new();
+        let mut sink = RenderSink::new(&mut buf, &mut self.view_assets);
+        view.render_to(&mut sink);
         self.effects.push(Effect::Morph {
             target: target.into(),
-            html: html.into_string(),
+            html: buf.into_string(),
         });
     }
 
-    pub fn patch(&mut self, target: impl Into<String>, html: Html) {
-        self.morph(target, html);
+    pub fn patch(&mut self, target: impl Into<String>, view: impl RenderSsr) {
+        self.morph(target, view);
+        self.render_page = false;
+    }
+
+    pub fn patch_frame(&mut self, target: impl Into<String>, frame: JsonPatchFrame) {
+        self.effects.push(Effect::Patch {
+            target: target.into(),
+            frame,
+        });
         self.render_page = false;
     }
 
@@ -287,6 +305,8 @@ impl<'a> EventCtx<'a> {
             effects: self.effects,
             assets: self.assets,
             retained_assets: self.retained_assets,
+            view_assets: self.view_assets.finish(),
+            retained_view_assets: self.retained_view_assets.finish(),
             appended: self
                 .appended
                 .into_iter()

@@ -1,6 +1,7 @@
 use super::{Layout, STYLE_CSS};
 use crate::{
-    AssetSource, Assets, Document, DocumentHookMeta, HeadTag, Html, HtmlHtml, Slot, Style,
+    AssetCollector, AssetSource, Assets, Document, DocumentHookMeta, HeadTag, HtmlBuffer,
+    RenderSink, RenderSsr, Slot, Style,
 };
 use std::collections::{BTreeMap, HashSet};
 
@@ -89,7 +90,18 @@ impl<'a> StaticDocumentOptions<'a> {
 
 impl Layout {
     /// 渲染无 WebSocket 挂载属性的静态 SSR 文档，与 `Layout::document` 共享同一套标题后缀、`lang`/`dir`、`with_head`、favicon、`STYLE_CSS` 资产管线与 `html`/`body`/`document` 钩子。
-    pub fn static_document(&self, options: StaticDocumentOptions<'_>, body: Html) -> String {
+    pub fn static_document(
+        &self,
+        options: StaticDocumentOptions<'_>,
+        body: impl RenderSsr,
+    ) -> String {
+        let mut buf = HtmlBuffer::new();
+        let mut view_assets = AssetCollector::new();
+        let mut sink = RenderSink::new(&mut buf, &mut view_assets);
+        body.render_to(&mut sink);
+        let body_html = buf.into_string();
+        let view_assets = view_assets.finish();
+
         let lang = if options.lang.trim().is_empty() {
             "en"
         } else {
@@ -100,10 +112,10 @@ impl Layout {
                 .map_or("ltr", |locale| locale.direction().as_str())
                 .to_owned()
         });
-        let mut html = HtmlHtml::new();
-        html.attributes_mut().set_lang(lang);
-        html.attributes_mut().set_dir(dir);
-        let html = self.apply_theme_html_attributes(html);
+        let mut html_attributes = BTreeMap::new();
+        html_attributes.insert("lang".to_owned(), lang.to_owned());
+        html_attributes.insert("dir".to_owned(), dir);
+        let html_attributes = self.apply_theme_html_attributes(html_attributes);
 
         let mut head = vec![
             HeadTag::charset("utf-8"),
@@ -148,15 +160,14 @@ impl Layout {
             }
         }
 
-        for style in body
-            .assets()
-            .styles_slice()
-            .iter()
-            .chain(options.extra_styles.iter())
-        {
+        for style in options.extra_styles.iter() {
             if included_style_keys.insert(style.source.key()) {
                 push_static_style(&mut head, *style);
             }
+        }
+
+        for tag in crate::asset::view_assets_to_head_tags(&view_assets) {
+            push_unique_head_tag(&mut head, tag);
         }
 
         for script in deferred_scripts {
@@ -171,7 +182,7 @@ impl Layout {
             body_attributes.insert("style".to_owned(), style.to_owned());
         }
 
-        let main = Slot::new(Document::MAIN_SLOT, "div", body);
+        let main = Slot::new(Document::MAIN_SLOT, "div", body_html);
         let formatted_title = self.format_title(options.title);
         let parsed_locale = crate::Locale::parse(lang).ok();
         let hooks = self.resolve_document_hooks(
@@ -181,7 +192,7 @@ impl Layout {
             parsed_locale.as_ref(),
         );
         let mut document = Document {
-            html,
+            html_attributes,
             title: formatted_title,
             head,
             body_attributes,
@@ -189,7 +200,7 @@ impl Layout {
             hooks,
         };
         for transform in &self.html_transforms {
-            transform(&mut document.html);
+            transform(&mut document.html_attributes);
         }
         for transform in &self.head_transforms {
             transform(&mut document.head);

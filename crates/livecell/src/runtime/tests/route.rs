@@ -1,5 +1,5 @@
 use super::*;
-use crate::Html;
+use crate::RenderSink;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,8 +36,8 @@ impl LiveComponent for ProbePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(self.label)
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(self.label);
     }
 }
 
@@ -72,7 +72,7 @@ async fn static_route_wins_and_mount_exposes_actual_route_state() {
         .await
         .unwrap();
 
-    assert!(mounted.html.rendered().contains("static"));
+    assert!(mounted.html.as_str().contains("static"));
     assert!(dynamic.lock().unwrap().is_none());
     assert_eq!(
         exact.lock().unwrap().clone().unwrap(),
@@ -130,7 +130,7 @@ async fn navigation_resolves_the_actual_dynamic_url() {
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
 
     let response = runtime.handle(request, &viewer).await.unwrap();
     assert_ne!(response.page, mounted.page);

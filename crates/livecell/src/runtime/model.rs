@@ -1,4 +1,4 @@
-use crate::{Assets, Html, LiveError};
+use crate::{Assets, HydrateManifest, LiveError};
 use thiserror::Error;
 
 pub struct MountedPage {
@@ -9,9 +9,13 @@ pub struct MountedPage {
     /// mount 时 viewer 的 guard，首屏写入 `data-livecell-guard` 供浏览器回显。
     pub guard: Option<String>,
     pub revision: u64,
-    pub html: Html,
+    pub html: String,
     pub topics: Vec<String>,
     pub assets: Assets,
+    /// 本次首屏渲染通过 `RenderSink::push_asset` 上浮的 `kxed-view` 资源清单。
+    pub view_assets: kxed_view::Assets,
+    /// 可选：若组件实现 `LiveComponent::snapshot`，携带首屏水合清单供 `kxed-view-patcher` 增量更新。
+    pub hydrate: Option<HydrateManifest>,
     /// 组件声明的页面文案，mount 之后抓一次，交给 Layout 决定 `<title>` 与页头。
     pub chrome: crate::PageChrome,
     /// 协商出的语言，首屏写入 `<html lang>`。

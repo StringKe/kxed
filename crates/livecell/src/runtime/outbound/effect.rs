@@ -23,6 +23,16 @@ pub(super) fn effect_fields(
             )?;
             html_field(html, budget, config)
         }
+        Effect::Patch { target, frame } => {
+            budget.field(
+                target,
+                3,
+                MAX_BROWSER_WIRE_FIELD_BYTES,
+                false,
+                "effect target",
+            )?;
+            validate_patch_ops(&frame.ops, budget, config)
+        }
         Effect::Redirect { url } => {
             budget.field(url, 3, MAX_BROWSER_URL_BYTES, false, "effect url")?;
             validate_http_url(url, "redirect url")
@@ -75,6 +85,45 @@ fn html_field(
 ) -> Result<(), RuntimeError> {
     let limit = config.max_html_bytes.min(MAX_BROWSER_HTML_BYTES);
     budget.field(html, 3, limit, true, "html bytes")
+}
+
+fn validate_patch_ops(
+    ops: &[crate::PatchOp],
+    budget: &mut JsonBudget,
+    config: &LivecellLimits,
+) -> Result<(), RuntimeError> {
+    for op in ops {
+        budget.node(4)?;
+        match op {
+            crate::PatchOp::ReplaceBlock { html, .. } | crate::PatchOp::FullSync { html } => {
+                html_field(html, budget, config)?;
+            }
+            crate::PatchOp::PatchChild { ops: child_ops, .. } => {
+                validate_patch_ops(child_ops, budget, config)?;
+            }
+            crate::PatchOp::KeyedList { ops: keyed_ops, .. } => {
+                for keyed in keyed_ops {
+                    budget.node(5)?;
+                    match keyed {
+                        crate::KeyedPatchOp::Replace { html, .. }
+                        | crate::KeyedPatchOp::InsertBefore { html, .. } => {
+                            html_field(html, budget, config)?;
+                        }
+                        crate::KeyedPatchOp::Patch { ops: item_ops, .. } => {
+                            validate_patch_ops(item_ops, budget, config)?;
+                        }
+                        crate::KeyedPatchOp::Remove { .. }
+                        | crate::KeyedPatchOp::MoveBefore { .. } => {}
+                    }
+                }
+            }
+            crate::PatchOp::SetText { .. }
+            | crate::PatchOp::SetAttr { .. }
+            | crate::PatchOp::RemoveAttr { .. }
+            | crate::PatchOp::SetBoolProp { .. } => {}
+        }
+    }
+    Ok(())
 }
 
 /// 列表项是 html 解析出的第一个元素：只有文本、注释或空串时浏览器没有可插入的项。

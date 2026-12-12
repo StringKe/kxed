@@ -279,7 +279,7 @@ pub(super) fn navigation_response(
     let mut effects = vec![
         Effect::Morph {
             target: old_page.to_string(),
-            html: mounted.html.rendered().to_string(),
+            html: mounted.html.clone(),
         },
         notification.effect.clone(),
         Effect::Navigate {
@@ -288,7 +288,7 @@ pub(super) fn navigation_response(
     ];
     effects.extend(payload.effects.iter().filter_map(|effect| match effect {
         Effect::Navigate { .. } | Effect::Redirect { .. } | Effect::Remount { .. } => None,
-        Effect::Morph { target, .. }
+        Effect::Morph { target, .. } | Effect::Patch { target, .. }
             if target == old_page
                 || target == &mounted.page
                 || target == "livecell-notifications" =>
@@ -300,6 +300,13 @@ pub(super) fn navigation_response(
     let mut assets = mounted.assets.clone();
     assets.extend(&payload.assets);
     assets.extend(&notification.assets);
+    let mut descriptors = assets.descriptors();
+    descriptors.extend(crate::asset::view_assets_to_descriptors(
+        &mounted.view_assets,
+    ));
+    descriptors.extend(crate::asset::view_assets_to_descriptors(
+        &notification.view_assets,
+    ));
     ServerMessage {
         version: PROTOCOL_VERSION,
         page: mounted.page.clone(),
@@ -310,7 +317,7 @@ pub(super) fn navigation_response(
         returns: payload.returns.clone(),
         dispatches: payload.dispatches.clone(),
         error: payload.error.clone(),
-        assets: assets.descriptors(),
+        assets: descriptors,
         effects,
     }
 }

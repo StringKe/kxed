@@ -3,7 +3,7 @@ use super::{
     Viewer,
 };
 use crate::runtime::{ProcedureUsage, TopicMessage};
-use crate::{HeadTag, Html, RenderCtx, Script, Style};
+use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSink, Script, Style};
 use serde_json::Value;
 use std::future::Future;
 
@@ -105,7 +105,12 @@ pub trait LiveComponent: Send + 'static {
         async { Err(LiveError::not_found("query is not supported")) }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html;
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>);
+
+    /// 可选：返回当前视图的 `BlockSnapshot`，启用服务端 `BlockArena` 双缓冲 Diff 与 `Effect::Patch` 增量下发。
+    fn snapshot(&self, _ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {
+        None
+    }
 
     fn schema_state(&self) -> Value {
         Value::Null

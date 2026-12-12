@@ -64,7 +64,7 @@ impl LivecellRuntime {
         LiveTest {
             runtime: self,
             viewer,
-            html: mounted.html.__rendered().to_owned(),
+            html: mounted.html,
             page: mounted.page,
             connection: mounted.connection,
             csrf: mounted.csrf,
@@ -196,6 +196,7 @@ impl LiveTest<'_> {
             payload: Value::Object(serde_json::Map::new()),
             updates,
             calls,
+            last_applied_seq: None,
         }
     }
 

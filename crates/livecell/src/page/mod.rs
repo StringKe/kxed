@@ -1,5 +1,6 @@
 use crate::asset::{AssetDirError, AssetOverrideReport, AssetPublishReport};
-use crate::{Assets, Document, HeadTag, HtmlHtml, RenderHookRegistry, Script, Slot, Style};
+use crate::{Assets, Document, HeadTag, RenderHookRegistry, Script, Slot, Style};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -47,7 +48,7 @@ pub const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// `connect-src 'self'` 按 CSP3 覆盖同源的 ws 与 wss；`form-action` 不回落 `default-src`，需单独收窄。
 pub const REQUIRED_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-type HtmlTransform = Arc<dyn Fn(&mut HtmlHtml) + Send + Sync>;
+type HtmlTransform = Arc<dyn Fn(&mut BTreeMap<String, String>) + Send + Sync>;
 type HeadTransform = Arc<dyn Fn(&mut Vec<HeadTag>) + Send + Sync>;
 type BodyTransform = Arc<dyn Fn(&mut Vec<Slot>) + Send + Sync>;
 type DocumentTransform = Arc<dyn Fn(&mut Document) + Send + Sync>;
@@ -178,7 +179,7 @@ impl Layout {
 
     pub fn with_html<F>(mut self, transform: F) -> Self
     where
-        F: Fn(&mut HtmlHtml) + Send + Sync + 'static,
+        F: Fn(&mut BTreeMap<String, String>) + Send + Sync + 'static,
     {
         self.html_transforms.push(Arc::new(transform));
         self
@@ -279,18 +280,22 @@ impl Layout {
         tags.push(tag);
     }
 
-    fn apply_theme_html_attributes(&self, html: HtmlHtml) -> HtmlHtml {
+    fn apply_theme_html_attributes(&self, mut attrs: BTreeMap<String, String>) -> BTreeMap<String, String> {
         let Some(theme) = &self.theme else {
-            return html;
+            return attrs;
         };
         match theme.current_default_mode() {
-            ThemePreference::Dark => html
-                .attr(crate::THEME_ATTRIBUTE, "dark")
-                .attr("data-kxed-default-theme", "dark"),
-            ThemePreference::Light => html
-                .attr(crate::THEME_ATTRIBUTE, "light")
-                .attr("data-kxed-default-theme", "light"),
-            ThemePreference::System => html,
+            ThemePreference::Dark => {
+                attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), "dark".to_owned());
+                attrs.insert("data-kxed-default-theme".to_owned(), "dark".to_owned());
+                attrs
+            }
+            ThemePreference::Light => {
+                attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), "light".to_owned());
+                attrs.insert("data-kxed-default-theme".to_owned(), "light".to_owned());
+                attrs
+            }
+            ThemePreference::System => attrs,
         }
     }
 

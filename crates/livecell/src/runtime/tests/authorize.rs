@@ -20,8 +20,8 @@ impl LiveComponent for MountProbe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("probe")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("probe");
     }
 }
 /// 只放行前缀匹配的路径，其余一律 Deny：宿主的 path rule 在 engine 侧的最小复刻。

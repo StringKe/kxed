@@ -50,6 +50,18 @@ pub struct LivecellLimits {
     pub max_in_flight_uploads: usize,
     /// 单个 page 同时挂起的上传票据数，防止一个 page 占满全进程的票据表。
     pub max_pending_uploads_per_page: usize,
+    /// 单个 page 的 `kxed-view` 增量 Patch 历史环最大帧数，用于断线重连 `last_applied_seq` 补发。
+    pub max_patch_history: usize,
+    /// 单个 page 的 `kxed-view` 增量 Patch 历史环最大序列化字节数，防止重连缓存无界增长。
+    pub max_patch_history_bytes: usize,
+    /// 单个 page 的 `ScopedRuntime` 最大 Signal 数。
+    pub max_reactive_signals: usize,
+    /// 单个 page 的 `ScopedRuntime` 最大 Memo 数。
+    pub max_reactive_memos: usize,
+    /// 单个 page 的 `ScopedRuntime` 最大 Effect 数。
+    pub max_reactive_effects: usize,
+    /// 单个 page 的 `ScopedRuntime` 最大 Owner 数。
+    pub max_reactive_owners: usize,
 }
 
 impl Default for LivecellLimits {
@@ -88,11 +100,26 @@ impl Default for LivecellLimits {
             max_in_flight_upload_bytes: 256 * 1024 * 1024,
             max_in_flight_uploads: 128,
             max_pending_uploads_per_page: 8,
+            max_patch_history: 64,
+            max_patch_history_bytes: 512 * 1024,
+            max_reactive_signals: 4_096,
+            max_reactive_memos: 1_024,
+            max_reactive_effects: 4_096,
+            max_reactive_owners: 2_048,
         }
     }
 }
 
 impl LivecellLimits {
+    pub fn reactive_limits(&self) -> crate::ReactiveLimits {
+        crate::ReactiveLimits {
+            max_signals: self.max_reactive_signals,
+            max_memos: self.max_reactive_memos,
+            max_effects: self.max_reactive_effects,
+            max_owners: self.max_reactive_owners,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         for (name, value) in [
             ("max_pages", self.max_pages),
@@ -142,6 +169,12 @@ impl LivecellLimits {
                 "max_pending_uploads_per_page",
                 self.max_pending_uploads_per_page,
             ),
+            ("max_patch_history", self.max_patch_history),
+            ("max_patch_history_bytes", self.max_patch_history_bytes),
+            ("max_reactive_signals", self.max_reactive_signals),
+            ("max_reactive_memos", self.max_reactive_memos),
+            ("max_reactive_effects", self.max_reactive_effects),
+            ("max_reactive_owners", self.max_reactive_owners),
         ] {
             if value == 0 {
                 return Err(format!("Livecell {name} must be greater than zero"));

@@ -30,7 +30,7 @@ async fn notification_renderers_can_reenter_the_same_lane_at_every_entry() {
         runtime.set_notification_renderer(NotificationRenderer::new({
             let (runtime, session, called) =
                 (runtime.clone(), mounted.session.clone(), called.clone());
-            move |records| {
+            move |records, sink| {
                 drop(
                     lane.try_lock()
                         .expect("renderer must not hold the notification lane"),
@@ -38,8 +38,11 @@ async fn notification_renderers_can_reenter_the_same_lane_at_every_entry() {
                 if !called.swap(true, Ordering::AcqRel) {
                     runtime.notify_session(&session, "info", "nested").unwrap();
                 }
-                NotificationRenderer::default()
-                    .render(records, &runtime.language(crate::Locale::en()))
+                NotificationRenderer::default().render_to(
+                    records,
+                    &runtime.language(crate::Locale::en()),
+                    sink,
+                )
             }
         }));
         let mut reconnect = message(&mounted, ClientKind::Connect, "verify");
@@ -125,20 +128,20 @@ async fn concurrent_notification_commits_retry_stale_rendering_without_losing_me
     let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
     let gate = std::sync::Mutex::new(release_rx);
     let blocked = AtomicBool::new(false);
-    runtime.set_notification_renderer(NotificationRenderer::new(move |records| {
+    runtime.set_notification_renderer(NotificationRenderer::new(move |records, sink| {
         if records.iter().any(|item| item.message == "slow")
             && !blocked.swap(true, Ordering::AcqRel)
         {
             entered_tx.send(()).unwrap();
             gate.lock().unwrap().recv_timeout(EVENT_LIMIT).unwrap();
         }
-        Html::text(
+        sink.buf.push_escaped(
             &records
                 .iter()
                 .map(|item| item.message.as_str())
                 .collect::<Vec<_>>()
                 .join(","),
-        )
+        );
     }));
     let slow = {
         let (runtime, session) = (runtime.clone(), mounted.session.clone());
@@ -209,14 +212,16 @@ async fn notification_renderer_panics_are_isolated_to_one_page_in_a_session() {
         &viewer,
     )
     .await;
-    runtime.set_notification_renderer(NotificationRenderer::new_localized(|records, language| {
-        assert_ne!(
-            language.locale().as_str(),
-            "zh-CN",
-            "this page renderer panics"
-        );
-        NotificationRenderer::default().render(records, language)
-    }));
+    runtime.set_notification_renderer(NotificationRenderer::new_localized(
+        |records, language, sink| {
+            assert_ne!(
+                language.locale().as_str(),
+                "zh-CN",
+                "this page renderer panics"
+            );
+            NotificationRenderer::default().render_to(records, language, sink)
+        },
+    ));
     let first = runtime
         .notify_session(&healthy.session, "info", "first")
         .unwrap();

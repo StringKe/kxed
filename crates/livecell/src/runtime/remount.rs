@@ -280,12 +280,14 @@ impl LivecellRuntime {
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
         let language = self.inner.language(mounted.locale.clone());
+        let page_state = &mut *state;
         let rendered = super::render_page(
-            &state.component,
+            &page_state.component,
+            &mut page_state.reactive,
             crate::RenderCtx::new(&mounted.page, 0),
             viewer,
             RenderOperation::Mount,
-            &state.field_store,
+            &page_state.field_store,
             super::page_render::Snapshot {
                 restore: true,
                 max_store_bytes: self.inner.max_store_bytes(),
@@ -296,11 +298,18 @@ impl LivecellRuntime {
         );
         state.sensitive = known_sensitive;
         state.collections = std::sync::Arc::new(collections);
-        let mut assets = mounted.assets.clone();
-        assets.extend(rendered.assets());
+        if let Some(snap) = rendered.snapshot {
+            state.block_arena.begin_frame();
+            state.block_arena.push_current(snap);
+        }
+        let assets = mounted.assets.clone();
+        let mut descriptors = assets.descriptors();
+        descriptors.extend(crate::asset::view_assets_to_descriptors(
+            &rendered.view_assets,
+        ));
         self.inner
-            .check_html(rendered.rendered())
-            .and_then(|()| self.inner.check_assets(&assets.descriptors()))?;
+            .check_html(&rendered.html)
+            .and_then(|()| self.inner.check_assets(&descriptors))?;
         drop(state);
         self.inner
             .assets
@@ -321,11 +330,11 @@ impl LivecellRuntime {
             returns: Vec::new(),
             dispatches: Vec::new(),
             error: None,
-            assets: assets.descriptors(),
+            assets: descriptors,
             // Morph 以请求携带的原 page token 为 target，匹配浏览器 DOM 根节点上的 `lc-<page>`。
             effects: vec![Effect::Morph {
                 target: message.page.clone(),
-                html: rendered.into_string(),
+                html: rendered.html,
             }],
         };
         self.inner.check_response(&response)?;

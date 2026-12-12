@@ -2,7 +2,7 @@ use super::{
     ComponentEvent, ComponentFuture, EventCtx, LiveComponent, MountCtx, QueryCtx, StreamItem,
     StreamSpec, TopicMessage, Viewer,
 };
-use crate::{HeadTag, Html, RenderCtx, Script, Style};
+use crate::{BlockSnapshot, HeadTag, RenderCtx, RenderSink, Script, Style};
 use serde_json::Value;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，runtime 与组合页面经这一层装箱持有组件。
@@ -34,7 +34,8 @@ trait ErasedLiveComponent: Send + 'static {
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a>;
     fn query<'a>(&'a self, event: ComponentEvent, ctx: &'a mut QueryCtx<'_>)
         -> ComponentFuture<'a>;
-    fn render(&self, ctx: RenderCtx<'_>) -> Html;
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>);
+    fn snapshot(&self, ctx: RenderCtx<'_>) -> Option<BlockSnapshot>;
     fn schema_state(&self) -> Value;
     fn styles(&self) -> Vec<Style>;
     fn scripts(&self) -> Vec<Script>;
@@ -114,8 +115,12 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
         Box::pin(LiveComponent::query(self, event, ctx))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        LiveComponent::render(self, ctx)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        LiveComponent::render(self, ctx, sink)
+    }
+
+    fn snapshot(&self, ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {
+        LiveComponent::snapshot(self, ctx)
     }
 
     fn schema_state(&self) -> Value {
@@ -216,8 +221,12 @@ impl ComponentBox {
         ErasedLiveComponent::query(&*self.0, event, ctx)
     }
 
-    pub fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ErasedLiveComponent::render(&*self.0, ctx)
+    pub fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ErasedLiveComponent::render(&*self.0, ctx, sink)
+    }
+
+    pub fn snapshot(&self, ctx: RenderCtx<'_>) -> Option<BlockSnapshot> {
+        ErasedLiveComponent::snapshot(&*self.0, ctx)
     }
 
     pub fn schema_state(&self) -> Value {

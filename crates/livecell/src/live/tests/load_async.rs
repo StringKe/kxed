@@ -23,7 +23,7 @@ async fn load_async_does_not_hold_the_first_screen() {
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/load", None, viewer.clone()).await.unwrap();
     assert!(
-        mounted.html.rendered().contains("loading"),
+        mounted.html.as_str().contains("loading"),
         "the first screen renders before the load finishes"
     );
     let mut connected = connect(&runtime, &mounted, &viewer).await;

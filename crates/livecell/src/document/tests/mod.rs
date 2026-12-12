@@ -2,27 +2,22 @@ mod head;
 mod hooks;
 
 use super::{Document, DocumentError, HeadTag, Slot};
-use crate::{Html, HtmlHtml};
 use serde_json::json;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 fn main_slot() -> Slot {
-    Slot::new(
-        Document::MAIN_SLOT,
-        "main",
-        Html::dangerously_from_raw("<p>body</p>"),
-    )
-    .attribute("data-livecell-page", "page")
-    .attribute("data-livecell-connection", "connection")
-    .attribute("data-livecell-csrf", "csrf")
-    .attribute("data-livecell-revision", "0")
-    .attribute("data-livecell-endpoint", "/_livecell")
+    Slot::new(Document::MAIN_SLOT, "main", "<p>body</p>")
+        .attribute("data-livecell-page", "page")
+        .attribute("data-livecell-connection", "connection")
+        .attribute("data-livecell-csrf", "csrf")
+        .attribute("data-livecell-revision", "0")
+        .attribute("data-livecell-endpoint", "/_livecell")
 }
 
 fn document() -> Document {
     Document {
-        html: HtmlHtml::new(),
+        html_attributes: BTreeMap::new(),
         title: "page".to_string(),
         head: Vec::new(),
         body_attributes: BTreeMap::new(),
@@ -101,15 +96,15 @@ fn chrome_slots_are_optional_and_keep_document_order() {
     let mut document = document();
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(Document::SIDEBAR_SLOT, "aside", Html::default()),
+        Slot::new(Document::SIDEBAR_SLOT, "aside", ""),
     );
     document.put_slot_before(
         Document::SIDEBAR_SLOT,
-        Slot::new(Document::TOPBAR_SLOT, "header", Html::default()),
+        Slot::new(Document::TOPBAR_SLOT, "header", ""),
     );
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(Document::BREADCRUMB_SLOT, "nav", Html::default()),
+        Slot::new(Document::BREADCRUMB_SLOT, "nav", ""),
     );
     let rendered = document.to_html().unwrap();
     let order: Vec<usize> = ["<header", "<aside", "<nav>", "<main "]
@@ -124,19 +119,11 @@ fn putting_a_slot_twice_replaces_it_in_place() {
     let mut document = document();
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(
-            Document::TOPBAR_SLOT,
-            "header",
-            Html::dangerously_from_raw("<b>one</b>"),
-        ),
+        Slot::new(Document::TOPBAR_SLOT, "header", "<b>one</b>"),
     );
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(
-            Document::TOPBAR_SLOT,
-            "header",
-            Html::dangerously_from_raw("<b>two</b>"),
-        ),
+        Slot::new(Document::TOPBAR_SLOT, "header", "<b>two</b>"),
     );
     assert_eq!(document.body.len(), 2);
     let rendered = document.to_html().unwrap();
@@ -150,7 +137,7 @@ fn slot_lookup_finds_chrome_by_name() {
     let mut document = document();
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(Document::BREADCRUMB_SLOT, "nav", Html::default()),
+        Slot::new(Document::BREADCRUMB_SLOT, "nav", ""),
     );
     assert_eq!(
         document
@@ -192,25 +179,17 @@ fn chrome_slots_render_their_content_and_stay_optional() {
         Slot::new(
             Document::SIDEBAR_SLOT,
             "aside",
-            Html::dangerously_from_raw("<a href=\"/orders\">Orders</a>"),
+            "<a href=\"/orders\">Orders</a>",
         )
         .attribute("aria-label", "Navigation"),
     );
     document.put_slot_before(
         Document::SIDEBAR_SLOT,
-        Slot::new(
-            Document::TOPBAR_SLOT,
-            "header",
-            Html::dangerously_from_raw("<button>Menu</button>"),
-        ),
+        Slot::new(Document::TOPBAR_SLOT, "header", "<button>Menu</button>"),
     );
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(
-            Document::BREADCRUMB_SLOT,
-            "nav",
-            Html::dangerously_from_raw("<ol><li>Shop</li></ol>"),
-        ),
+        Slot::new(Document::BREADCRUMB_SLOT, "nav", "<ol><li>Shop</li></ol>"),
     );
     document.set_body_attribute("data-kxed-panel", "admin");
 

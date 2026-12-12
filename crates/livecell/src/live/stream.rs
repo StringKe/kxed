@@ -1,5 +1,5 @@
 use super::EventCtx;
-use crate::{Effect, Html, StreamAt};
+use crate::{Effect, HtmlBuffer, RenderSink, RenderSsr, StreamAt};
 
 impl EventCtx<'_> {
     /// 在 `data-kxed-stream="{name}"` 容器里按 key 插入一项，同 key 已存在时原位替换。
@@ -8,14 +8,16 @@ impl EventCtx<'_> {
         &mut self,
         name: impl Into<String>,
         key: impl Into<String>,
-        html: Html,
+        view: impl RenderSsr,
         at: StreamAt,
     ) {
-        self.retained_assets.extend(html.assets());
+        let mut buf = HtmlBuffer::new();
+        let mut sink = RenderSink::new(&mut buf, &mut self.retained_view_assets);
+        view.render_to(&mut sink);
         self.effects.push(Effect::StreamInsert {
             name: name.into(),
             key: key.into(),
-            html: html.into_string(),
+            html: buf.into_string(),
             at,
         });
     }

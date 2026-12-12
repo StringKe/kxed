@@ -1,4 +1,6 @@
-use crate::{Assets, Effect, Html};
+use crate::{
+    AssetCollector, Assets, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr,
+};
 
 use super::{outbound, RuntimeError, RuntimeInner};
 
@@ -7,6 +9,7 @@ use super::{outbound, RuntimeError, RuntimeInner};
 pub struct EffectDelivery {
     pub effect: Effect,
     pub assets: Assets,
+    pub view_assets: kxed_view::Assets,
 }
 
 impl EffectDelivery {
@@ -14,17 +17,33 @@ impl EffectDelivery {
         Self {
             effect,
             assets: Assets::default(),
+            view_assets: kxed_view::Assets::new(),
         }
     }
 
-    pub fn morph(target: impl Into<String>, html: Html) -> Self {
-        let assets = html.assets().clone();
+    pub fn morph(target: impl Into<String>, view: impl RenderSsr) -> Self {
+        let mut buf = HtmlBuffer::new();
+        let mut collector = AssetCollector::new();
+        let mut sink = RenderSink::new(&mut buf, &mut collector);
+        view.render_to(&mut sink);
         Self {
             effect: Effect::Morph {
                 target: target.into(),
-                html: html.into_string(),
+                html: buf.into_string(),
             },
-            assets,
+            assets: Assets::default(),
+            view_assets: collector.finish(),
+        }
+    }
+
+    pub fn patch(target: impl Into<String>, frame: JsonPatchFrame) -> Self {
+        Self {
+            effect: Effect::Patch {
+                target: target.into(),
+                frame,
+            },
+            assets: Assets::default(),
+            view_assets: kxed_view::Assets::new(),
         }
     }
 }
@@ -39,6 +58,7 @@ impl super::LivecellRuntime {
     ) -> Result<(), RuntimeError> {
         match effect {
             Effect::Morph { .. }
+            | Effect::Patch { .. }
             | Effect::Event { .. }
             | Effect::Custom { .. }
             | Effect::Redirect { .. }
@@ -59,14 +79,20 @@ impl RuntimeInner {
         &self,
         delivery: &EffectDelivery,
     ) -> Result<Vec<crate::AssetDescriptor>, RuntimeError> {
-        let assets = delivery.assets.descriptors();
+        let mut assets = delivery.assets.descriptors();
+        assets.extend(crate::asset::view_assets_to_descriptors(
+            &delivery.view_assets,
+        ));
         outbound::validate_delivery(&delivery.effect, &assets, &self.config)?;
         Ok(assets)
     }
 
     /// 与 `check_delivery` 同一校验，返回值是这条推送计入 session 推送字节预算的序列化字节数。
     pub(super) fn delivery_bytes(&self, delivery: &EffectDelivery) -> Result<usize, RuntimeError> {
-        let assets = delivery.assets.descriptors();
+        let mut assets = delivery.assets.descriptors();
+        assets.extend(crate::asset::view_assets_to_descriptors(
+            &delivery.view_assets,
+        ));
         outbound::validate_delivery(&delivery.effect, &assets, &self.config)
     }
 

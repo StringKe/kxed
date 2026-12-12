@@ -1,7 +1,7 @@
 mod head;
 
 use super::*;
-use crate::{Html, MountedPage};
+use crate::MountedPage;
 
 fn mounted() -> MountedPage {
     let locale = crate::Locale::parse("zh-CN").unwrap();
@@ -12,9 +12,11 @@ fn mounted() -> MountedPage {
         session: "session".to_string(),
         guard: Some("admin".to_string()),
         revision: 3,
-        html: Html::dangerously_from_raw("<div>body</div>"),
+        html: "<div>body</div>".to_string(),
         topics: Vec::new(),
         assets: Assets::default(),
+        view_assets: kxed_view::Assets::new(),
+        hydrate: None,
         chrome: crate::PageChrome::default(),
         notices: NoticeCopy::resolve(&crate::Language::from(locale.clone())),
         detached: false,
@@ -25,7 +27,7 @@ fn mounted() -> MountedPage {
 #[test]
 fn document_writes_the_page_locale_into_the_html_lang() {
     let html = Layout::new().document("t", &mounted()).to_html().unwrap();
-    assert!(html.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{html}");
+    assert!(html.contains("<html dir=\"ltr\" lang=\"zh-CN\">"), "{html}");
 }
 
 #[test]
@@ -33,7 +35,7 @@ fn document_writes_rtl_direction_for_rtl_locales_and_ltr_for_explicit_latin_scri
     let mut arabic = mounted();
     arabic.locale = crate::Locale::parse("ar-SA").unwrap();
     let html = Layout::new().document("t", &arabic).to_html().unwrap();
-    assert!(html.contains("<html lang=\"ar-SA\" dir=\"rtl\">"), "{html}");
+    assert!(html.contains("<html dir=\"rtl\" lang=\"ar-SA\">"), "{html}");
 
     let mut arabic_latin = mounted();
     arabic_latin.locale = crate::Locale::parse("ar-Latn").unwrap();
@@ -42,7 +44,7 @@ fn document_writes_rtl_direction_for_rtl_locales_and_ltr_for_explicit_latin_scri
         .to_html()
         .unwrap();
     assert!(
-        html.contains("<html lang=\"ar-Latn\" dir=\"ltr\">"),
+        html.contains("<html dir=\"ltr\" lang=\"ar-Latn\">"),
         "{html}"
     );
 }
@@ -51,13 +53,13 @@ fn document_writes_rtl_direction_for_rtl_locales_and_ltr_for_explicit_latin_scri
 fn document_transforms_html_head_and_named_slots() {
     let layout = Layout::new()
         .with_html(|html| {
-            html.attributes_mut().set_lang("ar");
-            html.attributes_mut().set_dir("rtl");
+            html.insert("lang".to_owned(), "ar".to_owned());
+            html.insert("dir".to_owned(), "rtl".to_owned());
         })
         .with_head(|head| head.push(HeadTag::meta_name("plugin", "enabled")))
         .with_body(|body| body.retain(|slot| slot.name != "notifications"));
     let html = layout.document("A & B", &mounted()).to_html().unwrap();
-    assert!(html.contains("<html lang=\"ar\" dir=\"rtl\">"));
+    assert!(html.contains("<html dir=\"rtl\" lang=\"ar\">"));
     assert!(html.contains("<title>A &amp; B</title>"));
     assert!(html.contains("name=\"plugin\""));
     assert!(!html.contains("livecell-notifications"));

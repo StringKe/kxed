@@ -162,6 +162,46 @@ impl LivecellRuntime {
         } else {
             None
         };
+        // 断线重连增量 Patch 补发：命中历史环则按序下发缺失帧，落后于淘汰边界则回退 `PatchOp::FullSync`。
+        let mut patch_replays = Vec::new();
+        if loaded.is_none() {
+            if let Some(client_seq) = message.last_applied_seq {
+                if client_seq != page_state.patch_seq {
+                    match page_state
+                        .patch_history
+                        .replay_since(client_seq, page_state.patch_seq)
+                    {
+                        Some(frames) => {
+                            for frame in frames {
+                                patch_replays.push(crate::EffectDelivery::patch(
+                                    message.page.clone(),
+                                    frame,
+                                ));
+                            }
+                        }
+                        None => {
+                            let (html, assets, view_assets) = self
+                                .render_published_html(&message.page, &mut page_state)
+                                .await?;
+                            let frame = crate::JsonPatchFrame {
+                                base_seq: client_seq,
+                                next_seq: page_state.patch_seq,
+                                templates: Vec::new(),
+                                ops: vec![crate::PatchOp::FullSync { html }],
+                            };
+                            patch_replays.push(crate::EffectDelivery {
+                                effect: crate::Effect::Patch {
+                                    target: message.page.clone(),
+                                    frame,
+                                },
+                                assets,
+                                view_assets,
+                            });
+                        }
+                    }
+                }
+            }
+        }
         let (lane, channel) = self.inner.session_lane(&page_state.session)?;
         let (mailbox, receiver) = {
             let committed = lane.lock().unwrap_or_else(|e| e.into_inner());
@@ -179,7 +219,11 @@ impl LivecellRuntime {
                 &page_state.locale,
             )?)
         };
-        let deliveries: Vec<_> = loaded.into_iter().chain(notification).collect();
+        let deliveries: Vec<_> = loaded
+            .into_iter()
+            .chain(patch_replays)
+            .chain(notification)
+            .collect();
         let mut effects = Vec::with_capacity(deliveries.len());
         let mut assets = Vec::new();
         for delivery in &deliveries {

@@ -37,12 +37,12 @@ form_urlencoded = { workspace = true, default-features = true, optional = true }
 futures-util = { workspace = true, features = ["std"] }
 getrandom = "0.4.3"
 hmac = { version = "0.13.0", optional = true }
-html5ever.workspace = true
 inventory = { workspace = true, default-features = true }
 jiff = { workspace = true, features = ["std", "tzdb-bundle-always"], optional = true }
 kxed-core.workspace = true
 kxed-i18n.workspace = true
 kxed-utils.workspace = true
+kxed-view.workspace = true
 metrics = { workspace = true, default-features = true, optional = true }
 percent-encoding = { workspace = true, default-features = true }
 pulldown-cmark = { workspace = true, features = ["html"], optional = true }

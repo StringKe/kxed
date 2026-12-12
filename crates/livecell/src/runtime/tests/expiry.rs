@@ -1,5 +1,5 @@
 use super::*;
-use crate::Html;
+use crate::RenderSink;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, Semaphore};
@@ -37,8 +37,8 @@ impl LiveComponent for SlowDrop {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("slow drop")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("slow drop");
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

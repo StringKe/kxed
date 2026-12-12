@@ -3,7 +3,10 @@ use super::retiring::Requeue;
 use super::{
     budget, render_page, unwind, LivecellRuntime, MountError, MountedPage, RuntimeError, Snapshot,
 };
-use crate::{Assets, Html, MountCtx, MountReason, PageChrome, RenderCtx, RenderOperation, Viewer};
+use crate::{
+    Assets, HydrateManifest, MountCtx, MountReason, PageChrome, RenderCtx, RenderOperation,
+    ScopedRuntime, Viewer,
+};
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
@@ -15,9 +18,11 @@ pub const DETACHED_PAGE: &str = "detached";
 const PROBE_SUBJECT: &str = "livecell-cacheable-probe";
 
 struct Rendered {
-    html: Html,
+    html: String,
     chrome: PageChrome,
     assets: Assets,
+    view_assets: kxed_view::Assets,
+    hydrate: Option<HydrateManifest>,
 }
 
 impl LivecellRuntime {
@@ -53,8 +58,7 @@ impl LivecellRuntime {
             let again = self
                 .render_detached(path, query, &matched, &probe, &locale)
                 .await?;
-            if again.html.rendered() != rendered.html.rendered() || again.chrome != rendered.chrome
-            {
+            if again.html != rendered.html || again.chrome != rendered.chrome {
                 return Err(violation(
                     path,
                     "renders differently for different viewers or between requests",
@@ -76,6 +80,8 @@ impl LivecellRuntime {
             html: rendered.html,
             topics: Vec::new(),
             assets: rendered.assets,
+            view_assets: rendered.view_assets,
+            hydrate: rendered.hydrate,
             chrome: rendered.chrome,
             notices: crate::NoticeCopy::resolve(&self.inner.language(locale.clone())),
             locale,
@@ -165,9 +171,11 @@ impl LivecellRuntime {
             ));
         }
         let language = self.inner.language(locale.clone());
+        let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
         let rendered = unwind::guarded_sync(|| {
-            let html = render_page(
+            let rendered = render_page(
                 &component,
+                &mut reactive,
                 RenderCtx::new(DETACHED_PAGE, 0),
                 viewer,
                 RenderOperation::Mount,
@@ -184,9 +192,9 @@ impl LivecellRuntime {
             let assets = Assets::default()
                 .styles(component.styles())
                 .scripts(component.scripts());
-            (html, chrome, assets)
+            (rendered, chrome, assets)
         });
-        let Ok((html, chrome, mut assets)) = rendered else {
+        let Ok((rendered, chrome, assets)) = rendered else {
             self.inner
                 .discard_rejected(DETACHED_PAGE, component, path)
                 .await;
@@ -194,19 +202,31 @@ impl LivecellRuntime {
                 "component panicked during render",
             )));
         };
-        assets.extend(html.assets());
+        let mut descriptors = assets.descriptors();
+        descriptors.extend(crate::asset::view_assets_to_descriptors(
+            &rendered.view_assets,
+        ));
         let checked = self
             .inner
-            .check_html(html.rendered())
-            .and_then(|()| self.inner.check_assets(&assets.descriptors()));
+            .check_html(&rendered.html)
+            .and_then(|()| self.inner.check_assets(&descriptors));
         self.inner
             .discard_rejected(DETACHED_PAGE, component, path)
             .await;
         checked.map_err(budget::mount_limit)?;
+        let hydrate = rendered.snapshot.map(|snap| HydrateManifest {
+            version: 1,
+            seq: 0,
+            root_template: snap.template_id,
+            slot_count: snap.slots.len() as u32,
+            templates: Vec::new(),
+        });
         Ok(Rendered {
-            html,
+            html: rendered.html,
             chrome,
             assets,
+            view_assets: rendered.view_assets,
+            hydrate,
         })
     }
 }

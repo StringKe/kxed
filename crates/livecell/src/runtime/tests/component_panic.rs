@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, Html, PROTOCOL_VERSION,
+    ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, RenderSink, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -26,12 +26,12 @@ impl LiveComponent for Fragile {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         assert!(
             !self.render_panics.load(Ordering::SeqCst),
             "component render panicked"
         );
-        Html::text("fragile")
+        sink.buf.push_static("fragile");
     }
 }
 
@@ -66,7 +66,7 @@ async fn panics_once_and_retires(method: &str) {
             params: Vec::new(),
             metadata: json!({}),
         }],
-    };
+     last_applied_seq: None, };
 
     let first = runtime.handle(message.clone(), &viewer).await;
     assert!(

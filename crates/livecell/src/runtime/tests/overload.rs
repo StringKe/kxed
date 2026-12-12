@@ -3,7 +3,7 @@
 use super::session::{message as session_message, Subscribed};
 use super::support::message;
 use super::*;
-use crate::Html;
+use crate::RenderSink;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -58,8 +58,8 @@ impl LiveComponent for Stuck {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("stuck")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("stuck");
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {

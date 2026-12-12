@@ -3,7 +3,7 @@ mod streams;
 
 use crate::{
     ClientKind, ClientMessage, ComponentEvent, ConnectOutcome, ConnectedPage, Effect, EventCtx,
-    Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, RenderCtx,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, RenderCtx, RenderSink,
     ServerMessage, TopicMessage, Viewer, PROTOCOL_VERSION,
 };
 use kxed_core::testing::EVENT_LIMIT;
@@ -37,11 +37,14 @@ impl LiveComponent for Loader {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.seen.is_empty() {
-            return Html::dangerously_from_raw("<p>loading</p>");
+            sink.buf.push_static("<p>loading</p>");
+            return;
         }
-        Html::dangerously_from_raw(format!("<p>{}</p>", self.seen.join(",")))
+        sink.buf.push_static("<p>");
+        sink.buf.push_raw(&self.seen.join(","));
+        sink.buf.push_static("</p>");
     }
 }
 
@@ -76,6 +79,7 @@ fn connect_message(mounted: &MountedPage) -> ClientMessage {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 

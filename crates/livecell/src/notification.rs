@@ -1,4 +1,4 @@
-use crate::{close_icon, Html, HtmlButton, HtmlSection, HtmlSpan, Language, ToHtml};
+use crate::{AssetCollector, HtmlBuffer, Language, RenderSink};
 use std::sync::Arc;
 
 /// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
@@ -40,8 +40,9 @@ impl<L: Into<String>, M: Into<String>> From<(L, M)> for LiveNotice {
     }
 }
 
-/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数是通知所在 page 的 `Language`。
-type NotificationRenderFn = Arc<dyn Fn(&[NotificationRecord], &Language) -> Html + Send + Sync>;
+/// 通知列表的自定义渲染回调，直写共享 `RenderSink`；第二个参数是通知所在 page 的 `Language`。
+type NotificationRenderFn =
+    Arc<dyn Fn(&[NotificationRecord], &Language, &mut RenderSink<'_>) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct NotificationRenderer(NotificationRenderFn);
@@ -49,60 +50,85 @@ pub struct NotificationRenderer(NotificationRenderFn);
 impl NotificationRenderer {
     pub fn new<F>(renderer: F) -> Self
     where
-        F: Fn(&[NotificationRecord]) -> Html + Send + Sync + 'static,
+        F: Fn(&[NotificationRecord], &mut RenderSink<'_>) + Send + Sync + 'static,
     {
-        Self(Arc::new(move |notifications, _| renderer(notifications)))
+        Self(Arc::new(move |notifications, _, sink| {
+            renderer(notifications, sink)
+        }))
     }
 
     /// 回调另外收到通知所在 page 的 `Language`，取文案时直接传它。
     pub fn new_localized<F>(renderer: F) -> Self
     where
-        F: Fn(&[NotificationRecord], &Language) -> Html + Send + Sync + 'static,
+        F: Fn(&[NotificationRecord], &Language, &mut RenderSink<'_>) + Send + Sync + 'static,
     {
         Self(Arc::new(renderer))
     }
 
     /// 脱离 runtime 直接渲染时传 `Language::default()`（英文）或 `Language::from(locale)`。
-    pub fn render(&self, notifications: &[NotificationRecord], language: &Language) -> Html {
-        (self.0)(notifications, language)
+    pub fn render_to(
+        &self,
+        notifications: &[NotificationRecord],
+        language: &Language,
+        sink: &mut RenderSink<'_>,
+    ) {
+        (self.0)(notifications, language, sink)
+    }
+
+    pub fn render_to_string(
+        &self,
+        notifications: &[NotificationRecord],
+        language: &Language,
+    ) -> String {
+        let mut buf = HtmlBuffer::new();
+        let mut assets = AssetCollector::new();
+        let mut sink = RenderSink::new(&mut buf, &mut assets);
+        self.render_to(notifications, language, &mut sink);
+        buf.into_string()
     }
 }
+
+const CLOSE_ICON_SVG: &str = "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></span>";
 
 /// 通知区在 page root 之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
 /// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名按 `i18n::builtin_text` 的顺序取。
 impl Default for NotificationRenderer {
     fn default() -> Self {
-        Self::new_localized(|notifications, language| {
+        Self::new_localized(|notifications, language, sink| {
             let close = crate::i18n::builtin_text(
                 language,
                 crate::i18n::builtin(),
                 crate::i18n::NOTIFICATION_CLOSE_KEY,
                 &[],
             );
-            let mut body = HtmlSection::new().class("kxed-notifications");
+            sink.buf
+                .push_static("<section class=\"kxed-notifications\">");
             for notification in notifications {
                 let params = serde_json::json!([{ "id": notification.id }]).to_string();
-                let item = HtmlSection::new()
-                    .class("kxed-notification")
-                    .data("livecell-key", format!("notification:{}", notification.id))
-                    .data("notification-id", &notification.id)
-                    .data("level", &notification.level)
-                    .data("read", notification.read.to_string())
-                    .data("livecell-click", "$notifications.read")
-                    .data("livecell-params", &params)
-                    .child(HtmlSpan::new().child(Html::text(&notification.message)))
-                    .child(
-                        HtmlButton::new()
-                            .r#type("button")
-                            .class("kxed-close-button")
-                            .data("livecell-click", "$notifications.close")
-                            .data("livecell-params", &params)
-                            .aria("label", &close)
-                            .child(close_icon()),
-                    );
-                body = body.child(item);
+                sink.buf
+                    .push_static("<section class=\"kxed-notification\" data-livecell-key=\"notification:");
+                sink.buf.push_attr_escaped(&notification.id);
+                sink.buf.push_static("\" data-notification-id=\"");
+                sink.buf.push_attr_escaped(&notification.id);
+                sink.buf.push_static("\" data-level=\"");
+                sink.buf.push_attr_escaped(&notification.level);
+                sink.buf.push_static("\" data-read=\"");
+                sink.buf
+                    .push_static(if notification.read { "true" } else { "false" });
+                sink.buf
+                    .push_static("\" data-livecell-click=\"$notifications.read\" data-livecell-params=\"");
+                sink.buf.push_attr_escaped(&params);
+                sink.buf.push_static("\"><span>");
+                sink.buf.push_escaped(&notification.message);
+                sink.buf.push_static("</span><button type=\"button\" class=\"kxed-close-button\" data-livecell-click=\"$notifications.close\" data-livecell-params=\"");
+                sink.buf.push_attr_escaped(&params);
+                sink.buf.push_static("\" aria-label=\"");
+                sink.buf.push_attr_escaped(&close);
+                sink.buf.push_static("\">");
+                sink.buf.push_static(CLOSE_ICON_SVG);
+                sink.buf.push_static("</button></section>");
             }
-            body.to_html()
+            sink.buf.push_static("</section>");
         })
     }
 }
@@ -123,9 +149,7 @@ mod tests {
 
     fn render(tag: &str, catalog: Option<Arc<Catalog>>) -> String {
         let language = Language::new(Locale::parse(tag).unwrap(), catalog);
-        NotificationRenderer::default()
-            .render(&[record()], &language)
-            .into_string()
+        NotificationRenderer::default().render_to_string(&[record()], &language)
     }
 
     #[test]
@@ -134,9 +158,8 @@ mod tests {
             id: "a'1\"".to_string(),
             ..record()
         };
-        let html = NotificationRenderer::default()
-            .render(&[record], &Language::default())
-            .into_string();
+        let html =
+            NotificationRenderer::default().render_to_string(&[record], &Language::default());
         assert!(!html.contains("x-on"), "{html}");
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
         assert!(html.contains("data-livecell-click=\"$notifications.close\""));

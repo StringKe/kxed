@@ -70,21 +70,19 @@ fn collect_attr_values(html: &str, prefix: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Html, HtmlForm, HtmlInput, LiveComponent, LivecellRuntime, RenderCtx, ToHtml, Viewer,
+        view, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, RenderSsr, Viewer,
     };
 
     struct OrderForm;
 
     impl LiveComponent for OrderForm {
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            HtmlForm::new()
-                .data("livecell-submit", "save_order")
-                .child(
-                    HtmlInput::new()
-                        .data("livecell-field", "sku")
-                        .data("livecell-bind", "field:qty"),
-                )
-                .to_html()
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            view! {
+                <form data-livecell-submit="save_order">
+                    <input data-livecell-field="sku" data-livecell-bind="field:qty" />
+                </form>
+            }
+            .render_to(sink);
         }
     }
 

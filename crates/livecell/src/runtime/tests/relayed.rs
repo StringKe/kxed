@@ -140,8 +140,9 @@ impl LiveComponent for Greeting {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("{}:{}", ctx.locale(), ctx.t("greeting")))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_escaped(&format!("{}:{}", ctx.locale(), ctx.t("greeting")));
     }
 }
 
@@ -169,7 +170,7 @@ async fn a_localized_mount_renders_with_the_negotiated_locale() {
         .await
         .unwrap();
     assert_eq!(mounted.locale, zh);
-    assert!(mounted.html.rendered().contains("zh-CN:你好"));
+    assert!(mounted.html.as_str().contains("zh-CN:你好"));
     let unsupported = Locale::parse("fr").unwrap();
     let fallback = runtime
         .mount_localized("/hello", None, viewer.clone(), None, unsupported)
@@ -180,5 +181,5 @@ async fn a_localized_mount_renders_with_the_negotiated_locale() {
         "a locale outside the supported set falls back"
     );
     let plain = runtime.mount("/hello", None, viewer).await.unwrap();
-    assert!(plain.html.rendered().contains("en:Hello"));
+    assert!(plain.html.as_str().contains("en:Hello"));
 }

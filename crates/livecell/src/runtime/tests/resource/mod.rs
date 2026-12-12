@@ -69,8 +69,8 @@ impl LiveComponent for SizedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&self.body)
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&self.body);
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -90,8 +90,8 @@ impl LiveComponent for AssetHeavy {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("assets")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("assets");
     }
 
     fn scripts(&self) -> Vec<crate::Script> {
@@ -206,6 +206,7 @@ fn message(mounted: &MountedPage, method: &str, revision: u64, event_id: &str) -
             params: Vec::new(),
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     }
 }
 

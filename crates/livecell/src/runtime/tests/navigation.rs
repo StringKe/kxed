@@ -35,8 +35,8 @@ impl LiveComponent for EventNavigator {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("Page A")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Page A");
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -63,8 +63,8 @@ impl LiveComponent for MountProbe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("Page B")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Page B");
     }
 }
 
@@ -73,8 +73,8 @@ impl LiveComponent for AssetCounter {
         self.0.event(event, ctx).await
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        self.0.render(ctx)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.0.render(ctx, sink)
     }
 
     fn styles(&self) -> Vec<crate::Style> {
@@ -157,7 +157,7 @@ async fn navigation_mounts_new_page_and_drops_old_page() {
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     let returned = runtime
         .handle(navigate_back.clone(), &viewer)
         .await
@@ -248,7 +248,7 @@ async fn event_navigation_runs_the_page_lifecycle_and_retires_the_original_event
             params: Vec::new(),
             metadata: json!({}),
         }],
-    };
+     last_applied_seq: None, };
     let next_response = runtime.handle(next, &viewer).await.unwrap();
     assert_eq!(next_response.revision, 1);
     assert!(

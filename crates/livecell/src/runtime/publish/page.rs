@@ -147,28 +147,30 @@ impl LivecellRuntime {
         page: &str,
         state: &mut PageState,
     ) -> Result<EffectDelivery, RuntimeError> {
-        let (html, assets) = self.render_published_html(page, state).await?;
+        let (html, assets, view_assets) = self.render_published_html(page, state).await?;
         Ok(EffectDelivery {
             effect: Effect::Morph {
                 target: page.to_string(),
                 html,
             },
             assets,
+            view_assets,
         })
     }
 
     /// 命令之外的渲染没有 dispatch 的 panic 边界：panic 穿出会中止连接或加载任务，page 留在表里却丢了敏感字段登记。这里与命令同样摘除 page。
-    pub(super) async fn render_published_html(
+    pub(in crate::runtime) async fn render_published_html(
         &self,
         page: &str,
         state: &mut PageState,
-    ) -> Result<(String, Assets), RuntimeError> {
+    ) -> Result<(String, Assets, kxed_view::Assets), RuntimeError> {
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
         let language = self.inner.language(state.locale.clone());
         let rendered = unwind::guarded_sync(|| {
             let rendered = render_page(
                 &state.component,
+                &mut state.reactive,
                 RenderCtx::new(page, state.revision),
                 &state.viewer,
                 RenderOperation::Event,
@@ -181,11 +183,10 @@ impl LivecellRuntime {
                     language: &language,
                 },
             );
-            let mut assets = Assets::default()
+            let assets = Assets::default()
                 .styles(state.component.styles())
                 .scripts(state.component.scripts());
-            assets.extend(rendered.assets());
-            (rendered.into_string(), assets)
+            (rendered.html, assets, rendered.view_assets)
         });
         let Ok(rendered) = rendered else {
             tracing::error!(target: "kxed::livecell", page = %page, "livecell component panicked while rendering a pushed page; retiring the page");

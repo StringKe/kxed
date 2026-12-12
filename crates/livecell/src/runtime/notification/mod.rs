@@ -2,9 +2,8 @@ use super::delivery::EffectDelivery;
 use super::session::{NotificationLane, PushChannel, SessionNotification};
 use super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
 use crate::{
-    elements::{HtmlDiv, ToHtml},
-    live::NotificationDraft,
-    Assets, Effect, NotificationRecord,
+    live::NotificationDraft, AssetCollector, Assets, Effect, HtmlBuffer, NotificationRecord,
+    RenderSink,
 };
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -217,21 +216,28 @@ impl RuntimeInner {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let language = self.language(locale.clone());
-        let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            renderer.render(&records, &language)
+        let (html, view_assets) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut buf = HtmlBuffer::with_capacity(256);
+            let mut assets = AssetCollector::new();
+            buf.push_static("<div id=\"lc-livecell-notifications\" data-livecell-id=\"livecell-notifications\" aria-live=\"polite\">");
+            {
+                let mut sink = RenderSink::new(&mut buf, &mut assets);
+                renderer.render_to(&records, &language, &mut sink);
+            }
+            buf.push_static("</div>");
+            (buf.into_string(), assets.finish())
         }))
         .map_err(|_| {
             RuntimeError::Component(crate::LiveError::internal("notification renderer panicked"))
         })?;
-        Ok(EffectDelivery::morph(
-            "livecell-notifications",
-            HtmlDiv::new()
-                .id("lc-livecell-notifications")
-                .data("livecell-id", "livecell-notifications")
-                .aria("live", "polite")
-                .child(body)
-                .to_html(),
-        ))
+        Ok(EffectDelivery {
+            effect: Effect::Morph {
+                target: "livecell-notifications".to_owned(),
+                html,
+            },
+            assets: Assets::default(),
+            view_assets,
+        })
     }
 }
 

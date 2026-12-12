@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, Html, QueryCtx, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, RenderSink, QueryCtx, PROTOCOL_VERSION};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,10 +47,10 @@ impl LiveComponent for Trap {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let first = self.renders.fetch_add(1, Ordering::SeqCst) == 0;
         self.trip(if first { "render" } else { "rerender" });
-        Html::text("trap")
+        sink.buf.push_static("trap");
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -103,6 +103,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, target: &str) -> ClientMessa
                 metadata: json!({}),
             }],
         },
+        last_applied_seq: None,
     }
 }
 
@@ -231,7 +232,7 @@ async fn a_component_render_panic_during_remount_replay_drops_the_new_page() {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     let outcome = runtime.remount(remount, &viewer, None).await;
     assert!(
         matches!(outcome, Err(RuntimeError::Component(_))),

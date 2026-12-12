@@ -103,7 +103,7 @@ async fn retire(
 mod tests {
     use super::*;
     use crate::{
-        ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, MountError, RenderCtx, Viewer,
+        ComponentEvent, EventCtx, RenderSink, LiveComponent, LiveResult, MountError, RenderCtx, Viewer,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -114,9 +114,9 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("page")
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("page");
+    }
 
         async fn drop_component(&mut self) -> LiveResult {
             self.0.fetch_add(1, Ordering::AcqRel);
@@ -159,9 +159,9 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("stuck")
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("stuck");
+    }
 
         async fn drop_component(&mut self) -> LiveResult {
             std::future::pending().await
@@ -213,9 +213,9 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("failing")
-        }
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("failing");
+    }
 
         async fn drop_component(&mut self) -> LiveResult {
             Err(crate::LiveError::internal("drop failed"))

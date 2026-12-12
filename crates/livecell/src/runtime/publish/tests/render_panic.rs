@@ -2,7 +2,7 @@
 
 use super::{command, feed_runtime, morph_html, next_push, open, until, TOPIC};
 use crate::{
-    ClientKind, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellLimits,
+    ClientKind, ComponentEvent, EventCtx, RenderSink, LiveComponent, LiveResult, LivecellLimits,
     LivecellRuntime, MountCtx, RenderCtx, RuntimeError, TopicMessage, Viewer,
 };
 
@@ -28,9 +28,9 @@ impl LiveComponent for Brittle {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         assert!(!self.poisoned, "brittle render panicked");
-        Html::text("brittle")
+        sink.buf.push_static("brittle");
     }
 }
 

@@ -2,7 +2,7 @@ use super::{
     HookAccountPageKind, HookLayoutKind, HookResourcePageKind, PreRenderedHook, RenderHookRegistry,
     RenderHookSlot,
 };
-use crate::{Html, Locale, RenderCtx, Viewer};
+use crate::{Locale, RenderCtx, RenderSink, Viewer};
 use serde_json::Value;
 use std::fmt::{Debug, Formatter};
 
@@ -197,33 +197,20 @@ impl<'a> RenderHookRuntime<'a> {
         self.registry.has_slot(slot) || self.pre_rendered.iter().any(|item| &item.slot == slot)
     }
 
-    pub fn render_slot(
+    pub fn render_slot_to(
         &self,
         render: &RenderCtx<'_>,
         slot: impl Into<RenderHookSlot>,
         payload: HookPayload<'_>,
-    ) -> Vec<Html> {
+        sink: &mut RenderSink<'_>,
+    ) -> bool {
         let slot = slot.into();
         if !self.has_slot(&slot) {
-            return Vec::new();
-        }
-        let ctx = RenderHookCtx::new(render, self.ambient, payload);
-        self.registry.render_slot(&slot, &ctx, self.pre_rendered)
-    }
-
-    pub fn render_slot_html(
-        &self,
-        render: &RenderCtx<'_>,
-        slot: impl Into<RenderHookSlot>,
-        payload: HookPayload<'_>,
-    ) -> Option<Html> {
-        let slot = slot.into();
-        if !self.has_slot(&slot) {
-            return None;
+            return false;
         }
         let ctx = RenderHookCtx::new(render, self.ambient, payload);
         self.registry
-            .render_slot_html(&slot, &ctx, self.pre_rendered)
+            .render_slot_to(&slot, &ctx, self.pre_rendered, sink)
     }
 }
 

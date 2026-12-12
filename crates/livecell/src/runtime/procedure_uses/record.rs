@@ -1,7 +1,10 @@
 //! 按字面量名字引用 procedure 的入口（`Schema::bind`、`Action::run`、字段 `remote`）在构造时登记，页面注册时把一个刚构造的组件渲染一次，收集到的名字与用法一并交给启动核对，页面作者不必手写清单。
 
 use super::ProcedureUsage;
-use crate::{ComponentBox, LiveComponent, LiveError, MountError, RenderCtx};
+use crate::{
+    AssetCollector, ComponentBox, HtmlBuffer, LiveComponent, LiveError, MountError, RenderCtx,
+    RenderSink,
+};
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -60,7 +63,10 @@ where
     let probed = catch_unwind(AssertUnwindSafe(|| {
         collect(|| {
             let component = ComponentBox::new(factory());
-            component.render(RenderCtx::new("procedure-probe", 0))
+            let mut buf = HtmlBuffer::new();
+            let mut assets = AssetCollector::new();
+            let mut sink = RenderSink::new(&mut buf, &mut assets);
+            component.render(RenderCtx::new("procedure-probe", 0), &mut sink)
         })
     }));
     let Ok((_, mut uses)) = probed else {

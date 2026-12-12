@@ -1,7 +1,6 @@
 use super::Layout;
-use crate::{
-    Document, DocumentHookMeta, DocumentHooks, HeadTag, Html, HtmlHtml, Locale, MountedPage, Slot,
-};
+use crate::{Document, DocumentHookMeta, DocumentHooks, HeadTag, Locale, MountedPage, Slot};
+use std::collections::BTreeMap;
 
 /// 浏览器端用户主动命令（导航、事件、表单提交）的默认传输通道。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
@@ -55,7 +54,15 @@ impl Layout {
         mounted: &MountedPage,
         hook_meta: Option<&DocumentHookMeta>,
     ) -> Document {
-        let mut main = Slot::new("main", "div", mounted.html.clone())
+        let mut main_html = mounted.html.clone();
+        if let Some(hydrate) = &mounted.hydrate {
+            if let Ok(json) = hydrate.to_safe_json() {
+                main_html.push_str("<script type=\"application/json\" data-kx-hydrate>");
+                main_html.push_str(&json);
+                main_html.push_str("</script>");
+            }
+        }
+        let mut main = Slot::new("main", "div", main_html)
             .attribute("data-livecell-page", &mounted.page)
             .attribute("data-livecell-connection", &mounted.connection)
             .attribute("data-livecell-csrf", &mounted.csrf)
@@ -78,22 +85,24 @@ impl Layout {
         for (attribute, text) in mounted.notices.attributes() {
             main = main.attribute(attribute, text);
         }
-        let notifications = Slot::new("notifications", "div", Html::default())
+        let notifications = Slot::new("notifications", "div", "")
             .attribute("id", "lc-livecell-notifications")
             .attribute("data-livecell-id", "livecell-notifications")
             .attribute("aria-live", "polite");
         // Layout 的 with_html 在其后执行，显式改写 lang 或 dir 时以它为准。
-        let mut html = HtmlHtml::new();
-        html.attributes_mut().set_lang(mounted.locale.as_str());
-        html.attributes_mut()
-            .set_dir(mounted.locale.direction().as_str());
-        let html = self.apply_theme_html_attributes(html);
+        let mut html_attributes = BTreeMap::new();
+        html_attributes.insert("lang".to_owned(), mounted.locale.as_str().to_owned());
+        html_attributes.insert(
+            "dir".to_owned(),
+            mounted.locale.direction().as_str().to_owned(),
+        );
+        let html_attributes = self.apply_theme_html_attributes(html_attributes);
         let raw_title = title.into();
         let formatted_title = self.format_title(&raw_title);
         let hooks =
             self.resolve_document_hooks(hook_meta, &formatted_title, false, Some(&mounted.locale));
         let mut document = Document {
-            html,
+            html_attributes,
             title: formatted_title,
             head: {
                 let mut tags = vec![
@@ -123,6 +132,7 @@ impl Layout {
                     }
                 }
                 tags.extend(head_assets);
+                tags.extend(crate::asset::view_assets_to_head_tags(&mounted.view_assets));
                 tags
             },
             body_attributes: Default::default(),
@@ -130,7 +140,7 @@ impl Layout {
             hooks,
         };
         for transform in &self.html_transforms {
-            transform(&mut document.html);
+            transform(&mut document.html_attributes);
         }
         for transform in &self.head_transforms {
             transform(&mut document.head);

@@ -14,8 +14,8 @@ impl LiveComponent for AssetPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("asset page")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("asset page");
     }
 
     fn styles(&self) -> Vec<crate::Style> {
@@ -41,7 +41,7 @@ async fn mount_event_render_and_drop_share_one_component() {
         .unwrap();
 
     assert_eq!(mounted.topics, ["public:counters"]);
-    assert!(mounted.html.rendered().contains(">0</div>"));
+    assert!(mounted.html.as_str().contains(">0</div>"));
     let response = runtime.handle(message(&mounted), &viewer).await.unwrap();
     assert_eq!(response.revision, 1);
     assert!(

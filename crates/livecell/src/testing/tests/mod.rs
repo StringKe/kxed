@@ -1,7 +1,7 @@
 use crate::{
-    ComponentEvent, ComponentOperation, ConnectOutcome, Effect, EventCtx, Html, LiveComponent,
-    LiveError, LiveResult, LivecellRuntime, MountCtx, MountError, MountReason, QueryCtx, RenderCtx,
-    TopicMessage, Viewer,
+    ComponentEvent, ComponentOperation, ConnectOutcome, Effect, EventCtx, LiveComponent, LiveError,
+    LiveResult, LivecellRuntime, MountCtx, MountError, MountReason, QueryCtx, RenderCtx,
+    RenderSink, TopicMessage, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
@@ -50,8 +50,12 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw(format!("<p>{} counted {}</p>", self.name, self.count))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<p>");
+        sink.buf.push_escaped(&self.name);
+        sink.buf.push_static(" counted ");
+        sink.buf.push_u64(self.count);
+        sink.buf.push_static("</p>");
     }
 }
 
@@ -131,11 +135,10 @@ impl LiveComponent for Loading {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!(
-            "total={}",
-            self.total.as_deref().unwrap_or("loading")
-        ))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("total=");
+        sink.buf
+            .push_escaped(self.total.as_deref().unwrap_or("loading"));
     }
 }
 
@@ -205,8 +208,9 @@ impl LiveComponent for Lookup {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("lookup {}", self.name))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("lookup ");
+        sink.buf.push_escaped(&self.name);
     }
 }
 
@@ -240,8 +244,9 @@ impl LiveComponent for Done {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("done page {}", self.name))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("done page ");
+        sink.buf.push_escaped(&self.name);
     }
 }
 
@@ -268,8 +273,8 @@ impl LiveComponent for Tracked {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("tracked")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("tracked");
     }
 }
 

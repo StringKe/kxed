@@ -58,13 +58,15 @@ async fn each_page_renders_notifications_in_its_own_locale() {
         .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
         .unwrap();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.set_notification_renderer(crate::NotificationRenderer::new_localized(|_, language| {
-        Html::text(&format!(
-            "lang={} {}",
-            language.locale().as_str(),
-            crate::i18n::app_text(language, "greeting", &[])
-        ))
-    }));
+    runtime.set_notification_renderer(crate::NotificationRenderer::new_localized(
+        |_, language, sink| {
+            sink.buf.push_escaped(&format!(
+                "lang={} {}",
+                language.locale().as_str(),
+                crate::i18n::app_text(language, "greeting", &[])
+            ));
+        },
+    ));
     let viewer = Viewer::authenticated("alice");
     let english = runtime
         .mount_localized("/notifications", None, viewer.clone(), None, en)
@@ -115,9 +117,9 @@ async fn each_page_renders_notifications_in_its_own_locale() {
 async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_runtime() {
     let runtime = LivecellRuntime::default();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.set_notification_renderer(crate::NotificationRenderer::new(|records| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(|records, sink| {
         assert!(records.iter().all(|item| item.message != "boom"));
-        Html::text("notifications")
+        sink.buf.push_static("notifications");
     }));
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
@@ -149,13 +151,13 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
     let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let (release_tx, release_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let gate = std::sync::Mutex::new((entered_tx, release_rx));
-    runtime.set_notification_renderer(crate::NotificationRenderer::new(move |records| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(move |records, sink| {
         if records.iter().any(|item| item.message == "slow") {
             let gate = gate.lock().unwrap();
             gate.0.send(()).unwrap();
             gate.1.recv().unwrap();
         }
-        Html::text("notifications")
+        sink.buf.push_static("notifications");
     }));
     let (alice, bob) = (Viewer::authenticated("alice"), Viewer::authenticated("bob"));
     let slow = runtime

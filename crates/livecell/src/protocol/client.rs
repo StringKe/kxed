@@ -26,6 +26,9 @@ pub struct ClientMessage {
     pub updates: Vec<ComponentUpdate>,
     #[serde(default)]
     pub calls: Vec<ComponentCall>,
+    /// 浏览器端 `kxed-view-patcher` 已应用的最新增量 Patch 序号（仅 `Connect` 握手可选携带，用于断线重连增量补发或 `FullSync` 回退）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_applied_seq: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]

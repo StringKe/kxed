@@ -15,8 +15,8 @@ impl LiveComponent for Origin {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("origin")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("origin");
     }
 }
 
@@ -41,8 +41,8 @@ impl LiveComponent for Slow {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("slow")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("slow");
     }
 }
 
@@ -99,6 +99,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, event_id: &str) -> ClientMes
         payload: json!({}),
         updates: Vec::new(),
         calls,
+        last_applied_seq: None,
     }
 }
 

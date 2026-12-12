@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Html, QueryCtx};
+use crate::{RenderSink, QueryCtx};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -25,8 +25,8 @@ impl LiveComponent for Page {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div></div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div></div>");
     }
 }
 
@@ -46,8 +46,8 @@ impl LiveComponent for DroppedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div></div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div></div>");
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -81,6 +81,7 @@ fn connect_message(mounted: &MountedPage) -> ClientMessage {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 

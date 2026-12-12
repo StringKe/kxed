@@ -5,7 +5,7 @@ mod render_panic;
 use super::super::{ConnectOutcome, ConnectedPage, LivecellRuntime, PageCell};
 use super::TopicMessage;
 use crate::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, Html,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, RenderSink,
     LiveComponent, LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, RenderCtx,
     SessionPush, Viewer, PROTOCOL_VERSION,
 };
@@ -58,8 +58,8 @@ impl LiveComponent for Feed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw(format!("<p>{} saw {:?}</p>", self.subject, self.seen))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&format!("<p>{} saw {:?}</p>", self.subject, self.seen));
     }
 }
 
@@ -76,8 +76,8 @@ impl LiveComponent for Silent {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<p>silent</p>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<p>silent</p>");
     }
 }
 
@@ -118,6 +118,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, target: &str, revision: u64)
         payload: json!({}),
         updates: Vec::new(),
         calls,
+        last_applied_seq: None,
     }
 }
 

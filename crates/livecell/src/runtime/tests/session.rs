@@ -1,6 +1,6 @@
 use super::connection::connect_attached;
 use super::*;
-use crate::{ComponentCall, Html};
+use crate::{ComponentCall, RenderSink};
 use serde_json::json;
 use std::time::Duration;
 
@@ -17,8 +17,8 @@ impl LiveComponent for Subscribed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div></div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div></div>");
     }
 }
 
@@ -45,6 +45,7 @@ pub(super) fn message(mounted: &MountedPage, kind: ClientKind, target: &str) -> 
         payload: json!({}),
         updates: Vec::new(),
         calls,
+        last_applied_seq: None,
     }
 }
 
@@ -123,7 +124,7 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
             payload: json!({}),
             updates: Vec::new(),
             calls: Vec::new(),
-        },
+         last_applied_seq: None, },
         &viewer,
     )
     .await;
@@ -147,11 +148,11 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
 #[tokio::test]
 async fn custom_notification_renderer_owns_the_server_html() {
     let runtime = LivecellRuntime::default();
-    runtime.set_notification_renderer(crate::NotificationRenderer::new(|records| {
-        Html::dangerously_from_raw(format!(
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(|records, sink| {
+        sink.buf.push_raw(&format!(
             "<aside data-livecell-id=\"livecell-notifications\">custom:{}</aside>",
             records[0].message
-        ))
+        ));
     }));
     runtime.page("/counter", || Subscribed).unwrap();
     let viewer = Viewer::authenticated("alice");

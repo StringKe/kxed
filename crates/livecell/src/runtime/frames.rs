@@ -2,7 +2,7 @@
 
 use super::dispatch::EncodedResponse;
 use super::{outbound, RuntimeInner};
-use crate::{Effect, Html, ServerMessage, PROTOCOL_VERSION};
+use crate::{Effect, ServerMessage, PROTOCOL_VERSION};
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -36,9 +36,14 @@ impl FrameSink {
     }
 
     /// 帧数用完、超出限额或连接已关闭时交还片段，由调用方并进回执；在途帧合计不超过一条响应的字节上限。
-    pub(crate) fn send(&mut self, target: String, html: Html) -> Result<(), (String, Html)> {
+    pub(crate) fn send(
+        &mut self,
+        target: String,
+        html: String,
+        view_assets: kxed_view::Assets,
+    ) -> Result<(), (String, String, kxed_view::Assets)> {
         if self.sent >= MAX_APPEND_FRAMES || self.sender.is_closed() {
-            return Err((target, html));
+            return Err((target, html, view_assets));
         }
         let response = ServerMessage {
             version: PROTOCOL_VERSION,
@@ -50,31 +55,26 @@ impl FrameSink {
             returns: Vec::new(),
             dispatches: Vec::new(),
             error: None,
-            assets: html.assets().descriptors(),
+            assets: crate::asset::view_assets_to_descriptors(&view_assets),
             effects: vec![Effect::Append {
                 target: target.clone(),
-                html: html.rendered().to_string(),
+                html: html.clone(),
             }],
         };
         let limits = &self.inner.config;
         let Ok(bytes) = outbound::encode_response(&response, limits) else {
-            return Err((target, html));
+            return Err((target, html, view_assets));
         };
         if self.bytes.saturating_add(bytes.len()) > limits.max_response_bytes {
-            return Err((target, html));
+            return Err((target, html, view_assets));
         }
-        self.inner
-            .assets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .extend(html.assets());
         let frame = EncodedResponse {
             response: Arc::new(response),
             bytes,
         };
         let size = frame.bytes.len();
         if self.sender.send(frame).is_err() {
-            return Err((target, html));
+            return Err((target, html, view_assets));
         }
         self.sent += 1;
         self.bytes += size;

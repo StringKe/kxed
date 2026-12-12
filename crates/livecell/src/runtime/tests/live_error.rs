@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentUpdate, Html, LiveError, LiveErrorKind, QueryCtx};
+use crate::{ComponentUpdate, RenderSink, LiveError, LiveErrorKind, QueryCtx};
 use serde_json::json;
 
 const SECRET: &str = "postgres://app:hunter2@db.internal:5432/app refused";
@@ -58,8 +58,8 @@ impl LiveComponent for Form {
         Err(LiveError::unavailable(SECRET))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::text(ctx.validation_error("title").unwrap_or("form"))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(ctx.validation_error("title").unwrap_or("form"));
     }
 }
 

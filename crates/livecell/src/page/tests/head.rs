@@ -1,5 +1,5 @@
 use super::super::Layout;
-use crate::{HeadTag, Html};
+use crate::{HeadTag, RenderSink};
 
 #[tokio::test]
 async fn component_head_tags_are_injected_and_override_site_defaults() {
@@ -30,8 +30,8 @@ async fn component_head_tags_are_injected_and_override_site_defaults() {
             ]
         }
 
-        fn render(&self, _ctx: crate::RenderCtx<'_>) -> Html {
-            Html::text("article")
+        fn render(&self, _ctx: crate::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("article");
         }
     }
 
@@ -122,8 +122,8 @@ async fn layout_injects_default_favicon_and_title_suffix_with_override_support()
             Some("Intro".to_string())
         }
 
-        fn render(&self, _ctx: crate::RenderCtx<'_>) -> Html {
-            Html::text("intro")
+        fn render(&self, _ctx: crate::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("intro");
         }
     }
 

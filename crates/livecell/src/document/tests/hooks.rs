@@ -3,7 +3,7 @@ use crate::hooks::{
     RenderHookRegistry, ShellHook,
 };
 use crate::{
-    Assets, DocumentHookMeta, Html, Layout, MountedPage, NoticeCopy, PageChrome,
+    Assets, DocumentHookMeta, Layout, MountedPage, NoticeCopy, PageChrome, PreEscaped,
     StaticDocumentOptions,
 };
 use std::sync::Arc;
@@ -17,9 +17,11 @@ fn sample_mounted() -> MountedPage {
         session: "s1".to_string(),
         guard: None,
         revision: 1,
-        html: Html::dangerously_from_raw("<div id=\"app\">ok</div>"),
+        html: "<div id=\"app\">ok</div>".to_string(),
         topics: Vec::new(),
         assets: Assets::default(),
+        view_assets: kxed_view::Assets::new(),
+        hydrate: None,
         chrome: PageChrome::default(),
         notices: NoticeCopy::resolve(&crate::Language::from(locale.clone())),
         detached: false,
@@ -39,8 +41,8 @@ fn all_document_hooks_registry() -> Arc<RenderHookRegistry> {
         (DocumentHook::BodyStart, "<!--B_START-->"),
         (DocumentHook::BodyEnd, "<!--B_END-->"),
     ] {
-        registry.add(RenderHookRegistration::html(hook, move |_| {
-            Html::dangerously_from_raw(marker)
+        registry.add(RenderHookRegistration::view(hook, move |_| {
+            PreEscaped(marker)
         }));
     }
     Arc::new(registry)
@@ -88,8 +90,8 @@ fn dynamic_document_renders_all_8_document_hooks_in_exact_order() {
 fn static_document_renders_hooks_and_respects_document_hook_meta_scope() {
     let mut registry = RenderHookRegistry::new();
     registry.add(
-        RenderHookRegistration::html(DocumentHook::HeadEnd, |_| {
-            Html::dangerously_from_raw("<meta name=\"login-only\" content=\"1\">")
+        RenderHookRegistration::view(DocumentHook::HeadEnd, |_| {
+            PreEscaped("<meta name=\"login-only\" content=\"1\">")
         })
         .scope(HookScope::all([
             HookScope::panel("admin"),
@@ -97,9 +99,9 @@ fn static_document_renders_hooks_and_respects_document_hook_meta_scope() {
             HookScope::Layout(HookLayoutKind::Simple),
         ])),
     );
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DocumentHook::BodyStart,
-        |_| Html::dangerously_from_raw("<!--STATIC_BODY_START-->"),
+        |_| PreEscaped("<!--STATIC_BODY_START-->"),
     ));
     let layout = Layout::new().with_render_hooks(Arc::new(registry));
 
@@ -111,7 +113,7 @@ fn static_document_renders_hooks_and_respects_document_hook_meta_scope() {
         StaticDocumentOptions::new("Sign in")
             .with_scripts(true)
             .with_hook_meta(&meta),
-        Html::dangerously_from_raw("<main>form</main>"),
+        PreEscaped("<main>form</main>"),
     );
     assert!(matched.contains(r#"<meta name="login-only" content="1">"#));
     assert!(matched.contains("<!--STATIC_BODY_START-->"));
@@ -122,7 +124,7 @@ fn static_document_renders_hooks_and_respects_document_hook_meta_scope() {
         .with_account_page(HookAccountPageKind::Register);
     let skipped = layout.static_document(
         StaticDocumentOptions::new("Register").with_hook_meta(&other_meta),
-        Html::dangerously_from_raw("<main>reg</main>"),
+        PreEscaped("<main>reg</main>"),
     );
     assert!(!skipped.contains("login-only"));
     assert!(skipped.contains("<!--STATIC_BODY_START-->"));
@@ -131,8 +133,8 @@ fn static_document_renders_hooks_and_respects_document_hook_meta_scope() {
 #[test]
 fn registry_without_document_hooks_keeps_document_bytes_identical() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(ShellHook::Footer, |_| {
-        Html::dangerously_from_raw("<footer>x</footer>")
+    registry.add(RenderHookRegistration::view(ShellHook::Footer, |_| {
+        PreEscaped("<footer>x</footer>")
     }));
     assert!(!registry.has_any_document_hook());
 

@@ -1,9 +1,12 @@
 use super::retiring::Requeue;
 use super::{
     budget, opaque_token, render_page, unwind, LivecellRuntime, MountError, MountedPage, PageCell,
-    PageState, RuntimeInner, Snapshot,
+    PageState, PatchHistoryRing, RuntimeInner, Snapshot,
 };
-use crate::{MountCtx, MountReason, RenderCtx, RenderOperation, Viewer};
+use crate::{
+    BlockArena, HydrateManifest, MountCtx, MountReason, RenderCtx, RenderOperation, ScopedRuntime,
+    Viewer,
+};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -142,9 +145,11 @@ impl LivecellRuntime {
         let mut sensitive = BTreeSet::new();
         let mut collections = Default::default();
         let language = self.inner.language(turn.locale.clone());
+        let mut reactive = ScopedRuntime::with_limits(self.inner.config.reactive_limits());
         let rendered = unwind::guarded_sync(|| {
-            let html = render_page(
+            let rendered = render_page(
                 &component,
+                &mut reactive,
                 RenderCtx::new(&page, 0),
                 &viewer,
                 RenderOperation::Mount,
@@ -161,17 +166,19 @@ impl LivecellRuntime {
             let assets = crate::Assets::default()
                 .styles(component.styles())
                 .scripts(component.scripts());
-            (html, chrome, assets)
+            (rendered, chrome, assets)
         });
-        let Ok((html, chrome, mut assets)) = rendered else {
+        let Ok((rendered, chrome, assets)) = rendered else {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(mount_panic(path, "render")));
         };
-        assets.extend(html.assets());
-        let descriptors = assets.descriptors();
+        let mut descriptors = assets.descriptors();
+        descriptors.extend(crate::asset::view_assets_to_descriptors(
+            &rendered.view_assets,
+        ));
         if let Err(error) = self
             .inner
-            .check_html(html.rendered())
+            .check_html(&rendered.html)
             .and_then(|()| self.inner.check_assets(&descriptors))
         {
             self.inner.discard_rejected(&page, component, path).await;
@@ -181,6 +188,18 @@ impl LivecellRuntime {
             let mut registry = self.inner.assets.lock().unwrap_or_else(|e| e.into_inner());
             registry.extend(&assets);
         }
+        let mut block_arena = BlockArena::new();
+        let hydrate = rendered.snapshot.map(|snap| {
+            let manifest = HydrateManifest {
+                version: 1,
+                seq: 0,
+                root_template: snap.template_id,
+                slot_count: snap.slots.len() as u32,
+                templates: Vec::new(),
+            };
+            block_arena.push_current(snap);
+            manifest
+        });
         let mut state = Some(PageState {
             connection: connection.clone(),
             csrf: csrf.clone(),
@@ -198,6 +217,14 @@ impl LivecellRuntime {
             retired: false,
             written_failure: None,
             loads: Default::default(),
+            reactive,
+            block_arena,
+            diff_scratch: kxed_view::DiffScratch::default(),
+            patch_seq: 0,
+            patch_history: PatchHistoryRing::new(
+                self.inner.config.max_patch_history,
+                self.inner.config.max_patch_history_bytes,
+            ),
         });
         let mut loads = Some(loads);
         let mut evicted = false;
@@ -270,9 +297,11 @@ impl LivecellRuntime {
             session,
             guard: viewer.guard().map(str::to_string),
             revision: 0,
-            html,
+            html: rendered.html,
             topics,
             assets,
+            view_assets: rendered.view_assets,
+            hydrate,
             chrome,
             notices: match turn.reason {
                 MountReason::Initial => {

@@ -22,11 +22,10 @@ impl LiveComponent for FormPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
-        crate::Html::dangerously_from_raw(
-            "<input name=\"name\" aria-label=\"Name\"><input name=\"note\" aria-label=\"Note\">"
-                .to_string(),
-        )
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static(
+            "<input name=\"name\" aria-label=\"Name\"><input name=\"note\" aria-label=\"Note\">",
+        );
     }
 }
 
@@ -42,11 +41,11 @@ impl LiveComponent for SecretPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
+    fn render(&self, _ctx: crate::RenderCtx<'_>, sink: &mut crate::RenderSink<'_>) {
         crate::store::sensitive::mark("password");
-        crate::Html::dangerously_from_raw(
-            "<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">".to_string(),
-        )
+        sink.buf.push_static(
+            "<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">",
+        );
     }
 }
 
@@ -81,6 +80,7 @@ pub(super) fn remount_message(
         payload: json!({}),
         updates,
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 

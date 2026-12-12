@@ -267,20 +267,28 @@ impl LivecellRuntime {
             || effects
                 .iter()
                 .any(|effect| matches!(effect, Effect::Validation { .. }));
+        let mut view_assets = crate::AssetCollector::new();
         if force_full_render {
             effects.retain(|effect| {
-                !matches!(effect, Effect::Morph { target, .. } if target != "livecell-notifications")
+                !matches!(
+                    effect,
+                    Effect::Morph { target, .. } | Effect::Patch { target, .. }
+                        if target != "livecell-notifications"
+                )
             });
         } else {
             assets.extend(&output.assets);
+            view_assets.extend_assets(&output.view_assets);
         }
         assets.extend(&output.retained_assets);
+        view_assets.extend_assets(&output.retained_view_assets);
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let mut collections = Default::default();
             let language = self.inner.language(state.locale.clone());
             let rendered = render_page(
                 &state.component,
+                &mut state.reactive,
                 RenderCtx::with_validation(
                     &message.page,
                     state.revision,
@@ -301,17 +309,48 @@ impl LivecellRuntime {
             if !collections.is_empty() || !state.collections.is_empty() {
                 state.collections = std::sync::Arc::new(collections);
             }
-            assets.extend(rendered.assets());
-            effects.insert(
-                0,
+            view_assets.extend_assets(&rendered.view_assets);
+            let page_effect = if let Some(next_snap) = rendered.snapshot {
+                state.block_arena.begin_frame();
+                let idx = state.block_arena.push_current(next_snap);
+                if let (Some(prev), Some(curr)) = (
+                    state.block_arena.previous(idx),
+                    state.block_arena.current(idx),
+                ) {
+                    let ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
+                    let base_seq = state.patch_seq;
+                    let next_seq = base_seq.wrapping_add(1);
+                    state.patch_seq = next_seq;
+                    let frame = crate::JsonPatchFrame {
+                        base_seq,
+                        next_seq,
+                        templates: Vec::new(),
+                        ops,
+                    };
+                    state.patch_history.push(frame.clone());
+                    Effect::Patch {
+                        target: message.page.clone(),
+                        frame,
+                    }
+                } else {
+                    Effect::Morph {
+                        target: message.page.clone(),
+                        html: rendered.html,
+                    }
+                }
+            } else {
                 Effect::Morph {
                     target: message.page.clone(),
-                    html: rendered.into_string(),
-                },
-            );
+                    html: rendered.html,
+                }
+            };
+            effects.insert(0, page_effect);
         }
         effects.splice(0..0, output.appended);
-        let asset_descriptors = assets.descriptors();
+        let mut asset_descriptors = assets.descriptors();
+        asset_descriptors.extend(crate::asset::view_assets_to_descriptors(
+            &view_assets.finish(),
+        ));
         let response = self.inner.finalize_command_response(
             ServerMessage {
                 version: PROTOCOL_VERSION,

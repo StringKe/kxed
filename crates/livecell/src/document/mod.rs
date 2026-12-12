@@ -1,5 +1,4 @@
-use crate::html::{push_escaped_attribute, push_escaped_text};
-use crate::{elements::validate_name, Html, HtmlHtml};
+use crate::{is_safe_attr_name, HtmlBuffer, RenderSsr, RenderSsrExt};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -17,17 +16,29 @@ pub struct Slot {
     pub name: String,
     pub tag: String,
     pub attributes: BTreeMap<String, String>,
-    pub content: Html,
+    pub content: String,
 }
 
 impl Slot {
-    pub fn new(name: impl Into<String>, tag: impl Into<String>, content: Html) -> Self {
+    pub fn new(
+        name: impl Into<String>,
+        tag: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Self {
         Self {
             name: name.into(),
             tag: tag.into(),
             attributes: BTreeMap::new(),
-            content,
+            content: content.into(),
         }
+    }
+
+    pub fn from_view(
+        name: impl Into<String>,
+        tag: impl Into<String>,
+        view: &impl RenderSsr,
+    ) -> Self {
+        Self::new(name, tag, view.render_to_string())
     }
 
     pub fn attribute(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
@@ -35,21 +46,22 @@ impl Slot {
         self
     }
 
-    fn write(&self, output: &mut String) {
-        output.push('<');
-        output.push_str(&self.tag);
+    fn write(&self, output: &mut HtmlBuffer) {
+        output.push_static("<");
+        output.push_raw(&self.tag);
         write_attributes(output, &self.attributes);
-        output.push('>');
-        output.push_str(self.content.rendered());
-        output.push_str("</");
-        output.push_str(&self.tag);
-        output.push('>');
+        output.push_static(">");
+        output.push_raw(&self.content);
+        output.push_static("</");
+        output.push_raw(&self.tag);
+        output.push_static(">");
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Document {
-    pub html: HtmlHtml,
+    /// `<html>` 根元素属性（如 `lang`、`dir`、`data-kxed-theme`）。
+    pub html_attributes: BTreeMap<String, String>,
     pub title: String,
     pub head: Vec<HeadTag>,
     /// `<body>` 自身的属性。深色模式辅助 class 与逐页 class 都写在这里，而不是塞进某个 slot：slot 是 body 的子元素，改不了 body 本身。
@@ -79,22 +91,25 @@ impl Document {
     }
 
     fn render_unchecked(&self) -> String {
-        let mut output = String::from("<!doctype html>");
-        self.html.write_open(&mut output);
-        output.push_str("<head><title>");
-        push_escaped_text(&mut output, &self.title);
-        output.push_str("</title>");
-        self.hooks.write_head(&self.head, &mut output);
-        output.push_str("</head><body");
+        let mut output = HtmlBuffer::with_capacity(1024);
+        output.push_static("<!doctype html><html");
+        write_attributes(&mut output, &self.html_attributes);
+        output.push_static("><head><title>");
+        output.push_escaped(&self.title);
+        output.push_static("</title>");
+        let mut head_str = String::new();
+        self.hooks.write_head(&self.head, &mut head_str);
+        output.push_raw(&head_str);
+        output.push_static("</head><body");
         write_attributes(&mut output, &self.body_attributes);
-        output.push('>');
+        output.push_static(">");
         self.hooks.write_body_start(&mut output);
         for slot in &self.body {
             slot.write(&mut output);
         }
         self.hooks.write_body_end(&mut output);
-        output.push_str("</body></html>");
-        output
+        output.push_static("</body></html>");
+        output.into_string()
     }
 
     pub fn slot(&self, name: &str) -> Option<&Slot> {
@@ -123,6 +138,10 @@ impl Document {
         }
     }
 
+    pub fn set_html_attribute(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        self.html_attributes.insert(name.into(), value.into());
+    }
+
     pub fn set_body_attribute(&mut self, name: impl Into<String>, value: impl Into<String>) {
         self.body_attributes.insert(name.into(), value.into());
     }
@@ -138,12 +157,15 @@ impl Document {
     }
 
     fn validate(&self, require_livecell_main: bool) -> Result<(), DocumentError> {
+        validate_attributes(&self.html_attributes)?;
         validate_attributes(&self.body_attributes)?;
         for tag in &self.head {
             validate_attributes(tag.attributes())?;
         }
         for (index, slot) in self.body.iter().enumerate() {
-            validate_name(&slot.tag).map_err(|_| DocumentError::InvalidTag(slot.tag.clone()))?;
+            if !is_valid_tag_name(&slot.tag) {
+                return Err(DocumentError::InvalidTag(slot.tag.clone()));
+            }
             validate_attributes(&slot.attributes)?;
             // 重名 slot 让按名定位变成「随便命中一个」，两个 main 更会渲染出两个挂载点、两份 data-livecell-page，浏览器 runtime 随即挂到错的那个上。
             if self.body[..index]
@@ -194,19 +216,30 @@ impl Display for DocumentError {
 
 impl std::error::Error for DocumentError {}
 
-fn write_attributes(output: &mut String, attributes: &BTreeMap<String, String>) {
+fn write_attributes(output: &mut HtmlBuffer, attributes: &BTreeMap<String, String>) {
     for (name, value) in attributes {
-        output.push(' ');
-        push_escaped_attribute(output, name);
-        output.push_str("=\"");
-        push_escaped_attribute(output, value);
-        output.push('"');
+        output.push_static(" ");
+        output.push_attr_escaped(name);
+        output.push_static("=\"");
+        output.push_attr_escaped(value);
+        output.push_static("\"");
     }
+}
+
+fn is_valid_tag_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes[0].is_ascii_alphabetic()
+        && bytes
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 fn validate_attributes(attributes: &BTreeMap<String, String>) -> Result<(), DocumentError> {
     for name in attributes.keys() {
-        validate_name(name).map_err(|_| DocumentError::InvalidAttribute(name.clone()))?;
+        if !is_safe_attr_name(name) {
+            return Err(DocumentError::InvalidAttribute(name.clone()));
+        }
     }
     Ok(())
 }

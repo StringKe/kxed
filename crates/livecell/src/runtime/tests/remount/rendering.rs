@@ -15,7 +15,7 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
         .unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
-    let html = mounted.html.rendered();
+    let html = mounted.html.as_str();
     assert!(!html.contains("data-livecell-store"));
 
     let event = crate::ClientMessage {
@@ -31,7 +31,7 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
         payload: json!({"value": "alice"}),
         updates: vec![field_update("field:name", json!("alice"))],
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     let response = runtime.handle(event, &viewer).await.unwrap();
     assert!(!morph_html(&response).contains("data-livecell-store"));
 
@@ -64,7 +64,7 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
     // mount 时 field_store 为空对象：store 块只在有客户端写入后才出现。
-    assert!(!mounted.html.rendered().contains("data-livecell-store"));
+    assert!(!mounted.html.as_str().contains("data-livecell-store"));
 
     let event = crate::ClientMessage {
         version: crate::PROTOCOL_VERSION,
@@ -79,7 +79,7 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
         payload: json!({"value": "alice"}),
         updates: vec![field_update("field:name", json!("alice"))],
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     let response = runtime.handle(event, &viewer).await.unwrap();
     let html = morph_html(&response);
     assert!(html.contains(STORE_SCRIPT));
@@ -113,7 +113,7 @@ async fn oversized_store_snapshot_is_omitted_and_marked_truncated() {
         payload: json!({"value": "x"}),
         updates: vec![field_update("field:name", json!("a".repeat(128)))],
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     let response = runtime.handle(event, &viewer).await.unwrap();
     let html = morph_html(&response);
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
@@ -145,7 +145,7 @@ async fn mount_reasons_distinguish_initial_navigate_and_remount() {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
-    };
+     last_applied_seq: None, };
     runtime.handle(navigate, &viewer).await.unwrap();
     let dead = first.page.clone();
     let remounted = runtime
@@ -183,6 +183,7 @@ fn write(mounted: &MountedPage, revision: u64, path: &str, value: &str) -> crate
         payload: json!({"value": value}),
         updates: vec![field_update(&format!("field:{path}"), json!(value))],
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 
