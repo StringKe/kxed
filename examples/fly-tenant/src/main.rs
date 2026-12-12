@@ -53,6 +53,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())?
             .with_tenancy(Tenancy::Multi)
+            .with_role_labels(roles::role_labels())
             .with_tenant_login_home(seed::OPERATIONS, "/t/ops/users")?
             .with_registration()
             .with_account_brand(brand::account_brand("kxed"))
@@ -68,7 +69,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                     .members_resource()?
                     .with_role_options::<roles::BusinessRoles>();
                 let users = accounts.users_resource()?;
-                let tenants = accounts.tenants_resource()?;
+                let tenants = accounts.tenants_resource()?.with_initial_role(roles::ADMIN);
                 // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
                 let notifications = ready
                     .notifications()

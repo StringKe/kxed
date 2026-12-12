@@ -136,5 +136,22 @@ async fn sqlite_members_and_users_pages_log_the_impersonator() {
         (created["actor"].as_str(), created["impersonator"].as_str()),
         (alice_id.as_str(), carol_id.as_str())
     );
+
+    let tenants = crate::fly::account::TenantsResource::new(shared, "web");
+    let tenant =
+        json!({"id": "new-team", "name": "New team", "username": "erin", "role": "forged"});
+    assert!(tenants.create(&operator, &tenant).await.is_err());
+    assert!(!logs.0.lock().unwrap().iter().any(|entry| entry
+        .get("action")
+        .is_some_and(|action| action == "tenant.create")));
+    tenants
+        .with_initial_role("dispatch_lead")
+        .create(&operator, &tenant)
+        .await
+        .unwrap();
+    let created = logs.of("tenant.create");
+    assert_eq!(created["tenant"], "new-team");
+    assert_eq!(created["role"], "dispatch_lead");
+    assert_eq!(created["impersonator"], carol_id);
     super::drop_tables(&db).await;
 }

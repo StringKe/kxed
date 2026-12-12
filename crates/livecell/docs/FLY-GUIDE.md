@@ -669,13 +669,13 @@ key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhO
 
 ### 表与迁移
 
-把 `SeaOrmAccountService::migrations()` 放在迁移列表最前面，后面接上文章表 `CreateArticles`，并写一个 `DemoSeeder` 供命令行灌入初始演示文章（`FlyAccountPlugin::seaorm` 会在启动时自动建好认证和 session 表，不用手写迁移；详见 [业务表迁移](../../plugins/docs/SEAORM.md#业务表迁移) 与 [迁移与演示数据](../../../docs/guide/06-migrations.md#演示数据)）。
+迁移和账户插件使用同一份 `AccountTables`。把 `SeaOrmAccountService::migrations(account_tables())` 放在迁移列表最前面，后面接上文章表 `CreateArticles`，并写一个 `DemoSeeder` 供命令行灌入初始演示文章（`FlyAccountPlugin::seaorm` 会在启动时自动建好认证和 session 表，不用手写迁移；详见 [业务表迁移](../../plugins/docs/SEAORM.md#业务表迁移) 与 [迁移与演示数据](../../../docs/guide/06-migrations.md#演示数据)）。
 
 新建 `src/db.rs`：
 
 ```rust
 use crate::store::entity as article;
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::fly::seaorm::{AccountTables, SeaOrmAccountService};
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
@@ -692,12 +692,16 @@ const SEED: [(&str, &str, &str); 3] = [
     ("Interview the on-call team", "draft", "Ask what breaks most often."),
 ];
 
+pub(crate) fn account_tables() -> AccountTables {
+    AccountTables::with_prefix("newsroom_account").expect("valid account table prefix")
+}
+
 pub(crate) struct Migrator;
 
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        let mut migrations = SeaOrmAccountService::migrations();
+        let mut migrations = SeaOrmAccountService::migrations(account_tables());
         migrations.push(Box::new(CreateArticles));
         migrations
     }
@@ -877,7 +881,7 @@ impl Store {
 
 ### 接线
 
-更新 `src/main.rs`，用 `FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")` 接管账号路由与数据库 session（不要再重复注册 `SessionPlugin` 或 `AuthPlugin`）。数据库连上后会调用 `with_panels` 闭包，把面板挂到 `/t/{tenant}` 下。
+更新 `src/main.rs`。用 `FlyAccountPlugin::seaorm` 注册账户路由和数据库会话，避免重复注册 `SessionPlugin` 或 `AuthPlugin`。显式启用 `Tenancy::Multi`，再在 `with_panels` 回调里把面板挂到 `/t/{tenant}` 下。
 
 `src/main.rs` 的完整内容是：
 
@@ -887,7 +891,7 @@ mod db;
 mod home;
 mod store;
 
-use kxed::plugins::livecell::fly::Panel;
+use kxed::plugins::livecell::fly::{account::Tenancy, Panel};
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{style, FlyAccountPlugin, Layout, LivecellPlugin};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
@@ -898,17 +902,19 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().with_layout(Layout::new().with_styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
-    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?.with_panels(move |ready| {
-        let store = store::Store::new(ready.connection(), ready.accounts());
-        let articles = articles::Articles::new(store.clone());
-        Panel::new("newsroom", "/t/{tenant}", ready.accounts())
-            .tenant_parameter("tenant")
-            .brand(Brand::make("Newsroom"))
-            .dashboard("/", move || home::Home::new(store.clone()))
-            .resource(articles)
-            .register(&pages)?;
-        Ok(())
-    });
+    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles", db::account_tables())?
+        .with_tenancy(Tenancy::Multi)
+        .with_panels(move |ready| {
+            let store = store::Store::new(ready.connection(), ready.accounts());
+            let articles = articles::Articles::new(store.clone());
+            Panel::new("newsroom", "/t/{tenant}", ready.accounts())
+                .tenant_parameter("tenant")
+                .brand(Brand::make("Newsroom"))
+                .dashboard("/", move || home::Home::new(store.clone()))
+                .resource(articles)
+                .register(&pages)?;
+            Ok(())
+        });
     App::new()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
@@ -923,28 +929,27 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-需要给租户管理员提供「成员管理页」，给平台运维提供「全站用户与租户管理页」时，只需定义角色枚举并挂上内置的 `members_resource` 与 `users_resource`（详见 [内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) 与 [角色与权限](../../../docs/guide/07-auth.md#角色与权限)）：
+### 可选的成员、用户和租户管理页
 
-<!-- 不编译：这是上面 main 的扩展改法，可编译的完整版本见 examples/fly-tenant/src/main.rs -->
+应用通过 `Authorizer` 决定谁能管理成员、用户和租户。下面沿用 [fly-tenant 的角色与授权器](../../../examples/fly-tenant/src/roles.rs)。业务租户的 `admin` 可以管理本租户成员。运维租户 `ops` 的 `operator` 可以管理全站用户和租户。完整接法见 [main.rs](../../../examples/fly-tenant/src/main.rs)。
+
+<!-- 不编译：在上文 main 中替换账户插件的配置，roles 由应用提供 -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
-
-struct Roles;
-
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
-}
-
-let operators = Operators::in_tenant("ops", ["operator"]);
-let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
-    .with_roles::<Roles>()
-    .with_operators(operators)
+let authorizer = roles::TenantAuthorizer::default();
+let authz_install = authorizer.clone();
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles", db::account_tables())?
+    .with_tenancy(Tenancy::Multi)
+    .with_role_labels(roles::role_labels())
+    .with_tenant_login_home("ops", "/t/ops/users")?
+    .with_authorizer(std::sync::Arc::new(authorizer))
     .with_panels(move |ready| {
         let accounts = ready.accounts();
+        authz_install.install(accounts.clone());
         let store = store::Store::new(ready.connection(), accounts.clone());
         let articles = articles::Articles::new(store.clone());
-        let members = accounts.members_resource::<Roles>()?;
-        let users = accounts.users_resource::<Roles>()?;
+        let members = accounts.members_resource()?.with_role_options::<roles::BusinessRoles>();
+        let users = accounts.users_resource()?;
+        let tenants = accounts.tenants_resource()?.with_initial_role(roles::ADMIN);
         Panel::new("newsroom", "/t/{tenant}", accounts)
             .tenant_parameter("tenant")
             .brand(Brand::make("Newsroom"))
@@ -952,12 +957,17 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
             .resource(articles)
             .resource(members)
             .resource(users)
+            .resource(tenants)
             .register(&pages)?;
         Ok(())
     });
 ```
 
-挂载上述页面后，在服务器执行三条命令即可创建平台运维账号，登录后在 `/t/ops/users` 界面直接开户和建租户：
+`with_initial_role` 指定创建租户时首位成员的角色。省略它或传入无效的角色名时，获授权的用户只能查看租户列表和详情，直接提交创建请求也会被拒绝。
+
+`with_role_labels` 只设置本应用顶栏账户菜单的角色显示名。未配置的角色显示原值。`with_role_options` 限制成员页可填写的角色。两项配置都不授予权限。显示名使用 `Text::msg` 时，把相应的文案加入应用语言目录。详见[内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)。
+
+按示例的授权规则创建运维账号后，登录 `ops` 可在 `/t/ops/users` 开户，在 `/t/ops/tenants` 创建租户。
 
 ```bash
 ./newsroom fly tenant create ops Operations
@@ -965,19 +975,25 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 ./newsroom fly member add ops olivia --role operator
 ```
 
-如果你还想提供自定义的 HTTP 邀请接口或开放用户自助注册，可以直接调用 `ctx.fly_accounts()?`：
+### 自定义邀请接口与自助注册
 
-- 管理员拉人进租户接口（共享越权检查与末位管理员保护，见 [SeaOrmAccountService](FLY.md#参考实现-seaormaccountservice)）：
+`admin_of` 校验登录身份和凭据范围，并为审计绑定操作者。应用还需校验目标租户、邀请者的角色和可授予的角色。[邀请接口](../../../examples/fly-tenant/src/invite.rs)在查找目标用户前完成这些检查。
 
-<!-- 不编译：handler 片段，可编译完整版见 examples/fly-tenant/src/invite.rs -->
+<!-- 不编译：members.invite 的函数片段，input 是 InviteMember -->
 ```rust,ignore
-async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, Json(invite): Json<Invite>) -> Result<StatusCode, AppErr> {
-    let accounts = ctx.fly_accounts()?;
-    let admin = accounts.admin_of(&viewer).await?;
-    let user = admin.require_user_id(&invite.username).await?;
-    admin.add_member(user, &tenant, &invite.role).await?;
-    Ok(StatusCode::NO_CONTENT)
+let viewer = ctx.viewer()?;
+let accounts = ctx.fly_accounts()?;
+let admin = accounts.admin_of(&viewer).await?;
+if viewer.tenant() != Some(input.tenant.as_str())
+    || accounts.member_role_of(&viewer).await?.as_deref() != Some(roles::ADMIN)
+{
+    return Err(AppErr::forbidden().with_code("fly_account_denied"));
 }
+if !roles::BUSINESS_ROLES.contains(&input.role.as_str()) {
+    return Err(AppErr::unprocessable("role must be admin or member").with_code("fly_invalid_role"));
+}
+let user = admin.require_user_id(&input.username).await?;
+admin.add_member_in_tenant(user, &input.tenant, &input.role).await?;
 ```
 
 - 开放自助注册：在 `FlyAccountPlugin` 链上加 `.with_registration()` 即开启 `/account/register` 页面（见 [自助注册](FLY.md#自助注册)）；自定义 JSON 注册接口把路径加入 `auth.anonymous_paths` 后调用 `register` 即可（成功建立登录 session，重名返 409 `username_taken`，密码过短返 422 `password_too_short`）：
@@ -988,7 +1004,7 @@ let accounts = ctx.fly_accounts()?;
 let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.password).await?;
 ```
 
-- 运维扩展面板：登记 `Policy<AuthPrincipal>` 放行 `"impersonate"` 可开启客服模拟登录（见 [模拟登录](FLY.md#模拟登录)）；在 `with_panels` 里调 `ready.queue_admin()` 可挂队列与死信管理页（见 [队列页与死信页](FLY.md#队列页与死信页)），开 `inspect` 特性调 `ready.request_log()` 可挂请求日志页（见 [请求记录页](FLY.md#请求记录页)）。
+- [模拟登录](FLY.md#模拟登录)由应用授权器按 `Auth::Action::"Impersonate"` 检查操作者和目标账户。运维页面的接法见[队列页与死信页](FLY.md#队列页与死信页)和[请求记录页](FLY.md#请求记录页)。
 - 移动端 JWT 并存与上线预检：后台与移动端 API 共存时加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`（见 [认证合同](../../plugins/docs/AUTH.md)）；上线前跑 `config check` 可离线核对全部配置（见 [不在预检范围的项](../../../docs/CONFIGURATION.md#不在预检范围的项)）。
 
 ### 验证
@@ -999,7 +1015,7 @@ let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.
 cargo run
 ```
 
-第 2 步：另开一个终端，用内置的 `fly` 命令创建租户 `acme` 和管理员 `alice`（手工在终端跑 `fly user create` 会提示无回显输入密码，这里用临时文件重定向演示，用完删掉 `password.txt`）：
+第 2 步：另开一个终端，用内置的 `fly` 命令创建租户 `acme`，并给成员 `alice` 指定 `admin` 角色（手工在终端跑 `fly user create` 会提示无回显输入密码，这里用临时文件重定向演示，用完删掉 `password.txt`）：
 
 ```bash exec
 printf '%s\n' 'newsroom-demo-password' > password.txt
@@ -1039,9 +1055,9 @@ cargo run -- migrate status
 预期输出（可选账户脚手架表保持 `applied`，文章表变为 `pending`）：
 
 ```text output
-MIGRATION                             STATUS
-m20261011_000001_account_tables       applied
-m20261006_000001_create_articles      pending
+MIGRATION                                               STATUS
+m20261209_000001_account_tables_newsroom_account_users  applied
+m20261006_000001_create_articles                        pending
 ```
 
 ```bash exec
@@ -1085,7 +1101,7 @@ curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep 
 Ship the admin panel
 ```
 
-现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表，右上角自带个人账户菜单和租户切换下拉框。扩容多实例时只需共用同一个数据库与 `app.key`，按 [多实例集群](../../../docs/guide/16-cluster.md) 配好组网方式，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
+现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表。`alice` 只加入了 `acme`，顶栏显示个人账户菜单。加入多个租户后才显示租户切换菜单。扩容多实例时只需共用同一个数据库与 `app.key`，按 [多实例集群](../../../docs/guide/16-cluster.md) 配好组网方式，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
 
 ### 跨应用统一登录态（SSO）
 
@@ -1122,16 +1138,13 @@ shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>=
 多后台配合 SSO 部署时，可在面板上通过 `Panel::with_apps` 挂载应用切换器，并将运行期设置页（`SettingsPage`）、功能开关页（`FeaturesPage`）与只读操作审计日志页（`AuditLogResource`）统一收入运维面板：
 
 ```rust,ignore
-use kxed::plugins::features::FeaturesPage;
-use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::ops::AuditLogResource;
 use kxed::plugins::livecell::fly::{AppLink, Panel};
-use kxed::plugins::settings::SettingsPage;
+use kxed::plugins::settings::{FeaturesPage, SettingsPage};
 
-let operators = Operators::in_tenant("ops", ["operator"]);
-let settings = SettingsPage::<Billing>::new(app.clone(), operators.clone(), role_of.clone())?;
+let settings = SettingsPage::<Billing>::new(app.clone());
 let settings_gate = settings.clone();
-let features = FeaturesPage::new(app, operators.clone(), role_of)?;
+let features = FeaturesPage::new(app);
 let features_gate = features.clone();
 
 Panel::new("ops", "/ops", accounts)
@@ -1154,13 +1167,13 @@ Panel::new("ops", "/ops", accounts)
         move || features.clone(),
         move |viewer| features_gate.allows(viewer),
     )
-    .resource(AuditLogResource::new(operators)?)
+    .resource(AuditLogResource::new())
     .register(&runtime)?;
 ```
 
 - **应用切换器**：侧栏顶部的跨应用链接一律走浏览器原生整页跳转，不经 Livecell 内部拦截；未配置 `with_apps` 时零 DOM 变化。
-- **功能开关与设置页**：`SettingsPage` 与 `FeaturesPage` 共用同一套 `Operators` 运维门禁；在 `FeaturesPage` 中切换全局或范围覆写时，会自动绑定当前运维账号为审计操作者，联动 `FeaturesPlugin::with_audit_log()` 写入 `kxed_audit_log`。
-- **只读审计日志页**：`AuditLogResource` 直接读取已有的 `kxed_audit_log` 表，支持按类型、对象与操作者筛选分页查看变更前后 JSON 与脱敏字段摘要。
+- 设置页和功能开关页分别按 `Settings::Action::"ManageSettings"` 和 `Features::Action::"ManageFeatures"` 请求授权。`authorized_page` 根据 `allows` 决定是否显示导航。打开页面和写入时会再次检查权限。两页都可以用 `with_action` 指定其他动作。
+- 启用 `SettingsPlugin::with_audit_log()` 后，功能开关变更会记录当前操作者。[审计日志页](FLY.md#操作审计日志页)按 `Ops::Action::"ManageOps"` 请求授权，可按类型、对象与操作者筛选记录。
 
 ### 部署到反向代理之后
 

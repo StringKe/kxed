@@ -48,7 +48,7 @@ target/debug/kxed-example-fly-tenant &
 
 从登录页直接登录时，`olivia` 进入 `/t/ops/users`，`alice` 进入 `/t/acme/orders`。显式指定的站内返回路径优先。运维人员访问 `/t/ops/orders` 仍会收到 403。
 
-在业务租户中，管理员可以添加成员和修改成员角色。两处都只能选择 `admin` 或 `member`。运维人员以 `ops` 租户的 `operator` 身份管理全站用户，从「租户」页开通租户并指定首位管理员。模拟登录时不能选择自己或运维租户中的其他账户。
+在业务租户中，管理员可以添加成员和修改成员角色。两处都只能选择 `admin` 或 `member`。示例通过 `with_role_labels` 为这两个角色和运维角色 `operator` 登记中英文名称。运维人员在 `ops` 租户管理全站用户，从「租户」页开通租户并选择首位成员。示例用 `with_initial_role(roles::ADMIN)` 指定该成员的角色。去掉这项配置后，运维人员只能查看租户。模拟登录时不能选择自己或运维租户中的其他账户。
 
 登录页从 `/_livecell/assets/` 匿名加载样式和主题脚本。此配置只覆盖静态资源目录，Livecell 命令仍要求登录。
 

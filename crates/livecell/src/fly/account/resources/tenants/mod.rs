@@ -22,7 +22,7 @@ pub const ACTION_MANAGE_TENANTS: &str = "Account::Action::ManageTenants";
 pub struct TenantsResource {
     accounts: Accounts,
     action: Arc<str>,
-    initial_role: Arc<str>,
+    initial_role: Option<Arc<str>>,
     tenancy: Tenancy,
 }
 
@@ -31,7 +31,7 @@ impl TenantsResource {
         Self {
             accounts: Accounts::new(service, guard.as_ref()),
             action: Arc::from(ACTION_MANAGE_TENANTS),
-            initial_role: Arc::from("admin"),
+            initial_role: None,
             tenancy: Tenancy::Multi,
         }
     }
@@ -41,8 +41,10 @@ impl TenantsResource {
         self
     }
 
+    /// 应用指定新租户首位成员的角色。未配置或角色名无效时，获授权的用户只能查看租户。
     pub fn with_initial_role(mut self, role: impl Into<Arc<str>>) -> Self {
-        self.initial_role = role.into();
+        let role = role.into();
+        self.initial_role = is_valid_account_name(&role).then_some(role);
         self
     }
 
@@ -71,8 +73,7 @@ impl TenantsResource {
         self.authorized_actor(viewer).await?.ok_or_else(denied)
     }
 
-    async fn provision(&self, data: &Value) -> Result<(String, i64), ResourceError> {
-        let role = self.initial_role.as_ref();
+    async fn provision(&self, data: &Value, role: &str) -> Result<(String, i64), ResourceError> {
         let id = field(data, "id");
         let name = field(data, "name");
         if !is_valid_tenant_id(&id) {

@@ -441,7 +441,11 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     let (mut run_single, ops_single) = boot_app(Tenancy::Single).await;
     let accounts_single = run_single.state::<FlyAccounts>().unwrap();
     let users_single = accounts_single.users_resource().unwrap();
-    let tenants_single = accounts_single.tenants_resource().unwrap();
+    let tenants_single = accounts_single
+        .tenants_resource()
+        .unwrap()
+        .with_initial_role("dispatch_lead");
+    let data = json!({"id": "newco", "name": "NewCo", "username": "ops"});
     let authorizer: Arc<dyn Authorizer> = Arc::new(AllowAllOps);
     let viewer_single = Viewer::authenticated(ops_single.to_string())
         .with_guard("user")
@@ -456,16 +460,13 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     assert!(!access_single.allows(ResourceOperation::List));
     assert!(!access_single.allows(ResourceOperation::Create));
     let err = tenants_single
-        .create(
-            &viewer_single,
-            &json!({"id": "newco", "name": "NewCo", "username": "ops"}),
-        )
+        .create(&viewer_single, &data)
         .await
         .unwrap_err();
     assert_eq!(err.kind(), ResourceErrorKind::Denied);
     run_single.shutdown().await.unwrap();
 
-    // 2. Tenancy::Multi：TenantsResource 正常允许列表与开通租户。
+    // 2. Tenancy::Multi：应用指定首位成员角色后才能开通租户。
     let (mut run_multi, ops_multi) = boot_app(Tenancy::Multi).await;
     let accounts_multi = run_multi.state::<FlyAccounts>().unwrap();
     let tenants_multi = accounts_multi.tenants_resource().unwrap();
@@ -476,14 +477,19 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         .with_authorizer(authorizer);
     let access_multi = tenants_multi.access(&viewer_multi, None).await.unwrap();
     assert!(access_multi.allows(ResourceOperation::List));
-    assert!(access_multi.allows(ResourceOperation::Create));
-    let id = tenants_multi
-        .create(
-            &viewer_multi,
-            &json!({"id": "newco", "name": "NewCo", "username": "ops"}),
-        )
+    assert!(!access_multi.allows(ResourceOperation::Create));
+    let err = tenants_multi
+        .create(&viewer_multi, &data)
         .await
-        .unwrap();
+        .unwrap_err();
+    assert_eq!(err.kind(), ResourceErrorKind::Denied);
+    let admin = accounts_multi.admin().unwrap();
+    assert!(admin.find_tenant("newco").await.unwrap().is_none());
+
+    let tenants_multi = tenants_multi.with_initial_role("dispatch_lead");
+    let id = tenants_multi.create(&viewer_multi, &data).await.unwrap();
     assert_eq!(id, "newco");
+    let role = admin.find_role_in_tenant(ops_multi, &id).await.unwrap();
+    assert_eq!(role.as_deref(), Some("dispatch_lead"));
     run_multi.shutdown().await.unwrap();
 }

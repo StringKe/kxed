@@ -57,8 +57,6 @@ impl FlyAdmin<'_> {
         tenant: &str,
         role: &str,
     ) -> Result<bool, AppErr> {
-        self.check_role(tenant, role)?;
-        self.check_grant(tenant, role).await?;
         let added = self.admin.add_member_in_tenant(user, tenant, role).await;
         let added = added.map_err(|error| self.failure(error))?;
         if added {
@@ -80,7 +78,6 @@ impl FlyAdmin<'_> {
         tenant: &str,
         role: &str,
     ) -> Result<(), AppErr> {
-        self.check_role(tenant, role)?;
         self.admin
             .update_member_in_tenant(user, tenant, role)
             .await

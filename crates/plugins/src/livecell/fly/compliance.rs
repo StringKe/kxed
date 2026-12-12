@@ -73,9 +73,7 @@ impl FlyAccounts {
             .any(|name| name.trim().to_ascii_lowercase() == target)
     }
 
-    /// 停用或删除目标账户前的防误操作守卫：
-    /// 1. 命中 `protected_usernames` 的种子超管账户返回 `AccountError::ProtectedAccount`；
-    /// 2. 若已登记 `with_operators`，禁止停用或删除运维租户中最后一个启用中的运维账户。
+    /// 禁止停用或删除 `protected_usernames` 指定的账户。
     pub(super) async fn check_not_protected(&self, user_id: i64) -> Result<(), AccountError> {
         let service = self.service()?;
         let Some(admin) = service.admin_ref() else {

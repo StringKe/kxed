@@ -1,4 +1,4 @@
-//! Fly 账户身份与成员读取辅助（不再承载 `TenantRoles` / `Operators` / `ManagerGuard` 独立授权体系）。
+//! Fly 账户身份、成员读取和账户菜单显示名。
 
 use super::FlyAccounts;
 use crate::auth::AuthKind;
@@ -87,20 +87,18 @@ impl FlyAccounts {
         Ok(own.then_some(user))
     }
 
+    /// 应用为账户菜单登记角色显示名。键按原值匹配，不参与授权或成员写入。
+    pub fn with_role_labels(
+        mut self,
+        labels: impl IntoIterator<Item = (impl Into<String>, Text)>,
+    ) -> Self {
+        self.role_labels
+            .extend(labels.into_iter().map(|(key, label)| (key.into(), label)));
+        self
+    }
+
     pub(super) fn registered_role_label(&self, role: &str) -> Option<Text> {
-        match role.trim().to_ascii_lowercase().as_str() {
-            "owner" => Some(Text::literal("所有者")),
-            "super_admin" | "super-admin" | "superadmin" => {
-                Some(Text::msg("fly-iam-role-super-admin"))
-            }
-            "admin" | "administrator" => Some(Text::literal("管理员")),
-            "manager" => Some(Text::literal("主管")),
-            "operator" => Some(Text::literal("运维")),
-            "editor" => Some(Text::literal("编辑")),
-            "member" => Some(Text::msg("fly-members-label")),
-            "viewer" | "readonly" | "read_only" => Some(Text::literal("只读成员")),
-            _ => None,
-        }
+        self.role_labels.get(role).cloned()
     }
 
     /// 预检与 start 同一个判定：核对外部登录路径与 API Token 能力目录。
@@ -116,50 +114,44 @@ impl FlyAccounts {
 #[cfg(test)]
 mod tests {
     use super::FlyAccounts;
-    use kxed_livecell::fly::account::{
-        AccountError, AccountProfile, AccountService, AccountTenant,
-    };
+    use crate::livecell::fly::FlyAccountPlugin;
     use kxed_livecell::fly::PanelAccess;
-    use kxed_livecell::{Text, Viewer};
+    use kxed_livecell::Text;
     use std::sync::Arc;
 
-    struct DummyService;
-
-    impl AccountService for DummyService {
-        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
-            Ok(false)
-        }
-        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
-            Ok(false)
-        }
-        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
-            Err(AccountError::SignedOut)
-        }
-        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
-            Ok(())
-        }
-        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
-            Ok(Vec::new())
-        }
-        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
-            Ok(())
-        }
-    }
-
     #[test]
-    fn common_role_keys_map_to_localized_display_labels() {
-        let accounts =
-            FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
-        assert_eq!(accounts.role_label("owner"), Some(Text::literal("所有者")));
-        assert_eq!(accounts.role_label("admin"), Some(Text::literal("管理员")));
+    fn role_labels_are_app_local_and_match_the_stored_key_exactly() {
+        let accounts = Arc::new(FlyAccounts::deferred("/account", "/admin").unwrap());
+        for key in [
+            "owner",
+            "admin",
+            "manager",
+            "super_admin",
+            "member",
+            "read_only",
+        ] {
+            assert_eq!(accounts.role_label(key), None);
+        }
+        let first = FlyAccountPlugin::new(accounts.clone())
+            .with_role_labels([("lead", Text::msg("team-lead"))])
+            .with_role_labels([("admin", Text::literal("调度员"))]);
+        let second = FlyAccountPlugin::new(accounts.clone())
+            .with_role_labels([("lead", Text::literal("领队"))]);
         assert_eq!(
-            accounts.role_label("super_admin"),
-            Some(Text::msg("fly-iam-role-super-admin"))
+            first.accounts.role_label("lead"),
+            Some(Text::msg("team-lead"))
         );
         assert_eq!(
-            accounts.role_label("member"),
-            Some(Text::msg("fly-members-label"))
+            first.accounts.role_label("admin"),
+            Some(Text::literal("调度员"))
         );
-        assert_eq!(accounts.role_label("custom_role"), None);
+        assert_eq!(
+            second.accounts.role_label("lead"),
+            Some(Text::literal("领队"))
+        );
+        assert_eq!(accounts.role_label("lead"), None);
+        for key in ["Lead", " lead ", "administrator", "custom"] {
+            assert_eq!(first.accounts.role_label(key), None);
+        }
     }
 }

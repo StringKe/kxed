@@ -169,18 +169,22 @@ impl DashboardWidget for TenantOrders {
 
 ### 三种装配入口
 
-`kxed-plugins` 提供三档装配方式，最常用的是开箱即用的 `FlyAccountPlugin::seaorm(base, home)`（需开启 facade 的 `livecell-fly-seaorm` 及任一 `seaorm-*` 驱动 feature）：
+`kxed-plugins` 提供三档装配方式，最常用的是开箱即用的 `FlyAccountPlugin::seaorm(base, home, tables)`（需开启 facade 的 `livecell-fly-seaorm` 及任一 `seaorm-*` 驱动 feature）：
 
 <!-- 不编译：示意 main 里的接线，省略了 fly-tenant 其余的配置与注册；完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
-let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
-    let orders = Orders::new(ready.connection(), ready.accounts())?;
-    Panel::new("admin", "/t/{tenant}", ready.accounts())
-        .tenant_parameter("tenant")
-        .resource(orders)
-        .register(&runtime)?;
-    Ok(())
-});
+use kxed::plugins::livecell::fly::account::Tenancy;
+
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders", db::account_tables())?
+    .with_tenancy(Tenancy::Multi)
+    .with_panels(move |ready| {
+        let orders = Orders::new(ready.connection(), ready.accounts())?;
+        Panel::new("admin", "/t/{tenant}", ready.accounts())
+            .tenant_parameter("tenant")
+            .resource(orders)
+            .register(&runtime)?;
+        Ok(())
+    });
 App::new()
     .plugin(livecell)
     .plugin(SeaOrmPlugin::new().migrate::<Migrator>(lock))
@@ -191,23 +195,23 @@ App::new()
 
 | 入口 | 适用场景 | 自动管理的组件与约束 |
 | --- | --- | --- |
-| `FlyAccountPlugin::seaorm(base, home)` | 标准数据库后台（推荐） | 返回依赖 `SeaOrmPlugin` 的 `FlyDatabaseAccountPlugin`；自动建 `kxed_auth_subjects`、`kxed_auth_records`、`kxed_session_records` 表（审计列随 `audit.actor_id_type`，`session.backend` 禁写 `memory`/`redis`），在 `with_panels` 的 `FlyPanels` 中交出 `accounts()`、`connection()`、`notifications()`、`queue_admin()`、`request_log()` |
+| `FlyAccountPlugin::seaorm(base, home, tables)` | 标准数据库后台（推荐） | 返回依赖 `SeaOrmPlugin` 的 `FlyDatabaseAccountPlugin`；自动建 `kxed_auth_subjects`、`kxed_auth_records`、`kxed_session_records` 表（审计列随 `audit.actor_id_type`，`session.backend` 禁写 `memory`/`redis`），在 `with_panels` 的 `FlyPanels` 中交出 `accounts()`、`connection()`、`notifications()`、`queue_admin()`、`request_log()` |
 | `FlyAccountPlugin::database(accounts)` | 自定义 `AccountService`、调整 `SeaOrmAccountService::with_password_params` 或放入具名 guard | 自行构造 `Arc<FlyAccounts>`（`FlyAccounts::new(base, home, service)`，可选 `.with_guard(guard)?`），与 `seaorm` 共用数据库会话与认证表，但不读取 `fly.accounts.totp_key`；需连库构造时放入 `App::plugins_with` 闭包（详见 [运维命令教程](../../../docs/guide/04-commands.md#命令进程里各能力的结局)） |
-| `FlyAccountPlugin::new(accounts)` | 需要自选 Session 后端（如 Redis）或自定义认证存储 | 仅挂载账户路由；应用需自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions().with_access(accounts.clone())` |
+| `FlyAccountPlugin::new(accounts)` | 需要自选 Session 后端（如 Redis）或自定义认证存储 | 仅挂载账户路由；应用需自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions().with_authorizer(authorizer)` |
 
 关键装配与密钥规则：
 
-- **禁止重复注册**：使用 `seaorm` 或 `database` 时切勿再单独注册 `SessionPlugin` 或 `AuthPlugin`，否则预检与 start 都报 `plugin capability .. is provided by both ..`；需替换角色权限源或追加额外 API guard（如 JWT）时，直接在 `FlyDatabaseAccountPlugin` 上链式调用 `.with_access(source)` 或 `.guard(AuthGuard)`。
+- **禁止重复注册**：使用 `seaorm` 或 `database` 时切勿再单独注册 `SessionPlugin` 或 `AuthPlugin`，否则预检与 start 都报 `plugin capability .. is provided by both ..`；用 `FlyDatabaseAccountPlugin::with_authorizer` 指定应用授权器，用 `.guard(AuthGuard)` 追加 API guard。
 - **TOTP 密钥派生与轮换**：`seaorm` 入口读取 `fly.accounts.totp_key`（64 位十六进制）与 `fly.accounts.totp_issuer`；未显式配置 `totp_key` 时自动从 `app.key` 派生并跟随 `app.previous_keys` 轮换（显式密钥的旧值配在 `fly.accounts.previous_totp_keys`，下线旧密钥前运行 `fly totp rekey` 批量重加密）。
 - **具名 Guard 与路由策略**：账户默认归属 `auth.default_guard`；经 `FlyAccounts::with_guard(guard)?` 放入其他 guard 时须配 `auth.guard_paths`（见 [不在预检范围的项](../../../docs/CONFIGURATION.md#不在预检范围的项)）。插件通过 `kxed_plugins::auth::AnonymousPaths` 的 `register_exact` 精确放行自身账户路由（含可选 `register`）并发布 `LoginPageRegistration`；禁在 `auth.required_paths` 收紧，开启 `AuthorizationPlugin` 时须列入 `authorization.public_paths`。`base` 与 `home` 仅限 ASCII 且 `home` 不可位于 `base` 下。
 - **反向代理与客户端 IP**：公网部署须同时注册 `SecurityPlugin` 并配置 `security.trusted_proxy.policy`（`forwarded_headers` 配 `security.trusted_proxy.cidrs`，或直连配 `peer`）；若未注册或保持 `unset`，启动时将输出安全 warn 日志（反代后所有请求退化为同一来源 IP 会导致全站误触发登录限流，详见 [Fly 教程](FLY-GUIDE.md#部署到反向代理之后)）。
 
 ### 角色检查、身份提取与 JSON 两步登录
 
-`FlyAccounts` 同时实现 `AuthSessionValidator`、`PanelAccess` 与 `GuardAccess`：
+`FlyAccounts` 实现了 `AuthSessionValidator` 和 `PanelAccess`。业务权限由应用的 `Authorizer` 判定。
 
-- **角色与账户 ID 提取**：HTTP handler 中 `ctx.require_role("admin").await?` 直接校验当前选中租户内的成员角色；业务 service 行级鉴权调 `FlyAccounts::member_role_of(&viewer).await?`（仅认账户所属 guard 且拒绝收窄了 abilities 的非 `*` token，见 [AUTH 的 token 范围](../../plugins/docs/AUTH.md#签发与使用)）。从 `Viewer` 提取账户 ID 统一调 `accounts.actor_of(&viewer).await?` 取 `actor.id()`（自写 `AccountService` 用 `GuardBinding::account_id_of(&viewer)`；底层 `kxed_livecell::fly::account::account_id(subject)` 仅做规范十进制解析，不验 guard）。
-- **错误转换**：`FlyAccounts` 运行期方法（`admin`、`admin_for`、`admin_of`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）统一返回 `AppErr`，在 HTTP handler 中直接 `?`，在 Resource Store 中写 `.map_err(into_resource_error)?`；装配期配置错误返回 `PluginError::Config` 或 `GuardNameError`。
+- **读取角色和账户 ID**。`accounts.member_role_of(&viewer).await?` 查询当前租户中的角色。跨 guard 或使用不含 `*` 的受限 API token 时返回 `None`。需要账户 ID 时调用 `accounts.actor_of(&viewer).await?.id()`。自定义 `AccountService` 可用 `GuardBinding::account_id_of(&viewer)` 同时校验 guard 和账户 ID。
+- **错误转换**：`FlyAccounts` 运行期方法（`admin`、`admin_for`、`admin_of`、`actor_of`、`member_role_of`、`is_session_valid`）统一返回 `AppErr`，在 HTTP handler 中直接 `?`，在 Resource Store 中写 `.map_err(into_resource_error)?`；装配期配置错误返回 `PluginError::Config` 或 `GuardNameError`。
 - **SPA / 移动端 JSON 登录第一步（`FlyTwoFactor::login`）**：开启 `livecell-fly` 后调 `let accounts = ctx.fly_two_factor()?;` 再调 `accounts.login(username, password, Some(tenant)).await?`。未开 TOTP 返回 `LoginStep::Authenticated(principal)`，用 `accounts.auth_sessions().issue_token(principal, options)` 签发（签发时才核对租户成员资格，核对前切勿信任 `principal.tenant`；传 `None` 签出的 token 无角色）；已开 TOTP 返回 `LoginStep::Challenge(challenge)`。
 - **SPA / 移动端 JSON 登录第二步（`FlyTwoFactor::verify`）**：调 `accounts.verify(challenge, code).await?` 校验验证码；码错误返回 401 `invalid_two_factor`，挑战过期或账户变更返回 401 `invalid_login_challenge`。与网页端共享每账户 300 秒 `MAX_CHALLENGE_FAILURES`（5 次）额度，满额返回 429 `rate_limited`，失败均经 `AuthSessions::record_login_rejection` 发送 `AuthEvent::LoginFailed` / `LoginRateLimited`。
 - **Panel 仅受 Cookie 会话**：Panel 每次操作都会复查认证记录，仅接受 Cookie 建立的会话（`HttpOnly`、`path = "/"`，`Viewer::auth_session()` 绑定当次登录）；同一账户签发的 `kxt2_` API token 与 JWT 访问 Panel 一律拒绝。
@@ -261,7 +265,7 @@ App::new()
 | `InvalidCredentials` | 401 | 422（JSON 登录接口为 401 `invalid_credentials`） | `Denied` |
 | `SignedOut` | 401 | 401 | `Denied` |
 | `ChallengeInvalid` | 401 | 401，code `invalid_login_challenge` | `Denied` |
-| `Denied` | 403（挑战页转为 `ChallengeInvalid`） | 403，code `fly_account_denied`（含 `admin_for` 越权） | `Denied` |
+| `Denied` | 403（挑战页转为 `ChallengeInvalid`） | 403，code `fly_account_denied` | `Denied` |
 | `NotFound` | 404 | 404 `the account does not exist` | `NotFound` |
 | `NotMember` | 404 | 404 `the account is not a member of the tenant`，code `fly_member_not_found` | `NotFound` |
 | `LastManager` | 409 | 409，code `fly_last_manager_conflict` | `Conflict` |
@@ -311,37 +315,25 @@ App::new()
 - **统一规整**：`create_user`、`find_user_id`、`find_by_username` 与 `login` 均先对用户名做 NFKC 归一化、转小写并去首尾空白（如 `Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 视为同一账户，重音字母如 `josé` 与 `jose` 保持区分；MySQL/TiDB 统一为 `utf8mb4_bin` 字节比较，PostgreSQL 前缀检索走 `COLLATE "C"` 字节序索引）。若历史库存在规整冲突（如 `Alice` 与 `alice`），迁移会报错指出冲突行 ID，需用 `./app fly user show --id <ID>` 核对后删除或改名再跑 `migrate up`。
 - **字符与长度校验**：密码至少 `MIN_PASSWORD_CHARS`（默认 12，本地 `KXED_ENV=local` + debug 构建下可通过 `fly.accounts.min_password_chars` 调低至 ≥ 1；不足返回 `PasswordRejected`）；用户名、显示名、租户名与角色名须非空、无首尾空白、`<= 80` 字符，且不含控制字符、双向控制符或 `Default_Ignorable_Code_Point`（如零宽空格与 emoji 变体选择符，违规返回 `InvalidName`）；租户 ID 还须满足路径段规则 `is_valid_tenant_id`（不含 `/`，不为 `.` 或 `..`）。
 
-#### 管理面（`AccountAdmin` / `FlyAdmin`）与管理员守卫
+#### 账户管理接口与授权
 
-管理面绕过登录表单直接操作账户数据，按调用层级分为三个类型：
+应用在调用 `FlyAdmin` 前检查操作者能否对目标账户或租户执行该操作。`FlyAdmin` 不设置角色等级，也不保证租户保留最后一名管理员。需要这些限制时，由应用在业务写入路径中实施。
 
-| 类型 | 适用角色 | 获取与调用方式 |
-| --- | --- | --- |
-| `AccountAdmin` / `AccountAdminRef` | 自定义 `AccountService` 实现方 | 实现 `account::AccountAdmin` trait（含 `create_tenant`、`provision_tenant`、`find_tenant`、`create_user`、`find_user_id`、`find_by_username`、`find_by_id`、`find_security_stamp`、`list_users`、`list_users_by_prefix`、`set_disabled`、`set_password`、`delete_user`、`min_password_chars`、`list_members`、`add_member`、`update_member`、`remove_member`、`find_role`、`import_totp`、`reset_totp` 及返回 `TotpRekey { rekeyed, unreadable }` 的 `rekey_totp`），`admin_ref()` 返回 `Some(AccountAdminRef::new(self))` |
-| `FlyAdmin`（无调用者上限） | CLI 命令、Seeder、后台任务 | 调 `ctx.fly_accounts()?.admin()?` 获取，不校验操作者角色上限，默认保住已登记的租户管理员 |
-| `FlyAdmin`（代登录者操作） | 业务 HTTP handler 或自定义页面 | 调 `accounts.admin_of(&viewer).await?`（等价于 `actor_of` + `admin_for`，`viewer` 在 HTTP 下取 `RequestViewer`；匿名返回 401 `unauthorized`，跨 guard 或收窄 token 返回 403 `fly_account_denied`；切勿在请求入口使用仅供内部命令/测试的 `FlyActor::trusted_unchecked`） |
+| 入口 | 用途 |
+| --- | --- |
+| `AccountAdmin` / `AccountAdminRef` | 自定义账户服务实现 [`AccountAdmin`](../src/fly/account/admin.rs)，在 `AccountService::admin_ref()` 中返回 `Some(AccountAdminRef::new(self))` |
+| `ctx.fly_accounts()?.admin()?` | 供初始化脚本和后台任务直接管理账户，不绑定登录者 |
+| `accounts.admin_of(&viewer).await?` | 等价于 `actor_of` 后调用 `admin_for`。校验身份、guard 和凭据范围，并为审计绑定操作者。匿名返回 401，跨 guard 或受限 token 返回 403 `fly_account_denied` |
 
-在 HTTP handler 中代当前登录者管理成员的写法（清空最后一名管理员返回 409 `fly_last_manager_conflict`，完整示例见 [`examples/fly-tenant/src/invite.rs`](../../../examples/fly-tenant/src/invite.rs)）：
+单组织的 `add_member`、`update_member` 和 `remove_member` 操作默认组织。多租户应用使用对应的 `*_in_tenant` 方法，显式传入租户 ID。[邀请接口示例](../../../examples/fly-tenant/src/invite.rs)先核对目标租户、邀请者的当前角色和可授予的角色，再调用 `add_member_in_tenant`。
 
-<!-- 不编译：片段在 handler 里，viewer 是参数 RequestViewer，user 是要改的目标账户 -->
-```rust,ignore
-let accounts = ctx.fly_accounts()?;
-let admin = accounts.admin_of(&viewer).await?;
-admin.add_member(user, "acme", "member").await?;
-admin.update_member(user, "acme", "admin").await?;
-admin.remove_member(user, "acme").await?;
-```
-
-`ManagerGuard` 与跨表删号事务约定：
-
-- **事务内防清空管理员（`ManagerGuard`）**：`update_member` 与 `remove_member` 在事务内按 `user_id` 升序加锁后执行 `ManagerGuard::check`。`ManagerGuard::keep(&managers)` 保证租户至少留一名管理员（`ManagerGuard::ALLOW_NONE` 显式允许清空，可通过 `with_manager_guard` 传入）；`.with_actor(actor, R::ROLES)` 限制管理员不能改自己且只能操作角色不高于自己的成员（`add_member` 用 `.check_grant`）；`.with_operators_in(accounts.operators(), tenant)` 仅在运维租户内解除运维人员的角色上限。经 `admin_for(actor)` 调用全站写方法（开户、建租户、停用、改密、删号、TOTP 运维）则要求调用者属于 `with_operators` 登记的运维人员。
 - **查询返回与外键约束**：用户查询返回 `AccountRecord`，成员查询返回 `MemberRecord`。`delete_user` 在单事务内清理账户、成员、恢复码与限流计数（`fly user delete` 另按 `RevokeScope::All` 撤销认证记录）；若业务表有外键引用该账户，返回 `Referenced`（409 `account_referenced`）。
 - **同事务连带删号（`delete_user_within`）**：需在同一数据库事务中先删业务数据再删账户时，开启 `livecell-fly-seaorm` 后调用 `admin_of(&viewer).await?.delete_user_within(&txn, user).await?`（或 `admin()?.delete_user_within(..)`）。若底层非 `SeaOrmAccountService` 返回 500 `fly_account_service_mismatch`；若事务连错数据库返回 `WrongDatabase`（500 `account_transaction_database_mismatch`；PostgreSQL 缺少 `pg_control_system()` 权限时返回 `Unavailable`，排查见 [排查表](../../../docs/guide/troubleshooting.md)）。
 - **SDUI 原生组件边界**：SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 仅提供纯 HTML 表单样式，不包含身份建立与服务调用逻辑（配置项总表见 [Configuration](../../../docs/CONFIGURATION.md)）。
 
 ### 账户运维命令
 
-注册 `FlyAccountPlugin` 后，应用二进制自带 16 条 `./app fly ...` 运维子命令（底层经 `FlyAccounts::admin()` 写入，通用 `--json` / `--force` 规则见[运维命令教程](../../../docs/guide/04-commands.md)，退出码定义见 [SPEC 第 2 节](../../../docs/SPEC.md#2-应用依赖和入口)；新库首次执行命令前请先运行 `./app migrate up`）：
+注册 `FlyAccountPlugin` 后，应用二进制自带 16 条 `./app fly ...` 运维子命令（通过 `FlyAdmin` 写入，通用 `--json` / `--force` 规则见[运维命令教程](../../../docs/guide/04-commands.md)，退出码定义见 [SPEC 第 2 节](../../../docs/SPEC.md#2-应用依赖和入口)；新库首次执行命令前请先运行 `./app migrate up`）：
 
 | 命令 | 作用说明 | 标准输入 |
 | --- | --- | --- |
@@ -353,14 +345,18 @@ admin.remove_member(user, "acme").await?;
 | `fly user disable <username>` | 停用账户并使现有会话失效，保留成员关系与业务数据（破坏性命令） | 无 |
 | `fly user enable <username>` | 重新启用账户 | 无 |
 | `fly user delete <username>` | 删除账户、成员与 TOTP 数据并撤销全部认证记录（破坏性命令） | 无 |
-| `fly member add <tenant> <username> --role <ROLE>` | 将账户加入已存在的租户并赋予角色 | 无 |
-| `fly member update <tenant> <username> --role <ROLE> [--manager-role <ROLE>... \| --allow-no-manager]` | 修改成员角色（无需确认，默认保住已登记管理员角色） | 无 |
-| `fly member remove <tenant> <username> [--manager-role <ROLE>... \| --allow-no-manager]` | 将成员移出租户并失效该租户会话（破坏性命令） | 无 |
+| `fly member add <tenant> <username> --role <ROLE> [--dry-run]` | 将账户加入已存在的租户并赋予角色 | 无 |
+| `fly member update <tenant> <username> --role <ROLE> [--manager-role <ROLE>... \| --allow-no-manager] [--dry-run]` | 修改成员角色，无需确认 | 无 |
+| `fly member remove <tenant> <username> [--manager-role <ROLE>... \| --allow-no-manager] [--dry-run]` | 将成员移出租户并失效该租户会话（破坏性命令） | 无 |
 | `fly member show <tenant> <username>` | 查看账户在指定租户内的角色 | 无 |
 | `fly member list <tenant> [--after <id>] [--limit <n>]` | 按账户 ID 升序分页列出租户成员（默认 64，上限 256） | 无 |
 | `fly totp import <username>` | 迁入外部已绑定的 base32 TOTP 密钥、清空恢复码并失效会话（破坏性命令） | base32 密钥 |
 | `fly totp reset <username>` | 清除 TOTP 密钥与恢复码并失效会话，退回纯密码登录（破坏性命令） | 无 |
 | `fly totp rekey` | 将轮换前密钥加密或无版本前缀的 TOTP 密文批量重加密为当前密钥，输出 `rekeyed` 与 `unreadable` | 无 |
+
+`fly member update` 和 `fly member remove` 默认不预设管理员角色。显式传入 `--manager-role admin` 时，命令会检查本次变更是否会移除最后一名持有指定角色的成员。可重复传入 `--manager-role`，保留其中任一角色即可。`--allow-no-manager` 显式跳过检查，与 `--manager-role` 互斥。
+
+`--dry-run` 预演和实际执行使用相同的检查。检查和写入分两步进行，多个进程并发操作时无法保证至少留下一名管理员。
 
 命令行交互、自动化管道与密钥轮换细则：
 
@@ -391,9 +387,7 @@ pass show app/alice | ./app fly user create alice
 | 名称/角色违反字符或长度规则，或租户 ID 含 `/`、`.`、`..` | `the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than 80 characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or ..`（code `fly_invalid_name`） | 1 |
 | 删除账户仍被业务表外键引用 | `other rows still reference the account through a foreign key; delete them first, nothing was changed`（code `account_referenced`） | 1 |
 | `fly member add` 已是成员但角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，提示改用 `fly member update`（code `fly_role_conflict`） | 1 |
-| 改角色或移出会清空租户最后一名管理员 | `user <name> is the last member of tenant <tenant> holding <role>; nothing was changed, pass --allow-no-manager to leave the tenant without a manager`（code `fly_last_manager_conflict`） | 1 |
-| 未登记 `TenantRoles` 且未传 `--manager-role` / `--allow-no-manager` | `the application registers no TenantRoles (with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)); pass --manager-role <ROLE> or --allow-no-manager`（code `usage`） | 64 |
-| `--role` 不在已登记的 `TenantRoles` 清单内 | `--role <ROLE> is not a role registered for tenant <tenant>; choose one of: admin, member`（code `usage`） | 64 |
+| 指定 `--manager-role` 后，变更会移除最后一名持有指定角色的成员 | `user <name> is the last member of tenant <tenant> holding <role>; nothing was changed, pass --allow-no-manager to leave the tenant without a manager`（code `fly_last_manager_conflict`） | 1 |
 | 目标租户不存在 / 同 ID 租户已存在但异名 | `tenant <id> does not exist`（`fly_tenant_not_found`） / `tenant <id> already exists with the name "<name>"; nothing was changed`（`fly_tenant_name_conflict`） | 1 |
 | 账户不存在或非该租户成员 | `user <name> does not exist`（或 `user id <ID> does not exist`）、`user <name> is not a member of tenant <tenant>`（code `fly_member_not_found`） | 1 |
 | 数据库不可达或未执行迁移 | `Account service unavailable; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)` | 69 |
@@ -401,7 +395,7 @@ pass show app/alice | ./app fly user create alice
 
 ### 内置成员页与用户管理页
 
-成员页和用户页的用户名可以换行。窄屏卡片会保留长用户名末尾的本人标记。
+成员页和用户页的用户名可以换行。窄屏卡片会保留长用户名末尾的本人标记。顶栏账户菜单默认显示存储的角色名。应用可以在账户插件或数据库组合插件上调用 `.with_role_labels([("lead", Text::msg("team-lead"))])`，用应用语言目录显示名称。角色键按原值精确匹配，未登记的键保留原名。登记显示名不会授予权限，也不会把角色加入成员页的可选项。
 
 多租户模式下，账户页只在已经选中唯一租户时隐藏它的切换入口。若会话还没有选中租户，例如刚开始模拟登录，用户仍可进入唯一可用的租户。单组织模式始终隐藏切换入口。
 
@@ -411,7 +405,9 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 | --- | --- | --- |
 | `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员、添加已有用户、改角色和移除成员 |
 | `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户和新建用户。停用、重置密码、重置两步验证和删除需要再次确认操作者本人的密码 |
-| `TenantsResource` | `Account::Action::ManageTenants` | 运维租户的 operator 可以在多租户模式下开通租户并指定首位管理员。初始角色默认为 `admin`，可通过 `with_initial_role` 设置 |
+| `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户 |
+
+升级时，原先依赖自动写入 `admin` 的应用需要在租户资源上显式调用 `with_initial_role`。省略配置或角色名不符合账户名称规则时，已获授权的用户只能查看租户列表和详情。直接提交创建请求也会被拒绝。角色由服务端配置决定，表单里的角色字段不会改变它。现有租户和成员不受影响。
 
 成员页默认使用文本框输入角色。应用可在创建资源时指定可选角色，添加成员和修改角色共用一份清单。服务端拒绝清单之外的值。这个清单只限制角色字段的取值，管理权限仍由应用判定。
 
@@ -431,7 +427,7 @@ impl MemberRoleOptions for BusinessRoles {
 
 let members = accounts.members_resource()?.with_role_options::<BusinessRoles>();
 let users = accounts.users_resource()?;
-let tenants = accounts.tenants_resource()?;
+let tenants = accounts.tenants_resource()?.with_initial_role("admin");
 ```
 
 在独立运维租户中初始化首个运维账号。
@@ -469,7 +465,8 @@ let tenants = accounts.tenants_resource()?;
 
 <!-- 不编译：应用侧在 FlyAccountPlugin 与 Panel 上启用个人 API Token 自助管理页示例 -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::{AbilityOption, FlyAccountPlugin, Panel};
+use kxed::plugins::livecell::fly::{account::AbilityOption, Panel};
+use kxed::plugins::livecell::FlyAccountPlugin;
 
 fn token_abilities() -> Vec<AbilityOption> {
     vec![
@@ -479,14 +476,14 @@ fn token_abilities() -> Vec<AbilityOption> {
 }
 
 // 1) 在账户中心挂载 {base}/tokens 并开启能力目录白名单与认证审计
-let fly = FlyAccountPlugin::seaorm("/account", "admin")
+let fly = FlyAccountPlugin::seaorm("/account", "/admin", db::account_tables())?
     .with_api_tokens(token_abilities())
     .with_audit_log()
-    .with_panels(|panels| {
+    .with_panels(move |panels| {
         // 2) 在后台面板挂载 {panel}/account/tokens（侧栏与用户菜单自动显示入口）
-        Panel::new("/admin", "控制台", panels.accounts())
+        Panel::new("admin", "/admin", panels.accounts())
             .with_api_tokens(token_abilities())
-            .register(&panels.runtime())?;
+            .register(&runtime)?;
         Ok(())
     });
 ```
@@ -501,31 +498,16 @@ Fly 内置两个异步任务运维 Resource：`ops::QueuesResource`（「队列�
 
 Fly 本身不直接依赖 `kxed-runtime`，而是通过 `ops::QueueAdmin` trait 读取数据：开启 `livecell-fly` 后，kxed 自动用 `TaskService` 注册实现，可在 `with_panels` 回调中经 `FlyPanels::queue_admin()` 取出（采用 `FlyAccountPlugin::new` 手动接线时，在后续 plugin 的 `start` 中调 `ctx.require_state::<Arc<dyn QueueAdmin>>()` 取出）：
 
-<!-- 不编译：只示意 with_panels 回调，账户 plugin 与 LivecellPlugin 的完整接线见上文与 examples/fly-tenant -->
+<!-- 不编译：在 with_panels 回调中挂载运维页，runtime 来自 LivecellPlugin -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
-use kxed::plugins::livecell::fly::{into_resource_error, Panel};
-use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin, Viewer};
+use kxed::plugins::livecell::fly::Panel;
 
-let livecell = LivecellPlugin::new();
-let runtime = livecell.runtime();
-let accounts = FlyAccountPlugin::seaorm("/account", "/ops")?
-    .with_operators(operators)
-    .with_panels(move |ready| {
-        let admin = ready.queue_admin().ok_or("the queue pages need the kxed `livecell-fly` feature")?;
-        let accounts = ready.accounts();
-        let operators = accounts.operators().cloned().ok_or("call with_operators on the account plugin")?;
-        let roles = accounts.clone();
-        let role_of = move |viewer: Viewer| {
-            let accounts = roles.clone();
-            async move { accounts.member_role_of(&viewer).await.map_err(into_resource_error) }
-        };
-        Panel::new("ops", "/ops", accounts)
-            .resource(QueuesResource::new(admin.clone(), operators.clone(), role_of.clone())?)
-            .resource(DeadLettersResource::new(admin, operators, role_of)?)
-            .register(&runtime)?;
-        Ok(())
-    });
+let admin = ready.queue_admin().ok_or("queue admin unavailable")?;
+Panel::new("ops", "/ops", ready.accounts())
+    .resource(QueuesResource::new(admin))
+    .resource(DeadLettersResource::new())
+    .register(&runtime)?;
 ```
 
 两张运维页的功能对比：
@@ -537,7 +519,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/ops")?
 
 权限、数据源与审计边界：
 
-- **仅限运维访问**：两页 `access` 均在服务端校验当前租户等于 `Operators::tenant` 且 `role_of` 角色属于 `Operators::roles`；非运维人员隐藏导航且直接访问返回 403，每次写动作前重读角色。
+- 队列和死信页的访问、查询与写入由运维 procedure 按 `Ops::Action::"ManageOps"` 授权。页面判断能否执行具体操作时，队列默认检查 `Ops::Action::ManageQueues`，死信默认检查 `Ops::Action::ManageDeadLetters`。应用可用 `with_action` 替换对应的页面动作。[示例授权器](../../../examples/fly-tenant/src/roles.rs)仅允许运维租户中未模拟登录的 `operator` 执行这些操作。
 - **集群口径与内存退化**：积压计数来自 `TaskService::backlog()` 的共享存储聚合（无声明认领的孤立任务名用 CLI `task list` 查看；显式内存模式下积压恒为 0、死信为空、暂停仅作用于当前进程）。死信翻页固定首屏快照边界，批量重放遇中途存储故障会停在当前条并保留已重放项。
 - **日志与监控分工**：每次写操作成功记录 `target = "kxed::livecell"` 的 info 日志 `Fly ops page write`（含 `action` 为 `queue.pause` / `queue.resume` / `dead_letter.replay` / `dead_letter.purge`、`guard`、`subject`、`targets`）；页面不内置实时轮询与吞吐曲线，历史趋势统一查看 `/metrics` 接入的 Prometheus 与 Grafana 面板（见 [observability](../../../deploy/observability/README.md)）。
 
@@ -547,15 +529,15 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/ops")?
 
 同时开启 `livecell-fly` 与 `inspect` 且 `InspectPlugin` 处于启用状态（release 构建须显式配置 `inspect.enabled = true`）时，`FlyPanels::request_log()` 返回 `Some(log)`，否则返回 `None`：
 
-<!-- 不编译：接在上文 with_panels 回调里，accounts、admin、operators、role_of 与 runtime 同上 -->
+<!-- 不编译：在上文运维面板注册前按需挂载请求记录页 -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::ops::RequestsResource;
 
-let mut panel = Panel::new("ops", "/ops", accounts)
-    .resource(QueuesResource::new(admin.clone(), operators.clone(), role_of.clone())?)
-    .resource(DeadLettersResource::new(admin, operators.clone(), role_of.clone())?);
-if let Some(log) = ready.request_log() {
-    panel = panel.resource(RequestsResource::new(log, operators, role_of)?);
+let mut panel = Panel::new("ops", "/ops", ready.accounts())
+    .resource(QueuesResource::new(admin))
+    .resource(DeadLettersResource::new());
+if ready.request_log().is_some() {
+    panel = panel.resource(RequestsResource::new());
 }
 panel.register(&runtime)?;
 ```
@@ -566,7 +548,7 @@ panel.register(&runtime)?;
 | --- | --- |
 | 列表视图 | 按时间倒序游标翻页：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
 | 详情视图 | 请求头尾摘要、按 SQL 形状聚合的调用统计（语句模板、次数、耗时、失败数）及请求期间捕获的 warn/error 日志 |
-| 权限与脱敏 | 准入规则与队列页一致（仅限 `Operators` 运维人员，纯只读）；不记录 query string、请求头、请求体与 SQL 绑定参数（详见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
+| 权限与脱敏 | 由应用授权器检查 `Ops::Action::"ManageOps"`。只读，不记录 query string、请求头、请求体与 SQL 绑定参数（详见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
 | 单实例内存范围 | 仅展示当前连接落点实例内存中的近期请求（淘汰后打开详情返回 404，重启清空）；多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
 
 ## 侧栏多应用切换器
@@ -578,15 +560,13 @@ panel.register(&runtime)?;
 
 ## 操作审计日志页
 
-`ops::AuditLogResource` 是内置只读操作审计日志页（导航与标题「审计日志」，路由 `{panel}/audit-logs`），通过 `ops::AuditLogSource` 直接查询框架已有的 `kxed_audit_log` 表，绝不另建重复审计表。
-
-开启 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 在启动阶段自动将 `SeaOrmAuditLog` 注册为 `Arc<dyn AuditLogSource>`，并在 `FlyPanels::audit_log()` 中暴露同一数据源，配合 `ops.audit_log.*` procedure 与 `Operators` 运维门禁即插即用：
+通过 `panel.resource(AuditLogResource::new())` 挂载只读「审计日志」页，路径为 `{panel}/audit-logs`。`ops.audit_log.*` 通过 `ops::AuditLogSource` 查询已有的审计日志，默认使用 `kxed_audit_log`。开启 `livecell-fly-seaorm` 时，可从 `FlyPanels::audit_log()` 获取数据源。
 
 | 能力 | 说明 |
 | --- | --- |
 | 列表筛选与分页 | 按 `id DESC` 游标分页，支持按 `kind`（`entity` / `record` / `auth`）、`entity`（表名或业务实体名）与 `actor_id` 筛选 |
 | 详情与脱敏展示 | 展示完整元数据、格式化 `changes` JSON（含 `before` / `after`），并将 `redacted` 脱敏字段名单独摘要展示，绝不暴露敏感明文 |
-| 权限与只读性 | 仅对 `Operators` 登记的运维人员开放，不声明任何写操作 procedure |
+| 权限与只读性 | 应用授权器检查 `Ops::Action::"ManageOps"`，该页只提供查询操作 |
 
 ## Resource 与页面
 

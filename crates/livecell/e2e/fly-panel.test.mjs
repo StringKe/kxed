@@ -262,6 +262,7 @@ describe('fly-tenant panel topbar', () => {
         await page.locator('.kxed-user-menu-trigger').click()
         await page.getByRole('menuitem', { name: 'Sign out', exact: true }).waitFor()
         const menuPanel = page.locator('.kxed-user-menu [role="menu"]')
+        assert.match(await menuPanel.innerText(), /Administrator/)
         await menuPanel.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
         const menu = await covered(menuPanel)
         assert.ok(menu.length > 0 && menu.every((hit) => hit.inside), JSON.stringify({ viewport, menu }))

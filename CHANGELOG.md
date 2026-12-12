@@ -11,10 +11,14 @@
 
 ### 变更
 
+- **Fly 角色配置**。账户菜单默认显示存储的角色名，应用可用 `with_role_labels` 指定显示名。多租户管理页不再给首位成员自动写入 `admin`。需要创建租户的应用请在租户资源上调用 `with_initial_role`。未配置或角色名无效时，已获授权的用户只能查看租户列表和详情。存量成员不变。
+
 - **SPA 不可变缓存改为 glob 列表（`kxed`：`static-files`）**：
   - `static_files.spa.assets_prefix` / `spas[].assets_prefix` 替换为 `immutable`（默认 `["assets/**"]`，与原默认行为一致），可为根目录带内容哈希的产物（如 `*.*.js`、`chunk.*/**`）发 `public, max-age=31536000, immutable`；规则命中 `index` 入口时 `config check` 与启动均失败。原先设置过 `assets_prefix` 的应用改写为 `immutable = ["<prefix>/**"]`。
 
 ### 修复
+
+- **成员命令**。显式传入 `--manager-role` 时，`fly member update` 和 `remove` 的预演与实际执行现在都会在写入前检查是否仍有成员持有指定角色。`--force` 只跳过交互确认。
 
 - **返回后台**。账户页、退出模拟后的返回链接、已登录时打开注册页以及切换租户都使用同一份租户首页配置。有效的站内返回地址仍然优先。
 

@@ -98,7 +98,7 @@ pub trait PanelAccess: Send + Sync + 'static {
     }
 
     /// `ViewerProfile::roles` 里的角色在缺省账户菜单头上的称呼，按页面语言解析；缺省为 `None`，显示存下的角色名。
-    /// `FlyAccounts` 给出 `TenantRole::label` 与 `Operators::label` 登记的文案。
+    /// 使用 Fly 账户插件时，应用通过 `with_role_labels` 登记显示名。
     fn role_label(&self, _role: &str) -> Option<Text> {
         None
     }

@@ -26,6 +26,13 @@ impl MemberRoleOptions for BusinessRoles {
 /// 全站用户管理页只给运维租户里的这个角色。
 pub const OPERATOR: &str = "operator";
 
+pub fn role_labels() -> impl Iterator<Item = (&'static str, Text)> {
+    BusinessRoles::OPTIONS
+        .iter()
+        .cloned()
+        .chain([(OPERATOR, Text::msg("role-operator"))])
+}
+
 /// 订单与业务租户角色的统一授权判定器：实时读取当前成员表，支持角色撤销立即生效。
 #[derive(Clone, Default)]
 pub struct TenantAuthorizer(Arc<OnceLock<Arc<FlyAccounts>>>);

@@ -1,5 +1,5 @@
 //! 租户管理员把已有账户按用户名加进 `{tenant}`：这是 mutation `members.invite`，页面、`ctx.call` 与 `POST /api/t/{tenant}/invite` 共用它。
-//! 调用者取自调用身份（`ctx.viewer()`），不收请求里传来的调用者 id；`admin_of` 取得的管理面按成员页同一组上限判定，越权是 403 `fly_account_denied`，什么都不写。
+//! 应用从 `ctx.viewer()` 取得调用者，核对租户、邀请者角色和可授予的角色后再写入。
 
 use kxed::prelude::*;
 
@@ -13,8 +13,7 @@ pub struct InviteMember {
     pub role: String,
 }
 
-/// 未登录 401 `unauthorized`；viewer 不属于账户 guard、凭据是收窄了 abilities 的 token、邀请者不是这个租户的管理员或给的角色高于他自己时 403 `fly_account_denied`；
-/// 用户名不存在 404，角色不在 `Roles` 里 422 `fly_invalid_role`。REST 路由直接从路径拼入 `{tenant}` 并返回 204。
+/// 仅当前业务租户的管理员可邀请成员。越权返回 403，角色不在 `BUSINESS_ROLES` 中返回 422。
 #[mutation(name = "members.invite", post = "/api/t/{tenant}/invite", status = 204)]
 pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppErr> {
     let viewer = ctx.viewer()?;

@@ -1,6 +1,5 @@
 use super::dry_run::{
-    preview_member_add, preview_member_remove, preview_member_update, resolve_managers,
-    ROLE_CONFLICT_CODE,
+    preview_member_add, preview_member_remove, preview_member_update, ROLE_CONFLICT_CODE,
 };
 use super::{account_command, account_target, accounts, require_user};
 use crate::livecell::fly::account_error::{LAST_MANAGER_CODE, MEMBER_NOT_FOUND_CODE};
@@ -35,16 +34,11 @@ account_command! {
     }
 }
 
-fn check_role(_accounts: &FlyAccounts, _tenant: &str, _role: &str) -> Result<(), AppErr> {
-    Ok(())
-}
-
 impl Command for MemberAdd {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_tenant_id(&self.tenant)?;
         check_names(&[self.role.as_str()])?;
         let accounts = accounts(ctx)?;
-        check_role(&accounts, &self.tenant, &self.role)?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
@@ -81,34 +75,49 @@ impl Command for MemberAdd {
     }
 }
 
-/// 管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 有意允许清空管理员；没有登记又没写这两个参数时不猜，以 64 结束。`role` 为新角色，`None` 是移出。
-async fn change(
-    ctx: &AppCtx,
+async fn check_last_manager(
+    accounts: &FlyAccounts,
     user: &AccountRecord,
     tenant: &str,
-    role: Option<&str>,
-    (overrides, allow_no_manager): (&[String], bool),
+    current_role: &str,
+    new_role: Option<&str>,
+    (roles, allow_no_manager): (&[String], bool),
 ) -> Result<(), AppErr> {
-    let accounts = accounts(ctx)?;
-    let managers = resolve_managers(&accounts, overrides, allow_no_manager)?;
+    if allow_no_manager || roles.is_empty() {
+        return Ok(());
+    }
+    let managers: Vec<_> = roles.iter().map(String::as_str).collect();
+    check_names(&managers)?;
+    if !managers.contains(&current_role) {
+        return Ok(());
+    }
+    if new_role.is_some_and(|role| managers.contains(&role)) {
+        return Ok(());
+    }
     let admin = accounts.command_admin()?;
-    let changed = match role {
-        Some(role) => admin.update_member_in_tenant(user.id, tenant, role).await,
-        None => admin.remove_member_in_tenant(user.id, tenant).await,
-    };
-    match changed {
-        Ok(()) => Ok(()),
-        Err(error) if error.code() == Some(LAST_MANAGER_CODE) => Err(AppErr::conflict(format!(
+    let mut after = None;
+    loop {
+        let page = admin.list_members_in_tenant(tenant, after, 256).await?;
+        let Some(last) = page.last() else {
+            break;
+        };
+        after = Some(last.account.id);
+        if page
+            .iter()
+            .any(|m| m.account.id != user.id && managers.contains(&m.role.as_str()))
+        {
+            return Ok(());
+        }
+    }
+    Err(AppErr::new(
+        StatusCode::CONFLICT,
+        format!(
             "user {} is the last member of tenant {tenant} holding {}; nothing was changed, pass --allow-no-manager to leave the tenant without a manager",
             user.identifier,
             managers.join(" or ")
-        ))
-        .with_code(LAST_MANAGER_CODE)),
-        Err(error) if error.code() == Some(MEMBER_NOT_FOUND_CODE) => {
-            Err(not_a_member(&user.identifier, tenant))
-        }
-        Err(error) => Err(error),
-    }
+        ),
+    )
+    .with_code(LAST_MANAGER_CODE))
 }
 
 account_command! {
@@ -116,14 +125,14 @@ account_command! {
     #[command(
         name = "fly member update",
         owners = [FlyAccountPlugin],
-        about = "Change the role of a tenant member; the new role applies at the account's next check, and a change that would leave the tenant without a manager is refused"
+        about = "Change the role of a tenant member; the new role applies at the account's next check"
     )]
     struct MemberUpdate {
         #[arg(help = "Tenant id")]
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "New member role")]
         role: String,
-        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the manager roles of the registered TenantRoles")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "Check before writing that another member retains one of these roles. Repeat for each role. No roles are assumed.")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Apply the change even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -136,7 +145,6 @@ impl Command for MemberUpdate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_names(&[self.role.as_str()])?;
         let accounts = accounts(ctx)?;
-        check_role(&accounts, &self.tenant, &self.role)?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let before = accounts
             .command_admin()?
@@ -144,15 +152,23 @@ impl Command for MemberUpdate {
             .await?
             .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
         let updated = before != self.role;
+        check_last_manager(
+            &accounts,
+            &user,
+            &self.tenant,
+            &before,
+            Some(&self.role),
+            (&self.manager_roles, self.allow_no_manager),
+        )
+        .await?;
         if self.dry_run {
-            let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
-            return preview_member_update(&accounts, &user, self.tenant, before, self.role, guard)
-                .await;
+            return Ok(preview_member_update(&user, self.tenant, before, self.role));
         }
         if updated {
-            let role = Some(self.role.as_str());
-            let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
-            change(ctx, &user, &self.tenant, role, guard).await?;
+            accounts
+                .command_admin()?
+                .update_member_in_tenant(user.id, &self.tenant, &self.role)
+                .await?;
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -168,12 +184,12 @@ account_command! {
         name = "fly member remove",
         destructive,
         owners = [FlyAccountPlugin],
-        about = "Remove an account from a tenant; its sessions under that tenant end at their next check, and a removal that would leave the tenant without a manager is refused"
+        about = "Remove an account from a tenant; its sessions under that tenant end at their next check"
     )]
     struct MemberRemove {
         #[arg(help = "Tenant id")]
         tenant: String,
-        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the manager roles of the registered TenantRoles")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "Check before writing that another member retains one of these roles. Repeat for each role. No roles are assumed.")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Remove the member even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -201,19 +217,25 @@ impl Command for MemberRemove {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
+        let accounts = accounts(ctx)?;
+        let admin = accounts.command_admin()?;
+        let before = admin
+            .find_role_in_tenant(user.id, &self.tenant)
+            .await?
+            .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
+        check_last_manager(
+            &accounts,
+            &user,
+            &self.tenant,
+            &before,
+            None,
+            (&self.manager_roles, self.allow_no_manager),
+        )
+        .await?;
         if self.dry_run {
-            let accounts = accounts(ctx)?;
-            let before = accounts
-                .command_admin()?
-                .find_role_in_tenant(user.id, &self.tenant)
-                .await?
-                .ok_or_else(|| not_a_member(&user.identifier, &self.tenant))?;
-            let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
-            return preview_member_remove(&accounts, &user, self.tenant, before, guard).await;
+            return Ok(preview_member_remove(&user, self.tenant, before));
         }
-        // `check` 之后成员关系可能已被另一条命令移除：这时报不是成员，不报 `removed`。
-        let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
-        change(ctx, &user, &self.tenant, None, guard).await?;
+        admin.remove_member_in_tenant(user.id, &self.tenant).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)

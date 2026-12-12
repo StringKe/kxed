@@ -38,8 +38,8 @@ pub(super) fn form() -> Schema {
         ))
         .component(name_field(
             "username",
-            "fly-tenants-first-manager",
-            "fly-tenants-first-manager-hint",
+            "fly-tenants-first-member",
+            "fly-tenants-first-member-hint",
         ))
 }
 

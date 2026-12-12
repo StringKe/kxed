@@ -48,6 +48,7 @@ async function setUpTenant(page, tenant, username) {
   await page.getByRole('link', { name: 'Tenants', exact: true }).click()
   await page.getByRole('link', { name: 'New Tenant', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/t/ops/tenants/create')
+  assert.equal(await page.getByLabel(/First member/).getAttribute('id'), 'username')
   await page.locator('#id').fill(tenant)
   await page.locator('#name').fill('E2E Tenant')
   await page.locator('#username').fill(username)

@@ -219,7 +219,15 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_tenancy(tenancy))
     }
 
-    /// 同 [`FlyAccountPlugin::with_tenant_login_home`]，只覆盖该租户的默认登录落点。
+    /// 登记账户菜单中的角色名称。未登记的角色显示原值。
+    pub fn with_role_labels(
+        self,
+        labels: impl IntoIterator<Item = (impl Into<String>, kxed_livecell::Text)>,
+    ) -> Self {
+        self.with_accounts(|accounts| accounts.with_role_labels(labels))
+    }
+
+    /// 同 [`FlyAccountPlugin::with_tenant_login_home`]，设置该租户的默认首页。
     pub fn with_tenant_login_home(mut self, tenant: &str, path: &str) -> Result<Self, PluginError> {
         self.routes = self.routes.with_tenant_login_home(tenant, path)?;
         self.assemble();

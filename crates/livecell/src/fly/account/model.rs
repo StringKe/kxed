@@ -159,7 +159,7 @@ pub enum AccountError {
     NotFound,
     /// 账户存在，但不是这个租户的成员。
     NotMember,
-    /// 改角色或移出会让租户失去最后一个管理员，什么都没改；见 `ManagerGuard`。
+    /// 账户服务拒绝会移除最后一名管理成员的变更。
     LastManager,
     /// 账户页表单的 CSRF 令牌缺失或已失效，刷新页面重新提交即可；只由宿主账户页产生，service 实现不返回它。
     CsrfRejected,

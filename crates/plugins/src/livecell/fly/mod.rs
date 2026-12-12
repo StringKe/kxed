@@ -292,7 +292,15 @@ impl FlyAccountPlugin {
         self.map_accounts(|a| a.with_tenancy(tenancy))
     }
 
-    /// 仅在登录没有指定返回地址时覆盖该租户的默认落点。路径须为站内固定地址，且在 `home` 的 `{tenant}` 段写明同一租户。
+    /// 登记账户菜单中的角色名称。未登记的角色显示原值。
+    pub fn with_role_labels(
+        self,
+        labels: impl IntoIterator<Item = (impl Into<String>, kxed_livecell::Text)>,
+    ) -> Self {
+        self.map_accounts(|accounts| accounts.with_role_labels(labels))
+    }
+
+    /// 设置登录、切换租户和从账户页返回时的默认首页。路径须为站内固定地址，且在 `home` 的 `{tenant}` 段写明同一租户。
     pub fn with_tenant_login_home(mut self, tenant: &str, path: &str) -> Result<Self, PluginError> {
         Arc::make_mut(&mut self.accounts).set_tenant_login_home(tenant, path)?;
         Ok(self)

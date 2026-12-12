@@ -159,10 +159,10 @@ pub(super) async fn wrong_confirmations_share_the_password_quota(db: &DatabaseCo
     assert!(!accounts.find_by_id(bob).await.unwrap().unwrap().disabled);
 }
 
-/// 开通租户已拆至独立 `TenantsResource`：`Tenancy::Multi` 建出新租户并把已有账户设为第一个管理员，`Tenancy::Single` 彻底隐藏并拒绝；`UsersResource` 不再暴露 `provision_tenant`。
+/// 多租户模式下，只有应用能指定首位成员角色。单租户模式下即使配置角色也拒绝开通。
 pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &DatabaseConnection) {
     use crate::fly::account::{Tenancy, TenantsResource};
-    use crate::fly::ResourceOperation;
+    use crate::fly::{ResourceAccess, ResourceOperation};
     use crate::sdui::TableQuery;
     let Fixture {
         accounts,
@@ -180,12 +180,40 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
         .await
         .unwrap());
 
-    let tenants = TenantsResource::new(shared.clone(), "web").with_initial_role("owner");
+    let provision =
+        |id: &str, username: &str| json!({"id": id, "name": "Initech", "username": username});
+    let mut data = provision("initech", "Bob");
+    data["role"] = json!("forged");
+    let read_only = TenantsResource::new(shared.clone(), "web");
+    let tenants = read_only.clone().with_initial_role("owner");
+    let acme = "acme".to_owned();
+    for page in [
+        read_only.clone(),
+        tenants.clone().with_initial_role(""),
+        tenants.clone().with_initial_role("   "),
+        tenants.clone().with_initial_role("owner "),
+        tenants.clone().with_initial_role("own\u{200b}er"),
+    ] {
+        assert_eq!(
+            page.access(&operator, None).await.unwrap(),
+            ResourceAccess::none().allow(ResourceOperation::List)
+        );
+        assert_eq!(
+            page.access(&operator, Some(&acme)).await.unwrap(),
+            ResourceAccess::none().allow(ResourceOperation::View)
+        );
+        let refused = page.create(&operator, &data).await;
+        assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
+        assert!(accounts.find_tenant("initech").await.unwrap().is_none());
+        assert!(accounts
+            .find_role_in_tenant(bob, "initech")
+            .await
+            .unwrap()
+            .is_none());
+    }
     let access = tenants.access(&operator, None).await.unwrap();
     assert!(access.allows(ResourceOperation::List));
     assert!(access.allows(ResourceOperation::Create));
-    let provision =
-        |id: &str, username: &str| json!({"id": id, "name": "Initech", "username": username});
     let cases = [
         (
             provision("acme", "bob"),
@@ -204,10 +232,7 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
         let refused = tenants.create(&operator, &data).await;
         assert_eq!(failure(refused), expected, "{data}");
     }
-    let created_id = tenants
-        .create(&operator, &provision("initech", "Bob"))
-        .await
-        .unwrap();
+    let created_id = tenants.create(&operator, &data).await.unwrap();
     assert_eq!(created_id, "initech");
     assert_eq!(
         accounts.find_tenant("initech").await.unwrap().unwrap().name,
@@ -221,12 +246,9 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
             .as_deref(),
         Some("owner")
     );
-    let found = tenants
-        .find(&operator, &"initech".to_owned())
-        .await
-        .unwrap();
+    let found = read_only.find(&operator, &created_id).await.unwrap();
     assert_eq!(found["name"], "Initech");
-    let listed = tenants.list(&operator, &TableQuery::new()).await.unwrap();
+    let listed = read_only.list(&operator, &TableQuery::new()).await.unwrap();
     assert!(listed.records().iter().any(|r| r.key() == "initech"));
 
     let plain = member_with_auth(&shared, bob, "acme");

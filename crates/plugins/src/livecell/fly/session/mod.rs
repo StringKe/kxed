@@ -81,6 +81,7 @@ pub struct FlyAccounts {
     base: Arc<str>,
     home: Arc<str>,
     tenant_login_homes: BTreeMap<String, String>,
+    role_labels: BTreeMap<String, Text>,
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
     principal_type: Option<Arc<str>>,
@@ -128,6 +129,7 @@ impl FlyAccounts {
             base: Arc::from(base),
             home: Arc::from(home),
             tenant_login_homes: BTreeMap::new(),
+            role_labels: BTreeMap::new(),
             external_login: None,
             guard: None,
             principal_type: None,
@@ -285,8 +287,8 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的 handler（自助注册另有 `register`）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
-    /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
+    /// 用于命令和 Seeder 的管理句柄。应用须在授权后调用，代登录者操作可用 [`Self::admin_for`] 记录操作者。
+    /// 没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
         let admin = service.admin_ref();

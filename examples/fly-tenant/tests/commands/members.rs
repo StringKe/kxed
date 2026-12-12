@@ -124,8 +124,6 @@ fn members_are_listed_per_tenant_from_the_command_line() {
     assert!(missing.stdout.is_empty(), "{}", text(&missing.stdout));
 }
 
-/// 移出成员是破坏性命令：没有终端时不带 `--force` 不执行。写错的租户 id、别的租户与已移出的成员不报 `removed`；
-/// 示例在 plugin 上登记了 `with_roles`，不写参数就保住租户里的 admin：最后一个 admin 不被移出，`--allow-no-manager` 才放行。
 #[test]
 fn removing_a_member_needs_force_and_an_actual_membership() {
     let directory = seeded();
@@ -177,6 +175,25 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
         "--json",
     ];
     refused(&run(&last), 1, "fly_last_manager_conflict");
+    let mut execute = last;
+    execute[7] = "--force";
+    refused(&run(&execute), 1, "fly_last_manager_conflict");
+    let demote = [
+        "fly",
+        "member",
+        "update",
+        "acme",
+        "alice",
+        "--role",
+        "member",
+        "--manager-role",
+        "admin",
+        "--json",
+    ];
+    refused(&run(&demote), 1, "fly_last_manager_conflict");
+    let mut preview = demote.to_vec();
+    preview.push("--dry-run");
+    refused(&run(&preview), 1, "fly_last_manager_conflict");
     let alice = ["fly", "member", "show", "acme", "alice", "--json"];
     assert_eq!(json(&run(&alice))["role"], "admin");
     let opt_out = [

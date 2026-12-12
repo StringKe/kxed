@@ -1,4 +1,4 @@
-/// 代登录者写入的调用者：`FlyAccounts::actor_of(&viewer)` 从可信 viewer 取得，交给 `FlyAccounts::admin_for` 与 [`super::ManagerGuard::with_actor`]。
+/// 从可信 viewer 取得的操作者身份，供 `FlyAccounts::admin_for` 记录审计。
 /// 没有 `From<i64>`：请求体、表单与动作参数里的 id 不能直接当作调用者。
 ///
 /// ```

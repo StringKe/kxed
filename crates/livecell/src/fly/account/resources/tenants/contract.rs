@@ -1,4 +1,4 @@
-use super::super::admin_log;
+use super::super::{admin_log, denied};
 use super::{presentation, TenantsResource, SOURCE};
 use crate::fly::account::AccountError;
 use crate::fly::i18n::text;
@@ -83,9 +83,12 @@ impl ResourceContract for TenantsResource {
             }
             return Ok(ResourceAccess::none().allow(ResourceOperation::View));
         }
-        Ok(ResourceAccess::none()
-            .allow(ResourceOperation::List)
-            .allow(ResourceOperation::Create))
+        let access = ResourceAccess::none().allow(ResourceOperation::List);
+        Ok(if self.initial_role.is_some() {
+            access.allow(ResourceOperation::Create)
+        } else {
+            access
+        })
     }
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
@@ -119,7 +122,8 @@ impl ResourceContract for TenantsResource {
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<String, ResourceError> {
         let actor = self.require_authorized_actor(viewer).await?;
-        let (tenant_id, first_user) = self.provision(data).await?;
+        let role = self.initial_role.as_deref().ok_or_else(denied)?;
+        let (tenant_id, first_user) = self.provision(data, role).await?;
         let by = admin_log::impersonator_of(viewer);
         admin_log::record(
             SOURCE,
@@ -128,7 +132,7 @@ impl ResourceContract for TenantsResource {
             "tenant.create",
             first_user,
             Some(tenant_id.as_str()),
-            Some(self.initial_role.as_ref()),
+            Some(role),
         );
         Ok(tenant_id)
     }
