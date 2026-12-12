@@ -25,7 +25,9 @@ impl Router {
         } else if !self.ws.is_empty() {
             Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
         } else {
+            let formatters = std::mem::take(&mut self.error_formatters);
             self.into_static_axum()
+                .map(|router| Self::apply_error_formatters(router, formatters))
         }
     }
 
@@ -75,6 +77,18 @@ impl Router {
 
     pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
         self.map_axum(|current| current.merge(router))
+    }
+
+    pub(crate) fn apply_error_formatters(
+        router: AxumRouter,
+        formatters: Vec<(Option<String>, kxed_core::SharedErrorFormatter)>,
+    ) -> AxumRouter {
+        formatters
+            .into_iter()
+            .rev()
+            .fold(router, |router, (prefix, formatter)| {
+                kxed_core::apply_scoped_http_error_formatter(router, prefix, formatter)
+            })
     }
 
     pub fn fallback<H, T>(&mut self, handler: H) -> &mut Self

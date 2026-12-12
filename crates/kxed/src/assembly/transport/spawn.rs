@@ -280,11 +280,12 @@ impl TransportPlugin {
         separate_ws: bool,
     ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
         let PreparedRoutes {
-            router,
+            mut router,
             ws_host_dispatch,
             site_policy,
             has_http_host_dispatch,
         } = routes;
+        let error_formatters = std::mem::take(&mut router.error_formatters);
         let graph_panicked = |panic: String| {
             PluginError::message(format!(
                 "public HTTP route graph construction panicked: {panic}"
@@ -326,6 +327,8 @@ impl TransportPlugin {
         };
         let (user_router, separate) =
             crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
+        let user_router =
+            crate::protocol::Router::apply_error_formatters(user_router, error_formatters);
         let user_router = if has_error_pages {
             user_router
         } else {

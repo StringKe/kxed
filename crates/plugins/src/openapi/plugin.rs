@@ -16,12 +16,32 @@ use utoipa::openapi::OpenApi;
 #[derive(Default)]
 pub struct OpenApiPlugin {
     extra: Option<OpenApi>,
+    error_schema: Option<ErrorSchemaOverride>,
+}
+
+struct ErrorSchemaOverride {
+    root: serde_json::Value,
+    nested: Vec<(String, serde_json::Value)>,
 }
 
 impl OpenApiPlugin {
     /// 创建默认 OpenAPI 文档插件实例。
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 覆写生成的 OpenAPI 文档中 `components.schemas.AppErr` 的 schema，与自定义 [`kxed_core::ErrorFormatter`] 保持同源。
+    #[must_use]
+    pub fn with_error_schema<T: utoipa::ToSchema + utoipa::PartialSchema>(mut self) -> Self {
+        let root = serde_json::to_value(T::schema()).unwrap_or(serde_json::Value::Null);
+        let mut collected = Vec::new();
+        T::schemas(&mut collected);
+        let nested = collected
+            .into_iter()
+            .filter_map(|(name, schema)| serde_json::to_value(schema).ok().map(|val| (name, val)))
+            .collect();
+        self.error_schema = Some(ErrorSchemaOverride { root, nested });
+        self
     }
 
     /// 并入 `#[derive(utoipa::OpenApi)]` 生成的文档，例如声明 bearer 安全方案；`info` 仍取配置。多次调用依次并入。
@@ -73,6 +93,9 @@ impl Plugin for OpenApiPlugin {
                 "the OpenAPI document lists procedures but ProcedurePlugin is not active; register ProcedurePlugin in standalone PluginHarness tests"
             );
         }
+        if let Some(override_schema) = &self.error_schema {
+            apply_error_schema(&mut document, override_schema);
+        }
         let json = serde_json::to_vec(&document)
             .map_err(|error| PluginError::message(format!("openapi: {error}")))?;
         let asyncapi = crate::openapi::asyncapi::build(&config.version)
@@ -101,4 +124,26 @@ impl Plugin for OpenApiPlugin {
             graphs.merge_main(mounted)
         })
     }
+}
+
+fn apply_error_schema(document: &mut serde_json::Value, override_schema: &ErrorSchemaOverride) {
+    let Some(root) = document.as_object_mut() else {
+        return;
+    };
+    let components = root
+        .entry("components")
+        .or_insert_with(|| serde_json::json!({}));
+    let Some(components) = components.as_object_mut() else {
+        return;
+    };
+    let schemas = components
+        .entry("schemas")
+        .or_insert_with(|| serde_json::json!({}));
+    let Some(schemas) = schemas.as_object_mut() else {
+        return;
+    };
+    for (name, schema) in &override_schema.nested {
+        schemas.insert(name.clone(), schema.clone());
+    }
+    schemas.insert("AppErr".to_owned(), override_schema.root.clone());
 }

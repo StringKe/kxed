@@ -22,7 +22,9 @@ pub use error::database;
 #[doc(hidden)]
 pub use error::error_body;
 pub use error::{
-    AfterSideEffect, AppErr, AppErrCode, AppErrOrigin, CommandExit, ErrorBody, FailureBody,
+    apply_http_error_formatter, apply_scoped_http_error_formatter, resolve_operation_id,
+    AfterSideEffect, AppErr, AppErrCode, AppErrOrigin, CommandExit, ErrorBody, ErrorFormatCtx,
+    ErrorFormatter, ErrorSurface, FailureBody, OperationId, SharedErrorFormatter,
     SideEffectFailure, ViolationBody,
 };
 pub use extract::{Form, Json, Path, Query};

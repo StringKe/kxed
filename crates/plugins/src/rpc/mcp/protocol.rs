@@ -150,8 +150,21 @@ async fn call(
         Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
             return CallOutcome::Http(error.into_response());
         }
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
+        Err(error) => {
+            return CallOutcome::JsonRpc(Ok(tool_app_error_with(
+                &error,
+                ctx.app_state()
+                    .get::<kxed_core::SharedErrorFormatter>()
+                    .as_deref(),
+                Some(headers),
+                Some(extensions),
+            )));
+        }
     };
+    let formatter = ctx
+        .app_state()
+        .get::<kxed_core::SharedErrorFormatter>()
+        .map(|f| (*f).clone());
     let session = match Session::open(
         ctx,
         Origin::Remote { client_ip },
@@ -159,12 +172,27 @@ async fn call(
         Capabilities::MCP,
     ) {
         Ok(session) => session,
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
+        Err(error) => {
+            return CallOutcome::JsonRpc(Ok(tool_app_error_with(
+                &error,
+                formatter.as_ref(),
+                Some(headers),
+                Some(extensions),
+            )));
+        }
     };
     if let Some(config) = governance {
         return call_governed(&session, config, headers, name, arguments).await;
     }
-    call_flat(&session, headers, name, arguments).await
+    call_flat(
+        &session,
+        headers,
+        extensions,
+        formatter.as_ref(),
+        name,
+        arguments,
+    )
+    .await
 }
 
 async fn call_governed(
@@ -194,12 +222,21 @@ async fn call_governed(
 async fn call_flat(
     session: &Session,
     headers: &HeaderMap,
+    extensions: &axum::http::Extensions,
+    formatter: Option<&kxed_core::SharedErrorFormatter>,
     name: &str,
     arguments: Value,
 ) -> CallOutcome {
     let idempotency_key = match IdempotencyKeyHeader::client_key(headers) {
         Ok(key) => key.map(Into::into),
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
+        Err(error) => {
+            return CallOutcome::JsonRpc(Ok(tool_app_error_with(
+                &error,
+                formatter,
+                Some(headers),
+                Some(extensions),
+            )));
+        }
     };
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
@@ -213,9 +250,12 @@ async fn call_flat(
         .await
     {
         Ok(WireOutput::Value(value)) => tool_success(value),
-        Ok(WireOutput::Stream(_)) => tool_app_error(
+        Ok(WireOutput::Stream(_)) => tool_app_error_with(
             &TRANSPORT_UNSUPPORTED
                 .err("this procedure is a subscription; MCP exports value calls only"),
+            formatter,
+            Some(headers),
+            Some(extensions),
         ),
         Err(error)
             if error.status() == StatusCode::UNAUTHORIZED
@@ -223,7 +263,7 @@ async fn call_flat(
         {
             return CallOutcome::Http(error.into_response());
         }
-        Err(error) => tool_app_error(&error),
+        Err(error) => tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
     };
     CallOutcome::JsonRpc(Ok(outcome))
 }
@@ -240,9 +280,31 @@ fn tool_structured(value: Value, is_error: bool) -> Value {
     })
 }
 
-pub(super) fn tool_app_error(error: &AppErr) -> Value {
+pub(super) fn tool_app_error_with(
+    error: &AppErr,
+    formatter: Option<&kxed_core::SharedErrorFormatter>,
+    headers: Option<&HeaderMap>,
+    extensions: Option<&axum::http::Extensions>,
+) -> Value {
     let text = error.to_string();
-    let structured = format_app_error(error, None);
+    let structured = formatter
+        .and_then(|fmt| {
+            let mut body = error.body();
+            if body.request_id.is_none() {
+                body.request_id = kxed_core::audit::current_request_id();
+            }
+            let ctx = kxed_core::ErrorFormatCtx {
+                surface: kxed_core::ErrorSurface::Mcp,
+                status: error.status(),
+                request_id: body.request_id.as_deref(),
+                operation_id: kxed_core::resolve_operation_id(&body, extensions, None),
+                request_headers: headers,
+                response_headers: None,
+                request_extensions: extensions,
+            };
+            fmt.format_error(&body, &ctx)
+        })
+        .unwrap_or_else(|| format_app_error(error, None));
     json!({
         "content": [{ "type": "text", "text": text }],
         "structuredContent": { "error": structured },
@@ -252,4 +314,47 @@ pub(super) fn tool_app_error(error: &AppErr) -> Value {
 
 fn tool_failure(text: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+}
+
+#[cfg(test)]
+mod error_formatter_tests {
+    use super::tool_app_error_with;
+    use kxed_core::{
+        AppErr, ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId,
+        SharedErrorFormatter, StatusCode,
+    };
+    use serde_json::{json, Value};
+
+    struct TestFormatter;
+    impl ErrorFormatter for TestFormatter {
+        fn format_error(&self, body: &ErrorBody, ctx: &ErrorFormatCtx<'_>) -> Option<Value> {
+            assert_eq!(ctx.surface, ErrorSurface::Mcp);
+            Some(json!({
+                "class": "permission_denied",
+                "reason": body.error,
+                "message": body.message,
+                "operation_id": ctx.operation_id,
+            }))
+        }
+    }
+
+    #[test]
+    fn mcp_tool_error_uses_shared_error_formatter_for_structured_content() {
+        let err = AppErr::new(StatusCode::FORBIDDEN, "禁止停用超管")
+            .with_code("admin_employee_last_super_admin");
+        let fmt = SharedErrorFormatter::new(TestFormatter);
+        let mut ext = axum::http::Extensions::new();
+        ext.insert(OperationId::new("op-88"));
+        let out = tool_app_error_with(&err, Some(&fmt), None, Some(&ext));
+        assert_eq!(out["isError"], true);
+        assert_eq!(
+            out["structuredContent"]["error"]["class"],
+            "permission_denied"
+        );
+        assert_eq!(
+            out["structuredContent"]["error"]["reason"],
+            "admin_employee_last_super_admin"
+        );
+        assert_eq!(out["structuredContent"]["error"]["operation_id"], "op-88");
+    }
 }

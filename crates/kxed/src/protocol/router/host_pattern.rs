@@ -223,10 +223,12 @@ impl Router {
             inner,
             ws,
             mut table,
+            error_formatters,
             site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         } = finalized;
+        let inner = Router::apply_error_formatters(inner, error_formatters);
 
         if let Some(existing) = self
             .host_patterns

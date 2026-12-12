@@ -5,7 +5,7 @@ use super::timeout::run_for;
 use super::{
     RestrictedMcpAuthError, RestrictedMcpIdentity, RestrictedMcpRequest, RestrictedMcpRuntime,
 };
-use crate::rpc::mcp::protocol::{initialize, tool_app_error, tool_success};
+use crate::rpc::mcp::protocol::{initialize, tool_app_error_with, tool_success};
 use axum::body::Body;
 use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -37,6 +37,11 @@ pub(crate) async fn handle_request(
     let max_bytes = runtime.config.max_response_bytes();
     let has_id = id.is_some();
 
+    let formatter = AppCtx::from_extensions(extensions).ok().and_then(|ctx| {
+        ctx.app_state()
+            .get::<kxed_core::SharedErrorFormatter>()
+            .map(|f| (*f).clone())
+    });
     let outcome = match run_for(
         timeout,
         dispatch(
@@ -46,17 +51,30 @@ pub(crate) async fn handle_request(
     .await
     {
         Ok(outcome) => outcome,
-        Err(_) => return timeout_response(method, id),
+        Err(_) => {
+            return timeout_response(method, id, formatter.as_ref(), headers, extensions);
+        }
     };
 
     match outcome {
         RestrictedOutcome::Http(response) => response,
         RestrictedOutcome::Success(value) => match id {
-            Some(id) => bounded_jsonrpc_response(method, id, value, max_bytes),
+            Some(id) => bounded_jsonrpc_response(
+                method,
+                id,
+                value,
+                max_bytes,
+                formatter.as_ref(),
+                headers,
+                extensions,
+            ),
             None => StatusCode::ACCEPTED.into_response(),
         },
         RestrictedOutcome::ToolError(error) => match id {
-            Some(id) => jsonrpc_ok(id, tool_app_error(&error)),
+            Some(id) => jsonrpc_ok(
+                id,
+                tool_app_error_with(&error, formatter.as_ref(), Some(headers), Some(extensions)),
+            ),
             None => StatusCode::ACCEPTED.into_response(),
         },
         RestrictedOutcome::ProtocolError(code, message) => match id {
@@ -220,19 +238,36 @@ fn is_dependency_or_auth_http_error(error: &AppErr) -> bool {
     )
 }
 
-fn timeout_response(method: &str, id: Option<Value>) -> Response {
+fn timeout_response(
+    method: &str,
+    id: Option<Value>,
+    formatter: Option<&kxed_core::SharedErrorFormatter>,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> Response {
     let error = AppErr::new(
         StatusCode::GATEWAY_TIMEOUT,
         "MCP request exceeded single-request timeout budget",
     )
     .with_code("rpc_timeout");
     match (method, id) {
-        ("tools/call", Some(id)) => jsonrpc_ok(id, tool_app_error(&error)),
+        ("tools/call", Some(id)) => jsonrpc_ok(
+            id,
+            tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
+        ),
         _ => error.into_response(),
     }
 }
 
-fn bounded_jsonrpc_response(method: &str, id: Value, result: Value, max_bytes: usize) -> Response {
+fn bounded_jsonrpc_response(
+    method: &str,
+    id: Value,
+    result: Value,
+    max_bytes: usize,
+    formatter: Option<&kxed_core::SharedErrorFormatter>,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+) -> Response {
     let envelope = json!({ "jsonrpc": "2.0", "id": id.clone(), "result": result });
     let bytes = match serde_json::to_vec(&envelope) {
         Ok(bytes) if bytes.len() <= max_bytes => bytes,
@@ -243,7 +278,10 @@ fn bounded_jsonrpc_response(method: &str, id: Value, result: Value, max_bytes: u
             )
             .with_code("rpc_too_large");
             return if method == "tools/call" {
-                jsonrpc_ok(id, tool_app_error(&error))
+                jsonrpc_ok(
+                    id,
+                    tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
+                )
             } else {
                 error.into_response()
             };

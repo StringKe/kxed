@@ -34,6 +34,7 @@ mod dispatch_wire;
 mod dispatch_wire_golden;
 mod drain_semantics;
 mod ephemeral;
+mod error_formatter;
 mod error_report;
 mod etag;
 mod event_identity;

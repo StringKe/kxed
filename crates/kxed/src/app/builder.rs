@@ -288,6 +288,12 @@ impl App {
         self
     }
 
+    /// 注册全局统一对外 API 错误格式化器（写入 `AppState`，自动供 `JsonRpcPlugin` 与 `McpPlugin` 共用；
+    /// HTTP 路由组按前缀作用域在 `Router::group("/api", |r| r.error_formatter(..))` 挂载）。
+    pub fn error_formatter(self, formatter: impl kxed_core::ErrorFormatter) -> Self {
+        self.provide(kxed_core::SharedErrorFormatter::new(formatter))
+    }
+
     /// 向默认 assembly 追加一个业务、官方或第三方 Plugin。
     pub fn plugin<P: Plugin>(mut self, plugin: P) -> Self {
         self.plugins.register(plugin);
