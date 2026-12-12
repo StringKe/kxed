@@ -1,5 +1,5 @@
-//! 内置的成员页与用户管理页，数据经 `AccountAdmin` 读写，判定按可信 `Viewer` 做。
-//! 显示什么可以复用 `recent::REUSE` 内的读数，写入前重读调用者的角色与目标行；调用者不能对自己降级、移出、停用或删除，租户里最后一个管理员由 `update_member` 与 `remove_member` 在事务里保住。
+//! 成员、用户和租户管理页通过 `Viewer::can_action` 请求应用授权，通过 `AccountAdmin` 读写数据。
+//! 成员页和用户页在执行记录操作前重新查询目标，禁止操作者在这里修改自己的成员关系或账户。
 
 mod admin_log;
 mod members;
@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// 停用、重置密码、清除两步验证与删除的弹窗里，调用者输入自己密码的字段。
 const CURRENT_PASSWORD: &str = "current_password";
 
-/// 读调用者的角色：显示与列表复用近期读数，写入前重读。
+/// 展示时可复用近期查询的目标记录，执行记录操作前重新读取。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Read {
     Recent,

@@ -209,7 +209,7 @@
 | facade | 指顶层入口包 `kxed` crate：把核心运行时、四大能力与官方插件组装在一起并统一导出常用 API，让业务项目只需引一个包 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | Factory、TestDatabase | 数据库集成测试利器：`Factory` 为实体定义测试假数据模板并一键批量造数据；`TestDatabase::create` 为每个并发测试自动创建独立临时库并在跑完后自动删库 | [SeaORM 测试数据](../crates/plugins/docs/SEAORM.md#测试数据) |
 | failed（失败钩子）、then、catch | 后台任务的善后回调与编排链：`NormalTask` 实现 `failed` 方法可在任务彻底 `Failed` 或进死信后做补偿；提交时链式调用 `.then(next)` 与 `.catch(fallback)` 编排串行任务流 | [失败钩子与任务链](guide/10-tasks.md#失败钩子与任务链) |
-| FeaturesPlugin、Features、FeatureSnapshot、FeatureRollout、FeaturesPage | 动态功能开关与按比例灰度插件：`FeaturesPlugin`（配置 `FeaturesConfig`，错误 `FeaturesError`）声明默认放量策略 `FeatureRollout`，业务用 `ctx.features()?`（`AppCtxFeatures` 返回 `Features`）、同步内存快照 `FeatureSnapshot` / `is_enabled_sync` 或路由中间件 `RequireFeature` / `RequireFeatureService` 动态控制功能启停；再开 `livecell-fly` 时提供 `FeaturesPage` 供 `Operators` 在线管理全局与范围覆写并联动审计 | [features README](../crates/plugins/docs/FEATURES.md) |
+| Features、FeatureSnapshot、FeatureRollout、FeaturesPage | `SettingsPlugin::with_feature` 通过 `FeatureRollout` 指定默认放量策略。应用可用 `Features` 或 `FeatureSnapshot` 查询开关状态，查询失败时返回 `FeaturesError`。路由层 `RequireFeature` 把内部服务包装为 `RequireFeatureService`，仅在开关开启时调用内部服务。`FeaturesPage` 支持全局和指定范围的设置，默认按 `Features::Action::"ManageFeatures"` 授权 | [功能开关与灰度放量](../crates/plugins/docs/FEATURES.md) |
 | EntropySource、OsEntropy、Commitment、Reveal、Seed、DrawError | 可公开验证的公平随机抽取组件（`draw` feature）：通过可插拔熵源 `EntropySource`（默认 `OsEntropy`）提供无偏洗牌与抽取；开局前公开哈希承诺 `Commitment`，结束后公布随机种子 `Seed` 与揭示值 `Reveal` 供任何人验算结果未被篡改（异常返 `DrawError`） | [draw README](../crates/plugins/docs/DRAW.md) |
 | fence | Resident 每次激活递增的 64 位防护令牌，写数据库时做 `WHERE fence <= 新值` 条件更新，彻底拦截旧节点残余写入 | [RESIDENT 第 3.2 节](../crates/runtime/docs/RESIDENT.md#32-fence-的单调性) |
 | filter_outbound | 按单条 WebSocket 连接定制的广播过滤器：调 `ws.filter_outbound`（底层对接 `ConnectionSink`）可在频道广播帧发出前按连接权限改写或丢弃 `WsFrame` | [SPEC 第 5.2 节](SPEC.md#52-websocket) |
@@ -298,7 +298,7 @@
 | session_block、SessionBlock、SessionBlockService | 同一用户会话并发请求排队锁：在路由上挂 `session_block`（返回 `SessionBlock` / `SessionBlockService`，基于 `SessionBackend` 租约），防止同一用户连点两下导致会话状态互相覆盖，等锁超时回 429 `session_busy` | [会话锁](../crates/plugins/docs/SESSION.md#会话锁) |
 | SessionBackend、SessionRecords | 自定义 Session 存储后端扩展接口：只需实现字节级存取 `SessionBackend`（接收 `SessionKey`），框架的 `SessionRecords` 自动处理序列化（`LoadedRecord` / `StoredRecord`）、容量分池 `SessionClass` 并适配为 `SessionStore`（含过期策略 `Expiry`） | [会话存储边界](../crates/plugins/docs/SESSION.md#record-与-memory-边界) |
 | SettingsPlugin、SettingsGroup、AppCtxSettings | 运营可在后台动态修改并实时生效的业务配置：结构体加 `#[derive(SettingsGroup)]`（未修改时取 `Default`），挂载 `SettingsPlugin`（配置 `SettingsConfig`，报错 `SettingsError`）后用 `ctx.settings::<T>().await?`（`AppCtxSettings`）读取并带乐观锁保存 | [settings README](../crates/plugins/docs/SETTINGS.md) |
-| SettingsField、SettingsFieldKind、SettingsPage | 将动态业务配置一键生成为后台可视化表单页：`#[derive(SettingsGroup)]` 自动生成字段元数据 `SettingsField`（控件类型 `SettingsFieldKind`：`Bool`、`Integer`、`Float`、`Text`），将 `SettingsPage<T>` 挂入 Fly 面板即可供 `Operators` 运维人员在线修改 | [Fly 设置页](../crates/plugins/docs/SETTINGS.md#fly-设置页) |
+| SettingsField、SettingsFieldKind、SettingsPage | `#[derive(SettingsGroup)]` 生成字段元数据 `SettingsField` 和控件类型 `SettingsFieldKind`。`SettingsPage<T>` 在 Fly 面板中提供配置表单，默认按 `Settings::Action::"ManageSettings"` 授权 | [Fly 设置页](../crates/plugins/docs/SETTINGS.md#fly-设置页) |
 | Settled | 错误分类之一，代表「结果已最终确定，原样重试也只会得到相同错误」（如 400 参数错误、403 无权限、422 校验失败），任何自动重试机制遇到它都会立即停止 | [失败分类](#失败分类) |
 | Signer、SignatureError、RequireSignature、RequireSignatureLayer | URL 与轻量令牌防篡改签名器：`ctx.signer()?` 返回 `Signer` 用 `app.key` 签发和校验（失败返 `SignatureError`：`Invalid`、`Expired`、`Payload`、`Unsignable`）；路由挂 `require_signature()`（`RequireSignatureLayer` / `RequireSignature`）自动拦截无签名请求 | [crypto README](../crates/core/src/crypto/README.md) |
 | Sse | 服务端单向持续推送响应类型（Server-Sent Events）：`Sse::new(&ctx, stream)` 将异步流推送给浏览器，节点优雅停机时自动下发 `kxed.drain` 通知前端重连（自定义长响应也可直接监听 `HttpDrainSignal`） | [Server-Sent Events](SPEC.md#server-sent-events-与长响应) |
@@ -376,7 +376,7 @@
 
 | 术语与关联类型 | 用途说明 | 主文档 |
 | --- | --- | --- |
-| AccountAdmin、AccountAdminRef、FlyAdmin | 编程式管理后台账户与成员的接口：自定义账户表实现 `AccountAdmin`（装箱为 `AccountAdminRef`）；CLI 命令、Seeder 或业务代码通过 `FlyAccounts::admin()` / `admin_of(&viewer)` 获取 `FlyAdmin` 安全执行开户与改角色（自动转为 `AppErr` 并记录审计操作者） | [FLY 账户运维命令](../crates/livecell/docs/FLY.md#账户运维命令) |
+| AccountAdmin、AccountAdminRef、FlyAdmin | 账户服务实现 `AccountAdmin`，通过 `AccountAdminRef` 提供账户和成员读写操作。`FlyAccounts::admin()` 返回 `FlyAdmin`，`admin_of(&viewer)` 另校验身份和凭据范围并绑定审计操作者。应用负责业务授权 | [账户管理接口与授权](../crates/livecell/docs/FLY.md#账户管理接口与授权) |
 | AccountForm、AccountPage、SimplePage | 登录页与两步验证页专用的原生 HTTP POST 表单组件：`AccountPage` 组合 `AccountForm` 与 `AccountInput`（密码绝不进入 Livecell 页面状态快照），包裹在窄卡片外壳 `SimplePage` 中提交 | [SDUI 认证表单](../crates/livecell/docs/SDUI.md#认证表单) |
 | ActionGroup、ActionBar 与动作预设 | 页面按钮、下拉动作组与表格多选批量栏：基础按钮 `Button` / `Link` 共用外观 `ActionChrome`，内置 `CreateAction`、`EditAction`、`ViewAction`、`ReplicateAction`、`DeleteAction`；`ActionGroup`（配 `ActionGroupAlignment`）收拢多个按钮；表格勾选行后弹出 `ActionBar`（配 `ActionBarPosition`、`ActionBarTexts`） | [SDUI 批量操作条](../crates/livecell/docs/SDUI.md#批量操作条) |
 | ActionSet、ActionPlacement、ActionOutcome、ActionTrigger | 将界面按钮或确认框直接绑定到后端 procedure 的动作集：`Action` 或 `Popconfirm`（统称 `ActionTrigger`）按位置 `ActionPlacement`（行、批量、整页）组建 `ActionSet`，自动校验权限并在点击后返回 `ActionOutcome`（`Ignored`、`Done`、`Failed`、`Reload`） | [绑定 procedure 的动作](../crates/livecell/docs/SDUI.md#绑定-procedure-的动作) |
@@ -404,7 +404,7 @@
 | DatePicker、RangePicker、TimePicker | 日期与时间选择器字段：包含 `DatePicker`、`DateTimePicker`、`TimePicker`（支持切换服务端月历及 `CalendarLevel` 的 `Month` / `Year` 视图；`DatePicker` `Day` 级与 `DateTimePicker` 支持按 `ViewerTimezone` 或显式 IANA 时区执行展示回显与提交转 UTC 双向换算），以及产出 `DateRange` 的起止区间选择器 `RangePicker` | [SDUI 日期字段](../crates/livecell/docs/SDUI.md#日期字段) |
 | Document、HeadTag、Slot、PageChrome、StaticDocumentOptions | 首屏完整 HTML 文档组装结构：`Layout::document` 与 `Layout::static_document`（配置项 `StaticDocumentOptions`）将头部标签 `HeadTag`、正文插槽 `Slot` 与页面标题状态码 `PageChrome`（来自 `LiveComponent` / `MountedPage`）拼装成统一 `Document`（结构非法返 `DocumentError`） | [页面文案与 Document](../crates/livecell/docs/SDUI.md#页面文案与-document) |
 | Fieldset、Grid、Tabs、LocalizedTabs、Wizard | 页面排版与分步容器：分组框 `Fieldset` / `Section`、同行排列 `Group` / `FusedGroup`、多列栅格 `Grid`（`GridColumns`、`ColumnSpan`）、选项卡 `Tabs` / `Tab`（`TabPlacement`、`TabsType`）、多语言字段页签组 `LocalizedTabs`（`LocalizedLocale`，按 `<field>.<locale>` 与 JSON 对象自动拆装/回显）、手风琴 `Collapse` / `CollapsePanel`（`CollapseChange`）、分步表单向导 `Wizard` / `Step`（`StepStatus`、`StepsVariant`、`WizardPosition`）与流程进度条 `FlowSteps` / `FlowStep` | [折叠、页签与步骤](../crates/livecell/docs/SDUI.md#折叠页签与步骤) |
-| find_member_tenant、find_tenant | 区分「校验当前用户是否属于该租户」与「超管按 ID 查租户」的两个方法：普通业务鉴权必须调 `AccountService::find_member_tenant`；`AccountAdmin` / `FlyAdmin` / `SeaOrmAccountService` 上的 `find_tenant` 仅供后台超管使用 | [FLY 账户与会话](../crates/livecell/docs/FLY.md#账户与会话) |
+| find_member_tenant、find_tenant | `AccountService::find_member_tenant` 检查成员关系。`AccountAdmin::find_tenant` 只按 ID 查询租户，调用方须自行检查权限 | [FLY 账户与会话](../crates/livecell/docs/FLY.md#账户与会话) |
 | find_security_stamp | 读取账号安全戳（改密码或停用账号时自动刷新）：`AccountAdmin` / `FlyAdmin::find_security_stamp` 读取与 `AccountPrincipal::security_stamp` 一致的值，确保账号改密或封禁后已有登录态与模拟登录立即失效 | [FLY 模拟登录](../crates/livecell/docs/FLY.md#模拟登录) |
 | FlyAccountPlugin、FlyAccounts、AccountService | Fly 管理后台的账号认证体系：`FlyAccountPlugin`（SeaORM 开箱即用入口返回 `FlyDatabaseAccountPlugin`，在回调里通过 `FlyPanels` 注册面板）挂载登录与个人中心路由，发布 `FlyAccounts`（实现 `PanelAccess`），底层读写委托给 `AccountService`（默认实现 `SeaOrmAccountService`） | [FLY 账户与会话](../crates/livecell/docs/FLY.md#账户与会话) |
 | FlyAccountPlugin::with_registration | 开启 Fly 管理后台的公开自助注册页 `{base}/register`（默认关闭，仅允许管理员后台开户；底层调 `FlyAccounts::register` 与 `AccountService::register` 返回 `AccountPrincipal`） | [FLY 自助注册](../crates/livecell/docs/FLY.md#自助注册) |
@@ -427,8 +427,8 @@
 | LiveNotice、NotificationRecord、NotificationRenderer | 页面右上角实时轻提示消息：`LiveNotice` 投递到用户当前会话后存为 `NotificationRecord`，由 `NotificationRenderer` 渲染为弹窗通知 | [事件之外通知用户](../crates/livecell/docs/LIVECELL.md#事件之外通知用户) |
 | LiveBrowser | 基于真实无头 Chrome 的端到端 UI 测试工具：`LiveBrowser::launch` 打开网页后直接按按钮文字 `click`、按输入框标签 `fill` 并用 `assert_see` 断言页面可见文案，免写脆弱的 CSS 选择器 | [浏览器测试驱动](../crates/livecell/docs/LIVECELL.md#浏览器测试驱动) |
 | LiveTest | 无需启动浏览器的极速组件单元测试工具：`runtime.test(path, viewer).await` 在内存中挂载页面、模拟填写表单与点击按钮并断言渲染出的 HTML 文本与跳转 | [组件测试驱动](../crates/livecell/docs/LIVECELL.md#组件测试驱动) |
-| ManagerGuard、manager_guard | 防止误删或降级租户里最后一名管理员的安全守卫：`FlyAccounts::manager_guard()`（或 `FlyAdmin` / `AccountAdmin` 事务内结合 `ManagerFacts` 调 `ManagerGuard::keep`）在移除管理员前强制校验租户内至少还剩一名管理员 | [FLY 参考实现](../crates/livecell/docs/FLY.md#参考实现-seaormaccountservice) |
-| MembersResource、UsersResource、TenantsResource | Fly 开箱即用的三张账户管理页：`FlyAccounts::members_resource` 管理本组织/租户成员，`users_resource` 管理全站用户生命周期，`tenants_resource` 仅在 `Tenancy::Multi` 下生效（列出与开通租户，`Tenancy::Single` 下完全隐藏并拒绝；配置缺失返 `FlyAccountResourceError`） | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
+| --manager-role | `fly member update` 和 `fly member remove` 只在传入此选项时检查最后一名管理员。可重复指定角色。预演和执行都检查，检查与写入不具备跨进程原子性 | [账户运维命令](../crates/livecell/docs/FLY.md#账户运维命令) |
+| MembersResource、UsersResource、TenantsResource | Fly 的成员页、用户页和租户页分别由应用授权。资源构造失败时返回 `FlyAccountResourceError`。租户页仅在 `Tenancy::Multi` 下开放。`with_initial_role` 未配置或角色名无效时，获授权的用户只能查看租户列表和详情 | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
 | Tenancy | Fly 租户模式单一事实源（`Tenancy::Single` 默认单组织无租户感、`Tenancy::Multi` 显式多租户），由 `[fly.accounts].tenancy` 或 `.with_tenancy(Tenancy)` 配置并自动透传至顶栏、账户页、403 无权页、`TenantsResource` 与 `IamUserRolesResource` | [配置参考](CONFIGURATION.md#配置键) |
 | morph | Livecell 前端收到服务端新 HTML 后，只对比修改变化了的 DOM 节点、保留输入框光标与滚动位置的局部热更新机制 | [LIVECELL](../crates/livecell/docs/LIVECELL.md) |
 | MountCtx、RenderCtx、QueryCtx、EventCtx | Livecell 组件在不同生命周期阶段接收的上下文：首屏加载收 `MountCtx`，纯同步渲染收 `RenderCtx`（含 `RenderOperation`），只读查询收 `QueryCtx`，用户交互事件收 `EventCtx`（四者与 `ClosureCtx` 均实现多语言 `PageLanguage`） | [LIVECELL 第 7 节](../crates/livecell/docs/LIVECELL.md#7-页面和状态生命周期) |
@@ -447,8 +447,8 @@
 | Panel::authorized_page、SettingsPage::allows | 按当前登录人权限动态隐藏无权访问的侧边栏菜单项（如 `SettingsPage::allows` 让系统设置菜单仅对平台运维人员可见） | [FLY Panel](../crates/livecell/docs/FLY.md#panel) |
 | Panel::database_notifications、PanelNotificationSource | 管理后台顶栏的小铃铛通知抽屉：接入 `PanelNotificationSource`（同时启用 `notify` 插件时直接用 `FlyPanels::notifications()`）即可展示未读角标、分页列表 `PanelNotificationPage` / `PanelNotification`（多语言文案 `Text`）并支持一键标为已读 | [FLY 通知中心](../crates/livecell/docs/FLY.md#通知中心) |
 | Panel::with_global_search、ResourceContract::global_search | 一键开启后台顶栏跨表搜索：各 `ResourceContract` 实现 `global_search` 后，顶栏搜索框会自动按权限过滤并分组展示匹配的业务记录（默认经 `PanelAccess` 核验访问权） | [FLY 全局搜索](../crates/livecell/docs/FLY.md#全局搜索) |
-| QueueAdmin、QueuesResource、DeadLettersResource | Fly 内置的后台任务运维可视化页面：挂载 `QueuesResource`（查看 `QueueStatus`、一键暂停/恢复队列）与 `DeadLettersResource`（查看 `DeadLetter` / `DeadLetterPage`、批量重放死信），数据通过 `FlyPanels::queue_admin()`（`QueueAdmin` / `TaskService`）读取，仅向 `Operators` 开放 | [队列页与死信页](../crates/livecell/docs/FLY.md#队列页与死信页) |
-| RequestLog、RequestsResource | Fly 内置的近期 HTTP 请求与慢 SQL 排查页面：配合 `InspectPlugin`，通过 `FlyPanels::request_log()`（`RequestLog`）挂载 `RequestsResource`，供 `Operators` 直接在后台查看请求耗时与 SQL 语句形状 | [请求记录页](../crates/livecell/docs/FLY.md#请求记录页) |
+| QueueAdmin、QueuesResource、DeadLettersResource | `FlyPanels::queue_admin()` 提供队列服务。`QueuesResource` 支持查看、暂停和恢复队列，`DeadLettersResource` 支持查看、重放和清除死信。应用授权器检查运维访问和页面操作权限 | [队列页与死信页](../crates/livecell/docs/FLY.md#队列页与死信页) |
+| RequestLog、RequestsResource | 启用 `InspectPlugin` 的请求记录后，`RequestsResource` 通过 `RequestLog` 展示近期请求耗时与 SQL 语句形状。应用授权器检查 `Ops::Action::"ManageOps"` | [请求记录页](../crates/livecell/docs/FLY.md#请求记录页) |
 | AppLink、AppSwitcherMode、Panel::with_apps、Panel::app_switcher_mode | Fly 侧栏顶部多应用导航切换器：配合 `FlySsoConfig` 与 `MeshIam` 在多个 Fly 后台之间通过浏览器整页跳转切换应用，支持一级分类、默认折叠的二级目录、`Auto`/`Menu`/`Panel`/`Launcher` 四种模式与客户端即时搜索，未配置时零 DOM 变化 | [侧栏多应用切换器](../crates/livecell/docs/FLY.md#侧栏多应用切换器) |
 | AuditLogSource、AuditLogResource、AuditLogPresenter、register_audit_log_presenter、SeaOrmAuditLog | Fly 内置的只读操作审计日志页：直接读取框架已有 `kxed_audit_log` 表，支持按 `kind` / `entity` / `actor_id` 筛选分页、默认过滤高频 `authz_decision`，并支持通过 `AuditLogPresenter` 与 `register_audit_log_presenter` 登记业务实体显示名及按页批量记录标识解析器 | [操作审计日志页](../crates/livecell/docs/FLY.md#操作审计日志页) |
 | RecordAudit、AuditStamp、FlyRecordAudit | Fly 表单保存时自动记录修改人的桥接器：宿主通过 `FlyRecordAudit`（实现 `RecordAudit`）将当前页面 `Viewer` 转为含 `AuditActorId` 的 `AuditStamp` 写入审计列 | [FLY 审计与软删除](../crates/livecell/docs/FLY.md#审计与软删除) |
@@ -467,7 +467,7 @@
 | stream_insert、stream_delete、StreamAt | 高频大列表（如实时日志流、聊天消息流）的增量插入与删除：调 `EventCtx::stream_insert` / `stream_delete`（下发 `Effect::StreamInsert` / `StreamDelete`，位置由 `StreamAt` 指定）直接在浏览器端按 key 增删单行，服务端零内存积压 | [LIVECELL 列表差量](../crates/livecell/docs/LIVECELL.md#列表差量) |
 | TableFilter、SelectFilter、LightFilter | 表格顶部筛选器组件：实现 `TableFilter`（解析态 `PreparedFilter`，排布 `FiltersLayout`，文案 `FilterTexts`），内置下拉 `SelectFilter`（`FilterOption`，支持 `options_async` 在 Fly `ListPage` 并发预加载）、布尔三态 `TernaryFilter`、日期范围 `DateRangeFilter` 与自定义 `CustomFilter`；也可脱离表格单独使用 `LightFilter` 或 `QueryFilter`（状态 `FilterState`） | [SDUI 表格](../crates/livecell/docs/SDUI.md#表格) |
 | TableState、TableQuery、RecordSource | 数据表格的状态与异步数据源：`TableState` 管理加载态 `LoadStatus` 与同步到 URL（`TableUrl`）的 `TableQuery`（含 `TableSort` / `SortDirection`、`TableGroup`、`TablePagination`，开关为 `TableCapabilities`）；通过 `RecordSource`（`SharedRecordSource` / `RecordLoader` / `MemoryRecords`）拉取带 `PageCursors`、`RecordGroup`、`RecordLink` 的 `RecordPage` 并响应 `TableEvent`、`TableEdit`、`TableReorder` | [SDUI 表格](../crates/livecell/docs/SDUI.md#表格) |
-| TenantRoles、TenantRole、Operators | 多租户角色层级与平台超管定义：实现 `TenantRoles` 按权限高低列出租户内角色 `TenantRole`；用 `Operators::new(tenant, roles)` 圈定平台运维团队，挂载到 `FlyAccounts`（配合 `PanelAccess` 与 `FlyAdmin`）统一驱动成员页与超管用户页权限 | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
+| MemberRoleOptions、with_role_options、with_role_labels | `with_role_options` 通过 `MemberRoleOptions` 限制成员页的可选角色。`with_role_labels` 设置本应用账户菜单里的角色显示名，未配置的角色显示原值。两项配置均不授予权限 | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
 | TotpSealer、TotpVault | Fly 账号表加密存储两步验证密钥的组件：`TotpVault`（基于框架 `Crypto` 实现 `TotpSealer`）交给 `SeaOrmAccountService::new`，支持主密钥无损轮换重加密 | [FLY 参考实现](../crates/livecell/docs/FLY.md#参考实现-seaormaccountservice) |
 | TenantSwitcher | 管理后台顶栏的「切换当前租户」下拉框：读取 `ViewerProfile` 中的所属租户列表并高亮当前租户，点击后可通过 `TenantSubmit` 安全切换会话租户 `Viewer::tenant()` | [FLY Panel](../crates/livecell/docs/FLY.md#panel) |
 | TextInput、Textarea、NumberInput | 常用文本与数字输入字段：单行文本 `TextInput`、多行文本 `Textarea`、数字框 `NumberInput`、格式掩码框 `MaskInput`、分格验证码框 `PinInput`（`PinInputType`）、隐藏域 `Hidden` 与纯说明占位 `Placeholder` | [PinInput 与 MaskInput](../crates/livecell/docs/SDUI.md#pininput-与-maskinput) |
@@ -495,8 +495,8 @@
 | 派生校验 | 表单校验零重复机制：`Validator::from_schema` 直接从表单字段上的 `Rule` 提取校验规则，前端 HTML 约束属性与后端提交拦截自动共用同一份规则，隐藏字段自动免检 | [校验与提交面](../crates/livecell/docs/SDUI.md#校验与提交面) |
 | 输入非法 | Fly 资源操作返回 `ResourceErrorKind::Invalid`（如经 `ResourceError::validate` 构造），表示用户输入不合法需修改重填，不会触发自动重试 | [FLY Resource 与页面](../crates/livecell/docs/FLY.md#resource-与页面) |
 | 提交面 | 表单提交时经 `Dehydrator` 提取清洗后真正传给业务 `create` / `update` 方法的数据字典，仅包含当前可见且非只读的白名单字段，杜绝前端篡改未开放字段 | [校验与提交面](../crates/livecell/docs/SDUI.md#校验与提交面) |
-| 开通租户（provision_tenant） | 在单个事务内同时创建新租户并将指定用户设为其初始管理员的快捷方法（位于 `AccountAdmin` 与 `FlyAdmin`，对应超管用户页顶部的「开通租户」按钮） | [FLY 账户与会话](../crates/livecell/docs/FLY.md#账户与会话) |
-| 用户管理页、账户页 | 两个不同页面的固定叫法：「用户管理页」指超管管理全站用户的 `UsersResource`（`/users`）；「账户页」指当前登录员工修改自己密码和两步验证的个人设置页（`/account`） | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
+| 开通租户（provision_tenant） | `AccountAdmin` 与 `FlyAdmin` 的 `provision_tenant` 在同一事务中创建租户并添加首位成员。调用方显式传入角色，租户管理页使用应用通过 `with_initial_role` 指定的值 | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
+| 用户管理页、账户页 | 两个不同页面的固定叫法：「用户管理页」指获授权人员管理全站用户的 `UsersResource`（`/users`）；「账户页」指当前登录员工修改自己密码和两步验证的个人设置页（`/account`） | [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) |
 | 账户菜单（UserMenu、AccountLinks） | 管理后台右上角的个人头像下拉菜单：由 `UserMenu` 与租户切换器组成，跳转地址来自 `PanelAccess` 的 `AccountLinks`（顶栏可通过 `Panel::topbar_item` 传入 `TopbarCtx` 定制扩展） | [FLY Panel](../crates/livecell/docs/FLY.md#panel) |
 
 ## 部署与运维
@@ -649,7 +649,7 @@ JSON 两步登录统一返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipa
 都表示「这次操作是谁发起的」，但用在不同模块：
 
 - **数据库审计操作者（`kxed_core::audit::Actor`）**：由 `(guard, subject)` 组成，`#[audit]` 表自动盖章与 `TaskCtx::actor()` 用它。
-- **Fly 后台管理操作者（`FlyActor`）**：调用 `FlyAccounts::admin_of(&viewer)`（或底层 `actor_of` + `admin_for`，CLI/Seeder 用 `FlyActor::trusted_unchecked(id)`，配合 `ManagerGuard::with_actor`）修改成员与账号时传入的已核验操作者 ID，供后台管理审计日志记录。
+- **Fly 后台管理操作者（`FlyActor`）** 记录操作发起人的账户 ID。`FlyAccounts::actor_of` 从可信 `Viewer` 核验身份，`admin_for` 将操作者绑定到审计记录。`admin_of` 合并这两步。应用另行判断业务权限。
 
 ### command
 
@@ -679,8 +679,7 @@ JSON 两步登录统一返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipa
 
 ### guard
 
-- **登录认证体系（`AuthGuard` / `GuardName`）**：区分普通用户 `user` 与员工后台 `admin` 等多套独立登录体系（Fly 账户服务通过 `GuardBinding`、`set_guard`、`clear_guard` 绑定所属体系）。
-- **租户管理员保底守卫（`ManagerGuard`）**：Fly 修改或移除租户成员时，防止把租户里最后一名管理员删光的业务校验器。
+`AuthGuard` 和 `GuardName` 区分普通用户 `user` 与员工后台 `admin` 等独立登录体系。Fly 账户服务通过 `GuardBinding`、`set_guard` 和 `clear_guard` 绑定所属体系。
 
 ### kind
 

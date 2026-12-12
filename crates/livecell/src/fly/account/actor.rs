@@ -10,13 +10,13 @@
 pub struct FlyActor(i64);
 
 impl FlyActor {
-    /// 不做任何校验，把 `id` 当作调用者，只给 id 来自服务端数据的运维命令、Seeder 与测试；`admin_for` 与守卫按它重读角色，传入管理员的 id 就是以他的身份写入。
-    /// 请求体、表单、路径与动作参数里的 id 不能交给它，handler 写 `actor_of(&viewer)`。
+    /// 直接信任服务端提供的账户 ID，供运维命令、Seeder 和测试绑定审计操作者。调用方负责授权。
+    /// 请求处理函数使用 `FlyAccounts::actor_of(&viewer)`，不能直接信任客户端传入的 ID。
     pub fn trusted_unchecked(id: i64) -> Self {
         Self(id)
     }
 
-    /// 调用者的账户 id：审计日志的 `actor` 字段，实现方在事务里按它锁住成员行。
+    /// 审计日志 `actor` 字段使用的账户 ID。
     pub fn id(self) -> i64 {
         self.0
     }

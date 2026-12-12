@@ -197,10 +197,10 @@ order  7
 | `rollups check <name> [--from <YYYY-MM-DD> --to <YYYY-MM-DD> \| --slice <JSON>]` | `RollupsPlugin` | 按当前发布水位线只读重算指定日期区间或单个切片并与库内汇总格比对，发现漂移时以非零状态退出 |
 | `rollups refresh <name> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` | `RollupsPlugin` | 为指定汇总表排期整日全量重算范围（破坏性命令，与既有待重算范围自动合并） |
 | `rollups crash reset <name> [<YYYY-MM-DD>]` | `RollupsPlugin` | 清除指定汇总表的崩溃计数与 24 小时熔断暂停状态（破坏性命令，可选限定具体 UTC 日期） |
-| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 创建 Fly 管理后台租户与管理员账号 |
+| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 分别创建租户和账户。用 `fly member add` 指定成员角色 |
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名或 `--id` 查询及分页列出 Fly 后台账号 |
 | `fly user password`、`fly user disable`、`fly user enable`、`fly user delete` | `FlyAccountPlugin` | 重置密码、停用、启用或删除 Fly 后台账号及租户成员关系 |
-| `fly member add`、`fly member update`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 管理租户成员与 `--role <ROLE>` 角色（默认禁止移除租户最后一名管理员，确需清空传 `--allow-no-manager`） |
+| `fly member add`、`fly member update`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 管理租户成员，添加和修改时用 `--role <ROLE>` 指定角色。`update` 和 `remove` 仅在显式传入 `--manager-role <ROLE>` 时检查是否会移除最后一名持有指定角色的成员。`--dry-run` 和实际执行都做这项检查。`--allow-no-manager` 跳过检查，与 `--manager-role` 互斥。检查和写入之间可能有其他进程修改成员。见[账户运维命令](../../crates/livecell/docs/FLY.md#账户运维命令) |
 | `fly member list` | `FlyAccountPlugin` | 分页查看指定租户下的全部成员与角色（租户不存在时报 `fly_tenant_not_found`） |
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入外部 base32 两步验证密钥或重置 Fly 账号的两步验证 |
 | `fly totp rekey` | `FlyAccountPlugin` | 轮换加密密钥后重加密已存的 Fly 两步验证密钥 |
