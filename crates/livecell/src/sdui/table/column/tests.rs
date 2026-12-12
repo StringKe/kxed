@@ -6,8 +6,8 @@ use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::Table;
 use crate::sdui::{
-    push_assets, render_to_string, render_with_assets, ClosureCtx, Color, Lazy, PreEscaped,
-    RenderSink, SchemaComponentExt,
+    push_assets, render_to_string, render_with_assets, Badge, ClosureCtx, Color, Lazy, PreEscaped,
+    RenderSink, SchemaComponent, SchemaComponentExt, ViewAsset,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -331,4 +331,70 @@ async fn table_html(column: impl TableColumn) -> String {
         .render_schema_to_string(&ClosureCtx::empty());
     crate::sdui::csp_subset::assert_csp_subset(&html);
     crate::sdui::table::tests::support::strip_kx_anchors(&html)
+}
+
+#[tokio::test]
+async fn text_column_html_with_bubbles_and_deduplicates_child_component_assets() {
+    let rows = vec![
+        json!({"id": 1, "tags": ["VIP", "KYC"]}),
+        json!({"id": 2, "tags": ["New", "Promo"]}),
+    ];
+    let mut state = TableState::new("demo", Arc::new(MemoryRecords::new(rows)))
+        .with_defaults(TableQuery::new().with_per_page(5));
+    state.read_location("/demo", None);
+    state.load().await;
+
+    let column = TextColumn::make("tags").html_with(|ctx, sink| {
+        let Some(tags) = ctx.get("tags").and_then(Value::as_array) else {
+            return;
+        };
+        for (index, tag) in tags.iter().enumerate() {
+            let label = cell_text(Some(tag));
+            let color = if index == 0 {
+                Color::Success
+            } else {
+                Color::Info
+            };
+            Badge::make(label).color(color).render_schema(ctx, sink);
+        }
+    });
+
+    let (raw_html, assets) = Table::make(&state)
+        .column(column)
+        .render_schema_with_assets(&ClosureCtx::empty());
+    crate::sdui::csp_subset::assert_csp_subset(&raw_html);
+    let html = crate::sdui::table::tests::support::strip_kx_anchors(&raw_html);
+
+    assert_eq!(html.matches("kxed-badge").count(), 4, "{html}");
+    for expected in ["VIP", "KYC", "New", "Promo"] {
+        assert!(html.contains(expected), "missing badge {expected}: {html}");
+    }
+
+    let data_display_count = assets
+        .iter()
+        .filter(|asset| {
+            matches!(
+                asset,
+                ViewAsset::StyleSheet { href, .. } if href.ends_with("/data-display.css")
+            )
+        })
+        .count();
+    assert_eq!(
+        data_display_count,
+        1,
+        "expected data-display.css once after dedup, got assets: {:?}",
+        assets.items()
+    );
+}
+
+#[test]
+fn text_column_html_keeps_existing_signature_and_behavior() {
+    let html = cell(
+        &TextColumn::make("name").html(|ctx: &ClosureCtx| {
+            PreEscaped(format!("<strong>{}</strong>", cell_text(ctx.get("name"))))
+        }),
+        json!({"name": "Ada"}),
+    );
+
+    assert!(html.contains("<strong>Ada</strong>"), "{html}");
 }

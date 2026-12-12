@@ -1,4 +1,4 @@
-//! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经转义输出，唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
+//! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经转义输出，受信任自定义渲染入口是 `TextColumn::html` 与直写 `RenderSink` 的 `TextColumn::html_with`。
 
 mod media;
 
@@ -10,8 +10,11 @@ use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::display_style;
-use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use std::sync::Arc;
+
+type CellRenderFn = Arc<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
 
 /// 文本列。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则。
 /// 截断、前后缀、图标与复制按钮是所有列共用的装饰，由 `column_builders!` 提供。
@@ -19,6 +22,7 @@ pub struct TextColumn {
     column: Column,
     text: Option<Closure<String>>,
     html: Option<Closure<PreEscaped<String>>>,
+    html_with: Option<CellRenderFn>,
     badge: bool,
     raw_bool: bool,
 }
@@ -29,6 +33,7 @@ impl TextColumn {
             column: Column::new(name, ElementKind::TABLE_CELL),
             text: None,
             html: None,
+            html_with: None,
             badge: false,
             raw_bool: false,
         }
@@ -43,6 +48,18 @@ impl TextColumn {
     /// 直接输出受信任 HTML 片段的逃生口。内容不做净化，产品必须自己保证它可信。
     pub fn html(mut self, html: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.html = Some(html.into_closure());
+        self.html_with = None;
+        self
+    }
+
+    /// 直接向单元格 `RenderSink` 渲染受信任内容或子组件（如 `Badge`、`Tag`、`Schema`），零中间字符串分配，且子组件自带的样式与脚本资产会自动上浮到外层 `RenderSink` 并去重。
+    /// 内容不做净化，产品必须自己保证手写 HTML 片段可信。
+    pub fn html_with(
+        mut self,
+        render: impl Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        self.html = None;
+        self.html_with = Some(Arc::new(render));
         self
     }
 
@@ -65,6 +82,13 @@ impl TableColumn for TextColumn {
     }
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        if let Some(render) = &self.html_with {
+            cell.decorated(
+                Lazy(|sink: &mut RenderSink<'_>| render(cell.ctx(), sink)),
+                sink,
+            );
+            return;
+        }
         if let Some(html) = &self.html {
             cell.decorated(html.get(cell.ctx()), sink);
             return;
