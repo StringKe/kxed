@@ -13,6 +13,15 @@ const BUSY: &str = "database_busy";
 const FIRST_BACKOFF: Duration = Duration::from_millis(10);
 const MAX_BACKOFF: Duration = Duration::from_millis(160);
 
+/// 开启单个数据库事务：不接受隔离级别与只读访问模式参数，永不发送 `SET TRANSACTION ...`（避免被 TiDB Cloud Essential 以 1227 拒绝），SQLite 下自动以 `BEGIN IMMEDIATE` 启动。
+pub async fn begin_transaction(db: &DatabaseConnection) -> Result<DatabaseTransaction, AppErr> {
+    let options = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    Ok(db.begin_with_options(options).await?)
+}
+
 /// 在单个事务内执行 `work` 并提交；遇到 503 `database_busy`（死锁、序列化冲突、锁等待、SQLite BUSY）时回滚并重放，最多尝试 `attempts` 次（`0` 按 1 次计），耗尽后返回末次错误。非冲突错误回滚后直接返回。
 /// 事务外副作用须置于本函数成功返回之后；SQLite 事务以 `BEGIN IMMEDIATE` 启动。
 /// ```
@@ -85,11 +94,7 @@ where
     F: FnMut(Arc<DatabaseTransaction>) -> Fut,
     Fut: Future<Output = Result<T, AppErr>>,
 {
-    let options = TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let txn = Arc::new(db.begin_with_options(options).await?);
+    let txn = Arc::new(begin_transaction(db).await?);
     let result = work(txn.clone()).await;
     let Ok(txn) = Arc::try_unwrap(txn) else {
         return Err(AppErr::invariant(

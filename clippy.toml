@@ -1,1 +1,5 @@
 avoid-breaking-exported-api = false
+disallowed-methods = [
+    { path = "sea_orm::TransactionTrait::begin_with_config", reason = "TiDB Cloud Essential rejects `SET TRANSACTION ISOLATION LEVEL` (ERROR 1227) and TiDB rejects `SET TRANSACTION READ ONLY`; use `kxed::plugins::seaorm::begin_transaction`, `kxed::plugins::seaorm::transaction`, or `db.begin()` instead." },
+    { path = "sea_orm::TransactionTrait::transaction_with_config", reason = "TiDB Cloud Essential rejects `SET TRANSACTION ISOLATION LEVEL` (ERROR 1227) and TiDB rejects `SET TRANSACTION READ ONLY`; use `kxed::plugins::seaorm::transaction` or `db.transaction(...)` instead." },
+]

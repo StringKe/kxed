@@ -21,6 +21,16 @@ pub trait AppCtxDatabase {
     /// 全部具名连接池，`names()` 列出 `database.connections` 里配置的名字。
     fn db_connections(&self) -> Result<Arc<NamedConnections>, AppErr>;
 
+    /// 在 `ctx.db()` 上开启单个事务（不发 `SET TRANSACTION`，SQLite 用 `BEGIN IMMEDIATE`）。
+    fn begin_transaction(&self)
+        -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send;
+
+    /// 在具名连接 `ctx.db_of(name)` 上开启单个事务（不发 `SET TRANSACTION`，SQLite 用 `BEGIN IMMEDIATE`）。
+    fn begin_transaction_of(
+        &self,
+        name: &str,
+    ) -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send;
+
     /// 在 `ctx.db()` 上执行 [`crate::seaorm::transaction`]：冲突时整段重放，最多尝试 `attempts` 次；退避将越过 `ctx.deadline()` 时终止重放。
     fn transaction<T, F, Fut>(
         &self,
@@ -78,6 +88,21 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
     #[track_caller]
     fn db_connections(&self) -> Result<Arc<NamedConnections>, AppErr> {
         self.as_ref().require_state::<NamedConnections>()
+    }
+
+    fn begin_transaction(
+        &self,
+    ) -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send {
+        let db = self.db();
+        async move { crate::seaorm::connection::transaction::begin_transaction(&*db?).await }
+    }
+
+    fn begin_transaction_of(
+        &self,
+        name: &str,
+    ) -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send {
+        let db = self.db_of(name);
+        async move { crate::seaorm::connection::transaction::begin_transaction(&*db?).await }
     }
 
     fn transaction<T, F, Fut>(

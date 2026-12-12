@@ -141,6 +141,8 @@ fn decode(rows: Vec<QueryResult>, limit: usize) -> Result<AnalyticsRows, SearchE
 }
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池；独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+/// 仅在 PostgreSQL 与普通 MySQL 路径调用（调用方已排除 TiDB 与 SQLite），不传隔离级别。
+#[allow(clippy::disallowed_methods)]
 async fn begin_read_only(db: Arc<DatabaseConnection>) -> Result<DatabaseTransaction, DbErr> {
     let begin = async move { db.begin_with_config(None, Some(AccessMode::ReadOnly)).await };
     match tokio::spawn(begin).await {

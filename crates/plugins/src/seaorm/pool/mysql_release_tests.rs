@@ -186,3 +186,37 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
     );
     ro_pool.close().await;
 }
+
+#[tokio::test]
+async fn begin_transaction_on_tidb_never_emits_set_transaction() {
+    let server = FakeMysqlServer::start("8.0.11-TiDB-v8.1.0").await;
+    let state = Arc::new(MysqlReleaseState::new());
+    let pool = server.connect_pool(state, false, true).await;
+    let db = sea_orm::SqlxMySqlConnector::from_sqlx_mysql_pool(pool.clone());
+
+    let before = server.query_count();
+    let txn = crate::seaorm::begin_transaction(&db).await.unwrap();
+    txn.commit().await.unwrap();
+    wait_idle(&pool).await;
+
+    let issued = server.queries_since(before);
+    assert!(
+        issued.iter().all(|sql| {
+            !sql.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_ascii_uppercase()
+                .contains("SET TRANSACTION")
+        }),
+        "begin_transaction must never emit SET TRANSACTION on TiDB: {issued:?}"
+    );
+    assert!(
+        issued.iter().any(|sql| sql.eq_ignore_ascii_case("BEGIN")),
+        "{issued:?}"
+    );
+    assert!(
+        issued.iter().any(|sql| sql.eq_ignore_ascii_case("COMMIT")),
+        "{issued:?}"
+    );
+    pool.close().await;
+}

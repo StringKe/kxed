@@ -98,6 +98,7 @@ async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
     // 与领取者相同：MySQL REPEATABLE READ 的 IN 范围加锁会连带锁住其后的空闲行。
     let isolation = (fixture.database.get_database_backend() == DbBackend::MySql)
         .then_some(IsolationLevel::ReadCommitted);
+    #[allow(clippy::disallowed_methods)]
     let blocker = fixture
         .database
         .begin_with_config(isolation, None)

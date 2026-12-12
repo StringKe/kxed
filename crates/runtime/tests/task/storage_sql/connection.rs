@@ -103,6 +103,7 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
     let task = admission();
     let id = store.admit(task).await.unwrap();
     let holder = sea_orm::Database::connect(url).await.unwrap();
+    #[allow(clippy::disallowed_methods)]
     let transaction = holder
         .begin_with_config(Some(IsolationLevel::ReadCommitted), None)
         .await
@@ -171,6 +172,7 @@ async fn starting_another_instance_does_not_lock_the_running_task_schema() {
     // 共享测试库上 MySQL REPEATABLE READ 范围扫描会锁住相邻 namespace 的行与间隙，改用 READ COMMITTED 避免阻塞并发测试。
     let isolation = (fixture.database.get_database_backend() == DbBackend::MySql)
         .then_some(IsolationLevel::ReadCommitted);
+    #[allow(clippy::disallowed_methods)]
     let transaction = fixture
         .database
         .begin_with_config(isolation, None)

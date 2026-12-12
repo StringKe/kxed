@@ -13,8 +13,8 @@ pub use kxed_plugins::seaorm::testing;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
 pub use kxed_plugins::seaorm::Attachment;
 pub use kxed_plugins::seaorm::{
-    audit, bound_release, close_budget, create_table_with_options, ddl_lock_key, dialect,
-    ensure_tiflash_replica, fence, lock_for_ddl, lock_for_ddl_named, lock_version,
+    audit, begin_transaction, bound_release, close_budget, create_table_with_options, ddl_lock_key,
+    dialect, ensure_tiflash_replica, fence, lock_for_ddl, lock_for_ddl_named, lock_version,
     preflight_session_statements, preflight_session_statements_with, render_create_table,
     schema_current, sea_orm, session_statements_for, tenant, tidb, transaction, AppCtxDatabase,
     AppCtxList, AsConnection, ColumnCommentExt, DatabaseCapability, DatabaseConfig,
