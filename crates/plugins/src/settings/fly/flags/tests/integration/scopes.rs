@@ -1,6 +1,25 @@
 use super::controls::row_slice;
 use super::*;
 
+fn saved_scope_label<'a>(html: &'a str, key: &str) -> Option<&'a str> {
+    fn text<'a>(row: &'a str, open: &str, close: &str) -> Option<&'a str> {
+        let value = row.split_once(open)?.1.split_once(close)?.0;
+        match value.strip_prefix("<!--kx:t-->") {
+            Some(text) => text.strip_suffix("<!--/kx:t-->"),
+            None => Some(value),
+        }
+    }
+
+    let mut rows = html
+        .split("<div class=\"kxed-features-scope-row-info\">")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("</div>").map(|(row, _)| row))
+        .filter(|row| text(row, "<code class=\"kxed-features-key\">", "</code>") == Some(key));
+    let row = rows.next().unwrap_or_else(|| panic!("missing scope {key}"));
+    assert!(rows.next().is_none(), "duplicate scope {key}");
+    text(row, "<span class=\"kxed-features-scope-label\">", "</span>")
+}
+
 #[tokio::test]
 async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
     let harness = PluginHarness::new()
@@ -212,12 +231,11 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
         row_slice(&saved_html, "billing-v2").contains("Scopes (2)"),
         "{saved_html}"
     );
-    assert!(
-        saved_html.contains("kxed-features-scope-label\">Acme Corp</span>"),
-        "{saved_html}"
+    assert_eq!(
+        saved_scope_label(&saved_html, "tenant:acme"),
+        Some("Acme Corp")
     );
-    assert!(saved_html.contains("tenant:acme"), "{saved_html}");
-    assert!(saved_html.contains("tenant:legacy-raw"), "{saved_html}");
+    assert_eq!(saved_scope_label(&saved_html, "tenant:legacy-raw"), None);
 
     running.shutdown().await.unwrap();
 }
@@ -308,11 +326,14 @@ async fn async_scope_loader_fetches_options_renders_select_and_handles_errors() 
         .is_active("regional-rollout", "region:eu-west")
         .await
         .unwrap());
-    assert!(
-        saved_html.contains("kxed-features-scope-label\">EU West</span>"),
-        "{saved_html}"
+    assert_eq!(
+        saved_scope_label(&saved_html, "region:eu-west"),
+        Some("EU West")
     );
-    assert!(saved_html.contains("region:eu-west"), "{saved_html}");
+    assert!(!features
+        .is_active("regional-rollout", "region:us-east")
+        .await
+        .unwrap());
 
     // 异步加载失败时不崩溃，展示告警提示
     let failed_html = send_commit(
