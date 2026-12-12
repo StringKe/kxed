@@ -45,6 +45,11 @@ pub trait LiveComponent: Send + 'static {
         Vec::new()
     }
 
+    /// 覆盖站点默认的服务端推送通道；返回 `None` 时沿用 `Layout` / `LivecellConfig` 默认值。
+    fn push_transport(&self) -> Option<crate::PushTransport> {
+        None
+    }
+
     /// 只渲染的页面不必实现；浏览器发来的事件按未知 target 拒绝。
     fn event(
         &mut self,

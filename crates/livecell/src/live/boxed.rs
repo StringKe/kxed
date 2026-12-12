@@ -14,6 +14,7 @@ trait ErasedLiveComponent: Send + 'static {
     fn subheading(&self) -> Option<String>;
     fn status(&self) -> Option<u16>;
     fn head(&self) -> Vec<HeadTag>;
+    fn push_transport(&self) -> Option<crate::PushTransport>;
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
@@ -67,6 +68,10 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
 
     fn head(&self) -> Vec<HeadTag> {
         LiveComponent::head(self)
+    }
+
+    fn push_transport(&self) -> Option<crate::PushTransport> {
+        LiveComponent::push_transport(self)
     }
 
     fn event<'a>(
@@ -164,6 +169,10 @@ impl ComponentBox {
 
     pub fn head(&self) -> Vec<HeadTag> {
         ErasedLiveComponent::head(&*self.0)
+    }
+
+    pub fn push_transport(&self) -> Option<crate::PushTransport> {
+        ErasedLiveComponent::push_transport(&*self.0)
     }
 
     pub fn event<'a>(

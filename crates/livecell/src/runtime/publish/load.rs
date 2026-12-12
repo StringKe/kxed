@@ -6,7 +6,6 @@ use super::page::{Callback, InfoRun};
 use super::streams::PageStreams;
 use super::{TopicMessage, Turn};
 use crate::live::{AsyncLoad, EventOutput};
-use crate::runtime::session::SessionPush;
 use crate::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use crate::sync::{lock, Mutex};
 use crate::StreamItem;
@@ -289,7 +288,7 @@ impl RuntimeInner {
         let sessions = self.sessions.read().unwrap_or_else(|e| e.into_inner());
         for (session, pages) in targets {
             if let Some(state) = sessions.get(&session) {
-                let _ = state.channel.sender.send(SessionPush::lagged(pages));
+                state.channel.send_lagged(pages);
             }
         }
     }

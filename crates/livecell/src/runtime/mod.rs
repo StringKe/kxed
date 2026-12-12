@@ -68,7 +68,7 @@ pub use relay::{ClusterRelay, RelayFrame, RelayTarget, SessionFuture, SessionRel
 pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionTable;
-pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
+pub use session::{ConnectOutcome, ConnectedPage, PushReplay, SessionPush};
 pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
 
 type ComponentFactory = Arc<dyn Fn() -> ComponentBox + Send + Sync>;

@@ -189,3 +189,25 @@ fn command_transport_defaults_to_http_and_accepts_websocket() {
     );
     assert!(section(&[], &[("livecell.command_transport", json!("invalid"))]).is_err());
 }
+
+#[test]
+fn push_transport_defaults_to_sse_and_rejects_unknown_values() {
+    assert_eq!(
+        section(&[], &[]).expect("defaults").push_transport(),
+        kxed_livecell::PushTransport::Sse
+    );
+    for (raw, expected) in [
+        ("sse", kxed_livecell::PushTransport::Sse),
+        ("websocket", kxed_livecell::PushTransport::Websocket),
+        ("webtransport", kxed_livecell::PushTransport::WebTransport),
+        ("none", kxed_livecell::PushTransport::None),
+    ] {
+        assert_eq!(
+            section(&[], &[("livecell.push_transport", json!(raw))])
+                .expect(raw)
+                .push_transport(),
+            expected
+        );
+    }
+    assert!(section(&[], &[("livecell.push_transport", json!("polling"))]).is_err());
+}

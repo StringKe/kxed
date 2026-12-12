@@ -21,6 +21,7 @@ pub struct WidgetChrome {
     state: Closure<ViewState>,
     updated_at: Option<Closure<SystemTime>>,
     stale: Closure<bool>,
+    push_transport: Option<crate::PushTransport>,
 }
 
 impl WidgetChrome {
@@ -37,7 +38,13 @@ impl WidgetChrome {
             state: Closure::value(ViewState::Ready),
             updated_at: None,
             stale: Closure::value(false),
+            push_transport: None,
         }
+    }
+
+    pub fn push_transport(mut self, transport: crate::PushTransport) -> Self {
+        self.push_transport = Some(transport);
+        self
     }
 
     pub fn widget_id(mut self, id: impl Into<String>) -> Self {
@@ -172,6 +179,9 @@ impl WidgetChrome {
         }
         if stale {
             card = card.data("kxed-stale", "true");
+        }
+        if let Some(push) = self.push_transport {
+            card = card.data("livecell-push", push.as_str());
         }
         let note = status::freshness(ctx, updated, stale);
         if let Some(header) = self.header(ctx, note) {
@@ -320,6 +330,10 @@ macro_rules! widget_chrome_builders {
             }
             pub fn stale(mut self, stale: impl $crate::sdui::IntoClosure<bool>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).stale(stale);
+                self
+            }
+            pub fn push_transport(mut self, transport: $crate::PushTransport) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).push_transport(transport);
                 self
             }
         }

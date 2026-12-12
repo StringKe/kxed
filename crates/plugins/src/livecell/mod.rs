@@ -8,22 +8,22 @@ pub use kxed_livecell::{
     check_asset_directory, content_hash, current_procedures, escape_attribute, escape_text,
     AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
     AssetPublishReport, AssetSource, Assets, AuthorizeReason, ClientKind, ClientMessage,
-    CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
-    ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch, Document,
-    DocumentError, DomEvent, Effect, EffectDelivery, EventAction, EventCtx, FieldErrors, HeadTag,
-    Html, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveResult, LiveResultExt,
-    LiveStream, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
+    CommandError, CommandTransport, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+    ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch,
+    Document, DocumentError, DomEvent, Effect, EffectDelivery, EventAction, EventCtx, FieldErrors,
+    HeadTag, Html, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveResult,
+    LiveResultExt, LiveStream, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
     LocalAddressing, MountCtx, MountError, MountReason, MountedPage, NavigationAuthorizeRequest,
     NavigationAuthorizer, NavigationDecision, NoticeCopy, NotificationRecord, NotificationRenderer,
     OwnedProcedures, PageAddressing, PageChrome, ProcedureInfo, ProcedureKind, ProcedureRunner,
-    ProcedureUsage, Procedures, ProtocolError, QueryCtx, RemountReason, Remounted, RenderCtx,
-    RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt, StreamItem,
-    StreamSpec, Style, TopicMessage, UploadCredentials, UploadHandler, UploadLocality,
-    UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
-    ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
-    FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
-    FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
-    RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    ProcedureUsage, Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RemountReason,
+    Remounted, RenderCtx, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot,
+    StreamAt, StreamItem, StreamSpec, Style, TopicMessage, UploadCredentials, UploadHandler,
+    UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer,
+    ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
+    FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
+    FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION,
+    REQUIRED_CSP, RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 pub use kxed_livecell::{elements, hooks, html, i18n::negotiate, lint, script, store, style, url};
 pub use kxed_livecell::{
@@ -101,6 +101,7 @@ mod route_authz;
 mod session_cookie;
 mod shutdown;
 mod socket;
+mod sse;
 mod sweep;
 pub(crate) use crate::sync;
 #[cfg(all(test, feature = "livecell-fly"))]
@@ -126,6 +127,7 @@ pub use live_error::into_live_error;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use procedures::LiveProcedures;
 pub use request_viewer::RequestViewer;
+pub use sse::{sse_response, sse_response_with_heartbeat, SseWriteError, SseWriter};
 
 pub(crate) use assembly::{
     as_checked_viewer, as_viewer, ctx_viewer, guard_viewer, identity_unavailable, page_guard,

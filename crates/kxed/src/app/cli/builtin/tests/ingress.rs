@@ -1,6 +1,6 @@
 use super::super::doctor::DOCTOR;
 use super::super::ingress::client::{ProbeTarget, RawResponse};
-use super::super::ingress::{evaluate_proxy_headers, Layer};
+use super::super::ingress::{evaluate_proxy_headers, evaluate_sse_stream, Layer};
 use super::call;
 use crate::app::cli::exit::UNAVAILABLE;
 use crate::App;
@@ -74,6 +74,9 @@ async fn ingress_doctor_passes_when_http_ok_same_origin_ws_101_and_cross_origin_
             }
             return "HTTP/1.1 403 Forbidden\r\nContent-Length: 9\r\n\r\nforbidden".to_owned();
         }
+        if path == "/_livecell/stream" {
+            return "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nX-Accel-Buffering: no\r\nContent-Length: 8\r\n\r\n: ping\n\n".to_owned();
+        }
         "HTTP/1.1 200 OK\r\nServer: nginx\r\nContent-Length: 2\r\n\r\nok".to_owned()
     }))
     .await;
@@ -85,6 +88,7 @@ async fn ingress_doctor_passes_when_http_ok_same_origin_ws_101_and_cross_origin_
     assert_eq!(row(&report, "ingress_http")["status"], "PASS");
     assert_eq!(row(&report, "ingress_ws_upgrade")["status"], "PASS");
     assert_eq!(row(&report, "ingress_origin_host")["status"], "PASS");
+    assert_eq!(row(&report, "ingress_sse_stream")["status"], "PASS");
     assert_eq!(row(&report, "ingress_proxy_headers")["status"], "PASS");
 }
 
@@ -226,4 +230,92 @@ fn proxy_header_check_detects_https_to_http_redirect_downgrade() {
     let check = evaluate_proxy_headers(&target, &Ok(downgraded));
     assert_eq!(check.status, "FAIL");
     assert_eq!(check.layer, Some(Layer::Proxy));
+}
+
+#[test]
+fn sse_stream_check_detects_buffering_and_wrong_content_type() {
+    let ok = RawResponse {
+        status: 200,
+        headers: vec![
+            (
+                "content-type".to_owned(),
+                "text/event-stream; charset=utf-8".to_owned(),
+            ),
+            (
+                "cache-control".to_owned(),
+                "no-cache, no-transform".to_owned(),
+            ),
+            ("x-accel-buffering".to_owned(), "no".to_owned()),
+        ],
+        body_preview: ": ping\n\n".to_owned(),
+    };
+    assert_eq!(
+        evaluate_sse_stream("/_livecell/stream", &Ok(ok)).status,
+        "PASS"
+    );
+
+    let gzipped = RawResponse {
+        status: 200,
+        headers: vec![
+            ("content-type".to_owned(), "text/event-stream".to_owned()),
+            ("cache-control".to_owned(), "no-cache".to_owned()),
+            ("content-encoding".to_owned(), "gzip".to_owned()),
+        ],
+        body_preview: String::new(),
+    };
+    let gzip_check = evaluate_sse_stream("/_livecell/stream", &Ok(gzipped));
+    assert_eq!(gzip_check.status, "FAIL");
+    assert_eq!(gzip_check.layer, Some(Layer::Proxy));
+
+    let buffered = RawResponse {
+        status: 200,
+        headers: vec![
+            ("content-type".to_owned(), "text/event-stream".to_owned()),
+            ("cache-control".to_owned(), "no-cache".to_owned()),
+            ("x-accel-buffering".to_owned(), "yes".to_owned()),
+        ],
+        body_preview: String::new(),
+    };
+    assert_eq!(
+        evaluate_sse_stream("/_livecell/stream", &Ok(buffered)).status,
+        "FAIL"
+    );
+
+    let html = RawResponse {
+        status: 200,
+        headers: vec![("content-type".to_owned(), "text/html".to_owned())],
+        body_preview: String::new(),
+    };
+    assert_eq!(
+        evaluate_sse_stream("/_livecell/stream", &Ok(html)).status,
+        "FAIL"
+    );
+}
+
+#[tokio::test]
+async fn ingress_doctor_supports_custom_sse_path() {
+    let addr = spawn_mock_ingress(Arc::new(|req| {
+        let path = request_path(req);
+        if path == "/_livecell" {
+            let origin = header_value(req, "origin").unwrap_or_default();
+            let host = header_value(req, "host").unwrap_or_default();
+            if origin == format!("http://{host}") {
+                return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n".to_owned();
+            }
+            return "HTTP/1.1 403 Forbidden\r\nContent-Length: 9\r\n\r\nforbidden".to_owned();
+        }
+        if path == "/custom/sse" {
+            return "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nX-Accel-Buffering: no\r\nContent-Length: 8\r\n\r\n: ping\n\n".to_owned();
+        }
+        "HTTP/1.1 200 OK\r\nServer: nginx\r\nContent-Length: 2\r\n\r\nok".to_owned()
+    }))
+    .await;
+
+    let mut args = url_args(format!("http://{addr}"));
+    args.push("sse-path", "/custom/sse".to_owned());
+    let outcome = call(&DOCTOR, App::new(), args).await;
+    let report = outcome.output.to_json();
+    assert_eq!(outcome.code, 0, "{report}");
+    assert_eq!(report["sse_path"], "/custom/sse");
+    assert_eq!(row(&report, "ingress_sse_stream")["status"], "PASS");
 }

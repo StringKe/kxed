@@ -3,7 +3,7 @@ use crate::{
     Document, DocumentHookMeta, DocumentHooks, HeadTag, Html, HtmlHtml, Locale, MountedPage, Slot,
 };
 
-/// 浏览器端用户主动命令（导航、事件、表单提交）的默认传输通道；WS 始终用于服务端推送与订阅。
+/// 浏览器端用户主动命令（导航、事件、表单提交）的默认传输通道。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CommandTransport {
@@ -12,7 +12,39 @@ pub enum CommandTransport {
     Websocket,
 }
 
+/// 浏览器端服务端推送（实时更新、通知、流订阅）的默认传输通道；开放按属性名交由前端 `ClientRegistry` 解析。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PushTransport {
+    #[default]
+    Sse,
+    Websocket,
+    WebTransport,
+    None,
+}
+
+impl PushTransport {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sse => "sse",
+            Self::Websocket => "websocket",
+            Self::WebTransport => "webtransport",
+            Self::None => "none",
+        }
+    }
+}
+
 impl Layout {
+    pub fn with_command_transport(mut self, transport: CommandTransport) -> Self {
+        self.command_transport = transport;
+        self
+    }
+
+    pub fn with_push_transport(mut self, transport: PushTransport) -> Self {
+        self.push_transport = transport;
+        self
+    }
+
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
         self.document_with_hooks(title, mounted, None)
     }
@@ -35,6 +67,8 @@ impl Layout {
         if self.command_transport == CommandTransport::Websocket {
             main = main.attribute("data-livecell-command-transport", "websocket");
         }
+        let push = mounted.chrome.push_transport.unwrap_or(self.push_transport);
+        main = main.attribute("data-livecell-push", push.as_str());
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }

@@ -2,6 +2,7 @@ mod expiry;
 mod lease;
 mod push;
 mod registry;
+mod replay;
 mod table;
 
 use super::{connect_remount_signal, LivecellRuntime, RuntimeError};
@@ -12,6 +13,7 @@ use crate::{
 use lease::PageLease;
 pub(super) use push::PushChannel;
 pub use push::SessionPush;
+pub use replay::PushReplay;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -240,6 +242,36 @@ impl LivecellRuntime {
             .ok_or(RuntimeError::PageNotFound)?;
         lease.touch_connection(Instant::now());
         Ok(())
+    }
+
+    /// 查询本 session 推送回放环中 `seq > last_seq` 且作用于 `page` 的事件，供 SSE `Last-Event-ID` 断线补发。
+    pub fn replay_pushes(
+        &self,
+        session: &str,
+        page: &str,
+        last_seq: u64,
+    ) -> Result<PushReplay, RuntimeError> {
+        let sessions = self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
+        if !state.pages.contains_key(page) {
+            return Err(RuntimeError::PageNotFound);
+        }
+        Ok(state.channel.replay_since(last_seq, page))
+    }
+
+    /// 返回本 session 当前最新推送序号（尚未产生推送时为 0）。
+    pub fn current_push_seq(&self, session: &str) -> Result<u64, RuntimeError> {
+        let sessions = self
+            .inner
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
+        Ok(state.channel.latest_seq())
     }
 
     pub fn disconnect(&self, session: &str, page: &str) {

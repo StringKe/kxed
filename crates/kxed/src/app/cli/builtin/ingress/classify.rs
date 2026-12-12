@@ -209,7 +209,7 @@ pub(crate) fn evaluate_proxy_headers(
     )
 }
 
-fn has_cdn_headers(resp: &RawResponse) -> bool {
+pub(super) fn has_cdn_headers(resp: &RawResponse) -> bool {
     resp.header("x-amz-cf-id").is_some()
         || resp.header("x-amz-cf-pop").is_some()
         || resp.header("cf-ray").is_some()
@@ -236,7 +236,7 @@ fn is_cdn_block(resp: &RawResponse) -> bool {
             .contains("cloudfront"))
 }
 
-fn detect_edge_or_proxy(resp: &RawResponse) -> Layer {
+pub(super) fn detect_edge_or_proxy(resp: &RawResponse) -> Layer {
     if has_cdn_headers(resp) {
         Layer::Cdn
     } else {

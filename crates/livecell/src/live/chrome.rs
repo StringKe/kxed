@@ -11,6 +11,8 @@ pub struct PageChrome {
     pub status: Option<u16>,
     /// 组件声明的 `<head>` 标签，首屏由 `Layout::document` 合并进文档并覆盖同名站点默认标签。
     pub head: Vec<HeadTag>,
+    /// 组件声明的推送通道覆盖；`None` 时沿用站点默认配置。
+    pub push_transport: Option<crate::PushTransport>,
 }
 
 impl PageChrome {
@@ -21,6 +23,7 @@ impl PageChrome {
             subheading: component.subheading(),
             status: component.status(),
             head: component.head(),
+            push_transport: component.push_transport(),
         }
     }
 
@@ -46,6 +49,7 @@ impl PageChrome {
             && self.subheading.is_none()
             && self.status.is_none()
             && self.head.is_empty()
+            && self.push_transport.is_none()
     }
 }
 

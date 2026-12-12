@@ -7,14 +7,14 @@ use bytes::Bytes;
 use kxed_livecell::Viewer;
 use std::sync::Arc;
 
-pub(super) struct AttachLease {
+pub(crate) struct AttachLease {
     forward: Arc<LivecellForward>,
     owner: OwnerId,
     registration: ChannelRegistration,
 }
 
 impl AttachLease {
-    pub(super) fn channel(&self) -> u64 {
+    pub(crate) fn channel(&self) -> u64 {
         self.registration.channel()
     }
 }
@@ -29,14 +29,14 @@ impl Drop for AttachLease {
     }
 }
 
-pub(super) type Handshake = (
+pub(crate) type Handshake = (
     AttachLease,
     ChannelReceiver,
     Result<(LcReply, Bytes), ForwardFailure>,
 );
 
 /// 登记通道、准入并把浏览器首帧 ask 给 owner。租约先于 ask 建立：ask 期间 future 被丢弃时 owner 可能已经附着并起了推送泵，不能留到 ttl 才回收。
-pub(super) async fn handshake(
+pub(crate) async fn handshake(
     forward: &Arc<LivecellForward>,
     owner: OwnerId,
     viewer: &Viewer,

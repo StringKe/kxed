@@ -9,16 +9,16 @@ use kxed_livecell::{
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-mod absence;
+pub(crate) mod absence;
 mod access;
 mod appended;
 mod channels;
 mod chunks;
 mod forward_slot;
 mod frames;
-mod lease;
+pub(crate) mod lease;
 mod proxy;
-mod rebind;
+pub(crate) mod rebind;
 mod rejection;
 #[cfg(test)]
 mod tests;

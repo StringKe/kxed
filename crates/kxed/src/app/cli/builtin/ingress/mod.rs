@@ -2,9 +2,12 @@
 
 mod classify;
 pub(crate) mod client;
+mod sse;
 
 #[cfg(test)]
 pub(crate) use classify::evaluate_proxy_headers;
+#[cfg(test)]
+pub(crate) use sse::evaluate_sse_stream;
 
 use super::BuiltinOutcome;
 use crate::app::cli::exit::{SUCCESS, UNAVAILABLE};
@@ -16,6 +19,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 pub(crate) const DEFAULT_WS_PATH: &str = "/_livecell";
+pub(crate) const DEFAULT_SSE_PATH: &str = "/_livecell/stream";
 pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const PASS: &str = "PASS";
@@ -112,6 +116,7 @@ impl IngressCheck {
 pub(crate) async fn run_ingress_doctor(
     raw_url: &str,
     ws_path: Option<&str>,
+    sse_path: Option<&str>,
     origin_override: Option<&str>,
     timeout: Duration,
     json_mode: bool,
@@ -121,6 +126,12 @@ pub(crate) async fn run_ingress_doctor(
     if !ws_path.starts_with('/') {
         return Err(usage_error(format!(
             "--ws-path must start with `/`: {ws_path:?}"
+        )));
+    }
+    let sse_path = sse_path.unwrap_or(DEFAULT_SSE_PATH);
+    if !sse_path.starts_with('/') {
+        return Err(usage_error(format!(
+            "--sse-path must start with `/`: {sse_path:?}"
         )));
     }
     let expected_origin = origin_override
@@ -140,10 +151,25 @@ pub(crate) async fn run_ingress_doctor(
     let cross_res = send_request(&target, ws_path, &cross_headers, timeout).await;
     let origin_check = evaluate_origin_host(&target, &expected_origin, &ws_res, &cross_res);
 
+    let sse_headers = sse_probe_headers(&expected_origin);
+    let sse_res = send_request(&target, sse_path, &sse_headers, timeout).await;
+    let sse_check = sse::evaluate_sse_stream(sse_path, &sse_res);
+
     let proxy_check = classify::evaluate_proxy_headers(&target, &http_res);
 
-    let checks = vec![http_check, ws_check, origin_check, proxy_check];
-    Ok(render_outcome(&target, ws_path, checks, json_mode))
+    let checks = vec![http_check, ws_check, origin_check, sse_check, proxy_check];
+    Ok(render_outcome(
+        &target, ws_path, sse_path, checks, json_mode,
+    ))
+}
+
+fn sse_probe_headers(origin: &str) -> [(&'static str, &str); 4] {
+    [
+        ("Accept", "text/event-stream"),
+        ("Cache-Control", "no-cache"),
+        ("Origin", origin),
+        ("X-Livecell-Probe", "1"),
+    ]
 }
 
 fn ws_upgrade_headers<'a>(origin: &'a str, sec_fetch_site: &'a str) -> [(&'a str, &'a str); 6] {
@@ -160,6 +186,7 @@ fn ws_upgrade_headers<'a>(origin: &'a str, sec_fetch_site: &'a str) -> [(&'a str
 fn render_outcome(
     target: &ProbeTarget,
     ws_path: &str,
+    sse_path: &str,
     checks: Vec<IngressCheck>,
     json_mode: bool,
 ) -> BuiltinOutcome {
@@ -170,6 +197,7 @@ fn render_outcome(
             "status": if passed { PASS } else { FAIL },
             "target": format!("{}://{}{}", target.scheme, target.authority, target.path),
             "ws_path": ws_path,
+            "sse_path": sse_path,
             "checks": rows,
         }))
     } else {

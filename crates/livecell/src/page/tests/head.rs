@@ -188,3 +188,32 @@ fn document_emits_command_transport_attribute_only_for_websocket() {
         "{ws_html}"
     );
 }
+
+#[test]
+fn document_emits_push_transport_and_allows_page_chrome_override() {
+    let mut page = super::mounted();
+    let default_html = Layout::new().document("t", &page).to_html().unwrap();
+    assert!(
+        default_html.contains(r#"data-livecell-push="sse""#),
+        "{default_html}"
+    );
+    let wt_html = Layout::new()
+        .with_push_transport(crate::PushTransport::WebTransport)
+        .document("t", &page)
+        .to_html()
+        .unwrap();
+    assert!(
+        wt_html.contains(r#"data-livecell-push="webtransport""#),
+        "{wt_html}"
+    );
+    page.chrome.push_transport = Some(crate::PushTransport::None);
+    let none_html = Layout::new()
+        .with_push_transport(crate::PushTransport::Websocket)
+        .document("t", &page)
+        .to_html()
+        .unwrap();
+    assert!(
+        none_html.contains(r#"data-livecell-push="none""#),
+        "{none_html}"
+    );
+}

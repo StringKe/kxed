@@ -1,10 +1,11 @@
 use super::super::delivery::EffectDelivery;
 use super::super::RuntimeInner;
+use super::replay::{PushReplay, PushReplayRing, DEFAULT_PUSH_REPLAY_CAPACITY};
 use super::SessionState;
-use crate::sync::atomic::{AtomicUsize, Ordering};
+use crate::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use crate::{Assets, Effect};
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
 /// 一条推送仍在 session 通道里或正被 receiver 处理时占用的字节；tokio broadcast 在最后一个 receiver 读走或槽位被覆盖时释放通道里的值，最后一份 clone 释放时字节归还预算。
@@ -51,6 +52,7 @@ fn release_push_bytes(retained: &AtomicUsize, bytes: usize) {
 
 #[derive(Clone, Debug)]
 pub struct SessionPush {
+    seq: u64,
     pages: HashSet<String>,
     delivery: Option<Arc<EffectDelivery>>,
     /// publish 整页渲染时的 page revision：送达前有命令推进过它，这份 HTML 已过时，按送达时的状态重渲染。
@@ -60,13 +62,44 @@ pub struct SessionPush {
 
 impl SessionPush {
     /// 落后标记：没有投递内容，只让本页连接回一帧 `topic_lagged`，客户端重拉整页。
-    pub(in crate::runtime) fn lagged(pages: HashSet<String>) -> Self {
+    pub(in crate::runtime) fn lagged(seq: u64, pages: HashSet<String>) -> Self {
         Self {
+            seq,
             pages,
             delivery: None,
             rendered_at: None,
             _charge: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_replay_test(
+        seq: u64,
+        pages: HashSet<String>,
+        delivery: Option<Arc<EffectDelivery>>,
+    ) -> Self {
+        Self {
+            seq,
+            pages,
+            delivery,
+            rendered_at: None,
+            _charge: None,
+        }
+    }
+
+    /// 脱离实时通道字节预算的副本，供回放环保存而不阻塞通道预算归还。
+    fn detached_for_replay(&self) -> Self {
+        Self {
+            seq: self.seq,
+            pages: self.pages.clone(),
+            delivery: self.delivery.clone(),
+            rendered_at: self.rendered_at,
+            _charge: None,
+        }
+    }
+
+    pub fn seq(&self) -> u64 {
+        self.seq
     }
 
     pub(in crate::runtime) fn rendered_at(&self) -> Option<u64> {
@@ -97,12 +130,14 @@ impl SessionPush {
     }
 }
 
-/// session 的推送通道与字节预算；可克隆出 sessions 锁外使用。
+/// session 的推送通道、递增序号、有界回放环与字节预算；可克隆出 sessions 锁外使用。
 #[derive(Clone)]
 pub(in crate::runtime) struct PushChannel {
     pub(in crate::runtime) sender: broadcast::Sender<SessionPush>,
     /// 通道里尚未释放的推送字节，上限是 `max_session_push_bytes`。
     pub(in crate::runtime) retained: Arc<AtomicUsize>,
+    next_seq: Arc<AtomicU64>,
+    replay: Arc<Mutex<PushReplayRing>>,
 }
 
 impl SessionState {
@@ -123,7 +158,39 @@ impl PushChannel {
         Self {
             sender,
             retained: Arc::default(),
+            next_seq: Arc::new(AtomicU64::new(1)),
+            replay: Arc::new(Mutex::new(PushReplayRing::new(
+                DEFAULT_PUSH_REPLAY_CAPACITY,
+            ))),
         }
+    }
+
+    pub(in crate::runtime) fn replay_since(&self, last_seq: u64, page: &str) -> PushReplay {
+        self.replay
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replay_since(last_seq, page)
+    }
+
+    pub(in crate::runtime) fn latest_seq(&self) -> u64 {
+        self.replay
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .latest_seq()
+    }
+
+    pub(in crate::runtime) fn send_lagged(&self, pages: HashSet<String>) {
+        let seq = self.next_seq.fetch_add(1, Ordering::AcqRel);
+        let push = SessionPush::lagged(seq, pages);
+        self.record_and_broadcast(push);
+    }
+
+    fn record_and_broadcast(&self, push: SessionPush) {
+        self.replay
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .record(push.detached_for_replay());
+        let _ = self.sender.send(push);
     }
 
     /// 返回这条推送是否进入了通道。预算按通道里尚未释放的字节计，空通道总接纳一条，单条最大的推送不会被永远拒绝；超出时改发落后标记。
@@ -146,29 +213,27 @@ impl PushChannel {
         bytes: usize,
         rendered_at: Option<u64>,
     ) -> bool {
+        let seq = self.next_seq.fetch_add(1, Ordering::AcqRel);
         if !reserve_push_bytes(&self.retained, bytes, inner.config.max_session_push_bytes) {
             inner
                 .counters
                 .session_push_lag_total
                 .fetch_add(1, Ordering::Relaxed);
-            let _ = self.sender.send(SessionPush {
-                pages,
-                delivery: None,
-                rendered_at: None,
-                _charge: None,
-            });
+            self.record_and_broadcast(SessionPush::lagged(seq, pages));
             return false;
         }
         let charge = PushCharge {
             retained: Arc::clone(&self.retained),
             bytes,
         };
-        let _ = self.sender.send(SessionPush {
+        let push = SessionPush {
+            seq,
             pages,
             delivery: Some(delivery),
             rendered_at,
             _charge: Some(Arc::new(charge)),
-        });
+        };
+        self.record_and_broadcast(push);
         true
     }
 }

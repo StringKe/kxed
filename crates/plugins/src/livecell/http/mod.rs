@@ -28,7 +28,8 @@ mod reply;
 pub(crate) mod slash;
 pub(crate) mod upload;
 
-pub(super) use admit::{admit, peer_addr, proxied_client, rejection_response, Caller, LocalGate};
+pub(super) use admit::{admit, rejection_response, Caller, LocalGate};
+pub(crate) use admit::{peer_addr, proxied_client};
 pub(super) use command::raw_message_payload;
 use command::{command, Target};
 pub(crate) use host::{mount_host, normalize_host};
@@ -81,6 +82,7 @@ pub(super) fn router(
         }
     });
     let mut router = Router::new().route(endpoint, methods);
+    router = super::sse::routes(router, endpoint, runtime.clone(), slot.clone());
     let upload_tasks = upload::UploadTasks::new(tasks, runtime.config().max_in_flight_uploads);
     #[cfg(feature = "livecell-object-store")]
     {

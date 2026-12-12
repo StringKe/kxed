@@ -3,7 +3,7 @@ use tokio::time::Instant;
 
 /// relay 侧的 owner 离开判定：缺席满离开保持期才算离开，与 owner 侧回收 attachment 的判据对称，一次 gossip 抖动不触发重挂。
 /// keepalive 连续投递失败满 connection_idle_timeout 同样算离开：owner 此时已按 ttl 摘除 attachment，成员视图却可能仍显示它存活。
-pub(super) struct OwnerAbsence {
+pub(crate) struct OwnerAbsence {
     hold: Duration,
     deadline: Option<Instant>,
     undelivered_hold: Duration,
@@ -11,7 +11,7 @@ pub(super) struct OwnerAbsence {
 }
 
 impl OwnerAbsence {
-    pub(super) fn new(hold: Duration, undelivered_hold: Duration) -> Self {
+    pub(crate) fn new(hold: Duration, undelivered_hold: Duration) -> Self {
         Self {
             hold,
             deadline: None,
@@ -21,16 +21,16 @@ impl OwnerAbsence {
     }
 
     /// 成员视图变化后调用：owner 回到视图即清零，持续缺席保留最初的截止时刻。
-    pub(super) fn observe(&mut self, live: bool, now: Instant) {
+    pub(crate) fn observe(&mut self, live: bool, now: Instant) {
         self.deadline = next_deadline(live, self.deadline, now + self.hold);
     }
 
     /// 每次 keepalive 投递后调用：成功即清零，连续失败保留首次失败起算的截止时刻。
-    pub(super) fn observe_delivery(&mut self, delivered: bool, now: Instant) {
+    pub(crate) fn observe_delivery(&mut self, delivered: bool, now: Instant) {
         self.undelivered = next_deadline(delivered, self.undelivered, now + self.undelivered_hold);
     }
 
-    pub(super) async fn elapsed(&self) {
+    pub(crate) async fn elapsed(&self) {
         let deadline = match (self.deadline, self.undelivered) {
             (Some(left), Some(unreachable)) => Some(left.min(unreachable)),
             (left, unreachable) => left.or(unreachable),

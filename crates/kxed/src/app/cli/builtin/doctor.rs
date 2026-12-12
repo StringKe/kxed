@@ -21,6 +21,7 @@ use std::error::Error;
 
 const URL_ARG: &str = "url";
 const WS_PATH_ARG: &str = "ws-path";
+const SSE_PATH_ARG: &str = "sse-path";
 const ORIGIN_ARG: &str = "origin";
 const TIMEOUT_ARG: &str = "timeout";
 
@@ -35,6 +36,12 @@ const DOCTOR_ARGS: &[ArgSpec] = &[
         WS_PATH_ARG,
         ArgKind::Value,
         "WebSocket upgrade path to probe with --url (default: /_livecell)",
+        "PATH",
+    ),
+    optional(
+        SSE_PATH_ARG,
+        ArgKind::Value,
+        "SSE stream path to probe with --url (default: /_livecell/stream)",
         "PATH",
     ),
     optional(
@@ -186,6 +193,9 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
             let ws_path: Option<String> = args
                 .value(WS_PATH_ARG)
                 .map_err(|error| usage_error(error.to_string()))?;
+            let sse_path: Option<String> = args
+                .value(SSE_PATH_ARG)
+                .map_err(|error| usage_error(error.to_string()))?;
             let origin: Option<String> = args
                 .value(ORIGIN_ARG)
                 .map_err(|error| usage_error(error.to_string()))?;
@@ -194,6 +204,7 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
             return ingress::run_ingress_doctor(
                 &raw_url,
                 ws_path.as_deref(),
+                sse_path.as_deref(),
                 origin.as_deref(),
                 timeout,
                 json,

@@ -46,6 +46,7 @@ pub struct Dashboard {
     data: Value,
     state: ViewState,
     status_view: Option<StatusViewHook>,
+    push_transport: Option<crate::PushTransport>,
 }
 
 type StatusViewHook = Box<dyn Fn(StatusView) -> StatusView + Send + Sync>;
@@ -63,7 +64,13 @@ impl Dashboard {
             data: Value::Null,
             state: ViewState::Ready,
             status_view: None,
+            push_transport: None,
         }
+    }
+
+    pub fn push_transport(mut self, transport: crate::PushTransport) -> Self {
+        self.push_transport = Some(transport);
+        self
     }
 
     pub fn id(mut self, id: impl Into<String>) -> Self {
@@ -271,6 +278,10 @@ impl LiveComponent for Dashboard {
 
     fn subheading(&self) -> Option<String> {
         self.page.current_subheading().map(str::to_string)
+    }
+
+    fn push_transport(&self) -> Option<crate::PushTransport> {
+        self.push_transport
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {

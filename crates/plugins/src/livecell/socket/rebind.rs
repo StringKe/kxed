@@ -13,10 +13,10 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
-pub(super) struct ConnectionLease {
-    pub(super) runtime: Arc<LivecellRuntime>,
-    pub(super) session: String,
-    pub(super) page: String,
+pub(crate) struct ConnectionLease {
+    pub(crate) runtime: Arc<LivecellRuntime>,
+    pub(crate) session: String,
+    pub(crate) page: String,
 }
 
 impl Drop for ConnectionLease {
