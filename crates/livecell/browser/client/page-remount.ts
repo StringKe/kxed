@@ -162,8 +162,9 @@ export class RemountController {
     this.eventId = ''
     this.active = false
     this.recordFailure()
-    this.host.pump.resumeFromRemount()
-    if (!this.host.state.detached) this.host.transports.start(this.host.state.pushTransport)
+    const restartPush = this.host.state.pushTransport !== 'sse' && this.host.state.pushTransport !== 'webtransport'
+    this.host.pump.resumeFromRemount(restartPush)
+    if (restartPush && !this.host.state.detached) this.host.transports.start(this.host.state.pushTransport)
     this.resolveWaiters(false)
     this.scheduleRetry()
   }
@@ -189,8 +190,9 @@ export class RemountController {
     if (transient) this.resend = { eventId, updates: this.sent, proof: this.proof }
     else this.recordFailure()
     // 失败也要解除 'remount' 态：卡死在暂停比失败更糟。'fatal' 态（超时/morph 恢复已接管）只能靠 WS 重连握手解除，这里确保 transport 一定在重连路上。
-    this.host.pump.resumeFromRemount()
-    if (!this.host.state.detached) this.host.transports.start(this.host.state.pushTransport)
+    const restartPush = this.host.state.pushTransport !== 'sse' && this.host.state.pushTransport !== 'webtransport'
+    this.host.pump.resumeFromRemount(restartPush)
+    if (restartPush && !this.host.state.detached) this.host.transports.start(this.host.state.pushTransport)
     this.resolveWaiters(false)
     if (transient) this.scheduleTransientRetry(error instanceof LivecellHttpError ? error.retryAfterMs : 0)
     else this.scheduleRetry()

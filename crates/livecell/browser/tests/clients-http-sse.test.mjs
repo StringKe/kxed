@@ -261,3 +261,61 @@ test('SseClient sends auth headers, resumes with Last-Event-ID, handles 429/401 
   assert.equal(sse.state(), 'closed')
   assert.equal(errors.at(-1) instanceof SseHttpError && errors.at(-1).status === 401, true)
 })
+
+test('SseClient backs off exponentially up to 30s when 200 streams end immediately and resets only after a stable healthy frame or heartbeat', async () => {
+  const timers = []
+  let clock = 10_000
+  let callIndex = 0
+  const sse = createSseClient({
+    url: '/_livecell/stream',
+    retry: { baseDelayMs: 500, maxDelayMs: 30_000, jitter: () => 1 },
+    minStableMs: 1_000,
+    now: () => clock,
+    setTimeout: (fn, delay) => {
+      const id = timers.length + 1
+      timers.push({ id, fn, delay })
+      return id
+    },
+    clearTimeout: () => {},
+    fetch: async () => {
+      callIndex += 1
+      // 前 8 次均为 200 OK 后 20ms 内立即结束（空流或短流）
+      if (callIndex <= 8) {
+        clock += 20
+        return { ok: true, status: 200, headers: new Headers(), body: streamFromChunks(callIndex === 1 ? [] : ['data: short\n\n']) }
+      }
+      // 第 9 次持续超过 minStableMs 且收到服务端心跳注释
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        body: new ReadableStream({
+          start(controller) {
+            const encoder = new TextEncoder()
+            setTimeout(() => {
+              clock += 1_500
+              controller.enqueue(encoder.encode(': keep-alive\n\n'))
+              controller.close()
+            }, 5)
+          },
+        }),
+      }
+    },
+  })
+
+  sse.connect()
+  const delays = []
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((r) => setTimeout(r, 10))
+    const next = timers.shift()
+    assert.ok(next, `attempt ${i} should schedule reconnect`)
+    delays.push(next.delay)
+    next.fn()
+  }
+  assert.deepEqual(delays, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
+
+  await new Promise((r) => setTimeout(r, 25))
+  const afterStable = timers.shift()
+  assert.equal(afterStable.delay, 500)
+  sse.close()
+})

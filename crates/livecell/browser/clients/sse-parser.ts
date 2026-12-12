@@ -3,6 +3,7 @@ import type { SseEvent } from './types'
 export interface SseParserCallbacks {
   onEvent: (event: SseEvent) => void
   onRetry?: (retryMs: number) => void
+  onComment?: (comment: string) => void
 }
 
 export class SseParser {
@@ -86,7 +87,10 @@ export class SseParser {
       this.dispatchIfPending()
       return
     }
-    if (line.startsWith(':')) return
+    if (line.startsWith(':')) {
+      this.callbacks.onComment?.(line.slice(1).trimStart())
+      return
+    }
     const colon = line.indexOf(':')
     const field = colon === -1 ? line : line.slice(0, colon)
     let value = colon === -1 ? '' : line.slice(colon + 1)

@@ -106,6 +106,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
           connected: () => window.dispatchEvent(new CustomEvent('livecell:connected')),
           unauthorized: () => this.recovery.apply('reauthenticate'),
           reconcile: () => this.recovery.apply('reconcile'),
+          expired: () => this.recovery.apply('stream_expired'),
           malformed: reportError,
         },
       },
