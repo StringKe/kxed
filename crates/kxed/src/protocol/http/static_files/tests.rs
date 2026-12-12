@@ -14,7 +14,7 @@ fn spa_config(dir: &Path, host: Option<&str>, route: &str) -> StaticSpa {
         host: host.map(str::to_owned),
         dir: dir.to_path_buf(),
         index: "index.html".into(),
-        assets_prefix: "/assets".to_owned(),
+        immutable: vec![glob::Pattern::new("assets/**").expect("glob")],
         api_prefixes: vec!["/api".to_owned()],
         csp: HeaderValue::from_static("default-src 'self'"),
         precompressed_gzip: false,
@@ -22,6 +22,7 @@ fn spa_config(dir: &Path, host: Option<&str>, route: &str) -> StaticSpa {
         precompressed_zstd: false,
         clean_urls: false,
         fallback_extensions: Vec::new(),
+        navigation_accept_any: false,
     }
 }
 

@@ -3635,6 +3635,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "garde",
+ "glob",
  "http-body",
  "httpdate",
  "hyper",

@@ -10,6 +10,8 @@ mod spa_match;
 #[cfg(all(test, feature = "static-files"))]
 mod spa_match_tests;
 #[cfg(all(test, feature = "static-files"))]
+mod spa_tests;
+#[cfg(all(test, feature = "static-files"))]
 mod tests;
 
 pub use inject::{

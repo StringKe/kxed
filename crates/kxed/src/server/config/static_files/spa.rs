@@ -1,5 +1,7 @@
-use super::{error, is_literal_path_byte, is_literal_prefix, parse_precompressed, ConfigError};
+use super::immutable::{default_spa_immutable, spa_immutable};
+use super::{error, is_literal_prefix, parse_precompressed, ConfigError};
 use axum::http::HeaderValue;
+use glob::Pattern;
 use std::path::{Component, Path, PathBuf};
 
 /// `static_files.spa.csp` / `spas[].csp` 留空时的默认 SPA CSP，不放宽全局 `default-src 'none'`。
@@ -16,8 +18,8 @@ const FORBIDDEN_FALLBACK_EXTENSIONS: &[&str] = &[
 struct SpaCommonSection {
     #[serde(default = "default_spa_index")]
     index: String,
-    #[serde(default = "default_spa_assets_prefix")]
-    assets_prefix: String,
+    #[serde(default = "default_spa_immutable")]
+    immutable: Vec<String>,
     #[serde(default = "default_spa_api_prefixes")]
     api_prefixes: Vec<String>,
     #[serde(default)]
@@ -28,18 +30,21 @@ struct SpaCommonSection {
     clean_urls: bool,
     #[serde(default)]
     fallback_extensions: Vec<String>,
+    #[serde(default)]
+    navigation_accept_any: bool,
 }
 
 impl Default for SpaCommonSection {
     fn default() -> Self {
         Self {
             index: default_spa_index(),
-            assets_prefix: default_spa_assets_prefix(),
+            immutable: default_spa_immutable(),
             api_prefixes: default_spa_api_prefixes(),
             csp: String::new(),
             precompressed: Vec::new(),
             clean_urls: false,
             fallback_extensions: Vec::new(),
+            navigation_accept_any: false,
         }
     }
 }
@@ -72,8 +77,8 @@ pub(crate) struct StaticSpa {
     pub(crate) host: Option<String>,
     pub(crate) dir: PathBuf,
     pub(crate) index: PathBuf,
-    /// 规范化后的前导 `/` 前缀（如 `"/assets"`），按段边界判定不可变缓存。
-    pub(crate) assets_prefix: String,
+    /// 相对 SPA 根、不带前导 `/` 的 glob，命中的文件发长期不可变缓存头，按 [`super::immutable::IMMUTABLE_MATCH`] 匹配。
+    pub(crate) immutable: Vec<Pattern>,
     pub(crate) api_prefixes: Vec<String>,
     pub(crate) csp: HeaderValue,
     pub(crate) precompressed_gzip: bool,
@@ -81,6 +86,8 @@ pub(crate) struct StaticSpa {
     pub(crate) precompressed_zstd: bool,
     pub(crate) clean_urls: bool,
     pub(crate) fallback_extensions: Vec<String>,
+    /// 为真时，`Accept` 缺失或含 `*/*` 的请求对根路径与末段无扩展名的路径也回落到 `index`。
+    pub(crate) navigation_accept_any: bool,
 }
 
 fn default_spa_route() -> String {
@@ -89,10 +96,6 @@ fn default_spa_route() -> String {
 
 fn default_spa_index() -> String {
     "index.html".to_owned()
-}
-
-fn default_spa_assets_prefix() -> String {
-    "assets".to_owned()
 }
 
 fn default_spa_api_prefixes() -> Vec<String> {
@@ -140,7 +143,7 @@ impl SpaEntrySection {
 
 struct CommonSpaFields {
     index: PathBuf,
-    assets_prefix: String,
+    immutable: Vec<Pattern>,
     api_prefixes: Vec<String>,
     csp: HeaderValue,
     precompressed_gzip: bool,
@@ -148,6 +151,7 @@ struct CommonSpaFields {
     precompressed_zstd: bool,
     clean_urls: bool,
     fallback_extensions: Vec<String>,
+    navigation_accept_any: bool,
 }
 
 impl CommonSpaFields {
@@ -164,7 +168,7 @@ impl CommonSpaFields {
             host,
             dir,
             index: self.index,
-            assets_prefix: self.assets_prefix,
+            immutable: self.immutable,
             api_prefixes: self.api_prefixes,
             csp: self.csp,
             precompressed_gzip: self.precompressed_gzip,
@@ -172,6 +176,7 @@ impl CommonSpaFields {
             precompressed_zstd: self.precompressed_zstd,
             clean_urls: self.clean_urls,
             fallback_extensions: self.fallback_extensions,
+            navigation_accept_any: self.navigation_accept_any,
         }
     }
 }
@@ -179,8 +184,7 @@ impl CommonSpaFields {
 impl SpaCommonSection {
     fn parse(&self, prefix: &str) -> Result<CommonSpaFields, ConfigError> {
         let index = spa_index(&format!("{prefix}.index"), &self.index)?;
-        let assets_prefix =
-            spa_assets_prefix(&format!("{prefix}.assets_prefix"), &self.assets_prefix)?;
+        let immutable = spa_immutable(&format!("{prefix}.immutable"), &self.immutable, &index)?;
         let mut api_prefixes = Vec::with_capacity(self.api_prefixes.len());
         for (position, item) in self.api_prefixes.iter().enumerate() {
             api_prefixes.push(spa_api_prefix(prefix, position, item)?);
@@ -198,7 +202,7 @@ impl SpaCommonSection {
         )?;
         Ok(CommonSpaFields {
             index,
-            assets_prefix,
+            immutable,
             api_prefixes,
             csp,
             precompressed_gzip: gzip,
@@ -206,6 +210,7 @@ impl SpaCommonSection {
             precompressed_zstd: zstd,
             clean_urls: self.clean_urls,
             fallback_extensions,
+            navigation_accept_any: self.navigation_accept_any,
         })
     }
 }
@@ -293,22 +298,6 @@ fn spa_index(field: &str, value: &str) -> Result<PathBuf, ConfigError> {
         )));
     }
     Ok(path.to_path_buf())
-}
-
-fn spa_assets_prefix(field: &str, value: &str) -> Result<String, ConfigError> {
-    let trimmed = value.trim().trim_matches('/');
-    let literal = trimmed.bytes().all(is_literal_path_byte);
-    let well_formed = !trimmed.is_empty()
-        && !trimmed.contains("//")
-        && !trimmed
-            .split('/')
-            .any(|segment| segment.is_empty() || segment == "." || segment == "..");
-    if !(literal && well_formed) {
-        return Err(error(format!(
-            "{field} must be a non-empty literal relative path prefix such as assets"
-        )));
-    }
-    Ok(format!("/{trimmed}"))
 }
 
 fn spa_api_prefix(prefix: &str, index: usize, value: &str) -> Result<String, ConfigError> {

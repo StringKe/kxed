@@ -1,8 +1,10 @@
+use crate::server::IMMUTABLE_MATCH;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::LOCATION;
+use axum::http::header::{ACCEPT, LOCATION};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use glob::Pattern;
 use std::collections::HashMap;
 
 /// 按 `host` 与最长 `route` 前缀（路径段边界）索引所有 SPA，命中后绝不穿透到其他 SPA。
@@ -88,21 +90,51 @@ fn matches_segment_prefix(path: &str, prefix: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-pub(super) fn is_under_prefix(path: &str, prefix: &str) -> bool {
-    path.strip_prefix(prefix)
-        .is_some_and(|rest| rest.starts_with('/'))
+/// `rel_path` 是 SPA 内部带前导 `/` 的原始 URL 路径；百分号编码不解码，编码过的名字不命中，只会少给长期缓存。
+pub(super) fn is_immutable(rel_path: &str, patterns: &[Pattern]) -> bool {
+    rel_path
+        .strip_prefix('/')
+        .filter(|path| !path.is_empty())
+        .is_some_and(|path| {
+            patterns
+                .iter()
+                .any(|pattern| pattern.matches_with(path, IMMUTABLE_MATCH))
+        })
 }
 
 pub(super) fn accepts_html(headers: &HeaderMap) -> bool {
     kxed_core::accepts_html(headers)
 }
 
+/// 链接预览与广告审核爬虫常发 `Accept: */*` 或不发 `Accept`；`accept_any` 打开时它们访问页面路径也算导航。
+/// 带扩展名的路径仍只认 `text/html`，缺失的 `/x.js` 不会被回成 HTML。
+pub(super) fn is_page_navigation(rel_path: &str, headers: &HeaderMap, accept_any: bool) -> bool {
+    accepts_html(headers)
+        || (accept_any && !last_segment_has_dot(rel_path) && accepts_any_media(headers))
+}
+
+fn accepts_any_media(headers: &HeaderMap) -> bool {
+    let mut values = headers
+        .get_all(ACCEPT)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .peekable();
+    if values.peek().is_none() {
+        return true;
+    }
+    values
+        .flat_map(|value| value.split(','))
+        .filter_map(|item| item.split(';').next())
+        .any(|media| media.trim() == "*/*")
+}
+
 pub(super) fn should_fallback(
     rel_path: &str,
     headers: &HeaderMap,
     fallback_extensions: &[String],
+    accept_any: bool,
 ) -> bool {
-    if !accepts_html(headers) {
+    if !is_page_navigation(rel_path, headers, accept_any) {
         return false;
     }
     if !last_segment_has_dot(rel_path) {

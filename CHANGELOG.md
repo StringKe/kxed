@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
+  - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
+
+### 变更
+
+- **SPA 不可变缓存改为 glob 列表（`kxed`：`static-files`）**：
+  - `static_files.spa.assets_prefix` / `spas[].assets_prefix` 替换为 `immutable`（默认 `["assets/**"]`，与原默认行为一致），可为根目录带内容哈希的产物（如 `*.*.js`、`chunk.*/**`）发 `public, max-age=31536000, immutable`；规则命中 `index` 入口时 `config check` 与启动均失败。原先设置过 `assets_prefix` 的应用改写为 `immutable = ["<prefix>/**"]`。
 
 ## [0.0.19-alpha]
 

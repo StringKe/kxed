@@ -1,5 +1,8 @@
+mod immutable;
 mod spa;
 
+#[cfg(feature = "static-files")]
+pub(crate) use immutable::IMMUTABLE_MATCH;
 pub(crate) use spa::StaticSpa;
 
 use super::{config_error, ConfigError, ConfigSection};
@@ -60,12 +63,13 @@ impl ConfigSection for StaticFilesConfig {
             "spa": {
                 "dir": null,
                 "index": "index.html",
-                "assets_prefix": "assets",
+                "immutable": ["assets/**"],
                 "api_prefixes": ["/_rpc", "/_livecell"],
                 "csp": "",
                 "precompressed": [],
                 "clean_urls": false,
-                "fallback_extensions": []
+                "fallback_extensions": [],
+                "navigation_accept_any": false
             },
             "spas": []
         })

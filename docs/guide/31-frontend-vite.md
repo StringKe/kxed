@@ -136,7 +136,7 @@ flowchart LR
 | --- | --- | --- |
 | `static_files.spa.dir` | 未设 | 设置即启用；目录缺失、不可读或与应用自定义 `fallback` 冲突时启动直接失败 |
 | `static_files.spa.index` | `index.html` | 必须存在于 `dir` 内；仅在无业务路由命中、末段不含 `.`、`Accept` 含 `text/html` 且不在 `api_prefixes` 下时回退 200 |
-| `static_files.spa.assets_prefix` | `assets` | 该前缀下文件返回 `Cache-Control: public, max-age=31536000, immutable`；其余文件（含 `index.html`）返回 `no-cache` 与 blake3 内容哈希 ETag |
+| `static_files.spa.immutable` | `["assets/**"]` | 命中这些 glob 的文件返回 `Cache-Control: public, max-age=31536000, immutable`；其余文件（含 `index.html`）返回 `no-cache` 与 blake3 内容哈希 ETag；Vite 默认把带哈希产物放进 `assets/`，无需改动 |
 | `static_files.spa.api_prefixes` | `["/_rpc", "/_livecell"]` | 这些前缀下未命中的请求恒返回 `404`，绝不回退 HTML；缺失静态资源同样返回 `404` |
 | `static_files.spa.csp` | 空串 | 留空时仅对 SPA 响应写入收紧的默认 SPA CSP（不含 `unsafe-inline`），不放宽业务接口全局 `default-src 'none'` |
 

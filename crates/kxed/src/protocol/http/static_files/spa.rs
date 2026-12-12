@@ -3,7 +3,7 @@ use super::spa_etag::{
     append_vary_accept, matches_if_none_match, resolve_file, EtagCache, ResolvedPath,
 };
 use super::spa_match::{
-    accepts_html, is_api_path, is_under_prefix, last_segment_has_dot, rewrite_uri_path,
+    is_api_path, is_immutable, is_page_navigation, last_segment_has_dot, rewrite_uri_path,
     should_fallback, trailing_slash_redirect, SpaIndex,
 };
 use super::ConfinedBackend;
@@ -98,11 +98,12 @@ fn build_entry(config: &StaticSpa) -> Result<SpaEntry, String> {
         root,
         index_path,
         index_uri,
-        assets_prefix: config.assets_prefix.clone(),
+        immutable: config.immutable.clone(),
         api_prefixes: config.api_prefixes.clone(),
         csp: config.csp.clone(),
         clean_urls: config.clean_urls,
         fallback_extensions: config.fallback_extensions.clone(),
+        navigation_accept_any: config.navigation_accept_any,
         etag_cache: EtagCache::new(),
         serve,
     })
@@ -118,11 +119,12 @@ struct SpaEntry {
     root: PathBuf,
     index_path: PathBuf,
     index_uri: String,
-    assets_prefix: String,
+    immutable: Vec<glob::Pattern>,
     api_prefixes: Vec<String>,
     csp: HeaderValue,
     clean_urls: bool,
     fallback_extensions: Vec<String>,
+    navigation_accept_any: bool,
     etag_cache: EtagCache,
     serve: ConfinedServeDir,
 }
@@ -161,13 +163,13 @@ async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     if entry.route != "/" && rel_path.is_empty() {
-        return if accepts_html(request.headers()) {
+        return if is_page_navigation("", request.headers(), entry.navigation_accept_any) {
             trailing_slash_redirect(&entry.route, request.uri().query())
         } else {
             StatusCode::NOT_FOUND.into_response()
         };
     }
-    let injection = if is_under_prefix(&rel_path, &entry.assets_prefix) {
+    let injection = if is_immutable(&rel_path, &entry.immutable) {
         None
     } else {
         request
@@ -195,7 +197,7 @@ async fn handle_entry(
 ) -> Response {
     match resolve_file(&entry.root, rel_path).await {
         ResolvedPath::File(resolved) => {
-            if is_under_prefix(rel_path, &entry.assets_prefix) {
+            if is_immutable(rel_path, &entry.immutable) {
                 serve_asset(entry, request).await
             } else {
                 serve_revalidated(entry, request, resolved, false, injection).await
@@ -216,7 +218,12 @@ async fn handle_entry(
                     CleanUrlMatch::Miss => {}
                 }
             }
-            if should_fallback(rel_path, request.headers(), &entry.fallback_extensions) {
+            if should_fallback(
+                rel_path,
+                request.headers(),
+                &entry.fallback_extensions,
+                entry.navigation_accept_any,
+            ) {
                 let Some(fallback_req) = rewrite_uri_path(request, &entry.index_uri) else {
                     return StatusCode::NOT_FOUND.into_response();
                 };
