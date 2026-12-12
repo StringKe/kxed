@@ -1983,6 +1983,8 @@ fn pin_and_mask(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
 
 `Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 均基于原生 radio 或 checkbox 组配合纯 CSS 实现，无需额外前端脚本即可获得完整键盘操作与 `Field` 状态支持。
 
+窄屏下，半星评分按分值顺序折行并保留触控区域。暗色主题使用独立的只读底色，便于区分可编辑、只读和禁用状态。
+
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
 fn rating_segmented_chip(ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {

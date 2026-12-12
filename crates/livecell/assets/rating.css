@@ -22,6 +22,10 @@
   --kxed-rating-active: var(--kxed-rating-color, var(--kxed-rating-fill));
   display: inline-flex;
   flex-direction: row-reverse;
+  /* 星级在 DOM 中从高到低，折行时反转行序，视觉上仍从低分读到高分。 */
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  min-width: 0;
   align-items: center;
   /* 字段外壳是 grid，不收窄时倒序 flex 会把星星推到行尾。 */
   justify-self: start;

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, computed, horizontalOverflow, launch, open, tokenColor, within } from './support.mjs'
 
 // /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、JsonView、非就绪 widget 与独立 Pagination：三种模式下无失败信号、无横向溢出、无 axe 违规，再按可访问名、计算样式与过渡核对每个控件与每块卡片；锁定字段见 locked-fields.test.mjs。
-const [LIGHT] = MODES
+const [LIGHT, , MOBILE] = MODES
 const PATH = '/components'
 let browser
 
@@ -57,6 +57,27 @@ test('rating stars are named radios, a click selects the score and the read-only
     await page.locator('label[for="score-3"]').click()
     assert.equal(await page.locator('#score-3').isChecked(), true)
     await untilState(page, (state) => state.score === '3')
+  })
+})
+
+test('a narrow half-star field keeps every touch target reachable in ascending visual order', async () => {
+  await within(await open(browser, PATH, MOBILE), async (page) => {
+    const stars = page.locator('[data-livecell-field="half"] .kxed-rating label')
+    const boxes = await stars.evaluateAll((labels) =>
+      labels.map((label) => {
+        const { left, right, top, width, height } = label.getBoundingClientRect()
+        return { id: label.htmlFor, left, right, top, width, height }
+      }),
+    )
+    assert.ok(
+      boxes.every((b) => b.left >= 0 && b.right <= MOBILE.viewport.width && b.width >= 44 && b.height >= 44),
+      JSON.stringify(boxes),
+    )
+    const visual = boxes.sort((a, b) => a.top - b.top || a.left - b.left).map((b) => b.id)
+    assert.deepEqual(visual, ['half-clear', ...Array.from({ length: 10 }, (_, i) => `half-${(i + 1) / 2}`)])
+    await page.locator('label[for="half-4.5"]').click()
+    await untilState(page, (state) => state.half === '4.5')
+    assert.equal(await page.getByRole('radio', { name: '4.5 / 5', exact: true }).isChecked(), true)
   })
 })
 

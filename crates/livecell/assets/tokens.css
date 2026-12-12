@@ -124,7 +124,7 @@
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), #111318);
   --kxed-disabled-color: #5c646d; --kxed-disabled-color: light-dark(#5c646d, #8c95a6);
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), rgb(255 255 255 / 0.1));
-  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), #0f1115);
+  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), #252932);
   --kxed-tooltip-bg: var(--kxed-gray-9); --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
   --kxed-tooltip-fg: var(--kxed-white); --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black));
   --kxed-overlay: rgb(0 0 0 / 0.56);
