@@ -18,13 +18,13 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     let allows_pg_snapshot_options = normalized == "crates/plugins/src/rollups/snapshot/mod.rs";
     let mut failures = Vec::new();
     for (line_number, code) in prod_code_lines(lines) {
-        if contains_raw_set_transaction(&code) {
+        if contains_raw_set_transaction(code) {
             failures.push(format!(
                 "{}:{line_number}: forbidden `SET TRANSACTION` in production Rust (rejected by TiDB Cloud Essential with ERROR 1227; use `SET SESSION ...` or default isolation)",
                 path.display()
             ));
         }
-        if !allows_pg_snapshot_options && sets_config_isolation_level(&code) {
+        if !allows_pg_snapshot_options && sets_config_isolation_level(code) {
             failures.push(format!(
                 "{}:{line_number}: forbidden transaction isolation level override in production Rust (emits `SET TRANSACTION ISOLATION LEVEL`, rejected by TiDB Cloud Essential with ERROR 1227; use `begin_transaction` / `transaction` / `db.begin()`)",
                 path.display()
