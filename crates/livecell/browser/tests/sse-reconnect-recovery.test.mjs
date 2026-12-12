@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { test, vi } from 'vite-plus/test'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { bootBrowser, flush, makeRoot } from './support/remount-harness.mjs'
@@ -152,9 +152,7 @@ test('SSE first-frame remount signal stops reconnecting old page, remounts to ne
   }
 
   new PageSession(new KxedHooks()).start()
-  await flush()
-  await new Promise((r) => setTimeout(r, 80))
-
+  await vi.waitFor(() => assert.ok(streamPages.length >= 2))
   assert.deepEqual(streamPages, ['page-a', 'page-b'])
   openController?.close()
 })
