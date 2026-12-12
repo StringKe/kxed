@@ -144,7 +144,7 @@ test('SSE first-frame remount signal stops reconnecting old page, remounts to ne
           revision: 1,
           returns: [],
           assets: [],
-          effects: [{ kind: 'morph', target: 'page-b', html: '<div id="lc-page-b" data-livecell-push="sse">recovered</div>' }],
+          effects: [{ kind: 'morph', target: req.page, html: '<div id="lc-page-b" data-livecell-id="page-b" data-livecell-push="sse">recovered</div>' }],
         }),
       })
     }

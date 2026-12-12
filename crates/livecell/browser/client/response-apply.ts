@@ -17,6 +17,23 @@ function hasFullSync(frame: WirePatchFrame) {
   return frame.ops.some((op) => 'FullSync' in op)
 }
 
+function restoreRemountTarget(root: HTMLElement, page: string, command: ActiveCommand) {
+  if (command.loading !== root || command.outgoing.page !== page || root.dataset.livecellPage !== page) return false
+  let region: HTMLElement | null = root.dataset.livecellId === page ? root : null
+  for (const element of root.querySelectorAll<HTMLElement>('[data-livecell-id]')) {
+    if (element.dataset.livecellId !== page) continue
+    if (region?.contains(element)) continue
+    if (region || element.closest('[data-livecell-page]') !== root) return false
+    region = element
+  }
+  if (!region) return false
+  const id = 'lc-' + page
+  const existing = document.getElementById(id)
+  if (existing) return existing === region
+  region.id = id
+  return true
+}
+
 function isSeqAlreadyApplied(applied: number, base: number, next: number) {
   return ((base - applied) | 0) < 0 && ((next - applied) | 0) <= 0
 }
@@ -138,6 +155,11 @@ export class ResponseApply {
     if (!element) return this.rejectResponse(response, new Error('Missing Livecell page root'))
     const previousPage = this.state.page
     const previousRevision = this.state.revision
+    // 重挂 Morph 寻址的是原页面内的渲染区，切换凭据前先核对它的归属。
+    if (command?.kind === 'remount' && !response.error) {
+      const replacesPage = response.effects.some((effect) => effect.kind === 'morph' && 'target' in effect && effect.target === previousPage)
+      if (response.page === previousPage || !replacesPage || !restoreRemountTarget(element, previousPage, command)) return this.rejectResponse(response, new Error('Invalid Livecell remount target'))
+    }
     if (response.page !== previousPage) this.transitionPage(previousPage, response.page)
     this.state.page = response.page
     if (!latePush) this.state.revision = response.revision

@@ -12,13 +12,13 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
   let appliedSeq = 0
   let domText = 'Count 0'
   let notificationText = '0'
-
   const root = {
     isConnected: true,
     dataset: {
       livecellEndpoint: '/_livecell',
       livecellConnection: 'conn-a',
       livecellPage: 'page-a',
+      livecellId: 'page-a',
       livecellCommandTransport: transport,
       livecellCsrf: 'csrf-a',
       livecellRevision: String(revision),
@@ -33,7 +33,6 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
   }
   const notifications = { isConnected: true, dataset: {}, setAttribute() {}, querySelectorAll: () => [] }
   FakeWebSocket.instances.length = 0
-
   globalThis.CustomEvent = BrowserEvent
   globalThis.WebSocket = FakeWebSocket
   globalThis.HTMLElement = class {}
@@ -47,7 +46,7 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
     head: { querySelectorAll: () => [] },
     addEventListener() {},
     querySelector: (sel) => (sel === '[data-livecell-page]' ? root : null),
-    getElementById: (id) => (id === 'lc-' + root.dataset.livecellPage ? root : id === 'lc-livecell-notifications' ? notifications : null),
+    getElementById: (id) => (id === 'lc-' + root.dataset.livecellId ? root : id === 'lc-livecell-notifications' ? notifications : null),
   }
   globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(0), 0)
   globalThis.cancelAnimationFrame = () => {}
@@ -65,7 +64,10 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
     Kxed: {
       patchDomTree(target, html) {
         if (target === notifications) notificationText = html
-        else if (target === root) domText = html
+        else if (target === root) {
+          domText = html
+          root.dataset.livecellId = root.dataset.livecellPage
+        }
         return target
       },
     },
@@ -93,7 +95,6 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
   globalThis.history = globalThis.window.history
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
   deferAlpine(globalThis.window, globalThis.document)
-
   const hooks = new KxedHooks()
   hooks.patchFrame = (_target, _element, frame) => {
     const fullSync = frame.ops.find((op) => 'FullSync' in op)
@@ -296,7 +297,7 @@ test('unexpected patch desync halts trailing notification morph, rejects sync re
   // 自动触发 remount 恢复，换页后序号归零并可继续正常增量更新。
   const remountReq = h.httpRequests.find((entry) => entry.request.kind === 'remount')
   assert.ok(remountReq, 'patch desync must trigger reconcile remount')
-  remountReq.reply(wire('page-b', 0, [{ kind: 'morph', target: 'page-b', html: 'Count 1' }], { event_id: remountReq.request.event_id, connection: 'conn-b', csrf: 'csrf-b' }))
+  remountReq.reply(wire('page-b', 0, [{ kind: 'morph', target: 'page-a', html: 'Count 1' }], { event_id: remountReq.request.event_id, connection: 'conn-b', csrf: 'csrf-b' }))
   await settleFrames()
   assert.equal(h.root.dataset.livecellPage, 'page-b')
   assert.equal(h.domText, 'Count 1')

@@ -863,6 +863,8 @@ flowchart LR
 
 当 owner 节点下线、重启或置换时，开启 `livecell.recovery`（默认 `auto`）会让接入节点下发 `Effect::Remount`，引导浏览器合并服务端 `data-livecell-store` 快照与当前 DOM 脏值，在存活节点无缝重建页面。
 
+成功重挂的响应必须携带新页面凭据和指向旧页面的 `Morph`。如果原渲染区丢失了 `id="lc-<旧页面>"`，运行时按原页面内的 `data-livecell-id` 定位唯一的外层渲染区，再恢复 ID。原页面已更换、出现多个并列候选、ID 被其他节点占用或缺少该 Morph 时，运行时拒绝切换凭据，也不会发送 `livecell:remounted`。发生失步的原命令仍返回失败，重挂成功后才能继续交互。
+
 | 机制 | 约束与行为 |
 | --- | --- |
 | 路径结构与体积上限 | 写入前限路径 `<= 32` 段、下标 `<= 4095`、新建总量与单数组 `<= 4096` 项；快照超 `livecell.recovery.max_store_bytes` 标 `data-livecell-store-truncated` 并派发 `livecell:restore-truncated` |

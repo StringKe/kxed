@@ -31,6 +31,7 @@ pub fn run() -> Result<()> {
     let mut process = Command::new(&binary)
         .current_dir(temporary.path())
         .env("KXED__SERVER__HTTP__BIND", format!("127.0.0.1:{port}"))
+        .env("KXED__LIVECELL__RECOVERY__ENABLED", "true")
         .stdout(Stdio::from(stdout.try_clone()?))
         .stderr(Stdio::from(stdout))
         .spawn()

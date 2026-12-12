@@ -163,7 +163,7 @@ export function bootBrowser(root) {
 export function makeRoot(store, controls, proof) {
   return {
     isConnected: true,
-    dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '3' },
+    dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellId: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '3' },
     store,
     controls,
     proof,
