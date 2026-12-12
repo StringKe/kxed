@@ -160,23 +160,37 @@ async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
         .browser
         .post("/account/totp-confirm", &setup.csrf(), &code)
         .await;
-    assert_eq!(enabled.location.as_deref(), Some("/account/login"));
-    let notice =
-        "Two-factor authentication enabled. Sign in again with a code from your authenticator.";
-    says_once(&mut fixture.browser, notice).await;
-
-    fixture.browser.login().await;
-    let challenge = fixture.browser.get("/account/challenge").await;
-    let recovery = [("code", "recovery-code")];
-    fixture
-        .browser
-        .post("/account/challenge", &challenge.csrf(), &recovery)
-        .await;
+    assert_eq!(enabled.location.as_deref(), Some("/account/profile"));
     let profile = fixture.browser.get("/account/profile").await;
+    assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
+    assert!(
+        profile.html.contains(
+            "Two-factor authentication enabled. Save your one-time recovery codes below."
+        ),
+        "{}",
+        profile.html
+    );
+    assert!(
+        profile
+            .html
+            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+        "{}",
+        profile.html
+    );
+    let again = fixture.browser.get("/account/profile").await;
+    assert!(
+        !again
+            .html
+            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+        "{}",
+        again.html
+    );
+    assert!(!again.html.contains("data-kxed-recovery-codes-once"));
+
     let disable = [("current_password", "correct-password"), ("code", "123456")];
     let disabled = fixture
         .browser
-        .post("/account/totp-disable", &profile.csrf(), &disable)
+        .post("/account/totp-disable", &again.csrf(), &disable)
         .await;
     assert_eq!(disabled.location.as_deref(), Some("/account/login"));
     says_once(

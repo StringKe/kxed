@@ -63,6 +63,12 @@ pub enum AuthEvent {
         subject: Option<String>,
         actor: Actor,
     },
+    /// 重新生成两步验证恢复码（旧恢复码已作废，事件不含恢复码明文）。
+    RecoveryCodesRegenerated {
+        guard: GuardName,
+        subject: String,
+        actor: Actor,
+    },
 }
 
 impl AuthEvent {
@@ -74,7 +80,8 @@ impl AuthEvent {
             | Self::LoginFailed { guard, .. }
             | Self::LoggedOut { guard, .. }
             | Self::Revoked { guard, .. }
-            | Self::LoginRateLimited { guard, .. } => guard,
+            | Self::LoginRateLimited { guard, .. }
+            | Self::RecoveryCodesRegenerated { guard, .. } => guard,
         }
     }
 
@@ -84,7 +91,8 @@ impl AuthEvent {
             Self::LoggedIn { subject, .. }
             | Self::TokenIssued { subject, .. }
             | Self::LoggedOut { subject, .. }
-            | Self::Revoked { subject, .. } => Some(subject),
+            | Self::Revoked { subject, .. }
+            | Self::RecoveryCodesRegenerated { subject, .. } => Some(subject),
             Self::LoginFailed { subject, .. } | Self::LoginRateLimited { subject, .. } => {
                 subject.as_deref()
             }
@@ -99,7 +107,8 @@ impl AuthEvent {
             | Self::LoginFailed { actor, .. }
             | Self::LoggedOut { actor, .. }
             | Self::Revoked { actor, .. }
-            | Self::LoginRateLimited { actor, .. } => actor,
+            | Self::LoginRateLimited { actor, .. }
+            | Self::RecoveryCodesRegenerated { actor, .. } => actor,
         }
     }
 
@@ -112,6 +121,7 @@ impl AuthEvent {
             Self::LoggedOut { .. } => "logout",
             Self::Revoked { .. } => "revoke",
             Self::LoginRateLimited { .. } => "login_rate_limited",
+            Self::RecoveryCodesRegenerated { .. } => "recovery_codes_regenerated",
         }
     }
 }

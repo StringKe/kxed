@@ -132,6 +132,21 @@ impl<S: AccountService> AccountService for Arc<S> {
         S::disable_totp(self, viewer, password, code)
     }
 
+    fn regenerate_recovery_codes(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> impl Future<Output = Result<Vec<String>, AccountError>> + Send {
+        S::regenerate_recovery_codes(self, viewer, code)
+    }
+
+    fn current_principal(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<Option<AccountPrincipal>, AccountError>> + Send {
+        S::current_principal(self, viewer)
+    }
+
     fn supports_password(&self) -> bool {
         S::supports_password(self)
     }

@@ -1,5 +1,6 @@
 //! 账户页：资料、改密（仅密码账户）、两步验证、可切换的租户与退出。租户组至多列出 `ACCOUNT_TENANT_LIMIT` 个，更多时给出按名称或 id 的搜索框。
 
+pub(in crate::livecell::fly::http) mod recovery;
 mod tenants;
 
 use super::forms::FieldIssue;
@@ -157,6 +158,7 @@ async fn profile_page(
         Err(error) => return Err(Failure(error)),
     };
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
+    let recovery_codes = recovery::take_recovery_codes_flash(session, &viewer).await?;
     let page = super::status::blank(words, "fly-account-profile");
     let impersonated_user = viewer
         .impersonator()
@@ -169,7 +171,15 @@ async fn profile_page(
         _ => super::status::with_error(page, words, error),
     };
     let display_name = display_name.unwrap_or(&profile.display_name);
-    let mut page = page.form(
+    let mut page = page;
+    if let Some(codes) = recovery_codes.as_deref() {
+        let heading = t("fly-account-recovery-codes-once-title");
+        page = page.card(
+            heading.clone(),
+            recovery::render_recovery_codes_card(words, &heading, codes),
+        );
+    }
+    page = page.form(
         AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
             .heading(t("fly-account-basic-info"))
             .primary()
@@ -233,6 +243,9 @@ async fn profile_page(
                 .heading(t("fly-account-two-factor"))
                 .input(password("current_password", current, "totp-start", false))
         });
+    }
+    if profile.totp_enabled {
+        page = page.form(recovery::regenerate_form(accounts, words, issue));
     }
     page = tenants::tenant_group(accounts, words, &viewer, query, page).await?;
     let csrf = forms::csrf(session).await?;

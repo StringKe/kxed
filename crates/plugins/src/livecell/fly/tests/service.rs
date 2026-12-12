@@ -282,4 +282,29 @@ impl AccountService for Directory {
         state.stamp += 1;
         Ok(())
     }
+
+    async fn regenerate_recovery_codes(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> Result<Vec<String>, AccountError> {
+        Self::known(viewer)?;
+        let state = self.state.lock().unwrap();
+        if !state.totp {
+            return Err(AccountError::Conflict);
+        }
+        if code != "123456" {
+            return Err(AccountError::InvalidCredentials);
+        }
+        Ok(vec!["regen-code-1".into(), "regen-code-2".into()])
+    }
+
+    async fn current_principal(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<Option<AccountPrincipal>, AccountError> {
+        Self::known(viewer)?;
+        let state = self.state.lock().unwrap();
+        Ok(Some(Self::principal(&state)))
+    }
 }

@@ -65,6 +65,15 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
         code: &'a str,
     ) -> AccountFuture<'a, ()>;
+    fn regenerate_recovery_codes<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        code: &'a str,
+    ) -> AccountFuture<'a, Vec<String>>;
+    fn current_principal<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> AccountFuture<'a, Option<AccountPrincipal>>;
     fn supports_password(&self) -> bool;
     fn confirm_password<'a>(
         &'a self,
@@ -189,6 +198,23 @@ impl<S: AccountService> ErasedAccountService for S {
         code: &'a str,
     ) -> AccountFuture<'a, ()> {
         Box::pin(AccountService::disable_totp(self, viewer, password, code))
+    }
+
+    fn regenerate_recovery_codes<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        code: &'a str,
+    ) -> AccountFuture<'a, Vec<String>> {
+        Box::pin(AccountService::regenerate_recovery_codes(
+            self, viewer, code,
+        ))
+    }
+
+    fn current_principal<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> AccountFuture<'a, Option<AccountPrincipal>> {
+        Box::pin(AccountService::current_principal(self, viewer))
     }
 
     fn supports_password(&self) -> bool {

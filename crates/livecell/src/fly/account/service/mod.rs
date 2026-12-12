@@ -163,6 +163,25 @@ pub trait AccountService: Send + Sync + 'static {
         async { Err(AccountError::Denied) }
     }
 
+    /// 校验当前 6 位 TOTP 验证码后原子作废旧恢复码并生成新一批恢复码，返回明文供一次性展示。
+    /// 失败计数与 `challenge` 共用；缺省返回 `Denied`。
+    fn regenerate_recovery_codes(
+        &self,
+        _viewer: &Viewer,
+        _code: &str,
+    ) -> impl Future<Output = Result<Vec<String>, AccountError>> + Send {
+        async { Err(AccountError::Denied) }
+    }
+
+    /// 返回当前 `viewer` 对应的最新 [`AccountPrincipal`]（含最新安全戳），用于安全戳轮换后原地续签当前会话而撤销其余会话。
+    /// 缺省返回 `Ok(None)`。
+    fn current_principal(
+        &self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Result<Option<AccountPrincipal>, AccountError>> + Send {
+        async { Ok(None) }
+    }
+
     /// 账户是否支持本地密码凭据；无密码、OTP 或外部 SSO 账户服务覆写为 `false` 后，后台账户页自动隐藏修改密码表单与基于当前密码的 TOTP 启停表单。
     fn supports_password(&self) -> bool {
         true

@@ -11,6 +11,7 @@ mod members;
 mod page_load;
 mod page_rules;
 mod pages;
+mod recovery_regen;
 mod register;
 mod rehash;
 mod rekey;
@@ -93,6 +94,7 @@ pub(super) async fn recovery_code_rows(
 pub(super) async fn run(db: &DatabaseConnection) {
     totp::codes_are_single_use(db).await;
     totp::recovery_codes_and_stamp_rotation(db).await;
+    recovery_regen::regenerate_recovery_codes_contract(db).await;
     totp::expired_enrollment(db).await;
     totp::confirmation_rate_limit(db).await;
     totp::disable_requires_a_code(db).await;

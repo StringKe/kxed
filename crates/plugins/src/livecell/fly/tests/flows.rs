@@ -313,27 +313,33 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
             .await
             .location
             .as_deref(),
-        Some("/account/login")
+        Some("/account/profile")
     );
     assert!(!fixture.accounts.is_session_valid(&before).await.unwrap());
-    fixture.browser.login().await;
-    let challenge = fixture.browser.get("/account/challenge").await;
-    fixture
-        .browser
-        .post(
-            "/account/challenge",
-            &challenge.csrf(),
-            &[("code", "recovery-code")],
-        )
-        .await;
     let viewer = fixture.viewer().await;
     let profile = fixture.browser.get("/account/profile").await;
+    assert!(
+        profile
+            .html
+            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+        "{}",
+        profile.html
+    );
     assert!(profile.html.contains("Disable two-factor authentication"));
+    let refreshed = fixture.browser.get("/account/profile").await;
+    assert!(
+        !refreshed
+            .html
+            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+        "{}",
+        refreshed.html
+    );
+    assert!(!refreshed.html.contains("data-kxed-recovery-codes-once"));
     fixture
         .browser
         .post(
             "/account/totp-disable",
-            &profile.csrf(),
+            &refreshed.csrf(),
             &[("current_password", "correct-password"), ("code", "123456")],
         )
         .await;

@@ -70,7 +70,7 @@ pub(in crate::livecell::fly::http) async fn account_action(
             // 空、超长与 `.`、`..` 都不是可进入的租户，与不是成员同一结论，不冒充凭据错误。
             _ => Err(Feedback::Account(AccountError::NotMember)),
         },
-        "totp-start" | "totp-confirm" | "totp-disable" => {
+        "totp-start" | "totp-confirm" | "totp-disable" | "totp/recovery-codes" => {
             return super::totp::action(
                 &accounts, &words, &session, &viewer, &fields, action, limit,
             )

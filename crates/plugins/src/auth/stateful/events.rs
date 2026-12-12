@@ -65,6 +65,16 @@ impl AuthSessions {
         self.events.rejected(&self.guard, error, subject);
     }
 
+    /// 记录账户重新生成两步验证恢复码事件，触发 `AuthEvent::RecoveryCodesRegenerated`。
+    pub fn record_recovery_codes_regenerated(&self, subject: &str) {
+        self.events
+            .emit(|actor| AuthEvent::RecoveryCodesRegenerated {
+                guard: self.guard.clone(),
+                subject: subject.to_owned(),
+                actor,
+            });
+    }
+
     /// 签发被账户 validator 拒绝：停用、删除或安全戳已换。
     pub(crate) fn login_failed(&self, subject: Option<&str>) {
         self.events.emit(|actor| AuthEvent::LoginFailed {

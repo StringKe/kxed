@@ -3,7 +3,7 @@ use super::login::consume_code;
 use super::tables::{AccountTables, RecoveryCodeCol, UserCol};
 use super::{new_stamp, now, unavailable, SeaOrmAccountService, TOTP_ENROLLMENT_SECONDS};
 use crate::fly::account::{
-    AccountError, PendingTotp, RecoveryCodeEntry, TotpEngine, RECOVERY_CODES,
+    AccountError, AccountPrincipal, PendingTotp, RecoveryCodeEntry, TotpEngine, RECOVERY_CODES,
 };
 use crate::sdui::Viewer;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -15,6 +15,7 @@ async fn insert_codes<C: ConnectionTrait>(
     tables: &AccountTables,
     id: i64,
     codes: &[RecoveryCodeEntry],
+    pending: bool,
 ) -> Result<(), AccountError> {
     if codes.is_empty() {
         return Ok(());
@@ -34,7 +35,7 @@ async fn insert_codes<C: ConnectionTrait>(
             id.into(),
             entry.salt_hex.clone().into(),
             entry.digest_hex.clone().into(),
-            true.into(),
+            pending.into(),
         ]);
     }
     db.execute(&insert).await.map_err(unavailable)?;
@@ -89,7 +90,7 @@ impl SeaOrmAccountService {
             return Err(AccountError::Denied);
         }
         delete_codes(&txn, &self.tables, id, Some(true)).await?;
-        insert_codes(&txn, &self.tables, id, &codes).await?;
+        insert_codes(&txn, &self.tables, id, &codes, true).await?;
         txn.commit().await.map_err(unavailable)?;
         let engine = TotpEngine::new(&self.issuer);
         Ok(PendingTotp {
@@ -193,6 +194,66 @@ impl SeaOrmAccountService {
         release_challenge(&self.db, &self.tables, id)
             .await
             .map_err(unavailable)
+    }
+
+    /// 校验当前 6 位 TOTP 验证码后在事务内推进时间步、作废旧恢复码并写入新一批恢复码。
+    pub(super) async fn regenerate_codes(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> Result<Vec<String>, AccountError> {
+        let id = self.user_id(viewer)?;
+        let sealed = self
+            .active_user(id)
+            .await?
+            .totp_secret
+            .ok_or(AccountError::Conflict)?;
+        if !reserve_challenge(&self.db, &self.tables, id, None)
+            .await
+            .map_err(unavailable)?
+        {
+            return Err(AccountError::RateLimited);
+        }
+        let trimmed = code.trim();
+        if !TotpEngine::is_totp_code(trimmed) {
+            return Err(AccountError::InvalidCredentials);
+        }
+        let secret = self.open_secret(id, &sealed)?;
+        let step = TotpEngine::verify_code(&secret, trimmed, now())
+            .ok_or(AccountError::InvalidCredentials)?;
+        let codes = TotpEngine::generate_recovery_codes(RECOVERY_CODES)?;
+        let txn = self.db.begin().await.map_err(unavailable)?;
+        let mut advance = Query::update();
+        advance
+            .table(self.tables.users_iden())
+            .value(UserCol::TotpLastStep, step)
+            .and_where(Expr::col(UserCol::Id).eq(id))
+            .and_where(Expr::col(UserCol::Disabled).eq(false))
+            .and_where(Expr::col(UserCol::TotpSecret).is_not_null())
+            .and_where(Expr::col(UserCol::TotpLastStep).lt(step));
+        let advanced = txn.execute(&advance).await.map_err(unavailable)?;
+        if advanced.rows_affected() != 1 {
+            return Err(AccountError::InvalidCredentials);
+        }
+        delete_codes(&txn, &self.tables, id, Some(false)).await?;
+        insert_codes(&txn, &self.tables, id, &codes, false).await?;
+        txn.commit().await.map_err(unavailable)?;
+        release_challenge(&self.db, &self.tables, id)
+            .await
+            .map_err(unavailable)?;
+        Ok(codes.into_iter().map(|entry| entry.plaintext).collect())
+    }
+
+    pub(super) async fn current_principal_of(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<Option<AccountPrincipal>, AccountError> {
+        let id = self.user_id(viewer)?;
+        let found = self.active_user(id).await?;
+        Ok(Some(AccountPrincipal {
+            subject: found.id.to_string(),
+            security_stamp: found.stamp,
+        }))
     }
 
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {

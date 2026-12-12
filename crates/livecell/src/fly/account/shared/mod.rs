@@ -123,6 +123,21 @@ impl SharedAccountService {
         ErasedAccountService::disable_totp(&*self.0, viewer, password, code).await
     }
 
+    pub async fn regenerate_recovery_codes(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> Result<Vec<String>, AccountError> {
+        ErasedAccountService::regenerate_recovery_codes(&*self.0, viewer, code).await
+    }
+
+    pub async fn current_principal(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<Option<AccountPrincipal>, AccountError> {
+        ErasedAccountService::current_principal(&*self.0, viewer).await
+    }
+
     pub fn supports_password(&self) -> bool {
         ErasedAccountService::supports_password(&*self.0)
     }

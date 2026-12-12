@@ -33,6 +33,7 @@ pub(super) use validate::auth_error;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
+pub(super) const RECOVERY_CODES_FLASH_KEY: &str = "fly.recovery_codes_flash";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 pub(in crate::livecell::fly) const PASSKEY_REG_KEY: &str = "fly.passkey.reg";

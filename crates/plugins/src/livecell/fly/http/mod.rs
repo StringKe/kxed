@@ -35,13 +35,14 @@ const CHALLENGE: &str = "challenge";
 const PASSWORD_ACTION: &str = "password";
 
 /// 与密码表单无关的会话内账户动作，外部登录模式同样保留。
-const SESSION_ACTIONS_COMMON: [&str; 6] = [
+const SESSION_ACTIONS_COMMON: [&str; 7] = [
     "logout",
     "profile",
     "tenant",
     "totp-start",
     "totp-confirm",
     "totp-disable",
+    "totp/recovery-codes",
 ];
 
 /// `with_registration` 打开的自助注册页，同样匿名可达。

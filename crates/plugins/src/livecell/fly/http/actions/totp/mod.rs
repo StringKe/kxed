@@ -4,11 +4,13 @@ use super::forms::FieldIssue;
 use super::pages::Feedback;
 use super::{forms, pages, redirect, Failure, FlyAccounts, Words};
 use crate::auth::RevokeScope;
+use crate::livecell::fly::http::profile::recovery::store_recovery_codes_flash;
 use crate::livecell::fly::http::status;
 use crate::session::Session;
 use axum::http::StatusCode;
 use axum::response::Response;
-use kxed_livecell::fly::account::AccountError;
+use kxed_core::audit::{within_actor, Actor};
+use kxed_livecell::fly::account::{account_id, AccountError, AccountPrincipal};
 use kxed_livecell::Viewer;
 use render::enrollment_page;
 use serde::{Deserialize, Serialize};
@@ -81,6 +83,7 @@ pub(super) async fn action(
             .await)
         }
         "totp-confirm" => {
+            let display = load_pending_display(session, viewer).await;
             let result = match fields.field(&fields.code, "totp-confirm", "code", limit) {
                 Ok(code) => accounts
                     .service()?
@@ -94,7 +97,6 @@ pub(super) async fn action(
                     let _ = session.remove_value(super::session::PENDING_TOTP_KEY).await;
                 }
                 Err(Feedback::Account(error)) => {
-                    let display = load_pending_display(session, viewer).await;
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), None, Some(error));
                     let csrf = forms::csrf(session).await?;
@@ -116,7 +118,6 @@ pub(super) async fn action(
                     return Ok(response);
                 }
                 Err(Feedback::Field(issue)) => {
-                    let display = load_pending_display(session, viewer).await;
                     let page =
                         enrollment_page(accounts, words, display.as_ref(), Some(issue), None);
                     let csrf = forms::csrf(session).await?;
@@ -138,7 +139,51 @@ pub(super) async fn action(
                     return Ok(response);
                 }
             }
-            revoke(accounts, session, viewer, "fly-account-totp-enabled").await
+            let codes = display.map(|d| d.recovery_codes).unwrap_or_default();
+            confirm_and_refresh(accounts, session, viewer, codes).await
+        }
+        "totp/recovery-codes" => {
+            let result = match fields.field(&fields.code, "totp-recovery-codes", "code", limit) {
+                Ok(code) => accounts
+                    .service()?
+                    .regenerate_recovery_codes(viewer, code)
+                    .await
+                    .map_err(Feedback::Account),
+                Err(issue) => Err(Feedback::Field(issue)),
+            };
+            let codes = match result {
+                Ok(codes) => codes,
+                Err(feedback) => {
+                    return pages::profile_response(accounts, words, session, Some(feedback), None)
+                        .await;
+                }
+            };
+            let subject = viewer.subject().ok_or(Failure(AccountError::Denied))?;
+            if let Ok(installed) = accounts.installed() {
+                let auth = &installed.auth;
+                let actor =
+                    Actor::new(auth.guard().as_str(), subject).unwrap_or_else(|_| Actor::system());
+                within_actor(actor, async {
+                    auth.record_recovery_codes_regenerated(subject);
+                })
+                .await;
+                tracing::info!(
+                    target: "kxed::livecell::admin",
+                    guard = %auth.guard(),
+                    subject,
+                    operation = "totp_recovery_codes_regenerated",
+                    "Fly TOTP recovery codes regenerated"
+                );
+            }
+            store_recovery_codes_flash(session, subject, codes).await?;
+            session
+                .insert(
+                    super::session::NOTICE_KEY,
+                    "fly-account-recovery-codes-regenerated",
+                )
+                .await?;
+            session.save().await?;
+            Ok(redirect(&accounts.path("profile")))
         }
         "totp-disable" => {
             let result = match disable_fields(fields, limit) {
@@ -213,4 +258,82 @@ async fn load_pending_display(session: &Session, viewer: &Viewer) -> Option<Pend
         .await
         .ok()??;
     (display.subject == subject).then_some(display)
+}
+
+/// 确认启用 TOTP 后撤销所有旧会话并用新安全戳原地续签当前浏览器会话，使 303 跳转回 `/account/profile` 后立即可一次性展示恢复码；
+/// 若服务未提供新安全戳或会话存储临时故障，则退回清退并跳转登录页，保证已提交的 TOTP 启用不丢失。
+async fn confirm_and_refresh(
+    accounts: &FlyAccounts,
+    session: &Session,
+    viewer: &Viewer,
+    recovery_codes: Vec<String>,
+) -> Result<Response, Failure> {
+    let subject = viewer.subject().ok_or(Failure(AccountError::Denied))?;
+    let Some(principal) = resolve_fresh_principal(accounts, viewer, subject).await else {
+        return revoke(
+            accounts,
+            session,
+            viewer,
+            "fly-account-totp-enabled-relogin",
+        )
+        .await;
+    };
+    let auth = &accounts.installed()?.auth;
+    let current_meta = match viewer.auth_session() {
+        Some(id) => auth.session(id).await.ok().flatten(),
+        None => None,
+    };
+    let remember = current_meta.as_ref().is_some_and(|info| info.remember);
+    let ip = current_meta.as_ref().and_then(|info| info.ip);
+    let user_agent = current_meta
+        .as_ref()
+        .and_then(|info| info.user_agent.clone());
+    let tenant = viewer.tenant().map(str::to_owned);
+    if let Err(error) = auth.revoke(subject, RevokeScope::All).await {
+        tracing::warn!(target: "kxed::livecell", %error, "Fly TOTP enabled but revoking previous sessions failed");
+    }
+    if let Err(error) = accounts
+        .establish(session, principal, remember, ip, user_agent)
+        .await
+    {
+        tracing::warn!(target: "kxed::livecell", %error, "Fly TOTP enabled but refreshing current session failed");
+        return revoke(
+            accounts,
+            session,
+            viewer,
+            "fly-account-totp-enabled-relogin",
+        )
+        .await;
+    }
+    if let Some(tenant) = tenant {
+        let _ = auth.change_session_tenant(session, Some(tenant)).await;
+    }
+    store_recovery_codes_flash(session, subject, recovery_codes).await?;
+    session
+        .insert(super::session::NOTICE_KEY, "fly-account-totp-enabled")
+        .await?;
+    session.save().await?;
+    let sso_cookie = accounts.issue_stateless_cookie(session).await;
+    Ok(super::attach_cookie(
+        redirect(&accounts.path("profile")),
+        sso_cookie,
+    ))
+}
+
+async fn resolve_fresh_principal(
+    accounts: &FlyAccounts,
+    viewer: &Viewer,
+    subject: &str,
+) -> Option<AccountPrincipal> {
+    let service = accounts.service().ok()?;
+    if let Ok(Some(principal)) = service.current_principal(viewer).await {
+        return Some(principal);
+    }
+    let admin = service.admin_ref()?;
+    let user_id = account_id(subject)?;
+    let security_stamp = admin.find_security_stamp(user_id).await.ok()??;
+    Some(AccountPrincipal {
+        subject: subject.to_owned(),
+        security_stamp,
+    })
 }

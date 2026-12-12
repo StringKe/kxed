@@ -113,6 +113,21 @@ impl AccountService for SeaOrmAccountService {
         self.remove_totp(viewer, password, code).await
     }
 
+    async fn regenerate_recovery_codes(
+        &self,
+        viewer: &Viewer,
+        code: &str,
+    ) -> Result<Vec<String>, AccountError> {
+        self.regenerate_codes(viewer, code).await
+    }
+
+    async fn current_principal(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<Option<AccountPrincipal>, AccountError> {
+        self.current_principal_of(viewer).await
+    }
+
     async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
         self.recheck_password(self.user_id(viewer)?, password).await
     }
