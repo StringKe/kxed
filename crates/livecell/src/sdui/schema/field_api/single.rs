@@ -44,6 +44,15 @@ macro_rules! field_live_builders {
             self.field.live = Some($crate::sdui::LiveBinding::input());
             self
         }
+        pub fn live_via(mut self, transport: $crate::sdui::CommandTransport) -> Self {
+            let binding = self
+                .field
+                .live
+                .take()
+                .unwrap_or_else($crate::sdui::LiveBinding::input);
+            self.field.live = Some(binding.via(transport));
+            self
+        }
         pub fn live_with(mut self, binding: $crate::sdui::LiveBinding) -> Self {
             self.field.debounce = $crate::sdui::Closure::value(::std::time::Duration::from_millis(
                 binding.debounce_ms(),

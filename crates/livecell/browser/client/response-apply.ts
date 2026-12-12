@@ -141,7 +141,6 @@ export class ResponseApply {
       delete element.dataset.livecellDetached
     }
     if (previousPage !== this.state.page) {
-      if (command?.transport !== 'websocket') this.pump.syncSocketPage(previousPage)
       this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
     }
     // 回执就是这条命令的服务端结论：它的乐观写入不再在本次 morph 后重放，被取代的命令不 morph，不算。
@@ -157,6 +156,8 @@ export class ResponseApply {
       await this.effects.applyAll(effects)
       element = this.state.root()
       if (!element) throw new Error('Missing Livecell page root after morph')
+      this.state.readPushConfig()
+      if (command?.kind !== 'remount') this.pump.syncPushTransport(previousPage, command?.transport)
       // 页内导航（排序、翻页）的 loading 是触发链接而不是页面根，只刷新所在区块，不重播整页入场。
       if (!response.error && ((command?.kind === 'navigate' && command.loading === element) || navigated)) playEntrance(element)
       dispatchServerEvents(response.dispatches, element)

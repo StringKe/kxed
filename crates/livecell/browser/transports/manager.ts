@@ -4,8 +4,16 @@ import { GetTransport } from './get'
 import { HttpChannel, LivecellHttpError, LivecellResponseFormatError, rejectedBeforeExecution } from './http'
 import { PostTransport } from './post'
 import { QueryTransport } from './query'
+import { SsePushTransport, type PushPageCredentials, type PushTransportMode, type SsePushLifecycle } from './sse-push'
 import type { TransportFailure, TransportReceiver } from './types'
 import { WebSocketTransport, type WebSocketLifecycle } from './websocket'
+
+export interface PushTransportOptions {
+  credentials: () => PushPageCredentials
+  sseLifecycle: SsePushLifecycle
+}
+
+export type SyncPushResult = 'stopped' | 'started_ws' | 'started_sse' | 'rebound_sse' | 'rebind_ws' | 'unchanged'
 
 // 只对服务端在执行前拒绝的 429 与 503 + Retry-After 做有界抖动重试；
 // 其他 5xx 与 408 可能发生在 handler 写出副作用之后，重发会重复执行。
@@ -19,6 +27,8 @@ export class TransportManager {
   private readonly postTransport: PostTransport
   private readonly queryTransport: QueryTransport
   private readonly websocket: WebSocketTransport
+  private readonly ssePush: SsePushTransport | null
+  private mode: PushTransportMode = 'websocket'
   private readonly backoffs = new Map<string, () => void>()
 
   constructor(
@@ -29,16 +39,66 @@ export class TransportManager {
     private readonly jitter: () => number = Math.random,
     private readonly sleep: (ms: number) => Promise<void> = delay,
     private readonly now: () => number = () => Date.now(),
+    push?: PushTransportOptions,
   ) {
     const http = new HttpChannel(endpoint)
     this.get = new GetTransport(http)
     this.postTransport = new PostTransport(http)
     this.queryTransport = new QueryTransport(http)
     this.websocket = new WebSocketTransport(endpoint, receive, lifecycle)
+    this.ssePush = push ? new SsePushTransport(push.credentials, receive, push.sseLifecycle) : null
   }
 
-  start() {
-    this.websocket.start()
+  pushMode(): PushTransportMode {
+    return this.mode
+  }
+
+  start(mode: PushTransportMode = this.mode) {
+    this.mode = mode
+    if (mode === 'none') {
+      this.websocket.stop()
+      this.ssePush?.stop()
+      return
+    }
+    if (mode === 'websocket') {
+      this.ssePush?.stop()
+      this.websocket.start()
+      return
+    }
+    this.websocket.stop()
+    this.ssePush?.start(mode)
+  }
+
+  syncPush(mode: PushTransportMode, pageChanged: boolean): SyncPushResult {
+    if (mode === 'none') {
+      this.mode = 'none'
+      this.websocket.stop()
+      this.ssePush?.stop()
+      return 'stopped'
+    }
+    if (mode !== this.mode) {
+      this.mode = mode
+      if (mode === 'websocket') {
+        this.ssePush?.stop()
+        this.websocket.start()
+        return 'started_ws'
+      }
+      this.websocket.stop()
+      this.ssePush?.start(mode)
+      return 'started_sse'
+    }
+    if (pageChanged) {
+      if (mode === 'sse' || mode === 'webtransport') {
+        void this.ssePush?.rebindPage(mode)
+        return 'rebound_sse'
+      }
+      return 'rebind_ws'
+    }
+    if ((mode === 'sse' || mode === 'webtransport') && this.ssePush && !this.ssePush.isActive()) {
+      this.ssePush.start(mode)
+      return 'started_sse'
+    }
+    return 'unchanged'
   }
 
   stop() {
@@ -46,6 +106,7 @@ export class TransportManager {
     this.postTransport.stop()
     this.queryTransport.stop()
     this.websocket.stop()
+    this.ssePush?.stop()
   }
 
   capabilities(refresh = false): Promise<KxedCapabilities> {

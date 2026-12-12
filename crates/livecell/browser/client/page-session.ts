@@ -89,6 +89,25 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
           )
         },
       },
+      undefined,
+      undefined,
+      undefined,
+      {
+        credentials: () => ({
+          endpoint: this.state.endpoint,
+          page: this.state.page,
+          connection: this.state.connection,
+          csrf: this.state.csrf,
+          revision: this.state.revision,
+          guard: this.state.guard,
+          wtUrl: this.state.wtUrl,
+        }),
+        sseLifecycle: {
+          unauthorized: () => this.recovery.apply('reauthenticate'),
+          reconcile: () => this.recovery.apply('reconcile'),
+          malformed: reportError,
+        },
+      },
     )
     this.failureNotice = new FailureNotice(
       (command) => void this.pump.enqueue(command).catch(() => {}),
@@ -210,7 +229,9 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   update(scope: string, target: string, value: unknown, loading: HTMLElement, tag?: CommandTag) {
-    return this.pump.enqueue({ scope, target, payload: EMPTY, kind: 'event', loading, replace: true, operation: 'batch', dispatch: { kind: 'event', transport: 'auto', updates: [{ path: target, value }], calls: [] }, optimistic: tag && [tag] })
+    const raw = loading?.dataset?.livecellTransport
+    const transport = raw === 'websocket' || raw === 'post' ? raw : 'auto'
+    return this.pump.enqueue({ scope, target, payload: EMPTY, kind: 'event', loading, replace: true, operation: 'batch', dispatch: { kind: 'event', transport, updates: [{ path: target, value }], calls: [] }, optimistic: tag && [tag], preferredTransport: transport })
   }
 
   // source 是被点的链接：跨页导航时它决定占位形状，也是侧栏与顶栏乐观切换当前项的依据。
@@ -270,7 +291,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.transportStarted = true
     // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
     this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
-    if (!this.state.detached) this.transports.start()
+    if (!this.state.detached) this.transports.start(this.state.pushTransport)
   }
 
   private commandFailed(eventId: string, error: unknown) {

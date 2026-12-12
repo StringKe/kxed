@@ -280,3 +280,21 @@ fn a_non_live_control_carries_its_submit_binding_with_recovery_on_and_off() {
         assert!(!disabled.contains("data-livecell-bind"), "{disabled}");
     }
 }
+
+#[test]
+fn live_via_emits_transport_override_attribute() {
+    let ws = render_with(json!({"motto": "hi"}), |field| {
+        field.live_via(crate::CommandTransport::Websocket)
+    });
+    assert!(ws.contains("data-livecell-model=\"field:motto\""), "{ws}");
+    assert!(ws.contains("data-livecell-transport=\"websocket\""), "{ws}");
+
+    let post = render_with(json!({"motto": "hi"}), |field| {
+        field.live_via(crate::CommandTransport::Http)
+    });
+    assert!(
+        post.contains("data-livecell-model=\"field:motto\""),
+        "{post}"
+    );
+    assert!(post.contains("data-livecell-transport=\"post\""), "{post}");
+}

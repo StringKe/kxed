@@ -145,8 +145,8 @@ export class CommandPump {
   // WS 已判定不可用时重启只是再探一次，队列立即走 HTTP-only，不等注定失败的握手或下一轮退避耗尽。
   private restartTransports() {
     this.transports.stop()
-    this.transports.start()
-    if (this.transports.websocketDegraded()) this.resumeDegraded()
+    this.transports.start(this.state.pushTransport)
+    if (this.transports.websocketDegraded() || (this.state.pushTransport && this.state.pushTransport !== 'websocket')) this.resumeDegraded()
   }
 
   failActive(id: string, error: unknown, continueQueue = true) {
@@ -262,11 +262,18 @@ export class CommandPump {
     } else if (state === 'backoff') this.reconnectForCurrentPage()
   }
 
+  syncPushTransport(previousPage = '', commandTransport?: string) {
+    if (this.closed || this.state.detached) return
+    const pageChanged = previousPage !== '' && previousPage !== this.state.page
+    const result = this.transports.syncPush(this.state.pushTransport, pageChanged)
+    if (result === 'rebind_ws' && pageChanged && commandTransport !== 'websocket') this.syncSocketPage(previousPage)
+  }
+
   reconnectForCurrentPage() {
     if (this.closed || this.state.detached) return
     this.connect.resetAll()
     this.transports.stop()
-    this.transports.start()
+    this.transports.start(this.state.pushTransport)
   }
 
   private resumeConnect() {
@@ -322,7 +329,7 @@ export class CommandPump {
     this.paused = false
     this.transports.stop()
     // 挂载失败时仍是占位 page：连接它只会换来一条重挂信号，等下一次挂载成功再连。
-    if (!this.state.detached) this.transports.start()
+    if (!this.state.detached) this.transports.start(this.state.pushTransport)
     this.pump()
   }
 

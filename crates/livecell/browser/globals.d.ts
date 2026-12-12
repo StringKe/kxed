@@ -1,4 +1,5 @@
 // 浏览器全局对象的内部声明。runtime 不发布类型，这里只让 TypeScript 认识页面上已经存在的 Alpine 与 runtime 自己挂的 $kxed，不描述对外 SDK。
+import type { KxedClientsApi } from './clients'
 import type { KxedBrowser } from './extensions/hooks'
 
 export interface AlpineMorphOptions {
@@ -21,6 +22,7 @@ export interface AlpineRuntime {
 declare global {
   interface Window {
     $kxed: KxedBrowser
+    Kxed?: { clients: KxedClientsApi }
     __kxedRuntime?: boolean
     Alpine: AlpineRuntime
   }

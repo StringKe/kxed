@@ -1,3 +1,4 @@
+use crate::CommandTransport;
 use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -9,6 +10,7 @@ pub struct LiveBinding {
     enter: bool,
     debounce_ms: Option<u64>,
     throttle_ms: Option<u64>,
+    transport: Option<CommandTransport>,
 }
 
 impl LiveBinding {
@@ -21,6 +23,7 @@ impl LiveBinding {
             enter: false,
             debounce_ms: None,
             throttle_ms: None,
+            transport: None,
         }
     }
 
@@ -63,6 +66,15 @@ impl LiveBinding {
         self.throttle_ms = Some(wire_milliseconds(interval));
         self.debounce_ms = None;
         self
+    }
+
+    pub const fn via(mut self, transport: CommandTransport) -> Self {
+        self.transport = Some(transport);
+        self
+    }
+
+    pub const fn transport(&self) -> Option<CommandTransport> {
+        self.transport
     }
 
     pub(crate) fn events(&self) -> String {

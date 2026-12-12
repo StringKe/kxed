@@ -1,3 +1,10 @@
+import type { PushTransportMode } from '../transports'
+
+function parsePushTransport(value: string | undefined): PushTransportMode {
+  if (value === 'none' || value === 'sse' || value === 'websocket' || value === 'webtransport') return value
+  return 'websocket'
+}
+
 export class LivecellPageState {
   private element: HTMLElement | null = null
   endpoint = ''
@@ -7,6 +14,8 @@ export class LivecellPageState {
   csrf = ''
   revision = 0
   commandTransport: 'http' | 'websocket' = 'http'
+  pushTransport: PushTransportMode = 'websocket'
+  wtUrl = ''
 
   root() {
     if (!this.element || !this.element.isConnected) this.element = document.querySelector<HTMLElement>('[data-livecell-page]')
@@ -18,6 +27,14 @@ export class LivecellPageState {
     return this.root()?.dataset.livecellDetached !== undefined
   }
 
+  readPushConfig() {
+    const element = this.root()
+    if (!element) return
+    this.commandTransport = element.dataset.livecellCommandTransport === 'websocket' ? 'websocket' : 'http'
+    this.pushTransport = parsePushTransport(element.dataset.livecellPush)
+    this.wtUrl = element.dataset.livecellWtUrl || ''
+  }
+
   read() {
     const element = this.root()
     if (!element) return false
@@ -27,7 +44,7 @@ export class LivecellPageState {
     this.guard = element.dataset.livecellGuard || ''
     this.csrf = element.dataset.livecellCsrf || ''
     this.revision = Number(element.dataset.livecellRevision || 0)
-    this.commandTransport = element.dataset.livecellCommandTransport === 'websocket' ? 'websocket' : 'http'
+    this.readPushConfig()
     return Boolean(this.endpoint && this.connection && this.page && this.csrf)
   }
 }

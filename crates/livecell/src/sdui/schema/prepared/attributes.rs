@@ -193,6 +193,15 @@ impl PreparedField<'_> {
                     self.field.debounce.get(ctx).as_millis().to_string(),
                 )
             };
+            if let Some(transport) = live.transport() {
+                attributes = attributes.data(
+                    "livecell-transport",
+                    match transport {
+                        crate::CommandTransport::Http => "post",
+                        crate::CommandTransport::Websocket => "websocket",
+                    },
+                );
+            }
         } else if !disabled {
             // 非 live 字段的值随下一次动作批次送达，与 recovery 无关；敏感字段同样要提交，所以排在敏感分支之前。
             attributes = attributes.data("livecell-bind", target.clone());

@@ -1,0 +1,205 @@
+import { SseClient, SseHttpError } from '../clients/sse-client'
+import type { HeaderMap, SseEvent } from '../clients/types'
+import { WebTransportClient } from '../clients/webtransport-client'
+import type { TransportReceiver } from './types'
+
+export type PushTransportMode = 'none' | 'sse' | 'websocket' | 'webtransport'
+
+export interface PushPageCredentials {
+  endpoint: string
+  page: string
+  connection: string
+  csrf: string
+  revision: number
+  guard: string
+  wtUrl: string
+}
+
+export interface SsePushLifecycle {
+  unauthorized(): void
+  reconcile(): void
+  malformed(error: unknown): void
+}
+
+const UNAUTHORIZED_EVENT = 'kxed.unauthorized'
+const SSE_CONNECT_EVENT_ID = 'sse-connect'
+
+export class SsePushTransport {
+  private sse: SseClient | null = null
+  private wt: WebTransportClient | null = null
+  private activeMode: 'none' | 'sse' | 'webtransport' = 'none'
+  private streamId = ''
+  private generation = 0
+
+  constructor(
+    private readonly credentials: () => PushPageCredentials,
+    private readonly receive: TransportReceiver,
+    private readonly lifecycle: SsePushLifecycle,
+  ) {}
+
+  isActive(): boolean {
+    return this.activeMode !== 'none'
+  }
+
+  currentStreamId(): string {
+    return this.streamId
+  }
+
+  start(mode: 'sse' | 'webtransport'): void {
+    this.stop()
+    const creds = this.credentials()
+    if (!creds.endpoint) return
+    const gen = this.generation
+    if (mode === 'webtransport' && WebTransportClient.isSupported() && creds.wtUrl) {
+      this.startWebTransport(creds.wtUrl, gen)
+      return
+    }
+    this.startSse(creds.endpoint, gen)
+  }
+
+  stop(): void {
+    this.generation += 1
+    this.streamId = ''
+    this.activeMode = 'none'
+    const sse = this.sse
+    this.sse = null
+    sse?.close()
+    const wt = this.wt
+    this.wt = null
+    wt?.close()
+  }
+
+  async rebindPage(mode: 'sse' | 'webtransport'): Promise<void> {
+    if (this.activeMode === 'webtransport') {
+      this.start(mode)
+      return
+    }
+    const creds = this.credentials()
+    if (!creds.endpoint) return
+    if (this.activeMode !== 'sse' || this.sse?.state() !== 'open' || !this.streamId) {
+      this.start(mode)
+      return
+    }
+    const gen = this.generation
+    const headers: HeaderMap = {
+      ...this.buildHeaders(creds),
+      'X-Livecell-Stream-Id': this.streamId,
+    }
+    try {
+      const response = await globalThis.fetch(`${creds.endpoint}/stream/rebind`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+      })
+      if (gen !== this.generation) return
+      if (response.status === 401 || response.status === 403) {
+        this.stop()
+        this.lifecycle.unauthorized()
+        return
+      }
+      if (response.ok) {
+        const body = (await response.json().catch(() => null)) as { rebound?: boolean } | null
+        if (gen !== this.generation) return
+        if (body?.rebound === true) return
+      }
+    } catch {
+      if (gen !== this.generation) return
+    }
+    this.start(mode)
+  }
+
+  private startSse(endpoint: string, gen: number): void {
+    const client = new SseClient({
+      url: `${endpoint}/stream`,
+      headers: () => this.buildHeaders(this.credentials()),
+      fetch: async (input, init) => {
+        const response = await globalThis.fetch(input, init)
+        if (gen === this.generation && response.ok) {
+          this.streamId = response.headers?.get('x-livecell-stream-id') ?? ''
+        }
+        return response
+      },
+    })
+    client.onMessage((event) => this.handleSseEvent(event, gen))
+    client.onError((error) => {
+      if (gen !== this.generation) return
+      if (error instanceof SseHttpError && (error.status === 401 || error.status === 403)) {
+        this.stop()
+        this.lifecycle.unauthorized()
+        return
+      }
+      this.lifecycle.malformed(error)
+    })
+    this.sse = client
+    this.activeMode = 'sse'
+    client.connect()
+  }
+
+  private startWebTransport(url: string, gen: number): void {
+    const client = new WebTransportClient({ url })
+    client.onMessage((message) => {
+      if (gen !== this.generation) return
+      if (typeof message === 'string') {
+        this.forwardPayload(message)
+        return
+      }
+      if (message && typeof message === 'object') {
+        void this.receive(message)
+      }
+    })
+    client.onError((error) => {
+      if (gen !== this.generation) return
+      this.lifecycle.malformed(error)
+    })
+    this.wt = client
+    this.activeMode = 'webtransport'
+    void client.connect().catch((error) => {
+      if (gen !== this.generation) return
+      this.lifecycle.malformed(error)
+    })
+  }
+
+  private handleSseEvent(event: SseEvent, gen: number): void {
+    if (gen !== this.generation) return
+    if (event.event === UNAUTHORIZED_EVENT) {
+      this.stop()
+      this.lifecycle.unauthorized()
+      return
+    }
+    if (!event.data) return
+    this.forwardPayload(event.data)
+  }
+
+  private forwardPayload(raw: string): void {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch (error) {
+      this.lifecycle.malformed(error)
+      return
+    }
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>
+      if (record.event_id === SSE_CONNECT_EVENT_ID) {
+        const err = record.error as { code?: string } | null | undefined
+        if (err?.code === 'revision_conflict') {
+          this.lifecycle.reconcile()
+          return
+        }
+        delete record.event_id
+      }
+      void this.receive(record)
+    }
+  }
+
+  private buildHeaders(creds: PushPageCredentials): HeaderMap {
+    const headers: HeaderMap = {
+      'X-Livecell-Page': creds.page,
+      'X-Livecell-Connection': creds.connection,
+      'X-Livecell-Csrf': creds.csrf,
+      'X-Livecell-Revision': String(creds.revision),
+    }
+    if (creds.guard) headers['X-Livecell-Guard'] = creds.guard
+    return headers
+  }
+}

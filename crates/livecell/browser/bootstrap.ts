@@ -1,3 +1,4 @@
+import { kxedClients } from './clients'
 import { PageSession } from './client/page-session'
 import { KxedUiState } from './dom'
 import {
@@ -36,6 +37,7 @@ export function bootstrap() {
   // 标记用原始值：Alpine CSP 构建把加载时 window 上的对象都当成禁止访问的全局量。
   if (window.__kxedRuntime === true) return
   window.__kxedRuntime = true
+  window.Kxed = { ...window.Kxed, clients: kxedClients }
   const hooks = new KxedHooks()
   const session = new PageSession(hooks)
   session.start()

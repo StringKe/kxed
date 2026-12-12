@@ -1,3 +1,6 @@
 import { bootstrap } from './bootstrap'
 
-bootstrap()
+export * from './clients'
+export { bootstrap }
+
+if (typeof window !== 'undefined') bootstrap()
