@@ -222,8 +222,7 @@ fn user_menu_and_menu_support_post_form_items_and_reject_unsafe_actions() {
                 .csrf("csrf-abc")
                 .field("return_to", "/"),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-user-menu-form\""), "{html}");
     assert!(html.contains("method=\"post\""), "{html}");
     assert!(html.contains("action=\"/account/logout\""), "{html}");
@@ -236,8 +235,7 @@ fn user_menu_and_menu_support_post_form_items_and_reject_unsafe_actions() {
 
     let menu_html = Menu::make("More")
         .post_form(PostForm::make("Logout", "javascript:alert(1)").csrf("x"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!menu_html.contains("javascript:"), "{menu_html}");
     assert!(menu_html.contains("disabled"), "{menu_html}");
 }
