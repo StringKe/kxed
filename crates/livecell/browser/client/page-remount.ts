@@ -64,6 +64,10 @@ export class RemountController {
     host.hooks.core('message.failed', (detail) => this.settle(detail, false))
   }
 
+  retryingTransient(): boolean {
+    return this.resend !== null && this.retryTimer !== null && !this.stopped
+  }
+
   stop() {
     this.stopped = true
     if (this.retryTimer !== null) {
@@ -193,9 +197,9 @@ export class RemountController {
     const restartPush = this.host.state.pushTransport !== 'sse' && this.host.state.pushTransport !== 'webtransport'
     this.host.pump.resumeFromRemount(restartPush)
     if (restartPush && !this.host.state.detached) this.host.transports.start(this.host.state.pushTransport)
-    this.resolveWaiters(false)
     if (transient) this.scheduleTransientRetry(error instanceof LivecellHttpError ? error.retryAfterMs : 0)
     else this.scheduleRetry()
+    this.resolveWaiters(false)
   }
 
   private async resolveLimits(): Promise<RestoreLimits> {

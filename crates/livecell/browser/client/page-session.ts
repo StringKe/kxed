@@ -143,7 +143,11 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       transports: this.transports,
       abortUploads: () => this.requests.abortUploads(),
     })
-    this.recovery = new PageRecovery({ failClosed: (error) => this.failClosed(error), remount: () => this.remountController.request() })
+    this.recovery = new PageRecovery({
+      failClosed: (error) => this.failClosed(error),
+      remount: () => this.remountController.request(),
+      remountRetrying: () => this.remountController.retryingTransient(),
+    })
     this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController, (action) => this.recovery.apply(action))
     const client = new KxedClient(this, hooks, this.fields)
     this.requests = client.request

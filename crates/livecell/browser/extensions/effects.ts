@@ -3,7 +3,7 @@ import { KxedHooks } from './hooks'
 import type { KxedDispose } from './hooks'
 import { streamDelete, streamInsert } from './stream'
 
-const DOM_EFFECTS = new Set(['patch', 'append', 'stream_insert', 'stream_delete'])
+const DOM_EFFECTS = new Set(['append', 'stream_insert', 'stream_delete'])
 
 export class KxedEffects {
   private readonly handlers = new Map<string, (effect: Record<string, unknown>) => void>()
@@ -39,6 +39,10 @@ export class KxedEffects {
       if (effect.kind === 'morph') {
         this.morphs.set(effect.target, effect.html)
         pending = true
+      } else if (effect.kind === 'patch') {
+        if (pending) await this.commitMorphs()
+        pending = false
+        this.applyPatch(effect)
       } else if (DOM_EFFECTS.has(effect.kind)) {
         if (pending) await this.commitMorphs()
         pending = false
@@ -50,19 +54,30 @@ export class KxedEffects {
       }
     }
     if (pending) await this.commitMorphs()
-    for (const effect of effects) if (effect.kind !== 'morph' && !DOM_EFFECTS.has(effect.kind)) this.apply(effect)
+    for (const effect of effects) if (effect.kind !== 'morph' && effect.kind !== 'patch' && !DOM_EFFECTS.has(effect.kind)) this.apply(effect)
+  }
+
+  private applyPatch(effect: any) {
+    const element = document.getElementById('lc-' + effect.target)
+    if (!element) {
+      window.dispatchEvent(new CustomEvent('livecell:patch-desynced', { detail: { target: effect.target, reason: 'missing-target' } }))
+      throw new Error('Missing patch target ' + effect.target)
+    }
+    let applied: boolean
+    try {
+      applied = this.hooks.patchFrame(effect.target, element, effect.frame)
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('livecell:patch-desynced', { detail: { target: effect.target, reason: 'exception' } }))
+      throw error
+    }
+    if (!applied) {
+      window.dispatchEvent(new CustomEvent('livecell:patch-desynced', { detail: { target: effect.target, reason: 'rejected' } }))
+      throw new Error('Failed to apply patch frame for ' + effect.target)
+    }
   }
 
   private applyDom(effect: any) {
-    if (effect.kind === 'patch') {
-      const element = document.getElementById('lc-' + effect.target)
-      if (!element) throw new Error('Missing patch target ' + effect.target)
-      const applied = this.hooks.patchFrame(effect.target, element, effect.frame)
-      if (!applied) {
-        window.dispatchEvent(new CustomEvent('livecell:patch-desynced', { detail: { target: effect.target } }))
-        throw new Error('Failed to apply patch frame for ' + effect.target)
-      }
-    } else if (effect.kind === 'append') {
+    if (effect.kind === 'append') {
       const element = document.getElementById('lc-' + effect.target)
       if (!element) throw new Error('Missing append target ' + effect.target)
       element.insertAdjacentHTML('beforeend', effect.html)

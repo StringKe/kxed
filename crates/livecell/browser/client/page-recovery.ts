@@ -15,6 +15,7 @@ export type RecoveryAction = 'reauthenticate' | 'expired' | 'reconcile' | 'strea
 export interface PageRecoveryHost {
   failClosed(error: Error): void
   remount(): Promise<boolean>
+  remountRetrying?(): boolean
 }
 
 // 只按 event 与 remount 的 HTTP 结论恢复：navigate 与 query 的 403/404 是目标路径或查询本身被拒，page 仍然有效。
@@ -30,6 +31,7 @@ export function recoveryAction(kind: string | undefined, error: unknown): Recove
 // page 无法再与服务端对齐时的收口：认证失效整页重载交给 HTTP pipeline 决定去向，page 已回收则停在原处提示刷新，revision 分叉用重挂换一个与服务端一致的新 page。
 export class PageRecovery {
   private closed = false
+  private reconciling = false
 
   constructor(private readonly host: PageRecoveryHost) {}
 
@@ -46,19 +48,27 @@ export class PageRecovery {
   }
 
   private async reconcileOrReload(reason = 'remount') {
-    if (this.closed) return
-    const restored = await this.host.remount()
-    if (restored || this.closed) return
-    if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
-      this.expire(reason)
-      return
+    if (this.closed || this.reconciling) return
+    this.reconciling = true
+    try {
+      let restored = await this.host.remount()
+      while (!restored && !this.closed && this.host.remountRetrying?.()) {
+        restored = await this.host.remount()
+      }
+      if (restored || this.closed) return
+      if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
+        this.expire(reason)
+        return
+      }
+      if (!claimReload()) {
+        this.expire(reason)
+        return
+      }
+      if (!this.close(new Error('Livecell page reloading'))) return
+      window.location.assign(window.location.href)
+    } finally {
+      this.reconciling = false
     }
-    if (!claimReload()) {
-      this.expire(reason)
-      return
-    }
-    if (!this.close(new Error('Livecell page reloading'))) return
-    window.location.assign(window.location.href)
   }
 
   private reauthenticate() {

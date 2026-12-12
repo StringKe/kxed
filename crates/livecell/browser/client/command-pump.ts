@@ -5,6 +5,7 @@ import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { ConnectTracker } from './connect-tracker'
+import { captureCommandDirtySnapshots, transferCommandDirtySnapshots } from './dirty-snapshots'
 import { LivecellDisconnectedError, reportError, serializationError } from './errors'
 import { LivecellPageState } from './page-state'
 
@@ -44,6 +45,7 @@ export class CommandPump {
     // 关闭后的泵不会再发送：排进队列只会让调用方永远等不到结果。
     if (this.closed) return Promise.reject(new Error('Livecell page closed'))
     if (this.state.detached && command.kind !== 'remount') return this.afterAttach(command)
+    captureCommandDirtySnapshots(command, this.state.root())
     return new Promise((resolve, reject) => {
       this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
       this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))
@@ -86,6 +88,7 @@ export class CommandPump {
       const preferWs = command.preferredTransport === 'websocket' || (command.preferredTransport !== 'post' && this.state.commandTransport === 'websocket')
       const transport = command.preferredTransport === 'query' ? 'query' : preferWs && socketReady ? 'websocket' : 'http'
       const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started(), busyRetries: 0 }
+      transferCommandDirtySnapshots(command, active)
       this.deadline.prepare()
       this.commands.activate(active)
       this.hooks.emit('message.sent', outgoing)
@@ -333,12 +336,8 @@ export class CommandPump {
     this.pump()
   }
 
-  transitionCommands(from: string, to: string) {
-    this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livecell page changed')))
-  }
-  drain(error: Error) {
-    this.commands.drain((command) => this.rejectCommand(command, error))
-  }
+  transitionCommands = (from: string, to: string) => this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livecell page changed')))
+  drain = (error: Error) => this.commands.drain((command) => this.rejectCommand(command, error))
 
   rejectCommand(command: Command, error: Error) {
     if ('timer' in command && typeof command.timer === 'number') window.clearTimeout(command.timer)

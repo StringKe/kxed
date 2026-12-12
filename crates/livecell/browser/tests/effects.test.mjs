@@ -98,3 +98,56 @@ test('custom effects use registered handlers and redirects keep browser ownershi
   assert.equal(events[1].type, 'livecell:error')
   assert.deepEqual(assigned, ['https://example.test/done'])
 })
+
+test('patch failures (missing target, false return, thrown exception) reject applyAll, emit desync, and halt trailing effects', async () => {
+  const frames = []
+  const dispatched = []
+  const morphs = []
+  let targetEl = null
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+    }
+  }
+  globalThis.window = {
+    Alpine: { morph() {} },
+    dispatchEvent(event) {
+      dispatched.push(event)
+      return true
+    },
+  }
+  globalThis.document = { getElementById: (id) => (id === 'lc-page' ? targetEl : id === 'lc-note' ? {} : null) }
+  globalThis.requestAnimationFrame = (callback) => (frames.push(callback), frames.length)
+  globalThis.cancelAnimationFrame = () => {}
+
+  const hooks = new KxedHooks()
+  hooks.morph = (target) => morphs.push(target)
+  const effects = new KxedEffects(hooks)
+  effects.ready()
+  const trailing = [
+    { kind: 'morph', target: 'note', html: '<p>1</p>' },
+    { kind: 'event', name: 'after-patch', payload: {} },
+  ]
+
+  // 1. Missing patch target
+  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /Missing patch target page/)
+  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 1)
+  assert.equal(dispatched.filter((e) => e.type === 'after-patch').length, 0)
+  assert.equal(morphs.length, 0)
+
+  // 2. patchFrame returns false
+  targetEl = {}
+  hooks.patchFrame = () => false
+  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /Failed to apply patch frame for page/)
+  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 2)
+  assert.equal(morphs.length, 0)
+
+  // 3. patchFrame throws
+  hooks.patchFrame = () => {
+    throw new Error('dom boom')
+  }
+  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /dom boom/)
+  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 3)
+  assert.equal(morphs.length, 0)
+})

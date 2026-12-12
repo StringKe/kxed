@@ -28,6 +28,7 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
     querySelectorAll: () => [],
     addEventListener() {},
     removeEventListener() {},
+    getAttribute: () => null,
     setAttribute() {},
   }
   const notifications = { isConnected: true, dataset: {}, setAttribute() {}, querySelectorAll: () => [] }
@@ -310,4 +311,39 @@ test('unexpected patch desync halts trailing notification morph, rejects sync re
   assert.equal(h.domText, 'Count 2')
   assert.equal(h.notificationText, '2')
   assert.equal(h.appliedSeq, 1)
+})
+
+test('#2.1 missing patch target or patchFrame exception halts notification morph, keeps seq/revision, and triggers reconcile', async () => {
+  for (const mode of ['missing-target', 'exception']) {
+    const h = createSyncHarness({ revision: 1 })
+    const received = []
+    h.hooks.hook('message.received', (detail) => received.push(detail))
+    if (mode === 'missing-target') {
+      const origGetById = globalThis.document.getElementById
+      globalThis.document.getElementById = (id) => (id === 'lc-page-a' ? null : origGetById(id))
+    } else {
+      h.hooks.patchFrame = () => {
+        throw new Error('slot index out of bounds')
+      }
+    }
+
+    const pending = window.$kxed.request.call('increment', [], { transport: 'post' })
+    const rejected = assert.rejects(pending, /patch desynced/)
+    await flush()
+    const req = h.httpRequests.shift()
+    req.reply(wire('page-a', 2, [patch('page-a', 0, 1, [{ SetText: { slot: 0, text: 'Count 1' } }]), { kind: 'morph', target: 'livecell-notifications', html: '1' }], { event_id: req.request.event_id }))
+    await rejected
+    await settleFrames()
+
+    assert.equal(h.domText, 'Count 0')
+    assert.equal(h.notificationText, '0')
+    assert.equal(h.appliedSeq, 0)
+    assert.equal(h.root.dataset.livecellRevision, '1')
+    assert.equal(received.length, 0)
+    assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 1)
+    assert.ok(
+      h.httpRequests.some((entry) => entry.request.kind === 'remount'),
+      `${mode} must trigger reconcile remount`,
+    )
+  }
 })

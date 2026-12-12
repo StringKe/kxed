@@ -1,29 +1,16 @@
 import { assetRegistry } from '../assets'
-import * as domExports from '../dom'
 import { playEntrance } from '../dom/entrance'
 import type { KxedInteractions } from '../dom/interactions'
 import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireEffect, type WirePatchFrame, type WireResponse } from '../protocol'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
+import { clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
 import { KxedCommandError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 import { BUSY, PAGE_GONE, REVISION_CONFLICT, TOPIC_LAGGED, UNAUTHORIZED, type RecoveryAction } from './page-recovery'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
-interface DirtyFieldSnapshot {
-  readonly scope: Element | Document
-  readonly path: string
-  readonly version: number
-}
-
-interface FormDirtyBridge {
-  snapshotDirtyFields?: (scope?: ParentNode | null, paths?: readonly string[]) => DirtyFieldSnapshot[]
-  confirmDirtyFields?: (snapshots: readonly DirtyFieldSnapshot[]) => void
-  clearDirtyFields?: (scope?: ParentNode | null) => void
-}
-
-const formDirty = domExports as unknown as FormDirtyBridge
 const DOM_EFFECT_KINDS = new Set(['morph', 'patch', 'append', 'stream_insert', 'stream_delete'])
 
 function hasFullSync(frame: WirePatchFrame) {
@@ -39,7 +26,6 @@ function isSeqAlreadyApplied(applied: number, base: number, next: number) {
 export class ResponseApply {
   private responses = Promise.resolve()
   private readonly appliedPatchSeq = new Map<string, number>()
-  private readonly dirtySnapshots = new WeakMap<ActiveCommand, DirtyFieldSnapshot[]>()
 
   constructor(
     private readonly hooks: KxedHooks,
@@ -49,12 +35,7 @@ export class ResponseApply {
     private readonly pump: CommandPump,
     private readonly remount: RemountController,
     private readonly recover: (action: RecoveryAction) => void,
-  ) {
-    this.hooks.core?.('message.sent', (detail) => {
-      const eventId = (detail as { event_id?: string } | null)?.event_id
-      if (eventId) this.captureDirtySnapshots(eventId)
-    })
-  }
+  ) {}
 
   receive(response: unknown) {
     this.responses = this.responses.then(() => this.apply(response)).catch(reportError)
@@ -134,6 +115,10 @@ export class ResponseApply {
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livecell navigation response omitted page credentials'))
     if (connecting && response.revision < this.state.revision) {
+      if (command && !command.superseded && !response.error && !hasValidation) {
+        const snapshots = takeCommandDirtySnapshots(command)
+        if (snapshots) confirmDirtyFields(snapshots)
+      }
       this.hooks.emit('message.received', response)
       this.pump.completeHandshake()
       return
@@ -178,11 +163,6 @@ export class ResponseApply {
     // 被取代的命令仍须连续应用 patch/morph 以推进 appliedSeq 并保持 DOM 基线一致，仅抑制过期的校验提示与乐观确认。
     if (!command?.superseded) command?.optimistic?.forEach((tag) => tag.respond())
     const hasValidation = response.effects.some((effect) => effect.kind === 'validation')
-    if (command && !command.superseded && !response.error && !hasValidation) {
-      const snapshots = this.dirtySnapshots.get(command)
-      this.dirtySnapshots.delete(command)
-      if (snapshots) formDirty.confirmDirtyFields?.(snapshots)
-    }
     const effects = this.selectEffects(response, command, latePush)
     if (latePush && effects.length === 0 && response.dispatches.length === 0) return
     try {
@@ -210,6 +190,10 @@ export class ResponseApply {
       if (command) this.recoverCommand(response, command, failure)
       else reportError(failure)
       return
+    }
+    if (command && !command.superseded && !response.error && !hasValidation) {
+      const snapshots = takeCommandDirtySnapshots(command)
+      if (snapshots) confirmDirtyFields(snapshots)
     }
     this.hooks.emit('message.received', response)
     if (response.event_id === this.pump.connectEventId) {
@@ -277,7 +261,12 @@ export class ResponseApply {
       for (const effect of domEffects) {
         batch.push(effect)
         if (effect.kind !== 'patch') continue
-        await this.effects.applyAll(batch)
+        try {
+          await this.effects.applyAll(batch)
+        } catch (error) {
+          reportError(error)
+          return false
+        }
         batch = []
         if (desynced.size > 0) return false
         this.appliedPatchSeq.set(effect.target, effect.frame.next_seq)
@@ -291,17 +280,9 @@ export class ResponseApply {
     }
   }
 
-  private captureDirtySnapshots(eventId: string) {
-    const command = this.pump.pending(eventId)
-    const paths = command?.dispatch?.updates?.map((update) => update.path)
-    if (!command || !paths || paths.length === 0) return
-    const snapshots = formDirty.snapshotDirtyFields?.(this.state.root(), paths)
-    if (snapshots && snapshots.length > 0) this.dirtySnapshots.set(command, snapshots)
-  }
-
   private transitionPage(from: string, to: string) {
     this.appliedPatchSeq.clear()
-    formDirty.clearDirtyFields?.(this.state.root())
+    clearDirtyFields(this.state.root())
     this.effects.clear()
     this.interactions.clear()
     this.pump.transitionCommands(from, to)

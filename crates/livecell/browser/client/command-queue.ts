@@ -1,4 +1,5 @@
 import type { ActiveCommand, Command, KxedWaiter } from '../protocol'
+import { transferCommandDirtySnapshots } from './dirty-snapshots'
 
 type LoadingWriter = (target: HTMLElement | null, loading: boolean) => void
 type Discard = (command: Command) => void
@@ -25,6 +26,7 @@ export class CommandQueue {
         if (command.kind === 'navigate') previous.target = command.target
         previous.payload = command.payload
         previous.dispatch = command.dispatch
+        transferCommandDirtySnapshots(command, previous)
         if (command.optimistic) previous.optimistic = [...(previous.optimistic || []), ...command.optimistic]
         previous.waiters!.push(waiter)
         loading(previous.loading, false)
