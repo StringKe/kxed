@@ -171,3 +171,142 @@ test('#1 real Chromium protects blurred unconfirmed form inputs across Morph, Pa
     await opened.close()
   }
 })
+
+test('#1.2a ReplaceBlock and keyed Replace preserve unconfirmed drafts without leaking across records or rows', async () => {
+  const opened = await openPage(browser, '<div id="stage"></div>')
+  try {
+    const result = await opened.page.evaluate(() => {
+      const stage = document.getElementById('stage')
+
+      // 1. auto-form-block: ReplaceBlock inside form preserves blurred draft & dirty state
+      const blockHost = document.createElement('div')
+      blockHost.innerHTML = '<form id="f"><!--kx:b:0--><textarea data-livecell-bind="field:body">old</textarea><span><!--kx:t-->first<!--/kx:t--></span><!--/kx:b:0--></form>'
+      stage.appendChild(blockHost)
+      const blockPatcher = window.Kxed.viewPatcher(blockHost, { initialSeq: 0 })
+      const blockArea = blockHost.querySelector('textarea')
+      blockArea.focus()
+      blockArea.value = 'draft'
+      blockArea.dispatchEvent(new Event('input', { bubbles: true }))
+      blockArea.blur()
+      const blockRes = blockPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [{ ReplaceBlock: { slot: 0, html: '<textarea data-livecell-bind="field:body">old</textarea><span><!--kx:t-->next<!--/kx:t--></span>' } }],
+      })
+      const afterBlockReplace = {
+        ok: blockRes.ok,
+        value: blockHost.querySelector('textarea').value,
+        hint: blockHost.querySelector('span').textContent,
+      }
+      // Subsequent SetText on the replaced textarea must still respect restored dirty state
+      blockPatcher.applyFrame({
+        base_seq: 1,
+        next_seq: 2,
+        ops: [{ ReplaceBlock: { slot: 0, html: '<textarea data-kx-s="0" data-livecell-bind="field:body">old2</textarea><span>next2</span>' } }],
+      })
+      blockPatcher.applyOp({ op: 'SetText', id: 0, text: 'stale-after-replace' })
+      const afterSubsequentSetText = blockHost.querySelector('textarea').value
+      blockPatcher.destroy()
+
+      // 2. ReplaceBlock switching data-livecell-record must NOT leak draft to the new record
+      const switchHost = document.createElement('div')
+      switchHost.innerHTML = '<form id="rec-form"><!--kx:b:0--><div data-livecell-record="1"><textarea data-livecell-bind="field:body">r1</textarea></div><!--/kx:b:0--></form>'
+      stage.appendChild(switchHost)
+      const switchPatcher = window.Kxed.viewPatcher(switchHost, { initialSeq: 0 })
+      const swArea = switchHost.querySelector('textarea')
+      swArea.value = 'r1-draft'
+      swArea.dispatchEvent(new Event('input', { bubbles: true }))
+      switchPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [{ ReplaceBlock: { slot: 0, html: '<div data-livecell-record="2"><textarea data-livecell-bind="field:body">r2-server</textarea></div>' } }],
+      })
+      const afterRecordSwitch = switchHost.querySelector('textarea').value
+      switchPatcher.destroy()
+
+      // 3. Keyed list Replace preserves edited row draft without touching sibling row
+      const rowHost = document.createElement('div')
+      rowHost.innerHTML = '<form id="list-form"><ul><!--kx:b:0--><!--kx:k:1--><li><textarea data-livecell-bind="field:body">row1</textarea><span>v1</span></li><!--/kx:k:1--><!--kx:k:2--><li><textarea data-livecell-bind="field:body">row2</textarea><span>v1</span></li><!--/kx:k:2--><!--/kx:b:0--></ul></form>'
+      stage.appendChild(rowHost)
+      const rowPatcher = window.Kxed.viewPatcher(rowHost, { initialSeq: 0 })
+      const [row1Area] = rowHost.querySelectorAll('textarea')
+      row1Area.focus()
+      row1Area.value = 'row1-draft'
+      row1Area.dispatchEvent(new Event('input', { bubbles: true }))
+      row1Area.blur()
+      const rowRes = rowPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [
+          {
+            KeyedList: {
+              slot: 0,
+              ops: [{ Replace: { key: { UInt: 1 }, html: '<li><textarea data-livecell-bind="field:body">row1-server</textarea><span>v2</span></li>' } }, { Replace: { key: { UInt: 2 }, html: '<li><textarea data-livecell-bind="field:body">row2-server</textarea><span>v2</span></li>' } }],
+            },
+          },
+        ],
+      })
+      const rowValues = Array.from(rowHost.querySelectorAll('textarea')).map((t) => t.value)
+      const rowBadges = Array.from(rowHost.querySelectorAll('span')).map((s) => s.textContent)
+      rowPatcher.destroy()
+
+      return { afterBlockReplace, afterSubsequentSetText, afterRecordSwitch, rowRes, rowValues, rowBadges }
+    })
+
+    await nextFrame(opened.page)
+    assert.deepEqual(result.afterBlockReplace, { ok: true, value: 'draft', hint: 'next' })
+    assert.equal(result.afterSubsequentSetText, 'draft')
+    assert.equal(result.afterRecordSwitch, 'r2-server')
+    assert.equal(result.rowRes.ok, true)
+    assert.deepEqual(result.rowValues, ['row1-draft', 'row2-server'])
+    assert.deepEqual(result.rowBadges, ['v2', 'v2'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('#1.2b FullSync isolates sibling forms by id, data-livecell-form, name, ordinal, and refuses ambiguous targets', async () => {
+  const opened = await openPage(browser, '<div id="stage"></div>')
+  try {
+    const result = await opened.page.evaluate(() => {
+      const stage = document.getElementById('stage')
+      const runDouble = (html) => {
+        const root = document.createElement('div')
+        root.innerHTML = html
+        stage.appendChild(root)
+        const patcher = window.Kxed.viewPatcher(root, { initialSeq: 0 })
+        const first = root.querySelector('textarea')
+        first.focus()
+        first.value = 'draft'
+        first.dispatchEvent(new Event('input', { bubbles: true }))
+        first.blur()
+        patcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [{ FullSync: { html } }] })
+        const fields = Array.from(root.querySelectorAll('textarea')).map((t) => t.value)
+        patcher.destroy()
+        root.remove()
+        return fields
+      }
+
+      const byId = runDouble('<form id="A" action="/save"><textarea data-livecell-bind="field:body">A0</textarea></form>' + '<form id="B" action="/save"><textarea data-livecell-bind="field:body">B0</textarea></form>')
+      const byFormAttr = runDouble('<form data-livecell-form="fa" action="/save"><textarea data-livecell-bind="field:body">A0</textarea></form>' + '<form data-livecell-form="fb" action="/save"><textarea data-livecell-bind="field:body">B0</textarea></form>')
+      const byName = runDouble('<form name="na" action="/save"><textarea data-livecell-bind="field:body">A0</textarea></form>' + '<form name="nb" action="/save"><textarea data-livecell-bind="field:body">B0</textarea></form>')
+      const byOrdinal = runDouble('<form action="/save"><textarea data-livecell-bind="field:body">A0</textarea></form>' + '<form action="/save"><textarea data-livecell-bind="field:body">B0</textarea></form>')
+      const ambiguousDupId = runDouble('<form id="dup" action="/save"><textarea data-livecell-bind="field:body">A0</textarea></form>' + '<form id="dup" action="/save"><textarea data-livecell-bind="field:body">B0</textarea></form>')
+      const ambiguousSameForm = runDouble('<form id="same" action="/save"><textarea data-livecell-bind="field:body">A0</textarea><textarea data-livecell-bind="field:body">B0</textarea></form>')
+
+      return { byId, byFormAttr, byName, byOrdinal, ambiguousDupId, ambiguousSameForm }
+    })
+
+    await nextFrame(opened.page)
+    assert.deepEqual(result.byId, ['draft', 'B0'])
+    assert.deepEqual(result.byFormAttr, ['draft', 'B0'])
+    assert.deepEqual(result.byName, ['draft', 'B0'])
+    assert.deepEqual(result.byOrdinal, ['draft', 'B0'])
+    assert.deepEqual(result.ambiguousDupId, ['A0', 'B0'])
+    assert.deepEqual(result.ambiguousSameForm, ['A0', 'B0'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

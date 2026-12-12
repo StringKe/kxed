@@ -1,5 +1,5 @@
 import type { WireKeyedPatchOp, WireListKey, WirePatchOp } from '../protocol'
-import { ELEMENT_NODE, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
+import { ELEMENT_NODE, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 import { createSlotScope, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, type BlockAnchor, type KeyedEntry, type SlotScope } from './patch-hydrate'
 
 interface SimulatedBlock {
@@ -11,6 +11,31 @@ interface SimulatedBlock {
 interface SimulatedEntry {
   html: string
   hydrated: { root: Element; entry: KeyedEntry; templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement> } | null
+}
+
+interface KeyedOverlay {
+  added: Map<string, SimulatedEntry> | null
+  removed: Set<string> | null
+}
+
+interface FrameValidationState {
+  replacedBlocks: Map<SlotScope, Map<string, SimulatedBlock>>
+  keyedOverlays: Map<BlockAnchor, KeyedOverlay>
+  simulatedInputTypes: Map<Element, string>
+}
+
+function createValidationState(): FrameValidationState {
+  return {
+    replacedBlocks: new Map(),
+    keyedOverlays: new Map(),
+    simulatedInputTypes: new Map(),
+  }
+}
+
+function isIllegalSimulatedFileValue(el: Element, lowerAttrName: string, value: string, state: FrameValidationState): boolean {
+  if (lowerAttrName !== 'value' || el.tagName !== 'INPUT' || value === '') return false
+  const effectiveType = state.simulatedInputTypes.get(el) ?? (el as HTMLInputElement).type
+  return effectiveType === 'file'
 }
 
 export function listKeyToString(key: WireListKey): string {
@@ -61,14 +86,17 @@ function simulateKeyedEntry(id: string, key: string, html: string, contextParent
   return { root: host, entry, templateHosts: simTemplateHosts }
 }
 
-function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyedPatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>): boolean {
+function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyedPatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state: FrameValidationState): boolean {
   if (!isLiveBlockInRoot(root, block, templateHosts)) return false
-  let added: Map<string, SimulatedEntry> | null = null
-  let removed: Set<string> | null = null
+  let overlay = state.keyedOverlays.get(block)
+  if (!overlay) {
+    overlay = { added: null, removed: null }
+    state.keyedOverlays.set(block, overlay)
+  }
 
   const hasKey = (key: string): boolean => {
-    if (added?.has(key)) return true
-    if (removed?.has(key)) return false
+    if (overlay.added?.has(key)) return true
+    if (overlay.removed?.has(key)) return false
     return block.keys.has(key)
   }
 
@@ -76,18 +104,18 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
     if ('Remove' in op) {
       const key = listKeyToString(op.Remove.key)
       if (!hasKey(key)) return false
-      added?.delete(key)
+      overlay.added?.delete(key)
       if (block.keys.has(key)) {
-        if (!removed) removed = new Set()
-        removed.add(key)
+        if (!overlay.removed) overlay.removed = new Set()
+        overlay.removed.add(key)
       }
     } else if ('InsertBefore' in op) {
       const key = listKeyToString(op.InsertBefore.key)
       if (hasKey(key)) return false
       if (op.InsertBefore.before_key != null && !hasKey(listKeyToString(op.InsertBefore.before_key))) return false
-      removed?.delete(key)
-      if (!added) added = new Map()
-      added.set(key, { html: op.InsertBefore.html, hydrated: null })
+      overlay.removed?.delete(key)
+      if (!overlay.added) overlay.added = new Map()
+      overlay.added.set(key, { html: op.InsertBefore.html, hydrated: null })
     } else if ('MoveBefore' in op) {
       const key = listKeyToString(op.MoveBefore.key)
       if (!hasKey(key)) return false
@@ -95,31 +123,30 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
     } else if ('Replace' in op) {
       const key = listKeyToString(op.Replace.key)
       if (!hasKey(key)) return false
-      removed?.delete(key)
-      if (!added) added = new Map()
-      added.set(key, { html: op.Replace.html, hydrated: null })
+      overlay.removed?.delete(key)
+      if (!overlay.added) overlay.added = new Map()
+      overlay.added.set(key, { html: op.Replace.html, hydrated: null })
     } else {
       const key = listKeyToString(op.Patch.key)
       if (!hasKey(key)) return false
-      const fresh = added?.get(key)
+      const fresh = overlay.added?.get(key)
       if (fresh) {
         if (!fresh.hydrated) {
           fresh.hydrated = simulateKeyedEntry(block.id, key, fresh.html, block.end.parentNode)
           if (!fresh.hydrated) return false
         }
-        if (!validateWireOpsInScope(fresh.hydrated.root, fresh.hydrated.entry.scope, op.Patch.ops, fresh.hydrated.templateHosts)) return false
+        if (!validateWireOpsInScope(fresh.hydrated.root, fresh.hydrated.entry.scope, op.Patch.ops, fresh.hydrated.templateHosts, state)) return false
       } else {
         const entry = block.keys.get(key)
         if (!entry) return false
-        if (!validateWireOpsInScope(root, entry.scope, op.Patch.ops, templateHosts)) return false
+        if (!validateWireOpsInScope(root, entry.scope, op.Patch.ops, templateHosts, state)) return false
       }
     }
   }
   return true
 }
 
-export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: WirePatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>): boolean {
-  let replacedBlocks: Map<string, SimulatedBlock> | null = null
+export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: WirePatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state: FrameValidationState = createValidationState()): boolean {
   for (const op of ops) {
     if ('SetText' in op) {
       const range = scope.textRanges.get(op.SetText.slot)
@@ -129,12 +156,21 @@ export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: Wir
     } else if ('SetAttr' in op) {
       const el = scope.refs.get(op.SetAttr.slot)
       if (!isLiveNodeInRoot(root, el, templateHosts) || el.nodeType !== ELEMENT_NODE) return false
+      const target = el as Element
       if (!isSafeAttrName(op.SetAttr.name)) return false
-      if (URL_ATTRS.has(op.SetAttr.name.toLowerCase()) && !isSafeUrl(op.SetAttr.value)) return false
-      if (isIllegalFileInputValue(el as Element, op.SetAttr.name, op.SetAttr.value)) return false
+      const lowerName = op.SetAttr.name.toLowerCase()
+      if (URL_ATTRS.has(lowerName) && !isSafeUrl(op.SetAttr.value)) return false
+      if (isIllegalSimulatedFileValue(target, lowerName, op.SetAttr.value, state)) return false
+      if (target.tagName === 'INPUT' && lowerName === 'type') {
+        state.simulatedInputTypes.set(target, op.SetAttr.value.toLowerCase())
+      }
     } else if ('RemoveAttr' in op) {
       const el = scope.refs.get(op.RemoveAttr.slot)
       if (!isLiveNodeInRoot(root, el, templateHosts) || el.nodeType !== ELEMENT_NODE || !isSafeAttrName(op.RemoveAttr.name)) return false
+      const target = el as Element
+      if (target.tagName === 'INPUT' && op.RemoveAttr.name.toLowerCase() === 'type') {
+        state.simulatedInputTypes.set(target, 'text')
+      }
     } else if ('SetBoolProp' in op) {
       const el = scope.refs.get(op.SetBoolProp.slot)
       if (!isLiveNodeInRoot(root, el, templateHosts) || el.nodeType !== ELEMENT_NODE || !isSafeBoolProp(op.SetBoolProp.name)) return false
@@ -144,28 +180,32 @@ export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: Wir
       if (!isLiveBlockInRoot(root, block, templateHosts)) return false
       const sim = simulateBlockHtml(bid, op.ReplaceBlock.html, block.start.parentNode)
       if (!sim) return false
-      if (!replacedBlocks) replacedBlocks = new Map()
-      replacedBlocks.set(bid, sim)
+      let scopeReplaced = state.replacedBlocks.get(scope)
+      if (!scopeReplaced) {
+        scopeReplaced = new Map()
+        state.replacedBlocks.set(scope, scopeReplaced)
+      }
+      scopeReplaced.set(bid, sim)
     } else if ('PatchChild' in op) {
       const bid = String(op.PatchChild.slot)
-      const sim = replacedBlocks?.get(bid)
+      const sim = state.replacedBlocks.get(scope)?.get(bid)
       if (sim) {
-        if (!validateWireOpsInScope(sim.root, sim.block.scope, op.PatchChild.ops, sim.templateHosts)) return false
+        if (!validateWireOpsInScope(sim.root, sim.block.scope, op.PatchChild.ops, sim.templateHosts, state)) return false
         continue
       }
       const block = scope.blocks.get(bid)
       if (!isLiveBlockInRoot(root, block, templateHosts)) return false
-      if (!validateWireOpsInScope(root, block.scope, op.PatchChild.ops, templateHosts)) return false
+      if (!validateWireOpsInScope(root, block.scope, op.PatchChild.ops, templateHosts, state)) return false
     } else if ('KeyedList' in op) {
       const bid = String(op.KeyedList.slot)
-      const sim = replacedBlocks?.get(bid)
+      const sim = state.replacedBlocks.get(scope)?.get(bid)
       if (sim) {
-        if (!validateKeyedBlockOps(sim.root, sim.block, op.KeyedList.ops, sim.templateHosts)) return false
+        if (!validateKeyedBlockOps(sim.root, sim.block, op.KeyedList.ops, sim.templateHosts, state)) return false
         continue
       }
       const block = scope.blocks.get(bid)
       if (!isLiveBlockInRoot(root, block, templateHosts)) return false
-      if (!validateKeyedBlockOps(root, block, op.KeyedList.ops, templateHosts)) return false
+      if (!validateKeyedBlockOps(root, block, op.KeyedList.ops, templateHosts, state)) return false
     } else if ('FullSync' in op) {
       if (!op.FullSync.html && root.childNodes.length > 0) return false
     } else {

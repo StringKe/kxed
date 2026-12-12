@@ -297,3 +297,113 @@ test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Ch
     await opened.close()
   }
 })
+
+test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated input type atomically', async () => {
+  const opened = await openPage(browser, '<div id="stage"></div>')
+  try {
+    const result = await opened.page.evaluate(() => {
+      const stage = document.getElementById('stage')
+
+      // #5.1: two separate KeyedList ops removing the same key must reject with zero DOM writes
+      const dupSepHost = document.createElement('div')
+      dupSepHost.innerHTML = '<!--kx:b:0--><!--kx:k:1--><p>unchanged</p><!--/kx:k:1--><!--/kx:b:0-->'
+      stage.appendChild(dupSepHost)
+      const dupSepBefore = dupSepHost.innerHTML
+      const dupSepPatcher = window.Kxed.viewPatcher(dupSepHost, { initialSeq: 0 })
+      const rem1 = { KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: 1 } } }] } }
+      const dupSepRes = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [rem1, rem1] })
+      const dupSepBlocked = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [rem1] })
+      const dupSepAfterFail = dupSepHost.innerHTML
+      const dupSepRecover = dupSepPatcher.applyFrame({ base_seq: 0, next_seq: 2, ops: [{ FullSync: { html: '<p>recovered</p>' } }] })
+      const dupSep = {
+        ok: dupSepRes.ok,
+        seqAfterFail: dupSepBlocked.ok ? -1 : 0,
+        blockedReason: dupSepBlocked.ok ? null : dupSepBlocked.reason,
+        unchanged: dupSepAfterFail === dupSepBefore,
+        recovered: dupSepRecover.ok && !dupSepPatcher.isDesynced && dupSepHost.textContent === 'recovered',
+      }
+      dupSepPatcher.destroy()
+
+      // #5.1: separate KeyedList ops across ReplaceBlock generation reset succeed; duplicate InsertBefore fails atomically
+      const genHost = document.createElement('div')
+      genHost.innerHTML = '<!--kx:b:0--><!--kx:k:1--><p>v1</p><!--/kx:k:1--><!--/kx:b:0-->'
+      stage.appendChild(genHost)
+      const genPatcher = window.Kxed.viewPatcher(genHost, { initialSeq: 0 })
+      const genOk = genPatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: 1 } } }] } }, { ReplaceBlock: { slot: 0, html: '<!--kx:k:1--><p>v2</p><!--/kx:k:1-->' } }, { KeyedList: { slot: 0, ops: [{ Remove: { key: { UInt: 1 } } }] } }],
+      })
+      const genAfter = genHost.innerHTML
+      const ins2 = { KeyedList: { slot: 0, ops: [{ InsertBefore: { before_key: null, key: { UInt: 2 }, html: '<p>two</p>' } }] } }
+      const dupInsRes = genPatcher.applyFrame({ base_seq: 1, next_seq: 2, ops: [ins2, ins2] })
+      const genCheck = {
+        genOk: genOk.ok,
+        dupInsOk: dupInsRes.ok,
+        desynced: genPatcher.isDesynced,
+        unchangedAfterDupIns: genHost.innerHTML === genAfter,
+      }
+      genPatcher.destroy()
+
+      // #5.2: SetAttr(type, file) followed by SetAttr(value, new) rejected with zero DOM writes
+      const typeHost = document.createElement('div')
+      typeHost.innerHTML = '<input data-kx-s="0,1" type="text" value="old">'
+      stage.appendChild(typeHost)
+      const typeBefore = typeHost.innerHTML
+      const inp = typeHost.querySelector('input')
+      const typePatcher = window.Kxed.viewPatcher(typeHost, { initialSeq: 0 })
+      const typeRes = typePatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [{ SetAttr: { slot: 0, name: 'type', value: 'file' } }, { SetAttr: { slot: 1, name: 'value', value: 'new' } }],
+      })
+      const typeBlocked = typePatcher.applyFrame({ base_seq: 0, next_seq: 1, ops: [{ SetAttr: { slot: 1, name: 'value', value: 'ok' } }] })
+      const typeCheck = {
+        ok: typeRes.ok,
+        seq: typePatcher.lastAppliedSeq,
+        desynced: typePatcher.isDesynced,
+        blockedReason: typeBlocked.ok ? null : typeBlocked.reason,
+        type: inp.type,
+        value: inp.value,
+        htmlUnchanged: typeHost.innerHTML === typeBefore,
+      }
+      const typeRecover = typePatcher.applyFrame({ base_seq: 0, next_seq: 2, ops: [{ FullSync: { html: '<input data-kx-s="0,1" type="text" value="fresh">' } }] })
+      typeCheck.recovered = typeRecover.ok && !typePatcher.isDesynced && typeHost.querySelector('input').value === 'fresh'
+      typePatcher.destroy()
+
+      // #5.2: RemoveAttr(type) or SetAttr(type, text) on file input allows subsequent SetAttr(value, new)
+      const okTypeHost = document.createElement('div')
+      okTypeHost.innerHTML = '<input data-kx-s="0,1" type="file"><input data-kx-s="2,3" type="file">'
+      stage.appendChild(okTypeHost)
+      const okTypePatcher = window.Kxed.viewPatcher(okTypeHost, { initialSeq: 0 })
+      const okTypeRes = okTypePatcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        ops: [{ RemoveAttr: { slot: 0, name: 'type' } }, { SetAttr: { slot: 1, name: 'value', value: 'from-remove' } }, { SetAttr: { slot: 2, name: 'type', value: 'text' } }, { SetAttr: { slot: 3, name: 'value', value: 'from-set' } }],
+      })
+      const [i0, i1] = okTypeHost.querySelectorAll('input')
+      const okTypeCheck = { ok: okTypeRes.ok, t0: i0.type, v0: i0.value, t1: i1.type, v1: i1.value }
+      okTypePatcher.destroy()
+
+      return { dupSep, genCheck, typeCheck, okTypeCheck }
+    })
+
+    await nextFrame(opened.page)
+    assert.deepEqual(result.dupSep, { ok: false, seqAfterFail: 0, blockedReason: 'desynced', unchanged: true, recovered: true })
+    assert.deepEqual(result.genCheck, { genOk: true, dupInsOk: false, desynced: true, unchangedAfterDupIns: true })
+    assert.deepEqual(result.typeCheck, {
+      ok: false,
+      seq: 0,
+      desynced: true,
+      blockedReason: 'desynced',
+      type: 'text',
+      value: 'old',
+      htmlUnchanged: true,
+      recovered: true,
+    })
+    assert.deepEqual(result.okTypeCheck, { ok: true, t0: 'text', v0: 'from-remove', t1: 'text', v1: 'from-set' })
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

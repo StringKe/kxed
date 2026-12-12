@@ -1,4 +1,7 @@
-import { isFormControl, isGlobalComposing } from './patch-guards'
+import { controlMatchKey, formIdentityChanged, formIdentityKey, rowIdentityKey } from './form-identity'
+import { ELEMENT_NODE, isFormControl, isGlobalComposing } from './patch-guards'
+
+export { formIdentityChanged }
 
 export interface DirtyFieldSnapshot {
   readonly scope: Element | Document
@@ -6,8 +9,9 @@ export interface DirtyFieldSnapshot {
   readonly version: number
 }
 
-interface CapturedControlState {
+export interface CapturedControlState {
   readonly formIdentity: string
+  readonly rowIdentity: string
   readonly path: string
   readonly version: number
   readonly tagName: string
@@ -19,10 +23,9 @@ interface CapturedControlState {
 
 let inputVersion = 0
 let scopedEntries = new WeakMap<object, Map<string, number>>()
+let dirtyControls = new WeakMap<Element, number>()
 let anonymousEntries = new WeakMap<Element, number>()
 const trackedDocuments = new WeakSet<object>()
-
-const FORM_IDENTITY_ATTRS = ['action', 'data-livecell-record', 'data-livecell-params', 'data-livecell-metadata', 'data-livecell-submit']
 
 export function ensureFormDirtyTracking() {
   if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
@@ -74,6 +77,7 @@ export function markControlDirty(control: Element, explicitPath?: string): numbe
       scopedEntries.set(scope, entries)
     }
     entries.set(path, version)
+    dirtyControls.set(control, version)
   } else {
     anonymousEntries.set(control, version)
   }
@@ -86,7 +90,10 @@ export function hasDirtyControlRecord(control: Element): boolean {
   const path = resolveFieldPath(target)
   if (path) {
     const entries = scopedEntries.get(resolveFormScope(target))
-    if (entries?.has(path)) return true
+    if (entries?.has(path)) {
+      if (rowIdentityKey(target) && !dirtyControls.has(target)) return false
+      return true
+    }
   }
   return anonymousEntries.has(target)
 }
@@ -108,6 +115,7 @@ export function clearControlDirty(control: Element) {
       if (entries.size === 0) scopedEntries.delete(scope)
     }
   }
+  dirtyControls.delete(control)
   anonymousEntries.delete(control)
 }
 
@@ -169,6 +177,7 @@ export function confirmDirtyPaths(scope: ParentNode | null | undefined, paths: r
 export function clearDirtyFields(scope?: ParentNode | null) {
   if (!scope) {
     scopedEntries = new WeakMap()
+    dirtyControls = new WeakMap()
     anonymousEntries = new WeakMap()
     return
   }
@@ -177,29 +186,28 @@ export function clearDirtyFields(scope?: ParentNode | null) {
   }
   if (typeof (scope as Element).querySelectorAll === 'function') {
     for (const control of (scope as Element).querySelectorAll('input, textarea, select')) {
+      dirtyControls.delete(control)
       anonymousEntries.delete(control)
     }
   }
 }
 
-export function formIdentityChanged(from: Element, to: Element): boolean {
-  if (from.tagName !== 'FORM' || to.tagName !== 'FORM') return false
-  for (const attr of FORM_IDENTITY_ATTRS) {
-    if ((from.getAttribute(attr) ?? '') !== (to.getAttribute(attr) ?? '')) return true
+function collectControlsInNodes(nodes: Iterable<Node>): Element[] {
+  const controls: Element[] = []
+  for (const node of nodes) {
+    if (!node || node.nodeType !== ELEMENT_NODE) continue
+    const el = node as Element
+    if (isFormControl(el)) controls.push(el)
+    if (typeof el.querySelectorAll === 'function') {
+      for (const child of el.querySelectorAll('input, textarea, select')) controls.push(child)
+    }
   }
-  return false
+  return controls
 }
 
-function formIdentityKey(control: Element): string {
-  const form = typeof control.closest === 'function' ? control.closest('form') : null
-  if (!form) return ''
-  return FORM_IDENTITY_ATTRS.map((attr) => `${attr}=${form.getAttribute(attr) ?? ''}`).join('|')
-}
-
-export function captureUnconfirmedControls(root: ParentNode): CapturedControlState[] {
-  if (typeof (root as Element).querySelectorAll !== 'function') return []
+export function captureUnconfirmedControlsInNodes(nodes: Iterable<Node>, contextRoot?: ParentNode): CapturedControlState[] {
   const captured: CapturedControlState[] = []
-  for (const el of (root as Element).querySelectorAll('input, textarea, select')) {
+  for (const el of collectControlsInNodes(nodes)) {
     if (!hasDirtyControlRecord(el)) continue
     const path = resolveFieldPath(el)
     if (!path) continue
@@ -216,7 +224,8 @@ export function captureUnconfirmedControls(root: ParentNode): CapturedControlSta
       }
     }
     captured.push({
-      formIdentity: formIdentityKey(el),
+      formIdentity: formIdentityKey(el, contextRoot),
+      rowIdentity: rowIdentityKey(el, contextRoot),
       path,
       version,
       tagName: el.tagName,
@@ -229,21 +238,34 @@ export function captureUnconfirmedControls(root: ParentNode): CapturedControlSta
   return captured
 }
 
-function controlMatchKey(formIdentity: string, path: string, tagName: string, inputType: string, optionValue: string): string {
-  const discriminator = inputType === 'radio' || inputType === 'checkbox' ? optionValue : ''
-  return `${formIdentity}\0${path}\0${tagName}\0${inputType}\0${discriminator}`
+export function captureUnconfirmedControls(root: ParentNode): CapturedControlState[] {
+  if (typeof (root as Element).querySelectorAll !== 'function') return []
+  return captureUnconfirmedControlsInNodes((root as Element).querySelectorAll('input, textarea, select'), root)
 }
 
-export function restoreUnconfirmedControls(root: ParentNode, captured: readonly CapturedControlState[]) {
-  if (captured.length === 0 || typeof (root as Element).querySelectorAll !== 'function') return
-  const byKey = new Map<string, CapturedControlState>()
-  for (const item of captured) byKey.set(controlMatchKey(item.formIdentity, item.path, item.tagName, item.inputType, item.value), item)
-  for (const el of (root as Element).querySelectorAll('input, textarea, select')) {
+export function restoreUnconfirmedControlsInNodes(nodes: Iterable<Node>, captured: readonly CapturedControlState[], contextRoot?: ParentNode) {
+  if (captured.length === 0) return
+  const byKey = new Map<string, CapturedControlState | null>()
+  for (const item of captured) {
+    const key = controlMatchKey(item.formIdentity, item.rowIdentity, item.path, item.tagName, item.inputType, item.value)
+    byKey.set(key, byKey.has(key) ? null : item)
+  }
+  const targetsByKey = new Map<string, Element[]>()
+  for (const el of collectControlsInNodes(nodes)) {
     const path = resolveFieldPath(el)
     if (!path) continue
     const inputType = el.tagName === 'INPUT' ? (el as HTMLInputElement).type : ''
-    const match = byKey.get(controlMatchKey(formIdentityKey(el), path, el.tagName, inputType, (el as HTMLInputElement).value ?? ''))
+    const key = controlMatchKey(formIdentityKey(el, contextRoot), rowIdentityKey(el, contextRoot), path, el.tagName, inputType, (el as HTMLInputElement).value ?? '')
+    const list = targetsByKey.get(key)
+    if (list) list.push(el)
+    else targetsByKey.set(key, [el])
+  }
+  for (const [key, targets] of targetsByKey) {
+    if (targets.length !== 1) continue
+    const match = byKey.get(key)
     if (!match) continue
+    const el = targets[0]
+    const inputType = el.tagName === 'INPUT' ? (el as HTMLInputElement).type : ''
     if (el.tagName === 'INPUT' && (inputType === 'checkbox' || inputType === 'radio')) {
       ;(el as HTMLInputElement).checked = match.checked
     } else if (el.tagName === 'SELECT' && match.selectedValues) {
@@ -262,5 +284,11 @@ export function restoreUnconfirmedControls(root: ParentNode, captured: readonly 
       scopedEntries.set(scope, entries)
     }
     entries.set(match.path, match.version)
+    dirtyControls.set(el, match.version)
   }
+}
+
+export function restoreUnconfirmedControls(root: ParentNode, captured: readonly CapturedControlState[]) {
+  if (captured.length === 0 || typeof (root as Element).querySelectorAll !== 'function') return
+  restoreUnconfirmedControlsInNodes((root as Element).querySelectorAll('input, textarea, select'), captured, root)
 }

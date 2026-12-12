@@ -1,5 +1,5 @@
 import type { WireKeyedPatchOp, WirePatchOp } from '../protocol'
-import { clearControlDirty } from './form-dirty'
+import { captureUnconfirmedControlsInNodes, clearControlDirty, restoreUnconfirmedControlsInNodes } from './form-dirty'
 import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, parseHtmlFragment, TEXT_NODE, URL_ATTRS } from './patch-guards'
 import { findUniqueNestedRef, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, itemNodes, refNode, type SlotScope } from './patch-hydrate'
 import { listKeyToString } from './patch-validate'
@@ -182,14 +182,19 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
       const block = scope.blocks.get(String(op.block))
       if (!isLiveBlockInRoot(host.root, block, host.templateHosts)) return false
       const parent = block.start.parentNode!
-      for (let cur = block.start.nextSibling; cur && cur !== block.end;) {
-        const next = cur.nextSibling
-        parent.removeChild(cur)
-        cur = next
-      }
+      const oldNodes: Node[] = []
+      for (let cur = block.start.nextSibling; cur && cur !== block.end; cur = cur.nextSibling) oldNodes.push(cur)
+      const captured = captureUnconfirmedControlsInNodes(oldNodes, host.root)
+      for (const node of oldNodes) parent.removeChild(node)
       parent.insertBefore(parseHtmlFragment(op.html, parent), block.end)
       hydrateBlockContent(block, host.templateHosts)
-      return !block.duplicateKey && !block.scope.hasDuplicateKey
+      const ok = !block.duplicateKey && !block.scope.hasDuplicateKey
+      if (ok && captured.length > 0) {
+        const newNodes: Node[] = []
+        for (let cur = block.start.nextSibling; cur && cur !== block.end; cur = cur.nextSibling) newNodes.push(cur)
+        restoreUnconfirmedControlsInNodes(newNodes, captured, host.root)
+      }
+      return ok
     }
     case 'FullSync': {
       if (op.templateId != null) checkTemplateId(op.templateId)
@@ -228,10 +233,12 @@ export function applyKeyedWireOp(host: PatchApplyHost, scope: SlotScope, slot: n
     const nodes = itemNodes(entry)
     const anchor = nodes[0]
     if (!anchor?.parentNode) return false
+    const captured = captureUnconfirmedControlsInNodes(nodes, host.root)
     const newEntry = insertKeyedItem(block, key, op.Replace.html, anchor, host.templateHosts)
     if (!newEntry) return false
     for (const node of nodes) node.parentNode?.removeChild(node)
     block.keys.set(key, newEntry)
+    if (captured.length > 0) restoreUnconfirmedControlsInNodes(itemNodes(newEntry), captured, host.root)
     return true
   }
   const entry = block.keys.get(listKeyToString(op.Patch.key))
