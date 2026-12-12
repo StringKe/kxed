@@ -1,10 +1,11 @@
 //! 静态模板表、扁平 `BlockSnapshot` / `DynamicSlot`、`PatchFlags`、
 //! 双缓冲 `BlockArena`、会话级 `DiffScratch` 与 Vue 3 五步法（头尾双指针 + LIS）Keyed Diff。
 
-use crate::buffer::AttrBag;
+use crate::buffer::{AttrBag, AttrStr, HtmlBuffer};
 use crate::wire::{KeyedPatchOp, PatchOp};
 use bitflags::bitflags;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use smallvec::SmallVec;
 use std::collections::HashMap;
 
 pub const JS_MAX_SAFE_INTEGER: u64 = (1u64 << 53) - 1;
@@ -104,7 +105,7 @@ impl From<&str> for ListKey {
     }
 }
 
-/// Keyed 列表单项快照。
+/// Keyed 列表单项快照（支持惰性 HTML 渲染：仅在新增或模板替换时按需物化 HTML）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyedItemSnapshot {
     pub key: ListKey,
@@ -112,16 +113,45 @@ pub struct KeyedItemSnapshot {
     pub snapshot: BlockSnapshot,
 }
 
+impl KeyedItemSnapshot {
+    /// 获取该项的完整 HTML：若已预渲染则直接返回，否则从 `snapshot` 按需物化。
+    #[inline]
+    pub fn resolve_html(&self) -> String {
+        if !self.html.is_empty() {
+            self.html.clone()
+        } else {
+            self.snapshot.materialize_html()
+        }
+    }
+}
+
+/// 编译期静态快照重建指令（存入 `.rodata`，供惰性 HTML 物化零成本使用）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapshotRenderOp {
+    Static(usize),
+    Slot { slot_id: u32, emit_anchors: bool },
+}
+
 /// 扁平动态槽位枚举（仅记录动态点，静态子树零节点、零遍历）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DynamicSlot {
     Text(String),
+    UIntText(u64),
+    IntText(i64),
     Attr {
-        name: String,
+        name: AttrStr,
         value: Option<String>,
     },
+    AttrUInt {
+        name: AttrStr,
+        value: u64,
+    },
+    AttrInt {
+        name: AttrStr,
+        value: i64,
+    },
     BoolAttr {
-        name: String,
+        name: AttrStr,
         enabled: bool,
     },
     Spread(AttrBag),
@@ -140,47 +170,294 @@ pub enum DynamicSlot {
 impl DynamicSlot {
     pub fn attr(name: &'static str, value: Option<String>) -> Self {
         Self::Attr {
-            name: name.to_owned(),
+            name: AttrStr::from_static(name),
             value,
         }
     }
 
     pub fn bool_attr(name: &'static str, enabled: bool) -> Self {
         Self::BoolAttr {
-            name: name.to_owned(),
+            name: AttrStr::from_static(name),
             enabled,
+        }
+    }
+
+    fn write_to_buf(&self, slot_id: u32, emit_anchors: bool, buf: &mut HtmlBuffer) {
+        match self {
+            Self::Text(s) => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:t-->");
+                }
+                buf.push_raw(s);
+                if emit_anchors {
+                    buf.push_static("<!--/kx:t-->");
+                }
+            }
+            Self::UIntText(n) => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:t-->");
+                }
+                buf.push_u64(*n);
+                if emit_anchors {
+                    buf.push_static("<!--/kx:t-->");
+                }
+            }
+            Self::IntText(n) => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:t-->");
+                }
+                buf.push_i64(*n);
+                if emit_anchors {
+                    buf.push_static("<!--/kx:t-->");
+                }
+            }
+            Self::Attr { name, value } => {
+                if let Some(val) = value {
+                    buf.push_static(" ");
+                    buf.push_raw(name.as_str());
+                    buf.push_static("=\"");
+                    buf.push_attr_escaped(val);
+                    buf.push_static("\"");
+                }
+            }
+            Self::AttrUInt { name, value } => {
+                buf.push_static(" ");
+                buf.push_raw(name.as_str());
+                buf.push_static("=\"");
+                buf.push_u64(*value);
+                buf.push_static("\"");
+            }
+            Self::AttrInt { name, value } => {
+                buf.push_static(" ");
+                buf.push_raw(name.as_str());
+                buf.push_static("=\"");
+                buf.push_i64(*value);
+                buf.push_static("\"");
+            }
+            Self::BoolAttr { name, enabled } => {
+                if *enabled {
+                    buf.push_static(" ");
+                    buf.push_raw(name.as_str());
+                }
+            }
+            Self::Spread(bag) => {
+                bag.write_to(buf);
+            }
+            Self::Branch { html, inner, .. } => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+                if !html.is_empty() {
+                    buf.push_raw(html);
+                } else if let Some(sub) = inner {
+                    sub.write_materialized_to(buf);
+                }
+                if emit_anchors {
+                    buf.push_static("<!--/kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+            }
+            Self::KeyedList(items) => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+                for item in items {
+                    if emit_anchors {
+                        buf.push_static("<!--kx:k:");
+                        match &item.key {
+                            ListKey::UInt(v) => buf.push_u64(*v),
+                            ListKey::Int(v) => buf.push_i64(*v),
+                            ListKey::Str(s) => buf.push_escaped(s),
+                        }
+                        buf.push_static("-->");
+                    }
+                    if !item.html.is_empty() {
+                        buf.push_raw(&item.html);
+                    } else {
+                        item.snapshot.write_materialized_to(buf);
+                    }
+                    if emit_anchors {
+                        buf.push_static("<!--/kx:k:");
+                        match &item.key {
+                            ListKey::UInt(v) => buf.push_u64(*v),
+                            ListKey::Int(v) => buf.push_i64(*v),
+                            ListKey::Str(s) => buf.push_escaped(s),
+                        }
+                        buf.push_static("-->");
+                    }
+                }
+                if emit_anchors {
+                    buf.push_static("<!--/kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+            }
+            Self::Component { html, inner } => {
+                if emit_anchors {
+                    buf.push_static("<!--kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+                if !html.is_empty() {
+                    buf.push_raw(html);
+                } else {
+                    inner.write_materialized_to(buf);
+                }
+                if emit_anchors {
+                    buf.push_static("<!--/kx:b:");
+                    buf.push_u64(u64::from(slot_id));
+                    buf.push_static("-->");
+                }
+            }
         }
     }
 }
 
-/// 单个模板实例的动态槽位快照。
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// 单个模板实例的动态槽位快照（前 4 个槽位内联于栈上，零 `Vec` 堆分配）。
+#[derive(Clone, Debug, Default)]
 pub struct BlockSnapshot {
     pub template_id: WireTemplateId,
     pub flags: PatchFlags,
-    pub slots: Vec<DynamicSlot>,
+    pub slots: SmallVec<[DynamicSlot; 4]>,
+    statics: &'static [&'static str],
+    render_ops: &'static [SnapshotRenderOp],
+}
+
+impl PartialEq for BlockSnapshot {
+    fn eq(&self, other: &Self) -> bool {
+        self.template_id == other.template_id
+            && self.flags == other.flags
+            && self.slots == other.slots
+    }
+}
+
+impl Eq for BlockSnapshot {}
+
+impl Serialize for BlockSnapshot {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct WireBlockSnapshot<'a> {
+            template_id: WireTemplateId,
+            flags: PatchFlags,
+            slots: &'a [DynamicSlot],
+        }
+        WireBlockSnapshot {
+            template_id: self.template_id,
+            flags: self.flags,
+            slots: self.slots.as_slice(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BlockSnapshot {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct WireBlockSnapshot {
+            template_id: WireTemplateId,
+            flags: PatchFlags,
+            slots: Vec<DynamicSlot>,
+        }
+        let wire = WireBlockSnapshot::deserialize(deserializer)?;
+        Ok(Self {
+            template_id: wire.template_id,
+            flags: wire.flags,
+            slots: SmallVec::from_vec(wire.slots),
+            statics: &[],
+            render_ops: &[],
+        })
+    }
 }
 
 impl BlockSnapshot {
+    #[inline]
     pub fn new(template_id: WireTemplateId) -> Self {
         Self {
             template_id,
             flags: PatchFlags::empty(),
-            slots: Vec::new(),
+            slots: SmallVec::new(),
+            statics: &[],
+            render_ops: &[],
         }
     }
 
+    #[inline]
     pub fn with_capacity(template_id: WireTemplateId, slot_cap: usize) -> Self {
         Self {
             template_id,
             flags: PatchFlags::empty(),
-            slots: Vec::with_capacity(slot_cap),
+            slots: SmallVec::with_capacity(slot_cap),
+            statics: &[],
+            render_ops: &[],
+        }
+    }
+
+    #[inline]
+    pub fn with_layout(
+        template_id: WireTemplateId,
+        slot_cap: usize,
+        statics: &'static [&'static str],
+        render_ops: &'static [SnapshotRenderOp],
+    ) -> Self {
+        Self {
+            template_id,
+            flags: PatchFlags::empty(),
+            slots: SmallVec::with_capacity(slot_cap),
+            statics,
+            render_ops,
         }
     }
 
     #[inline]
     pub fn push_slot(&mut self, slot: DynamicSlot) {
         self.slots.push(slot);
+    }
+
+    /// 绑定编译期静态布局元数据，供惰性 HTML 物化按需重建 HTML。
+    #[inline]
+    pub fn set_layout(
+        &mut self,
+        statics: &'static [&'static str],
+        render_ops: &'static [SnapshotRenderOp],
+    ) {
+        self.statics = statics;
+        self.render_ops = render_ops;
+    }
+
+    /// 按需从静态片段与动态槽位物化完整 HTML（仅在新增/替换分支或列表项时调用）。
+    pub fn materialize_html(&self) -> String {
+        if self.render_ops.is_empty() && self.statics.is_empty() {
+            return String::new();
+        }
+        let est: usize = self.statics.iter().map(|s| s.len()).sum::<usize>() + self.slots.len() * 16;
+        let mut buf = HtmlBuffer::with_capacity(est);
+        self.write_materialized_to(&mut buf);
+        buf.into_string()
+    }
+
+    pub fn write_materialized_to(&self, buf: &mut HtmlBuffer) {
+        for &op in self.render_ops {
+            match op {
+                SnapshotRenderOp::Static(idx) => {
+                    if let Some(&s) = self.statics.get(idx) {
+                        buf.push_static(s);
+                    }
+                }
+                SnapshotRenderOp::Slot {
+                    slot_id,
+                    emit_anchors,
+                } => {
+                    if let Some(slot) = self.slots.get(slot_id as usize) {
+                        slot.write_to_buf(slot_id, emit_anchors, buf);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -330,6 +607,22 @@ fn diff_blocks_into(
                     });
                 }
             }
+            (DynamicSlot::UIntText(ov), DynamicSlot::UIntText(nv)) => {
+                if ov != nv {
+                    out.push(PatchOp::SetText {
+                        slot,
+                        text: nv.to_string(),
+                    });
+                }
+            }
+            (DynamicSlot::IntText(ov), DynamicSlot::IntText(nv)) => {
+                if ov != nv {
+                    out.push(PatchOp::SetText {
+                        slot,
+                        text: nv.to_string(),
+                    });
+                }
+            }
             (
                 DynamicSlot::Attr {
                     name: on,
@@ -344,15 +637,53 @@ fn diff_blocks_into(
                     match nv {
                         Some(val) => out.push(PatchOp::SetAttr {
                             slot,
-                            name: nn.clone(),
+                            name: nn.as_str().to_owned(),
                             value: val.clone(),
                             force: false,
                         }),
                         None => out.push(PatchOp::RemoveAttr {
                             slot,
-                            name: nn.clone(),
+                            name: nn.as_str().to_owned(),
                         }),
                     }
+                }
+            }
+            (
+                DynamicSlot::AttrUInt {
+                    name: on,
+                    value: ov,
+                },
+                DynamicSlot::AttrUInt {
+                    name: nn,
+                    value: nv,
+                },
+            ) => {
+                if on != nn || ov != nv {
+                    out.push(PatchOp::SetAttr {
+                        slot,
+                        name: nn.as_str().to_owned(),
+                        value: nv.to_string(),
+                        force: false,
+                    });
+                }
+            }
+            (
+                DynamicSlot::AttrInt {
+                    name: on,
+                    value: ov,
+                },
+                DynamicSlot::AttrInt {
+                    name: nn,
+                    value: nv,
+                },
+            ) => {
+                if on != nn || ov != nv {
+                    out.push(PatchOp::SetAttr {
+                        slot,
+                        name: nn.as_str().to_owned(),
+                        value: nv.to_string(),
+                        force: false,
+                    });
                 }
             }
             (
@@ -368,7 +699,7 @@ fn diff_blocks_into(
                 if on != nn || oe != ne {
                     out.push(PatchOp::SetBoolProp {
                         slot,
-                        name: nn.clone(),
+                        name: nn.as_str().to_owned(),
                         enabled: *ne,
                     });
                 }
@@ -380,7 +711,7 @@ fn diff_blocks_into(
                         if !nb.entries().iter().any(|(nk, _)| nk == k) {
                             out.push(PatchOp::RemoveAttr {
                                 slot,
-                                name: k.clone(),
+                                name: k.as_str().to_owned(),
                             });
                         }
                     }
@@ -391,13 +722,13 @@ fn diff_blocks_into(
                             match nv {
                                 Some(val) => out.push(PatchOp::SetAttr {
                                     slot,
-                                    name: k.clone(),
-                                    value: val.clone(),
+                                    name: k.as_str().to_owned(),
+                                    value: val.as_str().to_owned(),
                                     force: false,
                                 }),
                                 None => out.push(PatchOp::SetBoolProp {
                                     slot,
-                                    name: k.clone(),
+                                    name: k.as_str().to_owned(),
                                     enabled: true,
                                 }),
                             }
@@ -418,10 +749,14 @@ fn diff_blocks_into(
                 },
             ) => {
                 if ob != nb {
-                    out.push(PatchOp::ReplaceBlock {
-                        slot,
-                        html: nh.clone(),
-                    });
+                    let html = if !nh.is_empty() {
+                        nh.clone()
+                    } else if let Some(ns) = ni {
+                        ns.materialize_html()
+                    } else {
+                        String::new()
+                    };
+                    out.push(PatchOp::ReplaceBlock { slot, html });
                 } else if let (Some(os), Some(ns)) = (oi, ni) {
                     let sub = diff_blocks(os, ns, scratch);
                     if !sub.is_empty() {
@@ -440,10 +775,12 @@ fn diff_blocks_into(
             }
             (DynamicSlot::Component { inner: oi, .. }, DynamicSlot::Component { html: nh, inner: ni }) => {
                 if oi.template_id != ni.template_id {
-                    out.push(PatchOp::ReplaceBlock {
-                        slot,
-                        html: nh.clone(),
-                    });
+                    let html = if !nh.is_empty() {
+                        nh.clone()
+                    } else {
+                        ni.materialize_html()
+                    };
+                    out.push(PatchOp::ReplaceBlock { slot, html });
                 } else {
                     let sub = diff_blocks(oi, ni, scratch);
                     if !sub.is_empty() {
@@ -505,7 +842,7 @@ pub fn diff_keyed_list(
                 ops.push(KeyedPatchOp::InsertBefore {
                     before_key: anchor.clone(),
                     key: n.key.clone(),
-                    html: n.html.clone(),
+                    html: n.resolve_html(),
                 });
             }
         }
@@ -568,7 +905,7 @@ pub fn diff_keyed_list(
             ops.push(KeyedPatchOp::InsertBefore {
                 before_key: anchor,
                 key: item.key.clone(),
-                html: item.html.clone(),
+                html: item.resolve_html(),
             });
         } else if moved {
             if j < 0 || rel != increasing_seq[j as usize] {
@@ -594,7 +931,7 @@ fn patch_keyed_item(
     if old.snapshot.template_id != new.snapshot.template_id {
         ops.push(KeyedPatchOp::Replace {
             key: new.key.clone(),
-            html: new.html.clone(),
+            html: new.resolve_html(),
         });
     } else {
         let sub = diff_blocks(&old.snapshot, &new.snapshot, scratch);

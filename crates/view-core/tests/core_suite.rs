@@ -525,4 +525,127 @@ proptest! {
         b_new.push_slot(DynamicSlot::KeyedList(new_list));
         let _ = diff_blocks(&b_old, &b_new, &mut scratch);
     }
+
+    #[test]
+    fn prop_memo_and_effect_panic_recovery_stays_consistent(
+        panic_val in 1usize..8,
+        steps in prop::collection::vec((0usize..12, any::<bool>()), 1..24),
+    ) {
+        let mut rt = ScopedRuntime::new();
+        let obs_direct = Arc::new(AtomicUsize::new(0));
+        let obs_chained = Arc::new(AtomicUsize::new(0));
+        let od = Arc::clone(&obs_direct);
+        let oc = Arc::clone(&obs_chained);
+
+        let (s, m1, m2) = with_runtime(&mut rt, || {
+            let s = signal(0usize);
+            let m1 = memo(move || {
+                let n = s.get();
+                if n == panic_val {
+                    panic!("memo transient failure at {n}");
+                }
+                n * 2
+            });
+            let m2 = memo(move || m1.get() + 1);
+            effect(move || {
+                od.store(m1.get(), Ordering::SeqCst);
+            });
+            effect(move || {
+                oc.store(m2.get(), Ordering::SeqCst);
+            });
+            (s, m1, m2)
+        });
+
+        for (next_val, use_update_panic) in steps {
+            if use_update_panic {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    with_runtime(&mut rt, || {
+                        s.update(|v| {
+                            *v = next_val;
+                            panic!("update transient failure");
+                        });
+                    });
+                }));
+                prop_assert!(is_tls_empty());
+                if next_val != panic_val {
+                    let (got_s, got_m1, got_m2) = with_runtime(&mut rt, || {
+                        // 再次同值 set 应冲刷残留 dirty_effects
+                        s.set(next_val);
+                        (s.get(), m1.get(), m2.get())
+                    });
+                    prop_assert_eq!(got_s, next_val);
+                    prop_assert_eq!(got_m1, next_val * 2);
+                    prop_assert_eq!(got_m2, next_val * 2 + 1);
+                    prop_assert_eq!(obs_direct.load(Ordering::SeqCst), next_val * 2);
+                    prop_assert_eq!(obs_chained.load(Ordering::SeqCst), next_val * 2 + 1);
+                }
+            } else {
+                let res = catch_unwind(AssertUnwindSafe(|| {
+                    with_runtime(&mut rt, || {
+                        s.set(next_val);
+                    });
+                }));
+                prop_assert!(is_tls_empty());
+                if next_val == panic_val {
+                    // 若值未变化（已等于 panic_val），set 返回 false 不一定会重算，否则必然 panic
+                    let _ = res;
+                } else {
+                    prop_assert!(res.is_ok());
+                    let (got_m1, got_m2) = with_runtime(&mut rt, || (m1.get(), m2.get()));
+                    prop_assert_eq!(got_m1, next_val * 2);
+                    prop_assert_eq!(got_m2, next_val * 2 + 1);
+                    prop_assert_eq!(obs_direct.load(Ordering::SeqCst), next_val * 2);
+                    prop_assert_eq!(obs_chained.load(Ordering::SeqCst), next_val * 2 + 1);
+                }
+            }
+        }
+
+        // 最终收尾置为一个保证不 panic 的值，验证整条链路 100% 恢复强一致
+        let final_val = panic_val + 100;
+        with_runtime(&mut rt, || {
+            s.set(final_val);
+            assert_eq!(m1.get(), final_val * 2);
+            assert_eq!(m2.get(), final_val * 2 + 1);
+        });
+        prop_assert_eq!(obs_direct.load(Ordering::SeqCst), final_val * 2);
+        prop_assert_eq!(obs_chained.load(Ordering::SeqCst), final_val * 2 + 1);
+    }
+}
+
+#[test]
+fn test_attr_bag_cow_smallvec_and_render_sink_rcdata() {
+    let bag = AttrBag::new()
+        .attr_static("class", "btn")
+        .attr_cow("data-k", "v\"1")
+        .bool_attr_static("disabled", true);
+    let mut buf = HtmlBuffer::new();
+    bag.write_to(&mut buf);
+    assert_eq!(buf.as_str(), r#" class="btn" data-k="v&quot;1" disabled"#);
+
+    let json = serde_json::to_string(&bag).unwrap();
+    let decoded: AttrBag = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, bag);
+
+    let mut out = HtmlBuffer::new();
+    let mut assets = AssetCollector::new();
+    let mut sink = RenderSink::new(&mut out, &mut assets);
+    assert!(sink.should_emit_anchors());
+    assert!(!sink.in_rcdata());
+    sink.with_rcdata(|s| {
+        assert!(s.in_rcdata());
+        assert!(!s.should_emit_anchors());
+        s.push_anchor("<!--kx:t-->");
+        s.buf.push_static("inside");
+    });
+    assert!(!sink.in_rcdata());
+    assert!(sink.should_emit_anchors());
+    assert_eq!(out.as_str(), "inside");
+
+    let mut clean_out = HtmlBuffer::new();
+    let mut clean_assets = AssetCollector::new();
+    let mut clean_sink = RenderSink::ssr_clean(&mut clean_out, &mut clean_assets);
+    assert!(!clean_sink.should_emit_anchors());
+    clean_sink.push_anchor("<!--kx:t-->");
+    clean_sink.buf.push_static("clean");
+    assert_eq!(clean_out.as_str(), "clean");
 }

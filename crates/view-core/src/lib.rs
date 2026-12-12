@@ -15,12 +15,12 @@ pub mod wire;
 pub use assets::{Asset, AssetCollector, Assets};
 pub use block::{
     diff_blocks, diff_keyed_list, longest_increasing_subsequence, BlockArena, BlockSnapshot,
-    DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, PatchFlags, TemplateDef, WireTemplateId,
-    JS_MAX_SAFE_INTEGER,
+    DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, PatchFlags, SnapshotRenderOp,
+    TemplateDef, WireTemplateId, JS_MAX_SAFE_INTEGER,
 };
 pub use buffer::{
     escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url, is_url_attr, AttrBag,
-    HtmlBuffer, PreEscaped,
+    AttrStr, HtmlBuffer, PreEscaped,
 };
 pub use cache::{CacheKey, ComponentCache, DepEpoch, DepStore, DepTracker};
 pub use elements::{GlobalAttributes, HtmlElement};
@@ -32,7 +32,8 @@ pub use reactive::{
 };
 pub use render::{
     call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, EventHandler,
-    IntoOptionalAttr, Lazy, RenderAttrs, RenderSink, RenderSsr, RenderSsrExt, View,
+    IntoOptionalAttr, Lazy, RenderAttrValue, RenderAttrs, RenderKey, RenderSink, RenderSsr,
+    RenderSsrExt, View,
 };
 pub use wire::{
     BinaryPatchFrame, HydrateManifest, JsonPatchFrame, KeyedPatchOp, PatchOp, WireTemplateDef,

@@ -112,11 +112,19 @@ mod tests {
         assert_eq!(tpl.events[0].handler_id, 0);
         assert_eq!(tpl.events[0].event, "click");
         assert_eq!(tpl.static_chunks.len(), 2);
-        assert_eq!(tpl.static_chunks[0], "<div><span><!--kx:t-->");
+        assert_eq!(tpl.static_chunks[0], "<div><span>");
         assert_eq!(
             tpl.static_chunks[1],
-            r#"<!--/kx:t--></span><button data-kx-on-click="0">增加</button></div>"#
+            r#"</span><button data-kx-on-click="0">增加</button></div>"#
         );
+        assert!(matches!(
+            tpl.nodes[1],
+            IrNode::DynamicText {
+                slot_id: 0,
+                emit_anchors: true,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -167,15 +175,15 @@ mod tests {
             </main>
         });
         assert_eq!(tpl.slot_count, 4);
-        let joined = tpl.static_chunks.join("");
-        assert!(joined.contains("<!--kx:b:0-->"));
-        assert!(joined.contains("<!--/kx:b:0-->"));
-        assert!(joined.contains("<!--kx:b:1-->"));
-        assert!(joined.contains("<!--/kx:b:1-->"));
-        assert!(joined.contains("<!--kx:b:2-->"));
-        assert!(joined.contains("<!--/kx:b:2-->"));
-        assert!(joined.contains("<!--kx:b:3-->"));
-        assert!(joined.contains("<!--/kx:b:3-->"));
+        let code_str = generate_view_with_core(&tpl, &quote!(::kxed_view_core)).to_string();
+        assert!(code_str.contains("<!--kx:b:0-->"));
+        assert!(code_str.contains("<!--/kx:b:0-->"));
+        assert!(code_str.contains("<!--kx:b:1-->"));
+        assert!(code_str.contains("<!--/kx:b:1-->"));
+        assert!(code_str.contains("<!--kx:b:2-->"));
+        assert!(code_str.contains("<!--/kx:b:2-->"));
+        assert!(code_str.contains("<!--kx:b:3-->"));
+        assert!(code_str.contains("<!--/kx:b:3-->"));
     }
 
     #[test]
@@ -204,13 +212,41 @@ mod tests {
         let code_str = ts.to_string();
         assert!(code_str.contains(":: kxed_view_core :: render :: CompiledView :: new"));
         assert!(code_str.contains(":: kxed_view_core :: block :: WireTemplateId"));
-        assert!(code_str.contains(":: kxed_view_core :: block :: DynamicSlot :: Text"));
+        assert!(code_str.contains(":: kxed_view_core :: render :: RenderSsr :: to_dynamic_slot"));
         assert!(code_str.contains(":: kxed_view_core :: block :: DynamicSlot :: BoolAttr"));
         assert!(code_str.contains(":: kxed_view_core :: elements :: GlobalAttributes"));
         assert!(code_str.contains(":: kxed_view_core :: elements :: Div . class"));
         assert!(code_str.contains(":: kxed_view_core :: elements :: Button . disabled"));
         assert!(code_str.contains("__kx_sink . buf . push_static"));
         // Verify the entire generated TokenStream parses as a valid Rust expression.
+        syn::parse2::<syn::Expr>(ts).expect("generated code must be a valid syn::Expr");
+    }
+
+    #[test]
+    fn codegen_nested_if_is_linear_single_leaf_copy() {
+        let tpl = parse_to_ir(quote! {
+            <div>
+                @if a {
+                    @if b {
+                        @if c {
+                            @if d {
+                                @if e {
+                                    <p>"KX_UNIQUE_LEAF"</p>
+                                }
+                            }
+                        }
+                    }
+                }
+            </div>
+        });
+        let core = quote!(::kxed_view_core);
+        let ts = generate_view_with_core(&tpl, &core);
+        let code_str = ts.to_string();
+        assert_eq!(
+            code_str.matches("KX_UNIQUE_LEAF").count(),
+            1,
+            "5-level nested @if must expand leaf exactly once (O(n) linear)"
+        );
         syn::parse2::<syn::Expr>(ts).expect("generated code must be a valid syn::Expr");
     }
 

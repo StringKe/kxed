@@ -4447,6 +4447,7 @@ version = "0.0.19-alpha"
 dependencies = [
  "kxed-view-core",
  "kxed-view-macros",
+ "proptest",
  "trybuild",
 ]
 

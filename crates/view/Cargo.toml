@@ -15,6 +15,7 @@ kxed-view-core = { workspace = true }
 kxed-view-macros = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true, default-features = true }
 trybuild = { workspace = true }
 
 [lints]

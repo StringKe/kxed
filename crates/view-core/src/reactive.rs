@@ -1052,7 +1052,7 @@ impl<T: Clone + Send + 'static> Signal<T> {
 impl<T: PartialEq + Send + 'static> Signal<T> {
     #[inline]
     pub fn try_set(self, new_val: T) -> Result<bool, RuntimeError> {
-        let changed = try_with_rt_mut(|rt| {
+        let (changed, has_pending_dirty) = try_with_rt_mut(|rt| {
             check_runtime_id(self.runtime_id, rt)?;
             let slot = rt.signals.get_mut(self.id).ok_or(RuntimeError::Disposed)?;
             let boxed = slot
@@ -1063,13 +1063,16 @@ impl<T: PartialEq + Send + 'static> Signal<T> {
                 .downcast_mut::<T>()
                 .ok_or(RuntimeError::TypeMismatch)?;
             if *cur == new_val {
-                return Ok(false);
+                let pending = rt.batch_depth == 0 && !rt.dirty_effects.is_empty();
+                return Ok((false, pending));
             }
             *cur = new_val;
-            Ok(true)
+            Ok((true, false))
         })??;
         if changed {
             notify_signal(self.id);
+        } else if has_pending_dirty {
+            flush_dirty_effects();
         }
         Ok(changed)
     }
@@ -1120,7 +1123,13 @@ impl<T: Clone + Send + 'static> Memo<T> {
     pub fn try_get(self) -> Result<T, RuntimeError> {
         let need_recompute = try_with_rt_mut(|rt| {
             check_runtime_id(self.runtime_id, rt)?;
-            let slot = rt.memos.get(self.id).ok_or(RuntimeError::Disposed)?;
+            let active = rt.active_stack.last().copied();
+            let slot = rt.memos.get_mut(self.id).ok_or(RuntimeError::Disposed)?;
+            if let Some(sub) = active {
+                if !slot.subscribers.contains(&sub) {
+                    slot.subscribers.push(sub);
+                }
+            }
             Ok(slot.dirty || slot.value.is_none())
         })??;
         if need_recompute {
@@ -1196,6 +1205,7 @@ fn notify_signal(sig_id: SlotId) {
 
 fn mark_subscribers_dirty(subs: SmallVec<[Subscriber; 2]>) {
     let mut stack: Vec<Subscriber> = subs.into_iter().collect();
+    let mut visited_memos: SmallVec<[SlotId; 8]> = SmallVec::new();
     while let Some(sub) = stack.pop() {
         match sub {
             Subscriber::Effect(eid) => {
@@ -1206,12 +1216,14 @@ fn mark_subscribers_dirty(subs: SmallVec<[Subscriber; 2]>) {
                 });
             }
             Subscriber::Memo(mid) => {
+                if visited_memos.contains(&mid) {
+                    continue;
+                }
+                visited_memos.push(mid);
                 let downstream = with_rt_mut(|rt| {
                     if let Some(m) = rt.memos.get_mut(mid) {
-                        if !m.dirty {
-                            m.dirty = true;
-                            return m.subscribers.clone();
-                        }
+                        m.dirty = true;
+                        return m.subscribers.clone();
                     }
                     SmallVec::new()
                 });
@@ -1284,13 +1296,13 @@ fn run_effect(eid: SlotId) {
 }
 
 fn flush_dirty_effects() {
-    loop {
-        let queue = with_rt_mut(|rt| std::mem::take(&mut rt.dirty_effects));
-        if queue.is_empty() {
-            break;
+    while let Some(eid) = with_rt_mut(|rt| {
+        if rt.dirty_effects.is_empty() {
+            None
+        } else {
+            Some(rt.dirty_effects.remove(0))
         }
-        for eid in queue {
-            run_effect(eid);
-        }
+    }) {
+        run_effect(eid);
     }
 }
