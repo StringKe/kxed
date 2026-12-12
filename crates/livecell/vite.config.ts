@@ -18,7 +18,7 @@ export default defineConfig({
     entry: 'browser/index.ts',
     format: 'iife',
     platform: 'browser',
-    target: 'es2017',
+    target: 'es2022',
     dts: false,
     sourcemap: true,
     // minify 是硬要求：code-shape 对 assets/runtime.js 同样限 350 行，未压缩产物是三千行。
@@ -29,6 +29,7 @@ export default defineConfig({
     outDir: 'assets',
     outputOptions: (options) => ({
       ...options,
+      comments: false,
       entryFileNames: 'runtime.js',
     }),
   },
