@@ -3,7 +3,7 @@ import { KxedHooks } from './hooks'
 import type { KxedDispose } from './hooks'
 import { streamDelete, streamInsert } from './stream'
 
-const DOM_EFFECTS = new Set(['append', 'stream_insert', 'stream_delete'])
+const DOM_EFFECTS = new Set(['patch', 'append', 'stream_insert', 'stream_delete'])
 
 export class KxedEffects {
   private readonly handlers = new Map<string, (effect: Record<string, unknown>) => void>()
@@ -54,7 +54,12 @@ export class KxedEffects {
   }
 
   private applyDom(effect: any) {
-    if (effect.kind === 'append') {
+    if (effect.kind === 'patch') {
+      const element = document.getElementById('lc-' + effect.target)
+      if (!element) throw new Error('Missing patch target ' + effect.target)
+      const applied = this.hooks.patchFrame(effect.target, element, effect.frame)
+      if (!applied) throw new Error('Failed to apply patch frame for ' + effect.target)
+    } else if (effect.kind === 'append') {
       const element = document.getElementById('lc-' + effect.target)
       if (!element) throw new Error('Missing append target ' + effect.target)
       element.insertAdjacentHTML('beforeend', effect.html)

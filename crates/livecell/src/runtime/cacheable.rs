@@ -214,13 +214,16 @@ impl LivecellRuntime {
             .discard_rejected(DETACHED_PAGE, component, path)
             .await;
         checked.map_err(budget::mount_limit)?;
-        let hydrate = rendered.snapshot.map(|snap| HydrateManifest {
-            version: 1,
-            seq: 0,
-            root_template: snap.template_id,
-            slot_count: snap.slots.len() as u32,
-            templates: Vec::new(),
-        });
+        let hydrate = rendered
+            .snapshot
+            .map(|snap| HydrateManifest {
+                version: 1,
+                seq: 0,
+                root_template: snap.template_id,
+                slot_count: snap.slots.len() as u32,
+                templates: Vec::new(),
+            })
+            .or_else(|| super::page_render::auto_hydrate_manifest(&rendered.html));
         Ok(Rendered {
             html: rendered.html,
             chrome,

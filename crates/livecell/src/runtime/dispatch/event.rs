@@ -328,17 +328,42 @@ impl LivecellRuntime {
                         ops,
                     };
                     state.patch_history.push(frame.clone());
+                    state.last_html = Some(rendered.html);
                     Effect::Patch {
                         target: message.page.clone(),
                         frame,
                     }
                 } else {
+                    state.patch_history.reset_evicted(state.patch_seq);
+                    state.last_html = Some(rendered.html.clone());
                     Effect::Morph {
                         target: message.page.clone(),
                         html: rendered.html,
                     }
                 }
+            } else if let Some(ops) = state
+                .last_html
+                .as_deref()
+                .and_then(|prev| crate::runtime::page_render::diff_text_slots(prev, &rendered.html))
+            {
+                let base_seq = state.patch_seq;
+                let next_seq = base_seq.wrapping_add(1);
+                state.patch_seq = next_seq;
+                let frame = crate::JsonPatchFrame {
+                    base_seq,
+                    next_seq,
+                    templates: Vec::new(),
+                    ops,
+                };
+                state.patch_history.push(frame.clone());
+                state.last_html = Some(rendered.html);
+                Effect::Patch {
+                    target: message.page.clone(),
+                    frame,
+                }
             } else {
+                state.patch_history.reset_evicted(state.patch_seq);
+                state.last_html = Some(rendered.html.clone());
                 Effect::Morph {
                     target: message.page.clone(),
                     html: rendered.html,

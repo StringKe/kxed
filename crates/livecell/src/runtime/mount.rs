@@ -189,17 +189,21 @@ impl LivecellRuntime {
             registry.extend(&assets);
         }
         let mut block_arena = BlockArena::new();
-        let hydrate = rendered.snapshot.map(|snap| {
-            let manifest = HydrateManifest {
-                version: 1,
-                seq: 0,
-                root_template: snap.template_id,
-                slot_count: snap.slots.len() as u32,
-                templates: Vec::new(),
-            };
-            block_arena.push_current(snap);
-            manifest
-        });
+        let hydrate = rendered
+            .snapshot
+            .map(|snap| {
+                let manifest = HydrateManifest {
+                    version: 1,
+                    seq: 0,
+                    root_template: snap.template_id,
+                    slot_count: snap.slots.len() as u32,
+                    templates: Vec::new(),
+                };
+                block_arena.push_current(snap);
+                manifest
+            })
+            .or_else(|| super::page_render::auto_hydrate_manifest(&rendered.html));
+        let last_html = Some(rendered.html.clone());
         let mut state = Some(PageState {
             connection: connection.clone(),
             csrf: csrf.clone(),
@@ -225,6 +229,7 @@ impl LivecellRuntime {
                 self.inner.config.max_patch_history,
                 self.inner.config.max_patch_history_bytes,
             ),
+            last_html,
         });
         let mut loads = Some(loads);
         let mut evicted = false;

@@ -3,7 +3,7 @@ import { reportError } from '../client/errors'
 import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
 import { createViewPatcher, patchDomTree, type KxedViewPatchOp, type KxedViewPatcher } from '../dom/view-patcher'
-import type { KxedRequestBrowser, KxedResult } from '../protocol'
+import type { KxedRequestBrowser, KxedResult, WirePatchFrame } from '../protocol'
 import type { KxedIslandDriver } from './islands'
 import { holdLeaving } from './leaving'
 import { isStreamPair, mergeStreamChildren } from './stream'
@@ -186,6 +186,20 @@ export class KxedHooks {
     window.dispatchEvent(new CustomEvent('kxed:' + name, { detail }))
   }
 
+  hydrateRoot(element: Element | null): KxedViewPatcher | null {
+    if (!element) return null
+    const existing = this.patchers.get(element)
+    if (existing) {
+      existing.hydrate()
+      return existing
+    }
+    const hasManifest = Boolean(element.querySelector('script[type="application/json"][data-kx-hydrate]') || element.parentElement?.querySelector('script[type="application/json"][data-kx-hydrate]'))
+    if (!hasManifest) return null
+    const patcher = createViewPatcher(element)
+    this.patchers.set(element, patcher)
+    return patcher
+  }
+
   patch(target: string, element: Element, ops: KxedViewPatchOp[], seq?: number): boolean {
     let patcher = this.patchers.get(element)
     if (!patcher) {
@@ -197,6 +211,39 @@ export class KxedHooks {
     let applied = false
     try {
       const result = patcher.applyBatch(ops, seq)
+      applied = result.ok
+    } finally {
+      modalStack.resumePortals()
+    }
+    this.emit('morph.updated', { target, element })
+    return applied
+  }
+
+  patchFrame(target: string, element: Element, frame: WirePatchFrame): boolean {
+    const fullSync = frame.ops.find((op): op is { FullSync: { html: string } } => 'FullSync' in op)
+    if (fullSync && fullSync.FullSync.html) {
+      this.morph(target, element, fullSync.FullSync.html)
+      const current = document.getElementById('lc-' + target) || element
+      let patcher = this.patchers.get(current)
+      if (!patcher) {
+        patcher = createViewPatcher(current, { initialSeq: frame.next_seq })
+        this.patchers.set(current, patcher)
+      } else {
+        patcher.setSeq(frame.next_seq)
+        patcher.hydrate()
+      }
+      return true
+    }
+    let patcher = this.patchers.get(element)
+    if (!patcher) {
+      patcher = createViewPatcher(element)
+      this.patchers.set(element, patcher)
+    }
+    this.emit('morph.updating', { target, element, frame })
+    modalStack.suspendPortals()
+    let applied = false
+    try {
+      const result = patcher.applyFrame(frame)
       applied = result.ok
     } finally {
       modalStack.resumePortals()
@@ -232,6 +279,7 @@ export class KxedHooks {
       restore()
       const existingPatcher = this.patchers.get(updated)
       if (existingPatcher) existingPatcher.hydrate()
+      else this.hydrateRoot(updated)
     } finally {
       modalStack.resumePortals()
     }

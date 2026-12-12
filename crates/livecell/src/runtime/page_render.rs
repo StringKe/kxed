@@ -221,6 +221,284 @@ impl PatchHistoryRing {
         }
         (expected == current_seq).then_some(frames)
     }
+
+    pub(super) fn reset_evicted(&mut self, current_seq: u32) {
+        self.entries.clear();
+        self.total_bytes = 0;
+        self.evicted_through = self.evicted_through.max(current_seq);
+    }
+}
+
+enum SlotScan<'a> {
+    Slot {
+        static_end: usize,
+        slot_id: u32,
+        content: &'a str,
+        next_pos: usize,
+    },
+    End,
+    Abort,
+}
+
+fn raw_text_close_tag(tag_lower: &str) -> Option<&'static str> {
+    match tag_lower {
+        "script" => Some("</script"),
+        "style" => Some("</style"),
+        "textarea" => Some("</textarea"),
+        "title" => Some("</title"),
+        _ => None,
+    }
+}
+
+fn find_case_insensitive(haystack: &str, needle_lower: &str) -> Option<usize> {
+    let h = haystack.as_bytes();
+    let n = needle_lower.as_bytes();
+    if n.is_empty() || h.len() < n.len() {
+        return None;
+    }
+    'outer: for i in 0..=h.len() - n.len() {
+        for j in 0..n.len() {
+            if h[i + j].to_ascii_lowercase() != n[j] {
+                continue 'outer;
+            }
+        }
+        return Some(i);
+    }
+    None
+}
+
+/// 在 HTML 中定位下一个合法的 `<!--kx:t-->` 或 `<!--kx:t:N-->` 文本槽位（跳过 raw-text/RCDATA 标签内部，遇到 `data-kx-s=` 安全中止以防与元素槽位编号错位）。
+fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotScan<'a> {
+    let bytes = html.as_bytes();
+    let mut cursor = from;
+    while cursor < bytes.len() {
+        let Some(rel) = html[cursor..].find('<') else {
+            break;
+        };
+        let pos = cursor + rel;
+        let rest = &html[pos..];
+
+        if let Some(after_open) = rest.strip_prefix("<!--kx:t") {
+            let (slot_id, after_marker, expected_close): (u32, usize, String) =
+                if after_open.starts_with("-->") {
+                    let id = *auto_slot;
+                    let Some(next_auto) = id.checked_add(1) else {
+                        return SlotScan::Abort;
+                    };
+                    *auto_slot = next_auto;
+                    (id, pos + "<!--kx:t-->".len(), "<!--/kx:t-->".to_owned())
+                } else if let Some(with_colon) = after_open.strip_prefix(':') {
+                    let Some(end_rel) = with_colon.find("-->") else {
+                        return SlotScan::Abort;
+                    };
+                    let raw_id = &with_colon[..end_rel];
+                    let Ok(id) = raw_id.parse::<u32>() else {
+                        return SlotScan::Abort;
+                    };
+                    if id >= *auto_slot {
+                        let Some(next_auto) = id.checked_add(1) else {
+                            return SlotScan::Abort;
+                        };
+                        *auto_slot = next_auto;
+                    }
+                    let marker_len = "<!--kx:t:".len() + end_rel + "-->".len();
+                    (id, pos + marker_len, format!("<!--/kx:t:{raw_id}-->"))
+                } else {
+                    // 其他以 <!--kx:t 开头的注释
+                    let Some(comment_end) = rest.find("-->") else {
+                        return SlotScan::Abort;
+                    };
+                    cursor = pos + comment_end + 3;
+                    continue;
+                };
+
+            // 检查本段静态骨架中是否出现 data-kx-s=，避免与元素槽位编号交错
+            if html[from..pos].contains("data-kx-s=") {
+                return SlotScan::Abort;
+            }
+            let tail = &html[after_marker..];
+            let Some(close_rel) = tail.find(&expected_close) else {
+                return SlotScan::Abort;
+            };
+            let content = &tail[..close_rel];
+            // 仅纯文本槽位允许走 SetText；若含 `<`（例如 raw HTML 片段或嵌套注释）则平滑回退 Morph
+            if content.contains('<') {
+                return SlotScan::Abort;
+            }
+            return SlotScan::Slot {
+                static_end: pos,
+                slot_id,
+                content,
+                next_pos: after_marker + close_rel + expected_close.len(),
+            };
+        }
+
+        if rest.starts_with("<!--") {
+            let Some(comment_end) = rest.find("-->") else {
+                return SlotScan::Abort;
+            };
+            cursor = pos + comment_end + 3;
+            continue;
+        }
+
+        // 检查是否进入 raw-text / RCDATA 标签（script/style/textarea/title）
+        if bytes
+            .get(pos + 1)
+            .is_some_and(|b| b.is_ascii_alphabetic())
+        {
+            let mut tag_end = pos + 1;
+            while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
+                tag_end += 1;
+            }
+            let tag_lower = html[pos + 1..tag_end].to_ascii_lowercase();
+            if let Some(close_needle) = raw_text_close_tag(&tag_lower) {
+                let Some(open_gt) = rest.find('>') else {
+                    return SlotScan::Abort;
+                };
+                let body_start = pos + open_gt + 1;
+                let Some(close_rel) = find_case_insensitive(&html[body_start..], close_needle)
+                else {
+                    return SlotScan::Abort;
+                };
+                let close_start = body_start + close_rel;
+                let Some(close_gt) = html[close_start..].find('>') else {
+                    return SlotScan::Abort;
+                };
+                cursor = close_start + close_gt + 1;
+                continue;
+            }
+        }
+
+        cursor = pos + 1;
+    }
+
+    if html[from..].contains("data-kx-s=") {
+        return SlotScan::Abort;
+    }
+    SlotScan::End
+}
+
+fn html_unescape(raw: &str) -> String {
+    if !raw.contains('&') {
+        return raw.to_owned();
+    }
+    let mut out = String::with_capacity(raw.len());
+    let mut cursor = 0;
+    while let Some(rel) = raw[cursor..].find('&') {
+        let start = cursor + rel;
+        out.push_str(&raw[cursor..start]);
+        let rest = &raw[start + 1..];
+        if let Some(semi) = rest.find(';') {
+            let entity = &rest[..semi];
+            let decoded = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ if entity.starts_with('#') => {
+                    let num = &entity[1..];
+                    let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        num.parse::<u32>().ok()
+                    };
+                    code.and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                cursor = start + 1 + semi + 1;
+                continue;
+            }
+        }
+        out.push('&');
+        cursor = start + 1;
+    }
+    out.push_str(&raw[cursor..]);
+    out
+}
+
+/// 统计 HTML 中可安全自动增量更新的 `<!--kx:t-->` 文本槽位总数；若不可增量（无槽位或含元素槽位）返回 0。
+pub(super) fn count_auto_text_slots(html: &str) -> u32 {
+    let mut pos = 0;
+    let mut auto_slot = 0u32;
+    let mut count = 0u32;
+    loop {
+        match next_text_slot(html, pos, &mut auto_slot) {
+            SlotScan::Slot { next_pos, .. } => {
+                count = count.saturating_add(1);
+                pos = next_pos;
+            }
+            SlotScan::End => return count,
+            SlotScan::Abort => return 0,
+        }
+    }
+}
+
+/// 为未实现 `snapshot()` 的组件生成首屏 `HydrateManifest`（仅当存在可增量文本槽位时返回 `Some`）。
+pub(super) fn auto_hydrate_manifest(html: &str) -> Option<crate::HydrateManifest> {
+    let slot_count = count_auto_text_slots(html);
+    (slot_count > 0).then_some(crate::HydrateManifest {
+        version: 1,
+        seq: 0,
+        root_template: kxed_view::WireTemplateId(0),
+        slot_count,
+        templates: Vec::new(),
+    })
+}
+
+/// 零依赖 O(N) 文本槽位 Diff：静态骨架逐字节一致且仅 `<!--kx:t-->` 纯文本槽位变化时，返回最小 `SetText` 指令列表；结构变更则平滑返回 `None` 回退 `Effect::Morph`。
+pub(super) fn diff_text_slots(old_html: &str, new_html: &str) -> Option<Vec<crate::PatchOp>> {
+    let mut old_pos = 0usize;
+    let mut new_pos = 0usize;
+    let mut old_auto = 0u32;
+    let mut new_auto = 0u32;
+    let mut slot_count = 0u32;
+    let mut ops = Vec::new();
+
+    loop {
+        match (
+            next_text_slot(old_html, old_pos, &mut old_auto),
+            next_text_slot(new_html, new_pos, &mut new_auto),
+        ) {
+            (
+                SlotScan::Slot {
+                    static_end: o_end,
+                    slot_id: o_id,
+                    content: o_text,
+                    next_pos: o_next,
+                },
+                SlotScan::Slot {
+                    static_end: n_end,
+                    slot_id: n_id,
+                    content: n_text,
+                    next_pos: n_next,
+                },
+            ) => {
+                if o_id != n_id || old_html[old_pos..o_end] != new_html[new_pos..n_end] {
+                    return None;
+                }
+                slot_count = slot_count.saturating_add(1);
+                if o_text != n_text {
+                    ops.push(crate::PatchOp::SetText {
+                        slot: n_id,
+                        text: html_unescape(n_text),
+                    });
+                }
+                old_pos = o_next;
+                new_pos = n_next;
+            }
+            (SlotScan::End, SlotScan::End) => {
+                if slot_count == 0 || old_html[old_pos..] != new_html[new_pos..] {
+                    return None;
+                }
+                return Some(ops);
+            }
+            _ => return None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -288,5 +566,37 @@ mod tests {
         assert_eq!(replayed[1].next_seq, 3);
         assert!(ring.replay_since(3, 3).expect("up-to-date").is_empty());
         assert!(ring.replay_since(4, 3).is_none());
+        ring.reset_evicted(3);
+        assert!(ring.replay_since(1, 3).is_none());
+        assert!(ring.replay_since(3, 3).expect("after reset").is_empty());
+    }
+
+    #[test]
+    fn diff_text_slots_handles_entities_raw_text_and_structural_fallbacks() {
+        let old = "<div><h1><!--kx:t-->A &amp; B<!--/kx:t--></h1><textarea><!--kx:t-->raw<!--/kx:t--></textarea><p><!--kx:t-->ok<!--/kx:t--></p></div>";
+        let new = "<div><h1><!--kx:t-->C &lt; D<!--/kx:t--></h1><textarea><!--kx:t-->raw<!--/kx:t--></textarea><p><!--kx:t-->ok<!--/kx:t--></p></div>";
+        let ops = diff_text_slots(old, new).expect("only text slot 0 changed");
+        assert_eq!(
+            ops,
+            vec![PatchOp::SetText {
+                slot: 0,
+                text: "C < D".into(),
+            }]
+        );
+
+        // Changing textarea body falls back to Morph
+        let changed_textarea = old.replace("raw", "edited");
+        assert!(diff_text_slots(old, &changed_textarea).is_none());
+
+        // Plain HTML without kx:t markers falls back to Morph
+        assert!(diff_text_slots("<div>1</div>", "<div>2</div>").is_none());
+
+        // Raw HTML inside a slot falls back to Morph
+        let raw_in_slot = "<div><!--kx:t--><b>hi</b><!--/kx:t--></div>";
+        assert!(diff_text_slots("<div><!--kx:t-->hi<!--/kx:t--></div>", raw_in_slot).is_none());
+
+        // Element slot attribute (data-kx-s=) falls back to Morph to keep slot numbering exact
+        let with_el_slot = "<div data-kx-s=\"0\"><!--kx:t-->a<!--/kx:t--></div>";
+        assert!(diff_text_slots(with_el_slot, with_el_slot).is_none());
     }
 }

@@ -137,3 +137,128 @@ test('kxed-view-patcher fixes C5 text anchor hydration, empty text, blocks, keye
     await opened.close()
   }
 })
+
+test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrates manifest, and applies SetText + FullSync frames end-to-end', async () => {
+  const body = `
+    <div data-livecell-page="pg" data-livecell-connection="conn-1" data-livecell-csrf="csrf-1" data-livecell-revision="0" data-livecell-endpoint="/_livecell" data-livecell-push="none">
+      <div id="lc-pg" data-livecell-id="pg">
+        <article>
+          <h1 id="note-title"><!--kx:t-->Initial<!--/kx:t--></h1>
+          <p id="note-status"><!--kx:t-->draft<!--/kx:t--></p>
+        </article>
+      </div>
+      <script type="application/json" data-kx-hydrate>{"version":1,"seq":0,"root_template":0,"slot_count":2}</script>
+    </div>`
+
+  let step = 0
+  const opened = await openPage(browser, body, {
+    files: {
+      '/_livecell': {
+        type: 'application/json',
+        body: '{}',
+      },
+    },
+  })
+  try {
+    const { page } = opened
+    await page.unroute('http://kxed.test/**')
+    await page.route('http://kxed.test/_livecell', async (route) => {
+      const req = route.request()
+      if (req.method() === 'GET') {
+        return route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ limits: { operations: 64, request_bytes: 49152 } }),
+        })
+      }
+      const incoming = JSON.parse(req.postData() || '{}')
+      step += 1
+      let effects
+      if (step === 1) {
+        // Exact Rust serde_json::to_string output for Effect::Patch (check.rs counterexample)
+        effects = [
+          {
+            kind: 'patch',
+            target: 'pg',
+            frame: {
+              base_seq: 0,
+              next_seq: 1,
+              ops: [{ SetText: { slot: 0, text: 'Updated Title & <Safe>' } }],
+            },
+          },
+        ]
+      } else if (step === 2) {
+        // FullSync frame with full lc-pg wrapper falls back seamlessly to patchDomTree
+        effects = [
+          {
+            kind: 'patch',
+            target: 'pg',
+            frame: {
+              base_seq: 1,
+              next_seq: 2,
+              ops: [
+                {
+                  FullSync: {
+                    html: '<div id="lc-pg" data-livecell-id="pg"><article><h1 id="note-title"><!--kx:t-->Synced Title<!--/kx:t--></h1><p id="note-status"><!--kx:t-->published<!--/kx:t--></p></article></div>',
+                  },
+                },
+              ],
+            },
+          },
+        ]
+      } else {
+        // Follow-up incremental SetText after FullSync verifies seq & re-hydration
+        effects = [
+          {
+            kind: 'patch',
+            target: 'pg',
+            frame: {
+              base_seq: 2,
+              next_seq: 3,
+              ops: [{ SetText: { slot: 1, text: 'archived' } }],
+            },
+          },
+        ]
+      }
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          version: 1,
+          page: 'pg',
+          event_id: incoming.event_id,
+          revision: step,
+          assets: [],
+          effects,
+        }),
+      })
+    })
+
+    await page.evaluate(() => window.$kxed.send('rename', { value: 'Updated Title & <Safe>' }))
+    await nextFrame(page)
+    const afterPatch1 = await page.evaluate(() => ({
+      title: document.getElementById('note-title').textContent,
+      status: document.getElementById('note-status').textContent,
+    }))
+    assert.deepEqual(afterPatch1, { title: 'Updated Title & <Safe>', status: 'draft' })
+
+    await page.evaluate(() => window.$kxed.send('sync'))
+    await nextFrame(page)
+    const afterFullSync = await page.evaluate(() => ({
+      title: document.getElementById('note-title').textContent,
+      status: document.getElementById('note-status').textContent,
+      nestedWrappers: document.querySelectorAll('#lc-pg').length,
+    }))
+    assert.deepEqual(afterFullSync, { title: 'Synced Title', status: 'published', nestedWrappers: 1 })
+
+    await page.evaluate(() => window.$kxed.send('archive'))
+    await nextFrame(page)
+    const afterPatch3 = await page.evaluate(() => ({
+      title: document.getElementById('note-title').textContent,
+      status: document.getElementById('note-status').textContent,
+    }))
+    assert.deepEqual(afterPatch3, { title: 'Synced Title', status: 'archived' })
+
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

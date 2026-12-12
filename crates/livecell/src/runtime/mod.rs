@@ -177,6 +177,8 @@ struct PageState {
     patch_seq: u32,
     /// 有界增量 Patch 历史环，用于 `Connect` 握手 `last_applied_seq` 断线补发。
     patch_history: PatchHistoryRing,
+    /// 上一帧下发给浏览器的整页 HTML，用于未实现 `snapshot()` 的组件自动执行 O(N) 文本槽位 Diff。
+    last_html: Option<String>,
 }
 
 impl PageState {

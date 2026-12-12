@@ -322,3 +322,133 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
                 )
     ));
 }
+
+#[tokio::test]
+async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change()
+{
+    use crate::{view, PatchOp, RenderSsr};
+
+    struct AutoNoteForm {
+        title: String,
+        status: String,
+        show_banner: bool,
+    }
+
+    impl LiveComponent for AutoNoteForm {
+        async fn event(
+            &mut self,
+            event: ComponentEvent,
+            _ctx: &mut EventCtx<'_>,
+        ) -> crate::LiveResult {
+            match event.target.as_str() {
+                "set_title" => {
+                    self.title = event.payload["value"].as_str().unwrap_or_default().to_owned();
+                }
+                "toggle_banner" => {
+                    self.show_banner = !self.show_banner;
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            let title = self.title.as_str();
+            let status = self.status.as_str();
+            let show_banner = self.show_banner;
+            let filler = "static-note-layout-chunk-".repeat(800);
+            view! {
+                <article class="note-form" data-filler=filler>
+                    <h1>{title}</h1>
+                    <p class="status">{status}</p>
+                    @if show_banner {
+                        <aside class="banner">"Saved"</aside>
+                    }
+                </article>
+            }
+            .render_to(sink);
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/notes/auto", || AutoNoteForm {
+            title: "Initial Note".into(),
+            status: "draft".into(),
+            show_banner: false,
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/auto", None, viewer.clone())
+        .await
+        .unwrap();
+    assert!(mounted.html.len() > 20_000, "full HTML should be > 20KB");
+    assert!(
+        mounted
+            .hydrate
+            .as_ref()
+            .is_some_and(|manifest| manifest.slot_count == 2),
+        "expected automatic hydrate manifest with 2 text slots, got {:?}",
+        mounted.hydrate
+    );
+
+    // 1. Single-field text update (with HTML special chars) -> emits tiny Effect::Patch
+    let mut rename = command(&mounted, "set_title", "rename-1", 0);
+    rename.calls[0].params = vec![serde_json::json!({"value": "Q4 <Roadmap> & \"Notes\""})];
+    let patch_resp = runtime.handle(rename, &viewer).await.unwrap();
+    let patch_json = serde_json::to_string(&patch_resp).unwrap();
+    assert!(
+        patch_json.len() < 512,
+        "expected tiny incremental patch payload (<512 B vs {} B full HTML), got {} B: {patch_json}",
+        mounted.html.len(),
+        patch_json.len()
+    );
+    match &patch_resp.effects[0] {
+        Effect::Patch { target, frame } => {
+            assert_eq!(target, &mounted.page);
+            assert_eq!(frame.base_seq, 0);
+            assert_eq!(frame.next_seq, 1);
+            assert_eq!(
+                frame.ops,
+                vec![PatchOp::SetText {
+                    slot: 0,
+                    text: "Q4 <Roadmap> & \"Notes\"".into(),
+                }]
+            );
+        }
+        other => panic!("expected Effect::Patch, got {other:?}"),
+    }
+
+    // 2. Structural change (toggle @if banner) -> smoothly falls back to Effect::Morph
+    let toggle = command(&mounted, "toggle_banner", "toggle-1", 1);
+    let morph_resp = runtime.handle(toggle, &viewer).await.unwrap();
+    match &morph_resp.effects[0] {
+        Effect::Morph { target, html } => {
+            assert_eq!(target, &mounted.page);
+            assert!(html.contains("class=\"banner\""));
+            assert!(html.contains("Q4 &lt;Roadmap&gt; &amp; \"Notes\""));
+        }
+        other => panic!("expected Effect::Morph fallback on structural change, got {other:?}"),
+    }
+
+    // 3. Subsequent single-field update after morph -> resumes Effect::Patch seamlessly (base_seq=1 -> next_seq=2)
+    let mut rename2 = command(&mounted, "set_title", "rename-2", 2);
+    rename2.calls[0].params = vec![serde_json::json!({"value": "Final Title"})];
+    let patch_resp2 = runtime.handle(rename2, &viewer).await.unwrap();
+    match &patch_resp2.effects[0] {
+        Effect::Patch { target, frame } => {
+            assert_eq!(target, &mounted.page);
+            assert_eq!(frame.base_seq, 1);
+            assert_eq!(frame.next_seq, 2);
+            assert_eq!(
+                frame.ops,
+                vec![PatchOp::SetText {
+                    slot: 0,
+                    text: "Final Title".into(),
+                }]
+            );
+        }
+        other => panic!("expected Effect::Patch after morph, got {other:?}"),
+    }
+}

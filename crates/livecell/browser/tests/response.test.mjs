@@ -171,3 +171,65 @@ test('response decoder enforces generic string, HTML and total frame byte limits
     new RegExp(`exceeds ${MAX_RESPONSE_BYTES} encoded bytes`),
   )
 })
+
+test('response decoder validates Rust-serialized patch effects and rejects malformed frames', () => {
+  // Exact JSON shape emitted by Rust serde_json::to_string(&ServerMessage) with Effect::Patch
+  const rustPatchJson = JSON.parse('{"version":1,"page":"pg","revision":1,"assets":[],"effects":[{"kind":"patch","target":"pg","frame":{"base_seq":0,"next_seq":1,"ops":[{"SetText":{"slot":0,"text":"1"}}]}}]}')
+  const decodedSimple = decodeWireResponse(rustPatchJson)
+  assert.deepEqual(decodedSimple.effects, [
+    {
+      kind: 'patch',
+      target: 'pg',
+      frame: {
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [{ SetText: { slot: 0, text: '1' } }],
+      },
+    },
+  ])
+
+  const richPatch = {
+    kind: 'patch',
+    target: 'pg',
+    frame: {
+      base_seq: 1,
+      next_seq: 2,
+      templates: [{ id: 1, html: '<div></div>', slot_count: 2 }],
+      ops: [
+        { SetText: { slot: 0, text: '' } },
+        { SetAttr: { slot: 1, name: 'class', value: 'active', force: true } },
+        { RemoveAttr: { slot: 1, name: 'disabled' } },
+        { SetBoolProp: { slot: 2, name: 'checked', enabled: false } },
+        { ReplaceBlock: { slot: 3, html: '<span>ok</span>' } },
+        { PatchChild: { slot: 4, ops: [{ SetText: { slot: 0, text: 'nested' } }] } },
+        {
+          KeyedList: {
+            slot: 5,
+            ops: [
+              { Remove: { key: { UInt: 1 } } },
+              { Replace: { key: { Int: -2 }, html: '<li>r</li>' } },
+              { InsertBefore: { before_key: { Str: 'a' }, key: { Str: 'b' }, html: '<li>b</li>' } },
+              { MoveBefore: { before_key: null, key: { Str: 'b' } } },
+              { Patch: { key: { Str: 'a' }, ops: [{ SetText: { slot: 0, text: 'x' } }] } },
+            ],
+          },
+        },
+        { FullSync: { html: '<div id="lc-pg">sync</div>' } },
+      ],
+    },
+  }
+  const decodedRich = decodeWireResponse(response({ effects: [richPatch] }))
+  assert.deepEqual(decodedRich.effects, [richPatch])
+
+  const invalid = [
+    { kind: 'patch', target: 'pg' },
+    { kind: 'patch', target: 'pg', frame: {} },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ UnknownOp: {} }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ SetText: { slot: -1, text: 'a' } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ SetText: { slot: 0, text: 'a' }, FullSync: { html: '' } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [{ KeyedList: { slot: 0, ops: [{ Remove: { key: { Bad: 1 } } }] } }] } },
+    { kind: 'patch', target: 'pg', frame: { base_seq: 0, next_seq: 1, ops: [], extra: 1 } },
+  ]
+  for (const effect of invalid) assert.throws(() => decodeWireResponse(response({ effects: [effect] })), /Invalid Livecell response/)
+})

@@ -302,6 +302,9 @@ impl LivecellRuntime {
             state.block_arena.begin_frame();
             state.block_arena.push_current(snap);
         }
+        state.last_html = Some(rendered.html.clone());
+        state.patch_seq = 0;
+        state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
         let mut descriptors = assets.descriptors();
         descriptors.extend(crate::asset::view_assets_to_descriptors(

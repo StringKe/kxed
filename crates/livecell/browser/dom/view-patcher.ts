@@ -1,3 +1,5 @@
+import type { WireKeyedPatchOp, WireListKey, WirePatchFrame, WirePatchOp } from '../protocol'
+
 const TEXT_NODE = 3
 const COMMENT_NODE = 8
 const ELEMENT_NODE = 1
@@ -108,8 +110,17 @@ function atomicMoveNode(parent: Node, node: Node, before: Node | null) {
 }
 
 export interface HydrateManifest {
+  version?: number
   templateId?: number | string | null
+  root_template?: number | string | null
+  slot_count?: number
   seq?: number
+}
+
+function listKeyToString(key: WireListKey): string {
+  if ('Str' in key) return key.Str
+  if ('UInt' in key) return String(key.UInt)
+  return String(key.Int)
 }
 
 export type KxedViewPatchOp =
@@ -164,7 +175,7 @@ export class KxedViewPatcher {
   ) {
     ensureGlobalImeTracking()
     const manifest = this.readManifest()
-    this._templateId = checkTemplateId(opts.templateId ?? manifest?.templateId ?? null)
+    this._templateId = checkTemplateId(opts.templateId ?? manifest?.templateId ?? manifest?.root_template ?? null)
     this._seq = opts.initialSeq ?? manifest?.seq ?? 0
 
     this.onCompStart = (event) => {
@@ -182,12 +193,16 @@ export class KxedViewPatcher {
     return this._seq
   }
 
+  setSeq(seq: number) {
+    this._seq = seq
+  }
+
   get templateId(): number | string | null {
     return this._templateId
   }
 
   private readManifest(): HydrateManifest | null {
-    const script = this.root.querySelector('script[type="application/json"][data-kx-hydrate]') || document.querySelector('script[type="application/json"][data-kx-hydrate]')
+    const script = this.root.querySelector('script[type="application/json"][data-kx-hydrate]') || this.root.parentElement?.querySelector('script[type="application/json"][data-kx-hydrate]') || document.querySelector('script[type="application/json"][data-kx-hydrate]')
     if (!script?.textContent) return null
     try {
       return JSON.parse(script.textContent) as HydrateManifest
@@ -427,6 +442,136 @@ export class KxedViewPatcher {
       if (!this.applyOp(ops[i])) return { ok: false, reason: 'op_failed' }
     }
     if (seq != null) this._seq = seq
+    return { ok: true, seq: this._seq }
+  }
+
+  private applyFullSyncHtml(html: string, nextSeq: number): boolean {
+    const frag = parseHtmlFragment(html)
+    const firstEl = frag.firstElementChild
+    const sameWrapper = firstEl !== null && frag.childElementCount === 1 && ((this.root.id && firstEl.id === this.root.id) || (this.root.hasAttribute('data-livecell-id') && firstEl.getAttribute('data-livecell-id') === this.root.getAttribute('data-livecell-id')))
+    if (sameWrapper) {
+      patchDomTree(this.root, html)
+    } else {
+      this.root.innerHTML = html || ''
+    }
+    this.hydrate()
+    this._seq = nextSeq
+    return true
+  }
+
+  private applyKeyedWireOp(slot: number, op: WireKeyedPatchOp): boolean {
+    if ('Remove' in op) {
+      return this.applyOp({ op: 'Remove', block: slot, key: listKeyToString(op.Remove.key) })
+    }
+    if ('InsertBefore' in op) {
+      return this.applyOp({
+        op: 'InsertBefore',
+        block: slot,
+        beforeKey: op.InsertBefore.before_key ? listKeyToString(op.InsertBefore.before_key) : null,
+        key: listKeyToString(op.InsertBefore.key),
+        html: op.InsertBefore.html,
+      })
+    }
+    if ('MoveBefore' in op) {
+      return this.applyOp({
+        op: 'Move',
+        block: slot,
+        key: listKeyToString(op.MoveBefore.key),
+        beforeKey: op.MoveBefore.before_key ? listKeyToString(op.MoveBefore.before_key) : null,
+      })
+    }
+    if ('Replace' in op) {
+      const block = this.blocks.get(String(slot))
+      const key = listKeyToString(op.Replace.key)
+      const entry = block?.keys.get(key)
+      if (!block || !entry) return false
+      const nodes = this.itemNodes(entry)
+      const anchor = nodes[0]
+      const parent = anchor?.parentNode
+      if (!parent) return false
+      this.insertAndHydrate(block, op.Replace.html, anchor)
+      for (const node of nodes) node.parentNode?.removeChild(node)
+      return true
+    }
+    const block = this.blocks.get(String(slot))
+    const key = listKeyToString(op.Patch.key)
+    const entry = block?.keys.get(key)
+    if (!block || !entry) return false
+    if (entry.kind === 'el') {
+      const childPatcher = new KxedViewPatcher(entry.node, { initialSeq: this._seq })
+      try {
+        for (const subOp of op.Patch.ops) {
+          if (!childPatcher.applyWireOp(subOp)) return false
+        }
+        return true
+      } finally {
+        childPatcher.destroy()
+      }
+    }
+    for (const subOp of op.Patch.ops) {
+      if (!this.applyWireOp(subOp)) return false
+    }
+    return true
+  }
+
+  applyWireOp(op: WirePatchOp): boolean {
+    if ('SetText' in op) {
+      return this.applyOp({ op: 'SetText', id: op.SetText.slot, text: op.SetText.text })
+    }
+    if ('SetAttr' in op) {
+      return this.applyOp({
+        op: 'SetAttr',
+        id: op.SetAttr.slot,
+        name: op.SetAttr.name,
+        value: op.SetAttr.value,
+        force: op.SetAttr.force,
+      })
+    }
+    if ('RemoveAttr' in op) {
+      return this.applyOp({ op: 'RemoveAttr', id: op.RemoveAttr.slot, name: op.RemoveAttr.name })
+    }
+    if ('SetBoolProp' in op) {
+      return this.applyOp({
+        op: 'SetBoolProp',
+        id: op.SetBoolProp.slot,
+        prop: op.SetBoolProp.name,
+        value: op.SetBoolProp.enabled,
+      })
+    }
+    if ('ReplaceBlock' in op) {
+      return this.applyOp({ op: 'ReplaceBlock', block: op.ReplaceBlock.slot, html: op.ReplaceBlock.html })
+    }
+    if ('PatchChild' in op) {
+      for (const subOp of op.PatchChild.ops) {
+        if (!this.applyWireOp(subOp)) return false
+      }
+      return true
+    }
+    if ('KeyedList' in op) {
+      for (const keyedOp of op.KeyedList.ops) {
+        if (!this.applyKeyedWireOp(op.KeyedList.slot, keyedOp)) return false
+      }
+      return true
+    }
+    if ('FullSync' in op) {
+      return this.applyFullSyncHtml(op.FullSync.html, this._seq)
+    }
+    return false
+  }
+
+  applyFrame(frame: WirePatchFrame): { ok: true; seq: number } | { ok: false; reason: string } {
+    const fullSync = frame.ops.find((op): op is { FullSync: { html: string } } => 'FullSync' in op)
+    if (fullSync) {
+      this.applyFullSyncHtml(fullSync.FullSync.html, frame.next_seq)
+      this.opts.onSync?.(this._seq)
+      return { ok: true, seq: this._seq }
+    }
+    if (frame.base_seq !== this._seq) return { ok: false, reason: 'seq_mismatch' }
+    for (let i = 0; i < frame.ops.length; i += 1) {
+      if (!this.applyWireOp(frame.ops[i])) return { ok: false, reason: 'op_failed' }
+    }
+    this._seq = frame.next_seq
+    this.opts.onPatch?.(this._seq)
     return { ok: true, seq: this._seq }
   }
 
