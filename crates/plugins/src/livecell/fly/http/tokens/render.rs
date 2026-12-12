@@ -1,5 +1,5 @@
 use super::abilities::render_abilities_block;
-use super::list::{token_list, write_hidden_input};
+use super::list::token_list;
 use super::select::render_expiry_select;
 use super::PageView;
 use crate::livecell::fly::http::status::{self, RenderedFragment};
@@ -104,15 +104,28 @@ fn reveal_block(words: &Words, issued: &IssuedApiToken) -> RenderedFragment {
         .copy_label(t("fly-api-tokens-copy"));
     let dismiss_label = t("fly-api-tokens-dismiss");
     RenderedFragment::render(|sink| {
-        sink.buf
-            .push_static("<section class=\"kxed-fly-pat-reveal\" role=\"status\">");
-        warning.render_to(sink);
-        code.render_to(sink);
-        sink.buf.push_static(
-            "<div class=\"kxed-fly-pat-reveal-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-kxed-dismiss-target=\".kxed-fly-pat-reveal\">",
-        );
-        sink.buf.push_escaped(&dismiss_label);
-        sink.buf.push_static("</button></div></section>");
+        let warning_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+            warning.render_to(sink);
+        });
+        let code_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+            code.render_to(sink);
+        });
+        sink.render(kxed_view::view! {
+            <section class="kxed-fly-pat-reveal" role="status">
+                {warning_view}
+                {code_view}
+                <div class="kxed-fly-pat-reveal-actions">
+                    <button
+                        type="button"
+                        class="kxed-button kxed-button-outlined"
+                        data-kxed-size="sm"
+                        data-kxed-dismiss-target=".kxed-fly-pat-reveal"
+                    >
+                        {dismiss_label.as_str()}
+                    </button>
+                </div>
+            </section>
+        });
     })
 }
 
@@ -147,56 +160,78 @@ fn issue_form(
     let selected_days = view.draft.expires_in_days.to_string();
     let max_len = MAX_API_TOKEN_NAME_CHARS.to_string();
     RenderedFragment::render(|sink| {
-        sink.buf.push_static("<form method=\"post\" action=\"");
-        sink.buf.push_attr_escaped(&action);
-        sink.buf.push_static("\" class=\"kxed-fly-pat-form\"><h2>");
-        sink.buf.push_escaped(&t("fly-api-tokens-create-heading"));
-        sink.buf.push_static("</h2>");
-        write_hidden_input("csrf", csrf, sink);
-        if let Some(return_to) = return_to.as_deref() {
-            write_hidden_input("return_to", return_to, sink);
-        }
-        sink.buf.push_static(
-            "<div class=\"kxed-fly-pat-inline-fields\"><div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-name\">",
-        );
-        sink.buf.push_escaped(&t("fly-api-tokens-name"));
-        sink.buf.push_static(
-            "</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"text\" id=\"kxed-fly-pat-name\" name=\"name\" value=\"",
-        );
-        sink.buf.push_attr_escaped(&view.draft.name);
-        sink.buf.push_static("\" maxlength=\"");
-        sink.buf.push_attr_escaped(&max_len);
-        sink.buf.push_static("\" placeholder=\"");
-        sink.buf.push_attr_escaped(&placeholder);
-        sink.buf
-            .push_static("\" autocomplete=\"off\" data-1p-ignore=\"true\" required");
-        if impersonating {
-            sink.buf.push_static(" disabled");
-        }
-        sink.buf.push_static(
-            "></div></div><div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-expiry\">",
-        );
-        sink.buf.push_escaped(&expires_label);
-        sink.buf.push_static("</label>");
-        render_expiry_select(
-            &expires_label,
-            &selected_days,
-            &expiry_options,
-            impersonating,
-            sink,
-        );
-        sink.buf.push_static("</div></div>");
-        if !catalog.is_empty() {
-            render_abilities_block(words, catalog, impersonating, &view.draft.abilities, sink);
-        }
-        sink.buf
-            .push_static("<button type=\"submit\" class=\"kxed-button kxed-color-primary\"");
-        if impersonating {
-            sink.buf.push_static(" disabled");
-        }
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(&t("fly-api-tokens-create"));
-        sink.buf.push_static("</button></form>");
+        let heading = t("fly-api-tokens-create-heading");
+        let name_label = t("fly-api-tokens-name");
+        let create_label = t("fly-api-tokens-create");
+        let expires_label_str = expires_label.as_str();
+        let return_to_str = return_to.as_deref();
+        let expiry_select = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+            render_expiry_select(
+                expires_label_str,
+                &selected_days,
+                &expiry_options,
+                impersonating,
+                sink,
+            );
+        });
+        sink.render(kxed_view::view! {
+            <form method="post" action={action.as_str()} class="kxed-fly-pat-form">
+                <h2>{heading.as_str()}</h2>
+                <input type="hidden" name="csrf" value={csrf}>
+                @match return_to_str {
+                    Some(back) => {
+                        <input type="hidden" name="return_to" value={back}>
+                    },
+                    None => {},
+                }
+                <div class="kxed-fly-pat-inline-fields">
+                    <div class="kxed-field">
+                        <label class="kxed-label" for="kxed-fly-pat-name">
+                            {name_label.as_str()}
+                        </label>
+                        <div class="kxed-input-wrap">
+                            <input
+                                class="kxed-input"
+                                type="text"
+                                id="kxed-fly-pat-name"
+                                name="name"
+                                value={view.draft.name.as_str()}
+                                maxlength={max_len.as_str()}
+                                placeholder={placeholder.as_str()}
+                                autocomplete="off"
+                                data-1p-ignore="true"
+                                required
+                                disabled={impersonating}
+                            >
+                        </div>
+                    </div>
+                    <div class="kxed-field">
+                        <label class="kxed-label" for="kxed-fly-pat-expiry">
+                            {expires_label_str}
+                        </label>
+                        {expiry_select}
+                    </div>
+                </div>
+                @if !catalog.is_empty() {
+                    {kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+                        render_abilities_block(
+                            words,
+                            catalog,
+                            impersonating,
+                            &view.draft.abilities,
+                            sink,
+                        );
+                    })}
+                }
+                <button
+                    type="submit"
+                    class="kxed-button kxed-color-primary"
+                    disabled={impersonating}
+                >
+                    {create_label.as_str()}
+                </button>
+            </form>
+        });
     })
 }
 

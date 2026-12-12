@@ -57,9 +57,13 @@ impl Layout {
         let mut main_html = mounted.html.clone();
         if let Some(hydrate) = &mounted.hydrate {
             if let Ok(json) = hydrate.to_safe_json() {
-                main_html.push_str("<script type=\"application/json\" data-kx-hydrate>");
-                main_html.push_str(&json);
-                main_html.push_str("</script>");
+                use kxed_view::RenderSsrExt as _;
+                let json_raw = kxed_view::PreEscaped(json.as_str());
+                let script = crate::view! {
+                    <script type="application/json" data-kx-hydrate>{json_raw}</script>
+                }
+                .render_to_string();
+                main_html.push_str(&script);
             }
         }
         let mut main = Slot::new("main", "div", main_html)

@@ -169,10 +169,13 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
             .external()
             .button()]);
             status::RenderedFragment::render(|sink| {
-                sink.buf.push_static(r#"<div class="kxed-fly-impersonating">"#);
-                banner.render_to(sink);
-                body.render_to(sink);
-                sink.buf.push_static("</div>");
+                let inner = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+                    banner.render_to(sink);
+                    body.render_to(sink);
+                });
+                sink.render(kxed_view::view! {
+                    <div class="kxed-fly-impersonating">{inner}</div>
+                });
             })
         }
         None => body,
@@ -204,10 +207,16 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
     if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
         layout = layout.back_link(back_label, back_href);
     }
-    let rendered = status::RenderedFragment::render(|sink| {
-        sink.buf.push_static(r#"<div class="kxed-fly">"#);
+    let layout_rendered = status::RenderedFragment::render(|sink| {
         ctx.render(layout, sink);
-        sink.buf.push_static("</div>");
+    });
+    let rendered = status::RenderedFragment::render(|sink| {
+        let layout_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+            layout_rendered.render_to(sink);
+        });
+        sink.render(kxed_view::view! {
+            <div class="kxed-fly">{layout_view}</div>
+        });
     });
     let html = words.render_panel_document(title, rendered, true, &styles);
     protected(Html(html).into_response())

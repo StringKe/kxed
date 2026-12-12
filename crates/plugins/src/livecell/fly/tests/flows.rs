@@ -321,7 +321,7 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
     assert!(
         profile
             .html
-            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+            .contains("<li class=\"kxed-recovery-code\"><!--kx:t-->recovery-code<!--/kx:t--></li>"),
         "{}",
         profile.html
     );
@@ -330,7 +330,7 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
     assert!(
         !refreshed
             .html
-            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+            .contains("<li class=\"kxed-recovery-code\"><!--kx:t-->recovery-code<!--/kx:t--></li>"),
         "{}",
         refreshed.html
     );

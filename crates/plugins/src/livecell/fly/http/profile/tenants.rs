@@ -125,49 +125,65 @@ fn search_form(
         .search
         .map(|_| words.t("fly-account-clear-search"));
     RenderedFragment::render(|sink| {
-        sink.buf.push_static("<form method=\"get\" action=\"");
-        sink.buf.push_attr_escaped(&action);
-        sink.buf.push_static(
-            "\" class=\"kxed-account-form\" role=\"search\" aria-labelledby=\"kxed-account-tenants-heading\"><h2 id=\"kxed-account-tenants-heading\">",
-        );
-        sink.buf.push_escaped(&tenants_heading);
-        sink.buf.push_static("</h2>");
-        if let Some(current) = &head.current {
-            sink.buf.push_static("<p class=\"kxed-account-note\">");
-            sink.buf.push_escaped(current);
-            sink.buf.push_static("</p>");
-        }
-        if let Some(path) = &back {
-            sink.buf
-                .push_static("<input type=\"hidden\" name=\"return_to\" value=\"");
-            sink.buf.push_attr_escaped(path);
-            sink.buf.push_static("\">");
-        }
-        sink.buf.push_static(
-            "<div class=\"kxed-field\"><label for=\"kxed-account-tenant-search\" class=\"kxed-label\">",
-        );
-        sink.buf.push_escaped(&label_text);
-        sink.buf.push_static(
-            "</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"search\" name=\"search\" id=\"kxed-account-tenant-search\" autocomplete=\"off\" data-1p-ignore=\"true\" maxlength=\"256\" value=\"",
-        );
-        sink.buf.push_attr_escaped(head.search.unwrap_or_default());
-        sink.buf.push_static(
-            "\"></div></div><button type=\"submit\" class=\"kxed-button kxed-color-default\">",
-        );
-        sink.buf.push_escaped(&search_button);
-        sink.buf.push_static("</button>");
-        if let Some(outcome) = &head.outcome {
-            sink.buf.push_static("<p class=\"kxed-account-note\">");
-            sink.buf.push_escaped(outcome);
-            sink.buf.push_static("</p>");
-        }
-        if let (Some(clear), Some(clear_text)) = (clear_href.as_deref(), clear_label.as_deref()) {
-            sink.buf.push_static("<a class=\"kxed-link\" href=\"");
-            sink.buf.push_attr_escaped(clear);
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(clear_text);
-            sink.buf.push_static("</a>");
-        }
-        sink.buf.push_static("</form>");
+        let current = head.current.as_deref();
+        let back_str = back.as_deref();
+        let search_val = head.search.unwrap_or_default();
+        let outcome = head.outcome.as_deref();
+        let clear_pair = clear_href.as_deref().zip(clear_label.as_deref());
+        sink.render(kxed_view::view! {
+            <form
+                method="get"
+                action={action.as_str()}
+                class="kxed-account-form"
+                role="search"
+                aria-labelledby="kxed-account-tenants-heading"
+            >
+                <h2 id="kxed-account-tenants-heading">{tenants_heading.as_str()}</h2>
+                @match current {
+                    Some(text) => {
+                        <p class="kxed-account-note">{text}</p>
+                    },
+                    None => {},
+                }
+                @match back_str {
+                    Some(path) => {
+                        <input type="hidden" name="return_to" value={path}>
+                    },
+                    None => {},
+                }
+                <div class="kxed-field">
+                    <label for="kxed-account-tenant-search" class="kxed-label">
+                        {label_text.as_str()}
+                    </label>
+                    <div class="kxed-input-wrap">
+                        <input
+                            class="kxed-input"
+                            type="search"
+                            name="search"
+                            id="kxed-account-tenant-search"
+                            autocomplete="off"
+                            data-1p-ignore="true"
+                            maxlength="256"
+                            value={search_val}
+                        >
+                    </div>
+                </div>
+                <button type="submit" class="kxed-button kxed-color-default">
+                    {search_button.as_str()}
+                </button>
+                @match outcome {
+                    Some(text) => {
+                        <p class="kxed-account-note">{text}</p>
+                    },
+                    None => {},
+                }
+                @match clear_pair {
+                    Some((clear, clear_text)) => {
+                        <a class="kxed-link" href={clear}>{clear_text}</a>
+                    },
+                    None => {},
+                }
+            </form>
+        });
     })
 }

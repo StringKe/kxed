@@ -54,20 +54,28 @@ fn executable_or_ambiguous_markup_is_refused() {
 fn typed_html_with_alpine_directives_and_inert_markup_is_admitted() {
     let mut buf = HtmlBuffer::new();
     let mut assets = AssetCollector::new();
-    let sink = RenderSink::new(&mut buf, &mut assets);
-    sink.buf.push_static(
-        r#"<div x-data="kxedNotification({ms: 5000})" x-on:mouseenter="stop()" @keydown.escape="close()" :class="{open: open}" x-bind:aria-expanded="open ? 'true' : 'false'" data-livecell-click="$notifications.read" data-livecell-params="[{&quot;id&quot;:&quot;a&lt;b&gt;&amp;c&quot;}]">"#,
-    );
-    sink.buf
-        .push_static("<style>.a > .b { color: red }</style>");
-    sink.buf.push_static(
-        r##"<svg viewBox='0 0 24 24'><use href="#icon"/><animate attributeName="opacity" values="0;1"/></svg>"##,
-    );
-    sink.buf.push_escaped("1 < 2 and <script> as text");
-    sink.buf.push_static(
-        r#"<button type="button" x-on:click.prevent="open = !open">Open</button>"#,
-    );
-    sink.buf.push_static("</div>");
+    let mut sink = RenderSink::new(&mut buf, &mut assets);
+    let animate = kxed_view::PreEscaped(r#"<animate attributeName="opacity" values="0;1"/>"#);
+    let css = kxed_view::PreEscaped(".a > .b { color: red }");
+    sink.render(kxed_view::view! {
+        <div
+            x-data="kxedNotification({ms: 5000})"
+            x-on:mouseenter="stop()"
+            @keydown.escape="close()"
+            :class="{open: open}"
+            x-bind:aria-expanded="open ? 'true' : 'false'"
+            data-livecell-click="$notifications.read"
+            data-livecell-params=r#"[{"id":"a<b>&c"}]"#
+        >
+            <style>{css}</style>
+            <svg viewBox="0 0 24 24">
+                <use href="#icon"></use>
+                {animate}
+            </svg>
+            {"1 < 2 and <script> as text"}
+            <button type="button" x-on:click.prevent="open = !open">"Open"</button>
+        </div>
+    });
     let html = buf.into_string();
     assert_eq!(check_markup(&html), Ok(()), "{html}");
     for link in [

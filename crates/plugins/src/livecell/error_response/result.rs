@@ -89,37 +89,36 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 
     impl RenderSsr for ErrorPageBody<'_> {
         fn render_to(&self, sink: &mut RenderSink<'_>) {
-            sink.buf.push_static(
-                r#"<div class="kxed-simple-page"><main class="kxed-simple-page-panel">"#,
-            );
-            if let Some(brand) = self.brand {
-                sink.buf
-                    .push_static(r#"<div class="kxed-simple-page-brand">"#);
-                sink.buf.push_raw(brand);
-                sink.buf.push_static("</div>");
-            }
-            sink.buf.push_static(r#"<span class="kxed-result-code">"#);
-            sink.buf.push_escaped(&self.status_code);
-            sink.buf.push_static("</span><h1>");
-            sink.buf.push_escaped(self.title);
-            sink.buf.push_static("</h1><p>");
-            sink.buf.push_escaped(self.detail);
-            sink.buf.push_static("</p><p>");
-            for (index, exit) in self.exits.iter().enumerate() {
-                let class_name = if index == 0 {
-                    "kxed-button kxed-color-primary"
-                } else {
-                    "kxed-button kxed-color-default"
-                };
-                sink.buf.push_static(r#"<a href=""#);
-                sink.buf.push_attr_escaped(exit.href);
-                sink.buf.push_static(r#"" class=""#);
-                sink.buf.push_static(class_name);
-                sink.buf.push_static(r#"">"#);
-                sink.buf.push_escaped(&exit.label);
-                sink.buf.push_static("</a>");
-            }
-            sink.buf.push_static("</p></main></div>");
+            let brand = self.brand.map(kxed_view::PreEscaped);
+            sink.render(kxed_view::view! {
+                <div class="kxed-simple-page">
+                    <main class="kxed-simple-page-panel">
+                        @match brand {
+                            Some(raw_brand) => {
+                                <div class="kxed-simple-page-brand">{raw_brand}</div>
+                            },
+                            None => {},
+                        }
+                        <span class="kxed-result-code">{self.status_code.as_str()}</span>
+                        <h1>{self.title}</h1>
+                        <p>{self.detail}</p>
+                        <p>
+                            @for (index, exit) in self.exits.iter().enumerate() key=index {
+                                <a
+                                    href={exit.href}
+                                    class={if index == 0 {
+                                        "kxed-button kxed-color-primary"
+                                    } else {
+                                        "kxed-button kxed-color-default"
+                                    }}
+                                >
+                                    {exit.label.as_str()}
+                                </a>
+                            }
+                        </p>
+                    </main>
+                </div>
+            });
         }
     }
 

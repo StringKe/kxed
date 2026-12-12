@@ -84,35 +84,42 @@ fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<
     } else {
         "features-col-actions-global"
     };
-    sink.buf.push_static(
-        r#"<div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table kxed-features-table"><thead class="kxed-table-head"><tr><th class="kxed-table-header-cell" scope="col">"#,
-    );
-    sink.buf.push_escaped(&text(ctx, "features-col-feature"));
-    sink.buf
-        .push_static(r#"</th><th class="kxed-table-header-cell" scope="col">"#);
-    sink.buf.push_escaped(&text(ctx, "features-col-status"));
-    sink.buf.push_static(
-        r#"</th><th class="kxed-table-header-cell kxed-features-col-actions" scope="col">"#,
-    );
-    sink.buf.push_escaped(&text(ctx, actions_col_key));
-    sink.buf
-        .push_static(r#"</th></tr></thead><tbody class="kxed-table-body">"#);
-
-    for item in &page.items {
-        let scope_input = page.scope_input(&item.name);
-        let has_scope = scope_input.is_some();
-        let is_expanded = has_scope && page.expanded.as_deref() == Some(item.name.as_str());
-        let page_meta = page.shared.metas.get(&item.name);
-        render_feature_row(ctx, item, page_meta, has_scope, is_expanded, sink);
-        if is_expanded {
-            if let Some(input) = scope_input {
-                let load_error = page.scope_load_errors.contains_key(&item.name);
-                render_expanded_row(ctx, item, input, load_error, sink);
+    let col_feature = text(ctx, "features-col-feature");
+    let col_status = text(ctx, "features-col-status");
+    let col_actions = text(ctx, actions_col_key);
+    let rows = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        for item in &page.items {
+            let scope_input = page.scope_input(&item.name);
+            let has_scope = scope_input.is_some();
+            let is_expanded = has_scope && page.expanded.as_deref() == Some(item.name.as_str());
+            let page_meta = page.shared.metas.get(&item.name);
+            render_feature_row(ctx, item, page_meta, has_scope, is_expanded, sink);
+            if is_expanded {
+                if let Some(input) = scope_input {
+                    let load_error = page.scope_load_errors.contains_key(&item.name);
+                    render_expanded_row(ctx, item, input, load_error, sink);
+                }
             }
         }
-    }
-
-    sink.buf.push_static("</tbody></table></div></div>");
+    });
+    sink.render(kxed_view::view! {
+        <div class="kxed-table-wrap">
+            <div class="kxed-table-scroll">
+                <table class="kxed-table kxed-features-table">
+                    <thead class="kxed-table-head">
+                        <tr>
+                            <th class="kxed-table-header-cell" scope="col">{col_feature.as_str()}</th>
+                            <th class="kxed-table-header-cell" scope="col">{col_status.as_str()}</th>
+                            <th class="kxed-table-header-cell kxed-features-col-actions" scope="col">{col_actions.as_str()}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="kxed-table-body">
+                        {rows}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    });
 }
 
 fn render_feature_row(
@@ -130,17 +137,22 @@ fn render_feature_row(
         .and_then(|meta| meta.description.as_deref())
         .or(item.description.as_deref());
 
-    sink.buf
-        .push_static(r#"<tr class="kxed-table-row" data-feature=""#);
-    sink.buf.push_attr_escaped(&item.name);
-    sink.buf
-        .push_static(r#""><td class="kxed-table-cell" data-wrap="true">"#);
-    render_identity(item, label, description, sink);
-    sink.buf.push_static(r#"</td><td class="kxed-table-cell">"#);
-    render_status(ctx, item, sink);
-    sink.buf.push_static(r#"</td><td class="kxed-table-cell">"#);
-    render_actions(ctx, item, has_scope, is_expanded, sink);
-    sink.buf.push_static("</td></tr>");
+    let identity = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_identity(item, label, description, sink);
+    });
+    let status = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_status(ctx, item, sink);
+    });
+    let actions = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_actions(ctx, item, has_scope, is_expanded, sink);
+    });
+    sink.render(kxed_view::view! {
+        <tr class="kxed-table-row" data-feature={item.name.as_str()}>
+            <td class="kxed-table-cell" data-wrap="true">{identity}</td>
+            <td class="kxed-table-cell">{status}</td>
+            <td class="kxed-table-cell">{actions}</td>
+        </tr>
+    });
 }
 
 fn render_identity(
@@ -149,51 +161,45 @@ fn render_identity(
     description: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf
-        .push_static(r#"<div class="kxed-features-identity"><div class="kxed-features-heading">"#);
-    match label {
-        Some(display) if display != item.name => {
-            sink.buf.push_static(r#"<span class="kxed-features-label">"#);
-            sink.buf.push_escaped(display);
-            sink.buf
-                .push_static(r#"</span><code class="kxed-features-key">"#);
-            sink.buf.push_escaped(&item.name);
-            sink.buf.push_static("</code>");
-        }
-        _ => {
-            sink.buf
-                .push_static(r#"<code class="kxed-features-key kxed-features-key-primary">"#);
-            sink.buf.push_escaped(&item.name);
-            sink.buf.push_static("</code>");
-        }
-    }
-    sink.buf.push_static("</div>");
-    if let Some(desc) = description {
-        sink.buf.push_static(r#"<p class="kxed-features-desc">"#);
-        sink.buf.push_escaped(desc);
-        sink.buf.push_static("</p>");
-    }
-    sink.buf.push_static("</div>");
+    let display_label = label.filter(|display| *display != item.name);
+    sink.render(kxed_view::view! {
+        <div class="kxed-features-identity">
+            <div class="kxed-features-heading">
+                @match display_label {
+                    Some(display) => {
+                        <span class="kxed-features-label">{display}</span>
+                        <code class="kxed-features-key">{item.name.as_str()}</code>
+                    },
+                    None => {
+                        <code class="kxed-features-key kxed-features-key-primary">{item.name.as_str()}</code>
+                    },
+                }
+            </div>
+            @match description {
+                Some(desc) => {
+                    <p class="kxed-features-desc">{desc}</p>
+                },
+                None => {},
+            }
+        </div>
+    });
 }
 
 fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary, sink: &mut RenderSink<'_>) {
     let rollout_text = rollout_label(ctx, item.rollout);
-    sink.buf.push_static(r#"<div class="kxed-features-status">"#);
     let note = match item.global {
-        Some(true) => {
-            ctx.render(
-                Badge::make(text(ctx, "features-global-enabled")).color(Color::Success),
-                sink,
-            );
-            rollout_text
-        }
-        Some(false) => {
-            ctx.render(
-                Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger),
-                sink,
-            );
-            rollout_text
-        }
+        Some(_) => rollout_text.clone(),
+        None => text(ctx, "features-global-default"),
+    };
+    let badge_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| match item.global {
+        Some(true) => ctx.render(
+            Badge::make(text(ctx, "features-global-enabled")).color(Color::Success),
+            sink,
+        ),
+        Some(false) => ctx.render(
+            Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger),
+            sink,
+        ),
         None => {
             let color = if item.rollout.is_all() {
                 Color::Success
@@ -202,14 +208,15 @@ fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary, sink: &mut RenderSi
             } else {
                 Color::Warning
             };
-            ctx.render(Badge::make(rollout_text).color(color), sink);
-            text(ctx, "features-global-default")
+            ctx.render(Badge::make(rollout_text.clone()).color(color), sink);
         }
-    };
-    sink.buf
-        .push_static(r#"<span class="kxed-features-rollout-note">"#);
-    sink.buf.push_escaped(&note);
-    sink.buf.push_static("</span></div>");
+    });
+    sink.render(kxed_view::view! {
+        <div class="kxed-features-status">
+            {badge_view}
+            <span class="kxed-features-rollout-note">{note.as_str()}</span>
+        </div>
+    });
 }
 
 fn render_actions(
@@ -224,75 +231,76 @@ fn render_actions(
     let effective_all_off =
         item.global == Some(false) || (item.global.is_none() && item.rollout.is_none());
 
-    let enable_btn = if effective_all_on {
-        Button::make(text(ctx, "features-enable-global"))
-            .ghost()
-            .size(Size::Sm)
-            .disabled()
-    } else {
-        Button::make(text(ctx, "features-enable-global"))
-            .outlined()
-            .color(Color::Success)
-            .size(Size::Sm)
-            .action(GLOBAL_ENABLE.to_owned())
-            .arguments(vec![json!(item.name)])
-    };
-
-    let disable_btn = if effective_all_off {
-        Button::make(text(ctx, "features-disable-global"))
-            .ghost()
-            .size(Size::Sm)
-            .disabled()
-    } else {
-        Button::make(text(ctx, "features-disable-global"))
-            .outlined()
-            .color(Color::Danger)
-            .size(Size::Sm)
-            .action(GLOBAL_DISABLE.to_owned())
-            .arguments(vec![json!(item.name)])
-    };
-
-    sink.buf
-        .push_static(r#"<div class="kxed-table-row-actions kxed-features-actions">"#);
-    ctx.render(enable_btn, sink);
-    ctx.render(disable_btn, sink);
-
-    if item.global.is_some() {
-        ctx.render(
-            Button::make(text(ctx, "features-reset-global"))
+    let primary_actions = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        let enable_btn = if effective_all_on {
+            Button::make(text(ctx, "features-enable-global"))
                 .ghost()
                 .size(Size::Sm)
-                .action(GLOBAL_RESET.to_owned())
-                .arguments(vec![json!(item.name)]),
-            sink,
-        );
-    }
-
-    if has_scope {
-        let scope_count = item.scopes.len();
-        let scope_label = messages().text_with(
-            ctx,
-            "features-scope-manage",
-            &[("count", (scope_count as i64).into())],
-        );
-        let mut toggle_btn = Button::make(scope_label)
-            .size(Size::Sm)
-            .class("kxed-features-scope-toggle")
-            .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
-            .action(SCOPE_TOGGLE.to_owned())
-            .arguments(vec![json!(item.name)]);
-        toggle_btn = if scope_count > 0 {
-            toggle_btn.light().color(Color::Info)
+                .disabled()
         } else {
-            toggle_btn.ghost()
+            Button::make(text(ctx, "features-enable-global"))
+                .outlined()
+                .color(Color::Success)
+                .size(Size::Sm)
+                .action(GLOBAL_ENABLE.to_owned())
+                .arguments(vec![json!(item.name)])
         };
+        let disable_btn = if effective_all_off {
+            Button::make(text(ctx, "features-disable-global"))
+                .ghost()
+                .size(Size::Sm)
+                .disabled()
+        } else {
+            Button::make(text(ctx, "features-disable-global"))
+                .outlined()
+                .color(Color::Danger)
+                .size(Size::Sm)
+                .action(GLOBAL_DISABLE.to_owned())
+                .arguments(vec![json!(item.name)])
+        };
+        ctx.render(enable_btn, sink);
+        ctx.render(disable_btn, sink);
 
-        sink.buf
-            .push_static(r#"<span class="kxed-features-actions-divider"></span>"#);
-        ctx.render(toggle_btn, sink);
-    }
+        if item.global.is_some() {
+            ctx.render(
+                Button::make(text(ctx, "features-reset-global"))
+                    .ghost()
+                    .size(Size::Sm)
+                    .action(GLOBAL_RESET.to_owned())
+                    .arguments(vec![json!(item.name)]),
+                sink,
+            );
+        }
+    });
 
-    sink.buf.push_static("</div>");
+    sink.render(kxed_view::view! {
+        <div class="kxed-table-row-actions kxed-features-actions">
+            {primary_actions}
+            @if has_scope {
+                <span class="kxed-features-actions-divider"></span>
+                {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                    let scope_count = item.scopes.len();
+                    let scope_label = messages().text_with(
+                        ctx,
+                        "features-scope-manage",
+                        &[("count", (scope_count as i64).into())],
+                    );
+                    let mut toggle_btn = Button::make(scope_label)
+                        .size(Size::Sm)
+                        .class("kxed-features-scope-toggle")
+                        .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
+                        .action(SCOPE_TOGGLE.to_owned())
+                        .arguments(vec![json!(item.name)]);
+                    toggle_btn = if scope_count > 0 {
+                        toggle_btn.light().color(Color::Info)
+                    } else {
+                        toggle_btn.ghost()
+                    };
+                    ctx.render(toggle_btn, sink);
+                })}
+            }
+        </div>
+    });
 }
 
 fn rollout_label(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> String {

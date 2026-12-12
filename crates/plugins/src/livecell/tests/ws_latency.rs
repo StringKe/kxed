@@ -208,7 +208,9 @@ struct StartPage;
 
 impl LiveComponent for StartPage {
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<main>start</main>");
+        sink.render(kxed_view::view! {
+            <main>"start"</main>
+        });
     }
 }
 
@@ -231,7 +233,9 @@ impl LiveComponent for AuthzHeavyTargetPage {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<main>users-list</main>");
+        sink.render(kxed_view::view! {
+            <main>"users-list"</main>
+        });
     }
 }
 

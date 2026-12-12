@@ -33,7 +33,11 @@ pub(crate) fn check_markup(html: &str) -> Result<(), &'static str> {
     while let Some(offset) = html[cursor..].find('<') {
         let start = cursor + offset + 1;
         cursor = match bytes.get(start) {
-            Some(b'!' | b'?') => return Err("comment or declaration"),
+            Some(b'!') => match skip_kxed_anchor(html, start) {
+                Some(after) => after,
+                None => return Err("comment or declaration"),
+            },
+            Some(b'?') => return Err("comment or declaration"),
             Some(byte) if byte.is_ascii_alphabetic() => check_tag(html, start, false)?,
             Some(b'/') => match bytes.get(start + 1) {
                 Some(byte) if byte.is_ascii_alphabetic() => check_tag(html, start + 1, true)?,
@@ -43,6 +47,27 @@ pub(crate) fn check_markup(html: &str) -> Result<(), &'static str> {
         };
     }
     Ok(())
+}
+
+/// 仅放行 `kxed-view` 编译期 `view!` 产出的严格注释锚点（`<!--kx:t-->`、`<!--/kx:t-->`、`<!--kx:b:*-->`、`<!--kx:k:*-->`），
+/// 其余一切注释与声明继续拒绝，避免与浏览器 tokenizer 产生分歧。
+fn skip_kxed_anchor(html: &str, start: usize) -> Option<usize> {
+    let rest = html.get(start..)?;
+    let after_open = rest.strip_prefix("!--")?;
+    let end = after_open.find("-->")?;
+    let body = &after_open[..end];
+    if body.contains("--") {
+        return None;
+    }
+    let inner = body.strip_prefix("kx:").or_else(|| body.strip_prefix("/kx:"))?;
+    if inner.is_empty()
+        || !inner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'))
+    {
+        return None;
+    }
+    Some(start + 3 + end + 3)
 }
 
 /// `start` 指向标签名首字母，返回 `>` 之后的位置；属性切分按 HTML 规范的 tokenizer 状态走。

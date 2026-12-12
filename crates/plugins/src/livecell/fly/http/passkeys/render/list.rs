@@ -14,69 +14,99 @@ pub(super) fn credential_list(
     impersonating: bool,
 ) -> RenderedFragment {
     RenderedFragment::render(|sink| {
-        sink.buf.push_static("<div class=\"kxed-account-form\"><h2>");
-        sink.buf.push_escaped(&words.t("fly-passkeys-list-heading"));
-        sink.buf.push_static("</h2>");
-        if credentials.is_empty() {
-            let mut empty = EmptyState::make()
-                .title(words.t("fly-passkeys-empty"))
-                .description(words.t("fly-passkeys-register-hint"));
-            if !impersonating {
-                empty = empty.actions(
-                    Schema::new().component(
-                        Link::make(
-                            words.t_or("fly-passkeys-empty-cta", "添加通行密钥", "Add passkey"),
-                            "#kxed-passkey-name",
-                        )
-                        .external()
-                        .button()
-                        .color(Color::Primary)
-                        .size(Size::Sm),
-                    ),
-                );
-            }
-            empty.render_to(sink);
-        } else {
-            sink.buf.push_static("<div class=\"kxed-sessions-list\">");
-            let never_used = words.t("fly-passkeys-never-used");
-            for cred in credentials {
-                sink.buf.push_static(
-                    "<div class=\"kxed-session-item\"><div class=\"kxed-session-info\"><div class=\"kxed-session-device\">",
-                );
-                sink.buf.push_escaped(&cred.name);
-                sink.buf.push_static("</div><div class=\"kxed-session-meta\">");
-                render_labeled_time(words, "fly-passkeys-created-at", cred.created_at, sink);
-                match cred.last_used_at {
-                    Some(ts) => {
-                        render_labeled_time(words, "fly-passkeys-last-used-at", ts, sink);
-                    }
-                    None => {
-                        sink.buf.push_static("<span>");
-                        sink.buf.push_escaped(&never_used);
-                        sink.buf.push_static("</span>");
-                    }
+        let heading = words.t("fly-passkeys-list-heading");
+        let never_used = words.t("fly-passkeys-never-used");
+        let never_used_str = never_used.as_str();
+        sink.render(kxed_view::view! {
+            <div class="kxed-account-form">
+                <h2>{heading.as_str()}</h2>
+                @if credentials.is_empty() {
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        let mut empty = EmptyState::make()
+                            .title(words.t("fly-passkeys-empty"))
+                            .description(words.t("fly-passkeys-register-hint"));
+                        if !impersonating {
+                            empty = empty.actions(
+                                Schema::new().component(
+                                    Link::make(
+                                        words.t_or(
+                                            "fly-passkeys-empty-cta",
+                                            "添加通行密钥",
+                                            "Add passkey",
+                                        ),
+                                        "#kxed-passkey-name",
+                                    )
+                                    .external()
+                                    .button()
+                                    .color(Color::Primary)
+                                    .size(Size::Sm),
+                                ),
+                            );
+                        }
+                        empty.render_to(sink);
+                    })}
+                } else {
+                    <div class="kxed-sessions-list">
+                        @for cred in credentials key=cred.id {
+                            <div class="kxed-session-item">
+                                <div class="kxed-session-info">
+                                    <div class="kxed-session-device">{cred.name.as_str()}</div>
+                                    <div class="kxed-session-meta">
+                                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                            render_labeled_time(
+                                                words,
+                                                "fly-passkeys-created-at",
+                                                cred.created_at,
+                                                sink,
+                                            );
+                                        })}
+                                        @match cred.last_used_at {
+                                            Some(ts) => {
+                                                {kxed_view::Lazy::new(move |sink: &mut RenderSink<'_>| {
+                                                    render_labeled_time(
+                                                        words,
+                                                        "fly-passkeys-last-used-at",
+                                                        ts,
+                                                        sink,
+                                                    );
+                                                })}
+                                            },
+                                            None => {
+                                                <span>{never_used_str}</span>
+                                            },
+                                        }
+                                        @if !cred.transports.is_empty() {
+                                            <span class="kxed-badge">
+                                                {cred
+                                                    .transports
+                                                    .iter()
+                                                    .map(|tr| transport_label(words, tr))
+                                                    .collect::<Vec<_>>()
+                                                    .join(", ")}
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                                @if !impersonating {
+                                    <div class="kxed-session-actions">
+                                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                            render_delete_passkey_control(
+                                                accounts,
+                                                words,
+                                                cred.id,
+                                                csrf,
+                                                return_to,
+                                                sink,
+                                            );
+                                        })}
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
                 }
-                if !cred.transports.is_empty() {
-                    let labels: Vec<String> = cred
-                        .transports
-                        .iter()
-                        .map(|tr| transport_label(words, tr))
-                        .collect();
-                    sink.buf.push_static("<span class=\"kxed-badge\">");
-                    sink.buf.push_escaped(&labels.join(", "));
-                    sink.buf.push_static("</span>");
-                }
-                sink.buf.push_static("</div></div>");
-                if !impersonating {
-                    sink.buf.push_static("<div class=\"kxed-session-actions\">");
-                    render_delete_passkey_control(accounts, words, cred.id, csrf, return_to, sink);
-                    sink.buf.push_static("</div>");
-                }
-                sink.buf.push_static("</div>");
-            }
-            sink.buf.push_static("</div>");
-        }
-        sink.buf.push_static("</div>");
+            </div>
+        });
     })
 }
 
@@ -132,52 +162,59 @@ fn render_delete_passkey_control(
         "确认删除",
         "Delete passkey",
     );
-    sink.buf.push_static(
-        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf.push_escaped(&delete_button);
-    sink.buf
-        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
-    sink.buf.push_escaped(&confirm_text);
-    sink.buf
-        .push_static("</p><form method=\"post\" action=\"");
-    sink.buf.push_attr_escaped(&delete_action);
-    sink.buf
-        .push_static("\" data-kxed-submit-guard=\"true\"><input type=\"hidden\" name=\"csrf\" value=\"");
-    sink.buf.push_attr_escaped(csrf);
-    sink.buf
-        .push_static("\"><input type=\"hidden\" name=\"id\" value=\"");
-    sink.buf.push_attr_escaped(&cred_id_str);
-    sink.buf.push_static("\">");
-    if let Some(back) = return_to.and_then(|p| accounts.return_path(p)) {
-        sink.buf
-            .push_static("<input type=\"hidden\" name=\"return_to\" value=\"");
-        sink.buf.push_attr_escaped(&back);
-        sink.buf.push_static("\">");
-    }
-    sink.buf.push_static(
-        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf.push_escaped(&delete_confirm_action);
-    sink.buf.push_static("</button></form></details>");
+    let back = return_to.and_then(|p| accounts.return_path(p));
+    let back_str = back.as_deref();
+    sink.render(kxed_view::view! {
+        <details class="kxed-fly-sessions-details">
+            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+                {delete_button.as_str()}
+            </summary>
+            <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>
+            <form method="post" action={delete_action.as_str()} data-kxed-submit-guard="true">
+                <input type="hidden" name="csrf" value={csrf}>
+                <input type="hidden" name="id" value={cred_id_str.as_str()}>
+                @match back_str {
+                    Some(back_val) => {
+                        <input type="hidden" name="return_to" value={back_val}>
+                    },
+                    None => {},
+                }
+                <button type="submit" class="kxed-button kxed-color-danger" data-kxed-size="sm">
+                    {delete_confirm_action.as_str()}
+                </button>
+            </form>
+        </details>
+    });
 }
 
 fn render_labeled_time(words: &Words, key: &str, unix_secs: i64, sink: &mut RenderSink<'_>) {
     const TIME_SLOT: &str = "\u{E000}";
     let template = words.t_with(key, &[("time", MessageArg::from(TIME_SLOT))]);
+    let template_str = template.as_str();
     let time_html = render_timestamp_in_tz(unix_secs, words.timezone());
-    sink.buf.push_static("<span>");
-    if let Some((before, after)) = template.split_once(TIME_SLOT) {
-        if !before.is_empty() {
-            sink.buf.push_escaped(before);
-        }
-        time_html.render_to(sink);
-        if !after.is_empty() {
-            sink.buf.push_escaped(after);
-        }
-    } else {
-        sink.buf.push_escaped(&template);
-        time_html.render_to(sink);
-    }
-    sink.buf.push_static("</span>");
+    let time_ref = &time_html;
+    let parts = template_str.split_once(TIME_SLOT);
+    sink.render(kxed_view::view! {
+        <span>
+            @match parts {
+                Some((before, after)) => {
+                    @if !before.is_empty() {
+                        {before}
+                    }
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        time_ref.render_to(sink);
+                    })}
+                    @if !after.is_empty() {
+                        {after}
+                    }
+                },
+                None => {
+                    {template_str}
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        time_ref.render_to(sink);
+                    })}
+                },
+            }
+        </span>
+    });
 }

@@ -15,140 +15,167 @@ pub(super) fn token_list(
     let t = |key: &str| words.t(key);
     let is_paused = accounts.token_issuance_paused_reason().is_some();
     RenderedFragment::render(|sink| {
-        sink.buf.push_static("<div class=\"kxed-account-form\"><h2>");
-        sink.buf.push_escaped(&t("fly-api-tokens-list-heading"));
-        sink.buf.push_static("</h2>");
-        if tokens.is_empty() {
-            let mut empty = EmptyState::make()
-                .title(t("fly-api-tokens-empty"))
-                .description(t("fly-api-tokens-empty-description"));
-            if !is_paused {
-                empty = empty.actions(
-                    Schema::new().component(
-                        Link::make(
-                            words.t_or(
-                                "fly-api-tokens-empty-cta",
-                                "创建第一个令牌",
-                                "Create your first token",
-                            ),
-                            "#kxed-fly-pat-name",
-                        )
-                        .external()
-                        .button()
-                        .color(Color::Primary)
-                        .size(Size::Sm),
-                    ),
-                );
-            }
-            empty.render_to(sink);
-        } else {
-            let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
-            let show_abilities = !catalog.is_empty()
-                || (is_paused && tokens.iter().any(|tok| !tok.abilities.is_empty()));
-            let tz = words.timezone();
-            let mut cols = vec!["fly-api-tokens-name"];
-            if show_abilities {
-                cols.push("fly-api-tokens-abilities");
-            }
-            cols.extend([
-                "fly-api-tokens-created-at",
-                "fly-api-tokens-last-used-at",
-                "fly-api-tokens-expires-at",
-                "fly-api-tokens-actions",
-            ]);
-            sink.buf.push_static(
-                "<div class=\"kxed-fly-pat-table-wrap\" tabindex=\"0\"><table class=\"kxed-fly-pat-table\"><thead><tr>",
-            );
-            for key in cols {
-                sink.buf.push_static("<th>");
-                sink.buf.push_escaped(&t(key));
-                sink.buf.push_static("</th>");
-            }
-            sink.buf.push_static("</tr></thead><tbody>");
-            let revoke_action = accounts.path("tokens/revoke");
-            let back = return_to.and_then(|path| accounts.return_path(path));
-            let revoke_label = t("fly-api-tokens-revoke");
-            let revoke_confirm = t("fly-api-tokens-revoke-confirm");
-            let revoke_confirm_action = t("fly-api-tokens-revoke-confirm-action");
-            let never_used_label = t("fly-api-tokens-never-used");
-            let full_access_label = t("fly-api-tokens-full-access");
-            for token in tokens {
-                sink.buf
-                    .push_static("<tr><td class=\"kxed-fly-pat-name-cell\" title=\"");
-                sink.buf.push_attr_escaped(&token.name);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&token.name);
-                sink.buf.push_static("</td>");
-                if show_abilities {
-                    sink.buf
-                        .push_static("<td><div class=\"kxed-fly-pat-badges\">");
-                    for code in &token.abilities {
-                        let (label, color) = if code == "*" {
-                            (full_access_label.clone(), Color::Primary)
-                        } else {
-                            let label = catalog
-                                .iter()
-                                .find(|item| item.code == *code)
-                                .map_or_else(|| code.clone(), |item| item.label.clone());
-                            (label, Color::Default)
-                        };
-                        Badge::make(label)
-                            .color(color)
-                            .size(Size::Sm)
-                            .render_to(sink);
-                    }
-                    sink.buf.push_static("</div></td>");
-                }
-                sink.buf.push_static("<td class=\"kxed-fly-pat-meta\">");
-                render_timestamp_in_tz(token.created_at, tz).render_to(sink);
-                sink.buf
-                    .push_static("</td><td class=\"kxed-fly-pat-meta\">");
-                match token.last_used_at {
-                    Some(ts) => render_timestamp_in_tz(ts, tz).render_to(sink),
-                    None => {
-                        sink.buf.push_static("<span class=\"kxed-fly-pat-meta\">");
-                        sink.buf.push_escaped(&never_used_label);
-                        sink.buf.push_static("</span>");
-                    }
-                }
-                sink.buf
-                    .push_static("</td><td class=\"kxed-fly-pat-meta\">");
-                render_timestamp_in_tz(token.expires_at, tz).render_to(sink);
-                sink.buf.push_static(
-                    "</td><td class=\"kxed-fly-pat-actions-cell\"><details class=\"kxed-fly-pat-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
-                );
-                sink.buf.push_escaped(&revoke_label);
-                sink.buf.push_static("</summary><p>");
-                sink.buf.push_escaped(&revoke_confirm);
-                sink.buf
-                    .push_static("</p><form method=\"post\" action=\"");
-                sink.buf.push_attr_escaped(&revoke_action);
-                sink.buf
-                    .push_static("\" data-kxed-submit-guard=\"true\">");
-                write_hidden_input("csrf", csrf, sink);
-                write_hidden_input("token_id", &token.id, sink);
-                if let Some(back) = back.as_deref() {
-                    write_hidden_input("return_to", back, sink);
-                }
-                sink.buf.push_static(
-                    "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
-                );
-                sink.buf.push_escaped(&revoke_confirm_action);
-                sink.buf
-                    .push_static("</button></form></details></td></tr>");
-            }
-            sink.buf.push_static("</tbody></table></div>");
+        let heading = t("fly-api-tokens-list-heading");
+        let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
+        let show_abilities = !catalog.is_empty()
+            || (is_paused && tokens.iter().any(|tok| !tok.abilities.is_empty()));
+        let tz = words.timezone();
+        let mut cols = vec!["fly-api-tokens-name"];
+        if show_abilities {
+            cols.push("fly-api-tokens-abilities");
         }
-        sink.buf.push_static("</div>");
-    })
-}
+        cols.extend([
+            "fly-api-tokens-created-at",
+            "fly-api-tokens-last-used-at",
+            "fly-api-tokens-expires-at",
+            "fly-api-tokens-actions",
+        ]);
+        let cols = cols.as_slice();
+        let revoke_action = accounts.path("tokens/revoke");
+        let revoke_action_str = revoke_action.as_str();
+        let back = return_to.and_then(|path| accounts.return_path(path));
+        let back_str = back.as_deref();
+        let revoke_label = t("fly-api-tokens-revoke");
+        let revoke_label_str = revoke_label.as_str();
+        let revoke_confirm = t("fly-api-tokens-revoke-confirm");
+        let revoke_confirm_str = revoke_confirm.as_str();
+        let revoke_confirm_action = t("fly-api-tokens-revoke-confirm-action");
+        let revoke_confirm_action_str = revoke_confirm_action.as_str();
+        let never_used_label = t("fly-api-tokens-never-used");
+        let never_used_label_str = never_used_label.as_str();
+        let full_access_label = t("fly-api-tokens-full-access");
+        let full_access_label_str = full_access_label.as_str();
 
-pub(super) fn write_hidden_input(name: &str, value: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<input type=\"hidden\" name=\"");
-    sink.buf.push_attr_escaped(name);
-    sink.buf.push_static("\" value=\"");
-    sink.buf.push_attr_escaped(value);
-    sink.buf.push_static("\">");
+        sink.render(kxed_view::view! {
+            <div class="kxed-account-form">
+                <h2>{heading.as_str()}</h2>
+                @if tokens.is_empty() {
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        let mut empty = EmptyState::make()
+                            .title(t("fly-api-tokens-empty"))
+                            .description(t("fly-api-tokens-empty-description"));
+                        if !is_paused {
+                            empty = empty.actions(
+                                Schema::new().component(
+                                    Link::make(
+                                        words.t_or(
+                                            "fly-api-tokens-empty-cta",
+                                            "创建第一个令牌",
+                                            "Create your first token",
+                                        ),
+                                        "#kxed-fly-pat-name",
+                                    )
+                                    .external()
+                                    .button()
+                                    .color(Color::Primary)
+                                    .size(Size::Sm),
+                                ),
+                            );
+                        }
+                        empty.render_to(sink);
+                    })}
+                } else {
+                    <div class="kxed-fly-pat-table-wrap" tabindex="0">
+                        <table class="kxed-fly-pat-table">
+                            <thead>
+                                <tr>
+                                    @for key in cols key=*key {
+                                        <th>{t(key)}</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for token in tokens key=token.id.as_str() {
+                                    <tr>
+                                        <td class="kxed-fly-pat-name-cell" title={token.name.as_str()}>
+                                            {token.name.as_str()}
+                                        </td>
+                                        @if show_abilities {
+                                            <td>
+                                                <div class="kxed-fly-pat-badges">
+                                                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                                        for code in &token.abilities {
+                                                            let (label, color) = if code == "*" {
+                                                                (full_access_label_str.to_owned(), Color::Primary)
+                                                            } else {
+                                                                let label = catalog
+                                                                    .iter()
+                                                                    .find(|item| item.code == *code)
+                                                                    .map_or_else(|| code.clone(), |item| item.label.clone());
+                                                                (label, Color::Default)
+                                                            };
+                                                            Badge::make(label)
+                                                                .color(color)
+                                                                .size(Size::Sm)
+                                                                .render_to(sink);
+                                                        }
+                                                    })}
+                                                </div>
+                                            </td>
+                                        }
+                                        <td class="kxed-fly-pat-meta">
+                                            {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                                render_timestamp_in_tz(token.created_at, tz).render_to(sink);
+                                            })}
+                                        </td>
+                                        <td class="kxed-fly-pat-meta">
+                                            @match token.last_used_at {
+                                                Some(ts) => {
+                                                    {kxed_view::Lazy::new(move |sink: &mut RenderSink<'_>| {
+                                                        render_timestamp_in_tz(ts, tz).render_to(sink);
+                                                    })}
+                                                },
+                                                None => {
+                                                    <span class="kxed-fly-pat-meta">{never_used_label_str}</span>
+                                                },
+                                            }
+                                        </td>
+                                        <td class="kxed-fly-pat-meta">
+                                            {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                                render_timestamp_in_tz(token.expires_at, tz).render_to(sink);
+                                            })}
+                                        </td>
+                                        <td class="kxed-fly-pat-actions-cell">
+                                            <details class="kxed-fly-pat-details">
+                                                <summary
+                                                    class="kxed-button kxed-button-outlined kxed-color-danger"
+                                                    data-kxed-size="sm"
+                                                >
+                                                    {revoke_label_str}
+                                                </summary>
+                                                <p>{revoke_confirm_str}</p>
+                                                <form
+                                                    method="post"
+                                                    action={revoke_action_str}
+                                                    data-kxed-submit-guard="true"
+                                                >
+                                                    <input type="hidden" name="csrf" value={csrf}>
+                                                    <input type="hidden" name="token_id" value={token.id.as_str()}>
+                                                    @match back_str {
+                                                        Some(back_val) => {
+                                                            <input type="hidden" name="return_to" value={back_val}>
+                                                        },
+                                                        None => {},
+                                                    }
+                                                    <button
+                                                        type="submit"
+                                                        class="kxed-button kxed-color-danger"
+                                                        data-kxed-size="sm"
+                                                    >
+                                                        {revoke_confirm_action_str}
+                                                    </button>
+                                                </form>
+                                            </details>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        });
+    })
 }
 
 #[cfg(test)]

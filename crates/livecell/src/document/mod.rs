@@ -91,25 +91,37 @@ impl Document {
     }
 
     fn render_unchecked(&self) -> String {
-        let mut output = HtmlBuffer::with_capacity(1024);
-        output.push_static("<!doctype html><html");
-        write_attributes(&mut output, &self.html_attributes);
-        output.push_static("><head><title>");
-        output.push_escaped(&self.title);
-        output.push_static("</title>");
+        let mut html_attrs = kxed_view::AttrBag::new();
+        for (name, value) in &self.html_attributes {
+            html_attrs = html_attrs.attr(name.clone(), value.clone());
+        }
+        let mut body_attrs = kxed_view::AttrBag::new();
+        for (name, value) in &self.body_attributes {
+            body_attrs = body_attrs.attr(name.clone(), value.clone());
+        }
         let mut head_str = String::new();
         self.hooks.write_head(&self.head, &mut head_str);
-        output.push_raw(&head_str);
-        output.push_static("</head><body");
-        write_attributes(&mut output, &self.body_attributes);
-        output.push_static(">");
-        self.hooks.write_body_start(&mut output);
-        for slot in &self.body {
-            slot.write(&mut output);
+        let head_raw = kxed_view::PreEscaped(head_str);
+        let body_inner = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+            self.hooks.write_body_start(sink.buf);
+            for slot in &self.body {
+                slot.write(sink.buf);
+            }
+            self.hooks.write_body_end(sink.buf);
+        });
+        crate::view! {
+            <!DOCTYPE html>
+            <html ..html_attrs>
+                <head>
+                    <title>{self.title.as_str()}</title>
+                    {head_raw}
+                </head>
+                <body ..body_attrs>
+                    {body_inner}
+                </body>
+            </html>
         }
-        self.hooks.write_body_end(&mut output);
-        output.push_static("</body></html>");
-        output.into_string()
+        .render_to_string()
     }
 
     pub fn slot(&self, name: &str) -> Option<&Slot> {

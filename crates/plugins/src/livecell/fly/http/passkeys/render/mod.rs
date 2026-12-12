@@ -31,21 +31,29 @@ pub(in crate::livecell::fly::http) fn login_passkey_block(
     let finish_url = accounts.path("login/passkey/finish");
     let button_label = words.t("fly-passkeys-sign-in-button");
     RenderedFragment::render(|sink| {
-        sink.buf.push_static(
-            "<div class=\"kxed-passkey-login\"><button type=\"button\" class=\"kxed-button kxed-color-default kxed-passkey-login-btn\" data-kxed-passkey-login=\"\" data-kxed-passkey-conditional=\"\" data-kxed-passkey-start=\"",
-        );
-        sink.buf.push_attr_escaped(&start_url);
-        sink.buf.push_static("\" data-kxed-passkey-finish=\"");
-        sink.buf.push_attr_escaped(&finish_url);
-        sink.buf.push_static("\" data-kxed-passkey-csrf=\"");
-        sink.buf.push_attr_escaped(csrf);
-        sink.buf.push_static(
-            "\" data-kxed-passkey-username-input=\"input[name=&quot;username&quot;]\" data-kxed-passkey-error-target=\"#kxed-passkey-login-error\">",
-        );
-        sink.buf.push_escaped(&button_label);
-        sink.buf.push_static(
-            "</button><div id=\"kxed-passkey-login-error\" class=\"kxed-passkey-error\" role=\"alert\" hidden></div></div>",
-        );
+        sink.render(kxed_view::view! {
+            <div class="kxed-passkey-login">
+                <button
+                    type="button"
+                    class="kxed-button kxed-color-default kxed-passkey-login-btn"
+                    data-kxed-passkey-login=""
+                    data-kxed-passkey-conditional=""
+                    data-kxed-passkey-start={start_url.as_str()}
+                    data-kxed-passkey-finish={finish_url.as_str()}
+                    data-kxed-passkey-csrf={csrf}
+                    data-kxed-passkey-username-input=r#"input[name="username"]"#
+                    data-kxed-passkey-error-target="#kxed-passkey-login-error"
+                >
+                    {button_label.as_str()}
+                </button>
+                <div
+                    id="kxed-passkey-login-error"
+                    class="kxed-passkey-error"
+                    role="alert"
+                    hidden
+                ></div>
+            </div>
+        });
     })
 }
 
@@ -95,38 +103,53 @@ fn register_card(accounts: &FlyAccounts, words: &Words, csrf: &str) -> RenderedF
     let finish_url = accounts.path("passkeys/register/finish");
     let register_button = words.t("fly-passkeys-register-button");
     RenderedFragment::render(|sink| {
-        sink.buf
-            .push_static("<div class=\"kxed-passkey-register\"><h2>");
-        sink.buf.push_escaped(&heading);
-        sink.buf.push_static(
-            "</h2><p class=\"kxed-account-note\" data-kxed-passkey-unsupported-fallback=\"true\" hidden>",
-        );
-        sink.buf.push_escaped(&unsupported);
-        sink.buf.push_static(
-            "</p><div class=\"kxed-field\"><label for=\"kxed-passkey-name\" class=\"kxed-label\">",
-        );
-        sink.buf.push_escaped(&name_label);
-        sink.buf.push_static(
-            "</label><input id=\"kxed-passkey-name\" type=\"text\" name=\"name\" maxlength=\"64\" autocomplete=\"off\" data-1p-ignore=\"true\" placeholder=\"",
-        );
-        sink.buf.push_attr_escaped(&name_placeholder);
-        sink.buf
-            .push_static("\" class=\"kxed-input\"><p class=\"kxed-field-hint\">");
-        sink.buf.push_escaped(&hint);
-        sink.buf.push_static(
-            "</p></div><div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-color-primary\" data-kxed-passkey-register=\"\" data-kxed-passkey-start=\"",
-        );
-        sink.buf.push_attr_escaped(&start_url);
-        sink.buf.push_static("\" data-kxed-passkey-finish=\"");
-        sink.buf.push_attr_escaped(&finish_url);
-        sink.buf.push_static("\" data-kxed-passkey-csrf=\"");
-        sink.buf.push_attr_escaped(csrf);
-        sink.buf.push_static(
-            "\" data-kxed-passkey-name-input=\"#kxed-passkey-name\" data-kxed-passkey-error-target=\"#kxed-passkey-register-error\">",
-        );
-        sink.buf.push_escaped(&register_button);
-        sink.buf.push_static(
-            "</button></div><div id=\"kxed-passkey-register-error\" class=\"kxed-passkey-error\" role=\"alert\" hidden></div></div>",
-        );
+        sink.render(kxed_view::view! {
+            <div class="kxed-passkey-register">
+                <h2>{heading.as_str()}</h2>
+                <p
+                    class="kxed-account-note"
+                    data-kxed-passkey-unsupported-fallback="true"
+                    hidden
+                >
+                    {unsupported.as_str()}
+                </p>
+                <div class="kxed-field">
+                    <label for="kxed-passkey-name" class="kxed-label">
+                        {name_label.as_str()}
+                    </label>
+                    <input
+                        id="kxed-passkey-name"
+                        type="text"
+                        name="name"
+                        maxlength="64"
+                        autocomplete="off"
+                        data-1p-ignore="true"
+                        placeholder={name_placeholder.as_str()}
+                        class="kxed-input"
+                    >
+                    <p class="kxed-field-hint">{hint.as_str()}</p>
+                </div>
+                <div class="kxed-actions">
+                    <button
+                        type="button"
+                        class="kxed-button kxed-color-primary"
+                        data-kxed-passkey-register=""
+                        data-kxed-passkey-start={start_url.as_str()}
+                        data-kxed-passkey-finish={finish_url.as_str()}
+                        data-kxed-passkey-csrf={csrf}
+                        data-kxed-passkey-name-input="#kxed-passkey-name"
+                        data-kxed-passkey-error-target="#kxed-passkey-register-error"
+                    >
+                        {register_button.as_str()}
+                    </button>
+                </div>
+                <div
+                    id="kxed-passkey-register-error"
+                    class="kxed-passkey-error"
+                    role="alert"
+                    hidden
+                ></div>
+            </div>
+        });
     })
 }

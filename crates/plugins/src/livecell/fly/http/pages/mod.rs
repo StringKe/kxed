@@ -21,12 +21,11 @@ pub(super) use workspace::{render_workspace_page_with_csrf, render_workspace_wit
 
 pub(super) fn link(href: String, label: &str) -> status::RenderedFragment {
     status::RenderedFragment::render(|sink| {
-        sink.buf
-            .push_static(r#"<div class="kxed-simple-page-footer"><a class="kxed-link" href=""#);
-        sink.buf.push_attr_escaped(&href);
-        sink.buf.push_static(r#"">"#);
-        sink.buf.push_escaped(label);
-        sink.buf.push_static("</a></div>");
+        sink.render(kxed_view::view! {
+            <div class="kxed-simple-page-footer">
+                <a class="kxed-link" href={href.as_str()}>{label}</a>
+            </div>
+        });
     })
 }
 

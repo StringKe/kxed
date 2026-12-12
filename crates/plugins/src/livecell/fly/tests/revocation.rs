@@ -173,7 +173,7 @@ async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
     assert!(
         profile
             .html
-            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+            .contains("<li class=\"kxed-recovery-code\"><!--kx:t-->recovery-code<!--/kx:t--></li>"),
         "{}",
         profile.html
     );
@@ -181,7 +181,7 @@ async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
     assert!(
         !again
             .html
-            .contains("<li class=\"kxed-recovery-code\">recovery-code</li>"),
+            .contains("<li class=\"kxed-recovery-code\"><!--kx:t-->recovery-code<!--/kx:t--></li>"),
         "{}",
         again.html
     );

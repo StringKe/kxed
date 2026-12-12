@@ -63,9 +63,9 @@ pub(super) async fn confirm(
     let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-impersonate-title", None)
         .child(status::RenderedFragment::render(|sink| {
-            sink.buf.push_static(r#"<p class="kxed-account-note">"#);
-            sink.buf.push_escaped(&hint);
-            sink.buf.push_static("</p>");
+            sink.render(kxed_view::view! {
+                <p class="kxed-account-note">{hint.as_str()}</p>
+            });
         }))
         .form(form)
         .child(back);

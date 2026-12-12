@@ -276,21 +276,17 @@ fn render_identifiers(
     identifiers: &[AccountIdentifier],
 ) -> RenderedFragment {
     RenderedFragment::render(|sink| {
-        sink.buf
-            .push_static("<section class=\"kxed-account-group\"><h2 class=\"kxed-account-group-title\">");
-        sink.buf.push_escaped(heading);
-        sink.buf
-            .push_static("</h2><dl class=\"kxed-infolist kxed-account-identifiers\">");
-        for item in identifiers {
-            let label = identifier_label(words, &item.kind);
-            sink.buf.push_static("<dt class=\"kxed-infolist-label\">");
-            sink.buf.push_escaped(&label);
-            sink.buf
-                .push_static("</dt><dd class=\"kxed-infolist-value\">");
-            sink.buf.push_escaped(&item.value);
-            sink.buf.push_static("</dd>");
-        }
-        sink.buf.push_static("</dl></section>");
+        sink.render(kxed_view::view! {
+            <section class="kxed-account-group">
+                <h2 class="kxed-account-group-title">{heading}</h2>
+                <dl class="kxed-infolist kxed-account-identifiers">
+                    @for (idx, item) in identifiers.iter().enumerate() key=idx {
+                        <dt class="kxed-infolist-label">{identifier_label(words, &item.kind)}</dt>
+                        <dd class="kxed-infolist-value">{item.value.as_str()}</dd>
+                    }
+                </dl>
+            </section>
+        });
     })
 }
 

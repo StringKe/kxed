@@ -66,9 +66,9 @@ pub(super) async fn confirm(
         let name = [("tenant", MessageArg::from(current.name))];
         let line = words.t_with("fly-account-current-tenant", &name);
         page = page.child(status::RenderedFragment::render(|sink| {
-            sink.buf.push_static(r#"<p class="kxed-account-note">"#);
-            sink.buf.push_escaped(&line);
-            sink.buf.push_static("</p>");
+            sink.render(kxed_view::view! {
+                <p class="kxed-account-note">{line.as_str()}</p>
+            });
         }));
     }
     let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());

@@ -9,25 +9,19 @@ pub(super) fn render_expiry_select(
     disabled: bool,
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf.push_static(
-        "<select id=\"kxed-fly-pat-expiry\" name=\"expires_in_days\" class=\"kxed-select\" aria-label=\"",
-    );
-    sink.buf.push_attr_escaped(aria_label);
-    sink.buf.push_static("\"");
-    if disabled {
-        sink.buf.push_static(" disabled");
-    }
-    sink.buf.push_static(">");
-    for (value, label) in options {
-        sink.buf.push_static("<option value=\"");
-        sink.buf.push_attr_escaped(value);
-        sink.buf.push_static("\"");
-        if value == selected {
-            sink.buf.push_static(" selected");
-        }
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(label);
-        sink.buf.push_static("</option>");
-    }
-    sink.buf.push_static("</select>");
+    sink.render(kxed_view::view! {
+        <select
+            id="kxed-fly-pat-expiry"
+            name="expires_in_days"
+            class="kxed-select"
+            aria-label={aria_label}
+            disabled={disabled}
+        >
+            @for (value, label) in options key=value.as_str() {
+                <option value={value.as_str()} selected={value.as_str() == selected}>
+                    {label.as_str()}
+                </option>
+            }
+        </select>
+    });
 }

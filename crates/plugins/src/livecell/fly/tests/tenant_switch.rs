@@ -214,7 +214,7 @@ async fn the_account_page_searches_the_tenant_group() {
     // 没有匹配时组标题、搜索框、空态说明与「清除搜索」仍在，不落进会话组。
     let none = fixture.browser.get("/account/profile?search=zzz").await;
     for expected in [
-        "<h2 id=\"kxed-account-tenants-heading\">Tenants</h2>",
+        "<h2 id=\"kxed-account-tenants-heading\"><!--kx:t-->Tenants<!--/kx:t--></h2>",
         "No tenant matches this search.",
         "href=\"/account/profile\"",
         "Clear search",

@@ -20,19 +20,19 @@ pub(super) fn enrollment_page(
         let text = |key: &str| {
             let content = words.t(key);
             RenderedFragment::render(|sink| {
-                sink.buf.push_static("<p class=\"kxed-account-note\">");
-                sink.buf.push_escaped(&content);
-                sink.buf.push_static("</p>");
+                sink.render(kxed_view::view! {
+                    <p class="kxed-account-note">{content.as_str()}</p>
+                });
             })
         };
         let codes = RenderedFragment::render(|sink| {
-            sink.buf.push_static("<ul class=\"kxed-recovery-codes\">");
-            for code in &display.recovery_codes {
-                sink.buf.push_static("<li class=\"kxed-recovery-code\">");
-                sink.buf.push_escaped(code);
-                sink.buf.push_static("</li>");
-            }
-            sink.buf.push_static("</ul>");
+            sink.render(kxed_view::view! {
+                <ul class="kxed-recovery-codes">
+                    @for (idx, code) in display.recovery_codes.iter().enumerate() key=idx {
+                        <li class="kxed-recovery-code">{code.as_str()}</li>
+                    }
+                </ul>
+            });
         });
         let secret_block = Code::block(display.secret.clone())
             .copyable()
@@ -46,19 +46,25 @@ pub(super) fn enrollment_page(
             .copyable()
             .copy_label(words.t_or("sdui-copy", "复制", "Copy"));
         let uri_details = RenderedFragment::render(|sink| {
-            sink.buf
-                .push_static("<details class=\"kxed-totp-uri-details\"><summary class=\"kxed-account-note\">");
-            sink.buf.push_escaped(&uri_summary);
-            sink.buf.push_static("</summary>");
-            uri_code.render_to(sink);
-            sink.buf.push_static("</details>");
+            let uri_code_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+                uri_code.render_to(sink);
+            });
+            sink.render(kxed_view::view! {
+                <details class="kxed-totp-uri-details">
+                    <summary class="kxed-account-note">{uri_summary.as_str()}</summary>
+                    {uri_code_view}
+                </details>
+            });
         });
         page = page.child(text("fly-account-totp-instructions"));
         if let Some(svg) = qr::render_svg(&display.uri, &words.t("fly-account-totp-enable")) {
             page = page.child(RenderedFragment::render(|sink| {
-                sink.buf.push_static("<div class=\"kxed-totp-qr\">");
-                svg.render_to(sink);
-                sink.buf.push_static("</div>");
+                let svg_view = kxed_view::Lazy::new(|sink: &mut kxed_view::RenderSink<'_>| {
+                    svg.render_to(sink);
+                });
+                sink.render(kxed_view::view! {
+                    <div class="kxed-totp-qr">{svg_view}</div>
+                });
             }));
         }
         page = page
@@ -74,13 +80,18 @@ pub(super) fn enrollment_page(
                 "Copy all recovery codes",
             );
             let copy_recovery = RenderedFragment::render(|sink| {
-                sink.buf.push_static(
-                    "<div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-livecell-copy=\"",
-                );
-                sink.buf.push_attr_escaped(&joined_codes);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&copy_label);
-                sink.buf.push_static("</button></div>");
+                sink.render(kxed_view::view! {
+                    <div class="kxed-actions">
+                        <button
+                            type="button"
+                            class="kxed-button kxed-button-outlined"
+                            data-kxed-size="sm"
+                            data-livecell-copy={joined_codes.as_str()}
+                        >
+                            {copy_label.as_str()}
+                        </button>
+                    </div>
+                });
             });
             page = page.child(copy_recovery);
         }

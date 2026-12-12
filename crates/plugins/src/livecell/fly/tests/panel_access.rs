@@ -66,7 +66,7 @@ async fn a_browser_denied_by_the_panel_gets_a_result_page_with_the_account_page(
     let denied = fixture.browser.open("/t/beta/work").await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
     assert!(
-        denied.html.starts_with("<!doctype html>"),
+        denied.html.starts_with("<!DOCTYPE html>"),
         "{}",
         denied.html
     );

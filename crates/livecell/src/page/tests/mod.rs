@@ -141,7 +141,13 @@ fn head_script_content_keeps_operators_and_escapes_only_raw_end_tags() {
     assert!(rendered.contains(r#"if (1 < 2)"#));
     assert!(rendered.contains(r#"\x3c/ScRiPt>\x3c!--"#));
     assert!(!rendered.contains(r#""</ScRiPt>"#));
-    assert!(!rendered.contains("<!--"));
+    let script_start = rendered
+        .find(r#"<script type="text/javascript">"#)
+        .expect("inline script");
+    let script_end = rendered[script_start..]
+        .find("</script>")
+        .expect("closing script");
+    assert!(!rendered[script_start..script_start + script_end].contains("<!--"));
 }
 
 #[test]

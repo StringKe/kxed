@@ -116,8 +116,9 @@ impl LiveComponent for Streaming {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
+        sink.render(kxed_view::view! {
+            <ol data-livecell-id="log" id="lc-log"></ol>
+        });
     }
 }
 
@@ -186,7 +187,9 @@ impl LiveComponent for SlowCommand {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div>slow</div>");
+        sink.render(kxed_view::view! {
+            <div>"slow"</div>
+        });
     }
 }
 

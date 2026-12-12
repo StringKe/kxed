@@ -88,8 +88,6 @@ impl NotificationRenderer {
     }
 }
 
-const CLOSE_ICON_SVG: &str = "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></span>";
-
 /// 通知区在 page root 之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
 /// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名按 `i18n::builtin_text` 的顺序取。
 impl Default for NotificationRenderer {
@@ -101,34 +99,47 @@ impl Default for NotificationRenderer {
                 crate::i18n::NOTIFICATION_CLOSE_KEY,
                 &[],
             );
-            sink.buf
-                .push_static("<section class=\"kxed-notifications\">");
-            for notification in notifications {
-                let params = serde_json::json!([{ "id": notification.id }]).to_string();
-                sink.buf
-                    .push_static("<section class=\"kxed-notification\" data-livecell-key=\"notification:");
-                sink.buf.push_attr_escaped(&notification.id);
-                sink.buf.push_static("\" data-notification-id=\"");
-                sink.buf.push_attr_escaped(&notification.id);
-                sink.buf.push_static("\" data-level=\"");
-                sink.buf.push_attr_escaped(&notification.level);
-                sink.buf.push_static("\" data-read=\"");
-                sink.buf
-                    .push_static(if notification.read { "true" } else { "false" });
-                sink.buf
-                    .push_static("\" data-livecell-click=\"$notifications.read\" data-livecell-params=\"");
-                sink.buf.push_attr_escaped(&params);
-                sink.buf.push_static("\"><span>");
-                sink.buf.push_escaped(&notification.message);
-                sink.buf.push_static("</span><button type=\"button\" class=\"kxed-close-button\" data-livecell-click=\"$notifications.close\" data-livecell-params=\"");
-                sink.buf.push_attr_escaped(&params);
-                sink.buf.push_static("\" aria-label=\"");
-                sink.buf.push_attr_escaped(&close);
-                sink.buf.push_static("\">");
-                sink.buf.push_static(CLOSE_ICON_SVG);
-                sink.buf.push_static("</button></section>");
-            }
-            sink.buf.push_static("</section>");
+            let close = close.as_str();
+            sink.render(crate::view! {
+                <section class="kxed-notifications">
+                    @for notification in notifications key=notification.id.as_str() {
+                        <section
+                            class="kxed-notification"
+                            data-livecell-key={format!("notification:{}", notification.id)}
+                            data-notification-id={notification.id.as_str()}
+                            data-level={notification.level.as_str()}
+                            data-read={if notification.read { "true" } else { "false" }}
+                            data-livecell-click="$notifications.read"
+                            data-livecell-params={serde_json::json!([{ "id": notification.id }]).to_string()}
+                        >
+                            <span>{notification.message.as_str()}</span>
+                            <button
+                                type="button"
+                                class="kxed-close-button"
+                                data-livecell-click="$notifications.close"
+                                data-livecell-params={serde_json::json!([{ "id": notification.id }]).to_string()}
+                                aria-label={close}
+                            >
+                                <span class="kxed-close-icon" aria-hidden="true">
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        width="16"
+                                        height="16"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                    >
+                                        <path d="M18 6 6 18"></path>
+                                        <path d="m6 6 12 12"></path>
+                                    </svg>
+                                </span>
+                            </button>
+                        </section>
+                    }
+                </section>
+            });
         })
     }
 }

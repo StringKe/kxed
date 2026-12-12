@@ -59,27 +59,27 @@ pub(super) fn render_recovery_codes_card(
     let joined = codes.join("\n");
     let copy_label = words.t("fly-totp-copy-recovery");
     RenderedFragment::render(|sink| {
-        sink.buf.push_static(
-            "<section class=\"kxed-account-group\" data-kxed-recovery-codes-once=\"true\"><h2 class=\"kxed-account-group-title\">",
-        );
-        sink.buf.push_escaped(heading);
-        sink.buf
-            .push_static("</h2><p class=\"kxed-account-note\">");
-        sink.buf.push_escaped(&hint);
-        sink.buf
-            .push_static("</p><ul class=\"kxed-recovery-codes\">");
-        for code in codes {
-            sink.buf.push_static("<li class=\"kxed-recovery-code\">");
-            sink.buf.push_escaped(code);
-            sink.buf.push_static("</li>");
-        }
-        sink.buf.push_static(
-            "</ul><div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-livecell-copy=\"",
-        );
-        sink.buf.push_attr_escaped(&joined);
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&copy_label);
-        sink.buf.push_static("</button></div></section>");
+        sink.render(kxed_view::view! {
+            <section class="kxed-account-group" data-kxed-recovery-codes-once="true">
+                <h2 class="kxed-account-group-title">{heading}</h2>
+                <p class="kxed-account-note">{hint.as_str()}</p>
+                <ul class="kxed-recovery-codes">
+                    @for (idx, code) in codes.iter().enumerate() key=idx {
+                        <li class="kxed-recovery-code">{code.as_str()}</li>
+                    }
+                </ul>
+                <div class="kxed-actions">
+                    <button
+                        type="button"
+                        class="kxed-button kxed-button-outlined"
+                        data-kxed-size="sm"
+                        data-livecell-copy={joined.as_str()}
+                    >
+                        {copy_label.as_str()}
+                    </button>
+                </div>
+            </section>
+        });
     })
 }
 

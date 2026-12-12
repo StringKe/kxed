@@ -19,51 +19,62 @@ pub(super) fn session_list(
         .iter()
         .any(|session| session.id != current_session_id);
     RenderedFragment::render(|sink| {
-        sink.buf
-            .push_static("<div class=\"kxed-account-form\"><div class=\"kxed-fly-sessions-header\"><h2>");
-        sink.buf.push_escaped(&t("fly-sessions-list-heading"));
-        sink.buf.push_static("</h2>");
-        if has_others {
-            render_revoke_others_control(accounts, words, csrf, return_to, sink);
-        }
-        sink.buf.push_static("</div>");
-        if sessions.is_empty() {
-            EmptyState::make()
-                .title(t("fly-sessions-empty"))
-                .description(t("fly-sessions-empty-description"))
-                .render_to(sink);
-        } else {
-            let cols = [
-                "fly-sessions-device",
-                "fly-sessions-ip",
-                "fly-sessions-created-at",
-                "fly-sessions-last-seen-at",
-                "fly-sessions-expires-at",
-                "fly-sessions-actions",
-            ];
-            sink.buf.push_static(
-                "<div class=\"kxed-fly-sessions-table-wrap\"><table class=\"kxed-fly-sessions-table\"><thead><tr>",
-            );
-            for key in cols {
-                sink.buf.push_static("<th>");
-                sink.buf.push_escaped(&t(key));
-                sink.buf.push_static("</th>");
-            }
-            sink.buf.push_static("</tr></thead><tbody>");
-            for info in sessions {
-                render_session_row(
-                    accounts,
-                    words,
-                    info,
-                    info.id == current_session_id,
-                    csrf,
-                    return_to,
-                    sink,
-                );
-            }
-            sink.buf.push_static("</tbody></table></div>");
-        }
-        sink.buf.push_static("</div>");
+        let heading = t("fly-sessions-list-heading");
+        let cols = [
+            "fly-sessions-device",
+            "fly-sessions-ip",
+            "fly-sessions-created-at",
+            "fly-sessions-last-seen-at",
+            "fly-sessions-expires-at",
+            "fly-sessions-actions",
+        ];
+        sink.render(kxed_view::view! {
+            <div class="kxed-account-form">
+                <div class="kxed-fly-sessions-header">
+                    <h2>{heading.as_str()}</h2>
+                    @if has_others {
+                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                            render_revoke_others_control(accounts, words, csrf, return_to, sink);
+                        })}
+                    }
+                </div>
+                @if sessions.is_empty() {
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        EmptyState::make()
+                            .title(t("fly-sessions-empty"))
+                            .description(t("fly-sessions-empty-description"))
+                            .render_to(sink);
+                    })}
+                } else {
+                    <div class="kxed-fly-sessions-table-wrap">
+                        <table class="kxed-fly-sessions-table">
+                            <thead>
+                                <tr>
+                                    @for key in cols key=key {
+                                        <th>{t(key)}</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for info in sessions key=info.id.as_str() {
+                                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                                        render_session_row(
+                                            accounts,
+                                            words,
+                                            info,
+                                            info.id == current_session_id,
+                                            csrf,
+                                            return_to,
+                                            sink,
+                                        );
+                                    })}
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        });
     })
 }
 
@@ -85,51 +96,55 @@ fn render_session_row(
     let label = parse_user_agent(raw_ua)
         .or_else(|| truncate_user_agent(raw_ua, 32))
         .unwrap_or_else(|| t("fly-sessions-device-unknown"));
-    sink.buf
-        .push_static("<tr><td><div class=\"kxed-fly-sessions-device\"");
-    if let Some(ua) = raw_ua {
-        sink.buf.push_static(" title=\"");
-        sink.buf.push_attr_escaped(ua);
-        sink.buf.push_static("\"");
-    }
-    sink.buf
-        .push_static("><span class=\"kxed-fly-sessions-device-name\">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</span>");
-    if is_current {
-        Badge::make(t("fly-sessions-current"))
-            .color(Color::Success)
-            .size(Size::Sm)
-            .render_to(sink);
-    }
     let ip_text = info
         .ip
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| t("fly-sessions-ip-unknown"));
     let tz = words.timezone();
-    sink.buf
-        .push_static("</div></td><td><span class=\"kxed-fly-sessions-meta\">");
-    sink.buf.push_escaped(&ip_text);
-    sink.buf
-        .push_static("</span></td><td class=\"kxed-fly-sessions-meta\">");
-    render_timestamp_in_tz(info.created_at, tz).render_to(sink);
-    sink.buf
-        .push_static("</td><td class=\"kxed-fly-sessions-meta\">");
-    render_timestamp_in_tz(info.last_seen_at, tz).render_to(sink);
-    sink.buf
-        .push_static("</td><td class=\"kxed-fly-sessions-meta\">");
-    render_timestamp_in_tz(info.expires_at, tz).render_to(sink);
-    sink.buf
-        .push_static("</td><td class=\"kxed-fly-sessions-actions-cell\">");
-    if is_current {
-        sink.buf
-            .push_static("<span class=\"kxed-fly-sessions-current-note\">");
-        sink.buf.push_escaped(&t("fly-sessions-current-note"));
-        sink.buf.push_static("</span>");
-    } else {
-        render_revoke_session_control(accounts, words, &info.id, csrf, return_to, sink);
-    }
-    sink.buf.push_static("</td></tr>");
+    let created_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_timestamp_in_tz(info.created_at, tz).render_to(sink);
+    });
+    let last_seen_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_timestamp_in_tz(info.last_seen_at, tz).render_to(sink);
+    });
+    let expires_view = kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+        render_timestamp_in_tz(info.expires_at, tz).render_to(sink);
+    });
+    let current_note = t("fly-sessions-current-note");
+    let current_note_str = current_note.as_str();
+
+    sink.render(kxed_view::view! {
+        <tr>
+            <td>
+                <div class="kxed-fly-sessions-device" title={raw_ua}>
+                    <span class="kxed-fly-sessions-device-name">{label.as_str()}</span>
+                    @if is_current {
+                        {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                            Badge::make(t("fly-sessions-current"))
+                                .color(Color::Success)
+                                .size(Size::Sm)
+                                .render_to(sink);
+                        })}
+                    }
+                </div>
+            </td>
+            <td>
+                <span class="kxed-fly-sessions-meta">{ip_text.as_str()}</span>
+            </td>
+            <td class="kxed-fly-sessions-meta">{created_view}</td>
+            <td class="kxed-fly-sessions-meta">{last_seen_view}</td>
+            <td class="kxed-fly-sessions-meta">{expires_view}</td>
+            <td class="kxed-fly-sessions-actions-cell">
+                @if is_current {
+                    <span class="kxed-fly-sessions-current-note">{current_note_str}</span>
+                } else {
+                    {kxed_view::Lazy::new(|sink: &mut RenderSink<'_>| {
+                        render_revoke_session_control(accounts, words, &info.id, csrf, return_to, sink);
+                    })}
+                }
+            </td>
+        </tr>
+    });
 }
 
 fn render_revoke_session_control(
@@ -142,27 +157,32 @@ fn render_revoke_session_control(
 ) {
     let t = |key: &str| words.t(key);
     let action = accounts.path("sessions/revoke");
-    sink.buf.push_static(
-        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf.push_escaped(&t("fly-sessions-revoke"));
-    sink.buf
-        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
-    sink.buf.push_escaped(&t("fly-sessions-revoke-confirm"));
-    sink.buf.push_static("</p><form method=\"post\" action=\"");
-    sink.buf.push_attr_escaped(&action);
-    sink.buf.push_static("\" data-kxed-submit-guard=\"true\">");
-    write_hidden_input("csrf", csrf, sink);
-    write_hidden_input("session_id", session_id, sink);
-    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
-        write_hidden_input("return_to", &back, sink);
-    }
-    sink.buf.push_static(
-        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf
-        .push_escaped(&t("fly-sessions-revoke-confirm-action"));
-    sink.buf.push_static("</button></form></details>");
+    let revoke_label = t("fly-sessions-revoke");
+    let confirm_text = t("fly-sessions-revoke-confirm");
+    let confirm_action = t("fly-sessions-revoke-confirm-action");
+    let back = return_to.and_then(|path| accounts.return_path(path));
+    let back_str = back.as_deref();
+    sink.render(kxed_view::view! {
+        <details class="kxed-fly-sessions-details">
+            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+                {revoke_label.as_str()}
+            </summary>
+            <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>
+            <form method="post" action={action.as_str()} data-kxed-submit-guard="true">
+                <input type="hidden" name="csrf" value={csrf}>
+                <input type="hidden" name="session_id" value={session_id}>
+                @match back_str {
+                    Some(back_val) => {
+                        <input type="hidden" name="return_to" value={back_val}>
+                    },
+                    None => {},
+                }
+                <button type="submit" class="kxed-button kxed-color-danger" data-kxed-size="sm">
+                    {confirm_action.as_str()}
+                </button>
+            </form>
+        </details>
+    });
 }
 
 fn render_revoke_others_control(
@@ -174,35 +194,31 @@ fn render_revoke_others_control(
 ) {
     let t = |key: &str| words.t(key);
     let action = accounts.path("sessions/revoke-others");
-    sink.buf.push_static(
-        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf.push_escaped(&t("fly-sessions-revoke-others"));
-    sink.buf
-        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
-    sink.buf
-        .push_escaped(&t("fly-sessions-revoke-others-confirm"));
-    sink.buf.push_static("</p><form method=\"post\" action=\"");
-    sink.buf.push_attr_escaped(&action);
-    sink.buf.push_static("\" data-kxed-submit-guard=\"true\">");
-    write_hidden_input("csrf", csrf, sink);
-    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
-        write_hidden_input("return_to", &back, sink);
-    }
-    sink.buf.push_static(
-        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
-    );
-    sink.buf
-        .push_escaped(&t("fly-sessions-revoke-others-confirm-action"));
-    sink.buf.push_static("</button></form></details>");
-}
-
-fn write_hidden_input(name: &str, value: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<input type=\"hidden\" name=\"");
-    sink.buf.push_attr_escaped(name);
-    sink.buf.push_static("\" value=\"");
-    sink.buf.push_attr_escaped(value);
-    sink.buf.push_static("\">");
+    let revoke_label = t("fly-sessions-revoke-others");
+    let confirm_text = t("fly-sessions-revoke-others-confirm");
+    let confirm_action = t("fly-sessions-revoke-others-confirm-action");
+    let back = return_to.and_then(|path| accounts.return_path(path));
+    let back_str = back.as_deref();
+    sink.render(kxed_view::view! {
+        <details class="kxed-fly-sessions-details">
+            <summary class="kxed-button kxed-button-outlined kxed-color-danger" data-kxed-size="sm">
+                {revoke_label.as_str()}
+            </summary>
+            <p class="kxed-fly-sessions-confirm">{confirm_text.as_str()}</p>
+            <form method="post" action={action.as_str()} data-kxed-submit-guard="true">
+                <input type="hidden" name="csrf" value={csrf}>
+                @match back_str {
+                    Some(back_val) => {
+                        <input type="hidden" name="return_to" value={back_val}>
+                    },
+                    None => {},
+                }
+                <button type="submit" class="kxed-button kxed-color-danger" data-kxed-size="sm">
+                    {confirm_action.as_str()}
+                </button>
+            </form>
+        </details>
+    });
 }
 
 #[cfg(test)]

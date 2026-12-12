@@ -29,7 +29,8 @@ fn document() -> Document {
 #[test]
 fn body_stays_bare_until_attributes_are_set() {
     let rendered = document().to_html().unwrap();
-    assert!(rendered.contains("</head><body><main "));
+    assert!(rendered.contains("</head><body>"), "{rendered}");
+    assert!(rendered.contains("<main "), "{rendered}");
 }
 
 #[test]

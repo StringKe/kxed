@@ -45,12 +45,23 @@ pub(super) fn render_svg(data: &str, label: &str) -> Option<PreEscaped<String>> 
             }
         }
     }
-    let escaped = kxed_utils::text::escape_xml(label);
-    let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {total} {total}\" role=\"img\" aria-label=\"{escaped}\" shape-rendering=\"crispEdges\">\
-<rect width=\"{total}\" height=\"{total}\" fill=\"#ffffff\"/>\
-<path fill=\"#000000\" d=\"{path}\"/></svg>"
-    );
+    use kxed_view::RenderSsrExt as _;
+    let view_box = format!("0 0 {total} {total}");
+    let total_str = total.to_string();
+    let svg_attrs = kxed_view::AttrBag::new().attr("shape-rendering", "crispEdges");
+    let svg = kxed_view::view! {
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={view_box.as_str()}
+            role="img"
+            aria-label={label}
+            ..svg_attrs
+        >
+            <rect width={total_str.as_str()} height={total_str.as_str()} fill="#ffffff"></rect>
+            <path fill="#000000" d={path.as_str()}></path>
+        </svg>
+    }
+    .render_to_string();
     Some(PreEscaped(svg))
 }
 
