@@ -129,13 +129,18 @@ describe('fly-tenant order export and import', () => {
   test('export downloads the visible columns of the current list as CSV', async () => {
     const { page, close } = await signIn('alice')
     try {
+      const reference = `EXP-${Date.now()}`
+      await upload(page, 'export.csv', `reference,title,amount\n${reference},Export check,42`)
+      await page.getByText(/^1 order imported$/i).waitFor()
       // 页头已有新建与回收站两个平铺入口，导出与导入按溢出规则收进「More」菜单。
       await page.goto(`${BASE}/t/acme/orders`)
       await page.getByRole('button', { name: 'More', exact: true }).first().click()
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export', exact: true }).click()])
       const text = await readFile(await download.path(), 'utf8')
       assert.ok(text.startsWith('﻿'), 'the file starts with a UTF-8 BOM so spreadsheets open it as UTF-8')
-      assert.equal(text.slice(1).split(/\r?\n/)[0], 'reference,title,amount,shipped,owner')
+      const [header, ...records] = text.slice(1).split(/\r?\n/)
+      assert.equal(header, 'Reference,Title,Amount,Shipping,Created by')
+      assert.ok(records.some((row) => row.startsWith(`${reference},Export check,42,`)))
       assert.ok(download.suggestedFilename().endsWith('.csv'))
     } finally {
       await close()
