@@ -4,7 +4,7 @@ use crate::net::{Tcp, TcpService, Udp, UdpService, Ws, WsFrame};
 use crate::prelude::*;
 use futures_util::{SinkExt, StreamExt};
 use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -174,13 +174,17 @@ async fn read_closed(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
 async fn a_tcp_handler_finishes_inside_the_connection_window_then_sends_fin() {
     let gate = Gate::default();
     let handler_gate = gate.clone();
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let handler_accepted = Arc::clone(&accepted);
     let running = crate::App::new()
         .config(config(&[("server.shutdown.connection_drain", "10s")]))
         .tcp(
             "main",
             TcpService::new(move |mut socket: Tcp| {
                 let gate = handler_gate.clone();
+                let accepted = Arc::clone(&handler_accepted);
                 async move {
+                    accepted.fetch_add(1, Ordering::Release);
                     while let Some(frame) = socket.recv().await? {
                         if frame.as_ref() == b"slow" {
                             gate.hold().await;
@@ -200,6 +204,13 @@ async fn a_tcp_handler_finishes_inside_the_connection_window_then_sends_fin() {
     let mut idle = tokio::net::TcpStream::connect(addr).await.expect("connect");
     slow.write_all(b"\x04\x00\x00\x00slow").await.expect("send");
     gate.wait_entered().await;
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while accepted.load(Ordering::Acquire) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("both tcp connections accepted before shutdown");
 
     let stopping = tokio::spawn(running.shutdown());
     assert!(read_closed(&mut idle).await.is_empty());
