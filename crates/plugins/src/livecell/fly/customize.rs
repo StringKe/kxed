@@ -10,13 +10,13 @@ pub use kxed_livecell::hooks::{
 use kxed_livecell::hooks::{
     HookAmbient, HookScope, PreRenderedHook, RenderHookRegistration, RenderHookRegistry,
 };
-use kxed_livecell::{Html, Viewer};
+use kxed_livecell::{RenderSsr, RenderSsrExt, Viewer};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 pub(in crate::livecell::fly) type AccountHookFuture =
-    Pin<Box<dyn Future<Output = Option<Html>> + Send>>;
+    Pin<Box<dyn Future<Output = Option<(String, kxed_view::Assets)>> + Send>>;
 pub(in crate::livecell::fly) type AccountPageFuture =
     Pin<Box<dyn Future<Output = AccountPageOutcome> + Send>>;
 
@@ -135,7 +135,7 @@ impl AsyncAccountHookRegistry {
         self.entries.len()
     }
 
-    pub fn register<F, Fut>(
+    pub fn register<F, Fut, V>(
         &mut self,
         slot: AccountHook,
         scope: HookScope,
@@ -144,13 +144,17 @@ impl AsyncAccountHookRegistry {
     ) -> &mut Self
     where
         F: Fn(AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Option<Html>> + Send + 'static,
+        Fut: Future<Output = Option<V>> + Send + 'static,
+        V: RenderSsr + Send + 'static,
     {
         self.push_boxed(
             slot,
             scope,
             weight,
-            Arc::new(move |ctx| Box::pin(renderer(ctx))),
+            Arc::new(move |ctx| {
+                let fut = renderer(ctx);
+                Box::pin(async move { fut.await.map(|view| view.render_with_assets()) })
+            }),
         )
     }
 
@@ -193,9 +197,15 @@ impl AsyncAccountHookRegistry {
         }
         let results = join_all(futures).await;
         let mut rendered = Vec::with_capacity(results.len());
-        for ((slot, weight, seq), maybe_html) in metas.into_iter().zip(results) {
-            if let Some(html) = maybe_html {
-                rendered.push(PreRenderedHook::new(slot, weight, seq, html));
+        for ((slot, weight, seq), maybe_rendered) in metas.into_iter().zip(results) {
+            if let Some((html, assets)) = maybe_rendered {
+                rendered.push(PreRenderedHook {
+                    slot: slot.into(),
+                    weight,
+                    seq,
+                    html,
+                    assets,
+                });
             }
         }
         rendered

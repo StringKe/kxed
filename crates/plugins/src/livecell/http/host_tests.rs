@@ -8,7 +8,7 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx};
+use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink};
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -19,8 +19,8 @@ impl LiveComponent for AdminHome {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("fly-admin-root")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("fly-admin-root");
     }
 }
 

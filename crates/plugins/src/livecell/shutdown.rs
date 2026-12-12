@@ -23,8 +23,8 @@ mod tests {
     use kxed_core::plugin::{Plugin, PluginResult};
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
-        ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, Html, LiveComponent,
-        LiveResult, LivecellLimits, MountedPage, RenderCtx, Viewer, PROTOCOL_VERSION,
+        ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, LiveComponent,
+        LiveResult, LivecellLimits, MountedPage, RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
     };
     use std::sync::{Arc, Mutex};
     use tokio::time::Instant;
@@ -38,8 +38,8 @@ mod tests {
             Ok(())
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("stuck")
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped("stuck");
         }
 
         async fn drop_component(&mut self) -> LiveResult {
@@ -125,8 +125,8 @@ mod tests {
             std::future::pending().await
         }
 
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("stuck")
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped("stuck");
         }
     }
 
@@ -148,6 +148,7 @@ mod tests {
                 params: Vec::new(),
                 metadata: serde_json::json!({}),
             }],
+            last_applied_seq: None,
         }
     }
 

@@ -13,7 +13,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{Html, LiveComponent, RenderCtx, REQUIRED_CSP};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink, REQUIRED_CSP};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde_json::json;
 use std::sync::Arc;
@@ -22,8 +22,8 @@ use tower::ServiceExt;
 struct SsoPanelPage;
 
 impl LiveComponent for SsoPanelPage {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("sso-panel-page")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("sso-panel-page");
     }
 }
 

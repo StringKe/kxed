@@ -3,7 +3,7 @@
 use super::install;
 use crate::livecell::config::LivecellConfig;
 use kxed_core::ConfigLoader;
-use kxed_livecell::{content_hash, AssetSource, Assets, Html, Layout, MountedPage, Style};
+use kxed_livecell::{content_hash, AssetSource, Assets, Layout, MountedPage, Style};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -62,9 +62,11 @@ fn mounted_with(assets: Assets) -> MountedPage {
         session: "session".to_string(),
         guard: None,
         revision: 1,
-        html: Html::dangerously_from_raw("<div>body</div>"),
+        html: "<div>body</div>".to_string(),
         topics: Vec::new(),
         assets,
+        view_assets: kxed_view::Assets::new(),
+        hydrate: None,
         chrome: kxed_livecell::PageChrome::default(),
         locale: kxed_livecell::Locale::en(),
         notices: kxed_livecell::NoticeCopy::default(),

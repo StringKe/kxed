@@ -7,8 +7,8 @@ use axum::http::{Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult,
-    LivecellLimits, RenderCtx, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits,
+    RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use tower::ServiceExt;
@@ -20,8 +20,8 @@ impl LiveComponent for AdminPage {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("admin-dashboard-ok")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("admin-dashboard-ok");
     }
 }
 
@@ -145,6 +145,7 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
                     payload: json!({}),
                     updates: Vec::new(),
                     calls: Vec::new(),
+                    last_applied_seq: None,
                 },
                 &viewer,
             )

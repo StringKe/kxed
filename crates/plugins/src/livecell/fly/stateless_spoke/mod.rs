@@ -16,7 +16,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::{AppCtx, GuardNameError, ProcessLocalUse};
 use kxed_livecell::fly::account::Tenancy;
-use kxed_livecell::Html;
+use kxed_livecell::RenderSsr;
 use std::sync::Arc;
 use stubs::{StatelessAuthStore, StatelessSpokeService};
 
@@ -94,7 +94,7 @@ impl FlyStatelessSpokePlugin {
     }
 
     /// 设置账户页顶栏与登录页面板上的品牌标识。
-    pub fn with_account_brand(mut self, brand: Html) -> Self {
+    pub fn with_account_brand(mut self, brand: impl RenderSsr) -> Self {
         self.routes = self.routes.with_account_brand(brand);
         self
     }

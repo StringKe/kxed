@@ -156,18 +156,15 @@ fn contract_labels_empty_copy_and_clock_icon_match_locales() {
     );
 
     let icon = CronSchedulesResource::icon().expect("cron resource has default clock icon");
-    assert_eq!(
-        icon.__rendered(),
-        kxed_livecell::sdui::icons::clock().__rendered()
-    );
-    assert!(icon.__rendered().contains("<svg"));
+    assert_eq!(icon.as_str(), kxed_livecell::sdui::icons::clock().as_str());
+    assert!(icon.as_str().contains("<svg"));
 }
 
 #[tokio::test]
 async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_modal() {
     let (runtime, viewer, triggers) = setup_runtime(sample_rows());
     let zh = Locale::parse("zh-CN").unwrap();
-    let clock_svg = kxed_livecell::sdui::icons::clock().__rendered().to_owned();
+    let clock_svg = kxed_livecell::sdui::icons::clock().as_str().to_owned();
 
     let zh_page = runtime
         .mount_localized(
@@ -179,7 +176,7 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         )
         .await
         .unwrap();
-    let zh_html = zh_page.html.__rendered();
+    let zh_html = zh_page.html.as_str();
     assert_eq!(zh_page.chrome.title.as_deref(), Some("定时任务 · admin"));
     assert!(
         zh_html.contains(&clock_svg),
@@ -221,7 +218,7 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         )
         .await
         .unwrap();
-    let en_html = en_page.html.__rendered();
+    let en_html = en_page.html.as_str();
     assert_eq!(
         en_page.chrome.title.as_deref(),
         Some("Cron schedules · admin")
@@ -294,7 +291,7 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         )
         .await
         .unwrap();
-    assert!(empty_zh.html.__rendered().contains("暂无定时任务"));
+    assert!(empty_zh.html.contains("暂无定时任务"));
 
     let empty_en = empty_runtime
         .mount_localized(
@@ -306,7 +303,7 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         )
         .await
         .unwrap();
-    assert!(empty_en.html.__rendered().contains("No cron schedules"));
+    assert!(empty_en.html.contains("No cron schedules"));
 
     let (runtime, viewer, _) = setup_runtime(sample_rows());
     let view_zh = runtime
@@ -319,7 +316,7 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         )
         .await
         .unwrap();
-    let view_zh_html = view_zh.html.__rendered();
+    let view_zh_html = view_zh.html.as_str();
     for expected in ["计划 ID", "任务名称", "声明状态", "已声明", "暂未排期"] {
         assert!(
             view_zh_html.contains(expected),
@@ -337,7 +334,7 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         )
         .await
         .unwrap();
-    let view_en_html = view_en.html.__rendered();
+    let view_en_html = view_en.html.as_str();
     for expected in [
         "Schedule ID",
         "Name",
@@ -368,7 +365,7 @@ async fn list_and_detail_prefer_chinese_label_and_description_with_name_fallback
         )
         .await
         .unwrap();
-    let list_html = list_zh.html.__rendered();
+    let list_html = list_zh.html.as_str();
     assert!(list_html.contains("每日经营报表"), "{list_html}");
     assert!(
         list_html.contains("每日早九点汇总经营指标并推送"),
@@ -390,7 +387,7 @@ async fn list_and_detail_prefer_chinese_label_and_description_with_name_fallback
         view_labeled.chrome.title.as_deref(),
         Some("每日经营报表 · admin")
     );
-    let view_labeled_html = view_labeled.html.__rendered();
+    let view_labeled_html = view_labeled.html.as_str();
     assert!(
         view_labeled_html.contains("每日经营报表"),
         "{view_labeled_html}"

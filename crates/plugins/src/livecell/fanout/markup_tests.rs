@@ -1,6 +1,5 @@
 use super::markup::check_markup;
-use kxed_livecell::elements::{HtmlButton, HtmlDiv, HtmlStyle, ToHtml};
-use kxed_livecell::Html;
+use kxed_livecell::{AssetCollector, HtmlBuffer, RenderSink};
 
 const ATTACKS: [&str; 38] = [
     "<div x-html=\"body\"></div>",
@@ -53,32 +52,23 @@ fn executable_or_ambiguous_markup_is_refused() {
 
 #[test]
 fn typed_html_with_alpine_directives_and_inert_markup_is_admitted() {
-    let html = HtmlDiv::new()
-        .attr("x-data", "kxedNotification({ms: 5000})")
-        .attr("x-on:mouseenter", "stop()")
-        .attr("@keydown.escape", "close()")
-        .attr(":class", "{open: open}")
-        .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
-        .data("livecell-click", "$notifications.read")
-        .data("livecell-params", "[{\"id\":\"a<b>&c\"}]")
-        .child(
-            HtmlStyle::new()
-                .child(Html::dangerously_from_raw(".a > .b { color: red }"))
-                .to_html(),
-        )
-        .child(Html::dangerously_from_raw(
-            "<svg viewBox='0 0 24 24'><use href=\"#icon\"/><animate attributeName=\"opacity\" values=\"0;1\"/></svg>",
-        ))
-        .child(Html::text("1 < 2 and <script> as text"))
-        .child(
-            HtmlButton::new()
-                .r#type("button")
-                .attr("x-on:click.prevent", "open = !open")
-                .child(Html::text("Open"))
-                .to_html(),
-        )
-        .to_html()
-        .into_string();
+    let mut buf = HtmlBuffer::new();
+    let mut assets = AssetCollector::new();
+    let sink = RenderSink::new(&mut buf, &mut assets);
+    sink.buf.push_static(
+        r#"<div x-data="kxedNotification({ms: 5000})" x-on:mouseenter="stop()" @keydown.escape="close()" :class="{open: open}" x-bind:aria-expanded="open ? 'true' : 'false'" data-livecell-click="$notifications.read" data-livecell-params="[{&quot;id&quot;:&quot;a&lt;b&gt;&amp;c&quot;}]">"#,
+    );
+    sink.buf
+        .push_static("<style>.a > .b { color: red }</style>");
+    sink.buf.push_static(
+        r##"<svg viewBox='0 0 24 24'><use href="#icon"/><animate attributeName="opacity" values="0;1"/></svg>"##,
+    );
+    sink.buf.push_escaped("1 < 2 and <script> as text");
+    sink.buf.push_static(
+        r#"<button type="button" x-on:click.prevent="open = !open">Open</button>"#,
+    );
+    sink.buf.push_static("</div>");
+    let html = buf.into_string();
     assert_eq!(check_markup(&html), Ok(()), "{html}");
     for link in [
         "<a href=\"/orders?id=1&amp;tab=2\">x</a>",

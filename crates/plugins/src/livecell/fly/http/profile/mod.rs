@@ -5,6 +5,7 @@ mod tenants;
 
 use super::forms::FieldIssue;
 use super::pages::{render_workspace_with_csrf, sign_in_again};
+use super::status::RenderedFragment;
 use super::words::Words;
 use super::{forms, Failure};
 use crate::livecell::fly::FlyAccounts;
@@ -12,9 +13,7 @@ use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect, Response};
-use kxed_livecell::elements::{HtmlDd, HtmlDl, HtmlDt, HtmlH2, HtmlSection, ToHtml};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountIdentifier, AccountInput};
-use kxed_livecell::Html as Content;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -271,31 +270,28 @@ async fn profile_page(
     Ok(reply)
 }
 
-fn render_identifiers(words: &Words, heading: &str, identifiers: &[AccountIdentifier]) -> Content {
-    let mut list = HtmlDl::new().class("kxed-infolist kxed-account-identifiers");
-    for item in identifiers {
-        let label = identifier_label(words, &item.kind);
-        list = list
-            .child(
-                HtmlDt::new()
-                    .class("kxed-infolist-label")
-                    .child(Content::text(&label)),
-            )
-            .child(
-                HtmlDd::new()
-                    .class("kxed-infolist-value")
-                    .child(Content::text(&item.value)),
-            );
-    }
-    HtmlSection::new()
-        .class("kxed-account-group")
-        .child(
-            HtmlH2::new()
-                .class("kxed-account-group-title")
-                .child(Content::text(heading)),
-        )
-        .child(list)
-        .to_html()
+fn render_identifiers(
+    words: &Words,
+    heading: &str,
+    identifiers: &[AccountIdentifier],
+) -> RenderedFragment {
+    RenderedFragment::render(|sink| {
+        sink.buf
+            .push_static("<section class=\"kxed-account-group\"><h2 class=\"kxed-account-group-title\">");
+        sink.buf.push_escaped(heading);
+        sink.buf
+            .push_static("</h2><dl class=\"kxed-infolist kxed-account-identifiers\">");
+        for item in identifiers {
+            let label = identifier_label(words, &item.kind);
+            sink.buf.push_static("<dt class=\"kxed-infolist-label\">");
+            sink.buf.push_escaped(&label);
+            sink.buf
+                .push_static("</dt><dd class=\"kxed-infolist-value\">");
+            sink.buf.push_escaped(&item.value);
+            sink.buf.push_static("</dd>");
+        }
+        sink.buf.push_static("</dl></section>");
+    })
 }
 
 fn identifier_label(words: &Words, kind: &str) -> String {
@@ -329,7 +325,7 @@ mod tests {
 
         let en_rendered =
             render_identifiers(&Words::english(), "Sign-in identifiers", &identifiers);
-        let en_html = en_rendered.__rendered();
+        let en_html = en_rendered.as_str();
         assert!(en_html.contains("Username"), "{en_html}");
         assert!(en_html.contains("Employee ID"), "{en_html}");
         assert!(en_html.contains("Email"), "{en_html}");
@@ -338,7 +334,7 @@ mod tests {
         assert!(!en_html.contains(">username<"), "{en_html}");
 
         let zh_rendered = render_identifiers(&Words::chinese(), "登录标识", &identifiers);
-        let zh_html = zh_rendered.__rendered();
+        let zh_html = zh_rendered.as_str();
         assert!(zh_html.contains("用户名"), "{zh_html}");
         assert!(zh_html.contains("工号"), "{zh_html}");
         assert!(zh_html.contains("邮箱"), "{zh_html}");

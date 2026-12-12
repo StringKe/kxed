@@ -12,7 +12,7 @@ use axum::Router;
 use kxed_core::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{Html, LiveComponent, RenderCtx};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -59,8 +59,8 @@ impl Plugin for CustomStatePlugin {
 struct BannerPage(String);
 
 impl LiveComponent for BannerPage {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text(&self.0)
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&self.0);
     }
 }
 

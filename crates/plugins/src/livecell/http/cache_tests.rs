@@ -9,7 +9,7 @@ use axum::middleware::{from_fn, Next};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, Identity, RequestContext};
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, MountCtx, RenderCtx};
+use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSink};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -32,8 +32,8 @@ impl LiveComponent for CounterPage {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("cached landing")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("cached landing");
     }
 }
 

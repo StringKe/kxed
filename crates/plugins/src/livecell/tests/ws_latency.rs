@@ -13,8 +13,8 @@ use kxed_core::auth::{
     PrincipalUid, SchemaRegistry,
 };
 use kxed_livecell::{
-    ClientKind, ClientMessage, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-    RenderCtx, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
+    RenderSink, Viewer, PROTOCOL_VERSION,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -207,8 +207,8 @@ async fn setup_authorizer(delay: Duration) -> (Arc<LatencyCountingStore>, Arc<dy
 struct StartPage;
 
 impl LiveComponent for StartPage {
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<main>start</main>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<main>start</main>");
     }
 }
 
@@ -230,8 +230,8 @@ impl LiveComponent for AuthzHeavyTargetPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<main>users-list</main>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<main>users-list</main>");
     }
 }
 
@@ -273,6 +273,7 @@ async fn ws_navigate_shares_per_turn_closure_cache_parity_with_post() {
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     };
     let post_outcome = crate::auth::request_cache::scope(
         crate::auth::engine::closure_cache::scope(runtime.handle(post_msg, &Viewer::anonymous())),

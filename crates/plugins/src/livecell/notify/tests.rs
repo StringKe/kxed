@@ -70,13 +70,11 @@ fn a_private_component_failure_crosses_nodes_without_its_detail() {
 #[test]
 fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
     use kxed_livecell::sdui::{Notification, NotificationTheme};
-    use kxed_livecell::Html;
+    use kxed_livecell::PreEscaped;
 
     let sent = Notification::success("Saved")
-        .icon(Html::dangerously_from_raw("<img src=x onerror=alert(1)>"))
-        .action_html(Html::dangerously_from_raw(
-            "<button type=\"button\">Undo</button>",
-        ))
+        .icon(PreEscaped("<img src=x onerror=alert(1)>"))
+        .action_html("<button type=\"button\">Undo</button>")
         .message();
     let mut wire: serde_json::Value =
         serde_json::from_str(&outbound_message(sent)).expect("rich payload is JSON");
@@ -87,7 +85,7 @@ fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
         message: peer_message(wire.to_string()),
         read: false,
     };
-    let html = NotificationTheme::new().render(&[record]).into_string();
+    let html = NotificationTheme::new().render_to_string(&[record]);
     assert!(html.contains(">Undo</button>"), "{html}");
     assert!(!html.contains("onerror"), "{html}");
 }
@@ -105,8 +103,12 @@ impl kxed_livecell::LiveComponent for Blank {
         Ok(())
     }
 
-    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
-        kxed_livecell::Html::text("blank")
+    fn render(
+        &self,
+        _ctx: kxed_livecell::RenderCtx<'_>,
+        sink: &mut kxed_livecell::RenderSink<'_>,
+    ) {
+        sink.buf.push_static("blank");
     }
 }
 
@@ -137,6 +139,7 @@ async fn rendered_notification(plugin: crate::livecell::LivecellPlugin) -> Strin
         payload: serde_json::json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     };
     let Ok(ConnectOutcome::Attached(connected)) = runtime.connect(connect, &viewer).await else {
         panic!("the page attaches");
@@ -153,8 +156,9 @@ async fn the_sdui_notification_renderer_is_installed_unless_the_app_sets_its_own
     let html = rendered_notification(crate::livecell::LivecellPlugin::new()).await;
     assert!(html.contains("kxed-notification-region"), "{html}");
     let custom = crate::livecell::LivecellPlugin::new().with_notification_renderer(
-        crate::livecell::NotificationRenderer::new(|notifications| {
-            kxed_livecell::Html::text(&format!("custom:{}", notifications[0].message))
+        crate::livecell::NotificationRenderer::new(|notifications, sink| {
+            sink.buf
+                .push_escaped(&format!("custom:{}", notifications[0].message));
         }),
     );
     let html = rendered_notification(custom).await;

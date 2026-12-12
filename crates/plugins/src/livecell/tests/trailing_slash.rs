@@ -5,7 +5,9 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx};
+use kxed_livecell::{
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink,
+};
 use tower::ServiceExt;
 
 struct Plain;
@@ -15,8 +17,8 @@ impl LiveComponent for Plain {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("plain")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("plain");
     }
 }
 

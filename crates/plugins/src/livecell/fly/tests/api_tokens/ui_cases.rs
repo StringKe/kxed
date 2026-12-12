@@ -256,14 +256,9 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                         crate::livecell::fly::AccountPageKind::Login,
                     ),
                     |_ctx| async {
-                        use kxed_livecell::elements::ToHtml;
-                        Some(
-                            kxed_livecell::elements::HtmlA::new()
-                                .class("kxed-button kxed-color-default")
-                                .href("/auth/telegram")
-                                .child(kxed_livecell::Html::text("使用 Telegram 登录"))
-                                .to_html(),
-                        )
+                        Some(kxed_livecell::PreEscaped(
+                            "<a class=\"kxed-button kxed-color-default\" href=\"/auth/telegram\">使用 Telegram 登录</a>",
+                        ))
                     },
                 )
                 .with_render_hook(
@@ -271,39 +266,28 @@ async fn account_pages_omit_redundant_user_strip_and_tokens_supports_groups_and_
                     kxed_livecell::hooks::HookScope::AccountPage(
                         crate::livecell::fly::AccountPageKind::Tokens,
                     ),
-                    |_ctx| async { Some(kxed_livecell::Html::text("custom-tokens-slot-content")) },
+                    |_ctx| async { Some("custom-tokens-slot-content") },
                 )
                 .with_page_override(
                     crate::livecell::fly::AccountPageKind::Profile,
                     |ctx, page| async move {
-                        use kxed_livecell::elements::ToHtml;
                         let subject = ctx
                             .viewer()
                             .and_then(|v| v.subject())
                             .unwrap_or_default()
                             .to_owned();
-                        let card = kxed_livecell::elements::HtmlSection::new()
-                            .class("kxed-account-group")
-                            .child(
-                                kxed_livecell::elements::HtmlH2::new()
-                                    .class("kxed-account-group-title")
-                                    .child(kxed_livecell::Html::text("Telegram 绑定")),
-                            )
-                            .child(kxed_livecell::elements::HtmlP::new().child(
-                                kxed_livecell::Html::text(&format!(
-                                    "当前用户 {subject} 可前往绑定"
-                                )),
-                            ))
-                            .child(
-                                kxed_livecell::elements::HtmlA::new()
-                                    .class("kxed-button kxed-color-default")
-                                    .href("/account/telegram")
-                                    .child(kxed_livecell::Html::text("前往绑定")),
-                            )
-                            .to_html();
-                        crate::livecell::fly::AccountPageOutcome::page(
-                            page.card("Telegram 绑定", card),
-                        )
+                        let mut buf = kxed_livecell::HtmlBuffer::new();
+                        buf.push_static(
+                            "<section class=\"kxed-account-group\"><h2 class=\"kxed-account-group-title\">Telegram 绑定</h2><p>",
+                        );
+                        buf.push_escaped(&format!("当前用户 {subject} 可前往绑定"));
+                        buf.push_static(
+                            "</p><a class=\"kxed-button kxed-color-default\" href=\"/account/telegram\">前往绑定</a></section>",
+                        );
+                        crate::livecell::fly::AccountPageOutcome::page(page.card(
+                            "Telegram 绑定",
+                            kxed_livecell::PreEscaped(buf.into_string()),
+                        ))
                     },
                 ),
         )

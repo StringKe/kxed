@@ -7,8 +7,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime,
-    RenderCtx, UploadHandler, UploadedFile,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx,
+    RenderSink, UploadHandler, UploadedFile,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -27,8 +27,8 @@ impl LiveComponent for Plain {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("plain")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("plain");
     }
 }
 

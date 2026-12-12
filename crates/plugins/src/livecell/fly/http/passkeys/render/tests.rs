@@ -51,7 +51,7 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
     let words = Words::english();
     let creds = [sample_cred(42, Some(1_700_000_500))];
     let rendered = credential_list(&accounts, &words, &creds, "csrf-tok", Some("/admin"), false);
-    let html = rendered.__rendered();
+    let html = rendered.as_str();
 
     // 创建时间与最后使用时间都通过 <time data-livecell-local-time="datetime"> 输出，带 ISO datetime 与 title 悬停提示
     assert_eq!(
@@ -92,7 +92,7 @@ fn passkey_list_uses_local_time_and_delete_confirmation() {
         Some("/admin"),
         false,
     );
-    let dubai_html = dubai_rendered.__rendered();
+    let dubai_html = dubai_rendered.as_str();
     assert!(
         dubai_html.contains(r#"data-livecell-tz="Asia/Dubai""#),
         "{dubai_html}"
@@ -128,7 +128,7 @@ fn passkey_never_used_renders_single_local_time() {
     let words = Words::english();
     let creds = [sample_cred(99, None)];
     let rendered = credential_list(&accounts, &words, &creds, "csrf-tok", None, false);
-    let html = rendered.__rendered();
+    let html = rendered.as_str();
 
     assert_eq!(
         html.matches(r#"data-livecell-local-time="datetime""#)
@@ -145,7 +145,7 @@ fn passkey_page_renders_headings_fallback_human_transports_and_empty_state() {
         FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
     let zh = Words::chinese();
     let reg_rendered = register_card(&accounts, &zh, "csrf-tok");
-    let reg_html = reg_rendered.__rendered();
+    let reg_html = reg_rendered.as_str();
     assert!(reg_html.contains("<h2>"), "{reg_html}");
     assert!(
         reg_html.contains(r#"data-kxed-passkey-unsupported-fallback="true""#),
@@ -154,7 +154,7 @@ fn passkey_page_renders_headings_fallback_human_transports_and_empty_state() {
     assert!(reg_html.contains("hidden"), "{reg_html}");
 
     let empty_rendered = credential_list(&accounts, &zh, &[], "csrf-tok", None, false);
-    let empty_html = empty_rendered.__rendered();
+    let empty_html = empty_rendered.as_str();
     assert!(empty_html.contains("<h2>"), "{empty_html}");
     assert!(empty_html.contains("kxed-empty"), "{empty_html}");
     assert!(
@@ -165,7 +165,7 @@ fn passkey_page_renders_headings_fallback_human_transports_and_empty_state() {
     let mut cred = sample_cred(7, None);
     cred.transports = vec!["internal".to_owned(), "usb".to_owned(), "hybrid".to_owned()];
     let list_rendered = credential_list(&accounts, &zh, &[cred], "csrf-tok", None, false);
-    let list_html = list_rendered.__rendered();
+    let list_html = list_rendered.as_str();
     assert!(list_html.contains("本机设备"), "{list_html}");
     assert!(list_html.contains("USB 安全密钥"), "{list_html}");
     assert!(list_html.contains("手机或跨设备"), "{list_html}");

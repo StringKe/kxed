@@ -71,7 +71,7 @@ async fn rendered(runtime: &LivecellRuntime, locale: Locale) -> String {
         .mount_localized(PATH, None, viewer("ops"), None, locale)
         .await
         .unwrap();
-    page.html.__rendered().to_string()
+    page.html
 }
 
 async fn denied(runtime: &LivecellRuntime, locale: Locale) -> String {

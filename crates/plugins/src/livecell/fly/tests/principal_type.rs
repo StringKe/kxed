@@ -206,8 +206,12 @@ fn html_attr<'a>(html: &'a str, name: &str) -> &'a str {
 struct AdminHome;
 
 impl kxed_livecell::LiveComponent for AdminHome {
-    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
-        kxed_livecell::Html::text("home")
+    fn render(
+        &self,
+        _ctx: kxed_livecell::RenderCtx<'_>,
+        sink: &mut kxed_livecell::RenderSink<'_>,
+    ) {
+        sink.buf.push_static("home");
     }
 }
 

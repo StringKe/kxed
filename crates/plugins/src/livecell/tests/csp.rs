@@ -8,7 +8,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, REQUIRED_CSP,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink, REQUIRED_CSP,
 };
 use serde_json::json;
 use tower::ServiceExt;
@@ -20,8 +20,8 @@ impl LiveComponent for Plain {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("plain")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("plain");
     }
 }
 

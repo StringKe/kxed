@@ -10,7 +10,9 @@ use crate::livecell::mesh::OwnerId;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use kxed_core::plugin::{PluginResult, PluginRun};
-use kxed_livecell::{Effect, Html, Viewer};
+use kxed_livecell::{
+    AssetDescriptor, AssetDescriptorSource, Effect, RenderSink, RenderSsr, ViewAsset, Viewer,
+};
 use std::sync::Arc;
 
 pub(crate) fn spawn_relay_ingress(ctx: &PluginRun, forward: Arc<LivecellForward>) -> PluginResult {
@@ -94,14 +96,14 @@ pub(super) async fn deliver_relayed(
             return refuse(&forward, label, source, "relayed effect is not admissible");
         }
     };
-    let Ok(assets) = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics) else {
+    if assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics).is_err() {
         return refuse(
             &forward,
             label,
             source,
             "relayed asset does not match the local registry",
         );
-    };
+    }
     // 拉取并发、序号判定与投递串行：大载荷拉取中的先发帧晚于后发帧完成时放弃，不覆盖最新 DOM；缺口证明中间有帧被丢弃，先补 lagged 让浏览器重取状态。
     let _ordered = order.lock().await;
     match forward
@@ -124,8 +126,11 @@ pub(super) async fn deliver_relayed(
                     html,
                 } => {
                     // 已经过 admit：可执行标记已被结构检查拒绝，其余惰性 HTML 按集群成员信任原样投递。
-                    let html = Html::dangerously_from_raw(html).with_assets(&assets);
-                    runtime.realtime(&topic, selector, html).await
+                    let view = RelayedHtml {
+                        html,
+                        descriptors: relay.delivery.assets,
+                    };
+                    runtime.realtime(&topic, selector, view).await
                 }
                 effect => runtime.broadcast(&topic, effect).await,
             },
@@ -135,6 +140,44 @@ pub(super) async fn deliver_relayed(
     match delivery.await {
         Ok(_) => metrics.record_relay(label, "delivered"),
         Err(_) => metrics.record_relay(label, "rejected"),
+    }
+}
+
+struct RelayedHtml {
+    html: String,
+    descriptors: Vec<AssetDescriptor>,
+}
+
+impl RenderSsr for RelayedHtml {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&self.html);
+        for descriptor in &self.descriptors {
+            match descriptor {
+                AssetDescriptor::Style {
+                    source: AssetDescriptorSource::Remote { url },
+                    ..
+                } => {
+                    sink.assets.push(ViewAsset::StyleSheet {
+                        href: url.as_ref().to_owned(),
+                        integrity: None,
+                    });
+                }
+                AssetDescriptor::Script {
+                    source: AssetDescriptorSource::Remote { url },
+                    defer,
+                    module,
+                    ..
+                } => {
+                    sink.assets.push(ViewAsset::Script {
+                        src: url.as_ref().to_owned(),
+                        defer: *defer,
+                        is_module: *module,
+                        integrity: None,
+                    });
+                }
+                _ => {}
+            }
+        }
     }
 }
 

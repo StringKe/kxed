@@ -186,7 +186,7 @@ impl FlyAccountPlugin {
     }
 
     /// 在账户与认证页标准插槽位置注册异步渲染 Hook（按 `(weight, seq)` 渲染）。
-    pub fn with_render_hook<F, Fut>(
+    pub fn with_render_hook<F, Fut, V>(
         self,
         slot: AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -194,13 +194,14 @@ impl FlyAccountPlugin {
     ) -> Self
     where
         F: Fn(AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
         self.map_accounts(|a| a.with_render_hook(slot, scope, renderer))
     }
 
     /// 在账户与认证页标准插槽位置注册带权重的异步渲染 Hook。
-    pub fn with_render_hook_weighted<F, Fut>(
+    pub fn with_render_hook_weighted<F, Fut, V>(
         self,
         slot: AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -209,7 +210,8 @@ impl FlyAccountPlugin {
     ) -> Self
     where
         F: Fn(AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
         self.map_accounts(|a| a.with_render_hook_weighted(slot, scope, weight, renderer))
     }
@@ -281,7 +283,7 @@ impl FlyAccountPlugin {
     }
 
     /// 账户页与登录页的品牌标识：账户页写在顶栏左侧，登录页写在面板顶部。应用的品牌位用的什么，这里给同一份。
-    pub fn with_account_brand(self, brand: kxed_livecell::Html) -> Self {
+    pub fn with_account_brand(self, brand: impl kxed_livecell::RenderSsr) -> Self {
         self.map_accounts(|a| a.with_account_brand(brand))
     }
 

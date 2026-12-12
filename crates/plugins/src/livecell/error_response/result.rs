@@ -18,13 +18,13 @@ pub(super) struct ResultPage<'a> {
     pub detail: &'a str,
     pub exits: &'a [Exit<'a>],
     pub layout: Option<&'a kxed_livecell::Layout>,
-    pub brand: Option<&'a kxed_livecell::Html>,
+    pub brand: Option<&'a str>,
 }
 
 #[cfg(feature = "livecell-sdui")]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::sdui::account::AccountPage;
-    use kxed_livecell::sdui::{Color, Link, ResultStatus, ResultView, Schema};
+    use kxed_livecell::sdui::{Color, Link, PreEscaped, ResultStatus, ResultView, Schema};
 
     let status = match input.status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ResultStatus::Forbidden,
@@ -54,15 +54,14 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
                 });
         result = result.extra(actions);
     }
-    let block = result.render();
     // 结果页自己带标题，面板顶部不再重复一个页面标题；`title` 只写进文档标题。
     let mut page = AccountPage::new(input.title)
         .headless()
         .lang(input.lang)
         .dir(input.dir)
-        .child(block);
+        .child(result);
     if let Some(brand) = input.brand {
-        page = page.brand(brand.clone());
+        page = page.brand(PreEscaped(brand.to_owned()));
     }
     #[cfg(feature = "livecell-fly")]
     {
@@ -78,38 +77,59 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 
 #[cfg(not(feature = "livecell-sdui"))]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
-    use kxed_livecell::elements::{HtmlA, HtmlDiv, HtmlH1, HtmlMain, HtmlP, HtmlSpan, ToHtml};
-    use kxed_livecell::{Html, Layout, StaticDocumentOptions};
+    use kxed_livecell::{Layout, RenderSink, RenderSsr, StaticDocumentOptions};
 
-    let links = input.exits.iter().enumerate().map(|(index, exit)| {
-        let color = if index == 0 { "primary" } else { "default" };
-        HtmlA::new()
-            .href(exit.href)
-            .class(format!("kxed-button kxed-color-{color}"))
-            .child(Html::text(&exit.label))
-            .to_html()
-    });
-    let mut card = HtmlMain::new().class("kxed-simple-page-panel");
-    if let Some(brand) = input.brand {
-        card = card.child(
-            HtmlDiv::new()
-                .class("kxed-simple-page-brand")
-                .child(brand.clone()),
-        );
+    struct ErrorPageBody<'a> {
+        brand: Option<&'a str>,
+        status_code: String,
+        title: &'a str,
+        detail: &'a str,
+        exits: &'a [Exit<'a>],
     }
-    let main = HtmlDiv::new()
-        .class("kxed-simple-page")
-        .child(
-            card.child(
-                HtmlSpan::new()
-                    .class("kxed-result-code")
-                    .child(Html::text(&input.status.as_u16().to_string())),
-            )
-            .child(HtmlH1::new().child(Html::text(input.title)))
-            .child(HtmlP::new().child(Html::text(input.detail)))
-            .child(HtmlP::new().children(links)),
-        )
-        .to_html();
+
+    impl RenderSsr for ErrorPageBody<'_> {
+        fn render_to(&self, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static(
+                r#"<div class="kxed-simple-page"><main class="kxed-simple-page-panel">"#,
+            );
+            if let Some(brand) = self.brand {
+                sink.buf
+                    .push_static(r#"<div class="kxed-simple-page-brand">"#);
+                sink.buf.push_raw(brand);
+                sink.buf.push_static("</div>");
+            }
+            sink.buf.push_static(r#"<span class="kxed-result-code">"#);
+            sink.buf.push_escaped(&self.status_code);
+            sink.buf.push_static("</span><h1>");
+            sink.buf.push_escaped(self.title);
+            sink.buf.push_static("</h1><p>");
+            sink.buf.push_escaped(self.detail);
+            sink.buf.push_static("</p><p>");
+            for (index, exit) in self.exits.iter().enumerate() {
+                let class_name = if index == 0 {
+                    "kxed-button kxed-color-primary"
+                } else {
+                    "kxed-button kxed-color-default"
+                };
+                sink.buf.push_static(r#"<a href=""#);
+                sink.buf.push_attr_escaped(exit.href);
+                sink.buf.push_static(r#"" class=""#);
+                sink.buf.push_static(class_name);
+                sink.buf.push_static(r#"">"#);
+                sink.buf.push_escaped(&exit.label);
+                sink.buf.push_static("</a>");
+            }
+            sink.buf.push_static("</p></main></div>");
+        }
+    }
+
+    let main = ErrorPageBody {
+        brand: input.brand,
+        status_code: input.status.as_u16().to_string(),
+        title: input.title,
+        detail: input.detail,
+        exits: input.exits,
+    };
     let fallback = Layout::new();
     let layout = input.layout.unwrap_or(&fallback);
     let assets = kxed_livecell::Assets::livecell();

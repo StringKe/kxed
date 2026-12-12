@@ -15,7 +15,7 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::RequestContext;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, RenderCtx, UploadHandler, UploadedFile,
+    ComponentEvent, EventCtx, LiveComponent, RenderCtx, RenderSink, UploadHandler, UploadedFile,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -49,8 +49,8 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("probe")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("probe");
     }
 }
 

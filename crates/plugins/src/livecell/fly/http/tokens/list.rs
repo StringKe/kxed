@@ -1,12 +1,9 @@
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{
-    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
-    HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
-};
 use kxed_livecell::fly::account::ApiTokenSummary;
 use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Link, Schema, Size};
-use kxed_livecell::Html as Content;
+use kxed_livecell::{RenderSink, RenderSsr};
 
 pub(super) fn token_list(
     accounts: &FlyAccounts,
@@ -14,100 +11,80 @@ pub(super) fn token_list(
     tokens: &[ApiTokenSummary],
     csrf: &str,
     return_to: Option<&str>,
-) -> Content {
+) -> RenderedFragment {
     let t = |key: &str| words.t(key);
     let is_paused = accounts.token_issuance_paused_reason().is_some();
-    let body = if tokens.is_empty() {
-        let mut empty = EmptyState::make()
-            .title(t("fly-api-tokens-empty"))
-            .description(t("fly-api-tokens-empty-description"));
-        if !is_paused {
-            empty = empty.actions(
-                Schema::new().component(
-                    Link::make(
-                        words.t_or(
-                            "fly-api-tokens-empty-cta",
-                            "创建第一个令牌",
-                            "Create your first token",
-                        ),
-                        "#kxed-fly-pat-name",
-                    )
-                    .external()
-                    .button()
-                    .color(Color::Primary)
-                    .size(Size::Sm),
-                ),
-            );
-        }
-        empty.render()
-    } else {
-        let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
-        let show_abilities = !catalog.is_empty()
-            || (is_paused && tokens.iter().any(|tok| !tok.abilities.is_empty()));
-        let tz = words.timezone();
-        let mut cols = vec!["fly-api-tokens-name"];
-        if show_abilities {
-            cols.push("fly-api-tokens-abilities");
-        }
-        cols.extend([
-            "fly-api-tokens-created-at",
-            "fly-api-tokens-last-used-at",
-            "fly-api-tokens-expires-at",
-            "fly-api-tokens-actions",
-        ]);
-        let head = HtmlThead::new().child(
-            HtmlTr::new().children(
-                cols.into_iter()
-                    .map(|key| HtmlTh::new().child(Content::text(&t(key))).to_html()),
-            ),
-        );
-        let rows = tokens.iter().map(|token| {
-            let last_used = token.last_used_at.map_or_else(
-                || {
-                    HtmlSpan::new()
-                        .class("kxed-fly-pat-meta")
-                        .child(Content::text(&t("fly-api-tokens-never-used")))
-                        .to_html()
-                },
-                |ts| render_timestamp_in_tz(ts, tz),
-            );
-            let mut revoke_form = HtmlForm::new()
-                .attr("method", "post")
-                .attr("action", accounts.path("tokens/revoke"))
-                .attr("data-kxed-submit-guard", "true")
-                .child(hidden_input("csrf", csrf))
-                .child(hidden_input("token_id", &token.id));
-            if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
-                revoke_form = revoke_form.child(hidden_input("return_to", &back));
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static("<div class=\"kxed-account-form\"><h2>");
+        sink.buf.push_escaped(&t("fly-api-tokens-list-heading"));
+        sink.buf.push_static("</h2>");
+        if tokens.is_empty() {
+            let mut empty = EmptyState::make()
+                .title(t("fly-api-tokens-empty"))
+                .description(t("fly-api-tokens-empty-description"));
+            if !is_paused {
+                empty = empty.actions(
+                    Schema::new().component(
+                        Link::make(
+                            words.t_or(
+                                "fly-api-tokens-empty-cta",
+                                "创建第一个令牌",
+                                "Create your first token",
+                            ),
+                            "#kxed-fly-pat-name",
+                        )
+                        .external()
+                        .button()
+                        .color(Color::Primary)
+                        .size(Size::Sm),
+                    ),
+                );
             }
-            revoke_form = revoke_form.child(
-                HtmlButton::new()
-                    .r#type("submit")
-                    .class("kxed-button kxed-color-danger")
-                    .attr("data-kxed-size", "sm")
-                    .child(Content::text(&t("fly-api-tokens-revoke-confirm-action"))),
-            );
-            let details = HtmlDetails::new()
-                .class("kxed-fly-pat-details")
-                .child(
-                    HtmlSummary::new()
-                        .class("kxed-button kxed-button-outlined kxed-color-danger")
-                        .attr("data-kxed-size", "sm")
-                        .child(Content::text(&t("fly-api-tokens-revoke"))),
-                )
-                .child(HtmlP::new().child(Content::text(&t("fly-api-tokens-revoke-confirm"))))
-                .child(revoke_form);
-            let mut row = HtmlTr::new().child(
-                HtmlTd::new()
-                    .class("kxed-fly-pat-name-cell")
-                    .attr("title", &token.name)
-                    .child(Content::text(&token.name)),
-            );
+            empty.render_to(sink);
+        } else {
+            let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
+            let show_abilities = !catalog.is_empty()
+                || (is_paused && tokens.iter().any(|tok| !tok.abilities.is_empty()));
+            let tz = words.timezone();
+            let mut cols = vec!["fly-api-tokens-name"];
             if show_abilities {
-                let badges = HtmlDiv::new().class("kxed-fly-pat-badges").children(
-                    token.abilities.iter().map(|code| {
+                cols.push("fly-api-tokens-abilities");
+            }
+            cols.extend([
+                "fly-api-tokens-created-at",
+                "fly-api-tokens-last-used-at",
+                "fly-api-tokens-expires-at",
+                "fly-api-tokens-actions",
+            ]);
+            sink.buf.push_static(
+                "<div class=\"kxed-fly-pat-table-wrap\" tabindex=\"0\"><table class=\"kxed-fly-pat-table\"><thead><tr>",
+            );
+            for key in cols {
+                sink.buf.push_static("<th>");
+                sink.buf.push_escaped(&t(key));
+                sink.buf.push_static("</th>");
+            }
+            sink.buf.push_static("</tr></thead><tbody>");
+            let revoke_action = accounts.path("tokens/revoke");
+            let back = return_to.and_then(|path| accounts.return_path(path));
+            let revoke_label = t("fly-api-tokens-revoke");
+            let revoke_confirm = t("fly-api-tokens-revoke-confirm");
+            let revoke_confirm_action = t("fly-api-tokens-revoke-confirm-action");
+            let never_used_label = t("fly-api-tokens-never-used");
+            let full_access_label = t("fly-api-tokens-full-access");
+            for token in tokens {
+                sink.buf
+                    .push_static("<tr><td class=\"kxed-fly-pat-name-cell\" title=\"");
+                sink.buf.push_attr_escaped(&token.name);
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&token.name);
+                sink.buf.push_static("</td>");
+                if show_abilities {
+                    sink.buf
+                        .push_static("<td><div class=\"kxed-fly-pat-badges\">");
+                    for code in &token.abilities {
                         let (label, color) = if code == "*" {
-                            (t("fly-api-tokens-full-access"), Color::Primary)
+                            (full_access_label.clone(), Color::Primary)
                         } else {
                             let label = catalog
                                 .iter()
@@ -115,53 +92,63 @@ pub(super) fn token_list(
                                 .map_or_else(|| code.clone(), |item| item.label.clone());
                             (label, Color::Default)
                         };
-                        Badge::make(label).color(color).size(Size::Sm).render()
-                    }),
+                        Badge::make(label)
+                            .color(color)
+                            .size(Size::Sm)
+                            .render_to(sink);
+                    }
+                    sink.buf.push_static("</div></td>");
+                }
+                sink.buf.push_static("<td class=\"kxed-fly-pat-meta\">");
+                render_timestamp_in_tz(token.created_at, tz).render_to(sink);
+                sink.buf
+                    .push_static("</td><td class=\"kxed-fly-pat-meta\">");
+                match token.last_used_at {
+                    Some(ts) => render_timestamp_in_tz(ts, tz).render_to(sink),
+                    None => {
+                        sink.buf.push_static("<span class=\"kxed-fly-pat-meta\">");
+                        sink.buf.push_escaped(&never_used_label);
+                        sink.buf.push_static("</span>");
+                    }
+                }
+                sink.buf
+                    .push_static("</td><td class=\"kxed-fly-pat-meta\">");
+                render_timestamp_in_tz(token.expires_at, tz).render_to(sink);
+                sink.buf.push_static(
+                    "</td><td class=\"kxed-fly-pat-actions-cell\"><details class=\"kxed-fly-pat-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
                 );
-                row = row.child(HtmlTd::new().child(badges.to_html()));
+                sink.buf.push_escaped(&revoke_label);
+                sink.buf.push_static("</summary><p>");
+                sink.buf.push_escaped(&revoke_confirm);
+                sink.buf
+                    .push_static("</p><form method=\"post\" action=\"");
+                sink.buf.push_attr_escaped(&revoke_action);
+                sink.buf
+                    .push_static("\" data-kxed-submit-guard=\"true\">");
+                write_hidden_input("csrf", csrf, sink);
+                write_hidden_input("token_id", &token.id, sink);
+                if let Some(back) = back.as_deref() {
+                    write_hidden_input("return_to", back, sink);
+                }
+                sink.buf.push_static(
+                    "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
+                );
+                sink.buf.push_escaped(&revoke_confirm_action);
+                sink.buf
+                    .push_static("</button></form></details></td></tr>");
             }
-            row.child(
-                HtmlTd::new()
-                    .class("kxed-fly-pat-meta")
-                    .child(render_timestamp_in_tz(token.created_at, tz)),
-            )
-            .child(HtmlTd::new().class("kxed-fly-pat-meta").child(last_used))
-            .child(
-                HtmlTd::new()
-                    .class("kxed-fly-pat-meta")
-                    .child(render_timestamp_in_tz(token.expires_at, tz)),
-            )
-            .child(
-                HtmlTd::new()
-                    .class("kxed-fly-pat-actions-cell")
-                    .child(details.to_html()),
-            )
-            .to_html()
-        });
-        HtmlDiv::new()
-            .class("kxed-fly-pat-table-wrap")
-            .attr("tabindex", "0")
-            .child(
-                HtmlTable::new()
-                    .class("kxed-fly-pat-table")
-                    .child(head)
-                    .child(HtmlTbody::new().children(rows)),
-            )
-            .to_html()
-    };
-    HtmlDiv::new()
-        .class("kxed-account-form")
-        .child(HtmlH2::new().child(Content::text(&t("fly-api-tokens-list-heading"))))
-        .child(body)
-        .to_html()
+            sink.buf.push_static("</tbody></table></div>");
+        }
+        sink.buf.push_static("</div>");
+    })
 }
 
-pub(super) fn hidden_input(name: &str, value: &str) -> Content {
-    HtmlInput::new()
-        .r#type("hidden")
-        .attr("name", name)
-        .attr("value", value)
-        .to_html()
+pub(super) fn write_hidden_input(name: &str, value: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<input type=\"hidden\" name=\"");
+    sink.buf.push_attr_escaped(name);
+    sink.buf.push_static("\" value=\"");
+    sink.buf.push_attr_escaped(value);
+    sink.buf.push_static("\">");
 }
 
 #[cfg(test)]
@@ -205,7 +192,7 @@ mod tests {
         let zh = Words::chinese();
 
         let empty_rendered = token_list(&accounts, &zh, &[], "csrf-tok", None);
-        let empty_html = empty_rendered.__rendered();
+        let empty_html = empty_rendered.as_str();
         assert!(empty_html.contains("kxed-empty"), "{empty_html}");
         assert!(
             empty_html.contains(r##"href="#kxed-fly-pat-name""##),
@@ -222,7 +209,7 @@ mod tests {
             expires_at: 1_702_592_000,
         };
         let list_rendered = token_list(&accounts, &zh, &[token], "csrf-tok", None);
-        let list_html = list_rendered.__rendered();
+        let list_html = list_rendered.as_str();
         assert!(list_html.contains("kxed-fly-pat-name-cell"), "{list_html}");
         assert!(
             list_html.contains(

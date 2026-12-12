@@ -1,12 +1,10 @@
 use super::ProfileQuery;
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::Failure;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{
-    HtmlA, HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlLabel, HtmlP, ToHtml,
-};
 use kxed_livecell::fly::account::{AccountForm, AccountPage, AccountTenant};
-use kxed_livecell::{Html as Content, MessageArg};
+use kxed_livecell::MessageArg;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 /// 账户页一次列出的可切换租户上限；查询多取一个，据此知道还有更多。
@@ -107,78 +105,69 @@ fn search_form(
     words: &Words,
     query: &ProfileQuery,
     head: SearchHead<'_>,
-) -> Content {
-    let id = "kxed-account-tenant-search";
-    let heading = "kxed-account-tenants-heading";
-    let note = |text: &str| {
-        HtmlP::new()
-            .class("kxed-account-note")
-            .child(Content::text(text))
-    };
-    let mut form = HtmlForm::new()
-        .attr("method", "get")
-        .attr("action", accounts.path("profile"))
-        .class("kxed-account-form")
-        .attr("role", "search")
-        .attr("aria-labelledby", heading)
-        .child(
-            HtmlH2::new()
-                .attr("id", heading)
-                .child(Content::text(&words.t("fly-account-tenants"))),
-        );
-    if let Some(current) = &head.current {
-        form = form.child(note(current.as_str()));
-    }
+) -> RenderedFragment {
+    let action = accounts.path("profile");
+    let tenants_heading = words.t("fly-account-tenants");
+    let label_text = words.t("fly-account-tenant-name-or-id");
+    let search_button = words.t("fly-account-search-tenants");
     let back = query
         .return_to
         .as_deref()
         .and_then(|path| accounts.return_path(path));
-    if let Some(path) = &back {
-        let hidden = HtmlInput::new()
-            .attr("type", "hidden")
-            .attr("name", "return_to");
-        form = form.child(hidden.attr("value", path));
-    }
-    let input = HtmlInput::new()
-        .class("kxed-input")
-        .attr("type", "search")
-        .attr("name", "search")
-        .attr("id", id)
-        .attr("autocomplete", "off")
-        .attr("data-1p-ignore", "true")
-        .attr("maxlength", "256")
-        .attr("value", head.search.unwrap_or_default());
-    let field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .attr("for", id)
-                .class("kxed-label")
-                .child(Content::text(&words.t("fly-account-tenant-name-or-id"))),
-        )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(input));
-    let button = HtmlButton::new()
-        .attr("type", "submit")
-        .class("kxed-button kxed-color-default")
-        .child(Content::text(&words.t("fly-account-search-tenants")));
-    form = form.child(field).child(button);
-    if let Some(outcome) = &head.outcome {
-        form = form.child(note(outcome.as_str()));
-    }
-    if head.search.is_some() {
-        let clear = match &back {
-            Some(path) => format!(
-                "{}?return_to={}",
-                accounts.path("profile"),
-                utf8_percent_encode(path, NON_ALPHANUMERIC)
-            ),
-            None => accounts.path("profile"),
-        };
-        let link = HtmlA::new()
-            .class("kxed-link")
-            .href(clear)
-            .child(Content::text(&words.t("fly-account-clear-search")));
-        form = form.child(link);
-    }
-    form.to_html()
+    let clear_href = head.search.map(|_| match &back {
+        Some(path) => format!(
+            "{action}?return_to={}",
+            utf8_percent_encode(path, NON_ALPHANUMERIC)
+        ),
+        None => action.clone(),
+    });
+    let clear_label = head
+        .search
+        .map(|_| words.t("fly-account-clear-search"));
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static("<form method=\"get\" action=\"");
+        sink.buf.push_attr_escaped(&action);
+        sink.buf.push_static(
+            "\" class=\"kxed-account-form\" role=\"search\" aria-labelledby=\"kxed-account-tenants-heading\"><h2 id=\"kxed-account-tenants-heading\">",
+        );
+        sink.buf.push_escaped(&tenants_heading);
+        sink.buf.push_static("</h2>");
+        if let Some(current) = &head.current {
+            sink.buf.push_static("<p class=\"kxed-account-note\">");
+            sink.buf.push_escaped(current);
+            sink.buf.push_static("</p>");
+        }
+        if let Some(path) = &back {
+            sink.buf
+                .push_static("<input type=\"hidden\" name=\"return_to\" value=\"");
+            sink.buf.push_attr_escaped(path);
+            sink.buf.push_static("\">");
+        }
+        sink.buf.push_static(
+            "<div class=\"kxed-field\"><label for=\"kxed-account-tenant-search\" class=\"kxed-label\">",
+        );
+        sink.buf.push_escaped(&label_text);
+        sink.buf.push_static(
+            "</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"search\" name=\"search\" id=\"kxed-account-tenant-search\" autocomplete=\"off\" data-1p-ignore=\"true\" maxlength=\"256\" value=\"",
+        );
+        sink.buf.push_attr_escaped(head.search.unwrap_or_default());
+        sink.buf.push_static(
+            "\"></div></div><button type=\"submit\" class=\"kxed-button kxed-color-default\">",
+        );
+        sink.buf.push_escaped(&search_button);
+        sink.buf.push_static("</button>");
+        if let Some(outcome) = &head.outcome {
+            sink.buf.push_static("<p class=\"kxed-account-note\">");
+            sink.buf.push_escaped(outcome);
+            sink.buf.push_static("</p>");
+        }
+        if let (Some(clear), Some(clear_text)) = (clear_href.as_deref(), clear_label.as_deref()) {
+            sink.buf.push_static("<a class=\"kxed-link\" href=\"");
+            sink.buf.push_attr_escaped(clear);
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(clear_text);
+            sink.buf.push_static("</a>");
+        }
+        sink.buf.push_static("</form>");
+    })
 }

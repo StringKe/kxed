@@ -10,8 +10,8 @@ use kxed_core::AppCtx;
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
     render_form, Alert, Button, Color, ComponentEvent, ComponentOperation, Dehydrator, EventCtx,
-    FormState, Html, Language, Link, LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage,
-    RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
+    FormState, Language, Lazy, Link, LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage,
+    RenderCtx, RenderSink, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
 };
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use serde_json::Value;
@@ -267,24 +267,27 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
     }
 
     /// 提示与表单直接放进页体，表单因此与 Fly 新建、编辑页同样限宽。
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let mut body = Vec::new();
-        if let Some(error) = &self.error {
-            let mut alert = Alert::error(error.clone());
-            if self.conflict {
-                alert = alert.actions(Schema::new().component(
-                    Link::make(text(&ctx, "settings-reload"), self.location.clone()).button(),
-                ));
-            }
-            body.push(ctx.render(alert));
-        }
-        let save = kxed_livecell::fly::i18n::builtin().text(&ctx, "fly-save");
-        let submit = Button::make(save).action(SAVE).color(Color::Primary);
-        body.push(render_form(&ctx, form::schema(T::FIELDS), submit, None));
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let label = group_label::<T>(&ctx);
-        ResourcePage::make(label.clone())
-            .title(label)
-            .render(&ctx, Html::fragment(body))
+        ResourcePage::make(label.clone()).title(label).render(
+            &ctx,
+            Lazy(|body: &mut RenderSink<'_>| {
+                if let Some(error) = &self.error {
+                    let mut alert = Alert::error(error.clone());
+                    if self.conflict {
+                        alert = alert.actions(Schema::new().component(
+                            Link::make(text(&ctx, "settings-reload"), self.location.clone())
+                                .button(),
+                        ));
+                    }
+                    ctx.render(alert, body);
+                }
+                let save = kxed_livecell::fly::i18n::builtin().text(&ctx, "fly-save");
+                let submit = Button::make(save).action(SAVE).color(Color::Primary);
+                render_form(&ctx, form::schema(T::FIELDS), submit, None, body);
+            }),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> Value {

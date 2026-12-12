@@ -6,7 +6,7 @@ use axum::http::request::Parts;
 use axum::http::HeaderMap;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
 use kxed_livecell::{
-    Html, Language, Layout, Locale, MessageArg, StaticDocumentOptions, Style, Text,
+    Language, Layout, Locale, MessageArg, PreEscaped, RenderSsr, StaticDocumentOptions, Style, Text,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use std::sync::Arc;
 pub(super) struct Words {
     language: Language,
     layout: Option<Layout>,
-    brand: Option<Html>,
+    brand: Option<String>,
     timezone: Option<String>,
 }
 
@@ -83,7 +83,7 @@ impl Words {
             .dir(self.locale().direction().as_str())
             .brand_title(self.t("fly-account-center-title"));
         if let Some(brand) = &self.brand {
-            page = page.brand(brand.clone());
+            page = page.brand(PreEscaped(brand.clone()));
         }
         page
     }
@@ -122,7 +122,7 @@ impl Words {
     pub fn render_panel_document(
         &self,
         title: &str,
-        shell: Html,
+        shell: impl RenderSsr,
         include_scripts: bool,
         extra_styles: &[Style],
     ) -> String {

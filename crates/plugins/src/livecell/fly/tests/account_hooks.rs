@@ -14,7 +14,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_livecell::hooks::{
     HookAmbient, HookScope, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
 };
-use kxed_livecell::{Html, RenderCtx};
+use kxed_livecell::RenderCtx;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -26,25 +26,29 @@ async fn async_and_sync_hooks_merge_by_weight_and_seq() {
         AccountHook::FormAfter,
         HookScope::AccountPage(AccountPageKind::Login),
         0,
-        |_ctx| async { Some(Html::text("[async-w0]")) },
+        |_ctx| async { Some("[async-w0]") },
     );
     async_reg.register(
         AccountHook::FormAfter,
         HookScope::AccountPage(AccountPageKind::Login),
         20,
-        |_ctx| async { Some(Html::text("[async-w20]")) },
+        |_ctx| async { Some("[async-w20]") },
     );
 
     let mut sync_reg = RenderHookRegistry::new();
     sync_reg.add(
-        RenderHookRegistration::html(AccountHook::FormAfter, |_| Html::text("[sync-w-10]"))
-            .scope(HookScope::AccountPage(AccountPageKind::Login))
-            .weight(-10),
+        RenderHookRegistration::new(AccountHook::FormAfter, |_, sink| {
+            sink.buf.push_static("[sync-w-10]");
+        })
+        .scope(HookScope::AccountPage(AccountPageKind::Login))
+        .weight(-10),
     );
     sync_reg.add(
-        RenderHookRegistration::html(AccountHook::FormAfter, |_| Html::text("[sync-w10]"))
-            .scope(HookScope::AccountPage(AccountPageKind::Login))
-            .weight(10),
+        RenderHookRegistration::new(AccountHook::FormAfter, |_, sink| {
+            sink.buf.push_static("[sync-w10]");
+        })
+        .scope(HookScope::AccountPage(AccountPageKind::Login))
+        .weight(10),
     );
 
     let ambient = HookAmbient::new()
@@ -55,17 +59,13 @@ async fn async_and_sync_hooks_merge_by_weight_and_seq() {
     let pre = async_reg.pre_render(&ambient, &page_ctx).await;
     let runtime = RenderHookRuntime::new(&sync_reg, ambient).with_pre_rendered(&pre);
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
-    let html = ctx
-        .render_hook_html(
-            AccountHook::FormAfter,
-            kxed_livecell::hooks::HookPayload::Account {
-                base: "/account",
-                csrf: "csrf",
-            },
-        )
-        .expect("merged hooks")
-        .__rendered()
-        .to_string();
+    let (html, _) = ctx.render_hook_string(
+        AccountHook::FormAfter,
+        kxed_livecell::hooks::HookPayload::Account {
+            base: "/account",
+            csrf: "csrf",
+        },
+    );
     assert_eq!(html, "[sync-w-10][async-w0][sync-w10][async-w20]");
 }
 
@@ -96,7 +96,7 @@ async fn override_bypass_and_response_skip_async_hooks_completely() {
                         let calls = calls_bypass.clone();
                         async move {
                             calls.fetch_add(1, Ordering::SeqCst);
-                            Some(Html::text("[should-not-run-login]"))
+                            Some("[should-not-run-login]")
                         }
                     },
                 )
@@ -107,7 +107,7 @@ async fn override_bypass_and_response_skip_async_hooks_completely() {
                         let calls = calls_resp.clone();
                         async move {
                             calls.fetch_add(1, Ordering::SeqCst);
-                            Some(Html::text("[should-not-run-logout]"))
+                            Some("[should-not-run-logout]")
                         }
                     },
                 )
@@ -115,7 +115,7 @@ async fn override_bypass_and_response_skip_async_hooks_completely() {
                     AccountPageKind::Login,
                     OverrideHookMode::BypassHooks,
                     |_ctx, page| async move {
-                        AccountPageOutcome::page(page.child(Html::text("[bypass-login]")))
+                        AccountPageOutcome::page(page.child("[bypass-login]"))
                     },
                 )
                 .with_page_override(AccountPageKind::Logout, |_ctx, _page| async move {
@@ -172,8 +172,8 @@ async fn login_and_logout_pages_render_orthogonal_account_hooks_in_sync_and_asyn
         .plugin(
             FlyAccountPlugin::new(accounts.clone())
                 .with_sync_render_hook(
-                    RenderHookRegistration::html(AccountHook::FormBefore, |_| {
-                        Html::text("[sync-login-form-before]")
+                    RenderHookRegistration::new(AccountHook::FormBefore, |_, sink| {
+                        sink.buf.push_static("[sync-login-form-before]");
                     })
                     .scope(HookScope::AccountPage(AccountPageKind::Login))
                     .weight(-5),
@@ -182,12 +182,12 @@ async fn login_and_logout_pages_render_orthogonal_account_hooks_in_sync_and_asyn
                     AccountHook::FormBefore,
                     HookScope::AccountPage(AccountPageKind::Login),
                     5,
-                    |_ctx| async { Some(Html::text("[async-login-form-before]")) },
+                    |_ctx| async { Some("[async-login-form-before]") },
                 )
                 .with_render_hook(
                     AccountHook::FormAfter,
                     HookScope::AccountPage(AccountPageKind::Logout),
-                    |_ctx| async { Some(Html::text("[async-logout-form-after]")) },
+                    |_ctx| async { Some("[async-logout-form-after]") },
                 ),
         )
         .plugin(LivecellPlugin::new())

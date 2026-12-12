@@ -241,7 +241,8 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         .expect("rtl body");
     let rtl_html = String::from_utf8(rtl_bytes.to_vec()).expect("utf8");
     assert!(
-        rtl_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
+        rtl_html.contains("<html dir=\"rtl\" lang=\"ar\">")
+            || rtl_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
         "{rtl_html}"
     );
 
@@ -266,7 +267,8 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         .expect("ltr body");
     let ltr_html = String::from_utf8(ltr_bytes.to_vec()).expect("utf8");
     assert!(
-        ltr_html.contains("<html lang=\"en\" dir=\"ltr\">"),
+        ltr_html.contains("<html dir=\"ltr\" lang=\"en\">")
+            || ltr_html.contains("<html lang=\"en\" dir=\"ltr\">"),
         "{ltr_html}"
     );
     assert!(ltr_html.contains("/favicon.svg"), "{ltr_html}");

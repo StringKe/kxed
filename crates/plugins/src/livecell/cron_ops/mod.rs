@@ -6,7 +6,7 @@ mod presentation;
 mod tests;
 
 use kxed_livecell::fly::sdui::{
-    cell_text, Html, Infolist, PageLanguage, Record, RecordPage, Schema, Table, TableQuery,
+    cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
     TableState, Viewer,
 };
 use kxed_livecell::fly::{
@@ -131,7 +131,7 @@ impl ResourceContract for CronSchedulesResource {
         text(page, "fly-cron-plural-label")
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(kxed_livecell::sdui::icons::clock())
     }
 

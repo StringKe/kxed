@@ -14,25 +14,20 @@ use axum::{
 };
 pub(super) use challenge::{challenge, challenge_response};
 use kxed_livecell::fly::account::{AccountForm, AccountPage};
-use kxed_livecell::{
-    elements::{HtmlA, HtmlDiv, ToHtml},
-    Html as Content,
-};
 pub(super) use login::{login, login_response};
 use serde::Deserialize;
 use std::sync::Arc;
 pub(super) use workspace::{render_workspace_page_with_csrf, render_workspace_with_csrf};
 
-pub(super) fn link(href: String, label: &str) -> Content {
-    HtmlDiv::new()
-        .class("kxed-simple-page-footer")
-        .child(
-            HtmlA::new()
-                .class("kxed-link")
-                .href(href)
-                .child(Content::text(label)),
-        )
-        .to_html()
+pub(super) fn link(href: String, label: &str) -> status::RenderedFragment {
+    status::RenderedFragment::render(|sink| {
+        sink.buf
+            .push_static(r#"<div class="kxed-simple-page-footer"><a class="kxed-link" href=""#);
+        sink.buf.push_attr_escaped(&href);
+        sink.buf.push_static(r#"">"#);
+        sink.buf.push_escaped(label);
+        sink.buf.push_static("</a></div>");
+    })
 }
 
 #[derive(Deserialize)]
@@ -129,7 +124,7 @@ pub(super) fn back_link(
     words: &Words,
     viewer: &kxed_livecell::Viewer,
     return_to: Option<&str>,
-) -> Content {
+) -> status::RenderedFragment {
     let href = return_to
         .and_then(|path| accounts.return_path(path))
         .unwrap_or_else(|| accounts.home(viewer.tenant()));

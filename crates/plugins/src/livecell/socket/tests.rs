@@ -10,7 +10,8 @@ use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use kxed_core::{CallFailure, ConnectionSink, FailureClass, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, RenderCtx, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, PreEscaped, RenderCtx,
+    RenderSink, Viewer,
 };
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -108,17 +109,15 @@ struct Streaming;
 impl LiveComponent for Streaming {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         for index in 0..3 {
-            ctx.append_html(
-                "log",
-                Html::dangerously_from_raw(format!("<li>{index}</li>")),
-            );
+            ctx.append_html("log", PreEscaped(format!("<li>{index}</li>")));
         }
         ctx.skip_render();
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_static("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
     }
 }
 
@@ -186,8 +185,8 @@ impl LiveComponent for SlowCommand {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div>slow</div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div>slow</div>");
     }
 }
 
@@ -262,8 +261,8 @@ impl LiveComponent for TopicPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(self.0)
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(self.0);
     }
 }
 

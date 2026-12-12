@@ -45,7 +45,7 @@ impl FlyAccounts {
     }
 
     /// 在账户与认证页标准插槽位置注册异步渲染 Hook（默认 `weight = 0`，按注册顺序渲染）。
-    pub fn with_render_hook<F, Fut>(
+    pub fn with_render_hook<F, Fut, V>(
         self,
         slot: super::AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -53,13 +53,14 @@ impl FlyAccounts {
     ) -> Self
     where
         F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
         self.with_render_hook_weighted(slot, scope, 0, renderer)
     }
 
     /// 在账户与认证页标准插槽位置注册带权重的异步渲染 Hook（小权重在前，与同步注册表按 `(weight, seq)` 归并）。
-    pub fn with_render_hook_weighted<F, Fut>(
+    pub fn with_render_hook_weighted<F, Fut, V>(
         mut self,
         slot: super::AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -68,13 +69,18 @@ impl FlyAccounts {
     ) -> Self
     where
         F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
+        use kxed_livecell::RenderSsrExt;
         self.customizations.push_async_hook(
             slot,
             scope,
             weight,
-            Arc::new(move |ctx| Box::pin(renderer(ctx))),
+            Arc::new(move |ctx| {
+                let fut = renderer(ctx);
+                Box::pin(async move { fut.await.map(|view| view.render_with_assets()) })
+            }),
         );
         self
     }

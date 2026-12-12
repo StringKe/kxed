@@ -9,8 +9,8 @@ use futures_util::future::BoxFuture;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConnectionSink, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, Layout, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-    MountedPage, RenderCtx, TopicMessage,
+    ComponentEvent, EventCtx, Layout, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
+    MountedPage, RenderCtx, RenderSink, TopicMessage,
 };
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -131,8 +131,8 @@ impl LiveComponent for ProbePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("probe")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("probe");
     }
 }
 
@@ -307,8 +307,8 @@ impl LiveComponent for Leaving {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("leaving")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("leaving");
     }
 
     async fn drop_component(&mut self) -> LiveResult {
@@ -339,10 +339,10 @@ impl LiveComponent for Loaded {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         match &self.total {
-            Some(total) => Html::text(&format!("loaded total={total}")),
-            None => Html::text("loading"),
+            Some(total) => sink.buf.push_escaped(&format!("loaded total={total}")),
+            None => sink.buf.push_escaped("loading"),
         }
     }
 }

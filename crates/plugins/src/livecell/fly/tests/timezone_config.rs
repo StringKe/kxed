@@ -60,14 +60,15 @@ async fn fly_account_plugin_propagates_fly_config_timezone_to_panel() {
     use crate::session::SessionPlugin;
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::fly::{Panel, PanelAccess, ViewerTimezone};
-    use kxed_livecell::{Html, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
+    use kxed_livecell::{LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer};
     use std::sync::Arc;
 
     #[derive(Default)]
     struct TzEcho;
     impl LiveComponent for TzEcho {
-        fn render(&self, _: RenderCtx<'_>) -> Html {
-            Html::text(&format!("tz={}", ViewerTimezone::current().as_str()))
+        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf
+                .push_escaped(&format!("tz={}", ViewerTimezone::current().as_str()));
         }
     }
 

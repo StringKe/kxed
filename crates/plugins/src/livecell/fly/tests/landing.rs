@@ -3,7 +3,7 @@
 use super::support::{Fixture, Reply};
 use crate::livecell::LivecellPlugin;
 use axum::http::StatusCode;
-use kxed_livecell::{Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
+use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSink};
 
 async fn login_from(fixture: &mut Fixture, login_page: &str) -> Reply {
     let page = fixture.browser.get(login_page).await;
@@ -124,9 +124,7 @@ impl LiveComponent for Denied {
         Err(LiveError::forbidden("denied"))
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::default()
-    }
+    fn render(&self, _: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
 }
 
 /// 会话没有当前租户时，不写租户段的页面被拒同样给出去账户页选租户的出口。

@@ -86,7 +86,7 @@ mod panel_page_labels {
     use axum::body::Body;
     use axum::http::{header, Request};
     use kxed_livecell::fly::{Label, Panel, PanelAccess};
-    use kxed_livecell::{Html, LiveComponent, RenderCtx, Viewer};
+    use kxed_livecell::{LiveComponent, PreEscaped, RenderCtx, RenderSink, Viewer};
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -109,16 +109,16 @@ mod panel_page_labels {
     struct Report;
 
     impl LiveComponent for Report {
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-            Html::text("report body")
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("report body");
         }
     }
 
     #[tokio::test]
     async fn a_panel_page_label_follows_the_accept_language_of_the_first_screen() {
         let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
-        let reports =
-            Label::new(|page| MESSAGES.text(page, "app-reports")).icon(Html::text("reports-icon"));
+        let reports = Label::new(|page| MESSAGES.text(page, "app-reports"))
+            .icon(PreEscaped("reports-icon"));
         Panel::new("admin", "/admin", Arc::new(Open))
             .page("reports", reports, || Report)
             .page("plain", "Plain", || Report)

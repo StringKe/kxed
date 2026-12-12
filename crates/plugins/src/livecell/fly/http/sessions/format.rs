@@ -77,6 +77,7 @@ pub(super) async fn verify_csrf(session: &Session, csrf: &str) -> Result<(), Fai
 #[cfg(test)]
 mod tests {
     use kxed_livecell::sdui::render_timestamp_in_tz;
+    use kxed_livecell::RenderSsrExt;
 
     #[test]
     fn formats_timestamps_consistently_in_user_timezone_with_offset_tooltip() {
@@ -86,9 +87,9 @@ mod tests {
         let last_seen = 1_797_020_521_i64;
 
         let created_node = render_timestamp_in_tz(created, Some("Asia/Dubai"));
-        let created_html = created_node.__rendered();
+        let created_html = created_node.render_to_string();
         let last_seen_node = render_timestamp_in_tz(last_seen, Some("Asia/Dubai"));
-        let last_seen_html = last_seen_node.__rendered();
+        let last_seen_html = last_seen_node.render_to_string();
 
         assert!(
             created_html.contains(r#"datetime="2026-12-11T20:12:09Z""#),
@@ -119,7 +120,7 @@ mod tests {
     #[test]
     fn formats_without_configured_timezone_with_utc_offset_tooltip() {
         let node = render_timestamp_in_tz(1_797_019_929, None);
-        let html = node.__rendered();
+        let html = node.render_to_string();
         assert!(
             html.contains(r#"data-livecell-local-time="datetime""#),
             "{html}"
@@ -191,7 +192,7 @@ mod tests {
         }];
 
         let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);
-        let html = rendered.__rendered();
+        let html = rendered.as_str();
 
         let expected = [
             (

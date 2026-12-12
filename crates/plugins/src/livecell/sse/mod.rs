@@ -237,6 +237,7 @@ pub(crate) fn extract_connect_message(headers: &HeaderMap) -> Result<ClientMessa
         payload: serde_json::Value::Null,
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     })
 }
 

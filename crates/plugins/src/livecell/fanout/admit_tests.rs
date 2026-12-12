@@ -192,18 +192,14 @@ async fn a_morph_with_alpine_directives_is_delivered() {
 #[cfg(feature = "livecell-sdui")]
 #[tokio::test]
 async fn the_rendered_notification_list_is_delivered() {
-    use kxed_livecell::elements::{HtmlButton, ToHtml};
     use kxed_livecell::sdui::{Notification, NotificationTheme};
-    use kxed_livecell::{Html, NotificationRecord};
+    use kxed_livecell::{NotificationRecord, PreEscaped};
 
     let icon = "<svg viewBox='0 0 24 24'><path d='M0 0h24v24H0z'/></svg>";
-    let undo = HtmlButton::new()
-        .r#type("button")
-        .child(Html::text("Undo"))
-        .to_html();
+    let undo = "<button type=\"button\">Undo</button>";
     let message = Notification::success("Saved")
         .body("Order 42")
-        .icon(Html::dangerously_from_raw(icon))
+        .icon(PreEscaped(icon))
         .action_html(undo)
         .message();
     let record = NotificationRecord {
@@ -212,7 +208,7 @@ async fn the_rendered_notification_list_is_delivered() {
         message,
         read: false,
     };
-    let html = NotificationTheme::new().render(&[record]).into_string();
+    let html = NotificationTheme::new().render_to_string(&[record]);
     assert!(html.contains("x-data") && html.contains("<svg"), "{html}");
     let forward = forward();
     let assets = Assets::livecell().descriptors();

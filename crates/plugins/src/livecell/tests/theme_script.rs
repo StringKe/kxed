@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
+use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSink};
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -16,8 +16,8 @@ impl LiveComponent for Missing {
         Err(LiveError::not_found("no such record"))
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("unreachable")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("unreachable");
     }
 }
 

@@ -7,7 +7,7 @@ use kxed_core::auth::{
 };
 use kxed_core::testing::RunningPluginHarness;
 use kxed_livecell::fly::sdui::{
-    Html, LiveComponent, LiveErrorKind, LivecellRuntime, MountError, RenderCtx, Viewer,
+    LiveComponent, LiveErrorKind, LivecellRuntime, MountError, RenderCtx, RenderSink, Viewer,
 };
 use kxed_livecell::fly::{Panel, PanelAccess};
 use kxed_plugins::settings::SettingsPage;
@@ -26,8 +26,8 @@ impl PanelAccess for Open {
 struct Home;
 
 impl LiveComponent for Home {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Ops home")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("Ops home");
     }
 }
 
@@ -92,7 +92,7 @@ fn viewer(subject: &str) -> Viewer {
 
 async fn home(runtime: &LivecellRuntime, subject: &str) -> Result<String, MountError> {
     let page = runtime.mount("/ops/home", None, viewer(subject)).await?;
-    Ok(page.html.__rendered().to_string())
+    Ok(page.html)
 }
 
 async fn opened(runtime: &LivecellRuntime, subject: &str) -> Result<(), LiveErrorKind> {

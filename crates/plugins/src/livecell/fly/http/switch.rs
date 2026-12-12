@@ -6,9 +6,8 @@ use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
-use kxed_livecell::elements::{HtmlP, ToHtml};
 use kxed_livecell::fly::account::{AccountError, AccountForm};
-use kxed_livecell::{Html as Content, MessageArg};
+use kxed_livecell::MessageArg;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -66,12 +65,11 @@ pub(super) async fn confirm(
     if let Some(current) = current {
         let name = [("tenant", MessageArg::from(current.name))];
         let line = words.t_with("fly-account-current-tenant", &name);
-        page = page.child(
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Content::text(&line))
-                .to_html(),
-        );
+        page = page.child(status::RenderedFragment::render(|sink| {
+            sink.buf.push_static(r#"<p class="kxed-account-note">"#);
+            sink.buf.push_escaped(&line);
+            sink.buf.push_static("</p>");
+        }));
     }
     let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());
     let csrf = super::forms::csrf(&session).await?;

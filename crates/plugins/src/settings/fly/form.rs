@@ -128,10 +128,10 @@ mod tests {
     /// 每种字段类型各用一个控件渲染，数字框带上整数与任意小数的步进。
     #[test]
     fn each_field_kind_renders_its_own_control() {
-        use kxed_livecell::fly::sdui::{ClosureCtx, SchemaComponent};
+        use kxed_livecell::fly::sdui::{ClosureCtx, SchemaComponentExt};
 
         let ctx = ClosureCtx::new("", None);
-        let rendered = schema(FIELDS).render_schema(&ctx).into_string();
+        let rendered = schema(FIELDS).render_schema_to_string(&ctx);
         for expected in [
             "kxed-toggle",
             r#"name="enabled""#,

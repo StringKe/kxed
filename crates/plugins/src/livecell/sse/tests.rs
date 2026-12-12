@@ -7,7 +7,9 @@ use futures_util::StreamExt;
 use kxed_core::auth::IdentityRevalidation;
 use kxed_core::plugin::AppState;
 use kxed_core::{GuardName, Identity, RequestContext};
-use kxed_livecell::{Html, LiveComponent, LiveResult, MountCtx, MountedPage, RenderCtx, Viewer};
+use kxed_livecell::{
+    LiveComponent, LiveResult, MountCtx, MountedPage, RenderCtx, RenderSink, Viewer,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,8 +27,8 @@ impl LiveComponent for SubscribedPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(self.topic)
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(self.topic);
     }
 }
 
@@ -159,7 +161,7 @@ async fn livecell_stream_emits_initial_frame_push_and_heartbeat() {
     assert!(initial.contains("data: {"), "{initial}");
 
     runtime
-        .realtime("topic:a", "region", Html::text("pushed-1"))
+        .realtime("topic:a", "region", "pushed-1")
         .await
         .unwrap();
     let pushed = read_until(&mut stream, "pushed-1").await;
@@ -175,15 +177,15 @@ async fn livecell_stream_replays_last_event_id_and_emits_lagged_on_overflow() {
     let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
 
     runtime
-        .realtime("topic:a", "region", Html::text("m1"))
+        .realtime("topic:a", "region", "m1")
         .await
         .unwrap();
     runtime
-        .realtime("topic:a", "region", Html::text("m2"))
+        .realtime("topic:a", "region", "m2")
         .await
         .unwrap();
     runtime
-        .realtime("topic:a", "region", Html::text("m3"))
+        .realtime("topic:a", "region", "m3")
         .await
         .unwrap();
 
@@ -208,7 +210,7 @@ async fn livecell_stream_replays_last_event_id_and_emits_lagged_on_overflow() {
     for idx in 0..70 {
         let label = format!("burst-{idx}");
         runtime
-            .realtime("topic:a", "region", Html::text(&label))
+            .realtime("topic:a", "region", label.as_str())
             .await
             .unwrap();
     }
@@ -320,7 +322,7 @@ async fn livecell_stream_supports_same_node_hot_rebind() {
     assert!(bound.contains(&page_b.page), "{bound}");
 
     runtime
-        .realtime("topic:b", "region", Html::text("after-rebind"))
+        .realtime("topic:b", "region", "after-rebind")
         .await
         .unwrap();
     let pushed = read_until(&mut stream, "after-rebind").await;

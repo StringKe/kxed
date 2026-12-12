@@ -4,7 +4,7 @@
 mod encode;
 
 use encode::encode_data;
-use kxed_livecell::Html;
+use kxed_livecell::PreEscaped;
 
 const ALIGN_CENTERS: [&[usize]; 14] = [
     &[],
@@ -24,7 +24,7 @@ const ALIGN_CENTERS: [&[usize]; 14] = [
 ];
 
 /// 把 `data` 编码为带 4 模块静区的本地 `<svg>`；超过 Version 14 容量（458 字节）时返回 `None`。
-pub(super) fn render_svg(data: &str, label: &str) -> Option<Html> {
+pub(super) fn render_svg(data: &str, label: &str) -> Option<PreEscaped<String>> {
     let (size, modules) = encode_matrix(data.as_bytes())?;
     let quiet = 4usize;
     let total = size + quiet * 2;
@@ -51,7 +51,7 @@ pub(super) fn render_svg(data: &str, label: &str) -> Option<Html> {
 <rect width=\"{total}\" height=\"{total}\" fill=\"#ffffff\"/>\
 <path fill=\"#000000\" d=\"{path}\"/></svg>"
     );
-    Some(Html::dangerously_from_raw(svg))
+    Some(PreEscaped(svg))
 }
 
 fn encode_matrix(data: &[u8]) -> Option<(usize, Vec<bool>)> {
@@ -266,7 +266,7 @@ mod tests {
     fn renders_valid_svg_for_otpauth_uri() {
         let uri = "otpauth://totp/kxed:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=kxed";
         let svg = render_svg(uri, "TOTP QR").expect("fits in V1..=V14");
-        let html = svg.into_string();
+        let html = svg.0;
         assert!(html.starts_with("<svg "));
         assert!(html.contains("role=\"img\""));
         assert!(html.contains("aria-label=\"TOTP QR\""));

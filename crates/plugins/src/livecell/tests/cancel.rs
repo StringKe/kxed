@@ -2,8 +2,8 @@ use crate::livecell::{handle_detached, remount_detached, CommandTasks};
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, Html, LiveComponent,
-    LiveResult, LivecellLimits, LivecellRuntime, MountedPage, QueryCtx, RenderCtx, RuntimeError,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, LiveComponent, LiveResult,
+    LivecellLimits, LivecellRuntime, MountedPage, QueryCtx, RenderCtx, RenderSink, RuntimeError,
     Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
@@ -43,8 +43,8 @@ impl LiveComponent for Gate {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("gate")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("gate");
     }
 }
 
@@ -82,6 +82,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, event_id: &str) -> ClientMes
             params: Vec::new(),
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     }
 }
 
@@ -225,8 +226,8 @@ impl LiveComponent for SlowDrop {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("slow")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("slow");
     }
 }
 

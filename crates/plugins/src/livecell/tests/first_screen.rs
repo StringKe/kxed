@@ -6,8 +6,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx,
-    RenderCtx,
+    Catalog, ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    RenderSink,
 };
 use serde_json::json;
 use tower::ServiceExt;
@@ -19,8 +19,8 @@ impl LiveComponent for Plain {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("plain")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("plain");
     }
 }
 
@@ -74,8 +74,8 @@ impl LiveComponent for Gone {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("gone page body")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("gone page body");
     }
 }
 
@@ -128,8 +128,8 @@ impl LiveComponent for Denied {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("unreachable")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("unreachable");
     }
 }
 

@@ -1,15 +1,12 @@
 use super::PendingTotpDisplay;
 use crate::livecell::fly::http::actions::qr;
 use crate::livecell::fly::http::forms::FieldIssue;
-use crate::livecell::fly::http::status;
+use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_livecell::sdui::Code;
-use kxed_livecell::{
-    elements::{HtmlButton, HtmlDetails, HtmlDiv, HtmlLi, HtmlP, HtmlSummary, HtmlUl, ToHtml},
-    Html,
-};
+use kxed_livecell::RenderSsr;
 
 pub(super) fn enrollment_page(
     accounts: &FlyAccounts,
@@ -21,45 +18,48 @@ pub(super) fn enrollment_page(
     let mut page = status::page(words, "fly-account-totp-enable", error);
     if let Some(display) = display {
         let text = |key: &str| {
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Html::text(&words.t(key)))
-                .to_html()
+            let content = words.t(key);
+            RenderedFragment::render(|sink| {
+                sink.buf.push_static("<p class=\"kxed-account-note\">");
+                sink.buf.push_escaped(&content);
+                sink.buf.push_static("</p>");
+            })
         };
-        let codes = HtmlUl::new()
-            .class("kxed-recovery-codes")
-            .children(display.recovery_codes.iter().map(|code| {
-                HtmlLi::new()
-                    .class("kxed-recovery-code")
-                    .child(Html::text(code))
-                    .to_html()
-            }))
-            .to_html();
+        let codes = RenderedFragment::render(|sink| {
+            sink.buf.push_static("<ul class=\"kxed-recovery-codes\">");
+            for code in &display.recovery_codes {
+                sink.buf.push_static("<li class=\"kxed-recovery-code\">");
+                sink.buf.push_escaped(code);
+                sink.buf.push_static("</li>");
+            }
+            sink.buf.push_static("</ul>");
+        });
         let secret_block = Code::block(display.secret.clone())
             .copyable()
-            .copy_label(words.t_or("fly-totp-copy-secret", "复制密钥", "Copy secret"))
-            .render();
-        let uri_details = HtmlDetails::new()
-            .class("kxed-totp-uri-details")
-            .child(
-                HtmlSummary::new()
-                    .class("kxed-account-note")
-                    .child(Html::text(&words.t_or(
-                        "fly-totp-uri-details",
-                        "查看 otpauth:// 配置链接",
-                        "Show otpauth:// setup URI",
-                    ))),
-            )
-            .child(
-                Code::block(display.uri.clone())
-                    .copyable()
-                    .copy_label(words.t_or("sdui-copy", "复制", "Copy"))
-                    .render(),
-            )
-            .to_html();
+            .copy_label(words.t_or("fly-totp-copy-secret", "复制密钥", "Copy secret"));
+        let uri_summary = words.t_or(
+            "fly-totp-uri-details",
+            "查看 otpauth:// 配置链接",
+            "Show otpauth:// setup URI",
+        );
+        let uri_code = Code::block(display.uri.clone())
+            .copyable()
+            .copy_label(words.t_or("sdui-copy", "复制", "Copy"));
+        let uri_details = RenderedFragment::render(|sink| {
+            sink.buf
+                .push_static("<details class=\"kxed-totp-uri-details\"><summary class=\"kxed-account-note\">");
+            sink.buf.push_escaped(&uri_summary);
+            sink.buf.push_static("</summary>");
+            uri_code.render_to(sink);
+            sink.buf.push_static("</details>");
+        });
         page = page.child(text("fly-account-totp-instructions"));
         if let Some(svg) = qr::render_svg(&display.uri, &words.t("fly-account-totp-enable")) {
-            page = page.child(HtmlDiv::new().class("kxed-totp-qr").child(svg).to_html());
+            page = page.child(RenderedFragment::render(|sink| {
+                sink.buf.push_static("<div class=\"kxed-totp-qr\">");
+                svg.render_to(sink);
+                sink.buf.push_static("</div>");
+            }));
         }
         page = page
             .child(secret_block)
@@ -68,21 +68,20 @@ pub(super) fn enrollment_page(
             .child(codes);
         if !display.recovery_codes.is_empty() {
             let joined_codes = display.recovery_codes.join("\n");
-            let copy_recovery = HtmlDiv::new()
-                .class("kxed-actions")
-                .child(
-                    HtmlButton::new()
-                        .r#type("button")
-                        .class("kxed-button kxed-button-outlined")
-                        .attr("data-kxed-size", "sm")
-                        .data("livecell-copy", joined_codes)
-                        .child(Html::text(&words.t_or(
-                            "fly-totp-copy-recovery",
-                            "复制全部恢复码",
-                            "Copy all recovery codes",
-                        ))),
-                )
-                .to_html();
+            let copy_label = words.t_or(
+                "fly-totp-copy-recovery",
+                "复制全部恢复码",
+                "Copy all recovery codes",
+            );
+            let copy_recovery = RenderedFragment::render(|sink| {
+                sink.buf.push_static(
+                    "<div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-livecell-copy=\"",
+                );
+                sink.buf.push_attr_escaped(&joined_codes);
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&copy_label);
+                sink.buf.push_static("</button></div>");
+            });
             page = page.child(copy_recovery);
         }
     }

@@ -1,13 +1,10 @@
 use super::ua::{parse_user_agent, truncate_user_agent};
 use crate::auth::AuthSessionInfo;
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{
-    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
-    HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
-};
 use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Size};
-use kxed_livecell::Html as Content;
+use kxed_livecell::{RenderSink, RenderSsr};
 
 pub(super) fn session_list(
     accounts: &FlyAccounts,
@@ -16,72 +13,69 @@ pub(super) fn session_list(
     current_session_id: &str,
     csrf: &str,
     return_to: Option<&str>,
-) -> Content {
+) -> RenderedFragment {
     let t = |key: &str| words.t(key);
     let has_others = sessions
         .iter()
         .any(|session| session.id != current_session_id);
-    let mut header = HtmlDiv::new()
-        .class("kxed-fly-sessions-header")
-        .child(HtmlH2::new().child(Content::text(&t("fly-sessions-list-heading"))));
-    if has_others {
-        header = header.child(revoke_others_control(accounts, words, csrf, return_to));
-    }
-    let body = if sessions.is_empty() {
-        EmptyState::make()
-            .title(t("fly-sessions-empty"))
-            .description(t("fly-sessions-empty-description"))
-            .render()
-    } else {
-        let cols = [
-            "fly-sessions-device",
-            "fly-sessions-ip",
-            "fly-sessions-created-at",
-            "fly-sessions-last-seen-at",
-            "fly-sessions-expires-at",
-            "fly-sessions-actions",
-        ];
-        let head = HtmlThead::new().child(
-            HtmlTr::new().children(
-                cols.into_iter()
-                    .map(|key| HtmlTh::new().child(Content::text(&t(key))).to_html()),
-            ),
-        );
-        let rows = sessions.iter().map(|info| {
-            session_row(
-                accounts,
-                words,
-                info,
-                info.id == current_session_id,
-                csrf,
-                return_to,
-            )
-        });
-        HtmlDiv::new()
-            .class("kxed-fly-sessions-table-wrap")
-            .child(
-                HtmlTable::new()
-                    .class("kxed-fly-sessions-table")
-                    .child(head)
-                    .child(HtmlTbody::new().children(rows)),
-            )
-            .to_html()
-    };
-    HtmlDiv::new()
-        .class("kxed-account-form")
-        .child(header)
-        .child(body)
-        .to_html()
+    RenderedFragment::render(|sink| {
+        sink.buf
+            .push_static("<div class=\"kxed-account-form\"><div class=\"kxed-fly-sessions-header\"><h2>");
+        sink.buf.push_escaped(&t("fly-sessions-list-heading"));
+        sink.buf.push_static("</h2>");
+        if has_others {
+            render_revoke_others_control(accounts, words, csrf, return_to, sink);
+        }
+        sink.buf.push_static("</div>");
+        if sessions.is_empty() {
+            EmptyState::make()
+                .title(t("fly-sessions-empty"))
+                .description(t("fly-sessions-empty-description"))
+                .render_to(sink);
+        } else {
+            let cols = [
+                "fly-sessions-device",
+                "fly-sessions-ip",
+                "fly-sessions-created-at",
+                "fly-sessions-last-seen-at",
+                "fly-sessions-expires-at",
+                "fly-sessions-actions",
+            ];
+            sink.buf.push_static(
+                "<div class=\"kxed-fly-sessions-table-wrap\"><table class=\"kxed-fly-sessions-table\"><thead><tr>",
+            );
+            for key in cols {
+                sink.buf.push_static("<th>");
+                sink.buf.push_escaped(&t(key));
+                sink.buf.push_static("</th>");
+            }
+            sink.buf.push_static("</tr></thead><tbody>");
+            for info in sessions {
+                render_session_row(
+                    accounts,
+                    words,
+                    info,
+                    info.id == current_session_id,
+                    csrf,
+                    return_to,
+                    sink,
+                );
+            }
+            sink.buf.push_static("</tbody></table></div>");
+        }
+        sink.buf.push_static("</div>");
+    })
 }
 
-fn session_row(
+fn render_session_row(
     accounts: &FlyAccounts,
     words: &Words,
     info: &AuthSessionInfo,
     is_current: bool,
     csrf: &str,
     return_to: Option<&str>,
-) -> Content {
+    sink: &mut RenderSink<'_>,
+) {
     let t = |key: &str| words.t(key);
     let raw_ua = info
         .user_agent
@@ -91,153 +85,124 @@ fn session_row(
     let label = parse_user_agent(raw_ua)
         .or_else(|| truncate_user_agent(raw_ua, 32))
         .unwrap_or_else(|| t("fly-sessions-device-unknown"));
-    let mut device_cell = HtmlDiv::new().class("kxed-fly-sessions-device").child(
-        HtmlSpan::new()
-            .class("kxed-fly-sessions-device-name")
-            .child(Content::text(&label)),
-    );
+    sink.buf
+        .push_static("<tr><td><div class=\"kxed-fly-sessions-device\"");
     if let Some(ua) = raw_ua {
-        device_cell = device_cell.attr("title", ua);
+        sink.buf.push_static(" title=\"");
+        sink.buf.push_attr_escaped(ua);
+        sink.buf.push_static("\"");
     }
+    sink.buf
+        .push_static("><span class=\"kxed-fly-sessions-device-name\">");
+    sink.buf.push_escaped(&label);
+    sink.buf.push_static("</span>");
     if is_current {
-        device_cell = device_cell.child(
-            Badge::make(t("fly-sessions-current"))
-                .color(Color::Success)
-                .size(Size::Sm)
-                .render(),
-        );
+        Badge::make(t("fly-sessions-current"))
+            .color(Color::Success)
+            .size(Size::Sm)
+            .render_to(sink);
     }
     let ip_text = info
         .ip
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| t("fly-sessions-ip-unknown"));
-    let ip_cell = HtmlSpan::new()
-        .class("kxed-fly-sessions-meta")
-        .child(Content::text(&ip_text))
-        .to_html();
-    let action_cell = if is_current {
-        HtmlSpan::new()
-            .class("kxed-fly-sessions-current-note")
-            .child(Content::text(&t("fly-sessions-current-note")))
-            .to_html()
-    } else {
-        revoke_session_control(accounts, words, &info.id, csrf, return_to)
-    };
     let tz = words.timezone();
-    HtmlTr::new()
-        .child(HtmlTd::new().child(device_cell.to_html()))
-        .child(HtmlTd::new().child(ip_cell))
-        .child(
-            HtmlTd::new()
-                .class("kxed-fly-sessions-meta")
-                .child(render_timestamp_in_tz(info.created_at, tz)),
-        )
-        .child(
-            HtmlTd::new()
-                .class("kxed-fly-sessions-meta")
-                .child(render_timestamp_in_tz(info.last_seen_at, tz)),
-        )
-        .child(
-            HtmlTd::new()
-                .class("kxed-fly-sessions-meta")
-                .child(render_timestamp_in_tz(info.expires_at, tz)),
-        )
-        .child(
-            HtmlTd::new()
-                .class("kxed-fly-sessions-actions-cell")
-                .child(action_cell),
-        )
-        .to_html()
+    sink.buf
+        .push_static("</div></td><td><span class=\"kxed-fly-sessions-meta\">");
+    sink.buf.push_escaped(&ip_text);
+    sink.buf
+        .push_static("</span></td><td class=\"kxed-fly-sessions-meta\">");
+    render_timestamp_in_tz(info.created_at, tz).render_to(sink);
+    sink.buf
+        .push_static("</td><td class=\"kxed-fly-sessions-meta\">");
+    render_timestamp_in_tz(info.last_seen_at, tz).render_to(sink);
+    sink.buf
+        .push_static("</td><td class=\"kxed-fly-sessions-meta\">");
+    render_timestamp_in_tz(info.expires_at, tz).render_to(sink);
+    sink.buf
+        .push_static("</td><td class=\"kxed-fly-sessions-actions-cell\">");
+    if is_current {
+        sink.buf
+            .push_static("<span class=\"kxed-fly-sessions-current-note\">");
+        sink.buf.push_escaped(&t("fly-sessions-current-note"));
+        sink.buf.push_static("</span>");
+    } else {
+        render_revoke_session_control(accounts, words, &info.id, csrf, return_to, sink);
+    }
+    sink.buf.push_static("</td></tr>");
 }
 
-fn revoke_session_control(
+fn render_revoke_session_control(
     accounts: &FlyAccounts,
     words: &Words,
     session_id: &str,
     csrf: &str,
     return_to: Option<&str>,
-) -> Content {
+    sink: &mut RenderSink<'_>,
+) {
     let t = |key: &str| words.t(key);
-    let mut form = HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", accounts.path("sessions/revoke"))
-        .attr("data-kxed-submit-guard", "true")
-        .child(hidden_input("csrf", csrf))
-        .child(hidden_input("session_id", session_id));
-    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
-        form = form.child(hidden_input("return_to", &back));
-    }
-    form = form.child(
-        HtmlButton::new()
-            .r#type("submit")
-            .class("kxed-button kxed-color-danger")
-            .attr("data-kxed-size", "sm")
-            .child(Content::text(&t("fly-sessions-revoke-confirm-action"))),
+    let action = accounts.path("sessions/revoke");
+    sink.buf.push_static(
+        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
     );
-    HtmlDetails::new()
-        .class("kxed-fly-sessions-details")
-        .child(
-            HtmlSummary::new()
-                .class("kxed-button kxed-button-outlined kxed-color-danger")
-                .attr("data-kxed-size", "sm")
-                .child(Content::text(&t("fly-sessions-revoke"))),
-        )
-        .child(
-            HtmlP::new()
-                .class("kxed-fly-sessions-confirm")
-                .child(Content::text(&t("fly-sessions-revoke-confirm"))),
-        )
-        .child(form)
-        .to_html()
+    sink.buf.push_escaped(&t("fly-sessions-revoke"));
+    sink.buf
+        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
+    sink.buf.push_escaped(&t("fly-sessions-revoke-confirm"));
+    sink.buf.push_static("</p><form method=\"post\" action=\"");
+    sink.buf.push_attr_escaped(&action);
+    sink.buf.push_static("\" data-kxed-submit-guard=\"true\">");
+    write_hidden_input("csrf", csrf, sink);
+    write_hidden_input("session_id", session_id, sink);
+    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
+        write_hidden_input("return_to", &back, sink);
+    }
+    sink.buf.push_static(
+        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
+    );
+    sink.buf
+        .push_escaped(&t("fly-sessions-revoke-confirm-action"));
+    sink.buf.push_static("</button></form></details>");
 }
 
-fn revoke_others_control(
+fn render_revoke_others_control(
     accounts: &FlyAccounts,
     words: &Words,
     csrf: &str,
     return_to: Option<&str>,
-) -> Content {
+    sink: &mut RenderSink<'_>,
+) {
     let t = |key: &str| words.t(key);
-    let mut form = HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", accounts.path("sessions/revoke-others"))
-        .attr("data-kxed-submit-guard", "true")
-        .child(hidden_input("csrf", csrf));
-    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
-        form = form.child(hidden_input("return_to", &back));
-    }
-    form = form.child(
-        HtmlButton::new()
-            .r#type("submit")
-            .class("kxed-button kxed-color-danger")
-            .attr("data-kxed-size", "sm")
-            .child(Content::text(&t(
-                "fly-sessions-revoke-others-confirm-action",
-            ))),
+    let action = accounts.path("sessions/revoke-others");
+    sink.buf.push_static(
+        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
     );
-    HtmlDetails::new()
-        .class("kxed-fly-sessions-details")
-        .child(
-            HtmlSummary::new()
-                .class("kxed-button kxed-button-outlined kxed-color-danger")
-                .attr("data-kxed-size", "sm")
-                .child(Content::text(&t("fly-sessions-revoke-others"))),
-        )
-        .child(
-            HtmlP::new()
-                .class("kxed-fly-sessions-confirm")
-                .child(Content::text(&t("fly-sessions-revoke-others-confirm"))),
-        )
-        .child(form)
-        .to_html()
+    sink.buf.push_escaped(&t("fly-sessions-revoke-others"));
+    sink.buf
+        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
+    sink.buf
+        .push_escaped(&t("fly-sessions-revoke-others-confirm"));
+    sink.buf.push_static("</p><form method=\"post\" action=\"");
+    sink.buf.push_attr_escaped(&action);
+    sink.buf.push_static("\" data-kxed-submit-guard=\"true\">");
+    write_hidden_input("csrf", csrf, sink);
+    if let Some(back) = return_to.and_then(|path| accounts.return_path(path)) {
+        write_hidden_input("return_to", &back, sink);
+    }
+    sink.buf.push_static(
+        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
+    );
+    sink.buf
+        .push_escaped(&t("fly-sessions-revoke-others-confirm-action"));
+    sink.buf.push_static("</button></form></details>");
 }
 
-fn hidden_input(name: &str, value: &str) -> Content {
-    HtmlInput::new()
-        .r#type("hidden")
-        .attr("name", name)
-        .attr("value", value)
-        .to_html()
+fn write_hidden_input(name: &str, value: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<input type=\"hidden\" name=\"");
+    sink.buf.push_attr_escaped(name);
+    sink.buf.push_static("\" value=\"");
+    sink.buf.push_attr_escaped(value);
+    sink.buf.push_static("\">");
 }
 
 #[cfg(test)]
@@ -280,7 +245,7 @@ mod tests {
             FlyAccounts::new("/account", "/admin", Arc::new(DummyService)).expect("valid accounts");
         let words = Words::english();
         let rendered = session_list(&accounts, &words, &[], "current-id", "csrf-tok", None);
-        let html = rendered.__rendered();
+        let html = rendered.as_str();
         assert!(html.contains("No active sessions"), "{html}");
         assert!(!html.contains("sessions/revoke-others"), "{html}");
     }
@@ -327,7 +292,7 @@ mod tests {
             },
         ];
         let rendered = session_list(&accounts, &words, &sessions, "current-id", "csrf-tok", None);
-        let html = rendered.__rendered();
+        let html = rendered.as_str();
         assert_eq!(
             html.matches(r#"data-kxed-submit-guard="true""#).count(),
             2,

@@ -1,13 +1,11 @@
 use crate::livecell::fly::http::forms::FieldIssue;
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{session as fly_session, Failure};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
-use kxed_livecell::elements::{
-    HtmlButton, HtmlDiv, HtmlH2, HtmlLi, HtmlP, HtmlSection, HtmlUl, ToHtml,
-};
 use kxed_livecell::fly::account::{AccountForm, AccountInput};
-use kxed_livecell::{Html as Content, Viewer};
+use kxed_livecell::Viewer;
 use serde::{Deserialize, Serialize};
 
 /// 绑定 TOTP 确认或重新生成恢复码后写入当前会话的一次性明文恢复码槽，读取一次即销毁。
@@ -56,41 +54,33 @@ pub(super) fn render_recovery_codes_card(
     words: &Words,
     heading: &str,
     codes: &[String],
-) -> Content {
-    let list = HtmlUl::new()
-        .class("kxed-recovery-codes")
-        .children(codes.iter().map(|code| {
-            HtmlLi::new()
-                .class("kxed-recovery-code")
-                .child(Content::text(code))
-                .to_html()
-        }))
-        .to_html();
-    let copy_action = HtmlDiv::new()
-        .class("kxed-actions")
-        .child(
-            HtmlButton::new()
-                .r#type("button")
-                .class("kxed-button kxed-button-outlined")
-                .attr("data-kxed-size", "sm")
-                .data("livecell-copy", codes.join("\n"))
-                .child(Content::text(&words.t("fly-totp-copy-recovery"))),
-        )
-        .to_html();
-    HtmlSection::new()
-        .class("kxed-account-group")
-        .attr("data-kxed-recovery-codes-once", "true")
-        .child(
-            HtmlH2::new()
-                .class("kxed-account-group-title")
-                .child(Content::text(heading)),
-        )
-        .child(HtmlP::new().class("kxed-account-note").child(Content::text(
-            &words.t("fly-account-recovery-codes-once-hint"),
-        )))
-        .child(list)
-        .child(copy_action)
-        .to_html()
+) -> RenderedFragment {
+    let hint = words.t("fly-account-recovery-codes-once-hint");
+    let joined = codes.join("\n");
+    let copy_label = words.t("fly-totp-copy-recovery");
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static(
+            "<section class=\"kxed-account-group\" data-kxed-recovery-codes-once=\"true\"><h2 class=\"kxed-account-group-title\">",
+        );
+        sink.buf.push_escaped(heading);
+        sink.buf
+            .push_static("</h2><p class=\"kxed-account-note\">");
+        sink.buf.push_escaped(&hint);
+        sink.buf
+            .push_static("</p><ul class=\"kxed-recovery-codes\">");
+        for code in codes {
+            sink.buf.push_static("<li class=\"kxed-recovery-code\">");
+            sink.buf.push_escaped(code);
+            sink.buf.push_static("</li>");
+        }
+        sink.buf.push_static(
+            "</ul><div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-livecell-copy=\"",
+        );
+        sink.buf.push_attr_escaped(&joined);
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&copy_label);
+        sink.buf.push_static("</button></div></section>");
+    })
 }
 
 pub(super) fn regenerate_form(

@@ -206,7 +206,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
 
 impl super::FlyDatabaseAccountPlugin {
     /// 同 [`super::FlyAccountPlugin::with_render_hook`]：在账户与认证页标准插槽位置注册异步渲染 Hook。
-    pub fn with_render_hook<F, Fut>(
+    pub fn with_render_hook<F, Fut, V>(
         self,
         slot: super::AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -214,13 +214,14 @@ impl super::FlyDatabaseAccountPlugin {
     ) -> Self
     where
         F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
         self.with_accounts(|accounts| accounts.with_render_hook(slot, scope, renderer))
     }
 
     /// 同 [`super::FlyAccountPlugin::with_render_hook_weighted`]：注册带权重的异步渲染 Hook。
-    pub fn with_render_hook_weighted<F, Fut>(
+    pub fn with_render_hook_weighted<F, Fut, V>(
         self,
         slot: super::AccountHook,
         scope: kxed_livecell::hooks::HookScope,
@@ -229,7 +230,8 @@ impl super::FlyDatabaseAccountPlugin {
     ) -> Self
     where
         F: Fn(super::AccountPageCtx) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Option<kxed_livecell::Html>> + Send + 'static,
+        Fut: std::future::Future<Output = Option<V>> + Send + 'static,
+        V: kxed_livecell::RenderSsr + Send + 'static,
     {
         self.with_accounts(|accounts| {
             accounts.with_render_hook_weighted(slot, scope, weight, renderer)

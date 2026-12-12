@@ -257,6 +257,7 @@ livecell = [
     "dep:kxed-duration",
     "dep:kxed-livecell",
     "dep:kxed-runtime",
+    "dep:kxed-view",
     "kxed-runtime/procedure",
     "dep:percent-encoding",
     "dep:serde",
@@ -699,7 +700,7 @@ settings = [
     "dep:tower",
     "dep:tracing",
 ]
-settings-fly = ["settings", "dep:kxed-livecell", "kxed-livecell/fly"]
+settings-fly = ["settings", "dep:kxed-livecell", "dep:kxed-view", "kxed-livecell/fly"]
 
 state-machine = [
     "dep:kxed-duration",

@@ -3,7 +3,7 @@ use crate::auth::{PasskeyConfig, PasskeyConfigError, PasskeyStore, SharedPasskey
 use kxed_livecell::fly::account::{AccountError, AccountLifecycleSink, AccountProfile};
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
 use kxed_livecell::sdui::{Brand, SchemaRender};
-use kxed_livecell::{Html, Language, RenderCtx, Viewer};
+use kxed_livecell::{Language, RenderCtx, Viewer};
 use std::sync::Arc;
 
 impl FlyAccounts {
@@ -158,14 +158,14 @@ impl FlyAccounts {
         &self,
         return_to: Option<&str>,
         language: &Language,
-    ) -> Option<Html> {
+    ) -> Option<String> {
         if let Some(explicit) = self.account_brand.as_ref() {
             return Some(explicit.clone());
         }
         let shell = self.resolve_panel_shell(return_to)?;
         let ctx = RenderCtx::new("kxed-account-brand", 0)
             .with_locale(language.locale(), language.catalog());
-        Some(ctx.render(shell.brand))
+        Some(ctx.render_to_string(shell.brand))
     }
 
     /// 降级 `PanelLayout` 用的 `Brand`：未显式覆盖时直接继承宿主 Panel 的 `Brand`。

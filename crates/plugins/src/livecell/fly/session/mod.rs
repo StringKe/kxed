@@ -8,7 +8,7 @@ use kxed_livecell::fly::account::{
     McpGuideConfig, SharedAccountService, Tenancy,
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
-use kxed_livecell::{Html, Text};
+use kxed_livecell::Text;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -95,7 +95,7 @@ pub struct FlyAccounts {
     login_field: LoginFieldConfig,
     login_subheading: Option<Text>,
     /// 账户页顶栏与登录页面板上的品牌标识，应用不给时账户页不带品牌。
-    account_brand: Option<Html>,
+    account_brand: Option<String>,
     /// 完整应用启动器（App Launcher）跳转地址，启动后写入 `Installed` 实现跨克隆共享。
     pub(in crate::livecell::fly) app_launcher_url: Option<Arc<str>>,
     /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。

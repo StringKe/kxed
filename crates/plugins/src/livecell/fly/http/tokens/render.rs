@@ -1,19 +1,16 @@
-use super::abilities::abilities_block;
-use super::list::{hidden_input, token_list};
-use super::select::expiry_select;
+use super::abilities::render_abilities_block;
+use super::list::{token_list, write_hidden_input};
+use super::select::render_expiry_select;
 use super::PageView;
-use crate::livecell::fly::http::status;
+use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{
-    HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlLabel, HtmlSection, ToHtml,
-};
 use kxed_livecell::fly::account::{
-    expiry_choices, render_mcp_guide, AccountPage, AccountProfile, ApiTokenError, ApiTokenService,
-    ApiTokenSummary, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS,
+    expiry_choices, render_mcp_guide_to, AccountPage, AccountProfile, ApiTokenError,
+    ApiTokenService, ApiTokenSummary, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS,
 };
 use kxed_livecell::sdui::{Alert, Code};
-use kxed_livecell::{Html as Content, MessageArg, Viewer};
+use kxed_livecell::{MessageArg, RenderSsr, Viewer};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 pub(super) fn tokens_url(accounts: &FlyAccounts, return_to: Option<&str>) -> String {
@@ -54,16 +51,14 @@ pub(super) fn build_page(
         };
         page = status::with(
             page,
-            Alert::warning(t("fly-api-tokens-paused-title"))
-                .description(description)
-                .render(),
+            Alert::warning(t("fly-api-tokens-paused-title")).description(description),
         );
     }
     let impersonating = viewer.impersonator().is_some();
     if impersonating {
         page = status::with(
             page,
-            Alert::warning(t("fly-api-tokens-impersonation-forbidden")).render(),
+            Alert::warning(t("fly-api-tokens-impersonation-forbidden")),
         );
     }
     if let Some(error) = view.error {
@@ -73,7 +68,7 @@ pub(super) fn build_page(
                 alert = alert.description(reason.to_owned());
             }
         }
-        page = status::with(page, alert.render());
+        page = status::with(page, alert);
     } else if let Some(notice) = view.notice {
         page = status::with_notice(page, words, notice);
     }
@@ -91,36 +86,34 @@ pub(super) fn build_page(
     if paused_reason.is_none() {
         if let Some(guide) = accounts.mcp_guide() {
             let lang = words.locale().to_string();
-            page = page.card(guide.resolved_title(&lang), render_mcp_guide(guide, &lang));
+            page = page.card(
+                guide.resolved_title(&lang),
+                RenderedFragment::render(|sink| render_mcp_guide_to(guide, &lang, sink)),
+            );
         }
     }
     page
 }
 
-fn reveal_block(words: &Words, issued: &IssuedApiToken) -> Content {
+fn reveal_block(words: &Words, issued: &IssuedApiToken) -> RenderedFragment {
     let t = |key: &str| words.t(key);
     let warning = Alert::warning(t("fly-api-tokens-reveal-title"))
-        .description(t("fly-api-tokens-reveal-warning"))
-        .render();
+        .description(t("fly-api-tokens-reveal-warning"));
     let code = Code::block(issued.plain_token.clone())
         .copyable()
-        .copy_label(t("fly-api-tokens-copy"))
-        .render();
-    let dismiss = HtmlDiv::new().class("kxed-fly-pat-reveal-actions").child(
-        HtmlButton::new()
-            .r#type("button")
-            .class("kxed-button kxed-button-outlined")
-            .attr("data-kxed-size", "sm")
-            .attr("data-kxed-dismiss-target", ".kxed-fly-pat-reveal")
-            .child(Content::text(&t("fly-api-tokens-dismiss"))),
-    );
-    HtmlSection::new()
-        .class("kxed-fly-pat-reveal")
-        .attr("role", "status")
-        .child(warning)
-        .child(code)
-        .child(dismiss)
-        .to_html()
+        .copy_label(t("fly-api-tokens-copy"));
+    let dismiss_label = t("fly-api-tokens-dismiss");
+    RenderedFragment::render(|sink| {
+        sink.buf
+            .push_static("<section class=\"kxed-fly-pat-reveal\" role=\"status\">");
+        warning.render_to(sink);
+        code.render_to(sink);
+        sink.buf.push_static(
+            "<div class=\"kxed-fly-pat-reveal-actions\"><button type=\"button\" class=\"kxed-button kxed-button-outlined\" data-kxed-size=\"sm\" data-kxed-dismiss-target=\".kxed-fly-pat-reveal\">",
+        );
+        sink.buf.push_escaped(&dismiss_label);
+        sink.buf.push_static("</button></div></section>");
+    })
 }
 
 fn issue_form(
@@ -129,52 +122,17 @@ fn issue_form(
     csrf: &str,
     impersonating: bool,
     view: &PageView<'_>,
-) -> Content {
+) -> RenderedFragment {
     let t = |key: &str| words.t(key);
     let catalog = accounts.api_tokens_catalog().unwrap_or(&[]);
     let choices = expiry_choices(accounts.max_expiry_days());
-    let mut form = HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", accounts.path("tokens"))
-        .class("kxed-fly-pat-form")
-        .child(HtmlH2::new().child(Content::text(&t("fly-api-tokens-create-heading"))))
-        .child(hidden_input("csrf", csrf));
-    if let Some(return_to) = view.return_to.and_then(|path| accounts.return_path(path)) {
-        form = form.child(hidden_input("return_to", &return_to));
-    }
-    let mut name_input = HtmlInput::new()
-        .class("kxed-input")
-        .r#type("text")
-        .attr("id", "kxed-fly-pat-name")
-        .attr("name", "name")
-        .attr("value", &view.draft.name)
-        .attr("maxlength", MAX_API_TOKEN_NAME_CHARS.to_string())
-        .attr(
-            "placeholder",
-            words.t_or(
-                "fly-api-tokens-name-placeholder",
-                "例如：Claude MCP、CI 部署脚本",
-                "e.g. Claude MCP, CI deploy script",
-            ),
-        )
-        .attr("autocomplete", "off")
-        .attr("data-1p-ignore", "true")
-        .attr("required", "");
-    if impersonating {
-        name_input = name_input.attr("disabled", "");
-    }
-    let name_field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .class("kxed-label")
-                .attr("for", "kxed-fly-pat-name")
-                .child(Content::text(&t("fly-api-tokens-name"))),
-        )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(name_input));
-
-    let abilities_block = abilities_block(words, catalog, impersonating, &view.draft.abilities);
-
+    let action = accounts.path("tokens");
+    let return_to = view.return_to.and_then(|path| accounts.return_path(path));
+    let placeholder = words.t_or(
+        "fly-api-tokens-name-placeholder",
+        "例如：Claude MCP、CI 部署脚本",
+        "e.g. Claude MCP, CI deploy script",
+    );
     let expires_label = t("fly-api-tokens-expires-in");
     let expiry_options: Vec<(String, String)> = choices
         .into_iter()
@@ -186,41 +144,60 @@ fn issue_form(
             (days.to_string(), label)
         })
         .collect();
-    let select = expiry_select(
-        &expires_label,
-        &view.draft.expires_in_days.to_string(),
-        &expiry_options,
-        impersonating,
-    );
-    let expiry_field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .class("kxed-label")
-                .attr("for", "kxed-fly-pat-expiry")
-                .child(Content::text(&expires_label)),
-        )
-        .child(select);
-
-    let mut submit = HtmlButton::new()
-        .r#type("submit")
-        .class("kxed-button kxed-color-primary")
-        .child(Content::text(&t("fly-api-tokens-create")));
-    if impersonating {
-        submit = submit.attr("disabled", "");
-    }
-    let fields = HtmlDiv::new()
-        .class("kxed-fly-pat-inline-fields")
-        .child(name_field)
-        .child(expiry_field);
-    if catalog.is_empty() {
-        form.child(fields).child(submit).to_html()
-    } else {
-        form.child(fields)
-            .child(abilities_block)
-            .child(submit)
-            .to_html()
-    }
+    let selected_days = view.draft.expires_in_days.to_string();
+    let max_len = MAX_API_TOKEN_NAME_CHARS.to_string();
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static("<form method=\"post\" action=\"");
+        sink.buf.push_attr_escaped(&action);
+        sink.buf.push_static("\" class=\"kxed-fly-pat-form\"><h2>");
+        sink.buf.push_escaped(&t("fly-api-tokens-create-heading"));
+        sink.buf.push_static("</h2>");
+        write_hidden_input("csrf", csrf, sink);
+        if let Some(return_to) = return_to.as_deref() {
+            write_hidden_input("return_to", return_to, sink);
+        }
+        sink.buf.push_static(
+            "<div class=\"kxed-fly-pat-inline-fields\"><div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-name\">",
+        );
+        sink.buf.push_escaped(&t("fly-api-tokens-name"));
+        sink.buf.push_static(
+            "</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"text\" id=\"kxed-fly-pat-name\" name=\"name\" value=\"",
+        );
+        sink.buf.push_attr_escaped(&view.draft.name);
+        sink.buf.push_static("\" maxlength=\"");
+        sink.buf.push_attr_escaped(&max_len);
+        sink.buf.push_static("\" placeholder=\"");
+        sink.buf.push_attr_escaped(&placeholder);
+        sink.buf
+            .push_static("\" autocomplete=\"off\" data-1p-ignore=\"true\" required");
+        if impersonating {
+            sink.buf.push_static(" disabled");
+        }
+        sink.buf.push_static(
+            "></div></div><div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-expiry\">",
+        );
+        sink.buf.push_escaped(&expires_label);
+        sink.buf.push_static("</label>");
+        render_expiry_select(
+            &expires_label,
+            &selected_days,
+            &expiry_options,
+            impersonating,
+            sink,
+        );
+        sink.buf.push_static("</div></div>");
+        if !catalog.is_empty() {
+            render_abilities_block(words, catalog, impersonating, &view.draft.abilities, sink);
+        }
+        sink.buf
+            .push_static("<button type=\"submit\" class=\"kxed-button kxed-color-primary\"");
+        if impersonating {
+            sink.buf.push_static(" disabled");
+        }
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(&t("fly-api-tokens-create"));
+        sink.buf.push_static("</button></form>");
+    })
 }
 
 #[cfg(test)]
@@ -279,7 +256,7 @@ mod tests {
             draft: &draft,
         };
         let rendered = issue_form(&accounts, &words, "csrf-tok", false, &view);
-        let html = rendered.__rendered();
+        let html = rendered.as_str();
         assert!(html.contains("kxed-fly-pat-inline-fields"), "{html}");
         assert!(html.contains("placeholder=\""), "{html}");
         assert!(html.contains("kxed-fly-pat-abilities"), "{html}");
@@ -300,7 +277,7 @@ mod tests {
             plain_token: "kx_tok_secret_value".to_owned(),
         };
         let rendered = reveal_block(&words, &issued);
-        let html = rendered.__rendered();
+        let html = rendered.as_str();
         assert!(
             html.contains(r#"data-kxed-dismiss-target=".kxed-fly-pat-reveal""#),
             "{html}"

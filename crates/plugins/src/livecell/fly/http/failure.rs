@@ -85,7 +85,10 @@ impl IntoResponse for Failure {
     }
 }
 
-fn failure_page(words: &Words, block: kxed_livecell::Html) -> Response {
+fn failure_page(
+    words: &Words,
+    block: impl kxed_livecell::RenderSsr + Send + Sync + 'static,
+) -> Response {
     let title = words.t("fly-account-request-failed");
     let page = status::with(words.page(title), block);
     protected(axum::response::Html(words.render_account_page(page, "")).into_response())

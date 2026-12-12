@@ -32,7 +32,7 @@ async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
         .mount("/ops/features", None, operator.clone())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
 
     assert!(html.contains("Maintenance Banner"), "{html}");
     assert!(!html.contains("kxed-features-scope-toggle"), "{html}");
@@ -123,7 +123,7 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
         .mount("/ops/features", None, operator.clone())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
 
     assert!(
         row_slice(html, "billing-v2").contains("Scopes (1)"),

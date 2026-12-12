@@ -3,9 +3,8 @@
 use super::render::text;
 use super::{SCOPE_RESET, SCOPE_SAVE};
 use crate::settings::{FeatureSummary, ScopeOption};
-use kxed_livecell::elements::{HtmlCode, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 use kxed_livecell::fly::sdui::{
-    Alert, Badge, Button, Color, Html, PageLanguage, RenderCtx, Schema, SchemaRender, Select,
+    Alert, Badge, Button, Color, PageLanguage, RenderCtx, RenderSink, Schema, SchemaRender, Select,
     SelectOption, Size, TextInput, Toggle,
 };
 use serde_json::json;
@@ -50,29 +49,21 @@ pub(super) fn render_expanded_row(
     item: &FeatureSummary,
     input: ScopeInput<'_>,
     load_error: bool,
-) -> Html {
-    let mut panel = HtmlDiv::new().class("kxed-features-scope-panel");
+    sink: &mut RenderSink<'_>,
+) {
+    sink.buf.push_static(
+        r#"<tr class="kxed-table-expanded-row"><td class="kxed-table-expanded-cell" colspan="3"><div class="kxed-features-scope-panel">"#,
+    );
     if load_error {
-        panel = panel.child(ctx.render(Alert::warning(text(
-            ctx,
-            "features-scope-options-load-failed",
-        ))));
+        ctx.render(
+            Alert::warning(text(ctx, "features-scope-options-load-failed")),
+            sink,
+        );
     }
     if !item.scopes.is_empty() {
-        let mut list = HtmlDiv::new().class("kxed-features-scope-list");
+        sink.buf
+            .push_static(r#"<div class="kxed-features-scope-list">"#);
         for entry in &item.scopes {
-            let badge = if entry.active {
-                ctx.render(Badge::make(text(ctx, "features-scope-enabled")).color(Color::Success))
-            } else {
-                ctx.render(Badge::make(text(ctx, "features-scope-disabled")).color(Color::Danger))
-            };
-            let reset = ctx.render(
-                Button::make(text(ctx, "features-scope-reset"))
-                    .ghost()
-                    .size(Size::Sm)
-                    .action(SCOPE_RESET.to_owned())
-                    .arguments(vec![json!(item.name), json!(entry.scope)]),
-            );
             let matched_label = match input {
                 ScopeInput::Select(options) => options
                     .iter()
@@ -81,65 +72,61 @@ pub(super) fn render_expanded_row(
                     .filter(|label| *label != entry.scope),
                 ScopeInput::CustomInput => None,
             };
-            let mut info = HtmlDiv::new().class("kxed-features-scope-row-info");
+            sink.buf.push_static(
+                r#"<div class="kxed-features-scope-row"><div class="kxed-features-scope-row-info">"#,
+            );
             if let Some(label) = matched_label {
-                info = info.child(
-                    HtmlSpan::new()
-                        .class("kxed-features-scope-label")
-                        .child(Html::text(label)),
+                sink.buf
+                    .push_static(r#"<span class="kxed-features-scope-label">"#);
+                sink.buf.push_escaped(label);
+                sink.buf.push_static("</span>");
+            }
+            sink.buf.push_static(r#"<code class="kxed-features-key">"#);
+            sink.buf.push_escaped(&entry.scope);
+            sink.buf.push_static("</code>");
+            if entry.active {
+                ctx.render(
+                    Badge::make(text(ctx, "features-scope-enabled")).color(Color::Success),
+                    sink,
+                );
+            } else {
+                ctx.render(
+                    Badge::make(text(ctx, "features-scope-disabled")).color(Color::Danger),
+                    sink,
                 );
             }
-            info = info
-                .child(
-                    HtmlCode::new()
-                        .class("kxed-features-key")
-                        .child(Html::text(&entry.scope)),
-                )
-                .child(badge);
-            list = list.child(
-                HtmlDiv::new()
-                    .class("kxed-features-scope-row")
-                    .child(info)
-                    .child(reset),
+            sink.buf.push_static("</div>");
+            ctx.render(
+                Button::make(text(ctx, "features-scope-reset"))
+                    .ghost()
+                    .size(Size::Sm)
+                    .action(SCOPE_RESET.to_owned())
+                    .arguments(vec![json!(item.name), json!(entry.scope)]),
+                sink,
             );
+            sink.buf.push_static("</div>");
         }
-        panel = panel.child(list);
+        sink.buf.push_static("</div>");
     }
 
-    let submit = ctx.render(
+    sink.buf.push_static(
+        r#"<div class="kxed-features-scope-form" data-livecell-validate-scope="true"><p class="kxed-features-scope-form-title">"#,
+    );
+    sink.buf
+        .push_escaped(&text(ctx, "features-scope-form-heading"));
+    sink.buf
+        .push_static(r#"</p><div class="kxed-features-scope-form-fields">"#);
+    ctx.render(scope_form_schema(ctx, input), sink);
+    sink.buf
+        .push_static(r#"</div><div class="kxed-features-scope-form-actions">"#);
+    ctx.render(
         Button::make(text(ctx, "features-scope-save"))
             .color(Color::Primary)
             .size(Size::Sm)
             .extra_attribute("data-livecell-validate", "true")
             .action(SCOPE_SAVE.to_owned())
             .arguments(vec![json!(item.name)]),
+        sink,
     );
-    let form = HtmlDiv::new()
-        .class("kxed-features-scope-form")
-        .data("livecell-validate-scope", "true")
-        .child(
-            HtmlP::new()
-                .class("kxed-features-scope-form-title")
-                .child(Html::text(&text(ctx, "features-scope-form-heading"))),
-        )
-        .child(
-            HtmlDiv::new()
-                .class("kxed-features-scope-form-fields")
-                .child(ctx.render(scope_form_schema(ctx, input))),
-        )
-        .child(
-            HtmlDiv::new()
-                .class("kxed-features-scope-form-actions")
-                .child(submit),
-        );
-
-    HtmlTr::new()
-        .class("kxed-table-expanded-row")
-        .child(
-            HtmlTd::new()
-                .class("kxed-table-expanded-cell")
-                .colspan(3)
-                .child(panel.child(form)),
-        )
-        .to_html()
+    sink.buf.push_static("</div></div></div></td></tr>");
 }

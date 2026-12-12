@@ -3,12 +3,10 @@ mod list;
 mod tests;
 
 use crate::auth::PasskeyCredential;
-use crate::livecell::fly::http::status;
+use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{HtmlButton, HtmlDiv, HtmlH2, HtmlInput, HtmlLabel, HtmlP, ToHtml};
 use kxed_livecell::fly::account::{AccountPage, AccountProfile};
-use kxed_livecell::Html;
 use list::credential_list;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
@@ -28,44 +26,27 @@ pub(in crate::livecell::fly::http) fn login_passkey_block(
     accounts: &FlyAccounts,
     words: &Words,
     csrf: &str,
-) -> Html {
-    let button = HtmlButton::new()
-        .attr("type", "button")
-        .class("kxed-button kxed-color-default kxed-passkey-login-btn")
-        .attr("data-kxed-passkey-login", "")
-        .attr("data-kxed-passkey-conditional", "")
-        .attr(
-            "data-kxed-passkey-start",
-            accounts.path("login/passkey/start"),
-        )
-        .attr(
-            "data-kxed-passkey-finish",
-            accounts.path("login/passkey/finish"),
-        )
-        .attr("data-kxed-passkey-csrf", csrf)
-        .attr(
-            "data-kxed-passkey-username-input",
-            "input[name=\"username\"]",
-        )
-        .attr(
-            "data-kxed-passkey-error-target",
-            "#kxed-passkey-login-error",
-        )
-        .child(Html::text(&words.t("fly-passkeys-sign-in-button")))
-        .to_html();
-
-    let error_box = HtmlDiv::new()
-        .attr("id", "kxed-passkey-login-error")
-        .class("kxed-passkey-error")
-        .attr("role", "alert")
-        .attr("hidden", "")
-        .to_html();
-
-    HtmlDiv::new()
-        .class("kxed-passkey-login")
-        .child(button)
-        .child(error_box)
-        .to_html()
+) -> RenderedFragment {
+    let start_url = accounts.path("login/passkey/start");
+    let finish_url = accounts.path("login/passkey/finish");
+    let button_label = words.t("fly-passkeys-sign-in-button");
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static(
+            "<div class=\"kxed-passkey-login\"><button type=\"button\" class=\"kxed-button kxed-color-default kxed-passkey-login-btn\" data-kxed-passkey-login=\"\" data-kxed-passkey-conditional=\"\" data-kxed-passkey-start=\"",
+        );
+        sink.buf.push_attr_escaped(&start_url);
+        sink.buf.push_static("\" data-kxed-passkey-finish=\"");
+        sink.buf.push_attr_escaped(&finish_url);
+        sink.buf.push_static("\" data-kxed-passkey-csrf=\"");
+        sink.buf.push_attr_escaped(csrf);
+        sink.buf.push_static(
+            "\" data-kxed-passkey-username-input=\"input[name=&quot;username&quot;]\" data-kxed-passkey-error-target=\"#kxed-passkey-login-error\">",
+        );
+        sink.buf.push_escaped(&button_label);
+        sink.buf.push_static(
+            "</button><div id=\"kxed-passkey-login-error\" class=\"kxed-passkey-error\" role=\"alert\" hidden></div></div>",
+        );
+    })
 }
 
 /// 账户中心 `{base}/passkeys` 通行密钥管理页正文。
@@ -100,75 +81,52 @@ pub(super) fn build_page(
     )
 }
 
-fn register_card(accounts: &FlyAccounts, words: &Words, csrf: &str) -> Html {
-    let label = HtmlLabel::new()
-        .attr("for", "kxed-passkey-name")
-        .class("kxed-label")
-        .child(Html::text(&words.t("fly-passkeys-name-label")))
-        .to_html();
-    let input = HtmlInput::new()
-        .attr("id", "kxed-passkey-name")
-        .attr("type", "text")
-        .attr("name", "name")
-        .attr("maxlength", "64")
-        .attr("autocomplete", "off")
-        .attr("data-1p-ignore", "true")
-        .attr("placeholder", words.t("fly-passkeys-name-placeholder"))
-        .class("kxed-input")
-        .to_html();
-    let button = HtmlButton::new()
-        .attr("type", "button")
-        .class("kxed-button kxed-color-primary")
-        .attr("data-kxed-passkey-register", "")
-        .attr(
-            "data-kxed-passkey-start",
-            accounts.path("passkeys/register/start"),
-        )
-        .attr(
-            "data-kxed-passkey-finish",
-            accounts.path("passkeys/register/finish"),
-        )
-        .attr("data-kxed-passkey-csrf", csrf)
-        .attr("data-kxed-passkey-name-input", "#kxed-passkey-name")
-        .attr(
-            "data-kxed-passkey-error-target",
-            "#kxed-passkey-register-error",
-        )
-        .child(Html::text(&words.t("fly-passkeys-register-button")))
-        .to_html();
-    let error_box = HtmlDiv::new()
-        .attr("id", "kxed-passkey-register-error")
-        .class("kxed-passkey-error")
-        .attr("role", "alert")
-        .attr("hidden", "")
-        .to_html();
-    let hint = HtmlP::new()
-        .class("kxed-field-hint")
-        .child(Html::text(&words.t("fly-passkeys-register-hint")))
-        .to_html();
-    let unsupported = HtmlP::new()
-        .class("kxed-account-note")
-        .attr("data-kxed-passkey-unsupported-fallback", "true")
-        .attr("hidden", "")
-        .child(Html::text(&words.t_or(
-            "fly-passkeys-unsupported",
-            "当前浏览器不支持通行密钥，或页面未使用 HTTPS 访问。请换用现代浏览器并通过 HTTPS 打开后重试。",
-            "Passkeys require HTTPS and a browser that supports WebAuthn.",
-        )))
-        .to_html();
-
-    HtmlDiv::new()
-        .class("kxed-passkey-register")
-        .child(HtmlH2::new().child(Html::text(&words.t("fly-passkeys-register-heading"))))
-        .child(unsupported)
-        .child(
-            HtmlDiv::new()
-                .class("kxed-field")
-                .child(label)
-                .child(input)
-                .child(hint),
-        )
-        .child(HtmlDiv::new().class("kxed-actions").child(button))
-        .child(error_box)
-        .to_html()
+fn register_card(accounts: &FlyAccounts, words: &Words, csrf: &str) -> RenderedFragment {
+    let heading = words.t("fly-passkeys-register-heading");
+    let unsupported = words.t_or(
+        "fly-passkeys-unsupported",
+        "当前浏览器不支持通行密钥，或页面未使用 HTTPS 访问。请换用现代浏览器并通过 HTTPS 打开后重试。",
+        "Passkeys require HTTPS and a browser that supports WebAuthn.",
+    );
+    let name_label = words.t("fly-passkeys-name-label");
+    let name_placeholder = words.t("fly-passkeys-name-placeholder");
+    let hint = words.t("fly-passkeys-register-hint");
+    let start_url = accounts.path("passkeys/register/start");
+    let finish_url = accounts.path("passkeys/register/finish");
+    let register_button = words.t("fly-passkeys-register-button");
+    RenderedFragment::render(|sink| {
+        sink.buf
+            .push_static("<div class=\"kxed-passkey-register\"><h2>");
+        sink.buf.push_escaped(&heading);
+        sink.buf.push_static(
+            "</h2><p class=\"kxed-account-note\" data-kxed-passkey-unsupported-fallback=\"true\" hidden>",
+        );
+        sink.buf.push_escaped(&unsupported);
+        sink.buf.push_static(
+            "</p><div class=\"kxed-field\"><label for=\"kxed-passkey-name\" class=\"kxed-label\">",
+        );
+        sink.buf.push_escaped(&name_label);
+        sink.buf.push_static(
+            "</label><input id=\"kxed-passkey-name\" type=\"text\" name=\"name\" maxlength=\"64\" autocomplete=\"off\" data-1p-ignore=\"true\" placeholder=\"",
+        );
+        sink.buf.push_attr_escaped(&name_placeholder);
+        sink.buf
+            .push_static("\" class=\"kxed-input\"><p class=\"kxed-field-hint\">");
+        sink.buf.push_escaped(&hint);
+        sink.buf.push_static(
+            "</p></div><div class=\"kxed-actions\"><button type=\"button\" class=\"kxed-button kxed-color-primary\" data-kxed-passkey-register=\"\" data-kxed-passkey-start=\"",
+        );
+        sink.buf.push_attr_escaped(&start_url);
+        sink.buf.push_static("\" data-kxed-passkey-finish=\"");
+        sink.buf.push_attr_escaped(&finish_url);
+        sink.buf.push_static("\" data-kxed-passkey-csrf=\"");
+        sink.buf.push_attr_escaped(csrf);
+        sink.buf.push_static(
+            "\" data-kxed-passkey-name-input=\"#kxed-passkey-name\" data-kxed-passkey-error-target=\"#kxed-passkey-register-error\">",
+        );
+        sink.buf.push_escaped(&register_button);
+        sink.buf.push_static(
+            "</button></div><div id=\"kxed-passkey-register-error\" class=\"kxed-passkey-error\" role=\"alert\" hidden></div></div>",
+        );
+    })
 }

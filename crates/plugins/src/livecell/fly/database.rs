@@ -203,7 +203,7 @@ impl FlyDatabaseAccountPlugin {
     }
 
     /// 同 [`FlyAccountPlugin::with_account_brand`]：账户页顶栏与登录页面板上的品牌标识。
-    pub fn with_account_brand(self, brand: kxed_livecell::Html) -> Self {
+    pub fn with_account_brand(self, brand: impl kxed_livecell::RenderSsr) -> Self {
         self.with_accounts(|accounts| accounts.with_account_brand(brand))
     }
 

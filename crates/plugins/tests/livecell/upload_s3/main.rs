@@ -7,8 +7,9 @@ mod outage;
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveErrorKind, LiveResult, LivecellPlugin,
-    MountedPage, ObjectStoreUploads, RenderCtx, UploadCredentials, UploadedFile, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveErrorKind, LiveResult, LivecellPlugin,
+    MountedPage, ObjectStoreUploads, RenderCtx, RenderSink, UploadCredentials, UploadedFile,
+    Viewer,
 };
 use kxed_plugins::object_store::ObjectStorePlugin;
 use std::time::Duration;
@@ -73,9 +74,9 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         kxed_plugins::livecell::store::rendered::direct_upload("field:attachment");
-        Html::text("direct-upload-probe")
+        sink.buf.push_escaped("direct-upload-probe");
     }
 }
 

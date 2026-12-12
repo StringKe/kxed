@@ -284,8 +284,12 @@ impl kxed_livecell::LiveComponent for SpokeLivePage {
         Ok(())
     }
 
-    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
-        kxed_livecell::Html::text("spoke-admin-ok")
+    fn render(
+        &self,
+        _ctx: kxed_livecell::RenderCtx<'_>,
+        sink: &mut kxed_livecell::RenderSink<'_>,
+    ) {
+        sink.buf.push_static("spoke-admin-ok");
     }
 }
 

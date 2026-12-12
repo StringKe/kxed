@@ -4,14 +4,10 @@ use super::scopes::render_expanded_row;
 use super::{FeaturesPage, GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_TOGGLE};
 use crate::settings::{FeatureMeta, FeatureRollout, FeatureSummary};
 use kxed_core::audit::Actor;
-use kxed_livecell::elements::{
-    HtmlCode, HtmlDiv, HtmlP, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr,
-    ToHtml,
-};
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
-    Alert, Badge, Button, Color, EmptyState, Html, PageLanguage, RenderCtx, ResourcePage,
-    SchemaRender, Size, Style, Viewer,
+    push_style, Alert, Badge, Button, Color, EmptyState, Lazy, PageLanguage, RenderCtx, RenderSink,
+    ResourcePage, SchemaRender, Size, Style, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -51,31 +47,34 @@ pub(super) fn viewer_actor(viewer: &Viewer) -> Actor {
         .unwrap_or_else(Actor::system)
 }
 
-pub(super) fn render_page(ctx: &RenderCtx<'_>, page: &FeaturesPage) -> Html {
-    let mut body = Vec::new();
-    if let Some(error) = page.error.as_deref() {
-        body.push(ctx.render(Alert::error(error.to_owned())));
-    }
-    if page.items.is_empty() {
-        body.push(
-            ctx.render(
-                EmptyState::make()
-                    .title(text(ctx, "features-empty"))
-                    .description(text(ctx, "features-empty-description")),
-            ),
-        );
-    } else {
-        body.push(render_table(ctx, page));
-    }
+pub(super) fn render_page(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<'_>) {
     let title = text(ctx, "features-title");
     ResourcePage::make(title.clone())
         .title(title)
         .subheading(text(ctx, "features-subheading"))
-        .render(ctx, Html::fragment(body))
-        .style(page_style())
+        .render(
+            ctx,
+            Lazy(|body: &mut RenderSink<'_>| {
+                if let Some(error) = page.error.as_deref() {
+                    ctx.render(Alert::error(error.to_owned()), body);
+                }
+                if page.items.is_empty() {
+                    ctx.render(
+                        EmptyState::make()
+                            .title(text(ctx, "features-empty"))
+                            .description(text(ctx, "features-empty-description")),
+                        body,
+                    );
+                } else {
+                    render_table(ctx, page, body);
+                }
+            }),
+            sink,
+        );
+    push_style(sink, page_style());
 }
 
-fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage) -> Html {
+fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage, sink: &mut RenderSink<'_>) {
     let any_scoped = page
         .items
         .iter()
@@ -85,58 +84,35 @@ fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage) -> Html {
     } else {
         "features-col-actions-global"
     };
-    let head = HtmlThead::new().class("kxed-table-head").child(
-        HtmlTr::new()
-            .child(
-                HtmlTh::new()
-                    .class("kxed-table-header-cell")
-                    .scope("col")
-                    .child(Html::text(&text(ctx, "features-col-feature"))),
-            )
-            .child(
-                HtmlTh::new()
-                    .class("kxed-table-header-cell")
-                    .scope("col")
-                    .child(Html::text(&text(ctx, "features-col-status"))),
-            )
-            .child(
-                HtmlTh::new()
-                    .class("kxed-table-header-cell kxed-features-col-actions")
-                    .scope("col")
-                    .child(Html::text(&text(ctx, actions_col_key))),
-            ),
+    sink.buf.push_static(
+        r#"<div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table kxed-features-table"><thead class="kxed-table-head"><tr><th class="kxed-table-header-cell" scope="col">"#,
     );
+    sink.buf.push_escaped(&text(ctx, "features-col-feature"));
+    sink.buf
+        .push_static(r#"</th><th class="kxed-table-header-cell" scope="col">"#);
+    sink.buf.push_escaped(&text(ctx, "features-col-status"));
+    sink.buf.push_static(
+        r#"</th><th class="kxed-table-header-cell kxed-features-col-actions" scope="col">"#,
+    );
+    sink.buf.push_escaped(&text(ctx, actions_col_key));
+    sink.buf
+        .push_static(r#"</th></tr></thead><tbody class="kxed-table-body">"#);
 
-    let mut rows = Vec::with_capacity(page.items.len() + 1);
     for item in &page.items {
         let scope_input = page.scope_input(&item.name);
         let has_scope = scope_input.is_some();
         let is_expanded = has_scope && page.expanded.as_deref() == Some(item.name.as_str());
         let page_meta = page.shared.metas.get(&item.name);
-        rows.push(render_feature_row(
-            ctx,
-            item,
-            page_meta,
-            has_scope,
-            is_expanded,
-        ));
+        render_feature_row(ctx, item, page_meta, has_scope, is_expanded, sink);
         if is_expanded {
             if let Some(input) = scope_input {
                 let load_error = page.scope_load_errors.contains_key(&item.name);
-                rows.push(render_expanded_row(ctx, item, input, load_error));
+                render_expanded_row(ctx, item, input, load_error, sink);
             }
         }
     }
 
-    let table = HtmlTable::new()
-        .class("kxed-table kxed-features-table")
-        .child(head)
-        .child(HtmlTbody::new().class("kxed-table-body").children(rows));
-
-    HtmlDiv::new()
-        .class("kxed-table-wrap")
-        .child(HtmlDiv::new().class("kxed-table-scroll").child(table))
-        .to_html()
+    sink.buf.push_static("</tbody></table></div></div>");
 }
 
 fn render_feature_row(
@@ -145,7 +121,8 @@ fn render_feature_row(
     page_meta: Option<&FeatureMeta>,
     has_scope: bool,
     is_expanded: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let label = page_meta
         .and_then(|meta| meta.label.as_deref())
         .or(item.label.as_deref());
@@ -153,74 +130,70 @@ fn render_feature_row(
         .and_then(|meta| meta.description.as_deref())
         .or(item.description.as_deref());
 
-    let identity_cell = HtmlTd::new()
-        .class("kxed-table-cell")
-        .data("wrap", "true")
-        .child(render_identity(item, label, description));
-    let status_cell = HtmlTd::new()
-        .class("kxed-table-cell")
-        .child(render_status(ctx, item));
-    let actions_cell = HtmlTd::new().class("kxed-table-cell").child(render_actions(
-        ctx,
-        item,
-        has_scope,
-        is_expanded,
-    ));
-
-    HtmlTr::new()
-        .class("kxed-table-row")
-        .data("feature", item.name.clone())
-        .child(identity_cell)
-        .child(status_cell)
-        .child(actions_cell)
-        .to_html()
+    sink.buf
+        .push_static(r#"<tr class="kxed-table-row" data-feature=""#);
+    sink.buf.push_attr_escaped(&item.name);
+    sink.buf
+        .push_static(r#""><td class="kxed-table-cell" data-wrap="true">"#);
+    render_identity(item, label, description, sink);
+    sink.buf.push_static(r#"</td><td class="kxed-table-cell">"#);
+    render_status(ctx, item, sink);
+    sink.buf.push_static(r#"</td><td class="kxed-table-cell">"#);
+    render_actions(ctx, item, has_scope, is_expanded, sink);
+    sink.buf.push_static("</td></tr>");
 }
 
-fn render_identity(item: &FeatureSummary, label: Option<&str>, description: Option<&str>) -> Html {
-    let heading = match label {
-        Some(display) if display != item.name => HtmlDiv::new()
-            .class("kxed-features-heading")
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-features-label")
-                    .child(Html::text(display)),
-            )
-            .child(
-                HtmlCode::new()
-                    .class("kxed-features-key")
-                    .child(Html::text(&item.name)),
-            ),
-        _ => HtmlDiv::new().class("kxed-features-heading").child(
-            HtmlCode::new()
-                .class("kxed-features-key kxed-features-key-primary")
-                .child(Html::text(&item.name)),
-        ),
-    };
-
-    let mut box_div = HtmlDiv::new()
-        .class("kxed-features-identity")
-        .child(heading);
-    if let Some(desc) = description {
-        box_div = box_div.child(
-            HtmlP::new()
-                .class("kxed-features-desc")
-                .child(Html::text(desc)),
-        );
+fn render_identity(
+    item: &FeatureSummary,
+    label: Option<&str>,
+    description: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
+    sink.buf
+        .push_static(r#"<div class="kxed-features-identity"><div class="kxed-features-heading">"#);
+    match label {
+        Some(display) if display != item.name => {
+            sink.buf.push_static(r#"<span class="kxed-features-label">"#);
+            sink.buf.push_escaped(display);
+            sink.buf
+                .push_static(r#"</span><code class="kxed-features-key">"#);
+            sink.buf.push_escaped(&item.name);
+            sink.buf.push_static("</code>");
+        }
+        _ => {
+            sink.buf
+                .push_static(r#"<code class="kxed-features-key kxed-features-key-primary">"#);
+            sink.buf.push_escaped(&item.name);
+            sink.buf.push_static("</code>");
+        }
     }
-    box_div.to_html()
+    sink.buf.push_static("</div>");
+    if let Some(desc) = description {
+        sink.buf.push_static(r#"<p class="kxed-features-desc">"#);
+        sink.buf.push_escaped(desc);
+        sink.buf.push_static("</p>");
+    }
+    sink.buf.push_static("</div>");
 }
 
-fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
+fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary, sink: &mut RenderSink<'_>) {
     let rollout_text = rollout_label(ctx, item.rollout);
-    let (primary_badge, note) = match item.global {
-        Some(true) => (
-            ctx.render(Badge::make(text(ctx, "features-global-enabled")).color(Color::Success)),
-            rollout_text,
-        ),
-        Some(false) => (
-            ctx.render(Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger)),
-            rollout_text,
-        ),
+    sink.buf.push_static(r#"<div class="kxed-features-status">"#);
+    let note = match item.global {
+        Some(true) => {
+            ctx.render(
+                Badge::make(text(ctx, "features-global-enabled")).color(Color::Success),
+                sink,
+            );
+            rollout_text
+        }
+        Some(false) => {
+            ctx.render(
+                Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger),
+                sink,
+            );
+            rollout_text
+        }
         None => {
             let color = if item.rollout.is_all() {
                 Color::Success
@@ -229,22 +202,14 @@ fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
             } else {
                 Color::Warning
             };
-            (
-                ctx.render(Badge::make(rollout_text).color(color)),
-                text(ctx, "features-global-default"),
-            )
+            ctx.render(Badge::make(rollout_text).color(color), sink);
+            text(ctx, "features-global-default")
         }
     };
-
-    HtmlDiv::new()
-        .class("kxed-features-status")
-        .child(primary_badge)
-        .child(
-            HtmlSpan::new()
-                .class("kxed-features-rollout-note")
-                .child(Html::text(&note)),
-        )
-        .to_html()
+    sink.buf
+        .push_static(r#"<span class="kxed-features-rollout-note">"#);
+    sink.buf.push_escaped(&note);
+    sink.buf.push_static("</span></div>");
 }
 
 fn render_actions(
@@ -252,7 +217,8 @@ fn render_actions(
     item: &FeatureSummary,
     has_scope: bool,
     is_expanded: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let effective_all_on =
         item.global == Some(true) || (item.global.is_none() && item.rollout.is_all());
     let effective_all_off =
@@ -286,20 +252,19 @@ fn render_actions(
             .arguments(vec![json!(item.name)])
     };
 
-    let mut group = HtmlDiv::new()
-        .class("kxed-table-row-actions kxed-features-actions")
-        .child(ctx.render(enable_btn))
-        .child(ctx.render(disable_btn));
+    sink.buf
+        .push_static(r#"<div class="kxed-table-row-actions kxed-features-actions">"#);
+    ctx.render(enable_btn, sink);
+    ctx.render(disable_btn, sink);
 
     if item.global.is_some() {
-        group = group.child(
-            ctx.render(
-                Button::make(text(ctx, "features-reset-global"))
-                    .ghost()
-                    .size(Size::Sm)
-                    .action(GLOBAL_RESET.to_owned())
-                    .arguments(vec![json!(item.name)]),
-            ),
+        ctx.render(
+            Button::make(text(ctx, "features-reset-global"))
+                .ghost()
+                .size(Size::Sm)
+                .action(GLOBAL_RESET.to_owned())
+                .arguments(vec![json!(item.name)]),
+            sink,
         );
     }
 
@@ -322,12 +287,12 @@ fn render_actions(
             toggle_btn.ghost()
         };
 
-        group = group
-            .child(HtmlSpan::new().class("kxed-features-actions-divider"))
-            .child(ctx.render(toggle_btn));
+        sink.buf
+            .push_static(r#"<span class="kxed-features-actions-divider"></span>"#);
+        ctx.render(toggle_btn, sink);
     }
 
-    group.to_html()
+    sink.buf.push_static("</div>");
 }
 
 fn rollout_label(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> String {

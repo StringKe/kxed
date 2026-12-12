@@ -3,9 +3,9 @@
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentOperation, EventCtx, Html,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentOperation, EventCtx,
     LiveComponent, LiveProcedures, LiveResult, LivecellPlugin, LivecellRuntime, MountCtx,
-    ProcedureUsage, QueryCtx, RenderCtx, Viewer, PROTOCOL_VERSION,
+    ProcedureUsage, QueryCtx, RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
 };
 use kxed_runtime::procedure::query;
 use serde_json::{json, Value};
@@ -94,8 +94,8 @@ impl LiveComponent for Typed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&self.lines.join(" | "))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&self.lines.join(" | "));
     }
 }
 
@@ -127,6 +127,7 @@ async fn query(runtime: &LivecellRuntime, params: Vec<Value>) -> Value {
             params,
             metadata: json!({}),
         }],
+        last_applied_seq: None,
     };
     let response = runtime.handle(message, &viewer).await.unwrap();
     response.returns[0].clone()
@@ -161,9 +162,7 @@ async fn typed_calls_encode_validate_and_map_errors_on_mount_event_and_query_con
 struct Misused;
 
 impl LiveComponent for Misused {
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::default()
-    }
+    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
 
     fn procedure_uses() -> Vec<(&'static str, ProcedureUsage)> {
         vec![(shout.into(), ProcedureUsage::Form)]

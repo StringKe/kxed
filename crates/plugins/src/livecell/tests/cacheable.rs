@@ -6,7 +6,9 @@ use axum::http::header::{
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, MountCtx, RenderCtx};
+use kxed_livecell::{
+    ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSink,
+};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -28,8 +30,8 @@ impl LiveComponent for Doc {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text(&format!("doc {}", self.name))
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&format!("doc {}", self.name));
     }
 }
 
@@ -50,8 +52,8 @@ impl LiveComponent for Greeter {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text(&format!("hello {}", self.0))
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped(&format!("hello {}", self.0));
     }
 }
 
@@ -227,8 +229,8 @@ async fn a_cacheable_first_screen_negotiates_locale_from_accept_language_ignorin
             Ok(())
         }
 
-        fn render(&self, ctx: RenderCtx<'_>) -> Html {
-            Html::text(&format!("locale={}", ctx.locale()))
+        fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped(&format!("locale={}", ctx.locale()));
         }
     }
 

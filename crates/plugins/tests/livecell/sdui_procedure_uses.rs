@@ -4,7 +4,7 @@
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::livecell::sdui::{Action, ActionSet, Schema, SchemaRender, Select};
-use kxed_plugins::livecell::{Html, LiveComponent, LivecellPlugin, RenderCtx};
+use kxed_plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSink};
 use kxed_runtime::procedure::{mutation, query};
 use serde_json::json;
 
@@ -47,8 +47,8 @@ async fn build_failure(plugin: LivecellPlugin) -> String {
 struct BoundToQuery;
 
 impl LiveComponent for BoundToQuery {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(Schema::bind(lookup))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(Schema::bind(lookup), sink);
     }
 }
 
@@ -56,8 +56,11 @@ impl LiveComponent for BoundToQuery {
 struct OptionsFromMutation;
 
 impl LiveComponent for OptionsFromMutation {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(Schema::new().component(Select::make("word").remote(save)))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(
+            Schema::new().component(Select::make("word").remote(save)),
+            sink,
+        );
     }
 }
 
@@ -75,24 +78,27 @@ impl Default for ActionOnQuery {
 }
 
 impl LiveComponent for ActionOnQuery {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(self.actions.page_actions())
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(self.actions.page_actions(), sink);
     }
 }
 
 struct Correct;
 
 impl LiveComponent for Correct {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(Schema::bind(save).component(Select::make("word").remote(lookup)))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(
+            Schema::bind(save).component(Select::make("word").remote(lookup)),
+            sink,
+        );
     }
 }
 
 struct Misspelled;
 
 impl LiveComponent for Misspelled {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        ctx.render(Schema::bind("lc.sdui.sav"))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(Schema::bind("lc.sdui.sav"), sink);
     }
 }
 

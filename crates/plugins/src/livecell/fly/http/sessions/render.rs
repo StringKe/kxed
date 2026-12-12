@@ -31,7 +31,7 @@ pub(super) fn build_page(
     let mut page =
         status::blank(words, "fly-sessions-title").subheading(t("fly-sessions-subheading"));
     if let Some(error) = view.error {
-        page = status::with(page, Alert::error(t(error.message_key())).render());
+        page = status::with(page, Alert::error(t(error.message_key())));
     } else if let Some(notice) = view.notice {
         page = status::with_notice(page, words, notice);
     }

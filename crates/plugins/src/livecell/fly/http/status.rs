@@ -5,9 +5,10 @@ use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
 use kxed_livecell::sdui::panel::SubNavigation;
 use kxed_livecell::sdui::{
-    Alert, Color, Link, NavigationItem, ResultStatus, ResultView, Schema, StatusView, ViewState,
+    render_with_assets, Alert, Color, Link, NavigationItem, ResultStatus, ResultView, Schema,
+    StatusView, ViewState,
 };
-use kxed_livecell::Html;
+use kxed_livecell::{RenderSink, RenderSsr};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 /// 带服务端结论的表单页。文案只取 `AccountError` 的公开描述，不区分账户是否存在。
@@ -34,17 +35,49 @@ pub(super) fn with_error(
     }
 }
 
-pub(super) fn with_notice(page: AccountPage, words: &Words, notice: &str) -> AccountPage {
-    with(page, Alert::success(words.t(notice)).render())
+/// 账户子页预渲染片段：同时保留 HTML 与渲染期上浮资产，可直接传给 `AccountPage` / `Layout::static_document`。
+#[derive(Clone, Debug, Default)]
+pub(in crate::livecell::fly::http) struct RenderedFragment {
+    pub html: String,
+    pub assets: kxed_view::Assets,
 }
 
-fn alert(words: &Words, error: AccountError) -> Html {
+impl RenderedFragment {
+    pub(in crate::livecell::fly::http) fn render(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
+        let (html, assets) = render_with_assets(f);
+        Self { html, assets }
+    }
+
+    #[cfg(test)]
+    pub(in crate::livecell::fly::http) fn as_str(&self) -> &str {
+        &self.html
+    }
+
+    #[allow(dead_code)]
+    pub(in crate::livecell::fly::http) fn into_string(self) -> String {
+        self.html
+    }
+}
+
+impl RenderSsr for RenderedFragment {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&self.html);
+        for asset in self.assets.items() {
+            sink.assets.push(asset.clone());
+        }
+    }
+}
+
+pub(super) fn with_notice(page: AccountPage, words: &Words, notice: &str) -> AccountPage {
+    with(page, Alert::success(words.t(notice)))
+}
+
+fn alert(words: &Words, error: AccountError) -> Alert {
     let message = words.error(error);
     match error {
         AccountError::RateLimited => Alert::warning(message),
         _ => Alert::error(message),
     }
-    .render()
 }
 
 /// 终局失败的结论种类：无权与表单过期是 403，账户不存在与不是成员是 404，限流是等待后重试的警告，其余是错误结论。
@@ -63,7 +96,7 @@ pub(super) fn failure(
     message: String,
     status: ResultStatus,
     recovery: Option<(String, &'static str)>,
-) -> Html {
+) -> StatusView {
     let result = ResultView::make(status).title(message.clone());
     let result = match recovery {
         Some((href, label)) => result.extra(
@@ -80,7 +113,6 @@ pub(super) fn failure(
         ResultStatus::NotFound => StatusView::make(ViewState::NotFound).not_found(result),
         _ => StatusView::make(ViewState::Error(message)).error(result),
     }
-    .render()
 }
 
 /// 账户中心各工作区页面共用的标准 SDUI `SubNavigation`：统一在宿主 `PanelLayout` 中切换个人资料、登录设备与 API 令牌。
@@ -135,7 +167,10 @@ pub(super) fn account_sub_navigation(
 }
 
 /// 将 SDUI 组件块追加到账户页正文：组件自身声明的样式由 `Layout::static_document` 自动收集，无需手工逐个内联。
-pub(super) fn with(page: AccountPage, block: Html) -> AccountPage {
+pub(super) fn with(
+    page: AccountPage,
+    block: impl RenderSsr + Send + Sync + 'static,
+) -> AccountPage {
     page.child(block)
 }
 

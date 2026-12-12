@@ -8,9 +8,8 @@ use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_livecell::elements::{HtmlP, ToHtml};
 use kxed_livecell::fly::account::{AccountError, AccountForm};
-use kxed_livecell::{Html as Content, MessageArg, Viewer};
+use kxed_livecell::{MessageArg, Viewer};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -63,12 +62,11 @@ pub(super) async fn confirm(
     let hint = words.t_with("fly-account-impersonate-hint", &name);
     let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-impersonate-title", None)
-        .child(
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Content::text(&hint))
-                .to_html(),
-        )
+        .child(status::RenderedFragment::render(|sink| {
+            sink.buf.push_static(r#"<p class="kxed-account-note">"#);
+            sink.buf.push_escaped(&hint);
+            sink.buf.push_static("</p>");
+        }))
         .form(form)
         .child(back);
     let csrf = forms::csrf(&session).await?;
@@ -184,7 +182,11 @@ pub(super) async fn stop(
 }
 
 /// 运维所在租户的 home 常常是他无权的业务页，没有 `return_to` 时回到不带租户的后台首页，与模拟成功后的落点相同。
-fn operator_back_link(accounts: &FlyAccounts, words: &Words, return_to: Option<&str>) -> Content {
+fn operator_back_link(
+    accounts: &FlyAccounts,
+    words: &Words,
+    return_to: Option<&str>,
+) -> status::RenderedFragment {
     let href = return_to
         .and_then(|path| accounts.return_path(path))
         .unwrap_or_else(|| accounts.home(None));

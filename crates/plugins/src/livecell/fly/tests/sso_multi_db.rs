@@ -10,7 +10,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::SecretString;
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{Html, LiveComponent, RenderCtx};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -19,8 +19,8 @@ use tempfile::NamedTempFile;
 struct SpokePage;
 
 impl LiveComponent for SpokePage {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("miniapp-workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("miniapp-workbench");
     }
 }
 

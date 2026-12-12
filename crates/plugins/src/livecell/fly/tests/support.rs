@@ -15,7 +15,9 @@ use kxed_core::{
 };
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::i18n::Builtin;
-use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, Viewer};
+use kxed_livecell::{
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink, Viewer,
+};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -381,7 +383,7 @@ impl LiveComponent for Workbench {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Account-protected workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("Account-protected workbench");
     }
 }

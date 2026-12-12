@@ -7,7 +7,7 @@ use crate::livecell::fly::account_error_of;
 use crate::session::Session;
 use kxed_core::AppErr;
 use kxed_livecell::fly::account::{AccountError, LoginFieldConfig, NewAccount};
-use kxed_livecell::{Html, Text};
+use kxed_livecell::{RenderSsr, RenderSsrExt, Text};
 use std::net::IpAddr;
 
 impl FlyAccounts {
@@ -36,13 +36,13 @@ impl FlyAccounts {
         self.login_subheading.as_ref()
     }
 
-    pub(in crate::livecell::fly) fn with_account_brand(mut self, brand: Html) -> Self {
-        self.account_brand = Some(brand);
+    pub(in crate::livecell::fly) fn with_account_brand(mut self, brand: impl RenderSsr) -> Self {
+        self.account_brand = Some(brand.render_to_string());
         self
     }
 
-    pub(crate) fn account_brand(&self) -> Option<&Html> {
-        self.account_brand.as_ref()
+    pub(crate) fn account_brand(&self) -> Option<&str> {
+        self.account_brand.as_deref()
     }
 
     /// 自助注册：经 `AccountService::register` 按 `source`（handler 的 `ClientIp`）占来源额度并开户（显示名取用户名，不加入任何租户），再在 `session` 上建立 cookie 登录并轮换 session id，返回新账户 id。

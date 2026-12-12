@@ -14,7 +14,7 @@ use base64::Engine;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::SecretString;
 use kxed_livecell::fly::Panel;
-use kxed_livecell::{Html, LiveComponent, RenderCtx};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -24,8 +24,8 @@ const SESSION_COOKIE: &str = "hub_session";
 
 struct AdminHome;
 impl LiveComponent for AdminHome {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("hub-admin-secret-body")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("hub-admin-secret-body");
     }
 }
 

@@ -1,12 +1,9 @@
 use crate::auth::PasskeyCredential;
+use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::elements::{
-    HtmlButton, HtmlDetails, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlP, HtmlSpan, HtmlSummary,
-    ToHtml,
-};
 use kxed_livecell::sdui::{render_timestamp_in_tz, Color, EmptyState, Link, Schema, Size};
-use kxed_livecell::{Html, MessageArg};
+use kxed_livecell::{MessageArg, RenderSink, RenderSsr};
 
 pub(super) fn credential_list(
     accounts: &FlyAccounts,
@@ -15,80 +12,72 @@ pub(super) fn credential_list(
     csrf: &str,
     return_to: Option<&str>,
     impersonating: bool,
-) -> Html {
-    let body = if credentials.is_empty() {
-        let mut empty = EmptyState::make()
-            .title(words.t("fly-passkeys-empty"))
-            .description(words.t("fly-passkeys-register-hint"));
-        if !impersonating {
-            empty = empty.actions(
-                Schema::new().component(
-                    Link::make(
-                        words.t_or("fly-passkeys-empty-cta", "添加通行密钥", "Add passkey"),
-                        "#kxed-passkey-name",
-                    )
-                    .external()
-                    .button()
-                    .color(Color::Primary)
-                    .size(Size::Sm),
-                ),
-            );
-        }
-        empty.render()
-    } else {
-        let mut rows = HtmlDiv::new().class("kxed-sessions-list");
-        for cred in credentials {
-            let created = render_labeled_time(words, "fly-passkeys-created-at", cred.created_at);
-            let used = match cred.last_used_at {
-                Some(ts) => render_labeled_time(words, "fly-passkeys-last-used-at", ts),
-                None => HtmlSpan::new()
-                    .child(Html::text(&words.t("fly-passkeys-never-used")))
-                    .to_html(),
-            };
-            let mut meta = HtmlDiv::new()
-                .class("kxed-session-meta")
-                .child(created)
-                .child(used);
-            if !cred.transports.is_empty() {
-                let labels: Vec<String> = cred
-                    .transports
-                    .iter()
-                    .map(|tr| transport_label(words, tr))
-                    .collect();
-                meta = meta.child(
-                    HtmlSpan::new()
-                        .class("kxed-badge")
-                        .child(Html::text(&labels.join(", "))),
-                );
-            }
-            let info = HtmlDiv::new()
-                .class("kxed-session-info")
-                .child(
-                    HtmlDiv::new()
-                        .class("kxed-session-device")
-                        .child(Html::text(&cred.name)),
-                )
-                .child(meta);
-
-            let mut item = HtmlDiv::new().class("kxed-session-item").child(info);
+) -> RenderedFragment {
+    RenderedFragment::render(|sink| {
+        sink.buf.push_static("<div class=\"kxed-account-form\"><h2>");
+        sink.buf.push_escaped(&words.t("fly-passkeys-list-heading"));
+        sink.buf.push_static("</h2>");
+        if credentials.is_empty() {
+            let mut empty = EmptyState::make()
+                .title(words.t("fly-passkeys-empty"))
+                .description(words.t("fly-passkeys-register-hint"));
             if !impersonating {
-                let delete_control =
-                    delete_passkey_control(accounts, words, cred.id, csrf, return_to);
-                item = item.child(
-                    HtmlDiv::new()
-                        .class("kxed-session-actions")
-                        .child(delete_control),
+                empty = empty.actions(
+                    Schema::new().component(
+                        Link::make(
+                            words.t_or("fly-passkeys-empty-cta", "添加通行密钥", "Add passkey"),
+                            "#kxed-passkey-name",
+                        )
+                        .external()
+                        .button()
+                        .color(Color::Primary)
+                        .size(Size::Sm),
+                    ),
                 );
             }
-            rows = rows.child(item);
+            empty.render_to(sink);
+        } else {
+            sink.buf.push_static("<div class=\"kxed-sessions-list\">");
+            let never_used = words.t("fly-passkeys-never-used");
+            for cred in credentials {
+                sink.buf.push_static(
+                    "<div class=\"kxed-session-item\"><div class=\"kxed-session-info\"><div class=\"kxed-session-device\">",
+                );
+                sink.buf.push_escaped(&cred.name);
+                sink.buf.push_static("</div><div class=\"kxed-session-meta\">");
+                render_labeled_time(words, "fly-passkeys-created-at", cred.created_at, sink);
+                match cred.last_used_at {
+                    Some(ts) => {
+                        render_labeled_time(words, "fly-passkeys-last-used-at", ts, sink);
+                    }
+                    None => {
+                        sink.buf.push_static("<span>");
+                        sink.buf.push_escaped(&never_used);
+                        sink.buf.push_static("</span>");
+                    }
+                }
+                if !cred.transports.is_empty() {
+                    let labels: Vec<String> = cred
+                        .transports
+                        .iter()
+                        .map(|tr| transport_label(words, tr))
+                        .collect();
+                    sink.buf.push_static("<span class=\"kxed-badge\">");
+                    sink.buf.push_escaped(&labels.join(", "));
+                    sink.buf.push_static("</span>");
+                }
+                sink.buf.push_static("</div></div>");
+                if !impersonating {
+                    sink.buf.push_static("<div class=\"kxed-session-actions\">");
+                    render_delete_passkey_control(accounts, words, cred.id, csrf, return_to, sink);
+                    sink.buf.push_static("</div>");
+                }
+                sink.buf.push_static("</div>");
+            }
+            sink.buf.push_static("</div>");
         }
-        rows.to_html()
-    };
-    HtmlDiv::new()
-        .class("kxed-account-form")
-        .child(HtmlH2::new().child(Html::text(&words.t("fly-passkeys-list-heading"))))
-        .child(body)
-        .to_html()
+        sink.buf.push_static("</div>");
+    })
 }
 
 fn transport_label(words: &Words, transport: &str) -> String {
@@ -118,13 +107,14 @@ fn transport_label(words: &Words, transport: &str) -> String {
     }
 }
 
-fn delete_passkey_control(
+fn render_delete_passkey_control(
     accounts: &FlyAccounts,
     words: &Words,
     cred_id: i64,
     csrf: &str,
     return_to: Option<&str>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let resource = words.t("fly-passkeys-default-name");
     let confirm_heading = words.t_with(
         "fly-delete-confirm",
@@ -134,73 +124,60 @@ fn delete_passkey_control(
         ],
     );
     let confirm_text = format!("{confirm_heading} {}", words.t("fly-delete-irreversible"));
-    let mut form = HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", accounts.path("passkeys/delete"))
-        .attr("data-kxed-submit-guard", "true")
-        .child(
-            HtmlInput::new()
-                .attr("type", "hidden")
-                .attr("name", "csrf")
-                .attr("value", csrf),
-        )
-        .child(
-            HtmlInput::new()
-                .attr("type", "hidden")
-                .attr("name", "id")
-                .attr("value", cred_id.to_string()),
-        );
-    if let Some(back) = return_to.and_then(|p| accounts.return_path(p)) {
-        form = form.child(
-            HtmlInput::new()
-                .attr("type", "hidden")
-                .attr("name", "return_to")
-                .attr("value", back),
-        );
-    }
-    form = form.child(
-        HtmlButton::new()
-            .attr("type", "submit")
-            .class("kxed-button kxed-color-danger")
-            .attr("data-kxed-size", "sm")
-            .child(Html::text(&words.t_or(
-                "fly-passkeys-delete-confirm-action",
-                "确认删除",
-                "Delete passkey",
-            ))),
+    let delete_action = accounts.path("passkeys/delete");
+    let cred_id_str = cred_id.to_string();
+    let delete_button = words.t("fly-passkeys-delete-button");
+    let delete_confirm_action = words.t_or(
+        "fly-passkeys-delete-confirm-action",
+        "确认删除",
+        "Delete passkey",
     );
-    HtmlDetails::new()
-        .class("kxed-fly-sessions-details")
-        .child(
-            HtmlSummary::new()
-                .class("kxed-button kxed-button-outlined kxed-color-danger")
-                .attr("data-kxed-size", "sm")
-                .child(Html::text(&words.t("fly-passkeys-delete-button"))),
-        )
-        .child(
-            HtmlP::new()
-                .class("kxed-fly-sessions-confirm")
-                .child(Html::text(&confirm_text)),
-        )
-        .child(form)
-        .to_html()
+    sink.buf.push_static(
+        "<details class=\"kxed-fly-sessions-details\"><summary class=\"kxed-button kxed-button-outlined kxed-color-danger\" data-kxed-size=\"sm\">",
+    );
+    sink.buf.push_escaped(&delete_button);
+    sink.buf
+        .push_static("</summary><p class=\"kxed-fly-sessions-confirm\">");
+    sink.buf.push_escaped(&confirm_text);
+    sink.buf
+        .push_static("</p><form method=\"post\" action=\"");
+    sink.buf.push_attr_escaped(&delete_action);
+    sink.buf
+        .push_static("\" data-kxed-submit-guard=\"true\"><input type=\"hidden\" name=\"csrf\" value=\"");
+    sink.buf.push_attr_escaped(csrf);
+    sink.buf
+        .push_static("\"><input type=\"hidden\" name=\"id\" value=\"");
+    sink.buf.push_attr_escaped(&cred_id_str);
+    sink.buf.push_static("\">");
+    if let Some(back) = return_to.and_then(|p| accounts.return_path(p)) {
+        sink.buf
+            .push_static("<input type=\"hidden\" name=\"return_to\" value=\"");
+        sink.buf.push_attr_escaped(&back);
+        sink.buf.push_static("\">");
+    }
+    sink.buf.push_static(
+        "<button type=\"submit\" class=\"kxed-button kxed-color-danger\" data-kxed-size=\"sm\">",
+    );
+    sink.buf.push_escaped(&delete_confirm_action);
+    sink.buf.push_static("</button></form></details>");
 }
 
-fn render_labeled_time(words: &Words, key: &str, unix_secs: i64) -> Html {
+fn render_labeled_time(words: &Words, key: &str, unix_secs: i64, sink: &mut RenderSink<'_>) {
     const TIME_SLOT: &str = "\u{E000}";
     let template = words.t_with(key, &[("time", MessageArg::from(TIME_SLOT))]);
     let time_html = render_timestamp_in_tz(unix_secs, words.timezone());
-    let mut span = HtmlSpan::new();
+    sink.buf.push_static("<span>");
     if let Some((before, after)) = template.split_once(TIME_SLOT) {
         if !before.is_empty() {
-            span = span.child(Html::text(before));
+            sink.buf.push_escaped(before);
         }
-        span = span.child(time_html);
+        time_html.render_to(sink);
         if !after.is_empty() {
-            span = span.child(Html::text(after));
+            sink.buf.push_escaped(after);
         }
     } else {
-        span = span.child(Html::text(&template)).child(time_html);
+        sink.buf.push_escaped(&template);
+        time_html.render_to(sink);
     }
-    span.to_html()
+    sink.buf.push_static("</span>");
 }

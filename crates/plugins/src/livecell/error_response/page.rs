@@ -21,7 +21,7 @@ pub(crate) struct Exits {
     pub account: Option<String>,
     pub sign_in: Option<String>,
     /// 装了 Fly 账户路由时账户页顶栏的品牌标识，结果页沿用它，整页打开的失败页才不是一张无归属的白卡。
-    pub brand: Option<kxed_livecell::Html>,
+    pub brand: Option<String>,
 }
 
 /// 一次首屏请求的出错上下文；语言只在真正出错时协商。
@@ -205,7 +205,7 @@ impl FirstScreen<'_> {
             detail: &detail,
             exits: &exits,
             layout: self.layout,
-            brand: self.exits.brand.as_ref(),
+            brand: self.exits.brand.as_deref(),
         });
         let mut response = crate::livecell::session_cookie::page_response(html, None);
         *response.status_mut() = status;

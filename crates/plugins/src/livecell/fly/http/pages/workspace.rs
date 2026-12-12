@@ -2,9 +2,9 @@ use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{protected, status};
 use crate::livecell::fly::FlyAccounts;
 use axum::response::{Html, IntoResponse, Response};
-use kxed_livecell::elements::{HtmlDiv, ToHtml};
 use kxed_livecell::fly::account::AccountPage;
-use kxed_livecell::sdui::SchemaRender;
+use kxed_livecell::sdui::{PreEscaped, SchemaNode, SchemaRender};
+use kxed_livecell::RenderSsr;
 
 /// 登录后账户工作区统一外壳渲染：命中宿主 `PanelShellHandle` 时继承其框架与顶栏，
 /// 无 Panel 或无权进入时平滑降级为同一套 `AppLayout` + `SubNavigation` 静态文档。
@@ -97,11 +97,13 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
         base_ctx.with_hook_runtime(runtime)
     };
     let ctx = base_ctx.with_schema(&state, viewer, kxed_livecell::RenderOperation::Direct);
-    let body = if bypass_hooks {
-        page.render_panel_body(csrf)
-    } else {
-        page.render_panel_body_with_ctx(csrf, &ctx, accounts.base())
-    };
+    let body = status::RenderedFragment::render(|sink| {
+        if bypass_hooks {
+            page.render_panel_body(csrf, sink);
+        } else {
+            page.render_panel_body_with_ctx(csrf, &ctx, accounts.base(), sink);
+        }
+    });
     let mut styles = Vec::with_capacity(extra_styles.len() + 1);
     styles.push(kxed_livecell::fly::ADMIN_STYLE);
     styles.extend_from_slice(extra_styles);
@@ -165,20 +167,20 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
                 accounts.path("stop-impersonating"),
             )
             .external()
-            .button()])
-            .render();
-            HtmlDiv::new()
-                .class("kxed-fly-impersonating")
-                .child(banner)
-                .child(body)
-                .to_html()
+            .button()]);
+            status::RenderedFragment::render(|sink| {
+                sink.buf.push_static(r#"<div class="kxed-fly-impersonating">"#);
+                banner.render_to(sink);
+                body.render_to(sink);
+                sink.buf.push_static("</div>");
+            })
         }
         None => body,
     };
 
     let brand = if let Some(explicit) = accounts.account_brand() {
         kxed_livecell::sdui::Brand::make(words.t("fly-account-center-title"))
-            .logo(explicit.clone())
+            .logo(PreEscaped(explicit.to_owned()))
             .hidden_name()
             .url(fallback_href.clone())
     } else if let Some(panel_brand) = accounts.effective_panel_brand(return_to) {
@@ -192,7 +194,7 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
         .brand(brand)
         .sub_navigation(sub_nav)
         .heading(title.to_owned())
-        .child(body);
+        .child(SchemaNode::view(body));
     if let Some(launcher_url) = accounts
         .app_launcher_url()
         .and_then(|raw| crate::livecell::fly::session::expand_admin_url(&raw, viewer))
@@ -202,10 +204,11 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
     if let Some(back_href) = return_to.and_then(|path| accounts.return_path(path)) {
         layout = layout.back_link(back_label, back_href);
     }
-    let rendered = HtmlDiv::new()
-        .class("kxed-fly")
-        .child(ctx.render(layout))
-        .to_html();
+    let rendered = status::RenderedFragment::render(|sink| {
+        sink.buf.push_static(r#"<div class="kxed-fly">"#);
+        ctx.render(layout, sink);
+        sink.buf.push_static("</div>");
+    });
     let html = words.render_panel_document(title, rendered, true, &styles);
     protected(Html(html).into_response())
 }

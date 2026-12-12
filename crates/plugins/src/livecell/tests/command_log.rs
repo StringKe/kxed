@@ -1,7 +1,8 @@
 use crate::livecell::{handle_detached, CommandTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventCtx, Html,
-    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventCtx,
+    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, RenderSink, Viewer,
+    PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -26,8 +27,8 @@ impl LiveComponent for Failing {
         }
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("failing")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("failing");
     }
 }
 
@@ -97,6 +98,7 @@ fn message(mounted: &kxed_livecell::MountedPage) -> ClientMessage {
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     }
 }
 

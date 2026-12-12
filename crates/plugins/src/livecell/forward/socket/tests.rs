@@ -6,8 +6,8 @@ use crate::livecell::mesh::{LivecellMesh, LocalLivecellMesh, MeshAskError, MeshI
 use crate::livecell::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_livecell::{
-    ComponentEvent, ConnectOutcome, Effect, EventCtx, Html, Layout, LiveComponent, LiveResult,
-    LivecellRuntime, MountCtx, RenderCtx, Viewer,
+    ComponentEvent, ConnectOutcome, Effect, EventCtx, Layout, LiveComponent, LiveResult,
+    LivecellRuntime, MountCtx, RenderCtx, RenderSink, Viewer,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,8 +58,8 @@ impl LiveComponent for Room {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("room")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_escaped("room");
     }
 }
 

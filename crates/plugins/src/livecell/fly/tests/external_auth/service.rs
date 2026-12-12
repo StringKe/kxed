@@ -1,7 +1,7 @@
 use kxed_livecell::fly::account::{
     AccountError, AccountPrincipal, AccountProfile, AccountService, AccountTenant,
 };
-use kxed_livecell::{Html, LiveComponent, RenderCtx, Viewer};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink, Viewer};
 use std::sync::Mutex;
 
 /// 零密码外部 SSO 账户服务：仅实现核心会话与资料方法，完全不实现密码与内置 TOTP 方法。
@@ -170,7 +170,7 @@ impl AccountService for ChallengeSsoService {
 pub(super) struct WorkPage;
 
 impl LiveComponent for WorkPage {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("External-auth workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("External-auth workbench");
     }
 }

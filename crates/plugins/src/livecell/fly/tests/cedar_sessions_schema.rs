@@ -14,14 +14,14 @@ use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
-use kxed_livecell::{Html, LiveComponent, RenderCtx};
+use kxed_livecell::{LiveComponent, RenderCtx, RenderSink};
 use std::sync::Arc;
 
 struct HomePage;
 
 impl LiveComponent for HomePage {
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("home")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("home");
     }
 }
 

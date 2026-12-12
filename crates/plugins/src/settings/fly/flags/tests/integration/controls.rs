@@ -25,7 +25,7 @@ async fn non_operators_are_denied_and_operators_can_toggle_and_audit() {
         .mount("/ops/features", None, operator.clone())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
     assert!(html.contains("billing-v2"), "{html}");
     assert!(html.contains("dark-mode"), "{html}");
     assert!(html.contains("10%"), "{html}");
@@ -157,7 +157,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
         .mount("/ops/features", None, operator.clone())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
 
     // 1. 全宽紧凑表格结构：不产生 .kxed-resource-form 缩窄页面，也不再按开关堆叠 .kxed-section 卡片
     assert!(html.contains("kxed-table-wrap"), "{html}");

@@ -7,8 +7,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountedPage,
-    ObjectStoreUploads, RenderCtx, UploadTokenKey, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountedPage,
+    ObjectStoreUploads, RenderCtx, RenderSink, UploadTokenKey, Viewer,
 };
 use kxed_plugins::object_store::object_store::aws::AmazonS3Builder;
 use kxed_plugins::object_store::object_store::memory::InMemory;
@@ -26,10 +26,10 @@ impl LiveComponent for Probe {
     }
 
     /// 与 `FileUpload::make("report").direct()` 渲染时的登记相同；`field:notes` 是普通上传字段。
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         kxed_plugins::livecell::store::rendered::direct_upload("field:report");
         kxed_plugins::livecell::store::rendered::direct_upload("field:other");
-        Html::text("direct-upload-probe")
+        sink.buf.push_escaped("direct-upload-probe");
     }
 }
 
