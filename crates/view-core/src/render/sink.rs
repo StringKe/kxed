@@ -82,7 +82,7 @@ impl<'a> RenderSink<'a> {
         self
     }
 
-    /// 产出当前完整路径下事件处理器的唯一 ID（绑定 `EventRegistry` 优先登记，否则走确定性驻留表）。
+    /// 按完整事件路径生成 ID。绑定 `EventRegistry` 时优先使用该页的登记表。
     #[inline]
     pub fn emit_event_handler_id(&mut self, local_id: u32) -> u32 {
         if self.event_path.is_none() && self.event_registry.is_none() {

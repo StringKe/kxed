@@ -40,7 +40,7 @@ pub enum DispatchOutcome {
 }
 
 /// 精确事件路径段（用于无碰撞事件路径登记与路径剪枝派发）。
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventPathSegment {
     Branch { slot_id: u32, branch_id: u32 },
     Component { slot_id: u32 },
@@ -58,7 +58,7 @@ pub struct EventPath {
 /// 页级 `EventRegistry` 顺序 ID 标志位（第 30 位为 1，与根局部 ID 和驻留路径 ID 互斥）。
 pub const REGISTRY_EVENT_ID_BIT: u32 = 0x4000_0000;
 
-/// 进程级无碰撞事件路径驻留 ID 标志位（最高位为 1，与根局部 ID 和 `EventRegistry` ID 互斥）。
+/// 驻留路径的指纹标志位。整数行、根局部 ID 和 `EventRegistry` ID 均不设置此位。
 pub const INTERNED_EVENT_ID_BIT: u32 = 0x8000_0000;
 
 /// 页级无碰撞事件注册表：为每个完整 `EventPath` 分配稳定且双射唯一的 `u32` ID。
@@ -107,17 +107,84 @@ impl EventRegistry {
         let idx = (handler_id & !REGISTRY_EVENT_ID_BIT).checked_sub(1)? as usize;
         self.id_to_path.get(idx)
     }
+
+    /// 在服务端保存页面代次与有序事件映射。代次须由宿主生成，在换页或模板变更后轮换。
+    pub fn snapshot_for_page(&self, generation: &str) -> Option<Vec<u8>> {
+        if generation.is_empty() {
+            return None;
+        }
+        let paths: Vec<_> = self
+            .id_to_path
+            .iter()
+            .map(|path| (path.segments.as_slice(), path.local_id))
+            .collect();
+        postcard::to_allocvec(&(1u8, generation, paths)).ok()
+    }
+
+    /// 从可信的服务端快照恢复，格式、页面代次或编号不匹配时返回 `None`，调用方应重挂。
+    pub fn restore_for_page(bytes: &[u8], generation: &str) -> Option<Self> {
+        type Snapshot<'a> = (u8, &'a str, Vec<(Vec<EventPathSegment>, u32)>);
+        let ((version, saved, paths), rest) =
+            postcard::take_from_bytes::<Snapshot<'_>>(bytes).ok()?;
+        if version != 1
+            || saved.is_empty()
+            || generation != saved
+            || !rest.is_empty()
+            || paths.len() >= REGISTRY_EVENT_ID_BIT as usize
+        {
+            return None;
+        }
+        let mut registry = Self::new();
+        for (i, (segments, local_id)) in paths.into_iter().enumerate() {
+            registry.register(EventPath {
+                segments: SmallVec::from_vec(segments),
+                local_id,
+            });
+            if registry.len() != i + 1 {
+                return None;
+            }
+        }
+        Some(registry)
+    }
 }
 
-#[derive(Default)]
-struct GlobalEventTable {
-    path_to_id: HashMap<EventPath, u32>,
-    id_to_path: HashMap<u32, EventPath>,
+// 高三位 001 独立于旧版最高位为 1 的全部指纹，滚动升级时旧指纹不会被解码成行键。
+pub(super) const ROW_TAG: u32 = 0x2000_0000;
+const FIELD_BITS: u32 = 4;
+const FIELD_LIMIT: u32 = 1 << FIELD_BITS;
+const KEY_BITS: u32 = 29 - 2 * FIELD_BITS;
+const KEY_LIMIT: u32 = 1 << KEY_BITS;
+
+fn row_id(path: &EventPath) -> Option<u32> {
+    let [EventPathSegment::Keyed {
+        slot_id,
+        key: ListKey::UInt(key),
+    }] = path.segments.as_slice()
+    else {
+        return None;
+    };
+    if *slot_id >= FIELD_LIMIT || path.local_id >= FIELD_LIMIT || *key >= u64::from(KEY_LIMIT) {
+        return None;
+    }
+    Some(
+        ROW_TAG | (*slot_id << (KEY_BITS + FIELD_BITS)) | (path.local_id << KEY_BITS) | *key as u32,
+    )
 }
 
-fn global_event_table() -> &'static RwLock<GlobalEventTable> {
-    static TABLE: OnceLock<RwLock<GlobalEventTable>> = OnceLock::new();
-    TABLE.get_or_init(|| RwLock::new(GlobalEventTable::default()))
+fn row_path(id: u32) -> EventPath {
+    let slot_id = (id >> (KEY_BITS + FIELD_BITS)) & (FIELD_LIMIT - 1);
+    let key = ListKey::UInt(u64::from(id & (KEY_LIMIT - 1)));
+    EventPath {
+        segments: smallvec::smallvec![EventPathSegment::Keyed { slot_id, key }],
+        local_id: (id >> KEY_BITS) & (FIELD_LIMIT - 1),
+    }
+}
+
+type EventTable = RwLock<HashMap<u32, Option<EventPath>>>;
+
+fn global_event_table() -> &'static EventTable {
+    static TABLE: OnceLock<EventTable> = OnceLock::new();
+    TABLE.get_or_init(EventTable::default)
 }
 
 fn deterministic_path_id(path: &EventPath) -> u32 {
@@ -135,36 +202,54 @@ fn deterministic_path_id(path: &EventPath) -> u32 {
     scope.scoped_handler_id(path.local_id)
 }
 
-/// 为完整 `EventPath` 分配确定性且进程内双射唯一的 `u32` ID（跨进程顺序无关、同进程零碰撞）。
+/// 编码短整数行，其余路径按指纹登记。不同路径共享同一指纹时永久拒绝该编号，避免登记顺序改变派发目标。
 pub fn intern_event_path(path: EventPath) -> u32 {
-    let table = global_event_table();
-    if let Ok(guard) = table.read() {
-        if let Some(&id) = guard.path_to_id.get(&path) {
-            return id;
-        }
-    }
-    let mut guard = table.write().unwrap_or_else(|e| e.into_inner());
-    if let Some(&id) = guard.path_to_id.get(&path) {
+    if let Some(id) = row_id(&path) {
         return id;
     }
-    let mut candidate = deterministic_path_id(&path);
-    while guard.id_to_path.contains_key(&candidate) {
-        candidate = INTERNED_EVENT_ID_BIT | (candidate.wrapping_add(1) & !INTERNED_EVENT_ID_BIT);
+    let id = deterministic_path_id(&path);
+    let table = global_event_table();
+    {
+        let guard = table.read().unwrap_or_else(|e| e.into_inner());
+        if let Some(existing) = guard.get(&id) {
+            if existing.is_none() || existing.as_ref() == Some(&path) {
+                return id;
+            }
+        }
     }
-    guard.path_to_id.insert(path.clone(), candidate);
-    guard.id_to_path.insert(candidate, path);
-    candidate
+    table
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(id)
+        .and_modify(|existing| {
+            if existing.as_ref() != Some(&path) {
+                *existing = None;
+            }
+        })
+        .or_insert(Some(path));
+    id
 }
 
-/// 将驻留事件 ID 还原为精确 `EventPath`。
-pub fn resolve_interned_event_path(handler_id: u32) -> Option<EventPath> {
+pub(super) fn lookup_event_path(handler_id: u32) -> Result<EventPath, DispatchOutcome> {
+    if (ROW_TAG..REGISTRY_EVENT_ID_BIT).contains(&handler_id) {
+        return Ok(row_path(handler_id));
+    }
     if handler_id < INTERNED_EVENT_ID_BIT {
-        return None;
+        return Err(DispatchOutcome::NotFound);
     }
     let guard = global_event_table()
         .read()
         .unwrap_or_else(|e| e.into_inner());
-    guard.id_to_path.get(&handler_id).cloned()
+    match guard.get(&handler_id) {
+        Some(Some(path)) => Ok(path.clone()),
+        Some(None) => Err(DispatchOutcome::Ambiguous),
+        None => Err(DispatchOutcome::NotFound),
+    }
+}
+
+/// 还原整数行或无歧义的驻留路径。未知或存在歧义的编号返回 `None`。
+pub fn resolve_interned_event_path(handler_id: u32) -> Option<EventPath> {
+    lookup_event_path(handler_id).ok()
 }
 
 /// 统一按完整路径产出事件 ID：有显式 `EventRegistry` 时优先登记，否则根路径返回局部 ID，嵌套路径走确定性驻留表。

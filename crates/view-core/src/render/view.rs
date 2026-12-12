@@ -1,6 +1,5 @@
 use super::event::{
-    resolve_interned_event_path, DispatchOutcome, Event, EventPath, EventPathSegment,
-    EventRegistry, INTERNED_EVENT_ID_BIT,
+    lookup_event_path, DispatchOutcome, Event, EventPath, EventPathSegment, EventRegistry, ROW_TAG,
 };
 use super::event_scope::EventScope;
 use super::sink::RenderSink;
@@ -75,13 +74,13 @@ pub trait View: RenderSsr {
         self.dispatch_event_checked(handler_id, event) == DispatchOutcome::Handled
     }
 
-    /// 带完整路径校验的事件派发：无哈希碰撞，仅唯一命中当前视图实例时调用处理器，失效返回 `NotFound`，重复键返回 `Ambiguous`。
+    /// 仅唯一命中当前视图时调用处理器。失效返回 `NotFound`，重复键或指纹碰撞返回 `Ambiguous`。
     fn dispatch_event_checked(&self, handler_id: u32, event: &Event) -> DispatchOutcome {
-        let path = if handler_id >= INTERNED_EVENT_ID_BIT {
-            let Some(p) = resolve_interned_event_path(handler_id) else {
-                return DispatchOutcome::NotFound;
-            };
-            p
+        let path = if handler_id >= ROW_TAG {
+            match lookup_event_path(handler_id) {
+                Ok(path) => path,
+                Err(outcome) => return outcome,
+            }
         } else {
             EventPath {
                 segments: SmallVec::new(),
@@ -147,7 +146,20 @@ pub trait View: RenderSsr {
         }
     }
 
-    /// 基于页级 `EventRegistry` 的无碰撞精确路径派发（同时兼容快照物化产出的路径驻留 ID）。
+    /// 跨进程交接后只接受原页面登记的 ID，拒绝进程内的指纹和未登记的根编号。
+    fn dispatch_registered_event(
+        &self,
+        handler_id: u32,
+        event: &Event,
+        registry: &EventRegistry,
+    ) -> DispatchOutcome {
+        if registry.resolve(handler_id).is_none() {
+            return DispatchOutcome::NotFound;
+        }
+        self.dispatch_event_in_registry(handler_id, event, registry)
+    }
+
+    /// 按页级映射派发，兼容同一进程内未绑定登记表的快照。跨进程请用 `dispatch_registered_event`。
     fn dispatch_event_in_registry(
         &self,
         handler_id: u32,
@@ -156,10 +168,11 @@ pub trait View: RenderSsr {
     ) -> DispatchOutcome {
         let path = if let Some(p) = registry.resolve(handler_id) {
             p.clone()
-        } else if let Some(p) = resolve_interned_event_path(handler_id) {
-            p
         } else {
-            return DispatchOutcome::NotFound;
+            match lookup_event_path(handler_id) {
+                Ok(path) => path,
+                Err(outcome) => return outcome,
+            }
         };
         let mut matches = 0u32;
         let mut path_supported = false;
