@@ -2,7 +2,7 @@
 
 use super::{PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{Html, Schema};
+use crate::sdui::{RenderSink, Schema};
 use std::sync::Arc;
 
 type Build = Arc<dyn Fn(&PreparedFilter<'_>) -> Schema + Send + Sync>;
@@ -67,13 +67,13 @@ impl TableFilter for CustomFilter {
         self.label.get(ctx)
     }
 
-    fn control(&self, filter: &PreparedFilter<'_>) -> Html {
+    fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         let ctx = filter.ctx();
         let schema = match &self.source {
             Source::Fixed(schema) => schema.get(ctx),
             Source::Bound(build) => build(filter),
         };
-        schema.render(ctx)
+        schema.render(ctx, sink);
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

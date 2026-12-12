@@ -5,7 +5,7 @@ use crate::sdui::table::records::{
 };
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{Table, TextColumn};
-use crate::sdui::{Button, Html, Link, SchemaComponent, Size};
+use crate::sdui::{Button, Link, SchemaComponentExt, Size};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ async fn located(query: Option<&str>) -> TableState {
 }
 
 fn html(table: Table) -> String {
-    table.render_schema(&Render::empty().ctx()).into_string()
+    table.render_schema_to_string(&Render::empty().ctx())
 }
 
 /// 表头里直接写文字的单元格，按渲染顺序；前导列的表头只有控件，不计入。
@@ -286,12 +286,12 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
         html(
             Table::make(state)
                 .column(TextColumn::make("name").fixed_start())
-                .expandable(|row| {
+                .expandable(|row, sink| {
                     let text = row.detail["orders"][0]
                         .as_str()
                         .unwrap_or("none")
                         .to_string();
-                    Html::text(&format!("{} / {text}", row.record.key()))
+                    sink.buf.push_escaped(&format!("{} / {text}", row.record.key()));
                 }),
         )
     };

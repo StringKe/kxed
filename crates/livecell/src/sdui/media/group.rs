@@ -3,7 +3,7 @@
 use super::{media_style, Avatar, AVATAR, AVATAR_GROUP, AVATAR_MORE, AVATAR_SQUARE};
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, Size};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, MessageArg, ToHtml, Tooltip};
+use crate::sdui::{push_style, render_to_string, MessageArg, RenderSink, Tooltip};
 
 pub struct AvatarGroup {
     avatars: Vec<Avatar>,
@@ -48,20 +48,23 @@ impl AvatarGroup {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let total = self.avatars.len();
         let shown = self.max.unwrap_or(total).min(total);
-        let mut root = HtmlDiv::new().class(AVATAR_GROUP.default_classes());
+        sink.buf.push_static("<div class=\"");
+        sink.buf.push_attr_escaped(AVATAR_GROUP.default_classes());
+        sink.buf.push_static("\">");
         for avatar in &self.avatars[..shown] {
-            root = root.child(avatar.render_with_context(ctx));
+            avatar.render_with_context(ctx, sink);
         }
         if shown < total {
-            root = root.child(self.overflow_badge(ctx, shown));
+            self.overflow_badge(ctx, shown, sink);
         }
-        root.to_html().style(media_style())
+        sink.buf.push_static("</div>");
+        push_style(sink, media_style());
     }
 
-    fn overflow_badge(&self, ctx: &ClosureCtx<'_>, shown: usize) -> Html {
+    fn overflow_badge(&self, ctx: &ClosureCtx<'_>, shown: usize, sink: &mut RenderSink<'_>) {
         let overflow = &self.avatars[shown..];
         let labels: Vec<String> = overflow
             .iter()
@@ -79,20 +82,35 @@ impl AvatarGroup {
             .first()
             .map_or(Size::Md, |avatar| avatar.size.get(ctx));
         let circle = self.avatars.first().is_none_or(|avatar| avatar.circle);
-        let mut badge = HtmlSpan::new()
-            .class(AVATAR.default_classes())
-            .class(AVATAR_MORE.default_classes())
-            .child(Html::text(&format!("+{}", overflow.len())));
-        if let Some(size) = size.data_value() {
-            badge = badge.data(Size::DATA, size);
-        }
-        if !circle {
-            badge = badge.class(AVATAR_SQUARE.default_classes());
-        }
-        Tooltip::html(summary, badge.to_html())
+        let badge_html = render_to_string(|badge_sink| {
+            badge_sink.buf.push_static("<span class=\"");
+            badge_sink.buf.push_attr_escaped(AVATAR.default_classes());
+            badge_sink.buf.push_static(" ");
+            badge_sink
+                .buf
+                .push_attr_escaped(AVATAR_MORE.default_classes());
+            if !circle {
+                badge_sink.buf.push_static(" ");
+                badge_sink
+                    .buf
+                    .push_attr_escaped(AVATAR_SQUARE.default_classes());
+            }
+            badge_sink.buf.push_static("\"");
+            if let Some(size) = size.data_value() {
+                badge_sink.buf.push_static(" data-");
+                badge_sink.buf.push_static(Size::DATA);
+                badge_sink.buf.push_static("=\"");
+                badge_sink.buf.push_attr_escaped(size);
+                badge_sink.buf.push_static("\"");
+            }
+            badge_sink.buf.push_static(">+");
+            badge_sink.buf.push_usize(overflow.len());
+            badge_sink.buf.push_static("</span>");
+        });
+        Tooltip::raw_html(summary, badge_html)
             .key(format!("avatar-group-{}", self.tooltip_key(ctx)))
             .focusable()
-            .render_schema(ctx)
+            .render_schema(ctx, sink);
     }
 
     fn tooltip_key(&self, ctx: &ClosureCtx<'_>) -> String {

@@ -2,9 +2,7 @@
 
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{
-    Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, PostForm, ToHtml,
-};
+use crate::sdui::{Action, HtmlBuffer, Link, Popconfirm, PostForm, PreEscaped, RenderSink, RenderSsr};
 
 const ITEM_CLASS: &str = "kxed-menu-item";
 
@@ -21,7 +19,7 @@ enum Kind {
 
 struct Submenu {
     label: Closure<String>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     items: Vec<MenuItem>,
 }
 
@@ -31,7 +29,7 @@ pub struct MenuItem {
 }
 
 enum Piece {
-    Row(Html),
+    Row(String),
     Divider,
 }
 
@@ -108,7 +106,7 @@ impl MenuItem {
     }
 
     /// 子菜单触发项的图标。Action 与 Link 的图标用它们自己的 `icon`。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         if let Kind::Submenu(submenu) = &mut self.kind {
             submenu.icon = Some(icon.into_closure());
         }
@@ -166,77 +164,87 @@ impl MenuItem {
         }
     }
 
-    fn render(&self, ctx: &ClosureCtx<'_>, id: &str) -> Option<Piece> {
-        let html = match &self.kind {
-            Kind::Divider => return Some(Piece::Divider),
-            Kind::Group(label, items) => return group(label, items, ctx, id),
-            Kind::Submenu(submenu) => return submenu.render(ctx, id),
-            Kind::Action(action) => action.render_with_context(ctx),
-            Kind::Link(link) => link.render_with_context(ctx),
-            Kind::PostForm(form) => form.render_with_context(ctx),
-            Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx),
-        };
-        (!html.__rendered().is_empty()).then(|| Piece::Row(self.row(html, ctx)))
+    fn render(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        id: &str,
+        assets: &mut crate::sdui::AssetCollector,
+    ) -> Option<Piece> {
+        let mut buf = HtmlBuffer::new();
+        {
+            let mut sink = RenderSink::new(&mut buf, assets);
+            match &self.kind {
+                Kind::Divider => return Some(Piece::Divider),
+                Kind::Group(label, items) => return group(label, items, ctx, id, assets),
+                Kind::Submenu(submenu) => return submenu.render(ctx, id, assets),
+                Kind::Action(action) => action.render_with_context(ctx, &mut sink),
+                Kind::Link(link) => link.render_with_context(ctx, &mut sink),
+                Kind::PostForm(form) => form.render_with_context(ctx, &mut sink),
+                Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx, &mut sink),
+            }
+        }
+        let html = buf.into_string();
+        (!html.is_empty()).then(|| Piece::Row(self.row(&html, ctx)))
     }
 
-    fn row(&self, item: Html, ctx: &ClosureCtx<'_>) -> Html {
-        let mut row = HtmlDiv::new().class("kxed-menu-row").role("none");
+    fn row(&self, item: &str, ctx: &ClosureCtx<'_>) -> String {
+        let mut buf = HtmlBuffer::new();
+        buf.push_static("<div class=\"kxed-menu-row\" role=\"none\"");
         if let Kind::Popconfirm(popconfirm) = &self.kind {
             let action = serde_json::to_string(&popconfirm.action_name(ctx))
                 .expect("action name serializes");
-            row = row.attr(
-                "x-on:kxed:message-completed.dot.window",
-                format!("completed($event, {action})"),
-            );
+            buf.push_static(" x-on:kxed:message-completed.dot.window=\"");
+            buf.push_attr_escaped(&format!("completed($event, {action})"));
+            buf.push_static("\"");
         }
         let shortcut = self
             .shortcut
             .as_ref()
             .map(|shortcut| shortcut.get(ctx))
             .filter(|shortcut| !shortcut.is_empty());
-        let Some(shortcut) = shortcut else {
-            return row.child(item).to_html();
-        };
-        row.data("shortcut", "")
-            .child(item)
-            .child(
-                HtmlKbd::new()
-                    .class("kxed-menu-shortcut")
-                    .aria("hidden", "true")
-                    .child(Html::text(&shortcut)),
-            )
-            .to_html()
+        if shortcut.is_some() {
+            buf.push_static(" data-shortcut=\"\"");
+        }
+        buf.push_static(">");
+        buf.push_raw(item);
+        if let Some(shortcut) = shortcut {
+            buf.push_static("<kbd class=\"kxed-menu-shortcut\" aria-hidden=\"true\">");
+            buf.push_escaped(&shortcut);
+            buf.push_static("</kbd>");
+        }
+        buf.push_static("</div>");
+        buf.into_string()
     }
 }
 
 /// 渲染一层菜单项。被隐藏的项不留痕迹，首尾与连续的分隔线随之折叠，危险项前自动补分隔线与常规项隔离。
-pub(super) fn render_items(items: &[MenuItem], ctx: &ClosureCtx<'_>, prefix: &str) -> Vec<Html> {
-    let mut rows = Vec::new();
+pub(super) fn render_items(
+    items: &[MenuItem],
+    ctx: &ClosureCtx<'_>,
+    prefix: &str,
+    sink: &mut RenderSink<'_>,
+) -> bool {
+    let mut rendered = false;
     let mut pending_divider = false;
     let mut prev_was_danger = false;
     for (index, item) in items.iter().enumerate() {
-        match item.render(ctx, &format!("{prefix}-{index}")) {
+        match item.render(ctx, &format!("{prefix}-{index}"), sink.assets) {
             None => {}
-            Some(Piece::Divider) => pending_divider = !rows.is_empty(),
+            Some(Piece::Divider) => pending_divider = rendered,
             Some(Piece::Row(html)) => {
                 let is_danger = item.is_danger(ctx);
-                if pending_divider || (is_danger && !rows.is_empty() && !prev_was_danger) {
-                    rows.push(divider());
+                if pending_divider || (is_danger && rendered && !prev_was_danger) {
+                    sink.buf
+                        .push_static("<div class=\"kxed-menu-divider\" role=\"separator\"></div>");
                     pending_divider = false;
                 }
-                rows.push(html);
+                sink.buf.push_raw(&html);
+                rendered = true;
                 prev_was_danger = is_danger;
             }
         }
     }
-    rows
-}
-
-fn divider() -> Html {
-    HtmlDiv::new()
-        .class("kxed-menu-divider")
-        .role("separator")
-        .to_html()
+    rendered
 }
 
 fn group(
@@ -244,86 +252,85 @@ fn group(
     items: &[MenuItem],
     ctx: &ClosureCtx<'_>,
     id: &str,
+    assets: &mut crate::sdui::AssetCollector,
 ) -> Option<Piece> {
-    let rows = render_items(items, ctx, id);
-    if rows.is_empty() {
+    let mut rows_buf = HtmlBuffer::new();
+    let mut rows_sink = RenderSink::new(&mut rows_buf, assets);
+    if !render_items(items, ctx, id, &mut rows_sink) {
         return None;
     }
     let heading_id = format!("{id}-label");
-    let heading = HtmlDiv::new()
-        .id(&heading_id)
-        .class("kxed-menu-heading")
-        .role("presentation")
-        .child(Html::text(&label.get(ctx)));
-    Some(Piece::Row(
-        HtmlDiv::new()
-            .class("kxed-menu-group")
-            .role("group")
-            .aria("labelledby", &heading_id)
-            .child(heading)
-            .children(rows)
-            .to_html(),
-    ))
+    let mut buf = HtmlBuffer::new();
+    buf.push_static("<div class=\"kxed-menu-group\" role=\"group\" aria-labelledby=\"");
+    buf.push_attr_escaped(&heading_id);
+    buf.push_static("\"><div id=\"");
+    buf.push_attr_escaped(&heading_id);
+    buf.push_static("\" class=\"kxed-menu-heading\" role=\"presentation\">");
+    buf.push_escaped(&label.get(ctx));
+    buf.push_static("</div>");
+    buf.push_raw(rows_buf.as_str());
+    buf.push_static("</div>");
+    Some(Piece::Row(buf.into_string()))
 }
 
 impl Submenu {
-    fn render(&self, ctx: &ClosureCtx<'_>, id: &str) -> Option<Piece> {
-        let rows = render_items(&self.items, ctx, id);
-        if rows.is_empty() {
+    fn render(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        id: &str,
+        assets: &mut crate::sdui::AssetCollector,
+    ) -> Option<Piece> {
+        let mut rows_buf = HtmlBuffer::new();
+        let mut rows_sink = RenderSink::new(&mut rows_buf, assets);
+        if !render_items(&self.items, ctx, id, &mut rows_sink) {
             return None;
         }
         let trigger_id = format!("{id}-trigger");
-        let mut trigger = HtmlButton::new()
-            .r#type("button")
-            .id(&trigger_id)
-            .class(format!("{ITEM_CLASS} kxed-menu-subtrigger"))
-            .role("menuitem")
-            .tabindex(-1)
-            .aria("haspopup", "menu")
-            .aria("controls", id)
-            .attr("x-bind:aria-expanded", "sub ? 'true' : 'false'")
-            .attr("x-on:click", "expand($event)")
-            .attr("x-on:keydown.arrow-right.prevent", "expand($event)");
-        if let Some(icon) = &self.icon {
-            trigger = trigger.child(
-                HtmlSpan::new()
-                    .class(ElementKind::ACTION_ICON.default_classes())
-                    .aria("hidden", "true")
-                    .child(icon.get(ctx)),
-            );
-        }
-        let label = HtmlSpan::new()
-            .class("kxed-menu-label")
-            .child(Html::text(&self.label.get(ctx)));
-        trigger = trigger.child(label).child(
-            HtmlSpan::new()
-                .class("kxed-menu-chevron")
-                .aria("hidden", "true"),
+        let mut buf = HtmlBuffer::new();
+        buf.push_static(
+            "<div class=\"kxed-menu-row kxed-menu-sub\" role=\"none\" x-data=\"kxedSubmenu()\" x-on:mouseenter=\"sub=true\" x-on:mouseleave=\"sub=false\"><button type=\"button\" id=\"",
         );
-        let mut panel = HtmlDiv::new()
-            .id(id)
-            .class("kxed-menu-panel kxed-menu-submenu")
-            .role("menu")
-            .aria("labelledby", &trigger_id)
-            .tabindex(-1)
-            .attr("x-show", "sub")
-            .attr("x-cloak", "")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:keydown.arrow-left", "back($event)");
-        for (name, value) in DROPDOWN_TRANSITION {
-            panel = panel.attr(name, value);
+        buf.push_attr_escaped(&trigger_id);
+        buf.push_static("\" class=\"");
+        buf.push_static(ITEM_CLASS);
+        buf.push_static(
+            " kxed-menu-subtrigger\" role=\"menuitem\" tabindex=\"-1\" aria-haspopup=\"menu\" aria-controls=\"",
+        );
+        buf.push_attr_escaped(id);
+        buf.push_static(
+            "\" x-bind:aria-expanded=\"sub ? 'true' : 'false'\" x-on:click=\"expand($event)\" x-on:keydown.arrow-right.prevent=\"expand($event)\">",
+        );
+        if let Some(icon) = &self.icon {
+            buf.push_static("<span class=\"");
+            buf.push_attr_escaped(ElementKind::ACTION_ICON.default_classes());
+            buf.push_static("\" aria-hidden=\"true\">");
+            let mut icon_sink = RenderSink::new(&mut buf, assets);
+            icon.get(ctx).render_to(&mut icon_sink);
+            buf.push_static("</span>");
         }
-        let panel = panel.children(rows);
-        Some(Piece::Row(
-            HtmlDiv::new()
-                .class("kxed-menu-row kxed-menu-sub")
-                .role("none")
-                .attr("x-data", "kxedSubmenu()")
-                .attr("x-on:mouseenter", "sub=true")
-                .attr("x-on:mouseleave", "sub=false")
-                .child(trigger)
-                .child(panel)
-                .to_html(),
-        ))
+        buf.push_static("<span class=\"kxed-menu-label\">");
+        buf.push_escaped(&self.label.get(ctx));
+        buf.push_static(
+            "</span><span class=\"kxed-menu-chevron\" aria-hidden=\"true\"></span></button><div id=\"",
+        );
+        buf.push_attr_escaped(id);
+        buf.push_static(
+            "\" class=\"kxed-menu-panel kxed-menu-submenu\" role=\"menu\" aria-labelledby=\"",
+        );
+        buf.push_attr_escaped(&trigger_id);
+        buf.push_static(
+            "\" tabindex=\"-1\" x-show=\"sub\" x-cloak=\"\" x-on:keydown.escape=\"escape($event)\" x-on:keydown.arrow-left=\"back($event)\"",
+        );
+        for (name, value) in DROPDOWN_TRANSITION {
+            buf.push_static(" ");
+            buf.push_static(name);
+            buf.push_static("=\"");
+            buf.push_attr_escaped(value);
+            buf.push_static("\"");
+        }
+        buf.push_static(">");
+        buf.push_raw(rows_buf.as_str());
+        buf.push_static("</div></div>");
+        Some(Piece::Row(buf.into_string()))
     }
 }

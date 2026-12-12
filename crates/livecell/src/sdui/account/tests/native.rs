@@ -1,17 +1,17 @@
-use crate::sdui::{AccountForm, AccountInput, AccountPage, Html};
+use crate::sdui::{AccountForm, AccountInput, AccountPage};
 
 #[test]
 fn native_forms_preserve_composition_order_labels_and_safe_values() {
     let html = AccountPage::new("Account <settings>")
         .lang("zh-CN")
-        .child(Html::text("Before form"))
+        .child("Before form")
         .form(
             AccountForm::new("/account/profile", "Save")
                 .heading("Profile")
                 .input(AccountInput::text("display_name", "Display name", "A\"<B>"))
                 .input(AccountInput::new_password("password", "Password")),
         )
-        .child(Html::text("After form"))
+        .child("After form")
         .error("Invalid <name>")
         .document("csrf-token");
     assert!(html.contains("lang=\"zh-CN\""));
@@ -166,7 +166,7 @@ fn native_account_presentation_accepts_an_application_theme() {
 fn a_headless_page_keeps_the_document_title_without_a_visible_heading() {
     let html = AccountPage::new("Page not found")
         .headless()
-        .child(Html::text("result body"))
+        .child("result body")
         .document("csrf");
     assert!(html.contains("<title>Page not found</title>"), "{html}");
     assert!(!html.contains("<h1"), "{html}");
@@ -176,10 +176,26 @@ fn a_headless_page_keeps_the_document_title_without_a_visible_heading() {
 #[test]
 fn account_page_writes_text_direction_from_lang_tag() {
     let rtl = AccountPage::new("تسجيل الدخول").lang("ar").document("csrf");
-    assert!(rtl.contains("<html lang=\"ar\" dir=\"rtl\">"), "{rtl}");
+    let rtl_html_tag = rtl
+        .split("<html ")
+        .nth(1)
+        .and_then(|rest| rest.split('>').next())
+        .expect("rtl html tag");
+    assert!(
+        rtl_html_tag.contains("lang=\"ar\"") && rtl_html_tag.contains("dir=\"rtl\""),
+        "{rtl}"
+    );
 
     let ltr = AccountPage::new("登录").lang("zh-CN").document("csrf");
-    assert!(ltr.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{ltr}");
+    let ltr_html_tag = ltr
+        .split("<html ")
+        .nth(1)
+        .and_then(|rest| rest.split('>').next())
+        .expect("ltr html tag");
+    assert!(
+        ltr_html_tag.contains("lang=\"zh-CN\"") && ltr_html_tag.contains("dir=\"ltr\""),
+        "{ltr}"
+    );
 }
 
 #[test]

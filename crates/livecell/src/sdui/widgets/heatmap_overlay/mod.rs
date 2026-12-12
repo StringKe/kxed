@@ -6,9 +6,9 @@ mod types;
 
 pub use types::{HeatmapBackdrop, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, ReachSegment};
 
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::widgets::{render_widget, JsIsland, Widget, WidgetChrome};
-use crate::sdui::Html;
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::widgets::{JsIsland, Widget, WidgetChrome};
+use crate::sdui::RenderSink;
 use types::OverlayPayload;
 
 pub(crate) const HEATMAP_OVERLAY_ISLAND_KIND: &str = "kxed.heatmap-overlay";
@@ -121,10 +121,6 @@ impl HeatmapOverlay {
         self.on_point_click = (!action.is_empty()).then_some(action);
         self
     }
-
-    pub fn render(&self) -> Html {
-        render_widget(self, &ClosureCtx::empty())
-    }
 }
 
 impl Widget for HeatmapOverlay {
@@ -132,7 +128,7 @@ impl Widget for HeatmapOverlay {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let points: Vec<HeatmapPoint> = self
             .points
             .iter()
@@ -167,13 +163,7 @@ impl Widget for HeatmapOverlay {
         if let Some(action) = &self.on_point_click {
             island = island.on_event(action);
         }
-        island.body(ctx)
-    }
-}
-
-impl SchemaComponent for HeatmapOverlay {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render_widget(self, ctx)
+        island.body(ctx, sink);
     }
 }
 

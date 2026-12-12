@@ -1,7 +1,7 @@
 use super::support::{rows, update, users, Render};
 use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::{Table, TextColumn};
-use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponent};
+use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponentExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -60,8 +60,7 @@ async fn a_second_reorder_on_one_render_moves_the_row_it_was_rendered_for() {
     let html = Table::make(&rendered)
         .reorderable()
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     let second_down = "data-livecell-params=\"[1,2,&quot;2&quot;]\"";
     assert!(html.contains(second_down), "{html}");
 
@@ -88,8 +87,7 @@ async fn select_all_resolves_the_page_when_it_is_applied() {
     let html = Table::make(&table)
         .selectable()
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     let attribute = |name: &str| {
         let marker = format!("{name}=\"");
         let start = html.find(&marker).expect("select all") + marker.len();

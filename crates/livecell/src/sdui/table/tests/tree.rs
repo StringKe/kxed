@@ -4,7 +4,7 @@ use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{tree_records, MemoryRecords};
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{RowCheckState, Table, TextColumn};
-use crate::sdui::{Closure, SchemaComponent};
+use crate::sdui::{Closure, SchemaComponentExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -46,8 +46,7 @@ fn html(state: &TableState, render: &Render) -> String {
     Table::make(state)
         .column(TextColumn::make("name"))
         .selectable()
-        .render_schema(&render.ctx())
-        .into_string()
+        .render_schema_to_string(&render.ctx())
 }
 
 /// 一个根节点下挂 150 个子节点：展开后已取回 151 行，超过选中集合上限 100。
@@ -136,8 +135,7 @@ async fn an_expanded_tree_toggle_in_a_fixed_cell_is_not_a_popup_trigger() {
             .key(Closure::new(|ctx| {
                 ctx.get("id").map(Value::to_string).unwrap_or_default()
             }))])
-        .render_schema(&Render::empty().ctx())
-        .into_string();
+        .render_schema_to_string(&Render::empty().ctx());
     let toggle = page
         .find("aria-expanded=\"true\"")
         .expect("expanded toggle");

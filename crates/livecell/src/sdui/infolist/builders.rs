@@ -179,7 +179,7 @@ macro_rules! entry_slot_builder {
     ($slot:ident) => {
         pub fn $slot(
             mut self,
-            content: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+            content: impl $crate::sdui::IntoClosure<String>,
         ) -> Self {
             self.entry.slots.$slot = Some(content.into_closure());
             self
@@ -196,7 +196,7 @@ macro_rules! entry_builders {
             /// 值旁边的装饰图标。schema 层不自带图标集，图标由产品提供。
             pub fn icon(
                 mut self,
-                icon: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                icon: impl $crate::sdui::IntoClosure<$crate::sdui::PreEscaped<String>>,
             ) -> Self {
                 self.entry.icon = Some(icon.into_closure());
                 self

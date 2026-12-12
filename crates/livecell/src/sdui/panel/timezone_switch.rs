@@ -1,9 +1,8 @@
 //! 顶栏时区切换器组件：展示当前业务时区与实时时钟，下拉菜单置顶常用时区并经 Livecell 动作提交切换。
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
-use crate::sdui::elements::{HtmlButton, HtmlDiv, HtmlElement, HtmlSpan, ToHtml};
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::Html;
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 /// 时区下拉菜单中的一个候选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,13 +85,9 @@ impl TimezoneSwitch {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.options.is_empty() {
-            return Html::default();
+            return;
         }
         let ids = DropdownIds::new("kxed-timezone-switch", "timezone");
         let current_label = self
@@ -105,108 +100,89 @@ impl TimezoneSwitch {
             .clone()
             .unwrap_or_else(|| localized_timezone_label(ctx, current_label));
 
-        let mut primary = HtmlSpan::new().class("kxed-timezone-switch-primary").child(
-            HtmlSpan::new()
-                .class("kxed-timezone-switch-name")
-                .child(Html::text(current_label)),
-        );
-
-        if let Some(clock) = &self.clock_text {
-            primary = primary.child(
-                HtmlElement::new("time")
-                    .class("kxed-timezone-switch-clock")
-                    .data("kxed-tz-clock", "true")
-                    .data("kxed-timezone", &self.current)
-                    .child(Html::text(clock)),
-            );
-        }
-
-        let mut lines = HtmlSpan::new()
-            .class("kxed-timezone-switch-lines")
-            .child(primary);
-
-        if self.clock_text.is_some() {
-            lines = lines.child(
-                HtmlSpan::new()
-                    .class("kxed-timezone-switch-local")
-                    .data("kxed-tz-local", "true")
-                    .attr("hidden", "")
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-timezone-switch-local-name")
-                            .data("kxed-tz-local-name", "true"),
-                    )
-                    .child(
-                        HtmlElement::new("time")
-                            .class("kxed-timezone-switch-local-clock")
-                            .data("kxed-tz-local-clock", "true"),
-                    ),
-            );
-        }
-
-        let trigger = dropdown::trigger(
-            HtmlButton::new()
+        let trigger_attrs = dropdown::trigger(
+            AttrBag::new()
                 .class("kxed-timezone-switch-trigger")
                 .aria("label", &aria)
-                .attr("title", current_label),
+                .title(current_label),
             &ids,
-        )
-        .child(
-            HtmlSpan::new()
-                .class("kxed-timezone-switch-icon")
-                .aria("hidden", "true")
-                .child(crate::sdui::icons::clock()),
-        )
-        .child(lines);
-
-        let pinned: Vec<&TimezoneChoice> = self.options.iter().filter(|o| o.pinned).collect();
-        let others: Vec<&TimezoneChoice> = self.options.iter().filter(|o| !o.pinned).collect();
-
-        let mut panel = dropdown::panel(
-            HtmlDiv::new()
+        );
+        let panel_attrs = dropdown::panel(
+            AttrBag::new()
                 .class("kxed-menu-panel kxed-timezone-switch-panel")
                 .data("placement", "bottom-end"),
             &ids,
         );
-        if !pinned.is_empty() {
-            panel = panel.child(
-                HtmlDiv::new()
-                    .class("kxed-timezone-group")
-                    .data("kxed-tz-group", "pinned")
-                    .children(pinned.iter().map(|opt| self.render_option(opt))),
+        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
+            .data("livecell-key", "timezone-switch");
+        let root_attrs = AttrBag::new()
+            .class("kxed-timezone-switch")
+            .data("kxed-timezone", &self.current)
+            .data("kxed-tz-cookie", &self.cookie_name);
+
+        let pinned: Vec<&TimezoneChoice> = self.options.iter().filter(|o| o.pinned).collect();
+        let others: Vec<&TimezoneChoice> = self.options.iter().filter(|o| !o.pinned).collect();
+
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static("><div");
+        menu_attrs.write_to(sink.buf);
+        sink.buf.push_static("><button");
+        trigger_attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><span class=\"kxed-timezone-switch-icon\" aria-hidden=\"true\">");
+        crate::sdui::icons::clock().render_to(sink);
+        sink.buf
+            .push_static("</span><span class=\"kxed-timezone-switch-lines\"><span class=\"kxed-timezone-switch-primary\"><span class=\"kxed-timezone-switch-name\">");
+        sink.buf.push_escaped(current_label);
+        sink.buf.push_static("</span>");
+        if let Some(clock) = &self.clock_text {
+            sink.buf
+                .push_static("<time class=\"kxed-timezone-switch-clock\" data-kxed-tz-clock=\"true\" data-kxed-timezone=\"");
+            sink.buf.push_attr_escaped(&self.current);
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(clock);
+            sink.buf.push_static("</time>");
+        }
+        sink.buf.push_static("</span>");
+        if self.clock_text.is_some() {
+            sink.buf.push_static(
+                "<span class=\"kxed-timezone-switch-local\" data-kxed-tz-local=\"true\" hidden=\"\"><span class=\"kxed-timezone-switch-local-name\" data-kxed-tz-local-name=\"true\"></span><time class=\"kxed-timezone-switch-local-clock\" data-kxed-tz-local-clock=\"true\"></time></span>",
             );
+        }
+        sink.buf.push_static("</span></button><div");
+        panel_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        if !pinned.is_empty() {
+            sink.buf
+                .push_static("<div class=\"kxed-timezone-group\" data-kxed-tz-group=\"pinned\">");
+            for opt in &pinned {
+                self.render_option(opt, sink);
+            }
+            sink.buf.push_static("</div>");
             if !others.is_empty() {
-                panel = panel.child(HtmlDiv::new().class("kxed-menu-divider").role("separator"));
+                sink.buf
+                    .push_static("<div class=\"kxed-menu-divider\" role=\"separator\"></div>");
             }
         }
         if !others.is_empty() {
-            panel = panel.child(
-                HtmlDiv::new()
-                    .class("kxed-timezone-group")
-                    .data("kxed-tz-group", "other")
-                    .children(others.iter().map(|opt| self.render_option(opt))),
-            );
+            sink.buf
+                .push_static("<div class=\"kxed-timezone-group\" data-kxed-tz-group=\"other\">");
+            for opt in &others {
+                self.render_option(opt, sink);
+            }
+            sink.buf.push_static("</div>");
         }
+        sink.buf.push_static("</div></div></div>");
 
-        let menu = dropdown::root(HtmlDiv::new().class("kxed-menu"))
-            .data("livecell-key", "timezone-switch")
-            .child(trigger)
-            .child(panel);
-
-        HtmlDiv::new()
-            .class("kxed-timezone-switch")
-            .data("kxed-timezone", &self.current)
-            .data("kxed-tz-cookie", &self.cookie_name)
-            .child(menu)
-            .to_html()
-            .style(crate::sdui::menu::menu_style())
+        push_style(sink, crate::sdui::menu::menu_style());
     }
 
-    fn render_option(&self, opt: &TimezoneChoice) -> Html {
+    fn render_option(&self, opt: &TimezoneChoice, sink: &mut RenderSink<'_>) {
         let is_current = opt.iana == self.current;
         let params = serde_json::to_string(&[&opt.iana]).unwrap_or_else(|_| "[]".to_owned());
-        HtmlButton::new()
-            .r#type("button")
+        let attrs = AttrBag::new()
+            .attr("type", "button")
             .class("kxed-menu-item kxed-timezone-option")
             .role("menuitem")
             .tabindex(-1)
@@ -217,19 +193,12 @@ impl TimezoneSwitch {
             )
             .data("livecell-click", &self.action)
             .data("livecell-params", params)
-            .aria("current", if is_current { "true" } else { "false" })
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-menu-label")
-                    .child(Html::text(&opt.label)),
-            )
-            .to_html()
-    }
-}
-
-impl SchemaComponent for TimezoneSwitch {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
+            .aria("current", if is_current { "true" } else { "false" });
+        sink.buf.push_static("<button");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static("><span class=\"kxed-menu-label\">");
+        sink.buf.push_escaped(&opt.label);
+        sink.buf.push_static("</span></button>");
     }
 }
 
@@ -251,8 +220,7 @@ mod tests {
             ],
         )
         .clock_text("2026-12-10 19:25:30")
-        .render()
-        .into_string();
+        .render_to_string();
 
         assert!(html.contains("kxed-timezone-switch-lines"));
         assert!(html.contains("kxed-timezone-switch-primary"));

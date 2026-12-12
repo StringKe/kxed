@@ -1,7 +1,7 @@
 //! 服务端搜索过滤与高亮。命中节点与它的祖先保留，祖先在渲染时自动展开；命中节点之下的子树仍按用户自己的展开状态显示，因此可以从命中处继续往下看。只在已取回的节点里搜。
 
 use super::index::TreeIndex;
-use crate::sdui::{ElementKind, Html, HtmlMark, ToHtml};
+use crate::sdui::{ElementKind, HtmlBuffer};
 use std::collections::BTreeSet;
 
 pub(crate) struct TreeFilter {
@@ -53,32 +53,32 @@ impl TreeFilter {
         self.ancestors.contains(id)
     }
 
-    /// 把命中片段包进 `<mark>`，其余按文本转义。
-    pub fn highlight(&self, label: &str) -> Html {
+    /// 把命中片段包进 `<mark>`，其余按文本转义直写 `HtmlBuffer`。
+    pub fn highlight(&self, label: &str, buf: &mut HtmlBuffer) {
         let spans = ranges(label, &self.query);
         if spans.is_empty() {
-            return Html::text(label);
+            buf.push_escaped(label);
+            return;
         }
         let chars: Vec<char> = label.chars().collect();
-        let mut parts = Vec::new();
         let mut cursor = 0;
         for (start, end) in spans {
             if start > cursor {
-                parts.push(Html::text(&chars[cursor..start].iter().collect::<String>()));
+                let prefix: String = chars[cursor..start].iter().collect();
+                buf.push_escaped(&prefix);
             }
             let hit: String = chars[start..end].iter().collect();
-            parts.push(
-                HtmlMark::new()
-                    .class(ElementKind::TREE_MARK.default_classes())
-                    .child(Html::text(&hit))
-                    .to_html(),
-            );
+            buf.push_static("<mark class=\"");
+            buf.push_attr_escaped(ElementKind::TREE_MARK.default_classes());
+            buf.push_static("\">");
+            buf.push_escaped(&hit);
+            buf.push_static("</mark>");
             cursor = end;
         }
         if cursor < chars.len() {
-            parts.push(Html::text(&chars[cursor..].iter().collect::<String>()));
+            let suffix: String = chars[cursor..].iter().collect();
+            buf.push_escaped(&suffix);
         }
-        Html::fragment(parts)
     }
 }
 

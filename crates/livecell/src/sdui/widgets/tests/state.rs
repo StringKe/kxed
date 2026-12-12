@@ -4,7 +4,7 @@ use crate::sdui::widgets::{
     render_widget, ChartKind, ChartSeries, ChartWidget, Stat, StatWidget, Widget, WidgetChrome,
     WidgetStatus, Widgets,
 };
-use crate::sdui::{ClosureCtx, Html, ViewState};
+use crate::sdui::{render_to_string, ClosureCtx, RenderSink, ViewState};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 2026-10-19 10:42 UTC。
@@ -67,8 +67,7 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
                 .stat(Stat::make("Total", "3"))
                 .state(ViewState::Error("Refunds are unavailable".into())),
         )
-        .render()
-        .into_string();
+        .render_to_string();
 
     let ready = card(&markup, "Revenue");
     assert!(ready.contains("$ 0.00"), "{ready}");
@@ -85,8 +84,7 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
     let pending = ChartWidget::make(ChartKind::Line)
         .heading("Pending")
         .state(ViewState::Loading)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         pending.contains("class=\"kxed-skeleton kxed-skeleton-active\""),
         "{pending}"
@@ -106,7 +104,7 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
 
 #[test]
 fn the_header_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
-    let fresh = revenue().updated_at(reading_time()).render().into_string();
+    let fresh = revenue().updated_at(reading_time()).render_to_string();
     assert!(
         fresh.contains("<div class=\"kxed-widget-extra\"><span class=\"kxed-widget-updated\">"),
         "{fresh}"
@@ -118,17 +116,16 @@ fn the_header_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
     let stale = revenue()
         .updated_at(reading_time())
         .stale(true)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
     assert_local_time(&stale, "May be out of date; updated");
     assert!(stale.contains("$ 0.00"), "{stale}");
 
-    let unknown = revenue().stale(true).render().into_string();
+    let unknown = revenue().stale(true).render_to_string();
     assert!(unknown.contains(">May be out of date</span>"), "{unknown}");
     assert!(!unknown.contains("<time"), "{unknown}");
 
-    let plain = revenue().render().into_string();
+    let plain = revenue().render_to_string();
     assert!(!plain.contains("kxed-widget-footer"), "{plain}");
 }
 
@@ -140,8 +137,8 @@ impl Widget for Hosted {
         self.0.chrome()
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.0.body(ctx)
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.0.body(ctx, sink);
     }
 
     fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
@@ -151,8 +148,12 @@ impl Widget for Hosted {
 
 #[test]
 fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
-    let render = |status| render_widget(&Hosted(revenue(), status), &ClosureCtx::empty());
-    let denied = render(WidgetStatus::new(ViewState::Forbidden)).into_string();
+    let render = |status| {
+        render_to_string(|sink| {
+            render_widget(&Hosted(revenue(), status), &ClosureCtx::empty(), sink)
+        })
+    };
+    let denied = render(WidgetStatus::new(ViewState::Forbidden));
     assert!(denied.contains("data-state=\"forbidden\""), "{denied}");
     assert!(denied.contains(">Revenue</h2>"), "{denied}");
     assert!(!denied.contains("$ 0.00"), "{denied}");
@@ -161,8 +162,7 @@ fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
         WidgetStatus::new(ViewState::Ready)
             .with_updated_at(reading_time())
             .with_stale(true),
-    )
-    .into_string();
+    );
     assert!(stale.contains("$ 0.00"), "{stale}");
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
     assert_local_time(&stale, "May be out of date; updated");
@@ -170,12 +170,15 @@ fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
 
 #[test]
 fn a_failed_card_with_a_retry_action_offers_a_button_that_reloads_only_itself() {
-    let render = |status| render_widget(&Hosted(revenue(), status), &ClosureCtx::empty());
+    let render = |status| {
+        render_to_string(|sink| {
+            render_widget(&Hosted(revenue(), status), &ClosureCtx::empty(), sink)
+        })
+    };
     let failed = render(
         WidgetStatus::new(ViewState::Error(String::new()))
             .with_retry("reloadCard", vec![serde_json::json!(2)]),
-    )
-    .into_string();
+    );
     assert!(failed.contains("role=\"alert\""), "{failed}");
     assert!(
         failed.contains("data-livecell-click=\"reloadCard\""),
@@ -187,7 +190,6 @@ fn a_failed_card_with_a_retry_action_offers_a_button_that_reloads_only_itself() 
     let denied = render(
         WidgetStatus::new(ViewState::Forbidden)
             .with_retry("reloadCard", vec![serde_json::json!(2)]),
-    )
-    .into_string();
+    );
     assert!(!denied.contains("reloadCard"), "{denied}");
 }

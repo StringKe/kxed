@@ -5,7 +5,7 @@ use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{
     CustomFilter, FiltersLayout, Table, TextColumn, FILTER_RESET, FILTER_SUBMIT,
 };
-use crate::sdui::{ComponentEvent, ComponentOperation, Schema, SchemaComponent, TextInput};
+use crate::sdui::{ComponentEvent, ComponentOperation, Schema, SchemaComponentExt, TextInput};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -33,9 +33,7 @@ async fn users(layout: FiltersLayout) -> TableState {
 }
 
 fn html(state: &TableState, layout: FiltersLayout) -> String {
-    table(state, layout)
-        .render_schema(&Render::empty().ctx())
-        .into_string()
+    table(state, layout).render_schema_to_string(&Render::empty().ctx())
 }
 
 fn call(param: &str) -> ComponentEvent {

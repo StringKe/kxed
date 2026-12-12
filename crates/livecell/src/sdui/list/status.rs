@@ -5,7 +5,7 @@ use super::List;
 use crate::sdui::pagination::markup::{self, Step};
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
 use crate::sdui::table::LoadStatus;
-use crate::sdui::{Color, Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, AttrBagExt, Color, RenderSink};
 
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,122 +48,132 @@ impl ListView {
     }
 }
 
-pub(super) fn banner(list: &List, ctx: &ClosureCtx<'_>, view: ListView) -> Option<Html> {
+pub(super) fn render_banner(
+    list: &List,
+    ctx: &ClosureCtx<'_>,
+    view: ListView,
+    sink: &mut RenderSink<'_>,
+) {
     let texts = &list.texts;
     let state = &list.state;
-    let html = match view {
-        ListView::Ready => return None,
+    match view {
+        ListView::Ready => {}
         ListView::Forbidden => {
             let message = state
                 .forbidden()
                 .filter(|message| !message.is_empty())
                 .map_or_else(|| texts.forbidden.get(ctx), str::to_string);
-            panel("kxed-list-forbidden", None)
-                .child(title(&message))
-                .to_html()
+            sink.buf
+                .push_static("<div class=\"kxed-list-state kxed-list-forbidden\">");
+            render_title(&message, sink);
+            sink.buf.push_static("</div>");
         }
         ListView::Loading => {
-            let skeleton = HtmlDiv::new()
-                .class("kxed-list-skeleton")
-                .aria("hidden", "true")
-                .children((0..3).map(|_| HtmlDiv::new().class("kxed-list-skeleton-row").to_html()));
-            panel("kxed-list-loading", Some("status"))
-                .aria("busy", "true")
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-sr-only")
-                        .child(Html::text(&texts.loading.get(ctx))),
-                )
-                .child(skeleton)
-                .to_html()
+            sink.buf.push_static(
+                "<div class=\"kxed-list-state kxed-list-loading\" role=\"status\" aria-busy=\"true\"><span class=\"kxed-sr-only\">",
+            );
+            sink.buf.push_escaped(&texts.loading.get(ctx));
+            sink.buf.push_static(
+                "</span><div class=\"kxed-list-skeleton\" aria-hidden=\"true\"><div class=\"kxed-list-skeleton-row\"></div><div class=\"kxed-list-skeleton-row\"></div><div class=\"kxed-list-skeleton-row\"></div></div></div>",
+            );
         }
         ListView::Error { .. } => {
-            let error = state.status().error()?;
-            let mut alert = panel("kxed-list-error", Some("alert"))
-                .child(title(&texts.error.get(ctx)))
-                .child(HtmlP::new().child(Html::text(&error.localized_message(ctx))));
+            let Some(error) = state.status().error() else {
+                return;
+            };
+            sink.buf
+                .push_static("<div class=\"kxed-list-state kxed-list-error\" role=\"alert\">");
+            render_title(&texts.error.get(ctx), sink);
+            sink.buf.push_static("<p>");
+            sink.buf.push_escaped(&error.localized_message(ctx));
+            sink.buf.push_static("</p>");
             if error.is_retryable() {
-                alert = alert.child(
-                    HtmlA::new()
-                        .class(ElementKind::LINK.default_classes())
-                        .href(state.current_url())
-                        .data("livecell-navigate", "")
-                        .child(Html::text(&texts.retry.get(ctx))),
-                );
+                sink.buf.push_static("<a class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::LINK.default_classes());
+                sink.buf.push_static("\" href=\"");
+                sink.buf.push_attr_escaped(&state.current_url());
+                sink.buf.push_static("\" data-livecell-navigate=\"\">");
+                sink.buf.push_escaped(&texts.retry.get(ctx));
+                sink.buf.push_static("</a>");
             }
-            alert.to_html()
+            sink.buf.push_static("</div>");
         }
         ListView::Empty => {
-            let mut empty = panel("kxed-list-empty", None).child(title(&texts.empty.get(ctx)));
+            sink.buf
+                .push_static("<div class=\"kxed-list-state kxed-list-empty\">");
+            render_title(&texts.empty.get(ctx), sink);
             if let Some(description) = &texts.empty_description {
-                empty = empty.child(HtmlP::new().child(Html::text(&description.get(ctx))));
+                sink.buf.push_static("<p>");
+                sink.buf.push_escaped(&description.get(ctx));
+                sink.buf.push_static("</p>");
             }
             if let Some(actions) = &list.empty_actions {
-                empty = empty.child(
-                    HtmlDiv::new()
-                        .class("kxed-list-actions")
-                        .child(actions.get(ctx).render(ctx)),
-                );
+                sink.buf.push_static("<div class=\"kxed-list-actions\">");
+                actions.get(ctx).render(ctx, sink);
+                sink.buf.push_static("</div>");
             }
-            empty.to_html()
+            sink.buf.push_static("</div>");
         }
-    };
-    Some(html)
-}
-
-fn panel(kind: &str, role: Option<&str>) -> HtmlDiv {
-    let panel = HtmlDiv::new().class("kxed-list-state").class(kind);
-    match role {
-        Some(role) => panel.role(role),
-        None => panel,
     }
 }
 
-fn title(text: &str) -> HtmlP {
-    HtmlP::new()
-        .class("kxed-list-state-title")
-        .child(Html::text(text))
+fn render_title(text: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<p class=\"kxed-list-state-title\">");
+    sink.buf.push_escaped(text);
+    sink.buf.push_static("</p>");
 }
 
 /// 页码模式给上一页、当前页与下一页；「加载更多」模式只给一个追加链接。都没有可去之处时不渲染。
-pub(super) fn pagination(list: &List, ctx: &ClosureCtx<'_>) -> Option<Html> {
+pub(super) fn render_pagination(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let state = &list.state;
     let texts = &list.texts;
     if state.paging() == ListPaging::LoadMore && !state.query().uses_cursor() {
-        let url = state.more_url()?;
-        let link = HtmlA::new()
-            .class(ElementKind::BUTTON.default_classes())
-            .class(Color::Default.class())
-            .href(url)
-            .data("livecell-navigate", "")
-            .child(Html::text(&texts.more.get(ctx)));
-        return Some(HtmlDiv::new().class("kxed-list-more").child(link).to_html());
+        let Some(url) = state.more_url() else {
+            return;
+        };
+        sink.buf
+            .push_static("<div class=\"kxed-list-more\"><a class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::BUTTON.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_attr_escaped(Color::Default.class());
+        sink.buf.push_static("\" href=\"");
+        sink.buf.push_attr_escaped(&url);
+        sink.buf.push_static("\" data-livecell-navigate=\"\">");
+        sink.buf.push_escaped(&texts.more.get(ctx));
+        sink.buf.push_static("</a></div>");
+        return;
     }
     let previous = state.previous_url();
     let next = state.next_url();
     if previous.is_none() && next.is_none() {
-        return None;
+        return;
     }
-    let mut items = vec![step(&texts.previous.get(ctx), previous, Step::Previous)];
-    if !state.query().uses_cursor() {
-        let current = match state.total_pages() {
-            Some(total) => format!("{} / {total}", state.query().page()),
-            None => state.query().page().to_string(),
-        };
-        items.push(markup::simple_pager(&current));
-    }
-    items.push(step(&texts.next.get(ctx), next, Step::Next));
-    let nav = markup::nav(Size::Sm, &texts.pagination.get(ctx))
+    let nav = markup::nav_attrs(Size::Sm, &texts.pagination.get(ctx))
         .class("kxed-pagination-simple")
-        .class("kxed-list-pagination")
-        .child(markup::list(items));
-    Some(nav.to_html().style(markup::pagination_style()))
+        .class("kxed-list-pagination");
+    sink.buf.push_static("<nav");
+    nav.write_to(sink.buf);
+    sink.buf.push_static(">");
+    markup::render_list(sink, |sink| {
+        render_step(&texts.previous.get(ctx), previous.as_deref(), Step::Previous, sink);
+        if !state.query().uses_cursor() {
+            let current = match state.total_pages() {
+                Some(total) => format!("{} / {total}", state.query().page()),
+                None => state.query().page().to_string(),
+            };
+            markup::render_simple_pager(&current, sink);
+        }
+        render_step(&texts.next.get(ctx), next.as_deref(), Step::Next, sink);
+    });
+    sink.buf.push_static("</nav>");
+    push_style(sink, markup::pagination_style());
 }
 
-fn step(label: &str, url: Option<String>, kind: Step) -> Html {
-    let control = match url {
-        Some(url) => markup::link(url, label, kind.content(), kind.relation(), false),
-        None => markup::disabled(label, kind.content()),
-    };
-    markup::item(control)
+fn render_step(label: &str, url: Option<&str>, kind: Step, sink: &mut RenderSink<'_>) {
+    markup::render_item(sink, |sink| match url {
+        Some(url) => markup::render_link(url, label, kind.content(), kind.relation(), false, sink),
+        None => markup::render_disabled(label, kind.content(), sink),
+    });
 }

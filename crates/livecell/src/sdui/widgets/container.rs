@@ -2,7 +2,7 @@
 
 use super::{render_widget, Widget};
 use crate::sdui::schema::{field_api::component_asset_builders, ClosureCtx, ElementKind};
-use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
+use crate::sdui::{push_assets, Assets, RenderSink};
 
 pub struct Widgets {
     widgets: Vec<Box<dyn Widget>>,
@@ -50,16 +50,16 @@ impl Widgets {
         self.widgets.is_empty()
     }
 
-    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .class(ElementKind::WIDGETS.default_classes())
-            .children(
-                self.widgets
-                    .iter()
-                    .map(|widget| render_widget(&**widget, ctx)),
-            )
-            .to_html()
-            .with_assets(&self.assets)
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::WIDGETS.default_classes());
+        sink.buf.push_static("\">");
+        for widget in &self.widgets {
+            render_widget(&**widget, ctx, sink);
+        }
+        sink.buf.push_static("</div>");
+        push_assets(sink, &self.assets);
     }
 }
 

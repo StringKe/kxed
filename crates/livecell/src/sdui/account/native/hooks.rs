@@ -3,8 +3,8 @@
 
 use crate::document::DocumentHookMeta;
 use crate::hooks::{AccountHook, HookPayload};
-use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{Html, HtmlP, RenderCtx, SimplePage, ToHtml};
+use crate::sdui::schema::{ClosureCtx, SchemaComponent, SchemaNode};
+use crate::sdui::{RenderCtx, RenderSink, RenderSsr, SimplePage};
 
 /// 供账户页与主表单消费的轻量 Hook 视图（Copy）。
 #[derive(Clone, Copy)]
@@ -22,33 +22,50 @@ impl<'a> AccountHookView<'a> {
     }
 }
 
-pub(super) fn render_slot(view: Option<AccountHookView<'_>>, slot: AccountHook) -> Vec<Html> {
-    match view {
-        Some(view) => view.ctx.render_hook(slot, view.payload),
-        None => Vec::new(),
+pub(super) fn render_slot(
+    view: Option<AccountHookView<'_>>,
+    slot: AccountHook,
+    sink: &mut RenderSink<'_>,
+) {
+    if let Some(view) = view {
+        view.ctx.render_hook_to(slot, view.payload, sink);
     }
 }
 
-pub(super) fn wrap_slot(before: Vec<Html>, center: Html, after: Vec<Html>) -> Html {
-    if before.is_empty() && after.is_empty() {
-        return center;
-    }
-    let mut parts = Vec::with_capacity(before.len() + 1 + after.len());
-    parts.extend(before);
-    parts.push(center);
-    parts.extend(after);
-    Html::fragment(parts)
+pub(super) struct AccountHookNode {
+    pub(super) slot: AccountHook,
+    pub(super) base: String,
+    pub(super) csrf: String,
 }
 
-pub(super) fn render_single_page(page: SimplePage, ctx: Option<&RenderCtx<'_>>) -> Html {
+impl SchemaComponent for AccountHookNode {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        if let Some(render_ctx) = ctx.render_ctx() {
+            render_ctx.render_hook_to(
+                self.slot,
+                HookPayload::Account {
+                    base: &self.base,
+                    csrf: &self.csrf,
+                },
+                sink,
+            );
+        }
+    }
+}
+
+pub(super) fn render_single_page(
+    page: &SimplePage,
+    ctx: Option<&RenderCtx<'_>>,
+    sink: &mut RenderSink<'_>,
+) {
     match ctx {
         Some(render_ctx) => {
             let closure = ClosureCtx::empty()
                 .with_page_language(*render_ctx)
                 .with_render_ctx(render_ctx);
-            page.render_with_context(&closure)
+            page.render_with_context(&closure, sink);
         }
-        None => page.render(),
+        None => page.render(sink),
     }
 }
 
@@ -73,38 +90,56 @@ pub(super) fn document_hook_meta(ctx: Option<&RenderCtx<'_>>) -> Option<Document
     Some(meta)
 }
 
-pub(super) fn feedback_html(feedback: Option<(String, bool)>) -> Option<Html> {
-    feedback.map(|(message, error)| {
-        HtmlP::new()
-            .class(if error {
-                "kxed-account-error"
-            } else {
-                "kxed-account-notice"
-            })
-            .attr("role", if error { "alert" } else { "status" })
-            .child(Html::text(&message))
-            .to_html()
-    })
+pub(super) fn render_feedback(feedback: Option<&(String, bool)>, sink: &mut RenderSink<'_>) {
+    let Some((message, error)) = feedback else {
+        return;
+    };
+    sink.buf.push_static("<p class=\"");
+    sink.buf.push_static(if *error {
+        "kxed-account-error"
+    } else {
+        "kxed-account-notice"
+    });
+    sink.buf.push_static("\" role=\"");
+    sink.buf
+        .push_static(if *error { "alert" } else { "status" });
+    sink.buf.push_static("\">");
+    sink.buf.push_escaped(message);
+    sink.buf.push_static("</p>");
+}
+
+pub(super) struct FeedbackNode {
+    pub(super) message: String,
+    pub(super) error: bool,
+}
+
+impl SchemaComponent for FeedbackNode {
+    fn render_schema(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render_feedback(Some(&(self.message.clone(), self.error)), sink);
+    }
 }
 
 /// 单表单页的居中面板：登录与两步验证。
 pub(super) fn single_page(
     heading: Option<&str>,
     subheading: Option<String>,
-    brand: Option<Html>,
-    feedback: Option<Html>,
+    brand: Option<Box<dyn RenderSsr + Send + Sync>>,
+    feedback: Option<(String, bool)>,
 ) -> SimplePage {
     let mut page = SimplePage::make();
     if let Some(heading) = heading {
         page = page.heading(heading.to_owned());
     }
     if let Some(brand) = brand {
-        page = page.brand(brand);
+        page = page.brand(SchemaNode::view(brand));
     }
     if let Some(subheading) = subheading {
         page = page.subheading(subheading);
     }
-    page.children(feedback)
+    if let Some((message, error)) = feedback {
+        page = page.child(FeedbackNode { message, error });
+    }
+    page
 }
 
 pub(super) fn default_reveal_labels(lang: &str) -> (String, String) {

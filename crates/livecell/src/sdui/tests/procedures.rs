@@ -1,7 +1,7 @@
 use crate::sdui::{
     list_input, record_failure, record_page, ComponentEvent, ComponentFuture, Effect, EventCtx,
-    FormState, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx,
-    ProcedureInfo, ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, Schema,
+    FormState, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, ProcedureInfo,
+    ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, RenderSink, Schema,
     SchemaRender, Select, SortDirection, Table, TableDensity, TableQuery, TableSort, TableState,
     TextColumn, TextInput, Viewer,
 };
@@ -141,12 +141,11 @@ impl LiveComponent for Editor {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let table = self
-            .table
-            .as_ref()
-            .map(|table| ctx.render(Table::make(table).column(TextColumn::make("title"))));
-        Html::fragment([ctx.render(self.schema())].into_iter().chain(table))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        ctx.render(self.schema(), sink);
+        if let Some(table) = &self.table {
+            ctx.render(Table::make(table).column(TextColumn::make("title")), sink);
+        }
     }
 }
 

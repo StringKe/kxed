@@ -4,7 +4,7 @@ use super::render::render_json_in;
 use super::JsonView;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::{Column, PreparedColumn, TableColumn};
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 
 pub struct JsonColumn {
     column: Column,
@@ -36,10 +36,10 @@ impl TableColumn for JsonColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         match cell.value() {
-            None | Some(serde_json::Value::Null) => Html::text(&cell.text()),
-            Some(value) => render_json_in(value, &self.view, cell.ctx()),
+            None | Some(serde_json::Value::Null) => sink.buf.push_escaped(&cell.text()),
+            Some(value) => render_json_in(value, &self.view, cell.ctx(), sink),
         }
     }
 }

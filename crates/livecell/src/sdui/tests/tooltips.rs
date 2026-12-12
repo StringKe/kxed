@@ -15,38 +15,40 @@ fn assert_sdui_tooltip(html: &str, text: &str) {
 }
 
 fn schema(component: impl SchemaComponent) -> String {
-    component.render_schema(&ClosureCtx::empty()).into_string()
+    component.render_schema_to_string(&ClosureCtx::empty())
 }
 
 #[test]
 fn every_action_shaped_component_explains_itself_through_the_sdui_tooltip() {
     let more = || Action::make("archive").label("Archive");
     let rendered = [
-        Button::make("Delete").tooltip("Explain").render(),
-        Link::make("Docs", "/docs").tooltip("Explain").render(),
-        Action::make("save").tooltip("Explain").render(),
+        Button::make("Delete").tooltip("Explain").render_to_string(),
+        Link::make("Docs", "/docs")
+            .tooltip("Explain")
+            .render_to_string(),
+        Action::make("save").tooltip("Explain").render_to_string(),
         Action::make("rename")
             .tooltip("Explain")
             .modal(Modal::make("Rename"))
-            .render(),
+            .render_to_string(),
         ActionGroup::make([more()])
             .label("More")
             .tooltip("Explain")
-            .render(),
+            .render_to_string(),
         Menu::make("More")
             .tooltip("Explain")
             .items([MenuItem::action(more())])
-            .render(),
+            .render_to_string(),
         UserMenu::make("Ada")
             .tooltip("Explain")
             .link(Link::make("Profile", "/me"))
-            .render(),
+            .render_to_string(),
         TenantSwitcher::make([TenantChoice::new("acme", "Acme")])
             .tooltip("Explain")
-            .render(),
+            .render_to_string(),
     ];
     for html in rendered {
-        assert_sdui_tooltip(&html.into_string(), "Explain");
+        assert_sdui_tooltip(&html, "Explain");
     }
     assert_sdui_tooltip(&schema(Popover::make("Help").tooltip("Explain")), "Explain");
     assert_sdui_tooltip(
@@ -64,15 +66,13 @@ fn fields_media_entries_and_navigation_explain_themselves_through_the_sdui_toolt
     assert_sdui_tooltip(
         &TextInput::make("motto")
             .tooltip("Explain")
-            .render()
-            .into_string(),
+            .render_to_string(),
         "Explain",
     );
     assert_sdui_tooltip(
         &Checkbox::make("terms")
             .tooltip("Explain")
-            .render()
-            .into_string(),
+            .render_to_string(),
         "Explain",
     );
     assert_sdui_tooltip(
@@ -86,24 +86,24 @@ fn fields_media_entries_and_navigation_explain_themselves_through_the_sdui_toolt
     let group = AvatarGroup::make()
         .avatars([Avatar::make("Ada"), Avatar::make("Bob")])
         .max(1)
-        .render()
-        .into_string();
+        .render_to_string();
     assert_sdui_tooltip(&group, "+1 more: Bob");
     let entry = Infolist::make(json!({"email": "a@b.c"}))
         .entry(TextEntry::make("email").tooltip("Explain"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert_sdui_tooltip(&entry, "Explain");
     let navigation = Navigation::new()
         .items([NavigationItem::make("Orders", "/orders")
             .badge(NavigationBadge::make("3").tooltip("Explain"))])
         .resolve_public("/");
-    let html = crate::sdui::panel::navigation::render_navigation(
-        &navigation,
-        &ClosureCtx::empty(),
-        "Main",
-    )
-    .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(
+            &navigation,
+            &ClosureCtx::empty(),
+            "Main",
+            sink,
+        );
+    });
     assert_sdui_tooltip(&html, "Explain");
 }
 
@@ -119,13 +119,11 @@ async fn table_cells_explain_truncated_values_and_column_tooltips_through_the_sd
     let truncated = Table::make(&state)
         .column(TextColumn::make("note").limit(6))
         .selectable()
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     assert_sdui_tooltip(&truncated, "a long note that gets cut");
     let explained = Table::make(&state)
         .column(TextColumn::make("note").tooltip("Explain"))
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     assert_sdui_tooltip(&explained, "Explain");
 }
 
@@ -151,10 +149,10 @@ fn a_page_with_two_avatar_groups_calendars_and_editor_toolbars_has_no_duplicate_
         let group = AvatarGroup::make()
             .avatars([Avatar::make(visible), Avatar::make("Bob")])
             .max(1);
-        page.push_str(&group.render().into_string());
-        page.push_str(&DatePicker::make(date).render().into_string());
-        page.push_str(&RichText::make(rich).render().into_string());
-        page.push_str(&MarkdownEditor::make(markdown).render().into_string());
+        page.push_str(&group.render_to_string());
+        page.push_str(&DatePicker::make(date).render_to_string());
+        page.push_str(&RichText::make(rich).render_to_string());
+        page.push_str(&MarkdownEditor::make(markdown).render_to_string());
     }
     assert_eq!(
         page.matches("data-kxed-tooltip-text=\"+1 more: Bob\"")
@@ -199,13 +197,12 @@ async fn a_page_repeating_one_explanation_across_rows_tables_and_entries_has_no_
                 .action("edit")
                 .tooltip("Explain")
                 .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or_default()])]);
-        page.push_str(&table.render_schema(&ctx).into_string());
+        page.push_str(&table.render_schema_to_string(&ctx));
     }
     let entries = Infolist::make(json!({"email": "a@b.c", "phone": "1"}))
         .entry(TextEntry::make("email").tooltip("Explain"))
         .entry(TextEntry::make("phone").tooltip("Explain"))
-        .render()
-        .into_string();
+        .render_to_string();
     page.push_str(&entries);
     let tooltip_count =
         page.matches("role=\"tooltip\"").count() + page.matches("data-kxed-tooltip-text=").count();

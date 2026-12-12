@@ -1,5 +1,5 @@
 use crate::sdui::table::{MemoryRecords, Table, TableState, TextColumn};
-use crate::sdui::{Button, ClosureCtx, Html, RenderCtx, Schema, SchemaRender};
+use crate::sdui::{Button, ClosureCtx, RenderCtx, Schema, SchemaRender};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -45,7 +45,7 @@ async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {
                 "Down".to_string()
             },
         )
-        .expandable(|_| Html::text("detail"))
+        .expandable(|_, sink| sink.buf.push_static("detail"))
         .expand_labels(
             move |_: &ClosureCtx<'_>| {
                 el.fetch_add(1, Ordering::SeqCst);
@@ -78,7 +78,7 @@ async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {
                 .width("8rem"),
         );
 
-    let html = RenderCtx::new("p", 0).render(table).into_string();
+    let html = RenderCtx::new("p", 0).render_to_string(table);
     assert!(html.contains("data-label=\"Name\""));
     assert!(html.contains("data-label=\"Code\""));
     assert!(html.contains("data-stack-title=\"\""));

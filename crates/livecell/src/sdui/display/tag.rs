@@ -4,7 +4,7 @@ use super::display_style;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size,
 };
-use crate::sdui::{Html, HtmlButton, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 use serde_json::Value;
 
 pub struct Tag {
@@ -54,40 +54,63 @@ impl Tag {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 
-    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>) -> Html {
-        let mut button = HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::TAG_CLOSE.default_classes())
-            .aria("label", self.close_label.get(ctx))
-            .data("livecell-click", action);
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+
+    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<button type=\"button\" class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TAG_CLOSE.default_classes());
+        sink.buf.push_static("\" aria-label=\"");
+        sink.buf.push_attr_escaped(&self.close_label.get(ctx));
+        sink.buf.push_static("\" data-livecell-click=\"");
+        sink.buf.push_attr_escaped(action);
+        sink.buf.push_static("\"");
         let arguments = self.close_arguments.get(ctx);
         if !arguments.is_empty() {
-            button = button.data(
-                "livecell-params",
-                serde_json::to_string(&arguments).expect("tag close arguments serialize"),
-            );
+            let params =
+                serde_json::to_string(&arguments).expect("tag close arguments serialize");
+            sink.buf.push_static(" data-livecell-params=\"");
+            sink.buf.push_attr_escaped(&params);
+            sink.buf.push_static("\"");
         }
-        button.child(crate::sdui::close_icon()).to_html()
+        sink.buf.push_static(">");
+        crate::sdui::close_icon().render_to(sink);
+        sink.buf.push_static("</button>");
+    }
+}
+
+impl RenderSsr for Tag {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Tag {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
-        let mut tag = HtmlSpan::new()
-            .class(ElementKind::TAG.default_classes())
-            .class(color.class());
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TAG.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_attr_escaped(color.class());
+        sink.buf.push_static("\"");
         if let Some(size) = self.size.get(ctx).data_value() {
-            tag = tag.data("kxed-size", size);
+            sink.buf.push_static(" data-kxed-size=\"");
+            sink.buf.push_attr_escaped(size);
+            sink.buf.push_static("\"");
         }
-        tag = tag.child(Html::text(&self.content.get(ctx)));
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(&self.content.get(ctx));
         if let Some(action) = &self.close_action {
-            tag = tag.child(self.close_button(&action.get(ctx), ctx));
+            self.close_button(&action.get(ctx), ctx, sink);
         }
-        tag.to_html().style(display_style())
+        sink.buf.push_static("</span>");
+        push_style(sink, display_style());
     }
 }

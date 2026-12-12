@@ -2,48 +2,56 @@ use crate::hooks::{
     AccountHook, HookAccountPageKind, HookAmbient, HookScope, PageHook, RenderHookRegistration,
     RenderHookRegistry, RenderHookRuntime, ShellHook,
 };
-use crate::sdui::{
-    AccountForm, AccountInput, AccountPage, Html, RenderCtx, SchemaRender, UserMenu,
-};
+use crate::sdui::{AccountForm, AccountInput, AccountPage, RenderCtx, SchemaRender, UserMenu};
 use crate::Layout;
 
 #[test]
 fn single_account_page_fires_simple_page_and_main_form_hooks_in_order() {
     let mut registry = RenderHookRegistry::new();
     let scope = HookScope::AccountPage(HookAccountPageKind::Login);
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         PageHook::SimplePageStart,
-        |_| Html::text("[simple-start]"),
+        |_, sink| sink.buf.push_escaped("[simple-start]"),
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         PageHook::SimplePageEnd,
-        |_| Html::text("[simple-end]"),
+        |_, sink| sink.buf.push_escaped("[simple-end]"),
     ));
     registry.add(
-        RenderHookRegistration::html(AccountHook::PageBefore, |_| Html::text("[page-before]"))
-            .scope(scope.clone()),
-    );
-    registry.add(
-        RenderHookRegistration::html(AccountHook::PageAfter, |_| Html::text("[page-after]"))
-            .scope(scope.clone()),
-    );
-    registry.add(
-        RenderHookRegistration::html(AccountHook::FormBefore, |_| Html::text("[form-before]"))
-            .scope(scope.clone()),
-    );
-    registry.add(
-        RenderHookRegistration::html(AccountHook::FormAfter, |_| Html::text("[form-after]"))
-            .scope(scope.clone()),
-    );
-    registry.add(
-        RenderHookRegistration::html(AccountHook::FormActionsBefore, |_| {
-            Html::text("[act-before]")
+        RenderHookRegistration::new(AccountHook::PageBefore, |_, sink| {
+            sink.buf.push_escaped("[page-before]")
         })
         .scope(scope.clone()),
     );
     registry.add(
-        RenderHookRegistration::html(AccountHook::FormActionsAfter, |_| Html::text("[act-after]"))
-            .scope(scope),
+        RenderHookRegistration::new(AccountHook::PageAfter, |_, sink| {
+            sink.buf.push_escaped("[page-after]")
+        })
+        .scope(scope.clone()),
+    );
+    registry.add(
+        RenderHookRegistration::new(AccountHook::FormBefore, |_, sink| {
+            sink.buf.push_escaped("[form-before]")
+        })
+        .scope(scope.clone()),
+    );
+    registry.add(
+        RenderHookRegistration::new(AccountHook::FormAfter, |_, sink| {
+            sink.buf.push_escaped("[form-after]")
+        })
+        .scope(scope.clone()),
+    );
+    registry.add(
+        RenderHookRegistration::new(AccountHook::FormActionsBefore, |_, sink| {
+            sink.buf.push_escaped("[act-before]")
+        })
+        .scope(scope.clone()),
+    );
+    registry.add(
+        RenderHookRegistration::new(AccountHook::FormActionsAfter, |_, sink| {
+            sink.buf.push_escaped("[act-after]")
+        })
+        .scope(scope),
     );
 
     let ambient = HookAmbient::new().with_account_page(HookAccountPageKind::Login);
@@ -56,7 +64,7 @@ fn single_account_page_fires_simple_page_and_main_form_hooks_in_order() {
                 .main_form()
                 .input(AccountInput::text("username", "Username", "")),
         )
-        .child(Html::text("[register-link]"));
+        .child("[register-link]");
 
     let html = page.document_with_ctx(&Layout::new(), "csrf-1", true, &ctx, "/account");
 
@@ -84,24 +92,25 @@ fn single_account_page_fires_simple_page_and_main_form_hooks_in_order() {
 #[test]
 fn workspace_renders_after_cards_outside_cards_and_skips_form_hooks_on_non_main_forms() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         AccountHook::PageBefore,
-        |_| Html::text("[ws-page-before]"),
+        |_, sink| sink.buf.push_escaped("[ws-page-before]"),
     ));
-    registry.add(RenderHookRegistration::html(AccountHook::PageAfter, |_| {
-        Html::text("[ws-page-after]")
-    }));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
+        AccountHook::PageAfter,
+        |_, sink| sink.buf.push_escaped("[ws-page-after]"),
+    ));
+    registry.add(RenderHookRegistration::new(
         AccountHook::WorkspaceNavBefore,
-        |_| Html::text("[ws-nav-before]"),
+        |_, sink| sink.buf.push_escaped("[ws-nav-before]"),
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         AccountHook::WorkspaceNavAfter,
-        |_| Html::text("[ws-nav-after]"),
+        |_, sink| sink.buf.push_escaped("[ws-nav-after]"),
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         AccountHook::FormBefore,
-        |_| Html::text("[should-not-fire-on-card-form]"),
+        |_, sink| sink.buf.push_escaped("[should-not-fire-on-card-form]"),
     ));
 
     let ambient = HookAmbient::new().with_account_page(HookAccountPageKind::Profile);
@@ -121,7 +130,7 @@ fn workspace_renders_after_cards_outside_cards_and_skips_form_hooks_on_non_main_
                 .primary()
                 .heading("Card 2"),
         )
-        .after_cards(Html::text("[explicit-after-cards]"));
+        .after_cards("[explicit-after-cards]");
 
     let html = page.document_with_ctx(&Layout::new(), "csrf-1", true, &ctx, "/account");
 
@@ -152,18 +161,18 @@ fn workspace_renders_after_cards_outside_cards_and_skips_form_hooks_on_non_main_
 #[test]
 fn user_menu_renders_shell_profile_before_and_after_hooks() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         ShellHook::UserMenuProfileBefore,
-        |_| Html::text("[profile-before]"),
+        |_, sink| sink.buf.push_escaped("[profile-before]"),
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::new(
         ShellHook::UserMenuProfileAfter,
-        |_| Html::text("[profile-after]"),
+        |_, sink| sink.buf.push_escaped("[profile-after]"),
     ));
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
-    let html = ctx.render(UserMenu::make("Alice")).__rendered().to_string();
+    let html = ctx.render_to_string(UserMenu::make("Alice"));
 
     let before = html
         .find("[profile-before]")

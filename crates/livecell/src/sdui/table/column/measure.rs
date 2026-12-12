@@ -6,7 +6,7 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
-use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 /// 进度条列。取值按 `min`/`max` 归一成百分比写进 `--kxed-progress`，百分比由服务端算出且只含数字，不会把记录内容带进 inline style。
 pub struct ProgressColumn {
@@ -66,40 +66,52 @@ impl TableColumn for ProgressColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number() else {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         };
         let text = match &self.value_label {
             Some(label) => label.get(cell.ctx()),
             None => format!("{}{}", cell.display_text(), self.value_suffix),
         };
-        let track = HtmlSpan::new()
-            .class(ElementKind::TABLE_PROGRESS.default_classes())
-            .role("progressbar")
-            .aria("label", cell.column().header_label(cell.ctx()))
-            .aria("valuemin", number_text(self.minimum))
-            .aria("valuemax", number_text(self.maximum))
-            .aria("valuenow", number_text(value))
-            .aria("valuetext", text.clone())
-            .attr(
-                "style",
-                format!(
-                    "--kxed-progress:{}%",
-                    number_text(ratio(value, self.minimum, self.maximum) * 100.0)
-                ),
-            )
-            .child(HtmlSpan::new().class(ElementKind::TABLE_PROGRESS_BAR.default_classes()))
-            .to_html();
-        if !self.show_value {
-            return cell.decorated(track);
-        }
-        let reading = HtmlSpan::new()
-            .class(ElementKind::TABLE_PROGRESS_VALUE.default_classes())
-            .aria("hidden", "true")
-            .child(Html::text(&text))
-            .to_html();
-        cell.decorated(Html::fragment([track, reading]))
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let track_attrs = AttrBag::new()
+                    .class(ElementKind::TABLE_PROGRESS.default_classes())
+                    .role("progressbar")
+                    .aria("label", cell.column().header_label(cell.ctx()))
+                    .aria("valuemin", number_text(self.minimum))
+                    .aria("valuemax", number_text(self.maximum))
+                    .aria("valuenow", number_text(value))
+                    .aria("valuetext", &text)
+                    .attr(
+                        "style",
+                        format!(
+                            "--kxed-progress:{}%",
+                            number_text(ratio(value, self.minimum, self.maximum) * 100.0)
+                        ),
+                    );
+                let bar_attrs =
+                    AttrBag::new().class(ElementKind::TABLE_PROGRESS_BAR.default_classes());
+                sink.buf.push_static("<span");
+                track_attrs.write_to(sink.buf);
+                sink.buf.push_static("><span");
+                bar_attrs.write_to(sink.buf);
+                sink.buf.push_static("></span></span>");
+                if self.show_value {
+                    let reading_attrs = AttrBag::new()
+                        .class(ElementKind::TABLE_PROGRESS_VALUE.default_classes())
+                        .aria("hidden", "true");
+                    sink.buf.push_static("<span");
+                    reading_attrs.write_to(sink.buf);
+                    sink.buf.push_static(">");
+                    sink.buf.push_escaped(&text);
+                    sink.buf.push_static("</span>");
+                }
+            }),
+            sink,
+        );
     }
 }
 
@@ -129,25 +141,35 @@ impl TableColumn for RatingColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number().filter(|_| self.stars > 0) else {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         };
         let filled = (value.round().max(0.0) as u32).min(self.stars);
-        let stars = (1..=self.stars).map(|index| {
-            let mut star = HtmlSpan::new().class(ElementKind::TABLE_RATING_STAR.default_classes());
-            if index <= filled {
-                star = star.data("filled", "");
-            }
-            star.to_html()
-        });
-        let body = HtmlSpan::new()
-            .class(ElementKind::TABLE_RATING.default_classes())
-            .role("img")
-            .aria("label", format!("{} / {}", number_text(value), self.stars))
-            .children(stars)
-            .to_html();
-        cell.decorated(body)
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let attrs = AttrBag::new()
+                    .class(ElementKind::TABLE_RATING.default_classes())
+                    .role("img")
+                    .aria("label", format!("{} / {}", number_text(value), self.stars));
+                sink.buf.push_static("<span");
+                attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                for index in 1..=self.stars {
+                    let mut star =
+                        AttrBag::new().class(ElementKind::TABLE_RATING_STAR.default_classes());
+                    if index <= filled {
+                        star = star.data("filled", "");
+                    }
+                    sink.buf.push_static("<span");
+                    star.write_to(sink.buf);
+                    sink.buf.push_static("></span>");
+                }
+                sink.buf.push_static("</span>");
+            }),
+            sink,
+        );
     }
 }
 

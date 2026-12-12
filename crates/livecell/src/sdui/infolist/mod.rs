@@ -44,13 +44,13 @@ pub use repeatable::{RepeatableColumn, RepeatableEntry};
 pub use split::Split;
 pub use text::TextEntry;
 
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 
 /// 一个 entry 的合同：交出 chrome 供 `<dl>` 外壳使用，再按已解析的取值渲染值本身。第三方 entry 实现它就能与内置 entry 混排，主题槽位用 `ElementKind::new` 自行声明，链式 builder 用 `entry_builders!` 生成。
 pub trait InfolistEntry: Send + Sync + 'static {
     fn entry(&self) -> &Entry;
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html;
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>);
 }
 
 impl InfolistEntry for Box<dyn InfolistEntry> {
@@ -58,8 +58,8 @@ impl InfolistEntry for Box<dyn InfolistEntry> {
         (**self).entry()
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
-        (**self).value(prepared)
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
+        (**self).value(prepared, sink);
     }
 }
 

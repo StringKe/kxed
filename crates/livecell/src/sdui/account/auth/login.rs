@@ -1,8 +1,8 @@
 //! 登录页面 Schema：用户名、密码与「记住我」。凭据校验与会话建立不在这里，组件只声明字段、HTML 约束与服务端校验规则；提交 handler 把 `remember` 字段交给 `kxed_plugin_auth::LoginOptions::remember`，期限按 `auth.stateful.remember_lifetime`。
 
-use super::submit_html;
+use super::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
-use crate::sdui::{Action, Checkbox, Html, TextInput};
+use crate::sdui::{Action, Checkbox, RenderSink, TextInput};
 
 pub const FIELD_USERNAME: &str = "username";
 pub const FIELD_PASSWORD: &str = "password";
@@ -140,10 +140,8 @@ impl LoginForm {
             .field(&self.password_field())
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Html::fragment([
-            self.schema().render(ctx),
-            submit_html(self.submit.as_ref(), ctx),
-        ])
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.schema().render(ctx, sink);
+        render_submit(self.submit.as_ref(), ctx, sink);
     }
 }

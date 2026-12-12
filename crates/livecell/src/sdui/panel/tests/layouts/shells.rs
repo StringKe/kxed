@@ -3,19 +3,18 @@ use super::region;
 use crate::sdui::panel::{
     AppLayout, Brand, NavigationItem, NavigationMode, PageLayout, PanelLayout, SubNavigation,
 };
-use crate::sdui::Html;
+use crate::sdui::SchemaNode;
 
 #[test]
 fn page_layout_renders_generic_public_shell_without_sidebar_or_admin_chrome() {
     let html = PageLayout::make()
         .brand(Brand::make("Acme"))
-        .header_end(Html::text("Docs"))
+        .header_end(SchemaNode::view("Docs"))
         .heading("Welcome")
         .wide()
-        .child(Html::text("Landing body"))
-        .footer(Html::text("© Acme"))
-        .render()
-        .into_string();
+        .child(SchemaNode::view("Landing body"))
+        .footer(SchemaNode::view("© Acme"))
+        .render_to_string();
 
     assert!(html.contains("class=\"kxed-page-layout\""), "{html}");
     assert!(html.contains("data-kxed-layout=\"page\""), "{html}");
@@ -39,12 +38,11 @@ fn app_layout_renders_topbar_subnav_and_back_link_without_sidebar_or_toggle() {
     let html = AppLayout::make()
         .brand(Brand::make("Acme Admin").url("/admin"))
         .back_link("Back to panel", "/admin")
-        .topbar_end(Html::text("UserMenuSlot"))
+        .topbar_end(SchemaNode::view("UserMenuSlot"))
         .sub_navigation(sub_nav)
         .heading("Account")
-        .child(Html::text("Profile body"))
-        .render()
-        .into_string();
+        .child(SchemaNode::view("Profile body"))
+        .render_to_string();
 
     assert!(html.contains("data-kxed-layout=\"app\""), "{html}");
     assert!(html.contains("kxed-app-layout"), "{html}");
@@ -67,8 +65,7 @@ fn app_layout_renders_app_launcher_divider_and_rejects_unsafe_href() {
         .brand(Brand::make("Growth 平台"))
         .app_launcher("/apps", "应用启动器")
         .back_link("返回后台", "/admin")
-        .render()
-        .into_string();
+        .render_to_string();
 
     let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
     let launcher_pos = topbar
@@ -92,15 +89,14 @@ fn app_layout_renders_app_launcher_divider_and_rejects_unsafe_href() {
         "{trigger}"
     );
     assert!(
-        trigger.contains(&crate::sdui::icons::app_launcher().into_string()),
+        trigger.contains(crate::sdui::icons::app_launcher().as_str()),
         "{trigger}"
     );
 
     let unsafe_html = AppLayout::make()
         .brand(Brand::make("Growth 平台"))
         .app_launcher("javascript:alert(1)", "恶意入口")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         !unsafe_html.contains("kxed-launcher-trigger"),
         "{unsafe_html}"
@@ -117,13 +113,12 @@ fn side_layout_places_app_switcher_in_sidebar_and_launcher_in_topbar_and_drawer_
     let html = PanelLayout::make()
         .brand(Brand::make("归因平台"))
         .app_launcher("/apps", "打开应用启动器")
-        .app_switcher(Html::dangerously_from_raw(
+        .app_switcher(SchemaNode::raw_html(
             "<div class=\"test-app-switcher\">AppSwitcherSlot</div>",
         ))
         .navigation(admin_navigation().resolve_public("/orders"))
         .breadcrumb_from_navigation()
-        .render()
-        .into_string();
+        .render_to_string();
 
     let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
     let toggle_pos = topbar.find("kxed-panel-toggle").expect("toggle");
@@ -169,7 +164,7 @@ fn side_layout_places_app_switcher_in_sidebar_and_launcher_in_topbar_and_drawer_
     assert!(footer.contains("打开应用启动器"), "{footer}");
     assert!(footer.contains("→"), "{footer}");
     assert!(
-        footer.contains(&crate::sdui::icons::app_launcher().into_string()),
+        footer.contains(crate::sdui::icons::app_launcher().as_str()),
         "{footer}"
     );
 }
@@ -179,13 +174,12 @@ fn top_layout_renders_launcher_and_app_switcher_in_topbar_without_duplicate_bran
     let html = PanelLayout::make()
         .brand(Brand::make("游戏网关"))
         .app_launcher("/apps", "应用启动器")
-        .app_switcher(Html::dangerously_from_raw(
+        .app_switcher(SchemaNode::raw_html(
             "<div class=\"test-app-switcher\">游戏网关切换器</div>",
         ))
         .navigation(admin_navigation().resolve_public("/admin/users"))
         .navigation_mode(NavigationMode::Top)
-        .render()
-        .into_string();
+        .render_to_string();
 
     let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
     let toggle_pos = topbar.find("kxed-panel-toggle").expect("toggle");
@@ -221,13 +215,12 @@ fn mix_layout_renders_launcher_and_app_switcher_in_topbar_and_keeps_sidebar_clea
     let html = PanelLayout::make()
         .brand(Brand::make("Growth 中台"))
         .app_launcher("/apps", "应用启动器")
-        .app_switcher(Html::dangerously_from_raw(
+        .app_switcher(SchemaNode::raw_html(
             "<div class=\"test-app-switcher\">Growth 切换器</div>",
         ))
         .navigation(admin_navigation().resolve_public("/admin/users"))
         .navigation_mode(NavigationMode::Mix)
-        .render()
-        .into_string();
+        .render_to_string();
 
     let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
     let toggle_pos = topbar.find("kxed-panel-toggle").expect("toggle");
@@ -275,8 +268,7 @@ fn top_layout_without_app_switcher_still_separates_launcher_and_brand() {
         .app_launcher("/apps", "应用启动器")
         .navigation(admin_navigation().resolve_public("/orders"))
         .navigation_mode(NavigationMode::Top)
-        .render()
-        .into_string();
+        .render_to_string();
 
     let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
     let launcher_pos = topbar

@@ -6,9 +6,9 @@ mod tests;
 
 use super::chrome::WidgetChrome;
 use super::length::css_length;
-use super::{render_widget, Widget};
+use super::Widget;
 use crate::sdui::schema::{field_api::component_asset_builders, ClosureCtx, ElementKind};
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlScript, ToHtml};
+use crate::sdui::{push_assets, push_style, Assets, RenderSink};
 use serde::Serialize;
 
 const ISLAND: ElementKind = ElementKind::new("kxed-island");
@@ -104,10 +104,6 @@ impl JsIsland {
         payload::compute_hash(&self.kind, &self.payload)
     }
 
-    pub fn render(&self) -> Html {
-        render_widget(self, &ClosureCtx::empty())
-    }
-
     fn size_style(&self) -> Option<String> {
         let mut parts = Vec::new();
         if let Some(height) = &self.height {
@@ -125,36 +121,41 @@ impl Widget for JsIsland {
         &self.chrome
     }
 
-    fn body(&self, _ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let hash = self.payload_hash();
-        let mut container = HtmlDiv::new()
-            .class(ISLAND.default_classes())
-            .data("livecell-key", format!("island:{}", self.id))
-            .data("livecell-island-id", &self.id)
-            .data("livecell-island-kind", &self.kind)
-            .data("livecell-island-hash", hash);
+        sink.buf.push_static("<div class=\"");
+        sink.buf.push_attr_escaped(ISLAND.default_classes());
+        sink.buf.push_static("\" data-livecell-key=\"island:");
+        sink.buf.push_attr_escaped(&self.id);
+        sink.buf.push_static("\" data-livecell-island-id=\"");
+        sink.buf.push_attr_escaped(&self.id);
+        sink.buf.push_static("\" data-livecell-island-kind=\"");
+        sink.buf.push_attr_escaped(&self.kind);
+        sink.buf.push_static("\" data-livecell-island-hash=\"");
+        sink.buf.push_attr_escaped(&hash);
+        sink.buf.push_static("\"");
         if !self.events.is_empty() {
             let events_json =
                 serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".to_string());
-            container = container.data("livecell-island-events", events_json);
+            sink.buf.push_static(" data-livecell-island-events=\"");
+            sink.buf.push_attr_escaped(&events_json);
+            sink.buf.push_static("\"");
         }
         if let Some(style) = self.size_style() {
-            container = container.attr("style", style);
+            sink.buf.push_static(" style=\"");
+            sink.buf.push_attr_escaped(&style);
+            sink.buf.push_static("\"");
         }
-        let payload_tag = HtmlScript::new()
-            .r#type("application/json")
-            .data("livecell-island-payload", "")
-            .child(Html::dangerously_from_raw(self.payload.clone()));
-        let mount_slot = HtmlDiv::new()
-            .class(ISLAND_MOUNT.default_classes())
-            .data("livecell-key", format!("island-mount:{}", self.id))
-            .data("livecell-ignore", "");
-        container
-            .child(payload_tag)
-            .child(mount_slot)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/island.css"))
-            .with_assets(&self.assets)
+        sink.buf.push_static("><script data-livecell-island-payload=\"\" type=\"application/json\">");
+        sink.buf.push_raw(&self.payload);
+        sink.buf.push_static("</script><div class=\"");
+        sink.buf.push_attr_escaped(ISLAND_MOUNT.default_classes());
+        sink.buf
+            .push_static("\" data-livecell-ignore=\"\" data-livecell-key=\"island-mount:");
+        sink.buf.push_attr_escaped(&self.id);
+        sink.buf.push_static("\"></div></div>");
+        push_style(sink, crate::sdui::style!(file: "assets/island.css"));
+        push_assets(sink, &self.assets);
     }
 }
 

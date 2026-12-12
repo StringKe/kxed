@@ -6,7 +6,7 @@ use super::InfolistEntry;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::value::truncate;
-use crate::sdui::{sanitize_html, Html, HtmlSpan, TimeDisplay, ToHtml};
+use crate::sdui::{push_style, sanitize_html, RenderSink, RenderSsr, TimeDisplay};
 use serde_json::Value;
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；除非显式调用 `html`，结果一律经 `Html::text` 转义。
@@ -169,7 +169,7 @@ impl InfolistEntry for TextEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         if self.text.is_none()
             && !self.raw_bool
             && !self.html
@@ -187,13 +187,13 @@ impl InfolistEntry for TextEntry {
                 } else {
                     Color::Gray
                 });
-                return HtmlSpan::new()
-                    .class("kxed-badge")
-                    .class(color.class())
-                    .data("variant", "light")
-                    .child(Html::text(&label))
-                    .to_html()
-                    .style(display_style());
+                sink.buf.push_static("<span class=\"kxed-badge ");
+                sink.buf.push_attr_escaped(color.class());
+                sink.buf.push_static("\" data-variant=\"light\">");
+                sink.buf.push_escaped(&label);
+                sink.buf.push_static("</span>");
+                push_style(sink, display_style());
+                return;
             }
         }
         let raw_state = prepared.state();
@@ -202,33 +202,35 @@ impl InfolistEntry for TextEntry {
             Some(text) => text.get(prepared.ctx()),
             None => {
                 if raw_state.is_empty() {
-                    return prepared.placeholder();
+                    prepared.placeholder(sink);
+                    return;
                 }
                 self.mapped_label(&raw_state, prepared.ctx())
                     .unwrap_or_else(|| raw_state.clone())
             }
         };
         if text.is_empty() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         if self.html {
-            return Html::dangerously_from_raw(sanitize_html(&text));
+            sink.buf.push_raw(&sanitize_html(&text));
+            return;
         }
         if self.markdown {
-            return crate::sdui::markdown_body(&text);
+            crate::sdui::markdown_body(&text).render_to(sink);
+            return;
         }
         if self.viewer_time_zone && self.text.is_none() {
             // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
-            let time = TimeDisplay::iso(text).render();
-            let affix = |slot: &Option<Closure<String>>| {
-                slot.as_ref()
-                    .map(|text| Html::text(&text.get(prepared.ctx())))
-            };
-            let parts = affix(&self.prefix)
-                .into_iter()
-                .chain([time])
-                .chain(affix(&self.suffix));
-            return Html::fragment(parts);
+            if let Some(prefix) = &self.prefix {
+                sink.buf.push_escaped(&prefix.get(prepared.ctx()));
+            }
+            TimeDisplay::iso(text).render_to(sink);
+            if let Some(suffix) = &self.suffix {
+                sink.buf.push_escaped(&suffix.get(prepared.ctx()));
+            }
+            return;
         }
         if let Some(limit) = self.limit {
             text = truncate(&text, limit);
@@ -240,15 +242,15 @@ impl InfolistEntry for TextEntry {
             text.push_str(&suffix.get(prepared.ctx()));
         }
         if let Some(color) = mapped_color {
-            return HtmlSpan::new()
-                .class("kxed-badge")
-                .class(color.class())
-                .data("variant", "light")
-                .child(Html::text(&text))
-                .to_html()
-                .style(display_style());
+            sink.buf.push_static("<span class=\"kxed-badge ");
+            sink.buf.push_attr_escaped(color.class());
+            sink.buf.push_static("\" data-variant=\"light\">");
+            sink.buf.push_escaped(&text);
+            sink.buf.push_static("</span>");
+            push_style(sink, display_style());
+            return;
         }
-        Html::text(&text)
+        sink.buf.push_escaped(&text);
     }
 }
 

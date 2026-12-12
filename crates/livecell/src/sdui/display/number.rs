@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
@@ -135,15 +135,25 @@ impl NumberFormatter {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
     }
 }
 
 number_format_builders!(NumberFormatter);
 
+impl RenderSsr for NumberFormatter {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+}
+
 impl SchemaComponent for NumberFormatter {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut text = String::new();
         if let Some(prefix) = &self.prefix {
             text.push_str(&prefix.get(ctx));
@@ -152,11 +162,10 @@ impl SchemaComponent for NumberFormatter {
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(ctx));
         }
-        HtmlSpan::new()
-            .class("kxed-number")
-            .child(Html::text(&text))
-            .to_html()
-            .style(display_style())
+        sink.buf.push_static("<span class=\"kxed-number\">");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</span>");
+        push_style(sink, display_style());
     }
 }
 

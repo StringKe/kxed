@@ -5,7 +5,7 @@ use crate::sdui::table::query::TableCapabilities;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::Table;
-use crate::sdui::{Grid, Repeater, Schema, SchemaComponent, Section, Tab, Tabs, TextInput};
+use crate::sdui::{Grid, Repeater, Schema, SchemaComponentExt, Section, Tab, Tabs, TextInput};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -65,7 +65,7 @@ async fn a_schema_derived_table_has_one_text_column_per_field() {
         table.capabilities(),
         TableCapabilities::new().columns(["title", "address.city", "note", "lines"])
     );
-    let html = table.render_schema(&Render::empty().ctx()).into_string();
+    let html = table.render_schema_to_string(&Render::empty().ctx());
     assert!(html.contains(">Headline<"), "{html}");
     assert!(html.contains(">Oslo<"), "{html}");
     assert!(!html.contains("hash"), "{html}");

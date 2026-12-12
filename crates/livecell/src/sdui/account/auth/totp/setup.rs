@@ -3,17 +3,17 @@
 use super::{
     code_field, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_TOTP_SECRET, FIELD_TOTP_URI,
 };
-use crate::sdui::account::auth::submit_html;
+use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{
-    Action, Checkbox, Html, HtmlDiv, HtmlLi, HtmlUl, Placeholder, TextInput, ToHtml,
+    render_to_string, Action, Checkbox, Placeholder, PreEscaped, RenderSink, RenderSsr, TextInput,
 };
 
 /// TOTP 启用表单。密钥与 URI 只读展示且不进提交面：服务端已经持有它们，让它们从浏览器回来等于开放一个由客户端指定密钥的写入口。
 pub struct TotpSetupForm {
     secret: Closure<String>,
     uri: Closure<String>,
-    qr: Option<Closure<Html>>,
+    qr: Option<Closure<PreEscaped<String>>>,
     recovery_codes: Vec<String>,
     secret_label: Closure<String>,
     uri_label: Closure<String>,
@@ -40,7 +40,7 @@ impl TotpSetupForm {
     }
 
     /// 已渲染好的二维码。内容由使用者给出，通常是一段 SVG 或一张 data URI 图片。
-    pub fn qr(mut self, qr: impl IntoClosure<Html>) -> Self {
+    pub fn qr(mut self, qr: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.qr = Some(qr.into_closure());
         self
     }
@@ -132,35 +132,34 @@ impl TotpSetupForm {
         }
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Html::fragment([
-            self.schema().render(ctx),
-            submit_html(self.submit.as_ref(), ctx),
-        ])
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.schema().render(ctx, sink);
+        render_submit(self.submit.as_ref(), ctx, sink);
     }
 
     fn recovery_list(&self) -> Option<Placeholder> {
         if self.recovery_codes.is_empty() {
             return None;
         }
-        let items = self
-            .recovery_codes
-            .iter()
-            .map(|code| {
-                HtmlLi::new()
-                    .class(ElementKind::RECOVERY_CODE.default_classes())
-                    .child(Html::text(code))
-                    .to_html()
-            })
-            .collect::<Vec<_>>();
-        let list = HtmlUl::new()
-            .class(ElementKind::RECOVERY_CODES.default_classes())
-            .children(items)
-            .to_html();
+        let list = render_to_string(|sink| {
+            sink.buf.push_static("<ul class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::RECOVERY_CODES.default_classes());
+            sink.buf.push_static("\">");
+            for code in &self.recovery_codes {
+                sink.buf.push_static("<li class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::RECOVERY_CODE.default_classes());
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(code);
+                sink.buf.push_static("</li>");
+            }
+            sink.buf.push_static("</ul>");
+        });
         Some(
             Placeholder::make("recovery_codes")
                 .label(self.recovery_label.clone())
-                .content_html(list),
+                .content_html(PreEscaped(list)),
         )
     }
 }
@@ -177,14 +176,16 @@ fn display_field(name: &str, label: &Closure<String>, value: &Closure<String>) -
 }
 
 struct QrSlot {
-    qr: Closure<Html>,
+    qr: Closure<PreEscaped<String>>,
 }
 
 impl crate::sdui::SchemaComponent for QrSlot {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .class(ElementKind::TOTP_QR.default_classes())
-            .child(self.qr.get(ctx))
-            .to_html()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TOTP_QR.default_classes());
+        sink.buf.push_static("\">");
+        self.qr.get(ctx).render_to(sink);
+        sink.buf.push_static("</div>");
     }
 }

@@ -1,23 +1,22 @@
-use super::{attribute, island_payload};
+use super::{attribute, has_asset, island_payload};
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
-use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponent};
+use crate::sdui::{render_with_assets, ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {
-    chart.render().into_string()
+    chart.render_to_string()
 }
 
 #[test]
 fn heatmap_compiles_matrix_cells_visual_map_and_assets() {
-    let html = ChartWidget::heatmap()
+    let chart = ChartWidget::heatmap()
         .labels(["00h", "08h", "16h"])
         .series(ChartSeries::new("Mon", [0.0, 50.0, 100.0]))
-        .series(ChartSeries::new("Tue", [25.0, 75.0, 50.0]))
-        .render();
-    assert!(html.assets().file("chart.css").is_some());
-    assert!(html.assets().file("vendor/echarts.min.js").is_some());
-    assert!(html.assets().file("echarts-driver.js").is_some());
-    let markup = html.into_string();
+        .series(ChartSeries::new("Tue", [25.0, 75.0, 50.0]));
+    let (markup, assets) = render_with_assets(|sink| chart.render(sink));
+    assert!(has_asset(&assets, "chart.css"));
+    assert!(has_asset(&assets, "vendor/echarts.min.js"));
+    assert!(has_asset(&assets, "echarts-driver.js"));
 
     assert_eq!(ChartWidget::heatmap().kind(), ChartKind::Heatmap);
     assert!(!ChartKind::Heatmap.starts_at_baseline());
@@ -50,8 +49,7 @@ fn heatmap_handles_uniform_matrices_and_skips_non_finite_cells() {
         .labels(["C1", "C2", "C3"])
         .series(ChartSeries::new("R1", [1.0, f64::NAN, 9.0]))
         .series(ChartSeries::new("R2", [f64::INFINITY, 5.0]))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!sparse.contains("NaN") && !sparse.contains("Infinity"));
     let opt = &island_payload(&sparse)["option"];
     assert_eq!(opt["series"][0]["data"].as_array().unwrap().len(), 3);
@@ -78,8 +76,7 @@ fn heatmap_hides_visual_map_when_legend_disabled_and_escapes_labels() {
         .labels(["<col>"])
         .series(ChartSeries::new("<row>", [10.0]).color(Color::Warning))
         .without_legend()
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
 
     assert!(markup.contains("aria-label=\"热力图: &lt;row&gt; (10..10)\""));
     let opt = &island_payload(&markup)["option"];

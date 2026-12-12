@@ -7,7 +7,7 @@ use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ElementKind};
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, Lazy, RenderSink};
 use kxed_utils::money::Currency;
 use std::sync::{Arc, RwLock};
 
@@ -97,12 +97,21 @@ impl TableColumn for MoneyColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let display = self.display.read().expect("money display lock");
-        match display.render_value(cell.ctx(), cell.value(), |text| cell.decorated_text(text)) {
-            Some(node) => cell.decorated(node),
-            None => cell.decorated(Html::text(&cell.display_text())),
-        }
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                if !display.render_value(
+                    cell.ctx(),
+                    cell.value(),
+                    |text| cell.decorated_text(text),
+                    sink,
+                ) {
+                    sink.buf.push_escaped(&cell.display_text());
+                }
+            }),
+            sink,
+        );
     }
 }
 

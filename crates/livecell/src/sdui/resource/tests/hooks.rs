@@ -1,39 +1,36 @@
 use crate::hooks::{
     HookAmbient, PageHook, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
 };
-use crate::sdui::{Html, RenderCtx, ResourcePage};
+use crate::sdui::{render_to_string, RenderCtx, ResourcePage};
 
 #[test]
 fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(PageHook::PageStart, |_| {
-        Html::text("[page-start]")
+    registry.add(RenderHookRegistration::view(PageHook::PageStart, |_| {
+        "[page-start]"
     }));
-    registry.add(RenderHookRegistration::html(PageHook::PageEnd, |_| {
-        Html::text("[page-end]")
+    registry.add(RenderHookRegistration::view(PageHook::PageEnd, |_| {
+        "[page-end]"
     }));
-    registry.add(RenderHookRegistration::html(PageHook::HeaderBefore, |_| {
-        Html::text("[hdr-before]")
+    registry.add(RenderHookRegistration::view(PageHook::HeaderBefore, |_| {
+        "[hdr-before]"
     }));
-    registry.add(RenderHookRegistration::html(PageHook::HeaderAfter, |_| {
-        Html::text("[hdr-after]")
+    registry.add(RenderHookRegistration::view(PageHook::HeaderAfter, |_| {
+        "[hdr-after]"
     }));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         PageHook::HeaderActionsBefore,
-        |_| Html::text("[act-before]"),
+        |_| "[act-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         PageHook::HeaderActionsAfter,
-        |_| Html::text("[act-after]"),
+        |_| "[act-after]",
     ));
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
     // actions 为空，但 HeaderActionsBefore/After 非空，应放开守卫渲染容器
-    let html = ResourcePage::make("Orders")
-        .render(&ctx, Html::text("[body]"))
-        .__rendered()
-        .to_string();
+    let html = render_to_string(|sink| ResourcePage::make("Orders").render(&ctx, "[body]", sink));
 
     let p_start = html.find("[page-start]").expect("PageStart");
     let h_before = html.find("[hdr-before]").expect("HeaderBefore");
@@ -55,40 +52,36 @@ fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
 #[test]
 fn resource_page_zero_cost_omits_actions_container_when_unused() {
     let ctx = RenderCtx::new("test", 0);
-    let html = ResourcePage::make("Orders")
-        .render(&ctx, Html::text("[body]"))
-        .__rendered()
-        .to_string();
+    let html = render_to_string(|sink| ResourcePage::make("Orders").render(&ctx, "[body]", sink));
     assert!(!html.contains("kxed-resource-page-actions"), "{html}");
 }
 
 #[test]
 fn resource_page_render_outcome_fires_error_page_and_page_hooks_without_header() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(PageHook::PageStart, |_| {
-        Html::text("[page-start]")
+    registry.add(RenderHookRegistration::view(PageHook::PageStart, |_| {
+        "[page-start]"
     }));
-    registry.add(RenderHookRegistration::html(PageHook::PageEnd, |_| {
-        Html::text("[page-end]")
+    registry.add(RenderHookRegistration::view(PageHook::PageEnd, |_| {
+        "[page-end]"
     }));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         PageHook::ErrorPageBefore,
-        |_| Html::text("[err-before]"),
+        |_| "[err-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         PageHook::ErrorPageAfter,
-        |_| Html::text("[err-after]"),
+        |_| "[err-after]",
     ));
-    registry.add(RenderHookRegistration::html(PageHook::HeaderBefore, |_| {
-        Html::text("[hdr-should-not-render]")
+    registry.add(RenderHookRegistration::view(PageHook::HeaderBefore, |_| {
+        "[hdr-should-not-render]"
     }));
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new().with_status_code(Some(404)));
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);
-    let html = ResourcePage::make("Orders")
-        .render_outcome(&ctx, Html::text("[404-view]"))
-        .__rendered()
-        .to_string();
+    let html = render_to_string(|sink| {
+        ResourcePage::make("Orders").render_outcome(&ctx, "[404-view]", sink)
+    });
 
     assert!(!html.contains("[hdr-should-not-render]"), "{html}");
     assert!(!html.contains("<header"), "{html}");

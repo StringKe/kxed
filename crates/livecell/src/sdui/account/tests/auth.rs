@@ -3,13 +3,13 @@ use crate::sdui::account::auth::{
     LoginForm, TotpChallengeForm, TotpDisableForm, TotpSetupForm, FIELD_CURRENT_PASSWORD,
     FIELD_PASSWORD, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_USERNAME,
 };
-use crate::sdui::{AsField, Html};
+use crate::sdui::{AsField, PreEscaped};
 use serde_json::json;
 
 #[test]
 fn login_declares_credential_autofill_and_keeps_the_password_out_of_the_store() {
     let form = LoginForm::make().revealable();
-    let html = form.render().into_string();
+    let html = form.render_to_string();
 
     assert!(html.contains("autocomplete=\"username webauthn\""));
     assert!(html.contains("autocomplete=\"current-password\""));
@@ -37,7 +37,7 @@ fn login_requires_both_credentials() {
 
 #[test]
 fn login_can_drop_remember_me() {
-    let html = LoginForm::make().without_remember().render().into_string();
+    let html = LoginForm::make().without_remember().render_to_string();
 
     assert!(!html.contains("name=\"remember\""));
 }
@@ -45,7 +45,7 @@ fn login_can_drop_remember_me() {
 #[test]
 fn totp_challenge_asks_for_a_six_digit_one_time_code() {
     let challenge = TotpChallengeForm::make();
-    let html = challenge.render().into_string();
+    let html = challenge.render_to_string();
 
     assert!(html.contains("inputmode=\"numeric\""));
     assert!(html.contains("autocomplete=\"one-time-code\""));
@@ -74,12 +74,12 @@ fn setup() -> TotpSetupForm {
         "otpauth://totp/kxed:ada?secret=JBSWY3DPEHPK3PXP",
     )
     .recovery_codes(["aaa-111", "bbb-222"])
-    .qr(Html::dangerously_from_raw("<svg role=\"img\"></svg>"))
+    .qr(PreEscaped("<svg role=\"img\"></svg>".to_string()))
 }
 
 #[test]
 fn totp_setup_shows_the_secret_the_uri_the_qr_slot_and_the_recovery_codes() {
-    let html = setup().render().into_string();
+    let html = setup().render_to_string();
 
     assert!(html.contains("kxed-totp-qr"));
     assert!(html.contains("<svg role=\"img\"></svg>"));

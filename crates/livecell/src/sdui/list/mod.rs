@@ -14,21 +14,21 @@ use crate::sdui::i18n::msg;
 use crate::sdui::layouts::GridColumns;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema,
-    SchemaComponent, SchemaSource,
+    SchemaComponent, SchemaNode, SchemaSource,
 };
 use crate::sdui::table::TableDensity;
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, RenderSink, RenderSsr, RenderSsrExt};
 
 /// 一个列表组件。它渲染 `ListState` 已经取回的记录，render 不取数；项级闭包的求值根是整条记录，批量动作的求值根是 `{"selected": [...], "count": n, "available": m}`。
 pub struct List {
     state: ListState,
     label: Closure<String>,
-    avatar: Option<Closure<Html>>,
+    avatar: Option<SchemaNode>,
     title: Option<Closure<String>>,
     url: Option<Closure<String>>,
     description: Option<Closure<String>>,
-    content: Option<Closure<Html>>,
-    extra: Option<Closure<Html>>,
+    content: Option<SchemaNode>,
+    extra: Option<SchemaNode>,
     actions: Option<SchemaSource>,
     bulk_actions: Option<SchemaSource>,
     selectable: bool,
@@ -116,8 +116,8 @@ impl List {
         self
     }
 
-    pub fn avatar(mut self, avatar: impl IntoClosure<Html>) -> Self {
-        self.avatar = Some(avatar.into_closure());
+    pub fn avatar(mut self, avatar: impl SchemaComponent) -> Self {
+        self.avatar = Some(SchemaNode::component(avatar));
         self
     }
 
@@ -138,14 +138,14 @@ impl List {
     }
 
     /// 描述下方的自由内容，例如标签、进度或多行正文。
-    pub fn content(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.content = Some(content.into_closure());
+    pub fn content(mut self, content: impl SchemaComponent) -> Self {
+        self.content = Some(SchemaNode::component(content));
         self
     }
 
     /// 项右侧的附加区，例如金额、状态或缩略图。
-    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
-        self.extra = Some(extra.into_closure());
+    pub fn extra(mut self, extra: impl SchemaComponent) -> Self {
+        self.extra = Some(SchemaNode::component(extra));
         self
     }
 
@@ -231,14 +231,24 @@ impl List {
             || self.grid.large.is_some()
     }
 
-    pub fn render(&self) -> Html {
-        render::render(self, &ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        render::render(self, &ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for List {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        render::render(self, &ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for List {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render::render(self, ctx)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::render(self, ctx, sink);
     }
 }
 

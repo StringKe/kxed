@@ -1,4 +1,4 @@
-//! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经 `Html::text` 转义，唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
+//! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经转义输出，唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
 
 use super::badge::BADGE;
 use super::builders::{column_builders, column_common_builders, column_link_builders};
@@ -8,14 +8,14 @@ use super::TableColumn;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::value::css_color;
-use crate::sdui::{Html, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 /// 文本列。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则。
 /// 截断、前后缀、图标与复制按钮是所有列共用的装饰，由 `column_builders!` 提供。
 pub struct TextColumn {
     column: Column,
     text: Option<Closure<String>>,
-    html: Option<Closure<Html>>,
+    html: Option<Closure<PreEscaped<String>>>,
     badge: bool,
     raw_bool: bool,
 }
@@ -37,8 +37,8 @@ impl TextColumn {
         self
     }
 
-    /// 直接输出 `Html` 的逃生口。内容不做净化，产品必须自己保证它可信。
-    pub fn html(mut self, html: impl IntoClosure<Html>) -> Self {
+    /// 直接输出受信任 HTML 片段的逃生口。内容不做净化，产品必须自己保证它可信。
+    pub fn html(mut self, html: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.html = Some(html.into_closure());
         self
     }
@@ -61,48 +61,62 @@ impl TableColumn for TextColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         if let Some(html) = &self.html {
-            return cell.decorated(html.get(cell.ctx()));
+            cell.decorated(html.get(cell.ctx()), sink);
+            return;
         }
         if self.text.is_none() && !self.raw_bool {
             if let Some(flag) = cell.raw_bool() {
-                return cell
-                    .decorated(super::boolean::render_bool_badge(flag, cell.ctx().locale()));
+                cell.decorated(
+                    Lazy(|sink: &mut RenderSink<'_>| {
+                        super::boolean::render_bool_badge(flag, cell.ctx().locale(), sink);
+                    }),
+                    sink,
+                );
+                return;
             }
         }
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
             None => cell.display_text(),
         };
-        let body = Html::text(&text);
         // 空值不装进胶囊：整列满是灰色「-」胶囊比一列空白更吵，淡色的占位符就够了。
-        let body = if self.badge && cell.state().trim().is_empty() {
-            HtmlSpan::new()
-                .class("kxed-cell-empty")
-                .child(body)
-                .to_html()
-                .style(display_style())
+        if self.badge && cell.state().trim().is_empty() {
+            cell.decorated(
+                Lazy(|sink: &mut RenderSink<'_>| {
+                    push_style(sink, display_style());
+                    sink.buf.push_static("<span class=\"kxed-cell-empty\">");
+                    sink.buf.push_escaped(&text);
+                    sink.buf.push_static("</span>");
+                }),
+                sink,
+            );
         } else if self.badge {
-            HtmlSpan::new()
-                .class(BADGE)
-                .data("variant", "light")
-                .child(body)
-                .to_html()
-                .style(display_style())
+            cell.decorated(
+                Lazy(|sink: &mut RenderSink<'_>| {
+                    push_style(sink, display_style());
+                    let attrs = AttrBag::new().class(BADGE).data("variant", "light");
+                    sink.buf.push_static("<span");
+                    attrs.write_to(sink.buf);
+                    sink.buf.push_static(">");
+                    sink.buf.push_escaped(&text);
+                    sink.buf.push_static("</span>");
+                }),
+                sink,
+            );
         } else {
-            body
-        };
-        cell.decorated(body)
+            cell.decorated(text, sink);
+        }
     }
 }
 
 /// 图标列：把取值映射成一段图标 HTML。schema 层不自带图标集，图标由产品提供。
 pub struct IconColumn {
     column: Column,
-    icons: Vec<(String, Closure<Html>)>,
+    icons: Vec<(String, Closure<PreEscaped<String>>)>,
     labels: Vec<(String, Closure<String>)>,
-    fallback: Option<Closure<Html>>,
+    fallback: Option<Closure<PreEscaped<String>>>,
 }
 
 impl IconColumn {
@@ -116,7 +130,11 @@ impl IconColumn {
     }
 
     /// 取值文本化后等于 `value` 时用这个图标。
-    pub fn icon(mut self, value: impl Into<String>, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(
+        mut self,
+        value: impl Into<String>,
+        icon: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
         self.icons.push((value.into(), icon.into_closure()));
         self
     }
@@ -130,7 +148,11 @@ impl IconColumn {
     }
 
     /// 布尔取值的两个图标，等价于登记 `true` 与 `false` 两条映射，图标读作「是」与「否」。
-    pub fn boolean(self, truthy: impl IntoClosure<Html>, falsy: impl IntoClosure<Html>) -> Self {
+    pub fn boolean(
+        self,
+        truthy: impl IntoClosure<PreEscaped<String>>,
+        falsy: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
         self.icon("true", truthy)
             .icon("false", falsy)
             .icon_label("true", crate::sdui::i18n::msg("sdui-yes"))
@@ -138,7 +160,7 @@ impl IconColumn {
     }
 
     /// 没有任何映射命中时的图标。不设置时退回文本，取值因此不会静默消失。
-    pub fn fallback(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn fallback(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.fallback = Some(icon.into_closure());
         self
     }
@@ -149,7 +171,7 @@ impl TableColumn for IconColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let state = cell.state();
         let icon = self
             .icons
@@ -158,12 +180,13 @@ impl TableColumn for IconColumn {
             .map(|(_, icon)| icon)
             .or(self.fallback.as_ref());
         let Some(icon) = icon else {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         };
         // 这个取值没有图标（例如布尔列的「否」）时格子留空，窄屏卡片据此整行省略，不留只有列名的空白。
         let glyph = icon.get(cell.ctx());
-        if glyph.__rendered().is_empty() {
-            return Html::default();
+        if glyph.as_str().is_empty() {
+            return;
         }
         // 图标常包在行链接里成为它唯一的名称，只读取值会让读屏软件念出孤零零的 true。
         let custom = self
@@ -173,11 +196,20 @@ impl TableColumn for IconColumn {
             .map(|(_, label)| label.get(cell.ctx()));
         let value = custom.clone().unwrap_or_else(|| cell.text());
         let label = format!("{}: {value}", self.column.header_label(cell.ctx()));
-        let mut body = HtmlSpan::new().role("img").aria("label", label);
-        if let Some(text) = custom {
-            body = body.attr("title", text);
-        }
-        cell.decorated(body.child(glyph).to_html())
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let mut attrs = AttrBag::new().role("img").aria("label", &label);
+                if let Some(text) = &custom {
+                    attrs = attrs.attr("title", text);
+                }
+                sink.buf.push_static("<span");
+                attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                glyph.render_to(sink);
+                sink.buf.push_static("</span>");
+            }),
+            sink,
+        );
     }
 }
 
@@ -227,27 +259,38 @@ impl TableColumn for ImageColumn {
         true
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let source = match &self.src {
             Some(src) => src.get(cell.ctx()),
             None => cell.state(),
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留 alt 文本。
         if source.is_empty() || !crate::sdui::url::is_safe_href(&source) {
-            return cell.decorated(Html::text(&cell.column().placeholder.get(cell.ctx())));
+            cell.decorated(cell.column().placeholder.get(cell.ctx()), sink);
+            return;
         }
         let alt = match &self.alt {
             Some(alt) => alt.get(cell.ctx()),
             None => cell.column().header_label(cell.ctx()),
         };
-        let mut image = HtmlImg::new().src(source).alt(alt).loading("lazy");
-        if let Some(width) = self.width {
-            image = image.width(width);
-        }
-        if let Some(height) = self.height {
-            image = image.height(height);
-        }
-        cell.decorated(image.to_html())
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let mut attrs = AttrBag::new()
+                    .attr("src", &source)
+                    .attr("alt", &alt)
+                    .attr("loading", "lazy");
+                if let Some(width) = self.width {
+                    attrs = attrs.attr("width", width.to_string());
+                }
+                if let Some(height) = self.height {
+                    attrs = attrs.attr("height", height.to_string());
+                }
+                sink.buf.push_static("<img");
+                attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+            }),
+            sink,
+        );
     }
 }
 
@@ -284,24 +327,28 @@ impl TableColumn for ColorColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let raw = match &self.color {
             Some(color) => color.get(cell.ctx()),
             None => cell.state(),
         };
         let Some(color) = css_color(&raw) else {
-            return Html::text(&cell.text());
+            sink.buf.push_escaped(&cell.text());
+            return;
         };
-        let mut swatch = HtmlSpan::new()
+        let attrs = AttrBag::new()
             .class(ElementKind::TAG.default_classes())
             .class(ElementKind::TABLE_SWATCH.default_classes())
             .attr("style", format!("background:{color}"))
             .role("img")
             .aria("label", color);
+        sink.buf.push_static("<span");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
         if self.show_value {
-            swatch = swatch.child(Html::text(color));
+            sink.buf.push_escaped(color);
         }
-        swatch.to_html()
+        sink.buf.push_static("</span>");
     }
 }
 

@@ -1,5 +1,5 @@
 use super::{item_tag, nodes, render_with};
-use crate::sdui::{Html, Tree, TreeNode, TreeState};
+use crate::sdui::{PreEscaped, Tree, TreeNode, TreeState};
 use serde_json::json;
 
 #[test]
@@ -205,9 +205,7 @@ fn a_remounted_instance_reads_its_sets_back_from_the_store() {
 fn lazy_nodes_render_collapsed_with_a_toggle_and_icons_go_into_their_slot() {
     let tree = vec![TreeNode::new("remote", "Remote")
         .lazy()
-        .icon(Html::dangerously_from_raw(
-            "<svg data-icon=\"folder\"></svg>",
-        ))];
+        .icon(PreEscaped("<svg data-icon=\"folder\"></svg>"))];
     let html = render_with(json!({}), Tree::make(&TreeState::new("t", tree)));
     assert!(
         item_tag(&html, "remote").contains("aria-expanded=\"false\""),

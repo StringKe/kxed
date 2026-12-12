@@ -9,7 +9,7 @@ use super::TableColumn;
 use crate::i18n::Locale;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
 const EMPTY_DASH: &str = "—";
@@ -128,13 +128,15 @@ impl TableColumn for BooleanColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let value = cell.value();
         if is_empty_value(value) {
-            return cell.decorated(render_empty_cell());
+            cell.decorated(Lazy(|sink: &mut RenderSink<'_>| render_empty_cell(sink)), sink);
+            return;
         }
         let Some(flag) = parse_bool(value) else {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         };
         let color = if flag {
             self.true_color
@@ -142,12 +144,16 @@ impl TableColumn for BooleanColumn {
             self.false_color
         };
         let label = self.resolve_label(flag, cell.ctx());
-        let body = if self.as_icon {
-            render_bool_icon(flag, color, &label)
-        } else {
-            render_colored_badge(color, &label)
-        };
-        cell.decorated(body)
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                if self.as_icon {
+                    render_bool_icon(flag, color, &label, sink);
+                } else {
+                    render_colored_badge(color, &label, sink);
+                }
+            }),
+            sink,
+        );
     }
 }
 
@@ -185,47 +191,52 @@ fn is_empty_value(value: Option<&Value>) -> bool {
 }
 
 /// 渲染默认语义布尔徽章（`true` 绿 / `false` 灰，按 locale 显示对应本地化文案）。
-pub(crate) fn render_bool_badge(flag: bool, locale: &Locale) -> Html {
+pub(crate) fn render_bool_badge(flag: bool, locale: &Locale, sink: &mut RenderSink<'_>) {
     let color = if flag { Color::Success } else { Color::Gray };
     let page = crate::sdui::i18n::Language::from(locale.clone());
     let label = crate::sdui::i18n::builtin().text(&page, BooleanPreset::YesNo.i18n_key(flag));
-    render_colored_badge(color, &label)
+    render_colored_badge(color, &label, sink);
 }
 
 /// 渲染柔和空值占位符 `—`。
-pub(crate) fn render_empty_cell() -> Html {
-    HtmlSpan::new()
-        .class("kxed-cell-empty")
-        .child(Html::text(EMPTY_DASH))
-        .to_html()
-        .style(display_style())
+pub(crate) fn render_empty_cell(sink: &mut RenderSink<'_>) {
+    push_style(sink, display_style());
+    sink.buf.push_static("<span class=\"kxed-cell-empty\">");
+    sink.buf.push_escaped(EMPTY_DASH);
+    sink.buf.push_static("</span>");
 }
 
-fn render_colored_badge(color: Color, label: &str) -> Html {
-    HtmlSpan::new()
+fn render_colored_badge(color: Color, label: &str, sink: &mut RenderSink<'_>) {
+    push_style(sink, display_style());
+    let attrs = AttrBag::new()
         .class(BADGE)
         .class(color.class())
-        .data("variant", "light")
-        .child(Html::text(label))
-        .to_html()
-        .style(display_style())
+        .data("variant", "light");
+    sink.buf.push_static("<span");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</span>");
 }
 
-fn render_bool_icon(flag: bool, color: Color, label: &str) -> Html {
+fn render_bool_icon(flag: bool, color: Color, label: &str, sink: &mut RenderSink<'_>) {
+    push_style(sink, display_style());
     let icon = if flag {
         crate::sdui::icons::check()
     } else {
         crate::sdui::icons::x()
     };
-    HtmlSpan::new()
+    let attrs = AttrBag::new()
         .class(color.class())
         .attr("style", format!("color:{}", color.text_var()))
         .role("img")
         .aria("label", label)
-        .attr("title", label)
-        .child(icon)
-        .to_html()
-        .style(display_style())
+        .attr("title", label);
+    sink.buf.push_static("<span");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    icon.render_to(sink);
+    sink.buf.push_static("</span>");
 }
 
 column_builders!(BooleanColumn);

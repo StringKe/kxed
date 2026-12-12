@@ -1,6 +1,16 @@
 use super::JsIsland;
-use crate::sdui::{script, style, ClosureCtx, SchemaComponent, Widgets};
+use crate::sdui::{
+    render_with_assets, script, style, ClosureCtx, SchemaComponentExt, ViewAsset, Widgets,
+};
 use serde::Serialize;
+
+fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
+    assets.items().iter().any(|asset| match asset {
+        ViewAsset::StyleSheet { href, .. } => href.ends_with(suffix),
+        ViewAsset::Script { src, .. } => src.ends_with(suffix),
+        _ => false,
+    })
+}
 
 #[derive(Serialize)]
 struct ChartPayload {
@@ -22,8 +32,7 @@ fn island_renders_stable_keys_metadata_payload_and_morph_ignore_slot() {
         .on_event("brush_select")
         .on_event("point_click");
 
-    let html = island.render();
-    let markup = html.clone().into_string();
+    let (markup, assets) = render_with_assets(|sink| island.render(sink));
 
     assert_eq!(island.id(), "sales-echart");
     assert_eq!(island.kind(), "echarts");
@@ -42,7 +51,7 @@ fn island_renders_stable_keys_metadata_payload_and_morph_ignore_slot() {
     assert!(markup.contains("style=\"--kxed-island-height:320px;--kxed-island-min-height:16rem\""));
     assert!(markup.contains("<script data-livecell-island-payload=\"\" type=\"application/json\">{\"title\":\"Daily Active\",\"series\":[12,24,36]}</script>"));
     assert!(markup.contains("<div class=\"kxed-island-mount\" data-livecell-ignore=\"\" data-livecell-key=\"island-mount:sales-echart\"></div>"));
-    assert!(html.assets().file("island.css").is_some());
+    assert!(has_asset(&assets, "island.css"));
 }
 
 #[test]
@@ -54,8 +63,7 @@ fn island_escapes_script_closing_tags_and_xss_sequences_in_payload() {
     let markup = JsIsland::make("xss-guard", "echarts")
         .try_payload(&hostile)
         .expect("serializable JSON payload")
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(!markup.contains("</script><img"));
     assert!(!markup.contains("<!--"));
@@ -98,23 +106,33 @@ fn island_rejects_unsafe_css_lengths_and_deduplicates_attached_assets() {
         .script(remote_js)
         .style(remote_css);
 
-    let grid = Widgets::make()
+    let (markup, assets) = Widgets::make()
         .widget(first)
         .widget(second)
-        .render_schema(&ClosureCtx::empty());
-    let markup = grid.clone().into_string();
+        .render_schema_with_assets(&ClosureCtx::empty());
 
     assert!(!markup.contains("position:fixed"));
     assert!(!markup.contains("calc("));
     assert!(markup.contains("style=\"--kxed-island-height:400px\""));
-    let descriptors = grid.assets().descriptors();
-    let script_count = descriptors
+    let script_count = assets
+        .items()
         .iter()
-        .filter(|item| item.key() == "script:remote:https://cdn.example.test/echarts.min.js")
+        .filter(|item| {
+            matches!(
+                item,
+                ViewAsset::Script { src, .. } if src == "https://cdn.example.test/echarts.min.js"
+            )
+        })
         .count();
-    let style_count = descriptors
+    let style_count = assets
+        .items()
         .iter()
-        .filter(|item| item.key() == "style:remote:https://cdn.example.test/echarts.css")
+        .filter(|item| {
+            matches!(
+                item,
+                ViewAsset::StyleSheet { href, .. } if href == "https://cdn.example.test/echarts.css"
+            )
+        })
         .count();
     assert_eq!(script_count, 1);
     assert_eq!(style_count, 1);
@@ -133,8 +151,7 @@ fn island_works_as_a_widget_card_with_visibility_and_events_batch() {
                 .heading("Hidden")
                 .hidden(),
         )
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Traffic</h2>"));
     assert!(markup.contains("data-livecell-island-id=\"visible-chart\""));

@@ -1,13 +1,13 @@
 //! 树节点：服务端给出的数据，不带任何交互状态。
 
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 /// 一个树节点。`children` 为 `None` 表示懒加载节点尚未取回子节点，展开时经 `TreeLoader` 取数；`leaf` 明确声明没有子节点，渲染时不出展开钮。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreeNode {
     pub(crate) id: String,
     pub(crate) label: String,
-    pub(crate) icon: Option<Html>,
+    pub(crate) icon: Option<PreEscaped<String>>,
     pub(crate) disabled: bool,
     pub(crate) leaf: bool,
     pub(crate) children: Option<Vec<TreeNode>>,
@@ -25,9 +25,9 @@ impl TreeNode {
         }
     }
 
-    /// 图标由服务端给出完整 `Html`，树只负责把它放进图标槽位。
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.icon = Some(icon);
+    /// 图标由服务端给出 `PreEscaped<String>`（或经 `IntoIcon` 转换），树只负责把它放进图标槽位。
+    pub fn icon(mut self, icon: impl crate::sdui::IntoIcon) -> Self {
+        self.icon = Some(icon.into_icon());
         self
     }
 

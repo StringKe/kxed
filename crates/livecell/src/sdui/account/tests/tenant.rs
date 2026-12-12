@@ -41,8 +41,7 @@ fn switcher() -> TenantSwitcher {
 fn submitted_tenant_items_post_the_tenant_with_the_csrf_token() {
     let html = switcher()
         .submit_to(TenantSubmit::new("/account/tenant", "token-1"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     let forms = tags_with_class(&html, "kxed-tenant-switcher-form");
     assert_eq!(forms.len(), 2, "{html}");
@@ -72,8 +71,7 @@ fn external_tenant_links_leave_livecell_navigation() {
     let html = switcher()
         .url_using(|tenant| format!("/account/tenant?tenant={}", tenant.id()))
         .external()
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(
         html.contains("href=\"/account/tenant?tenant=globex\""),
@@ -90,15 +88,13 @@ fn submitted_tenant_items_take_custom_field_names_and_refuse_unsafe_actions() {
                 .csrf_field("_token")
                 .tenant_field("team"),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(hidden_inputs(&renamed, "_token", "token-2"), 2, "{renamed}");
     assert_eq!(hidden_inputs(&renamed, "team", "acme"), 1, "{renamed}");
 
     let unsafe_action = switcher()
         .submit_to(TenantSubmit::new("javascript:alert(1)", "token-3"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!unsafe_action.contains("<form"), "{unsafe_action}");
     assert!(!unsafe_action.contains("javascript:"), "{unsafe_action}");
     assert_eq!(unsafe_action.matches("aria-disabled=\"true\"").count(), 2);
@@ -113,8 +109,7 @@ fn the_tenant_menu_holds_only_menu_items_inside_a_named_group() {
     ])
     .key("workspaces")
     .heading("Tenants")
-    .render()
-    .into_string();
+    .render_to_string();
 
     let disabled = tags(&html)
         .into_iter()
@@ -137,8 +132,7 @@ fn the_tenant_menu_holds_only_menu_items_inside_a_named_group() {
 
     let empty = TenantSwitcher::make([])
         .heading("Tenants")
-        .render()
-        .into_string();
+        .render_to_string();
     let note = tags_with_class(&empty, "kxed-tenant-switcher-empty");
     assert!(note[0].contains("role=\"none\""), "{empty}");
 }
@@ -153,8 +147,7 @@ fn the_user_menu_holds_only_menu_items_and_separators() {
         .link(Link::make("Profile", "/profile"))
         .divider()
         .action(Action::make("logout").label("Sign out"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     for class_name in ["kxed-user-menu-header", "kxed-user-menu-items"] {
         let tag = tags_with_class(&html, class_name);

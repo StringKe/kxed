@@ -1,11 +1,14 @@
-use super::hooks::{self, AccountHookView};
-use super::{workspace, AccountForm};
+use super::hooks::{self, AccountHookNode, AccountHookView};
+use super::{workspace, AccountForm, FormBlockNode};
 use crate::hooks::AccountHook;
-use crate::sdui::{HeadTag, Html, HtmlDiv, RenderCtx, Style, ToHtml};
+use crate::sdui::schema::SchemaNode;
+use crate::sdui::{push_style, HeadTag, Lazy, RenderCtx, RenderSink, RenderSsr, Style};
 use crate::{Layout, StaticDocumentOptions};
 
 const ACCOUNT_FORM_STYLE: Style = crate::style!(file: "assets/account-form.css");
 const ACCOUNT_WORKSPACE_STYLE: Style = crate::style!(file: "assets/account-workspace.css");
+
+type BoxedView = Box<dyn RenderSsr + Send + Sync>;
 
 /// 工作区左侧导航条目，支持页内锚点与跨页链接。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,14 +44,14 @@ pub struct AccountPage {
     title: String,
     subheading: Option<String>,
     blocks: Vec<AccountBlock>,
-    after_cards: Vec<Html>,
+    after_cards: Vec<BoxedView>,
     feedback: Option<(String, bool)>,
     styles: Vec<Style>,
     head: Vec<HeadTag>,
     class: String,
     lang: String,
     dir: Option<String>,
-    brand: Option<Html>,
+    brand: Option<BoxedView>,
     brand_title: Option<String>,
     nav: Option<Vec<AccountNavItem>>,
     workspace: Option<(String, String)>,
@@ -58,8 +61,8 @@ pub struct AccountPage {
 pub(super) enum AccountBlock {
     Form(AccountForm),
     /// 工作区布局里自成一张卡片的内容，`label` 同时是左侧导航的条目。
-    Card(String, Html),
-    Content(Html),
+    Card(String, BoxedView),
+    Content(BoxedView),
 }
 
 impl AccountPage {
@@ -96,8 +99,8 @@ impl AccountPage {
     }
 
     /// 品牌标识：单表单页写在面板顶部，工作区布局写在顶栏左侧。内容由使用者给出。
-    pub fn brand(mut self, brand: Html) -> Self {
-        self.brand = Some(brand);
+    pub fn brand(mut self, brand: impl RenderSsr + Send + Sync + 'static) -> Self {
+        self.brand = Some(Box::new(brand));
         self
     }
 
@@ -130,30 +133,36 @@ impl AccountPage {
 
     /// 标题下的当前用户：首字头像、显示名与 `@用户名`；显示名为空时只写用户名。
     pub fn user(mut self, display_name: &str, username: &str) -> Self {
-        let html = workspace::user_line(display_name, username);
-        self.blocks.push(AccountBlock::Content(html));
+        let view = workspace::UserLine::new(display_name, username);
+        self.blocks.push(AccountBlock::Content(Box::new(view)));
         self
     }
 
-    pub fn child(mut self, html: Html) -> Self {
-        self.blocks.push(AccountBlock::Content(html));
+    pub fn child(mut self, content: impl RenderSsr + Send + Sync + 'static) -> Self {
+        self.blocks.push(AccountBlock::Content(Box::new(content)));
         self
     }
 
-    pub fn prepend_child(mut self, html: Html) -> Self {
-        self.blocks.insert(0, AccountBlock::Content(html));
+    pub fn prepend_child(mut self, content: impl RenderSsr + Send + Sync + 'static) -> Self {
+        self.blocks
+            .insert(0, AccountBlock::Content(Box::new(content)));
+        self
+    }
+
+    /// 在工作区全部卡片 `.kxed-account-cards` 之后独立渲染的内容（不会塞进最后一张卡片内部）。
+    pub fn after_cards(mut self, content: impl RenderSsr + Send + Sync + 'static) -> Self {
+        self.after_cards.push(Box::new(content));
         self
     }
 
     /// 自成一张卡片的内容。单表单页里它与 `child` 一样直接写进正文。
-    /// 在工作区全部卡片 `.kxed-account-cards` 之后独立渲染的内容（不会塞进最后一张卡片内部）。
-    pub fn after_cards(mut self, html: Html) -> Self {
-        self.after_cards.push(html);
-        self
-    }
-
-    pub fn card(mut self, label: impl Into<String>, html: Html) -> Self {
-        self.blocks.push(AccountBlock::Card(label.into(), html));
+    pub fn card(
+        mut self,
+        label: impl Into<String>,
+        content: impl RenderSsr + Send + Sync + 'static,
+    ) -> Self {
+        self.blocks
+            .push(AccountBlock::Card(label.into(), Box::new(content)));
         self
     }
 
@@ -216,32 +225,43 @@ impl AccountPage {
     }
 
     /// 仅渲染账户工作区正文（卡片流与表单，不含独立顶栏/侧栏），供直接嵌入 `PanelFrame` 或降级 `PanelLayout`。
-    pub fn render_panel_body(self, csrf: &str) -> Html {
-        self.render_panel_body_inner(csrf, None, "")
+    pub fn render_panel_body(self, csrf: &str, sink: &mut RenderSink<'_>) {
+        self.render_panel_body_inner(csrf, None, "", sink);
     }
 
     /// 携带 `RenderCtx` 渲染账户工作区正文并触发 `AccountHook::PageBefore/PageAfter` 等槽位。
-    pub fn render_panel_body_with_ctx(self, csrf: &str, ctx: &RenderCtx<'_>, base: &str) -> Html {
-        self.render_panel_body_inner(csrf, Some(ctx), base)
+    pub fn render_panel_body_with_ctx(
+        self,
+        csrf: &str,
+        ctx: &RenderCtx<'_>,
+        base: &str,
+        sink: &mut RenderSink<'_>,
+    ) {
+        self.render_panel_body_inner(csrf, Some(ctx), base, sink);
     }
 
-    fn render_panel_body_inner(self, csrf: &str, ctx: Option<&RenderCtx<'_>>, base: &str) -> Html {
-        let feedback = hooks::feedback_html(self.feedback);
+    fn render_panel_body_inner(
+        self,
+        csrf: &str,
+        ctx: Option<&RenderCtx<'_>>,
+        base: &str,
+        sink: &mut RenderSink<'_>,
+    ) {
+        push_style(sink, ACCOUNT_FORM_STYLE);
+        for style in self.styles {
+            push_style(sink, style);
+        }
         let hook_view = ctx.map(|c| AccountHookView::new(c, base, csrf));
-        let content = workspace::render_cards(
-            self.subheading,
-            feedback,
-            self.blocks,
-            self.after_cards,
+        workspace::render_cards(
+            self.subheading.as_deref(),
+            self.feedback.as_ref(),
+            &self.blocks,
+            &self.after_cards,
             csrf,
             &self.lang,
             hook_view,
+            sink,
         );
-        let mut extra_styles = Vec::with_capacity(self.styles.len() + 1);
-        extra_styles.push(ACCOUNT_FORM_STYLE);
-        extra_styles.extend(self.styles);
-        let assets = content.assets().clone().styles(extra_styles);
-        content.with_assets(&assets)
     }
 
     fn document_with_options(
@@ -253,68 +273,119 @@ impl AccountPage {
         base: &str,
     ) -> String {
         let has_workspace = self.workspace.is_some();
-        let feedback = hooks::feedback_html(self.feedback);
-        let hook_view = ctx.map(|c| AccountHookView::new(c, base, csrf));
-        let page = match self.workspace {
-            Some(back) => workspace::render(
-                workspace::Parts {
-                    title: &self.title,
-                    subheading: self.subheading,
-                    brand: self.brand,
-                    brand_title: self.brand_title,
-                    nav: self.nav,
-                    back,
-                    feedback,
-                },
-                self.blocks,
-                self.after_cards,
-                csrf,
-                &self.lang,
-                hook_view,
-            ),
-            None => {
-                let heading = (!self.headless).then_some(self.title.as_str());
-                let page_before = hooks::render_slot(hook_view, AccountHook::PageBefore);
-                let page_after = hooks::render_slot(hook_view, AccountHook::PageAfter);
-                let page = hooks::single_page(heading, self.subheading, self.brand, feedback)
-                    .children(page_before);
-                let lang = self.lang.as_str();
-                let page = page
-                    .children(self.blocks.into_iter().enumerate().map(
-                        |(index, block)| match block {
-                            AccountBlock::Form(form) => form.render(csrf, index, lang, hook_view),
-                            AccountBlock::Card(_, html) | AccountBlock::Content(html) => html,
-                        },
-                    ))
-                    .children(self.after_cards)
-                    .children(page_after);
-                hooks::render_single_page(page, ctx)
-            }
-        };
         let mut extra_styles = Vec::with_capacity(self.styles.len() + 2);
         extra_styles.push(ACCOUNT_FORM_STYLE);
         if has_workspace {
             extra_styles.push(ACCOUNT_WORKSPACE_STYLE);
         }
         extra_styles.extend(self.styles);
-        let body = HtmlDiv::new()
-            .class(format!("kxed-account-page {}", self.class))
-            .child(page)
-            .to_html();
         let hook_meta = hooks::document_hook_meta(ctx);
-        let mut options = StaticDocumentOptions::new(&self.title)
-            .with_lang(&self.lang)
+        let title = self.title;
+        let lang = self.lang;
+        let dir = self.dir;
+        let head = self.head;
+        let class = self.class;
+        let mut options = StaticDocumentOptions::new(&title)
+            .with_lang(&lang)
             .with_body_class("kxed-account-body")
             .with_scripts(false)
             .with_inline_core_styles(inline_core_styles)
             .with_extra_styles(&extra_styles)
-            .with_extra_head(&self.head);
-        if let Some(dir) = self.dir.as_deref() {
+            .with_extra_head(&head);
+        if let Some(dir) = dir.as_deref() {
             options = options.with_dir(dir);
         }
         if let Some(meta) = hook_meta.as_ref() {
             options = options.with_hook_meta(meta);
         }
-        layout.static_document(options, body)
+
+        let wrapper_class = if class.is_empty() {
+            "kxed-account-page".to_owned()
+        } else {
+            format!("kxed-account-page {class}")
+        };
+        let hook_view = ctx.map(|c| AccountHookView::new(c, base, csrf));
+
+        match self.workspace {
+            Some(back) => {
+                let subheading = self.subheading;
+                let brand = self.brand;
+                let brand_title = self.brand_title;
+                let nav = self.nav;
+                let feedback = self.feedback;
+                let blocks = self.blocks;
+                let after_cards = self.after_cards;
+                let body = Lazy(|sink: &mut RenderSink<'_>| {
+                    sink.buf.push_static("<div class=\"");
+                    sink.buf.push_attr_escaped(&wrapper_class);
+                    sink.buf.push_static("\">");
+                    workspace::render(
+                        workspace::Parts {
+                            title: &title,
+                            subheading: subheading.as_deref(),
+                            brand: brand.as_deref(),
+                            brand_title: brand_title.as_deref(),
+                            nav: nav.as_deref(),
+                            back: (&back.0, &back.1),
+                            feedback: feedback.as_ref(),
+                        },
+                        &blocks,
+                        &after_cards,
+                        csrf,
+                        &lang,
+                        hook_view,
+                        sink,
+                    );
+                    sink.buf.push_static("</div>");
+                });
+                layout.static_document(options, body)
+            }
+            None => {
+                let heading = (!self.headless).then_some(title.as_str());
+                let mut page =
+                    hooks::single_page(heading, self.subheading, self.brand, self.feedback);
+                if ctx.is_some() {
+                    page = page.child(AccountHookNode {
+                        slot: AccountHook::PageBefore,
+                        base: base.to_owned(),
+                        csrf: csrf.to_owned(),
+                    });
+                }
+                for (index, block) in self.blocks.into_iter().enumerate() {
+                    match block {
+                        AccountBlock::Form(form) => {
+                            page = page.child(FormBlockNode {
+                                form,
+                                csrf: csrf.to_owned(),
+                                index,
+                                lang: lang.clone(),
+                                base: base.to_owned(),
+                            });
+                        }
+                        AccountBlock::Card(_, view) | AccountBlock::Content(view) => {
+                            page = page.child(SchemaNode::view(view));
+                        }
+                    }
+                }
+                for view in self.after_cards {
+                    page = page.child(SchemaNode::view(view));
+                }
+                if ctx.is_some() {
+                    page = page.child(AccountHookNode {
+                        slot: AccountHook::PageAfter,
+                        base: base.to_owned(),
+                        csrf: csrf.to_owned(),
+                    });
+                }
+                let body = Lazy(|sink: &mut RenderSink<'_>| {
+                    sink.buf.push_static("<div class=\"");
+                    sink.buf.push_attr_escaped(&wrapper_class);
+                    sink.buf.push_static("\">");
+                    hooks::render_single_page(&page, ctx, sink);
+                    sink.buf.push_static("</div>");
+                });
+                layout.static_document(options, body)
+            }
+        }
     }
 }

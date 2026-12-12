@@ -7,16 +7,14 @@ use crate::sdui::table::{
     NumberColumn, PreparedColumn, SelectColumn, Table, TableColumn, TableEvent, TextColumn,
     TextInputColumn, ToggleColumn,
 };
-use crate::sdui::{ClosureCtx, ElementKind, Html, SchemaComponent};
+use crate::sdui::{ClosureCtx, ElementKind, PreEscaped, RenderSink, SchemaComponentExt};
 use serde_json::json;
 use std::sync::Arc;
 
 async fn render(table: impl FnOnce(Table) -> Table) -> String {
     let state = users(2).await;
     let context = Render::empty();
-    table(Table::make(&state))
-        .render_schema(&context.ctx())
-        .into_string()
+    table(Table::make(&state)).render_schema_to_string(&context.ctx())
 }
 
 #[tokio::test]
@@ -29,8 +27,7 @@ async fn text_cells_escape_record_content_and_fall_back_to_a_placeholder() {
         .column(TextColumn::make("note"))
         .column(TextColumn::make("empty").placeholder("--"))
         .column(TextColumn::make("note").limit(6).badge())
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(!html.contains("<script>"));
     assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
@@ -54,8 +51,7 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
         .column(NumberColumn::make("count"))
         .column(DateColumn::make("at").utc())
         .column(TextColumn::make("note"))
-        .render_schema(&Render::empty().ctx())
-        .into_string();
+        .render_schema_to_string(&Render::empty().ctx());
 
     let number = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
     assert!(html.contains(&format!("{number}¥1,234.50</td>")), "{html}");
@@ -86,8 +82,7 @@ async fn number_columns_take_the_currency_from_each_row_like_number_entries() {
     let currency = |ctx: &ClosureCtx| cell_text(ctx.get("currency"));
     let html = Table::make(&state)
         .column(NumberColumn::make("amount").currency(currency))
-        .render_schema(&Render::empty().ctx())
-        .into_string();
+        .render_schema_to_string(&Render::empty().ctx());
     assert!(html.contains(">USD 12.00</td>"), "{html}");
     assert!(html.contains(">EUR 7.50</td>"), "{html}");
 }
@@ -108,8 +103,7 @@ async fn viewer_locale_number_columns_format_amounts_in_the_page_language() {
             .column(NumberColumn::make("amount").currency("USD").viewer_locale())
             .column(NumberColumn::make("amount").currency("¥").viewer_locale())
             .column(NumberColumn::make("count").precision(1).viewer_locale())
-            .render_schema(&context.ctx().with_language(&locale, None))
-            .into_string();
+            .render_schema_to_string(&context.ctx().with_language(&locale, None));
         assert!(html.contains(&format!(">{usd}</td>")), "{html}");
         assert!(html.contains(">¥1,234.50</td>"), "{html}");
         assert!(html.contains(">12,000.0</td>"), "{html}");
@@ -158,16 +152,15 @@ async fn icon_image_and_color_cells_never_trust_the_record() {
     state.load().await;
     let context = Render::empty();
     let html = Table::make(&state)
-        .column(IconColumn::make("state").icon("open", Html::text("O")))
+        .column(IconColumn::make("state").icon("open", PreEscaped("O".to_string())))
         .column(
             IconColumn::make("low")
                 .label("Low stock")
-                .boolean(Html::text("!"), Html::default()),
+                .boolean(PreEscaped("!".to_string()), PreEscaped(String::new())),
         )
         .column(ImageColumn::make("logo").placeholder("no logo"))
         .column(ColorColumn::make("brand"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("role=\"img\"") && html.contains(">O</span>"));
     assert!(html.contains("aria-label=\"State: open\""), "{html}");
@@ -188,11 +181,10 @@ async fn an_icon_label_replaces_the_boolean_default_and_reads_the_row() {
         .column(
             IconColumn::make("low")
                 .label("Low stock")
-                .boolean(Html::text("!"), Html::default())
+                .boolean(PreEscaped("!".to_string()), PreEscaped(String::new()))
                 .icon_label("true", |ctx: &ClosureCtx<'_>| cell_text(ctx.get("reason"))),
         )
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(
         html.contains("aria-label=\"Low stock: stock 4, threshold 20\""),
@@ -297,7 +289,7 @@ async fn table_edit_rejects_an_editable_column_hidden_from_this_viewer() {
     let table = Table::make(&state)
         .column(ToggleColumn::make("approved").visible(false))
         .column(ToggleColumn::make("active"));
-    let html = table.render_schema(&context.ctx()).into_string();
+    let html = table.render_schema_to_string(&context.ctx());
     assert!(!html.contains("$edit.approved"), "{html}");
 
     let edit = |column: &str| {
@@ -329,8 +321,9 @@ impl TableColumn for KeyColumn {
         &self.0
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        Html::text(&format!("#{}", cell.key()))
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("#");
+        sink.buf.push_escaped(cell.key());
     }
 }
 

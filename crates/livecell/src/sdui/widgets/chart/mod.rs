@@ -16,7 +16,7 @@ use super::chrome::WidgetChrome;
 use super::length::css_length;
 use super::Widget;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// ECharts 浏览器构建版本号，与 `assets/vendor/README.md` 同步。
@@ -310,10 +310,6 @@ impl ChartWidget {
     pub fn to_echarts_option(&self) -> Option<Value> {
         option::build(self, &ClosureCtx::empty()).map(|built| built.option)
     }
-
-    pub fn render(&self) -> Html {
-        super::render_widget(self, &ClosureCtx::empty())
-    }
 }
 
 impl Widget for ChartWidget {
@@ -321,8 +317,8 @@ impl Widget for ChartWidget {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render::render(self, ctx)
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::render(self, ctx, sink);
     }
 }
 

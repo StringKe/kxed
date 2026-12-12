@@ -4,17 +4,17 @@ use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::account::assets::page_assets;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
-    Schema, SchemaSource,
+    Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlH1, HtmlMain, HtmlP, ToHtml};
+use crate::sdui::{push_assets, Assets, RenderSink};
 
 pub struct SimplePage {
     wide: bool,
     heading: Option<Closure<String>>,
     subheading: Option<Closure<String>>,
-    brand: Option<Closure<Html>>,
+    brand: Option<SchemaNode>,
     schema: SchemaSource,
-    children: Vec<Html>,
+    children: Vec<SchemaNode>,
     footer: Option<SchemaSource>,
     assets: Assets,
 }
@@ -52,8 +52,8 @@ impl SimplePage {
     }
 
     /// 面板顶部的品牌标识。内容由使用者给出，组件不内置任何图形。
-    pub fn brand(mut self, brand: impl IntoClosure<Html>) -> Self {
-        self.brand = Some(brand.into_closure());
+    pub fn brand(mut self, brand: impl SchemaComponent) -> Self {
+        self.brand = Some(SchemaNode::component(brand));
         self
     }
 
@@ -62,12 +62,12 @@ impl SimplePage {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
@@ -78,59 +78,67 @@ impl SimplePage {
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        push_assets(sink, &self.assets);
         let render_ctx = ctx.render_ctx();
-        let page_start = render_ctx
-            .map(|r| r.render_hook(PageHook::SimplePageStart, HookPayload::Page))
-            .unwrap_or_default();
-        let page_end = render_ctx
-            .map(|r| r.render_hook(PageHook::SimplePageEnd, HookPayload::Page))
-            .unwrap_or_default();
-        let mut panel = HtmlDiv::new()
-            .class(ElementKind::SIMPLE_PAGE_PANEL.default_classes())
-            .children(page_start);
+        sink.buf.push_static("<main class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::SIMPLE_PAGE.default_classes());
+        sink.buf.push_static("\"><div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::SIMPLE_PAGE_PANEL.default_classes());
+        sink.buf.push_static("\"");
         if self.wide {
-            panel = panel.data("kxed-width", "wide");
+            sink.buf.push_static(" data-kxed-width=\"wide\"");
+        }
+        sink.buf.push_static(">");
+        if let Some(r) = render_ctx {
+            r.render_hook_to(PageHook::SimplePageStart, HookPayload::Page, sink);
         }
         if let Some(brand) = &self.brand {
-            panel = panel.child(
-                HtmlDiv::new()
-                    .class(ElementKind::SIMPLE_PAGE_BRAND.default_classes())
-                    .child(brand.get(ctx)),
-            );
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::SIMPLE_PAGE_BRAND.default_classes());
+            sink.buf.push_static("\">");
+            brand.render(ctx, sink);
+            sink.buf.push_static("</div>");
         }
         if let Some(heading) = &self.heading {
-            panel = panel.child(
-                HtmlH1::new()
-                    .class(ElementKind::SIMPLE_PAGE_HEADING.default_classes())
-                    .child(Html::text(&heading.get(ctx))),
-            );
+            sink.buf.push_static("<h1 class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::SIMPLE_PAGE_HEADING.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&heading.get(ctx));
+            sink.buf.push_static("</h1>");
         }
         if let Some(subheading) = &self.subheading {
-            panel = panel.child(
-                HtmlP::new()
-                    .class(ElementKind::SIMPLE_PAGE_SUBHEADING.default_classes())
-                    .child(Html::text(&subheading.get(ctx))),
-            );
+            sink.buf.push_static("<p class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::SIMPLE_PAGE_SUBHEADING.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&subheading.get(ctx));
+            sink.buf.push_static("</p>");
         }
-        panel = panel.child(
-            HtmlDiv::new()
-                .class(ElementKind::SIMPLE_PAGE_BODY.default_classes())
-                .child(self.schema.get(ctx).render(ctx))
-                .children(self.children.clone()),
-        );
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::SIMPLE_PAGE_BODY.default_classes());
+        sink.buf.push_static("\">");
+        self.schema.get(ctx).render(ctx, sink);
+        for child in &self.children {
+            child.render(ctx, sink);
+        }
+        sink.buf.push_static("</div>");
         if let Some(footer) = &self.footer {
-            panel = panel.child(
-                HtmlDiv::new()
-                    .class(ElementKind::SIMPLE_PAGE_FOOTER.default_classes())
-                    .child(footer.get(ctx).render(ctx)),
-            );
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::SIMPLE_PAGE_FOOTER.default_classes());
+            sink.buf.push_static("\">");
+            footer.get(ctx).render(ctx, sink);
+            sink.buf.push_static("</div>");
         }
-        panel = panel.children(page_end);
-        HtmlMain::new()
-            .class(ElementKind::SIMPLE_PAGE.default_classes())
-            .child(panel)
-            .to_html()
-            .with_assets(&self.assets)
+        if let Some(r) = render_ctx {
+            r.render_hook_to(PageHook::SimplePageEnd, HookPayload::Page, sink);
+        }
+        sink.buf.push_static("</div></main>");
     }
 }

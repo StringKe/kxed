@@ -4,7 +4,7 @@ use crate::sdui::Color;
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {
-    chart.render().into_string()
+    chart.render_to_string()
 }
 
 fn paid_and_free(chart: ChartWidget) -> String {
@@ -92,8 +92,7 @@ fn zero_negative_and_non_finite_slices_are_filtered_out() {
 
     let overflow = ChartWidget::pie()
         .series(ChartSeries::new("A", [f64::MAX, f64::MAX]))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(overflow.contains("No data"));
 }
 

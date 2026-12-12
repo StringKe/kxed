@@ -11,7 +11,7 @@ fn paged() -> ListState {
 #[tokio::test]
 async fn page_mode_links_previous_and_next_and_keeps_foreign_keys() {
     let state = loaded(paged(), Some("tab=a&people_page=2")).await;
-    let html = people_list(&state).render().into_string();
+    let html = people_list(&state).render_to_string();
 
     assert_eq!(state.records().len(), 10);
     assert_eq!(state.records()[0].key(), "11");
@@ -27,7 +27,7 @@ async fn page_mode_links_previous_and_next_and_keeps_foreign_keys() {
 #[tokio::test]
 async fn the_last_page_disables_next_as_a_focusable_button() {
     let state = loaded(paged(), Some("people_page=4")).await;
-    let html = people_list(&state).render().into_string();
+    let html = people_list(&state).render_to_string();
 
     assert_eq!(state.records().len(), 5);
     assert!(state.next_url().is_none());
@@ -57,7 +57,7 @@ async fn load_more_appends_pages_recorded_in_the_address() {
     let first = loaded(paged().load_more(), None).await;
     assert_eq!(first.records().len(), 10);
     assert_eq!(first.more_url().as_deref(), Some("/people?people_more=2"));
-    let html = people_list(&first).render().into_string();
+    let html = people_list(&first).render_to_string();
     assert!(html.contains("class=\"kxed-list-more\""));
     assert!(html.contains(">Load more</a>"));
     assert!(!html.contains("kxed-list-pagination"));
@@ -72,8 +72,7 @@ async fn load_more_appends_pages_recorded_in_the_address() {
     assert_eq!(all.records().len(), 35);
     assert!(all.more_url().is_none());
     assert!(!people_list(&all)
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("kxed-list-more"));
 }
 

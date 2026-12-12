@@ -1,10 +1,10 @@
 //! 统计卡片：语义色、图标与 sparkline 的边界取值。
 
 use crate::sdui::widgets::{Stat, StatWidget};
-use crate::sdui::{Color, Html};
+use crate::sdui::{Color, PreEscaped};
 
 fn markup(stat: Stat) -> String {
-    StatWidget::make().stat(stat).render().into_string()
+    StatWidget::make().stat(stat).render_to_string()
 }
 
 #[test]
@@ -12,7 +12,7 @@ fn stat_renders_label_value_description_icon_and_semantic_color() {
     let rendered = markup(
         Stat::make("Signups", "1,204")
             .description("+12% vs last week")
-            .icon(Html::dangerously_from_raw("<svg></svg>"))
+            .icon(PreEscaped("<svg></svg>".to_string()))
             .color(Color::Success),
     );
 
@@ -155,8 +155,7 @@ fn stats_stack_inside_one_card_and_keep_their_own_colors() {
             Stat::make("Open", "3").color(Color::Warning),
             Stat::make("Closed", "9").color(Color::Danger),
         ])
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert_eq!(rendered.matches("class=\"kxed-stat\"").count(), 2);
     assert!(rendered.contains("color:var(--kxed-warning-text)"));

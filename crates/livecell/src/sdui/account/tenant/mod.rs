@@ -9,7 +9,7 @@ use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, Link, ToHtml};
+use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, Link, RenderSink};
 use std::sync::Arc;
 use target::TenantTarget;
 
@@ -164,89 +164,115 @@ impl TenantSwitcher {
         &self.tenants
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let key = self.key.as_ref().map(|key| key.get(ctx));
         let ids = DropdownIds::new(
             ElementKind::TENANT_SWITCHER.default_classes(),
             key.as_deref().unwrap_or(&self.chrome.label_text(ctx)),
         );
-        let mut wrapper =
-            dropdown::root(HtmlDiv::new().class(ElementKind::TENANT_SWITCHER.default_classes()))
-                .child(self.trigger(ctx, &ids))
-                .child(self.panel(ctx, &ids));
-        if let Some(key) = key {
-            wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));
-        }
-        let html = wrapper.to_html().with_assets(&self.chrome.assets);
-        self.chrome
-            .wrap_dropdown_tooltip(ctx, &ids.tooltip_key(), html)
+        self.chrome.wrap_dropdown_tooltip(
+            ctx,
+            &ids.tooltip_key(),
+            Lazy(|s: &mut RenderSink<'_>| {
+                push_assets(s, &self.chrome.assets);
+                let mut wrapper = dropdown::root(
+                    AttrBag::new().class(ElementKind::TENANT_SWITCHER.default_classes()),
+                );
+                if let Some(key) = &key {
+                    wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));
+                }
+                s.buf.push_static("<div");
+                wrapper.write_to(s.buf);
+                s.buf.push_static(">");
+                self.render_trigger(ctx, &ids, s);
+                self.render_panel(ctx, &ids, s);
+                s.buf.push_static("</div>");
+            }),
+            sink,
+        );
     }
 
-    fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {
+    fn render_trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds, sink: &mut RenderSink<'_>) {
         let mut attributes = self
             .chrome
             .attributes(ctx, ElementKind::TENANT_SWITCHER_TRIGGER);
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &ids.tooltip_key()) {
             attributes = attributes.aria("describedby", id);
         }
-        dropdown::trigger(HtmlButton::new().with_attributes(attributes), ids)
-            .child(self.chrome.content(ctx))
-            .to_html()
+        let trigger = dropdown::trigger(attributes, ids);
+        sink.buf.push_static("<button");
+        trigger.write_to(sink.buf);
+        sink.buf.push_static(">");
+        self.chrome.content(ctx, sink);
+        sink.buf.push_static("</button>");
     }
 
     /// `role="menu"` 的子树只放 menuitem 与分组：标题按 SDUI Menu 的分组写法成为 `role="group"` 的名字，空态是 `role="none"`。
-    fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
+    fn render_panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds, sink: &mut RenderSink<'_>) {
         let placement = match self.alignment {
             ActionGroupAlignment::Start => "bottom-start",
             ActionGroupAlignment::End => "bottom-end",
         };
         let mut panel = dropdown::panel(
-            HtmlDiv::new()
+            AttrBag::new()
                 .class(ElementKind::TENANT_SWITCHER_PANEL.default_classes())
                 .data("placement", placement),
             ids,
         );
-        let heading_id = format!("{}-heading", ids.panel);
-        let heading = self.heading.as_ref().map(|heading| {
-            HtmlP::new()
-                .id(&heading_id)
-                .class(ElementKind::TENANT_SWITCHER_HEADING.default_classes())
-                .role("presentation")
-                .child(Html::text(&heading.get(ctx)))
-        });
-        let items = self
-            .tenants
-            .iter()
-            .map(|tenant| self.target.item(ctx, tenant, self.external));
-        if self.tenants.is_empty() {
-            panel = panel.children(heading.map(Into::into)).child(
-                HtmlP::new()
-                    .class(ElementKind::TENANT_SWITCHER_EMPTY.default_classes())
-                    .role("none")
-                    .child(Html::text(&self.empty_label.get(ctx))),
-            );
-        } else if let Some(heading) = heading {
-            panel = panel.child(
-                HtmlDiv::new()
-                    .class(ElementKind::TENANT_SWITCHER_GROUP.default_classes())
-                    .role("group")
-                    .aria("labelledby", &heading_id)
-                    .child(heading)
-                    .children(items),
-            );
-        } else {
-            panel = panel.children(items);
-        }
-        if let Some(more) = &self.more {
-            panel = panel.child(more.render_with_context(ctx));
-        }
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }
-        panel
+        sink.buf.push_static("<div");
+        panel.write_to(sink.buf);
+        sink.buf.push_static(">");
+
+        let heading_id = format!("{}-heading", ids.panel);
+        let heading_text = self.heading.as_ref().map(|heading| heading.get(ctx));
+        let write_heading = |text: &str, sink: &mut RenderSink<'_>| {
+            sink.buf.push_static("<p id=\"");
+            sink.buf.push_attr_escaped(&heading_id);
+            sink.buf.push_static("\" class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TENANT_SWITCHER_HEADING.default_classes());
+            sink.buf.push_static("\" role=\"presentation\">");
+            sink.buf.push_escaped(text);
+            sink.buf.push_static("</p>");
+        };
+
+        if self.tenants.is_empty() {
+            if let Some(text) = &heading_text {
+                write_heading(text, sink);
+            }
+            sink.buf.push_static("<p class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TENANT_SWITCHER_EMPTY.default_classes());
+            sink.buf.push_static("\" role=\"none\">");
+            sink.buf.push_escaped(&self.empty_label.get(ctx));
+            sink.buf.push_static("</p>");
+        } else if let Some(text) = &heading_text {
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TENANT_SWITCHER_GROUP.default_classes());
+            sink.buf.push_static("\" role=\"group\" aria-labelledby=\"");
+            sink.buf.push_attr_escaped(&heading_id);
+            sink.buf.push_static("\">");
+            write_heading(text, sink);
+            for tenant in &self.tenants {
+                self.target.render_item(ctx, tenant, self.external, sink);
+            }
+            sink.buf.push_static("</div>");
+        } else {
+            for tenant in &self.tenants {
+                self.target.render_item(ctx, tenant, self.external, sink);
+            }
+        }
+        if let Some(more) = &self.more {
+            more.render_with_context(ctx, sink);
+        }
+        sink.buf.push_static("</div>");
     }
 }
 

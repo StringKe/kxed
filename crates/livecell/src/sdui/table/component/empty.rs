@@ -3,13 +3,13 @@
 use super::Table;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::table::query::PaginationMode;
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 pub(crate) struct TableEmpty {
     pub message: Closure<String>,
     pub heading: Option<Closure<String>>,
     pub description: Option<Closure<String>>,
-    pub icon: Option<Closure<Html>>,
+    pub icon: Option<Closure<PreEscaped<String>>>,
     pub actions: Option<SchemaSource>,
     pub forbidden_actions: Option<SchemaSource>,
 }
@@ -62,8 +62,8 @@ impl Table {
         self
     }
 
-    /// 空态图标，接受内置 `Icon` 或自定义 `Html`。
-    pub fn empty_icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    /// 空态图标，接受内置 `Icon` 或自定义 `PreEscaped<String>`。
+    pub fn empty_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.empty.icon = Some(icon.into_closure());
         self
     }

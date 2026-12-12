@@ -62,9 +62,7 @@ async fn filter_tabs_sync_url_preserve_filters_and_apply_extra_filters_and_colum
         .column(TextColumn::make("status"))
         .filter(SelectFilter::make("region").options([FilterOption::plain("us")]))
         .filter_tabs(tabs)
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
 
     assert!(html.contains("class=\"kxed-table-tabs\""), "{html}");
     assert!(html.contains("role=\"tablist\""), "{html}");
@@ -128,7 +126,7 @@ async fn column_group_renders_two_level_thead_with_fixed_and_sortable_columns() 
         state.query().sort_direction("cost"),
         Some(SortDirection::Descending)
     );
-    let html = build(&state).render().__rendered().to_string();
+    let html = build(&state).render_to_string();
 
     assert!(html.contains("data-header-level=\"group\""), "{html}");
     assert!(html.contains("data-header-level=\"leaf\""), "{html}");

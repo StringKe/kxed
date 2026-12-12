@@ -5,13 +5,14 @@ mod query;
 
 pub(crate) use light::render as render_light;
 pub(crate) use query::{
-    render as render_query, scope as query_scope, trigger as render_query_trigger,
+    render as render_query, scope_attrs as query_scope_attrs, trigger as render_query_trigger,
+    write_scope_state as write_query_scope_state,
 };
 
 use super::{PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind};
 use crate::sdui::table::state::{TableState, FILTER_SUBMIT};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, Style, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
 
 /// 筛选区排布。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,35 +104,55 @@ impl<'a> FilterArea<'a> {
 }
 
 /// 一个筛选项：可见标题加控件，与折叠面板同一种结构。
-fn field(label: &str, control: Html) -> HtmlDiv {
-    HtmlDiv::new()
-        .class(ElementKind::FIELD.default_classes())
-        .child(
-            HtmlSpan::new()
-                .class(ElementKind::LABEL.default_classes())
-                .child(Html::text(label)),
-        )
-        .child(control)
+fn write_field(
+    label: &str,
+    hidden: bool,
+    write_control: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
+    if hidden {
+        attrs = attrs.bool_attr("hidden", true);
+    }
+    let label_attrs = AttrBag::new().class(ElementKind::LABEL.default_classes());
+    sink.buf.push_static("<div");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static("><span");
+    label_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</span>");
+    write_control(sink);
+    sink.buf.push_static("</div>");
 }
 
 /// 发一次提交或重置动作的按钮。动作走 delegated click，浏览器在发出之前先把还在静默期的草稿送出。
 /// 主次对比只靠颜色：提交是主色 filled，重置是中性 default，两者同为 filled 外形。
-fn action_button(area: &FilterArea<'_>, label: &str, param: &str, primary: bool) -> Html {
+fn write_action_button(
+    area: &FilterArea<'_>,
+    label: &str,
+    param: &str,
+    primary: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let color = if primary {
         Color::Primary
     } else {
         Color::Default
     };
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(color.class())
-        .r#type("button")
+        .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
-        .data("livecell-params", serde_json::json!([param]).to_string())
-        .child(Html::text(label))
-        .to_html()
+        .data("livecell-params", serde_json::json!([param]).to_string());
+    sink.buf.push_static("<button");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</button>");
 }
 
-fn submit_button(area: &FilterArea<'_>, label: &str) -> Html {
-    action_button(area, label, FILTER_SUBMIT, true)
+fn write_submit_button(area: &FilterArea<'_>, label: &str, sink: &mut RenderSink<'_>) {
+    write_action_button(area, label, FILTER_SUBMIT, true, sink);
 }

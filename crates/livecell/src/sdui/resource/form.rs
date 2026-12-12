@@ -9,8 +9,8 @@ use crate::sdui::schema::{
     ClosureCtx, Dehydrator, ElementKind, IntoSchema, OptionsTrigger, Schema, Validator,
 };
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, Html, HtmlDiv, LiveError,
-    LiveResult, RenderCtx, RenderOperation, SchemaRender, ToHtml,
+    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult, RenderCtx,
+    RenderOperation, RenderSink, SchemaRender,
 };
 use crate::store::FieldView;
 use serde_json::{Map, Value};
@@ -291,29 +291,25 @@ pub fn render_form(
     schema: Schema,
     submit: Button,
     cancel: Option<Link>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let mut actions =
         Schema::new().component(submit.extra_attribute("data-livecell-validate", "true"));
     // 与 Fly 新建、编辑页的提交区同形：取消是默认按钮，不是文字链接。
     if let Some(cancel) = cancel {
         actions = actions.component(cancel.button());
     }
-    let form = HtmlDiv::new()
-        .class(ElementKind::RESOURCE_FORM.default_classes())
-        .data("livecell-validate-scope", "true");
-    let (fields, actions) = (ctx.render(schema), ctx.render(actions));
-    render_form_shell(ctx, form, fields, None, actions, "form", false)
+    render_form_shell(ctx, schema, actions, "form", false, sink);
 }
 
 fn render_form_shell(
     ctx: &RenderCtx<'_>,
-    form: HtmlDiv,
-    fields: Html,
-    error: Option<Html>,
-    actions: Html,
+    fields: Schema,
+    actions: Schema,
     fallback_op: &'static str,
     is_dirty: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let kind = ctx
         .hook_runtime()
         .and_then(|r| r.ambient().resource_page_kind);
@@ -324,26 +320,27 @@ fn render_form_shell(
         Some(HookResourcePageKind::List) => "list",
         None => fallback_op,
     };
-    let hook = |slot| {
-        ctx.render_hook_html(
-            slot,
-            HookPayload::Form {
-                operation,
-                is_dirty,
-            },
-        )
+    let payload = HookPayload::Form {
+        operation,
+        is_dirty,
     };
-    let bar = HtmlDiv::new()
-        .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
-        .children(hook(FormHook::ActionsStart))
-        .child(actions)
-        .children(hook(FormHook::ActionsEnd));
-    form.children(hook(FormHook::FieldsBefore))
-        .child(fields)
-        .children(hook(FormHook::FieldsAfter))
-        .children(error)
-        .children(hook(FormHook::ActionsBefore))
-        .child(bar)
-        .children(hook(FormHook::ActionsAfter))
-        .to_html()
+    sink.buf.push_static("<div class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::RESOURCE_FORM.default_classes());
+    sink.buf
+        .push_static("\" data-livecell-validate-scope=\"true\">");
+    ctx.render_hook_to(FormHook::FieldsBefore, payload, sink);
+    ctx.render(fields, sink);
+    ctx.render_hook_to(FormHook::FieldsAfter, payload, sink);
+    ctx.render_hook_to(FormHook::ActionsBefore, payload, sink);
+    sink.buf.push_static("<div class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::RESOURCE_FORM_ACTIONS.default_classes());
+    sink.buf.push_static("\">");
+    ctx.render_hook_to(FormHook::ActionsStart, payload, sink);
+    ctx.render(actions, sink);
+    ctx.render_hook_to(FormHook::ActionsEnd, payload, sink);
+    sink.buf.push_static("</div>");
+    ctx.render_hook_to(FormHook::ActionsAfter, payload, sink);
+    sink.buf.push_static("</div>");
 }

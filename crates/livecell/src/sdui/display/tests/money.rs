@@ -3,7 +3,7 @@
 use crate::sdui::infolist::{Infolist, MoneyEntry};
 use crate::sdui::table::column::{ColumnAlign, MoneyColumn, PreparedColumn, TableColumn};
 use crate::sdui::table::Record;
-use crate::sdui::ClosureCtx;
+use crate::sdui::{render_to_string, ClosureCtx};
 use kxed_utils::money::Currency;
 use serde_json::json;
 
@@ -12,7 +12,7 @@ fn render_column_cell(col: &MoneyColumn, data: serde_json::Value) -> String {
     let base = ClosureCtx::empty();
     let ctx = base.for_record(record.value());
     let prepared = PreparedColumn::new(col.column(), ctx, &record, "$table.orders");
-    col.cell(&prepared).into_string()
+    render_to_string(|sink| col.cell(&prepared, sink))
 }
 
 #[test]
@@ -219,8 +219,7 @@ fn money_entry_matches_money_column_formatting_and_colors() {
         .entry(MoneyEntry::make("pkr_amount").currency_field("pkr_ccy"))
         .entry(MoneyEntry::make("custom_amount").currency_field("custom_ccy"))
         .entry(MoneyEntry::make("revenue").currency_field("bad_ccy"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("+$1,234.56"), "{html}");
     assert!(html.contains("kxed-money-positive"), "{html}");

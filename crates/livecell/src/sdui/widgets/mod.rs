@@ -55,51 +55,89 @@ pub(crate) fn chrome_style() -> crate::sdui::Style {
 }
 
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::Html;
+use crate::sdui::{AssetCollector, HtmlBuffer, Lazy, RenderSink, RenderSsr};
 
 /// 一块仪表盘卡片的合同：交出外壳供容器统一组装，再按上下文渲染卡片内容。合同 dyn 安全，`Widgets` 持有 `Box<dyn Widget>`，第三方 widget 与内置 widget 混排。
 pub trait Widget: Send + Sync + 'static {
     fn chrome(&self) -> &WidgetChrome;
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html;
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>);
 
     /// 外壳之外裁决的数据状态。缺省 `None` 读外壳自己的声明；包装 widget 的宿主页面按自己取数的结果返回 `Some`，被包装的 widget 不必知道状态从哪来。
     fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
         None
     }
 
-    /// 加载中与最终布局同形的占位。缺省 `None` 由外壳画段落骨架；包装 widget 的宿主转交被包装者的结果。
-    fn skeleton(&self, _ctx: &ClosureCtx<'_>) -> Option<Html> {
-        None
+    /// 加载中与最终布局同形的占位。返回 `true` 表示已写入自定义骨架；缺省 `false` 由外壳画段落骨架。
+    fn skeleton(&self, _ctx: &ClosureCtx<'_>, _sink: &mut RenderSink<'_>) -> bool {
+        false
     }
 }
 
 /// 按外壳渲染一块卡片。不可见时不产出任何节点，morph 因此直接把卡片从栅格里摘掉。
-pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>) -> Html {
+pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let chrome = widget.chrome();
     if !chrome.is_visible(ctx) {
-        return Html::default();
+        return;
     }
     let status = widget.status(ctx).unwrap_or_else(|| chrome.status(ctx));
-    let body = match status.state {
-        crate::sdui::ViewState::Ready => widget.body(ctx),
-        crate::sdui::ViewState::Loading => match widget.skeleton(ctx) {
-            Some(skeleton) => return chrome.card_loading(ctx, skeleton, status),
-            None => Html::default(),
-        },
-        _ => Html::default(),
-    };
-    chrome.card_with(ctx, body, status)
+    match status.state {
+        crate::sdui::ViewState::Ready => {
+            chrome.card_with(ctx, Lazy(|s| widget.body(ctx, s)), status, sink);
+        }
+        crate::sdui::ViewState::Loading => {
+            let mut skeleton_buf = HtmlBuffer::new();
+            let mut skeleton_assets = AssetCollector::new();
+            let has_custom = {
+                let mut sub = RenderSink::new(&mut skeleton_buf, &mut skeleton_assets);
+                widget.skeleton(ctx, &mut sub)
+            };
+            if has_custom {
+                let html = skeleton_buf.into_string();
+                let assets = skeleton_assets.finish();
+                chrome.card_loading(
+                    ctx,
+                    Lazy(|s| {
+                        s.buf.push_raw(&html);
+                        s.assets.extend_assets(&assets);
+                    }),
+                    status,
+                    sink,
+                );
+            } else {
+                chrome.card_with(ctx, "", status, sink);
+            }
+        }
+        _ => {
+            chrome.card_with(ctx, "", status, sink);
+        }
+    }
 }
 
 macro_rules! schema_widget {
     ($($widget:ty),+ $(,)?) => {$(
+        impl $widget {
+            pub fn render(&self, sink: &mut RenderSink<'_>) {
+                render_widget(self, &ClosureCtx::empty(), sink);
+            }
+
+            pub fn render_to_string(&self) -> String {
+                crate::sdui::render_to_string(|sink| self.render(sink))
+            }
+        }
+
         impl SchemaComponent for $widget {
-            fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-                render_widget(self, ctx)
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                render_widget(self, ctx, sink);
+            }
+        }
+
+        impl RenderSsr for $widget {
+            fn render_to(&self, sink: &mut RenderSink<'_>) {
+                render_widget(self, &ClosureCtx::empty(), sink);
             }
         }
     )+};
 }
 
-schema_widget!(ChartWidget, JsIsland, StatWidget);
+schema_widget!(ChartWidget, JsIsland, StatWidget, GaugeChart, HeatmapOverlay);

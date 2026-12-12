@@ -1,21 +1,21 @@
-use super::{attribute, island_payload};
+use super::{attribute, has_asset, island_payload};
 use crate::sdui::widgets::{
     ChartRenderer, ChartTheme, GaugeChart, GaugeIndicator, GaugeSweep, Widgets,
 };
-use crate::sdui::{ClosureCtx, Color, SchemaComponent};
+use crate::sdui::{render_with_assets, ClosureCtx, Color, SchemaComponentExt};
 use serde_json::json;
 
 fn render(gauge: GaugeChart) -> String {
-    gauge.render().into_string()
+    gauge.render_to_string()
 }
 
 #[test]
 fn half_gauge_exposes_meter_accessibility_and_echarts_gauge_option() {
-    let html = GaugeChart::make(50.0).render();
-    assert!(html.assets().file("vendor/echarts.min.js").is_some());
-    assert!(html.assets().file("echarts-driver.js").is_some());
-    assert!(html.assets().file("chart.css").is_some());
-    let markup = html.into_string();
+    let gauge = GaugeChart::make(50.0);
+    let (markup, assets) = render_with_assets(|sink| gauge.render(sink));
+    assert!(has_asset(&assets, "vendor/echarts.min.js"));
+    assert!(has_asset(&assets, "echarts-driver.js"));
+    assert!(has_asset(&assets, "chart.css"));
 
     assert_eq!(attribute(&markup, "role"), Some("meter"));
     assert_eq!(attribute(&markup, "aria-label"), Some("Gauge"));
@@ -161,8 +161,7 @@ fn unit_and_label_are_escaped_and_gauge_works_inside_widgets_grid() {
     let grid = Widgets::make()
         .widget(GaugeChart::make(40.0).heading("CPU"))
         .widget(GaugeChart::make(40.0).heading("Hidden").visible(false))
-        .render_schema(&ClosureCtx::empty())
-        .into_string();
+        .render_schema_to_string(&ClosureCtx::empty());
     assert_eq!(grid.matches("<section class=\"kxed-widget\"").count(), 1);
     assert!(grid.contains("<h2 class=\"kxed-widget-heading\">CPU</h2>"));
     assert!(!grid.contains("Hidden"));

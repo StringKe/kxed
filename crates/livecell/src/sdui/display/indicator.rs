@@ -1,8 +1,8 @@
 //! Indicator：在子元素角落显示圆点或数字。数字超过 `max` 显示 `<max>+`，取值为 0 时默认隐藏，`with_zero` 可以强制显示；纯展示，不取数、不轮询。
 
 use super::display_style;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorPosition {
@@ -25,7 +25,7 @@ impl IndicatorPosition {
 }
 
 pub struct Indicator {
-    content: Closure<Html>,
+    content: SchemaNode,
     color: Closure<Color>,
     value: Option<Closure<u64>>,
     max: u64,
@@ -36,9 +36,9 @@ pub struct Indicator {
 
 impl Indicator {
     /// 没有 `value` 时始终是不带文字的圆点。
-    pub fn make(content: impl IntoClosure<Html>) -> Self {
+    pub fn make(content: impl SchemaComponent) -> Self {
         Self {
-            content: content.into_closure(),
+            content: SchemaNode::component(content),
             color: Closure::value(Color::Danger),
             value: None,
             max: 99,
@@ -81,16 +81,25 @@ impl Indicator {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for Indicator {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Indicator {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut wrapper = HtmlSpan::new()
-            .class("kxed-indicator")
-            .child(self.content.get(ctx));
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<span class=\"kxed-indicator\">");
+        self.content.render(ctx, sink);
         let count = self.value.as_ref().map(|value| value.get(ctx));
         let visible = !matches!(count, Some(0)) || self.show_zero;
         if visible {
@@ -102,20 +111,25 @@ impl SchemaComponent for Indicator {
                 }
             });
             let color = self.color.get(ctx);
-            let mut badge = HtmlSpan::new()
-                .class("kxed-indicator-badge")
-                .class(color.class())
-                .data("placement", self.position.token())
-                .aria("hidden", "true");
-            badge = match &text {
-                Some(text) => badge.child(Html::text(text)),
-                None => badge.class("kxed-indicator-dot"),
-            };
-            wrapper = wrapper.child(badge.to_html());
+            sink.buf.push_static("<span class=\"kxed-indicator-badge ");
+            sink.buf.push_attr_escaped(color.class());
+            if text.is_none() {
+                sink.buf.push_static(" kxed-indicator-dot");
+            }
+            sink.buf.push_static("\" data-placement=\"");
+            sink.buf.push_static(self.position.token());
+            sink.buf.push_static("\" aria-hidden=\"true\">");
+            if let Some(text) = &text {
+                sink.buf.push_escaped(text);
+            }
+            sink.buf.push_static("</span>");
             if let Some(label) = &self.label {
-                wrapper = wrapper.child(crate::sdui::feedback::screen_reader_text(&label.get(ctx)));
+                sink.buf.push_static("<span class=\"kxed-sr-only\">");
+                sink.buf.push_escaped(&label.get(ctx));
+                sink.buf.push_static("</span>");
             }
         }
-        wrapper.to_html().style(display_style())
+        sink.buf.push_static("</span>");
+        push_style(sink, display_style());
     }
 }

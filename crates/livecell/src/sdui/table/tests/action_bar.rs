@@ -2,7 +2,7 @@
 
 use super::support::{update, users, Render};
 use crate::sdui::table::{Table, TextColumn};
-use crate::sdui::{Action, ActionBarPosition, ClosureCtx, Color, SchemaComponent};
+use crate::sdui::{Action, ActionBarPosition, ClosureCtx, Color, SchemaComponentExt};
 use serde_json::{json, Value};
 
 fn tag_around<'a>(html: &'a str, needle: &str) -> &'a str {
@@ -31,7 +31,7 @@ fn table(state: &crate::sdui::table::TableState) -> Table {
 
 fn render(table: Table, store: Value) -> String {
     let context = Render::new(store);
-    table.render_schema(&context.ctx()).into_string()
+    table.render_schema_to_string(&context.ctx())
 }
 
 #[tokio::test]

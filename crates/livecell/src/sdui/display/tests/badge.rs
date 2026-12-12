@@ -8,8 +8,7 @@ fn badge_carries_semantic_color_variant_and_size() {
         .color(Color::Success)
         .variant(BadgeVariant::Filled)
         .size(Size::Sm)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.starts_with("<span class=\"kxed-badge kxed-color-success\""),
         "{html}"
@@ -22,7 +21,7 @@ fn badge_carries_semantic_color_variant_and_size() {
 #[test]
 fn badge_sizes_follow_the_shared_size_attribute_and_md_writes_none() {
     let size = |size| {
-        let html = Badge::make("New").size(size).render().into_string();
+        let html = Badge::make("New").size(size).render_to_string();
         assert_eq!(attribute(&html, "data-size"), None, "{html}");
         attribute(&html, "data-kxed-size").map(str::to_string)
     };
@@ -30,13 +29,13 @@ fn badge_sizes_follow_the_shared_size_attribute_and_md_writes_none() {
     assert_eq!(size(Size::Sm).as_deref(), Some("sm"));
     assert_eq!(size(Size::Md), None);
     assert_eq!(size(Size::Lg).as_deref(), Some("lg"));
-    let default = Badge::make("New").render().into_string();
+    let default = Badge::make("New").render_to_string();
     assert_eq!(attribute(&default, "data-kxed-size"), None);
 }
 
 #[test]
 fn dot_variant_prefixes_a_hidden_marker_and_escapes_content() {
-    let html = Badge::make("<b>Live</b>").dot().render().into_string();
+    let html = Badge::make("<b>Live</b>").dot().render_to_string();
     assert_eq!(attribute(&html, "data-variant"), Some("dot"));
     assert!(html.contains("<span class=\"kxed-badge-dot\" aria-hidden=\"true\"></span>"));
     assert!(html.contains("&lt;b&gt;Live&lt;/b&gt;"));

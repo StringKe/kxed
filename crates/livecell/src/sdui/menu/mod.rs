@@ -8,8 +8,12 @@ pub use item::MenuItem;
 
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
-use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, PostForm, ToHtml};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode, Size,
+};
+use crate::sdui::{
+    push_assets, push_style, Action, AttrBagExt, Lazy, Link, Popconfirm, PostForm, RenderSink,
+};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
 pub(crate) const TRIGGER_REF: &str = "kxedMenuTrigger";
@@ -44,7 +48,7 @@ pub(crate) fn menu_style() -> crate::sdui::Style {
 
 pub struct Menu {
     chrome: ActionChrome,
-    trigger: Option<Closure<Html>>,
+    trigger: Option<SchemaNode>,
     key: Option<Closure<String>>,
     items: Vec<MenuItem>,
     placement: MenuPlacement,
@@ -67,8 +71,8 @@ impl Menu {
     }
 
     /// 用任意节点作触发器，例如头像。节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素；菜单文字用作触发按钮的 `aria-label`。
-    pub fn trigger(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.trigger = Some(content.into_closure());
+    pub fn trigger(mut self, content: impl SchemaComponent) -> Self {
+        self.trigger = Some(SchemaNode::component(content));
         self.chrome.hidden_label = Closure::value(true);
         self
     }
@@ -131,83 +135,93 @@ impl Menu {
     }
 
     /// 没有任何可见菜单项时连触发按钮也不渲染，用户不会点开一个空菜单。
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let label = self.chrome.label_text(ctx);
         let key = self.key.as_ref().map_or(label, |key| key.get(ctx));
         let token = state_key(&key, "menu");
         let panel_id = format!("kxed-menu-{token}");
-        let rows = item::render_items(&self.items, ctx, &panel_id);
-        if rows.is_empty() {
-            return Html::default();
+        let mut rows_buf = crate::sdui::HtmlBuffer::new();
+        let mut rows_sink = RenderSink::new(&mut rows_buf, sink.assets);
+        let has_rows = item::render_items(&self.items, ctx, &panel_id, &mut rows_sink);
+        if !has_rows {
+            return;
         }
+        let rows_html = rows_buf.into_string();
         let trigger_id = format!("{panel_id}-trigger");
-        let mut panel = HtmlDiv::new()
-            .id(&panel_id)
-            .class("kxed-menu-panel")
-            .data("placement", self.placement.token())
-            .role("menu")
-            .aria("labelledby", &trigger_id)
-            .tabindex(-1)
-            .attr("x-ref", PANEL_REF)
-            .attr("x-show", "open")
-            .attr("x-cloak", "");
-        // 菜单项与触发按钮取同一档，子菜单继承根面板的档位。
-        if let Some(size) = self.chrome.size.get(ctx).data_value() {
-            panel = panel.data(Size::DATA, size);
-        }
-        for (name, value) in DROPDOWN_TRANSITION {
-            panel = panel.attr(name, value);
-        }
-        let panel = panel.children(rows);
         let tooltip_key = format!("{panel_id}-tooltip");
-        let menu = HtmlDiv::new()
-            .class("kxed-menu")
-            .data("livecell-menu", "")
-            .data("livecell-key", format!("menu:{token}"))
-            .attr("x-data", STATE)
-            .attr("x-on:click.outside", "close()")
-            .attr("x-on:click", "select($event)")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:keydown.tab", "tab($event)")
-            .child(self.trigger_html(ctx, &trigger_id, &panel_id, &tooltip_key))
-            .child(panel)
-            .to_html()
-            .style(menu_style())
-            .with_assets(&self.chrome.assets);
-        self.chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, menu)
+        self.chrome.wrap_dropdown_tooltip(
+            ctx,
+            &tooltip_key,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                sink.buf
+                    .push_static("<div class=\"kxed-menu\" data-livecell-menu=\"\" data-livecell-key=\"menu:");
+                sink.buf.push_attr_escaped(&token);
+                sink.buf.push_static("\" x-data=\"");
+                sink.buf.push_attr_escaped(STATE);
+                sink.buf.push_static(
+                    "\" x-on:click.outside=\"close()\" x-on:click=\"select($event)\" x-on:keydown.escape=\"escape($event)\" x-on:keydown.tab=\"tab($event)\">",
+                );
+                self.render_trigger(ctx, &trigger_id, &panel_id, &tooltip_key, sink);
+                sink.buf.push_static("<div id=\"");
+                sink.buf.push_attr_escaped(&panel_id);
+                sink.buf
+                    .push_static("\" class=\"kxed-menu-panel\" data-placement=\"");
+                sink.buf.push_static(self.placement.token());
+                sink.buf.push_static("\" role=\"menu\" aria-labelledby=\"");
+                sink.buf.push_attr_escaped(&trigger_id);
+                sink.buf.push_static("\" tabindex=\"-1\" x-ref=\"");
+                sink.buf.push_static(PANEL_REF);
+                sink.buf.push_static("\" x-show=\"open\" x-cloak=\"\"");
+                if let Some(size) = self.chrome.size.get(ctx).data_value() {
+                    sink.buf.push_static(" data-");
+                    sink.buf.push_static(Size::DATA);
+                    sink.buf.push_static("=\"");
+                    sink.buf.push_attr_escaped(size);
+                    sink.buf.push_static("\"");
+                }
+                for (name, value) in DROPDOWN_TRANSITION {
+                    sink.buf.push_static(" ");
+                    sink.buf.push_static(name);
+                    sink.buf.push_static("=\"");
+                    sink.buf.push_attr_escaped(value);
+                    sink.buf.push_static("\"");
+                }
+                sink.buf.push_static(">");
+                sink.buf.push_raw(&rows_html);
+                sink.buf.push_static("</div></div>");
+                push_style(sink, menu_style());
+                push_assets(sink, &self.chrome.assets);
+            }),
+            sink,
+        );
     }
 
-    fn trigger_html(
+    fn render_trigger(
         &self,
         ctx: &ClosureCtx<'_>,
         trigger_id: &str,
         panel_id: &str,
         tooltip_key: &str,
-    ) -> Html {
-        let (attributes, content) = match &self.trigger {
-            Some(content) => (
-                self.chrome
-                    .attributes(ctx, TRIGGER)
-                    .boolean("disabled", self.chrome.disabled.get(ctx)),
-                content.get(ctx),
-            ),
-            None => (
-                self.chrome
-                    .control_attributes(ctx, ElementKind::BUTTON)
-                    .class(TRIGGER.default_classes()),
-                self.chrome.content(ctx),
-            ),
+        sink: &mut RenderSink<'_>,
+    ) {
+        let mut attributes = match &self.trigger {
+            Some(_) => self
+                .chrome
+                .attributes(ctx, TRIGGER)
+                .boolean("disabled", self.chrome.disabled.get(ctx)),
+            None => self
+                .chrome
+                .control_attributes(ctx, ElementKind::BUTTON)
+                .class(TRIGGER.default_classes()),
         };
-        let attributes = match self.chrome.dropdown_tooltip_id(ctx, tooltip_key) {
-            Some(id) => attributes.aria("describedby", id),
-            None => attributes,
-        };
-        HtmlButton::new()
-            .with_attributes(attributes)
-            .r#type("button")
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, tooltip_key) {
+            attributes = attributes.aria("describedby", id);
+        }
+        attributes = attributes
+            .attr("type", "button")
             .id(trigger_id)
             .aria("haspopup", "menu")
             .aria("controls", panel_id)
@@ -215,9 +229,15 @@ impl Menu {
             .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .attr("x-on:click", "toggle()")
             .attr("x-on:keydown.arrow-down.prevent", "openAt(false)")
-            .attr("x-on:keydown.arrow-up.prevent", "openAt(true)")
-            .child(content)
-            .to_html()
+            .attr("x-on:keydown.arrow-up.prevent", "openAt(true)");
+        sink.buf.push_static("<button");
+        attributes.write_to(sink.buf);
+        sink.buf.push_static(">");
+        match &self.trigger {
+            Some(content) => content.render(ctx, sink),
+            None => self.chrome.content(ctx, sink),
+        }
+        sink.buf.push_static("</button>");
     }
 }
 

@@ -7,7 +7,7 @@ use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::query::{TableCapabilities, TableQuery};
 use crate::sdui::table::records::RecordPage;
 use crate::sdui::table::state::{TableEvent, TableState};
-use crate::sdui::{ComponentEvent, EventCtx, Html};
+use crate::sdui::{ComponentEvent, EventCtx, RenderSink, RenderSsr};
 
 /// 独立筛选区的状态。它复用表格状态的 URL 编码、事件解析与草稿规则，只是没有数据源。
 #[derive(Clone)]
@@ -135,8 +135,18 @@ macro_rules! filter_set_builders {
                 self.set.capabilities()
             }
 
-            pub fn render(&self) -> Html {
-                self.render_schema(&ClosureCtx::empty())
+            pub fn render(&self, sink: &mut RenderSink<'_>) {
+                self.render_schema(&ClosureCtx::empty(), sink);
+            }
+
+            pub fn render_to_string(&self) -> String {
+                crate::sdui::render_to_string(|sink| self.render(sink))
+            }
+        }
+
+        impl RenderSsr for $component {
+            fn render_to(&self, sink: &mut RenderSink<'_>) {
+                self.render(sink);
             }
         }
     };
@@ -166,8 +176,8 @@ impl QueryFilter {
 filter_set_builders!(QueryFilter);
 
 impl SchemaComponent for QueryFilter {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render_query(&self.set.area(ctx, self.visible)).unwrap_or_default()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let _ = render_query(&self.set.area(ctx, self.visible), sink);
     }
 }
 
@@ -187,7 +197,7 @@ impl LightFilter {
 filter_set_builders!(LightFilter);
 
 impl SchemaComponent for LightFilter {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render_light(&self.set.area(ctx, usize::MAX)).unwrap_or_default()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let _ = render_light(&self.set.area(ctx, usize::MAX), sink);
     }
 }

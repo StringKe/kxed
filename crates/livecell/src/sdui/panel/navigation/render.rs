@@ -5,15 +5,23 @@ use super::initials::Initials;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::sdui::panel::declare_skeleton;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
-use crate::sdui::{OverlayPlacement, Tooltip};
+use crate::sdui::{
+    push_style, render_to_string, render_with_assets, AttrBag, AttrBagExt, OverlayPlacement,
+    PreEscaped, RenderSink, RenderSsr, Tooltip,
+};
 
 /// 导航区默认可访问名的目录 key。页面有多个导航区时用 `PanelLayout::navigation_label` 区分。
 pub const DEFAULT_NAVIGATION_LABEL: &str = "sdui-navigation";
 
 impl SchemaComponent for ResolvedNavigation {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render_navigation(self, ctx, &ctx.sdui(DEFAULT_NAVIGATION_LABEL))
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render_navigation(self, ctx, &ctx.sdui(DEFAULT_NAVIGATION_LABEL), sink);
+    }
+}
+
+impl RenderSsr for ResolvedNavigation {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
@@ -21,103 +29,141 @@ pub(crate) fn render_navigation(
     navigation: &ResolvedNavigation,
     ctx: &ClosureCtx<'_>,
     label: &str,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let initials = Initials::collect(navigation, ctx);
-    let groups = Html::fragment(
-        navigation
-            .groups()
-            .iter()
-            .filter_map(|group| render_group(group, ctx, &initials)),
+    sink.buf.push_static("<nav class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::NAVIGATION.default_classes());
+    sink.buf.push_static("\" aria-label=\"");
+    sink.buf.push_attr_escaped(label);
+    sink.buf.push_static("\">");
+    for group in navigation.groups() {
+        render_group(group, ctx, &initials, sink);
+    }
+    sink.buf.push_static("</nav>");
+    push_style(sink, crate::sdui::display::display_style());
+    push_style(
+        sink,
+        crate::sdui::style!(file: "assets/panel-navigation.css"),
     );
-    HtmlNav::new()
-        .class(ElementKind::NAVIGATION.default_classes())
-        .aria("label", label)
-        .child(groups)
-        .to_html()
-        .style(crate::sdui::display::display_style())
-        .style(crate::sdui::style!(file: "assets/panel-navigation.css"))
-        .style(crate::sdui::style!(file: "assets/panel-navigation-groups.css"))
+    push_style(
+        sink,
+        crate::sdui::style!(file: "assets/panel-navigation-groups.css"),
+    );
 }
 
-fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials) -> Option<Html> {
+fn has_visible_content(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> bool {
     if !group.visible.get(ctx) {
-        return None;
+        return false;
+    }
+    group.items.iter().any(|item| item.is_visible(ctx))
+        || group.groups.iter().any(|sub| has_visible_content(sub, ctx))
+}
+
+fn render_group(
+    group: &ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+    sink: &mut RenderSink<'_>,
+) {
+    if !has_visible_content(group, ctx) {
+        return;
     }
     let has_items = group.items.iter().any(|item| item.is_visible(ctx));
-    let subgroups: Vec<Html> = group
-        .groups
-        .iter()
-        .filter_map(|sub| render_group(sub, ctx, initials))
-        .collect();
-    if !has_items && subgroups.is_empty() {
-        return None;
-    }
     let expanded = group.is_expanded();
     // 状态名不叫 open：分组头外层的 Tooltip 自带 open，同名会让点击切换说明而不是分组。
-    let items =
-        has_items.then(|| render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS));
-    let children = Html::fragment(items.into_iter().chain(subgroups));
-    let mut block = HtmlDiv::new()
+    let mut block_attrs = AttrBag::new()
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
-    let content = if group.is_collapsible() {
-        block = block
+    if group.is_collapsible() {
+        block_attrs = block_attrs
             .attr("x-data", "kxedNavGroup()")
             .data("kxed-group-open", expanded.to_string())
             .attr("x-bind:data-kxed-group-open", "openState");
-        let inner = HtmlDiv::new()
-            .class(ElementKind::NAV_GROUP_INNER.default_classes())
-            .child(children)
-            .to_html();
-        let mut body = HtmlDiv::new()
-            .class(ElementKind::NAV_GROUP_BODY.default_classes())
-            .attr("x-bind:inert", "collapsed")
-            .child(inner);
-        if !expanded {
-            body = body.attr("inert", "");
-        }
-        body.to_html()
-    } else {
-        children
-    };
-    if let Some(header) = group_header(group, ctx, expanded) {
-        block = block.child(header);
     }
-    Some(block.child(content).to_html())
+    sink.buf.push_static("<div");
+    block_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    render_group_header(group, ctx, expanded, sink);
+    if group.is_collapsible() {
+        let mut body_attrs = AttrBag::new().class(ElementKind::NAV_GROUP_BODY.default_classes());
+        if !expanded {
+            body_attrs = body_attrs.bool_attr("inert", true);
+        }
+        body_attrs = body_attrs.attr("x-bind:inert", "collapsed");
+        sink.buf.push_static("<div");
+        body_attrs.write_to(sink.buf);
+        sink.buf.push_static("><div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::NAV_GROUP_INNER.default_classes());
+        sink.buf.push_static("\">");
+        if has_items {
+            render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, sink);
+        }
+        for sub in &group.groups {
+            render_group(sub, ctx, initials, sink);
+        }
+        sink.buf.push_static("</div></div>");
+    } else {
+        if has_items {
+            render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, sink);
+        }
+        for sub in &group.groups {
+            render_group(sub, ctx, initials, sink);
+        }
+    }
+    sink.buf.push_static("</div>");
 }
 
 /// 无标题分组不出分组头，条目直接平铺。分组头只有文字：分组图标只给顶栏一级入口用，侧栏里与组内条目的图标放在同一列会成对重复。
-fn group_header(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, expanded: bool) -> Option<Html> {
-    let label = group.label_text(ctx)?;
-    let content = HtmlSpan::new()
-        .class(ElementKind::NAV_GROUP_LABEL.default_classes())
-        .child(Html::text(&label))
-        .to_html();
-    let header = if group.is_collapsible() {
-        HtmlButton::new()
-            .class(ElementKind::NAV_GROUP_HEADER.default_classes())
-            .r#type("button")
-            .aria("expanded", expanded.to_string())
-            .attr("x-bind:aria-expanded", "expanded")
-            .attr("x-on:click", "toggle()")
-            .child(content)
-            .to_html()
-    } else {
-        HtmlDiv::new()
-            .class(ElementKind::NAV_GROUP_HEADER.default_classes())
-            .child(content)
-            .to_html()
+fn render_group_header(
+    group: &ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+    expanded: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let Some(label) = group.label_text(ctx) else {
+        return;
     };
+    let header_html = render_to_string(|s| {
+        if group.is_collapsible() {
+            let attrs = AttrBag::new()
+                .class(ElementKind::NAV_GROUP_HEADER.default_classes())
+                .attr("type", "button")
+                .aria("expanded", expanded.to_string())
+                .attr("x-bind:aria-expanded", "expanded")
+                .attr("x-on:click", "toggle()");
+            s.buf.push_static("<button");
+            attrs.write_to(s.buf);
+            s.buf.push_static("><span class=\"");
+            s.buf
+                .push_attr_escaped(ElementKind::NAV_GROUP_LABEL.default_classes());
+            s.buf.push_static("\">");
+            s.buf.push_escaped(&label);
+            s.buf.push_static("</span></button>");
+        } else {
+            s.buf.push_static("<div class=\"");
+            s.buf
+                .push_attr_escaped(ElementKind::NAV_GROUP_HEADER.default_classes());
+            s.buf.push_static("\"><span class=\"");
+            s.buf
+                .push_attr_escaped(ElementKind::NAV_GROUP_LABEL.default_classes());
+            s.buf.push_static("\">");
+            s.buf.push_escaped(&label);
+            s.buf.push_static("</span></div>");
+        }
+    });
     // 没有显式 key 的分组按标题文字区分说明，Tooltip 缺省就这样导出 id。
     let key = Some(group.group_key())
         .filter(|key| !key.is_empty())
         .map(|key| format!("nav-group-{key}"));
-    Some(collapsed_tooltip(label, key, header).render_schema(ctx))
+    collapsed_tooltip(label, key, header_html).render_schema(ctx, sink);
 }
 
 /// 桌面折叠态只剩图标列，名称靠 Tooltip 给出；展开态与窄屏由 panel-navigation.css 藏起说明，不与可见文字重复。
-fn collapsed_tooltip(label: String, key: Option<String>, target: Html) -> Tooltip {
-    let mut tooltip = Tooltip::html(label, target)
+fn collapsed_tooltip(label: String, key: Option<String>, target_html: String) -> Tooltip {
+    let mut tooltip = Tooltip::raw_html(label, target_html)
         .placement(OverlayPlacement::End)
         .class(ElementKind::NAV_TOOLTIP.default_classes());
     if let Some(key) = key {
@@ -127,22 +173,30 @@ fn collapsed_tooltip(label: String, key: Option<String>, target: Html) -> Toolti
 }
 
 /// 图标优先；没有图标时给 `Initials` 算出的首字徽记，折叠后每一项仍看得出是哪一项。徽记只在折叠态显示，读屏读的是标签。
-fn leading_mark(icon: Option<Html>, kind: ElementKind, initial: Option<String>) -> Option<Html> {
+fn render_leading_mark(
+    icon: Option<PreEscaped<String>>,
+    kind: ElementKind,
+    initial: Option<String>,
+    sink: &mut RenderSink<'_>,
+) {
     match icon {
-        Some(icon) => Some(
-            HtmlSpan::new()
-                .class(kind.default_classes())
-                .aria("hidden", "true")
-                .child(icon)
-                .to_html(),
-        ),
-        None => initial.map(|initial| {
-            HtmlSpan::new()
-                .class(ElementKind::NAV_INITIAL.default_classes())
-                .aria("hidden", "true")
-                .child(Html::text(&initial))
-                .to_html()
-        }),
+        Some(icon) => {
+            sink.buf.push_static("<span class=\"");
+            sink.buf.push_attr_escaped(kind.default_classes());
+            sink.buf.push_static("\" aria-hidden=\"true\">");
+            icon.render_to(sink);
+            sink.buf.push_static("</span>");
+        }
+        None => {
+            if let Some(initial) = initial {
+                sink.buf.push_static("<span class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::NAV_INITIAL.default_classes());
+                sink.buf.push_static("\" aria-hidden=\"true\">");
+                sink.buf.push_escaped(&initial);
+                sink.buf.push_static("</span>");
+            }
+        }
     }
 }
 
@@ -151,23 +205,30 @@ fn render_items(
     ctx: &ClosureCtx<'_>,
     initials: &Initials,
     kind: ElementKind,
-) -> Html {
-    HtmlUl::new()
-        .class(kind.default_classes())
-        .children(
-            items
-                .iter()
-                .filter(|item| item.is_visible(ctx))
-                .map(|item| render_item(item, ctx, initials)),
-        )
-        .to_html()
+    sink: &mut RenderSink<'_>,
+) {
+    sink.buf.push_static("<ul class=\"");
+    sink.buf.push_attr_escaped(kind.default_classes());
+    sink.buf.push_static("\">");
+    for item in items.iter().filter(|item| item.is_visible(ctx)) {
+        render_item(item, ctx, initials, sink);
+    }
+    sink.buf.push_static("</ul>");
 }
 
-fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
+fn render_item(
+    item: &ResolvedItem,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+    sink: &mut RenderSink<'_>,
+) {
+    let (control_html, control_assets) =
+        render_with_assets(|s| render_item_control(item, ctx, initials, s));
+    sink.assets.extend_assets(&control_assets);
     let mut control = collapsed_tooltip(
         collapsed_name(item, ctx),
         Some(format!("nav-{}", item.item_key())),
-        item_control(item, ctx, initials),
+        control_html,
     );
     if item
         .badge
@@ -176,17 +237,18 @@ fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -
     {
         control = control.text_target(navigation_badge_name_target(item.item_key()));
     }
-    let control = control.render_schema(ctx);
-    let mut entry = HtmlLi::new().child(control);
+    sink.buf.push_static("<li>");
+    control.render_schema(ctx, sink);
     if item.children().iter().any(|child| child.is_visible(ctx)) {
-        entry = entry.child(render_items(
+        render_items(
             item.children(),
             ctx,
             initials,
             ElementKind::NAV_CHILDREN,
-        ));
+            sink,
+        );
     }
-    entry.to_html()
+    sink.buf.push_static("</li>");
 }
 
 /// 折叠后徽章只剩角标圆点，计数写进名称说明；延迟徽章渲染时还没有数字，说明先只有名称，名称包在 `navigation_badge_name_target` 里，推送端补计数时一并替换。
@@ -219,48 +281,74 @@ pub(super) enum Marking {
 }
 
 /// 有目标的条目是链接，纯容器条目退回文本块：一个指向 `#` 的假链接会进 tab 序，按回车却什么都不发生。
-fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
-    let content = item_content(item, ctx, initials);
+fn render_item_control(
+    item: &ResolvedItem,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+    sink: &mut RenderSink<'_>,
+) {
     let mark = marking(item, ctx);
     if item.url_path().is_empty() || !crate::sdui::url::is_safe_href(item.url_path()) {
-        let mut text = HtmlSpan::new().class(ElementKind::NAV_ITEM.default_classes());
+        let mut attrs = AttrBag::new().class(ElementKind::NAV_ITEM.default_classes());
         if mark == Marking::Trail {
-            text = text.data("kxed-trail", "true");
+            attrs = attrs.data("kxed-trail", "true");
         }
-        return text.child(content).to_html();
+        sink.buf.push_static("<span");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        render_item_content(item, ctx, initials, sink);
+        sink.buf.push_static("</span>");
+        return;
     }
-    let mut link = HtmlA::new()
-        .class(ElementKind::NAV_ITEM.default_classes())
-        .href(item.url_path())
-        .child(content);
+    let mut attrs = AttrBag::new().class(ElementKind::NAV_ITEM.default_classes());
     match mark {
-        Marking::Current => link = link.aria("current", "page").data("kxed-active", "true"),
-        Marking::Trail => link = link.data("kxed-trail", "true"),
+        Marking::Current => {
+            attrs = attrs
+                .aria("current", "page")
+                .data("kxed-active", "true");
+        }
+        Marking::Trail => {
+            attrs = attrs.data("kxed-trail", "true");
+        }
         Marking::Plain => {}
     }
-    if item.new_tab {
-        link = link.target("_blank").rel("noopener noreferrer");
-    }
     if !item.external {
-        link = link.data("livecell-navigate", "");
+        attrs = attrs.data("livecell-navigate", "");
     }
-    declare_skeleton(link, item.skeleton).to_html()
+    attrs = attrs.attr("href", item.url_path());
+    if item.new_tab {
+        attrs = attrs
+            .attr("target", "_blank")
+            .attr("rel", "noopener noreferrer");
+    }
+    attrs = declare_skeleton(attrs, item.skeleton);
+    sink.buf.push_static("<a");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    render_item_content(item, ctx, initials, sink);
+    sink.buf.push_static("</a>");
 }
 
-fn item_content(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
+fn render_item_content(
+    item: &ResolvedItem,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+    sink: &mut RenderSink<'_>,
+) {
     let text = item.label_text(ctx);
-    let mark = leading_mark(
+    render_leading_mark(
         item.icon.as_ref().map(|icon| icon.get(ctx)),
         ElementKind::NAV_ITEM_ICON,
         initials.of(&text),
+        sink,
     );
-    let label = HtmlSpan::new()
-        .class(ElementKind::NAV_ITEM_LABEL.default_classes())
-        .child(Html::text(&text))
-        .to_html();
-    let badge = item
-        .badge
-        .as_ref()
-        .and_then(|badge| badge.render(ctx, item.item_key()));
-    Html::fragment(mark.into_iter().chain(std::iter::once(label)).chain(badge))
+    sink.buf.push_static("<span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::NAV_ITEM_LABEL.default_classes());
+    sink.buf.push_static("\">");
+    sink.buf.push_escaped(&text);
+    sink.buf.push_static("</span>");
+    if let Some(badge) = &item.badge {
+        badge.render(ctx, item.item_key(), sink);
+    }
 }

@@ -9,16 +9,20 @@ use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{Table, TableTab};
-use crate::sdui::{Button, Html, RenderCtx, SchemaComponent};
+use crate::sdui::{Button, RenderCtx, RenderSink, SchemaComponentExt};
 use serde_json::json;
 use std::sync::Arc;
 
-fn marker(tag: &'static str) -> Html {
-    Html::dangerously_from_raw(format!("<span data-hook=\"{tag}\"></span>"))
+fn write_marker(sink: &mut RenderSink<'_>, tag: &'static str) {
+    sink.buf.push_static("<span data-hook=\"");
+    sink.buf.push_attr_escaped(tag);
+    sink.buf.push_static("\"></span>");
 }
 
 fn register_marker(registry: &mut RenderHookRegistry, slot: TableHook, tag: &'static str) {
-    registry.add(RenderHookRegistration::html(slot, move |_| marker(tag)));
+    registry.add(RenderHookRegistration::new(slot, move |_, sink| {
+        write_marker(sink, tag);
+    }));
 }
 
 #[tokio::test]
@@ -67,22 +71,25 @@ async fn all_non_empty_table_hooks_render_in_exact_order_with_payload() {
     for (slot, tag) in slots {
         register_marker(&mut registry, slot, tag);
     }
-    registry.add(RenderHookRegistration::html(TableHook::WrapBefore, |ctx| {
-        let HookPayload::Table {
-            table_id,
-            total_rows,
-            selected_count,
-            has_active_filters,
-        } = ctx.payload
-        else {
-            panic!("expected Table payload");
-        };
-        assert_eq!(table_id, Some("users"));
-        assert_eq!(total_rows, Some(4));
-        assert_eq!(selected_count, 1);
-        assert!(has_active_filters);
-        marker("payload-ok")
-    }));
+    registry.add(RenderHookRegistration::new(
+        TableHook::WrapBefore,
+        |ctx, sink| {
+            let HookPayload::Table {
+                table_id,
+                total_rows,
+                selected_count,
+                has_active_filters,
+            } = ctx.payload
+            else {
+                panic!("expected Table payload");
+            };
+            assert_eq!(table_id, Some("users"));
+            assert_eq!(total_rows, Some(4));
+            assert_eq!(selected_count, 1);
+            assert!(has_active_filters);
+            write_marker(sink, "payload-ok");
+        },
+    ));
 
     let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::List, None);
     let runtime = RenderHookRuntime::new(&registry, ambient);
@@ -90,7 +97,7 @@ async fn all_non_empty_table_hooks_render_in_exact_order_with_payload() {
     let render = Render::new(json!({"$table": {"users": {"selected": ["1"]}}}));
     let ctx = render.ctx().with_render_ctx(&render_ctx);
 
-    let html = build_table(&state).render_schema(&ctx).into_string();
+    let html = build_table(&state).render_schema_to_string(&ctx);
 
     let ordered_markers = [
         "data-hook=\"wrap-before\"",
@@ -152,8 +159,7 @@ async fn empty_state_actions_before_hook_covers_normal_and_filtered_empty() {
     let html = Table::make(&empty_state)
         .column(TextColumn::make("name"))
         .empty_actions((Button::make("Create"),))
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     let hook_pos = html
         .find("data-hook=\"empty-actions-before\"")
         .expect("normal empty hook");
@@ -173,8 +179,7 @@ async fn empty_state_actions_before_hook_covers_normal_and_filtered_empty() {
     filtered_state.read_location("/filtered", Some("filtered_search=missing"));
     filtered_state.load().await;
     let filtered_html = build_filtered(&filtered_state)
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     let filtered_hook_pos = filtered_html
         .find("data-hook=\"empty-actions-before\"")
         .expect("filtered empty hook");
@@ -191,8 +196,7 @@ async fn table_hooks_respect_scope_and_keep_dom_identical_when_unused() {
     let baseline = Table::make(&state)
         .searchable()
         .column(TextColumn::make("name"))
-        .render_schema(&render.ctx())
-        .into_string();
+        .render_schema_to_string(&render.ctx());
 
     let empty_registry = RenderHookRegistry::new();
     let empty_rt = RenderHookRuntime::new(&empty_registry, HookAmbient::new());
@@ -200,23 +204,25 @@ async fn table_hooks_respect_scope_and_keep_dom_identical_when_unused() {
     let with_empty_registry = Table::make(&state)
         .searchable()
         .column(TextColumn::make("name"))
-        .render_schema(&render.ctx().with_render_ctx(&empty_rctx))
-        .into_string();
+        .render_schema_to_string(&render.ctx().with_render_ctx(&empty_rctx));
     assert_eq!(baseline, with_empty_registry);
 
     let mut scoped_registry = RenderHookRegistry::new();
     scoped_registry
         .add(
-            RenderHookRegistration::html(TableHook::ContentBefore, |_| marker("users-only")).scope(
-                HookScope::all([
-                    HookScope::resource("users"),
-                    HookScope::ResourcePage(HookResourcePageKind::List),
-                ]),
-            ),
+            RenderHookRegistration::new(TableHook::ContentBefore, |_, sink| {
+                write_marker(sink, "users-only");
+            })
+            .scope(HookScope::all([
+                HookScope::resource("users"),
+                HookScope::ResourcePage(HookResourcePageKind::List),
+            ])),
         )
         .add(
-            RenderHookRegistration::html(TableHook::ContentBefore, |_| marker("orders-only"))
-                .scope(HookScope::resource("orders")),
+            RenderHookRegistration::new(TableHook::ContentBefore, |_, sink| {
+                write_marker(sink, "orders-only");
+            })
+            .scope(HookScope::resource("orders")),
         );
     let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::List, None);
     let scoped_rt = RenderHookRuntime::new(&scoped_registry, ambient);
@@ -224,8 +230,7 @@ async fn table_hooks_respect_scope_and_keep_dom_identical_when_unused() {
     let scoped_html = Table::make(&state)
         .searchable()
         .column(TextColumn::make("name"))
-        .render_schema(&render.ctx().with_render_ctx(&scoped_rctx))
-        .into_string();
+        .render_schema_to_string(&render.ctx().with_render_ctx(&scoped_rctx));
     assert!(scoped_html.contains("data-hook=\"users-only\""));
     assert!(!scoped_html.contains("data-hook=\"orders-only\""));
 }

@@ -2,8 +2,10 @@
 
 use super::status::{self, WidgetStatus};
 use crate::hooks::{DashboardHook, HookPayload};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlDiv, HtmlH2, HtmlP, HtmlSection, ToHtml, ViewState};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
+};
+use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr, ViewState};
 use std::time::SystemTime;
 
 /// 卡片能跨的最大列数。栅格按可用宽度自适应，跨度只是上限，实际跨度由 CSS 按当前列数封顶。
@@ -14,8 +16,8 @@ pub struct WidgetChrome {
     kind: Option<&'static str>,
     heading: Option<Closure<String>>,
     description: Option<Closure<String>>,
-    extra: Option<Closure<Html>>,
-    footer: Option<Closure<Html>>,
+    extra: Option<SchemaNode>,
+    footer: Option<SchemaNode>,
     column_span: Closure<u8>,
     visible: Closure<bool>,
     state: Closure<ViewState>,
@@ -100,14 +102,14 @@ impl WidgetChrome {
     }
 
     /// 标题行右侧的操作区，放「查看详情」这类下钻入口或时间范围切换，由调用方组装。
-    pub fn extra(mut self, extra: impl IntoClosure<Html>) -> Self {
-        self.extra = Some(extra.into_closure());
+    pub fn extra(mut self, extra: impl SchemaComponent) -> Self {
+        self.extra = Some(SchemaNode::component(extra));
         self
     }
 
-    /// 页脚收 `Html`，图例、说明与动作按钮都由调用方自己组装后放进来。
-    pub fn footer(mut self, footer: impl IntoClosure<Html>) -> Self {
-        self.footer = Some(footer.into_closure());
+    /// 页脚收 `impl SchemaComponent`，图例、说明与动作按钮都由调用方自己组装后放进来。
+    pub fn footer(mut self, footer: impl SchemaComponent) -> Self {
+        self.footer = Some(SchemaNode::component(footer));
         self
     }
 
@@ -136,30 +138,50 @@ impl WidgetChrome {
     }
 
     /// 把 body 装进卡片。跨度只写成 `--kxed-widget-span`，`widget.css` 按容器当前列数封顶后才落到 `grid-column`，窄屏单列时跨度收回 1；非 `Ready` 时忽略传入的 body，渲染状态说明。
-    pub fn card(&self, ctx: &ClosureCtx<'_>, body: Html) -> Html {
-        self.card_with(ctx, body, self.status(ctx))
+    pub fn card(&self, ctx: &ClosureCtx<'_>, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
+        self.card_with(ctx, body, self.status(ctx), sink);
     }
 
     /// 同 `card`，状态取传入的 `status`，不读外壳自己声明的 `state`、`updated_at` 与 `stale`。
-    pub fn card_with(&self, ctx: &ClosureCtx<'_>, body: Html, shown: WidgetStatus) -> Html {
-        let body = match shown.state {
-            ViewState::Ready => body,
-            _ => status::body(&shown, ctx),
-        };
-        self.assemble(ctx, body, shown)
+    pub fn card_with(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        body: impl RenderSsr,
+        shown: WidgetStatus,
+        sink: &mut RenderSink<'_>,
+    ) {
+        match shown.state {
+            ViewState::Ready => self.assemble(ctx, body, shown, sink),
+            _ => {
+                let status_copy = shown.clone();
+                self.assemble(
+                    ctx,
+                    Lazy(|s| status::body(&status_copy, ctx, s)),
+                    shown,
+                    sink,
+                );
+            }
+        }
     }
 
     /// 加载中的卡片用 widget 自己给的同形占位作 body，读数到达时版式不跳。
     pub(super) fn card_loading(
         &self,
         ctx: &ClosureCtx<'_>,
-        skeleton: Html,
+        skeleton: impl RenderSsr,
         shown: WidgetStatus,
-    ) -> Html {
-        self.assemble(ctx, skeleton, shown)
+        sink: &mut RenderSink<'_>,
+    ) {
+        self.assemble(ctx, skeleton, shown, sink);
     }
 
-    fn assemble(&self, ctx: &ClosureCtx<'_>, body: Html, shown: WidgetStatus) -> Html {
+    fn assemble(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        body: impl RenderSsr,
+        shown: WidgetStatus,
+        sink: &mut RenderSink<'_>,
+    ) {
         let span = self.column_span.get(ctx).clamp(1, MAX_COLUMN_SPAN);
         let WidgetStatus {
             state,
@@ -167,26 +189,35 @@ impl WidgetChrome {
             stale,
             ..
         } = shown;
-        let mut card = HtmlSection::new().class(ElementKind::WIDGET.default_classes());
+        sink.buf.push_static("<section class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::WIDGET.default_classes());
+        sink.buf.push_static("\"");
         if span > 1 {
-            card = card.attr("style", format!("--kxed-widget-span:{span}"));
+            sink.buf.push_static(" style=\"--kxed-widget-span:");
+            sink.buf.push_u64(u64::from(span));
+            sink.buf.push_static("\"");
         }
         if let Some(name) = status::state_name(&state) {
-            card = card.data("state", name);
+            sink.buf.push_static(" data-state=\"");
+            sink.buf.push_attr_escaped(name);
+            sink.buf.push_static("\"");
         }
         if state == ViewState::Loading {
-            card = card.aria("busy", "true");
+            sink.buf.push_static(" aria-busy=\"true\"");
         }
         if stale {
-            card = card.data("kxed-stale", "true");
+            sink.buf.push_static(" data-kxed-stale=\"true\"");
         }
         if let Some(push) = self.push_transport {
-            card = card.data("livecell-push", push.as_str());
+            sink.buf.push_static(" data-livecell-push=\"");
+            sink.buf.push_attr_escaped(push.as_str());
+            sink.buf.push_static("\"");
         }
-        let note = status::freshness(ctx, updated, stale);
-        if let Some(header) = self.header(ctx, note) {
-            card = card.child(header);
-        }
+        sink.buf.push_static(">");
+
+        self.write_header(ctx, updated, stale, sink);
+
         let hook_ctx = ctx.render_ctx().map(|render_ctx| {
             match (self.id.as_deref(), render_ctx.hook_runtime()) {
                 (Some(widget_id), Some(runtime)) => {
@@ -198,64 +229,80 @@ impl WidgetChrome {
         let payload = HookPayload::Widget {
             kind: self.kind.unwrap_or("widget"),
         };
-        let mut body_div = HtmlDiv::new().class(ElementKind::WIDGET_BODY.default_classes());
-        if let Some(before) = hook_ctx
-            .as_ref()
-            .and_then(|rc| rc.render_hook_html(DashboardHook::WidgetBodyBefore, payload))
-        {
-            body_div = body_div.child(before);
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::WIDGET_BODY.default_classes());
+        sink.buf.push_static("\">");
+        if let Some(rc) = hook_ctx.as_ref() {
+            rc.render_hook_to(DashboardHook::WidgetBodyBefore, payload, sink);
         }
-        card = card.child(body_div.child(body));
+        body.render_to(sink);
+        sink.buf.push_static("</div>");
+
         if let Some(content) = &self.footer {
-            card = card.child(
-                HtmlDiv::new()
-                    .class(ElementKind::WIDGET_FOOTER.default_classes())
-                    .child(content.get(ctx)),
-            );
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::WIDGET_FOOTER.default_classes());
+            sink.buf.push_static("\">");
+            content.render_schema(ctx, sink);
+            sink.buf.push_static("</div>");
         }
-        if let Some(after) = hook_ctx
-            .as_ref()
-            .and_then(|rc| rc.render_hook_html(DashboardHook::WidgetFooterAfter, payload))
-        {
-            card = card.child(after);
+        if let Some(rc) = hook_ctx.as_ref() {
+            rc.render_hook_to(DashboardHook::WidgetFooterAfter, payload, sink);
         }
-        card.to_html().style(super::chrome_style())
+        sink.buf.push_static("</section>");
+        push_style(sink, super::chrome_style());
     }
 
     /// 更新时间是标题行右侧的次要文字，排在 extra 之前，不单独占一条页脚。
-    fn header(&self, ctx: &ClosureCtx<'_>, note: Option<Html>) -> Option<Html> {
+    fn write_header(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        updated: Option<SystemTime>,
+        stale: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let heading = self.heading.as_ref().map(|heading| heading.get(ctx));
         let description = self
             .description
             .as_ref()
             .map(|description| description.get(ctx));
-        let extra = match (note, self.extra.as_ref().map(|extra| extra.get(ctx))) {
-            (None, extra) => extra,
-            (Some(note), None) => Some(note),
-            (Some(note), Some(extra)) => Some(Html::fragment([note, extra])),
-        };
-        if heading.is_none() && description.is_none() && extra.is_none() {
-            return None;
+        let has_note = status::has_freshness(updated, stale);
+        let has_extra = has_note || self.extra.is_some();
+        if heading.is_none() && description.is_none() && !has_extra {
+            return;
         }
-        let mut header = HtmlDiv::new().class(ElementKind::WIDGET_HEADER.default_classes());
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::WIDGET_HEADER.default_classes());
+        sink.buf.push_static("\">");
         if let Some(heading) = heading {
-            header = header.child(
-                HtmlH2::new()
-                    .class(ElementKind::WIDGET_HEADING.default_classes())
-                    .child(Html::text(&heading)),
-            );
+            sink.buf.push_static("<h2 class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::WIDGET_HEADING.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&heading);
+            sink.buf.push_static("</h2>");
         }
         if let Some(description) = description {
-            header = header.child(
-                HtmlP::new()
-                    .class(ElementKind::WIDGET_DESCRIPTION.default_classes())
-                    .child(Html::text(&description)),
-            );
+            sink.buf.push_static("<p class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::WIDGET_DESCRIPTION.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&description);
+            sink.buf.push_static("</p>");
         }
-        if let Some(extra) = extra {
-            header = header.child(HtmlDiv::new().class("kxed-widget-extra").child(extra));
+        if has_extra {
+            sink.buf.push_static("<div class=\"kxed-widget-extra\">");
+            if has_note {
+                status::write_freshness(ctx, updated, stale, sink);
+            }
+            if let Some(extra) = &self.extra {
+                extra.render_schema(ctx, sink);
+            }
+            sink.buf.push_static("</div>");
         }
-        Some(header.to_html())
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -285,17 +332,11 @@ macro_rules! widget_chrome_builders {
                 self.chrome = std::mem::take(&mut self.chrome).description(description);
                 self
             }
-            pub fn extra(
-                mut self,
-                extra: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
-            ) -> Self {
+            pub fn extra(mut self, extra: impl $crate::sdui::SchemaComponent) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).extra(extra);
                 self
             }
-            pub fn footer(
-                mut self,
-                footer: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
-            ) -> Self {
+            pub fn footer(mut self, footer: impl $crate::sdui::SchemaComponent) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).footer(footer);
                 self
             }

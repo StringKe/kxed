@@ -3,7 +3,7 @@ use crate::sdui::table::query::{TableCapabilities, TableQuery};
 use crate::sdui::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{Table, TextColumn, ToggleColumn};
-use crate::sdui::{Button, ClosureCtx, SchemaComponent, TextInput};
+use crate::sdui::{render_with_assets, Button, ClosureCtx, SchemaComponentExt, TextInput};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -38,8 +38,7 @@ async fn sortable_headers_link_through_the_three_state_cycle_and_report_aria_sor
         Table::make(state)
             .column(TextColumn::make("name").sortable())
             .column(TextColumn::make("team").sortable_by("team.name"))
-            .render_schema(&context.ctx())
-            .into_string()
+            .render_schema_to_string(&context.ctx())
     };
 
     let unsorted = table(&located(None).await);
@@ -64,8 +63,7 @@ async fn rows_carry_a_stable_key_and_cells_follow_the_declared_order() {
         .caption("Users")
         .column(TextColumn::make("name"))
         .column(TextColumn::make("team.name").label("Team"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("<caption>Users</caption>"));
     assert!(html.contains("data-livecell-key=\"row:3\""));
@@ -86,8 +84,7 @@ async fn a_toggle_cell_writes_its_state_next_to_the_switch() {
     let context = Render::empty();
     let html = Table::make(&state)
         .column(ToggleColumn::make("active"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("role=\"switch\""), "{html}");
     assert!(html.contains("kxed-toggle-on\">On</span>"), "{html}");
@@ -102,8 +99,7 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
     let html = Table::make(&empty)
         .column(TextColumn::make("name"))
         .empty_message("Nothing here")
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
     assert!(html.contains("kxed-empty-icon"));
     assert!(html.contains("<p class=\"kxed-label\">Nothing here</p>"));
@@ -118,8 +114,7 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
     flaky.load().await;
     let html = Table::make(&flaky)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert!(html.contains(
         "<td class=\"kxed-table-error\" colspan=\"1\"><div role=\"alert\">upstream unavailable</div><div class=\"kxed-table-state-actions\">"
     ));
@@ -135,32 +130,27 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     let context = Render::empty();
     let first = Table::make(&located(None).await)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
-    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
-    assert!(first.contains("<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" data-livecell-navigate=\"\" href=\"/users\">1</a>"));
-    assert!(first.contains("href=\"/users?users_page=2\">2</a>"));
+        .render_schema_to_string(&context.ctx());
+    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" type=\"button\" aria-label=\"Previous\" disabled><span class=\"kxed-pagination-icon\" data-icon=\"prev\" aria-hidden=\"true\"></span></button></li>"), "{first}");
+    assert!(first.contains("<a class=\"kxed-pagination-item\" href=\"/users\" aria-label=\"Page 1\" data-livecell-navigate=\"\" aria-current=\"page\">1</a>"), "{first}");
+    assert!(first.contains("href=\"/users?users_page=2\""));
     assert!(
-        first.contains("href=\"/users?users_page=3\">3</a>"),
+        first.contains("href=\"/users?users_page=3\""),
         "an ellipsis never hides a single page"
     );
     assert!(!first.contains("kxed-pagination-ellipsis"), "{first}");
-    assert!(first.contains("href=\"/users?users_page=4\">4</a>"));
+    assert!(first.contains("href=\"/users?users_page=4\""));
     assert!(!first.contains("kxed-table-page-link"));
-    assert!(format!(
-        "{:?}",
-        Table::make(&located(None).await)
-            .render()
-            .assets()
-            .descriptors()
-    )
-    .contains("pagination"));
+    let located_first = located(None).await;
+    let (_, pagination_assets) = render_with_assets(|sink| {
+        Table::make(&located_first).render(sink);
+    });
+    assert!(format!("{:?}", pagination_assets.items()).contains("pagination"));
 
     let last = Table::make(&located(Some("users_page=4")).await)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
-    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"));
+        .render_schema_to_string(&context.ctx());
+    assert!(last.contains("<button class=\"kxed-pagination-item\" type=\"button\" aria-label=\"Next\" disabled><span class=\"kxed-pagination-icon\" data-icon=\"next\" aria-hidden=\"true\"></span></button>"), "{last}");
     assert!(last.contains("rel=\"prev\""));
 }
 
@@ -194,8 +184,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
 
     let first = Table::make(&render(None).await)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert_eq!(
         pages(&first),
         ["1", "2", "3", "4", "5", "...", "10"],
@@ -205,8 +194,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
 
     let middle = Table::make(&render(Some("users_page=5")).await)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert_eq!(
         pages(&middle),
         ["1", "...", "4", "5", "6", "...", "10"],
@@ -214,15 +202,14 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
     );
     assert!(
         middle.contains(
-            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
+            "href=\"/users?users_page=5\" aria-label=\"Page 5\" data-livecell-navigate=\"\" aria-current=\"page\">5</a>"
         ),
         "{middle}"
     );
 
     let last = Table::make(&render(Some("users_page=10")).await)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert_eq!(
         pages(&last),
         ["1", "...", "6", "7", "8", "9", "10"],
@@ -248,8 +235,7 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
                 .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)])])
             .row_action(Button::make("Delete").action("delete"))
             .bulk_action(Button::make("Publish selected").action("publish"))
-            .render_schema(&context.ctx())
-            .into_string();
+            .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("data-livecell-field=\"$table.users.selected\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.search\""));
@@ -286,8 +272,7 @@ async fn selection_intents_stay_server_resolved_while_row_checkboxes_flip_native
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
         .selectable()
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     let select_all = html
         .split("<button")
         .find(|tag| tag.contains("kxed-table-select-all"))

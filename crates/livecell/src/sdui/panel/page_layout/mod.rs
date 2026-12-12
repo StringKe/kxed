@@ -4,32 +4,33 @@
 
 mod render;
 
-pub(super) use render::slots;
+pub(super) use render::{render_slots, render_slots_with_assets};
 
 use super::brand::Brand;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, IntoClosure, IntoSchema, Schema, SchemaSource,
+    field_api::component_asset_builders, Closure, IntoClosure, IntoSchema, Schema, SchemaComponent,
+    SchemaNode, SchemaSource,
 };
-use crate::sdui::{Assets, Html};
+use crate::sdui::Assets;
 
 pub struct PageLayout {
     pub(super) brand: Option<Brand>,
     pub(super) header: bool,
     pub(super) fixed_header: bool,
-    pub(super) header_start: Vec<Closure<Html>>,
-    pub(super) header_center: Vec<Closure<Html>>,
-    pub(super) header_end: Vec<Closure<Html>>,
+    pub(super) header_start: Vec<SchemaNode>,
+    pub(super) header_center: Vec<SchemaNode>,
+    pub(super) header_end: Vec<SchemaNode>,
     pub(super) theme_switch: Option<ThemeSwitch>,
     pub(super) heading: Option<Closure<String>>,
     pub(super) subheading: Option<Closure<String>>,
-    pub(super) header_actions: Vec<Closure<Html>>,
+    pub(super) header_actions: Vec<SchemaNode>,
     pub(super) width: ContentWidth,
     pub(super) base_path: Option<String>,
     pub(super) schema: SchemaSource,
-    pub(super) children: Vec<Html>,
-    pub(super) footer: Vec<Closure<Html>>,
+    pub(super) children: Vec<SchemaNode>,
+    pub(super) footer: Vec<SchemaNode>,
     pub(super) assets: Assets,
 }
 
@@ -65,18 +66,18 @@ impl PageLayout {
         self
     }
 
-    pub fn header_start(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.header_start.push(content.into_closure());
+    pub fn header_start(mut self, content: impl SchemaComponent) -> Self {
+        self.header_start.push(SchemaNode::component(content));
         self
     }
 
-    pub fn header_center(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.header_center.push(content.into_closure());
+    pub fn header_center(mut self, content: impl SchemaComponent) -> Self {
+        self.header_center.push(SchemaNode::component(content));
         self
     }
 
-    pub fn header_end(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.header_end.push(content.into_closure());
+    pub fn header_end(mut self, content: impl SchemaComponent) -> Self {
+        self.header_end.push(SchemaNode::component(content));
         self
     }
 
@@ -110,8 +111,8 @@ impl PageLayout {
         self
     }
 
-    pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.header_actions.push(content.into_closure());
+    pub fn header_action(mut self, content: impl SchemaComponent) -> Self {
+        self.header_actions.push(SchemaNode::component(content));
         self
     }
 
@@ -142,18 +143,18 @@ impl PageLayout {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
-        self.children.push(child.into());
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
+        self.children.push(SchemaNode::component(child));
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.children.extend(children);
         self
     }
 
-    pub fn footer(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.footer.push(content.into_closure());
+    pub fn footer(mut self, content: impl SchemaComponent) -> Self {
+        self.footer.push(SchemaNode::component(content));
         self
     }
 }

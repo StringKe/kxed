@@ -14,7 +14,8 @@ pub use date_preset::{next_day_ymd, today_in_offset, DateRangeBounds, DateRangeP
 pub use date_range::DateRangeFilter;
 pub use layout::{filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
 pub(crate) use layout::{
-    query_scope, render_light, render_query, render_query_trigger, FilterArea,
+    query_scope_attrs, render_light, render_query, render_query_trigger, write_query_scope_state,
+    FilterArea,
 };
 pub use select::{FilterOption, SelectFilter};
 pub use standalone::{FilterState, LightFilter, QueryFilter};
@@ -22,7 +23,7 @@ pub use ternary::TernaryFilter;
 
 use super::state::TableState;
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 一个筛选器的合同。第三方实现它就能与内置筛选器混排在同一个面板里。
@@ -34,7 +35,7 @@ pub trait TableFilter: Send + Sync + 'static {
     fn label(&self, ctx: &ClosureCtx<'_>) -> String;
 
     /// 面板里的控件。控件绑到 `PreparedFilter::target`，一条更新既写进 store 又落到查询。
-    fn control(&self, filter: &PreparedFilter<'_>) -> Html;
+    fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>);
 
     /// 已生效筛选的指示文字。返回 None 表示这一维当前没有生效，指示条上不出现。
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String>;

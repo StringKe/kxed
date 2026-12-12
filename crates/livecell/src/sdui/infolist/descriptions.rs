@@ -5,7 +5,7 @@ use crate::sdui::layouts::GridColumns;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Size, Surface};
 use crate::sdui::table::TableDensity;
 use crate::sdui::widgets::css_length;
-use crate::sdui::HtmlDl;
+use crate::sdui::{AttrBag, AttrBagExt};
 
 /// label 与值的相对位置。`Vertical` 是 label 在值上方，也是 Infolist 的默认排版。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,16 +26,15 @@ pub(super) struct Descriptions {
 }
 
 impl Descriptions {
-    /// 把形态写到 `<dl>` 上，返回是否需要 descriptions 样式表。
-    pub(super) fn apply(&self, mut list: HtmlDl, ctx: &ClosureCtx<'_>) -> (HtmlDl, bool) {
+    /// 把形态写到 `<dl>` 的属性包上，返回是否需要 descriptions 样式表。
+    pub(super) fn apply(&self, mut list: AttrBag, ctx: &ClosureCtx<'_>) -> (AttrBag, bool) {
         let surface = self
             .surface
             .as_ref()
             .map_or(Surface::Auto, |surface| surface.get(ctx));
         let cells = matches!(surface, Surface::Card | Surface::Filled);
-        list = list.data(Surface::DATA, surface.name());
         let mut styled = cells;
-        let mut mark = |list: HtmlDl, class: &str| {
+        let mut mark = |list: AttrBag, class: &str| {
             styled = true;
             list.class(class)
         };
@@ -57,6 +56,7 @@ impl Descriptions {
             styled = true;
             list = list.data(Size::DATA, token);
         }
+        list = list.data(Surface::DATA, surface.name());
         // 宽度走白名单，任意字符串进 style 属性会变成 CSS 注入口。
         let width = self.label_width.as_ref().map(|width| width.get(ctx));
         if let Some(width) = width.as_deref().and_then(css_length) {

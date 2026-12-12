@@ -1,6 +1,6 @@
 //! 全局搜索的取数契约。这里只有「按一个词取一批结果」这一个语义，没有索引、权重与查询构造器概念，SQL、搜索引擎与内存集合都能实现它。
 
-use crate::sdui::{ComponentFuture, Html, Viewer};
+use crate::sdui::{ComponentFuture, IntoIcon, PreEscaped, Viewer};
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
@@ -54,7 +54,7 @@ pub struct SearchResult {
     title: String,
     url: String,
     description: Option<String>,
-    icon: Option<Html>,
+    icon: Option<PreEscaped<String>>,
     group: Option<String>,
     kind: Kind,
 }
@@ -105,8 +105,8 @@ impl SearchResult {
         self
     }
 
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.icon = Some(icon.into_icon());
         self
     }
 
@@ -127,7 +127,7 @@ impl SearchResult {
         self.description.as_deref()
     }
 
-    pub const fn icon_html(&self) -> Option<&Html> {
+    pub const fn icon_html(&self) -> Option<&PreEscaped<String>> {
         self.icon.as_ref()
     }
 

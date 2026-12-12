@@ -3,14 +3,16 @@
 use super::display_style;
 use super::length::css_length;
 use crate::sdui::layouts::token;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, ToHtml};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+};
+use crate::sdui::{push_style, RenderSink};
 
 const DEFAULT_MAX_HEIGHT: &str = "6rem";
 
 pub struct Spoiler {
     key: String,
-    content: Option<Closure<Html>>,
+    content: Option<SchemaNode>,
     schema: SchemaSource,
     max_height: String,
     expanded: Closure<bool>,
@@ -32,8 +34,8 @@ impl Spoiler {
         }
     }
 
-    pub fn content(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.content = Some(content.into_closure());
+    pub fn content(mut self, content: impl SchemaComponent) -> Self {
+        self.content = Some(SchemaNode::component(content));
         self
     }
 
@@ -67,43 +69,51 @@ impl Spoiler {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let open = self.expanded.get(ctx);
         let body_id = format!("{}-spoiler", self.key);
         let show = self.show_label.get(ctx);
         let hide = self.hide_label.get(ctx);
-        let mut body = HtmlDiv::new()
-            .id(&body_id)
-            .class("kxed-spoiler-body")
-            .attr("x-ref", "body")
-            // 对象写法才会移除首屏静态写出的 class；字符串写法只增删 Alpine 自己加过的 class。
-            .attr("x-bind:class", "{'kxed-spoiler-clipped': !open}")
-            .child(self.schema.get(ctx).render(ctx));
-        if !open {
-            body = body.class("kxed-spoiler-clipped");
-        }
-        if let Some(content) = &self.content {
-            body = body.child(content.get(ctx));
-        }
         let labels = serde_json::to_string(&[&show, &hide]).expect("labels serialize");
-        let toggle = HtmlButton::new()
-            .r#type("button")
-            .class("kxed-spoiler-toggle")
-            .aria("controls", &body_id)
-            .aria("expanded", open.to_string())
-            .attr("x-show", "overflow || open")
-            .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
-            .attr("x-on:click", "open = !open")
-            .attr("x-text", format!("open ? {labels}[1] : {labels}[0]"))
-            .child(Html::text(if open { &hide } else { &show }));
-        HtmlDiv::new()
-            .class("kxed-spoiler")
-            .attr("style", format!("--kxed-spoiler-max:{}", self.max_height))
-            .attr("x-data", format!("kxedSpoiler({{open: {open}}})"))
-            .child(body)
-            .child(toggle)
-            .to_html()
-            .style(display_style())
+
+        sink.buf
+            .push_static("<div class=\"kxed-spoiler\" style=\"--kxed-spoiler-max:");
+        sink.buf.push_attr_escaped(&self.max_height);
+        sink.buf.push_static("\" x-data=\"kxedSpoiler({open: ");
+        sink.buf.push_static(if open { "true" } else { "false" });
+        sink.buf.push_static("})\">");
+
+        sink.buf.push_static("<div id=\"");
+        sink.buf.push_attr_escaped(&body_id);
+        sink.buf.push_static("\" class=\"kxed-spoiler-body");
+        if !open {
+            sink.buf.push_static(" kxed-spoiler-clipped");
+        }
+        sink.buf.push_static(
+            "\" x-ref=\"body\" x-bind:class=\"{'kxed-spoiler-clipped': !open}\">",
+        );
+        self.schema.get(ctx).render(ctx, sink);
+        if let Some(content) = &self.content {
+            content.render_schema(ctx, sink);
+        }
+        sink.buf.push_static("</div>");
+
+        sink.buf.push_static(
+            "<button type=\"button\" class=\"kxed-spoiler-toggle\" aria-controls=\"",
+        );
+        sink.buf.push_attr_escaped(&body_id);
+        sink.buf.push_static("\" aria-expanded=\"");
+        sink.buf.push_static(if open { "true" } else { "false" });
+        sink.buf.push_static(
+            "\" x-show=\"overflow || open\" x-bind:aria-expanded=\"open ? 'true' : 'false'\" x-on:click=\"open = !open\" x-text=\"open ? ",
+        );
+        sink.buf.push_attr_escaped(&labels);
+        sink.buf.push_static("[1] : ");
+        sink.buf.push_attr_escaped(&labels);
+        sink.buf.push_static("[0]\">");
+        sink.buf.push_escaped(if open { &hide } else { &show });
+        sink.buf.push_static("</button></div>");
+        push_style(sink, display_style());
     }
 }
 

@@ -1,6 +1,6 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 pub struct AccountInput {
     name: String,
@@ -141,10 +141,10 @@ impl AccountInput {
         self
     }
 
-    pub(super) fn render(self, prefix: &str, lang: &str) -> Html {
+    pub(super) fn render_to(&self, prefix: &str, lang: &str, sink: &mut RenderSink<'_>) {
         let id = format!("{prefix}-{}", self.name);
         let checkbox = self.kind == "checkbox";
-        let mut input = HtmlInput::new()
+        let mut input = AttrBag::new()
             .class(if checkbox {
                 "kxed-checkbox"
             } else {
@@ -168,18 +168,20 @@ impl AccountInput {
             input = input.attr("placeholder", placeholder);
         }
         if self.required {
-            input = input.attr("required", "").attr("aria-required", "true");
+            input = input
+                .bool_attr("required", true)
+                .attr("aria-required", "true");
         }
         if self.autofocus {
-            input = input.autofocus(true);
+            input = input.bool_attr("autofocus", true);
         }
         if checkbox {
             input = input.attr("value", "1");
             if !self.value.is_empty() {
-                input = input.attr("checked", "");
+                input = input.bool_attr("checked", true);
             }
         } else if self.kind != "password" || !self.value.is_empty() {
-            input = input.attr("value", self.value);
+            input = input.attr("value", &self.value);
         }
         let helper_id = format!("{id}-helper");
         let error_id = format!("{id}-error");
@@ -194,66 +196,82 @@ impl AccountInput {
         if !described_by.is_empty() {
             input = input.attr("aria-describedby", described_by.join(" "));
         }
-        let mut label = HtmlLabel::new()
-            .attr("for", &id)
-            .class("kxed-label")
-            .child(Html::text(&self.label));
-        if self.required {
-            label = label.child(
-                HtmlSpan::new()
-                    .class("kxed-required")
-                    .attr("aria-hidden", "true")
-                    .child(Html::text(" *")),
-            );
-        }
-        let mut field = HtmlDiv::new().class("kxed-field");
+
+        sink.buf.push_static("<div class=\"kxed-field");
         if self.error.is_some() {
-            field = field.class("kxed-field-invalid");
+            sink.buf.push_static(" kxed-field-invalid");
         }
-        field = if checkbox {
-            field
-                .class("kxed-field-inline kxed-checkbox-field")
-                .child(input)
-                .child(label)
+        if checkbox {
+            sink.buf
+                .push_static(" kxed-field-inline kxed-checkbox-field");
+        }
+        sink.buf.push_static("\">");
+
+        let write_input = |sink: &mut RenderSink<'_>| {
+            sink.buf.push_static("<input");
+            input.write_to(sink.buf);
+            sink.buf.push_static(">");
+        };
+        let write_label = |sink: &mut RenderSink<'_>| {
+            sink.buf.push_static("<label for=\"");
+            sink.buf.push_attr_escaped(&id);
+            sink.buf.push_static("\" class=\"kxed-label\">");
+            sink.buf.push_escaped(&self.label);
+            if self.required {
+                sink.buf
+                    .push_static("<span class=\"kxed-required\" aria-hidden=\"true\"> *</span>");
+            }
+            sink.buf.push_static("</label>");
+        };
+
+        if checkbox {
+            write_input(sink);
+            write_label(sink);
         } else {
-            let mut wrap = HtmlDiv::new().class("kxed-input-wrap").child(input);
+            write_label(sink);
+            sink.buf.push_static("<div class=\"kxed-input-wrap\">");
+            write_input(sink);
             if self.kind == "password" && self.revealable {
                 let (show, hide) = self
                     .reveal_labels
+                    .clone()
                     .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
-                wrap = wrap.child(
-                    HtmlButton::new()
-                        .r#type("button")
-                        .attr("tabindex", "-1")
-                        .class("kxed-input-suffix kxed-password-toggle")
-                        .attr("aria-controls", &id)
-                        .attr("aria-pressed", "false")
-                        .attr("aria-label", &show)
-                        .attr("title", &show)
-                        .data("kxed-password-toggle", &id)
-                        .data("kxed-show-label", &show)
-                        .data("kxed-hide-label", &hide)
-                        .child(crate::sdui::icons::eye_with_class("kxed-icon-eye"))
-                        .child(crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off")),
-                );
+                let toggle = AttrBag::new()
+                    .attr("type", "button")
+                    .attr("tabindex", "-1")
+                    .class("kxed-input-suffix kxed-password-toggle")
+                    .attr("aria-controls", &id)
+                    .attr("aria-pressed", "false")
+                    .attr("aria-label", &show)
+                    .attr("title", &show)
+                    .data("kxed-password-toggle", &id)
+                    .data("kxed-show-label", &show)
+                    .data("kxed-hide-label", &hide);
+                sink.buf.push_static("<button");
+                toggle.write_to(sink.buf);
+                sink.buf.push_static(">");
+                crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(sink);
+                crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(sink);
+                sink.buf.push_static("</button>");
             }
-            field.child(label).child(wrap)
-        };
-        let helper = self.helper.map(|text| {
-            HtmlP::new()
-                .attr("id", helper_id)
-                .class("kxed-helper")
-                .child(Html::text(&text))
-                .to_html()
-        });
-        let error = self.error.map(|message| {
-            HtmlP::new()
-                .attr("id", error_id)
-                .class("kxed-error")
-                .child(Html::text(&message))
-                .to_html()
-        });
-        field.children(helper).children(error).to_html()
+            sink.buf.push_static("</div>");
+        }
+
+        if let Some(text) = &self.helper {
+            sink.buf.push_static("<p id=\"");
+            sink.buf.push_attr_escaped(&helper_id);
+            sink.buf.push_static("\" class=\"kxed-helper\">");
+            sink.buf.push_escaped(text);
+            sink.buf.push_static("</p>");
+        }
+        if let Some(message) = &self.error {
+            sink.buf.push_static("<p id=\"");
+            sink.buf.push_attr_escaped(&error_id);
+            sink.buf.push_static("\" class=\"kxed-error\">");
+            sink.buf.push_escaped(message);
+            sink.buf.push_static("</p>");
+        }
+        sink.buf.push_static("</div>");
     }
 }
 

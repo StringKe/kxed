@@ -11,108 +11,114 @@ use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::table::url::KEY_SEARCH;
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, RenderSink};
 
 pub(super) use controls::per_page_select;
 
-pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
+pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let table = frame.table;
-    let mut search_group = Vec::new();
-    if let Some(start) = hooks::render(frame, TableHook::ToolbarStart) {
-        search_group.push(start);
-    }
-    if table.toolbar.searchable {
-        if let Some(before) = hooks::render(frame, TableHook::ToolbarSearchBefore) {
-            search_group.push(before);
+    let (search_html, search_assets) = render_with_assets(|s| {
+        hooks::render(frame, TableHook::ToolbarStart, s);
+        if table.toolbar.searchable {
+            hooks::render(frame, TableHook::ToolbarSearchBefore, s);
+            search(frame, s);
+            hooks::render(frame, TableHook::ToolbarSearchAfter, s);
         }
-        search_group.push(search(frame));
-        if let Some(after) = hooks::render(frame, TableHook::ToolbarSearchAfter) {
-            search_group.push(after);
+        filters::panel(frame, s);
+    });
+    let (options_html, options_assets) = render_with_assets(|s| {
+        if let Some(source) = &table.toolbar.extra {
+            source.get(&frame.ctx).render(&frame.ctx, s);
         }
+        controls::group_select(frame, s);
+        controls::density_select(frame, s);
+        settings::panel(frame, s);
+        hooks::render(frame, TableHook::ToolbarEnd, s);
+    });
+    if search_html.is_empty() && options_html.is_empty() {
+        return;
     }
-    if let Some(panel) = filters::panel(frame) {
-        search_group.push(panel);
-    }
-    let mut options = Vec::new();
-    if let Some(source) = &table.toolbar.extra {
-        options.push(source.get(&frame.ctx).render(&frame.ctx));
-    }
-    if let Some(control) = controls::group_select(frame) {
-        options.push(control);
-    }
-    if let Some(control) = controls::density_select(frame) {
-        options.push(control);
-    }
-    if let Some(panel) = settings::panel(frame) {
-        options.push(panel);
-    }
-    if let Some(end) = hooks::render(frame, TableHook::ToolbarEnd) {
-        options.push(end);
-    }
-    if search_group.is_empty() && options.is_empty() {
-        return None;
-    }
-    let mut bar = HtmlDiv::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
+    sink.assets.extend_assets(&search_assets);
+    sink.assets.extend_assets(&options_assets);
+    let mut bar_attrs = AttrBag::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
     if let Some(size) = table.toolbar.size.data_value() {
-        bar = bar.data(Size::DATA, size);
+        bar_attrs = bar_attrs.data(Size::DATA, size);
     }
-    if !search_group.is_empty() {
-        bar = bar.child(group("kxed-table-toolbar-search", search_group));
+    sink.buf.push_static("<div");
+    bar_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    if !search_html.is_empty() {
+        sink.buf
+            .push_static("<div class=\"kxed-table-toolbar-search\">");
+        sink.buf.push_raw(&search_html);
+        sink.buf.push_static("</div>");
     }
-    if !options.is_empty() {
-        bar = bar.child(group("kxed-table-toolbar-options", options));
+    if !options_html.is_empty() {
+        sink.buf
+            .push_static("<div class=\"kxed-table-toolbar-options\">");
+        sink.buf.push_raw(&options_html);
+        sink.buf.push_static("</div>");
     }
-    Some(bar.to_html())
+    sink.buf.push_static("</div>");
 }
 
-fn group(class: &str, children: Vec<Html>) -> Html {
-    HtmlDiv::new().class(class).children(children).to_html()
+pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    filters::indicators(frame, sink);
 }
 
-pub(super) fn indicators(frame: &Frame<'_>) -> Option<Html> {
-    filters::indicators(frame)
+pub(super) fn query_wrap_attrs(frame: &Frame<'_>, wrap: AttrBag) -> AttrBag {
+    filters::query_wrap_attrs(frame, wrap)
 }
 
-pub(super) fn query_wrap(frame: &Frame<'_>, wrap: HtmlDiv) -> HtmlDiv {
-    filters::query_wrap(frame, wrap)
+pub(super) fn write_query_wrap_state(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    filters::write_query_wrap_state(frame, sink);
 }
 
-pub(super) fn query_form(frame: &Frame<'_>) -> Option<Html> {
-    filters::query_form(frame)
+pub(super) fn query_form(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    filters::query_form(frame, sink);
 }
 
 /// 搜索框的值取自查询而不是 store：查询是从 URL 重建的那一份，让 store 决定显示什么会在重挂后显示一个并未生效的搜索词。
-fn search(frame: &Frame<'_>) -> Html {
+fn search(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let placeholder = frame.table.toolbar.search_placeholder.get(&frame.ctx);
-    HtmlInput::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::TABLE_SEARCH.default_classes())
-        .r#type("search")
-        .value(frame.state.query().search())
-        .placeholder(&placeholder)
+        .attr("type", "search")
+        .attr("value", frame.state.query().search())
+        .attr("placeholder", &placeholder)
         .aria("label", &placeholder)
         .data("livecell-model", frame.state.field_target(KEY_SEARCH))
         .data("livecell-events", "input")
         .data(
             "livecell-debounce",
             frame.table.toolbar.search_debounce.as_millis().to_string(),
-        )
-        .to_html()
+        );
+    sink.buf.push_static("<input");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
 }
 
 /// 工具条里的下拉都是「一个可见 label 加一个自定义下拉」。字段外壳会把控件档位重置为 md，所以工具条的档位要再写到外壳上。
-pub(super) fn labelled_select(frame: &Frame<'_>, label: &str, control: Html) -> Html {
-    let mut wrapper = HtmlDiv::new().class(ElementKind::FIELD.default_classes());
+pub(super) fn labelled_select(
+    frame: &Frame<'_>,
+    label: &str,
+    control: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
     if let Some(size) = frame.table.toolbar.size.data_value() {
-        wrapper = wrapper.data(Size::DATA, size);
+        attrs = attrs.data(Size::DATA, size);
     }
-    wrapper
-        .child(
-            HtmlSpan::new()
-                .class(ElementKind::LABEL.default_classes())
-                .child(Html::text(label)),
-        )
-        .child(control)
-        .to_html()
+    sink.buf.push_static("<div");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static("><span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::LABEL.default_classes());
+    sink.buf.push_static("\">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</span>");
+    control(sink);
+    sink.buf.push_static("</div>");
 }
 
 /// 工具条下拉的通用配置：立即回传，不做静默，并按紧凑模式渲染避免撑宽工具条。

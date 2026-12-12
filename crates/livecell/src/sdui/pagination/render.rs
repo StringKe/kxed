@@ -5,16 +5,16 @@ use super::markup::{self, Step};
 use super::range::{page_items, PageItem};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{push_assets, push_style, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::json;
 
-pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let state = &pagination.state;
     let pages = state.total_pages();
     if pagination.hidden_on_single_page && pages <= 1 {
-        return Html::default();
+        return;
     }
-    let mut nav = markup::nav(pagination.size.get(ctx), &pagination.texts.label.get(ctx))
+    let mut nav = markup::nav_attrs(pagination.size.get(ctx), &pagination.texts.label.get(ctx))
         .data("livecell-key", format!("pagination:{}", state.name()));
     if pagination.simple {
         nav = nav.class("kxed-pagination-simple");
@@ -22,19 +22,25 @@ pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
     if state.is_disabled() {
         nav = nav.data("disabled", "");
     }
+    sink.buf.push_static("<nav");
+    nav.write_to(sink.buf);
+    sink.buf.push_static(">");
     if pagination.total_count {
-        nav = nav.child(total(pagination, ctx, pages));
+        render_total(pagination, ctx, pages, sink);
     }
-    nav = nav.child(list(pagination, ctx, pages));
-    if let Some(select) = size_changer(pagination, ctx) {
-        nav = nav.child(select);
-    }
-    nav.to_html()
-        .style(markup::pagination_style())
-        .with_assets(&pagination.assets)
+    render_list(pagination, ctx, pages, sink);
+    render_size_changer(pagination, ctx, sink);
+    sink.buf.push_static("</nav>");
+    push_style(sink, markup::pagination_style());
+    push_assets(sink, &pagination.assets);
 }
 
-fn total(pagination: &Pagination, ctx: &ClosureCtx<'_>, pages: u32) -> Html {
+fn render_total(
+    pagination: &Pagination,
+    ctx: &ClosureCtx<'_>,
+    pages: u32,
+    sink: &mut RenderSink<'_>,
+) {
     let state = &pagination.state;
     let (start, end) = state.range();
     let root = json!({
@@ -45,54 +51,69 @@ fn total(pagination: &Pagination, ctx: &ClosureCtx<'_>, pages: u32) -> Html {
         "pages": pages,
     });
     let text = pagination.texts.total.get(&ctx.for_record(&root));
-    HtmlSpan::new()
-        .class("kxed-pagination-total")
-        .child(Html::text(&text))
-        .to_html()
+    sink.buf
+        .push_static("<span class=\"kxed-pagination-total\">");
+    sink.buf.push_escaped(&text);
+    sink.buf.push_static("</span>");
 }
 
-fn list(pagination: &Pagination, ctx: &ClosureCtx<'_>, pages: u32) -> Html {
+fn render_list(
+    pagination: &Pagination,
+    ctx: &ClosureCtx<'_>,
+    pages: u32,
+    sink: &mut RenderSink<'_>,
+) {
     let state = &pagination.state;
     let current = state.page();
-    let mut items: Vec<Html> = Vec::new();
-    if pagination.edges {
-        items.push(step(
-            pagination,
-            ctx,
-            Step::First,
-            (current > 1).then_some(1),
-        ));
-    }
-    if pagination.controls {
-        let previous = state.has_previous().then(|| current - 1);
-        items.push(step(pagination, ctx, Step::Previous, previous));
-    }
-    if pagination.simple {
-        items.push(markup::simple_pager(&format!("{current} / {pages}")));
-    } else {
-        for item in page_items(current, pages, pagination.siblings, pagination.boundaries) {
-            items.push(match item {
-                PageItem::Page(page) => page_item(pagination, ctx, page, page == current),
-                PageItem::Gap => markup::gap(),
-            });
+    markup::render_list(sink, |sink| {
+        if pagination.edges {
+            render_step(
+                pagination,
+                ctx,
+                Step::First,
+                (current > 1).then_some(1),
+                sink,
+            );
         }
-    }
-    if pagination.controls {
-        let next = state.has_next().then(|| current + 1);
-        items.push(step(pagination, ctx, Step::Next, next));
-    }
-    if pagination.edges {
-        items.push(step(
-            pagination,
-            ctx,
-            Step::Last,
-            (current < pages).then_some(pages),
-        ));
-    }
-    markup::list(items)
+        if pagination.controls {
+            let previous = state.has_previous().then(|| current - 1);
+            render_step(pagination, ctx, Step::Previous, previous, sink);
+        }
+        if pagination.simple {
+            markup::render_simple_pager(&format!("{current} / {pages}"), sink);
+        } else {
+            for item in page_items(current, pages, pagination.siblings, pagination.boundaries) {
+                match item {
+                    PageItem::Page(page) => {
+                        render_page_item(pagination, ctx, page, page == current, sink);
+                    }
+                    PageItem::Gap => markup::render_gap(sink),
+                }
+            }
+        }
+        if pagination.controls {
+            let next = state.has_next().then(|| current + 1);
+            render_step(pagination, ctx, Step::Next, next, sink);
+        }
+        if pagination.edges {
+            render_step(
+                pagination,
+                ctx,
+                Step::Last,
+                (current < pages).then_some(pages),
+                sink,
+            );
+        }
+    });
 }
 
-fn step(pagination: &Pagination, ctx: &ClosureCtx<'_>, kind: Step, target: Option<u32>) -> Html {
+fn render_step(
+    pagination: &Pagination,
+    ctx: &ClosureCtx<'_>,
+    kind: Step,
+    target: Option<u32>,
+    sink: &mut RenderSink<'_>,
+) {
     let texts = &pagination.texts;
     let label = match kind {
         Step::First => texts.first.get(ctx),
@@ -100,62 +121,100 @@ fn step(pagination: &Pagination, ctx: &ClosureCtx<'_>, kind: Step, target: Optio
         Step::Next => texts.next.get(ctx),
         Step::Last => texts.last.get(ctx),
     };
-    let control = link(
-        pagination,
-        target,
-        kind.relation(),
-        &label,
-        kind.content(),
-        false,
-    );
-    markup::item(control)
+    markup::render_item(sink, |sink| {
+        render_link(
+            pagination,
+            target,
+            kind.relation(),
+            &label,
+            kind.content(),
+            false,
+            sink,
+        );
+    });
 }
 
-fn page_item(pagination: &Pagination, ctx: &ClosureCtx<'_>, page: u32, current: bool) -> Html {
+fn render_page_item(
+    pagination: &Pagination,
+    ctx: &ClosureCtx<'_>,
+    page: u32,
+    current: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let label = format!("{} {page}", pagination.texts.page.get(ctx));
-    let text = Html::text(&page.to_string());
-    markup::item(link(pagination, Some(page), None, &label, text, current))
+    markup::render_item(sink, |sink| {
+        render_link(pagination, Some(page), None, &label, page, current, sink);
+    });
 }
 
 /// 当前页不带动作，禁用或无处可去的控件渲染成 disabled 按钮。
-fn link(
+fn render_link(
     pagination: &Pagination,
     target: Option<u32>,
     relation: Option<&str>,
     label: &str,
-    content: Html,
+    content: impl RenderSsr,
     current: bool,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let state = &pagination.state;
     let reachable = target.filter(|_| !state.is_disabled());
     if state.uses_url() {
         if let Some(page) = reachable {
-            return markup::link(state.page_url(page), label, content, relation, current);
+            markup::render_link(
+                &state.page_url(page),
+                label,
+                content,
+                relation,
+                current,
+                sink,
+            );
+            return;
         }
     }
-    let mut button = markup::button(label, content);
+    sink.buf.push_static("<button class=\"");
+    sink.buf
+        .push_attr_escaped(super::PAGINATION_ITEM.default_classes());
+    sink.buf.push_static("\"");
     if current {
-        button = button.aria("current", "page");
+        sink.buf.push_static(" aria-current=\"page\"");
+    }
+    sink.buf.push_static(" aria-label=\"");
+    sink.buf.push_attr_escaped(label);
+    sink.buf.push_static("\"");
+    if current {
         if state.is_disabled() {
-            button = button.disabled();
+            sink.buf.push_static(" disabled");
         }
-        return button.to_html();
+    } else {
+        match reachable {
+            Some(page) => {
+                sink.buf.push_static(" data-livecell-click=\"");
+                sink.buf.push_attr_escaped(state.page_action());
+                sink.buf.push_static("\" data-livecell-params=\"[");
+                sink.buf.push_u64(u64::from(page));
+                sink.buf.push_static("]\"");
+            }
+            None => {
+                sink.buf.push_static(" disabled");
+            }
+        }
     }
-    match reachable {
-        Some(page) => button
-            .data("livecell-click", state.page_action())
-            .data("livecell-params", format!("[{page}]"))
-            .to_html(),
-        None => button.disabled().to_html(),
-    }
+    sink.buf.push_static(" type=\"button\">");
+    content.render_to(sink);
+    sink.buf.push_static("</button>");
 }
 
 /// 条数下拉立即回传，不做静默；选项只来自状态声明的可选条数，服务端按同一份列表复核。
-fn size_changer(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Option<Html> {
+fn render_size_changer(
+    pagination: &Pagination,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let state = &pagination.state;
     let options = state.per_page_choices();
     if pagination.simple || !pagination.size_changer || options.is_empty() {
-        return None;
+        return;
     }
     let label = pagination.texts.per_page.get(ctx);
     let unit = pagination.texts.per_page_unit.get(ctx);
@@ -167,5 +226,5 @@ fn size_changer(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Option<Html> {
         .model(state.per_page_target())
         .disabled_if(state.is_disabled())
         .options(choices);
-    Some(markup::size_select(select, pagination.size.get(ctx)))
+    markup::render_size_select(select, pagination.size.get(ctx), sink);
 }

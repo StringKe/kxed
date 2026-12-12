@@ -1,13 +1,15 @@
 //! 品牌位：侧栏顶部的 logo 与产品名。带链接时整块是一个可点区域，没有链接时退回普通容器，避免渲染一个指向 `#` 的假链接。
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{
+    escape_attr_into, push_style, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr,
+};
 
 #[derive(Clone)]
 pub struct Brand {
     name: Closure<String>,
-    logo: Option<Closure<Html>>,
-    wordmark: Option<Closure<Html>>,
+    logo: Option<Closure<PreEscaped<String>>>,
+    wordmark: Option<Closure<PreEscaped<String>>>,
     url: Option<Closure<String>>,
     hidden_name: Closure<bool>,
 }
@@ -24,7 +26,7 @@ impl Brand {
     }
 
     /// 自定义 logo 内容，inline SVG 与图片都可以。
-    pub fn logo(mut self, logo: impl IntoClosure<Html>) -> Self {
+    pub fn logo(mut self, logo: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.logo = Some(logo.into_closure());
         self
     }
@@ -89,72 +91,70 @@ impl Brand {
         self.name.get(ctx)
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let name = self.name.get(ctx);
         let hidden = self.hidden_name.get(ctx) || self.wordmark.is_some();
-        let logo = match &self.logo {
-            Some(logo) => Some(
-                HtmlSpan::new()
-                    .class(ElementKind::BRAND_LOGO.default_classes())
-                    .aria("hidden", "true")
-                    .child(logo.get(ctx))
-                    .to_html(),
-            ),
-            None => initial(&name),
-        };
-        let wordmark = self.wordmark.as_ref().map(|wordmark| {
-            HtmlSpan::new()
-                .class(ElementKind::BRAND_WORDMARK.default_classes())
-                .aria("hidden", "true")
-                .child(wordmark.get(ctx))
-                .to_html()
-        });
-        let label = (!hidden).then(|| {
-            HtmlSpan::new()
-                .class(ElementKind::BRAND_NAME.default_classes())
-                .child(Html::text(&name))
-                .to_html()
-        });
-        let content = Html::fragment(logo.into_iter().chain(wordmark).chain(label));
         let frame = Frame {
             name: &name,
             hidden,
             wordmark: self.wordmark.is_some(),
         };
-        let block = match &self.url {
-            Some(url) => Self::link(&url.get(ctx), &frame, content),
-            None => Self::plain(&frame, content),
-        };
-        block.style(crate::sdui::style!(file: "assets/panel-brand.css"))
-    }
-
-    fn plain(frame: &Frame<'_>, body: Html) -> Html {
-        let mut block = HtmlDiv::new().class(ElementKind::BRAND.default_classes());
+        let url = self.url.as_ref().map(|u| u.get(ctx));
+        let is_link = url
+            .as_deref()
+            .is_some_and(crate::sdui::url::is_safe_href);
+        let mut attrs = AttrBag::new().class(ElementKind::BRAND.default_classes());
+        if let Some(href) = url.as_deref().filter(|_| is_link) {
+            attrs = attrs.attr("href", href).data("livecell-navigate", "");
+        }
         if frame.hidden {
-            block = block.aria("label", frame.name);
+            attrs = attrs.aria("label", frame.name);
         }
         if frame.wordmark {
-            block = block.data("kxed-wordmark", "");
+            attrs = attrs.data("kxed-wordmark", "");
         }
-        block.child(body).to_html()
-    }
-
-    /// 品牌链接与正文链接走同一道 scheme 白名单，被拒的目标降级成不可导航的文本块，而不是留一个 `javascript:` 的 href。
-    fn link(url: &str, frame: &Frame<'_>, body: Html) -> Html {
-        if !crate::sdui::url::is_safe_href(url) {
-            return Self::plain(frame, body);
+        if is_link {
+            sink.buf.push_static("<a");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+        } else {
+            sink.buf.push_static("<div");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
         }
-        let mut link = HtmlA::new()
-            .class(ElementKind::BRAND.default_classes())
-            .href(url)
-            .data("livecell-navigate", "");
-        if frame.hidden {
-            link = link.aria("label", frame.name);
+        match &self.logo {
+            Some(logo) => {
+                sink.buf.push_static("<span class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::BRAND_LOGO.default_classes());
+                sink.buf.push_static("\" aria-hidden=\"true\">");
+                logo.get(ctx).render_to(sink);
+                sink.buf.push_static("</span>");
+            }
+            None => render_initial(&name, sink),
         }
-        if frame.wordmark {
-            link = link.data("kxed-wordmark", "");
+        if let Some(wordmark) = &self.wordmark {
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::BRAND_WORDMARK.default_classes());
+            sink.buf.push_static("\" aria-hidden=\"true\">");
+            wordmark.get(ctx).render_to(sink);
+            sink.buf.push_static("</span>");
         }
-        link.child(body).to_html()
+        if !hidden {
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::BRAND_NAME.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&name);
+            sink.buf.push_static("</span>");
+        }
+        if is_link {
+            sink.buf.push_static("</a>");
+        } else {
+            sink.buf.push_static("</div>");
+        }
+        push_style(sink, crate::sdui::style!(file: "assets/panel-brand.css"));
     }
 }
 
@@ -169,37 +169,47 @@ fn images(
     light: Closure<String>,
     dark: Option<Closure<String>>,
     alt: Option<Closure<String>>,
-) -> Closure<Html> {
+) -> Closure<PreEscaped<String>> {
     Closure::new(move |ctx: &ClosureCtx<'_>| {
         let alt = alt.as_ref().map(|alt| alt.get(ctx)).unwrap_or_default();
-        let image = |src: String, class: Option<&str>| {
+        let mut out = String::new();
+        let mut push_img = |src: String, class: Option<&str>| {
             if !crate::sdui::url::is_safe_href(&src) {
-                return Html::default();
+                return;
             }
-            let mut image = HtmlImg::new().src(src).alt(&alt).attr("decoding", "async");
+            out.push_str("<img");
             if let Some(class) = class {
-                image = image.class(class);
+                out.push_str(" class=\"");
+                escape_attr_into(&mut out, class);
+                out.push('"');
             }
-            image.to_html()
+            out.push_str(" src=\"");
+            escape_attr_into(&mut out, &src);
+            out.push_str("\" alt=\"");
+            escape_attr_into(&mut out, &alt);
+            out.push_str("\" decoding=\"async\">");
         };
         match &dark {
-            Some(dark) => Html::fragment([
-                image(light.get(ctx), Some("kxed-brand-light")),
-                image(dark.get(ctx), Some("kxed-brand-dark")),
-            ]),
-            None => image(light.get(ctx), None),
+            Some(dark) => {
+                push_img(light.get(ctx), Some("kxed-brand-light"));
+                push_img(dark.get(ctx), Some("kxed-brand-dark"));
+            }
+            None => push_img(light.get(ctx), None),
         }
+        PreEscaped(out)
     })
 }
 
 /// 没配 logo 时的首字方块，占 logo 的位置：桌面折叠侧栏只留 logo，没有它品牌位就空了。
-fn initial(name: &str) -> Option<Html> {
-    let first = name.chars().find(|c| !c.is_whitespace())?;
-    Some(
-        HtmlSpan::new()
-            .class(ElementKind::BRAND_INITIAL.default_classes())
-            .aria("hidden", "true")
-            .child(Html::text(&first.to_uppercase().collect::<String>()))
-            .to_html(),
-    )
+fn render_initial(name: &str, sink: &mut RenderSink<'_>) {
+    let Some(first) = name.chars().find(|c| !c.is_whitespace()) else {
+        return;
+    };
+    let upper: String = first.to_uppercase().collect();
+    sink.buf.push_static("<span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::BRAND_INITIAL.default_classes());
+    sink.buf.push_static("\" aria-hidden=\"true\">");
+    sink.buf.push_escaped(&upper);
+    sink.buf.push_static("</span>");
 }

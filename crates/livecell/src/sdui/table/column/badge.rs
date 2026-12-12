@@ -7,7 +7,7 @@ use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
-use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 /// 药丸列。没有命中任何映射时药丸不带语义色 class，转而继承 `<td>` 上通用 `color` builder 写出的角色变量，因此「默认色加少数例外」只需要两行声明。
 pub struct BadgeColumn {
@@ -15,7 +15,7 @@ pub struct BadgeColumn {
     text: Option<Closure<String>>,
     labels: Vec<(String, Closure<String>)>,
     colors: Vec<(String, Color)>,
-    icons: Vec<(String, Closure<Html>)>,
+    icons: Vec<(String, Closure<PreEscaped<String>>)>,
 }
 
 impl BadgeColumn {
@@ -100,7 +100,11 @@ impl BadgeColumn {
     }
 
     /// 取值文本化后等于 `value` 时在药丸里贴一个图标；重复登记时后者覆盖前者。
-    pub fn icon_for(mut self, value: impl Into<String>, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon_for(
+        mut self,
+        value: impl Into<String>,
+        icon: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
         let value = value.into();
         self.icons.retain(|(known, _)| known != &value);
         self.icons.push((value, icon.into_closure()));
@@ -113,7 +117,7 @@ impl TableColumn for BadgeColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let state = cell.state();
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
@@ -124,22 +128,33 @@ impl TableColumn for BadgeColumn {
         };
         // 空值不套药丸：一个空药丸看起来像一处渲染故障，占位文本按普通文本出。
         if state.is_empty() {
-            return cell.decorated(Html::text(&text));
+            cell.decorated(text, sink);
+            return;
         }
-        let mut badge = HtmlSpan::new().class(BADGE).data("variant", "light");
-        if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
-            badge = badge.class(color.class());
-        }
-        if let Some((_, icon)) = self.icons.iter().find(|(value, _)| value == &state) {
-            badge = badge.child(
-                HtmlSpan::new()
-                    .class(ElementKind::TABLE_CELL_ICON.default_classes())
-                    .aria("hidden", "true")
-                    .child(icon.get(cell.ctx()))
-                    .to_html(),
-            );
-        }
-        cell.decorated(badge.child(Html::text(&text)).to_html())
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let mut attrs = AttrBag::new().class(BADGE).data("variant", "light");
+                if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
+                    attrs = attrs.class(color.class());
+                }
+                sink.buf.push_static("<span");
+                attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                if let Some((_, icon)) = self.icons.iter().find(|(value, _)| value == &state) {
+                    let icon_attrs = AttrBag::new()
+                        .class(ElementKind::TABLE_CELL_ICON.default_classes())
+                        .aria("hidden", "true");
+                    sink.buf.push_static("<span");
+                    icon_attrs.write_to(sink.buf);
+                    sink.buf.push_static(">");
+                    icon.get(cell.ctx()).render_to(sink);
+                    sink.buf.push_static("</span>");
+                }
+                sink.buf.push_escaped(&text);
+                sink.buf.push_static("</span>");
+            }),
+            sink,
+        );
     }
 }
 

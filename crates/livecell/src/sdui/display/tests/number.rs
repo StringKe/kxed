@@ -26,8 +26,7 @@ fn component_applies_prefix_suffix_and_escapes_them() {
         .precision(2)
         .prefix("<b>$</b>")
         .suffix(" USD")
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         html,
         "<span class=\"kxed-number\">&lt;b&gt;$&lt;/b&gt;-1,234.50 USD</span>"
@@ -47,8 +46,7 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
     ] {
         let html = NumberFormatter::make(value)
             .currency(symbol)
-            .render()
-            .into_string();
+            .render_to_string();
         assert_eq!(
             html,
             format!("<span class=\"kxed-number\">{expected}</span>")
@@ -60,11 +58,11 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
 #[test]
 fn viewer_locale_stats_and_entries_format_in_the_page_language() {
     use crate::sdui::i18n::Locale;
-    use crate::sdui::{ClosureCtx, Infolist, NumberEntry, SchemaComponent, Stat};
+    use crate::sdui::{render_to_string, ClosureCtx, Infolist, NumberEntry, SchemaComponentExt, Stat};
     let zh = Locale::parse("zh-CN").unwrap();
     for (locale, usd) in [(Locale::en(), "-$1,234.50"), (zh, "-US$1,234.50")] {
         let ctx = ClosureCtx::empty().with_language(&locale, None);
-        let stat = |stat: Stat| stat.render(&ctx).into_string();
+        let stat = |stat: Stat| render_to_string(|sink| stat.render(&ctx, sink));
         let revenue = stat(
             Stat::number("Revenue", -1234.5)
                 .currency("USD")
@@ -87,8 +85,7 @@ fn viewer_locale_stats_and_entries_format_in_the_page_language() {
                     .suffix(" net")
                     .viewer_locale(),
             )
-            .render_schema(&ctx)
-            .into_string();
+            .render_schema_to_string(&ctx);
         assert!(entry.contains(&format!(">{usd} net<")), "{entry}");
     }
 }

@@ -4,7 +4,7 @@ mod check;
 mod invariants;
 mod render;
 
-use crate::sdui::schema::ClosureCtx;
+use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::{RenderOperation, SchemaComponent, TreeNode, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -27,7 +27,7 @@ fn render_with(store: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, false);
-    component.render_schema(&ctx).into_string()
+    component.render_schema_to_string(&ctx)
 }
 
 /// 某个节点 treeitem 开始标签里的全部属性文本。

@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, ClosureCtx, ElementKind, SchemaComponent, SchemaNode,
     Surface,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlDl, ToHtml};
+use crate::sdui::{push_assets, push_style, Assets, RenderSink, RenderSsr};
 
 /// 单列权重上限。权重只是栅格里的跨列数，再大的数只会在窄容器里挤出隐式列。
 const MAX_WEIGHT: u16 = 12;
@@ -78,10 +78,18 @@ impl Split {
         self
     }
 
-    pub fn html(mut self, html: impl Into<Html>) -> Self {
+    pub fn raw_html(mut self, html: impl Into<String>) -> Self {
         self.columns.push(SplitColumn {
             weight: 1,
-            node: SchemaNode::html(html),
+            node: SchemaNode::raw_html(html),
+        });
+        self
+    }
+
+    pub fn view<V: RenderSsr + Send + Sync + 'static>(mut self, view: V) -> Self {
+        self.columns.push(SplitColumn {
+            weight: 1,
+            node: SchemaNode::view(view),
         });
         self
     }
@@ -92,37 +100,51 @@ impl Split {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let total = self
             .columns
             .iter()
             .map(|column| column.weight)
             .sum::<u16>()
             .max(1);
-        let style = if self.wrap {
-            format!("--kxed-cols-md:{total}")
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_SPLIT.default_classes());
+        sink.buf.push_static("\" style=\"");
+        if self.wrap {
+            sink.buf.push_static("--kxed-cols-md:");
+            sink.buf.push_u64(u64::from(total));
         } else {
-            format!("grid-template-columns:repeat({total},minmax(0,1fr))")
-        };
-        let mut row = HtmlDiv::new()
-            .class(ElementKind::INFOLIST_SPLIT.default_classes())
-            .attr("style", style);
-        for column in &self.columns {
-            row = row.child(self.column_html(column, ctx));
+            sink.buf.push_static("grid-template-columns:repeat(");
+            sink.buf.push_u64(u64::from(total));
+            sink.buf.push_static(",minmax(0,1fr))");
         }
-        row.to_html()
-            .with_assets(&self.assets)
-            .style(crate::sdui::style!(file: "assets/split.css"))
+        sink.buf.push_static("\">");
+        for column in &self.columns {
+            self.write_column(column, ctx, sink);
+        }
+        sink.buf.push_static("</div>");
+        push_assets(sink, &self.assets);
+        push_style(sink, crate::sdui::style!(file: "assets/split.css"));
     }
 
     /// 折行时权重只在 md 断点起生效，更窄时每列独占一行；不折行时直接写死跨格数，inline 声明盖过断点规则，列因此在任何宽度下都按权重排。
-    fn column_html(&self, column: &SplitColumn, ctx: &ClosureCtx<'_>) -> HtmlDiv {
-        let cell = HtmlDiv::new().child(column.node.render_schema(ctx));
+    fn write_column(&self, column: &SplitColumn, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         match (self.wrap, column.weight) {
-            (true, 1) => cell,
-            (true, weight) => cell.attr("style", format!("--kxed-span-md:{weight}")),
-            (false, weight) => cell.attr("style", format!("grid-column:span {weight}")),
+            (true, 1) => sink.buf.push_static("<div>"),
+            (true, weight) => {
+                sink.buf.push_static("<div style=\"--kxed-span-md:");
+                sink.buf.push_u64(u64::from(weight));
+                sink.buf.push_static("\">");
+            }
+            (false, weight) => {
+                sink.buf.push_static("<div style=\"grid-column:span ");
+                sink.buf.push_u64(u64::from(weight));
+                sink.buf.push_static("\">");
+            }
         }
+        column.node.render_schema(ctx, sink);
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -132,11 +154,16 @@ crate::sdui::schema::impl_schema_render!(Split);
 struct EntryColumn(Box<dyn InfolistEntry>);
 
 impl SchemaComponent for EntryColumn {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlDl::new()
-            .class(ElementKind::INFOLIST.default_classes())
-            .data(Surface::DATA, Surface::Plain.name())
-            .child(render_entry(self.0.as_ref(), ctx))
-            .to_html()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<dl class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST.default_classes());
+        sink.buf.push_static("\" data-");
+        sink.buf.push_raw(Surface::DATA);
+        sink.buf.push_static("=\"");
+        sink.buf.push_attr_escaped(Surface::Plain.name());
+        sink.buf.push_static("\">");
+        render_entry(self.0.as_ref(), ctx, sink);
+        sink.buf.push_static("</dl>");
     }
 }

@@ -8,7 +8,7 @@ use super::TableColumn;
 use crate::sdui::display::{number_format_builders, NumberFormat};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::cell_text;
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, RenderSink};
 use serde_json::Value;
 use std::sync::{Arc, RwLock};
 
@@ -132,12 +132,13 @@ impl TableColumn for NumberColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = cell.number() else {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         };
         let text = self.format.format(cell.ctx(), value);
-        cell.decorated(Html::text(&cell.decorated_text(&text)))
+        cell.decorated(cell.decorated_text(&text), sink);
     }
 }
 

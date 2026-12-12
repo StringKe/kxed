@@ -1,9 +1,9 @@
 //! TOTP 验证页面 Schema：登录第二步，只有一个六位验证码字段。
 
 use super::{code_field, FIELD_TOTP_CODE};
-use crate::sdui::account::auth::submit_html;
+use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
-use crate::sdui::{Action, Html, TextInput};
+use crate::sdui::{Action, RenderSink, TextInput};
 
 pub struct TotpChallengeForm {
     label: Closure<String>,
@@ -53,10 +53,8 @@ impl TotpChallengeForm {
         Validator::new().field(&self.code_field())
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Html::fragment([
-            self.schema().render(ctx),
-            submit_html(self.submit.as_ref(), ctx),
-        ])
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.schema().render(ctx, sink);
+        render_submit(self.submit.as_ref(), ctx, sink);
     }
 }

@@ -6,7 +6,7 @@ use crate::sdui::table::{
     DateRangeFilter, FilterOption, FiltersLayout, SelectFilter, Table, TernaryFilter, TextColumn,
     FILTER_RESET, FILTER_SUBMIT,
 };
-use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponent};
+use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponentExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -59,9 +59,7 @@ fn call(target: &str, param: &str) -> ComponentEvent {
 
 fn html(state: &TableState, layout: FiltersLayout) -> String {
     let context = Render::empty();
-    table(state, layout)
-        .render_schema(&context.ctx())
-        .into_string()
+    table(state, layout).render_schema_to_string(&context.ctx())
 }
 
 #[tokio::test]
@@ -126,9 +124,7 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
     assert!(toolbar < trigger, "入口在工具条里，与搜索框同排");
 
     let opened = Render::new(json!({"$drawer": {"users-filters": true}}));
-    let html = table(&state, FiltersLayout::Query)
-        .render_schema(&opened.ctx())
-        .into_string();
+    let html = table(&state, FiltersLayout::Query).render_schema_to_string(&opened.ctx());
     assert!(
         !html.contains("x-cloak=\"\" x-on:click=\"kxedSet(false)\""),
         "store 记着已打开：{html}"
@@ -241,8 +237,6 @@ async fn panel_layout_deduplicates_matching_custom_filter_label() {
         .filter(CustomFilter::bound("对象", ["entity"], |filter| {
             Schema::new().component(TextInput::make(filter.field_name("entity")).label("对象"))
         }));
-    let html = table
-        .render_with_context(&ClosureCtx::empty())
-        .into_string();
+    let html = table.render_schema_to_string(&ClosureCtx::empty());
     assert_eq!(html.matches(">对象</").count(), 1, "{html}");
 }

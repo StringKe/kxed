@@ -4,16 +4,19 @@ use super::{row, Frame};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::component::ExpandedRow;
 use crate::sdui::table::records::Record;
-use crate::sdui::{Html, HtmlTd, HtmlTr, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
 
 /// 树的最大渲染深度。数据源返回的树没有深度约束，这里截断以免递归失控。
 const MAX_DEPTH: usize = 32;
 
-pub(super) fn render(frame: &Frame<'_>, record: &Record, index: usize) -> Vec<Html> {
-    let mut rows = Vec::new();
-    push(frame, record, Some(index), 0, &mut rows);
-    rows
+pub(super) fn render(
+    frame: &Frame<'_>,
+    record: &Record,
+    index: usize,
+    sink: &mut RenderSink<'_>,
+) {
+    push(frame, record, Some(index), 0, sink);
 }
 
 fn push(
@@ -21,43 +24,46 @@ fn push(
     record: &Record,
     index: Option<usize>,
     depth: usize,
-    rows: &mut Vec<Html>,
+    sink: &mut RenderSink<'_>,
 ) {
-    rows.push(row::render(frame, record, index, depth));
+    row::render(frame, record, index, depth, sink);
     if frame.state.is_detail_open(record.key()) {
-        if let Some(detail) = detail_row(frame, record) {
-            rows.push(detail);
-        }
+        detail_row(frame, record, sink);
     }
     if depth >= MAX_DEPTH || !frame.state.is_expanded(record.key()) {
         return;
     }
     for child in record.children().unwrap_or_default() {
-        push(frame, child, None, depth + 1, rows);
+        push(frame, child, None, depth + 1, sink);
     }
 }
 
-fn detail_row(frame: &Frame<'_>, record: &Record) -> Option<Html> {
-    let render = frame.table.view.expand.as_ref()?;
+fn detail_row(frame: &Frame<'_>, record: &Record, sink: &mut RenderSink<'_>) {
+    let Some(render) = frame.table.view.expand.as_ref() else {
+        return;
+    };
     let ctx = frame.ctx.for_record(record.value());
     let missing = Value::Null;
     let detail = frame.state.detail(record.key()).unwrap_or(&missing);
-    let content = render(&ExpandedRow {
-        ctx,
-        record,
-        detail,
-    });
-    Some(
-        HtmlTr::new()
-            .class(ElementKind::TABLE_ROW.default_classes())
-            .class(ElementKind::TABLE_EXPANDED_ROW.default_classes())
-            .data("livecell-key", format!("detail:{}", record.key()))
-            .child(
-                HtmlTd::new()
-                    .class(ElementKind::TABLE_EXPANDED_CELL.default_classes())
-                    .colspan(frame.span())
-                    .child(content),
-            )
-            .to_html(),
-    )
+    let tr_attrs = AttrBag::new()
+        .class(ElementKind::TABLE_ROW.default_classes())
+        .class(ElementKind::TABLE_EXPANDED_ROW.default_classes())
+        .data("livecell-key", format!("detail:{}", record.key()));
+    sink.buf.push_static("<tr");
+    tr_attrs.write_to(sink.buf);
+    sink.buf.push_static("><td class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::TABLE_EXPANDED_CELL.default_classes());
+    sink.buf.push_static("\" colspan=\"");
+    sink.buf.push_u64(u64::from(frame.span()));
+    sink.buf.push_static("\">");
+    render(
+        &ExpandedRow {
+            ctx,
+            record,
+            detail,
+        },
+        sink,
+    );
+    sink.buf.push_static("</td></tr>");
 }

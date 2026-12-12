@@ -5,28 +5,37 @@ use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::Table;
-use crate::sdui::{ClosureCtx, Color, Html, HtmlTd, HtmlTh, SchemaComponent, ToHtml};
+use crate::sdui::{
+    push_assets, render_to_string, render_with_assets, ClosureCtx, Color, Lazy, PreEscaped,
+    RenderSink, SchemaComponentExt,
+};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// 与 `table::render` 里的单元格组装同形：`<td>` 属性来自 chrome，内容来自列自己，悬停说明包在内容外。
 /// 装饰同时落在几处，只看内容会漏掉说明与语义色。
-fn render(column: &dyn TableColumn, value: Value) -> Html {
+fn render(column: &dyn TableColumn, value: Value) -> (String, kxed_view::Assets) {
     let record = Record::new("1", value);
     let base = ClosureCtx::empty();
     let ctx = base.for_record(record.value());
     let chrome = column.column();
     let prepared = PreparedColumn::new(chrome, ctx, &record, "$table.demo");
-    let body = prepared.wrap_cell_tooltip(column.cell(&prepared));
-    HtmlTd::new()
-        .with_attributes(chrome.cell_attributes(&ctx))
-        .child(body)
-        .to_html()
-        .with_assets(&chrome.assets)
+    render_with_assets(|sink| {
+        push_assets(sink, &chrome.assets);
+        let attrs = chrome.cell_attributes(&ctx);
+        sink.buf.push_static("<td");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        prepared.wrap_cell_tooltip(
+            Lazy(|s: &mut RenderSink<'_>| column.cell(&prepared, s)),
+            sink,
+        );
+        sink.buf.push_static("</td>");
+    })
 }
 
 pub(super) fn cell(column: &dyn TableColumn, value: Value) -> String {
-    let html = render(column, value).into_string();
+    let (html, _) = render(column, value);
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -209,17 +218,19 @@ fn a_rating_above_the_maximum_never_lights_more_stars_than_declared() {
 
 #[test]
 fn decorated_columns_publish_their_own_stylesheet() {
-    let decorated = render(&BadgeColumn::make("status"), json!({"status": "open"}));
-    assert!(!decorated.assets().descriptors().is_empty());
+    let (_, decorated_assets) = render(&BadgeColumn::make("status"), json!({"status": "open"}));
+    assert!(!decorated_assets.is_empty());
 
-    let plain = render(&TextColumn::make("name"), json!({"name": "Ada"}));
-    assert!(plain.assets().descriptors().is_empty());
+    let (_, plain_assets) = render(&TextColumn::make("name"), json!({"name": "Ada"}));
+    assert!(plain_assets.is_empty());
 }
 
 #[test]
 fn a_cell_icon_is_decoration_and_stays_hidden_from_assistive_technology() {
     let html = cell(
-        &TextColumn::make("name").icon(Html::text("*")).icon_after(),
+        &TextColumn::make("name")
+            .icon(PreEscaped("*".to_string()))
+            .icon_after(),
         json!({"name": "Ada"}),
     );
 
@@ -234,7 +245,7 @@ fn a_cell_icon_is_decoration_and_stays_hidden_from_assistive_technology() {
     );
 }
 
-/// 宽度、对齐、换行与排版装饰必须合成一条 style 属性。`HtmlAttributes::attr` 对同名属性是覆盖式写入，分两次写第二条会把第一条整条丢掉，列宽或对齐就会凭空消失。
+/// 宽度、对齐、换行与排版装饰必须合成一条 style 属性。`AttrBag::attr` 对同名属性是覆盖式写入，分两次写第二条会把第一条整条丢掉，列宽或对齐就会凭空消失。
 #[test]
 fn box_metrics_and_typography_share_a_single_style_attribute() {
     let column = TextColumn::make("name")
@@ -248,10 +259,11 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     let base = ClosureCtx::empty();
     let ctx = base.for_record(record.value());
 
-    let cell = HtmlTd::new()
-        .with_attributes(chrome.cell_attributes(&ctx))
-        .to_html()
-        .into_string();
+    let cell = render_to_string(|sink| {
+        sink.buf.push_static("<td");
+        chrome.cell_attributes(&ctx).write_to(sink.buf);
+        sink.buf.push_static("></td>");
+    });
     assert!(
         cell.contains(
             "style=\"text-align:end;width:12rem;white-space:normal;font-size:var(--kxed-font-size-xs);color:var(--kxed-danger-text)\""
@@ -260,20 +272,22 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     );
     assert_eq!(cell.matches("style=").count(), 1, "{cell}");
 
-    let header = HtmlTh::new()
-        .with_attributes(chrome.header_attributes(&ctx))
-        .to_html()
-        .into_string();
+    let header = render_to_string(|sink| {
+        sink.buf.push_static("<th");
+        chrome.header_attributes(&ctx).write_to(sink.buf);
+        sink.buf.push_static("></th>");
+    });
     assert!(
         header.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
         "{header}"
     );
     assert!(!header.contains("--kxed-danger"), "{header}");
 
-    let summary = HtmlTd::new()
-        .with_attributes(chrome.summary_attributes(&ctx))
-        .to_html()
-        .into_string();
+    let summary = render_to_string(|sink| {
+        sink.buf.push_static("<td");
+        chrome.summary_attributes(&ctx).write_to(sink.buf);
+        sink.buf.push_static("></td>");
+    });
     assert!(
         summary.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
         "{summary}"
@@ -314,8 +328,7 @@ async fn table_html(column: impl TableColumn) -> String {
     state.load().await;
     let html = Table::make(&state)
         .column(column)
-        .render_schema(&ClosureCtx::empty())
-        .into_string();
+        .render_schema_to_string(&ClosureCtx::empty());
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }

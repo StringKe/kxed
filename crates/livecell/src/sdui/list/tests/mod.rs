@@ -6,7 +6,8 @@ mod selection;
 
 use super::{List, ListState, ListTexts};
 use crate::sdui::table::{record_loader, MemoryRecords, RecordError, RecordPage};
-use crate::sdui::{Action, ClosureCtx, Html, RenderOperation, Viewer};
+use crate::sdui::schema::{SchemaComponent, SchemaComponentExt, SchemaNode};
+use crate::sdui::{Action, ClosureCtx, RenderOperation, RenderSink, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,19 +37,24 @@ fn render_with(list: &List, store: &Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, store, &viewer, RenderOperation::Event, false);
-    crate::sdui::SchemaComponent::render_schema(list, &ctx).into_string()
+    list.render_schema_to_string(&ctx)
 }
 
 #[tokio::test]
 async fn ready_items_carry_avatar_title_description_extra_and_actions() {
     let state = loaded(ListState::new("people", people(2)), None).await;
+    struct IdAvatar;
+    impl SchemaComponent for IdAvatar {
+        fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped(&crate::sdui::cell_text(ctx.get("id")));
+        }
+    }
     let html = people_list(&state)
-        .avatar(|ctx: &ClosureCtx<'_>| Html::text(&crate::sdui::cell_text(ctx.get("id"))))
+        .avatar(IdAvatar)
         .url(|ctx: &ClosureCtx<'_>| format!("/people/{}", crate::sdui::cell_text(ctx.get("id"))))
-        .extra(Html::text("extra"))
+        .extra(SchemaNode::view("extra"))
         .actions([Action::make("open").label("Open")])
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("data-list-state=\"ready\""));
     assert!(html.contains("<ul class=\"kxed-list\" aria-label=\"People\" data-density=\"middle\">"));
@@ -70,8 +76,7 @@ async fn unsafe_title_links_fall_back_to_text_and_values_are_escaped() {
     let state = loaded(ListState::new("people", source), None).await;
     let html = people_list(&state)
         .url("javascript:alert(1)")
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(!html.contains("javascript:"));
     assert!(!html.contains("<script>"));
@@ -84,8 +89,7 @@ async fn grid_mode_writes_breakpoint_columns_and_renders_cards() {
     let html = people_list(&state)
         .grid(1u8)
         .grid_md(3u8)
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("class=\"kxed-list kxed-list-grid\""));
     assert!(html.contains("style=\"--kxed-cols:1;--kxed-cols-md:3\""));
@@ -99,7 +103,7 @@ async fn grid_mode_writes_breakpoint_columns_and_renders_cards() {
 #[test]
 fn a_list_that_has_not_loaded_yet_shows_a_busy_status_instead_of_the_empty_state() {
     let state = ListState::new("people", people(2));
-    let html = people_list(&state).render().into_string();
+    let html = people_list(&state).render_to_string();
 
     assert!(html.contains("data-list-state=\"loading\""));
     assert!(html.contains("class=\"kxed-list-state kxed-list-loading\" role=\"status\""));
@@ -118,8 +122,7 @@ async fn an_empty_result_is_a_plain_empty_state_with_optional_guidance() {
     let html = people_list(&state)
         .texts(texts)
         .empty_actions([Action::make("invite").label("Invite")])
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("data-list-state=\"empty\""));
     assert!(html.contains("class=\"kxed-list-state kxed-list-empty\""));
@@ -136,7 +139,7 @@ async fn a_retryable_failure_is_an_alert_with_a_retry_link_to_the_same_address()
         Err::<RecordPage, _>(RecordError::new("Service unavailable"))
     });
     let state = loaded(ListState::new("people", source), Some("people_page=2")).await;
-    let html = people_list(&state).render().into_string();
+    let html = people_list(&state).render_to_string();
 
     assert!(html.contains("data-list-state=\"error\""));
     assert!(html.contains("class=\"kxed-list-state kxed-list-error\" role=\"alert\""));
@@ -148,7 +151,7 @@ async fn a_retryable_failure_is_an_alert_with_a_retry_link_to_the_same_address()
         Err::<RecordPage, _>(RecordError::permanent("Bad filter"))
     });
     let state = loaded(ListState::new("people", permanent), None).await;
-    let html = people_list(&state).render().into_string();
+    let html = people_list(&state).render_to_string();
     assert!(html.contains("Bad filter"));
     assert!(!html.contains(">Retry</a>"));
 }
@@ -165,7 +168,7 @@ async fn a_forbidden_list_never_calls_the_source_and_shows_no_records_or_retry()
     state.read_location("/people", None);
     state.forbid("");
     state.load().await;
-    let html = people_list(&state).selectable().render().into_string();
+    let html = people_list(&state).selectable().render_to_string();
 
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert!(html.contains("data-list-state=\"forbidden\""));
@@ -177,7 +180,6 @@ async fn a_forbidden_list_never_calls_the_source_and_shows_no_records_or_retry()
 
     state.forbid("Ask an owner for access");
     assert!(people_list(&state)
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("Ask an owner for access"));
 }

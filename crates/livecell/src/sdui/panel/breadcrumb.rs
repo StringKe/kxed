@@ -3,9 +3,7 @@
 
 use super::navigation::ResolvedNavigation;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{
-    Html, HtmlA, HtmlLi, HtmlNav, HtmlOl, HtmlSpan, OverlayPlacement, ToHtml, Tooltip,
-};
+use crate::sdui::{escape_text_into, push_style, OverlayPlacement, RenderSink, Tooltip};
 
 /// 层级之间的分隔符。它是纯装饰，`aria-hidden` 让读屏跳过，列表结构本身已经表达了层级。
 const SEPARATOR: &str = "/";
@@ -101,101 +99,113 @@ impl Breadcrumb {
         &self.items
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.items.is_empty() {
-            return Html::default();
+            return;
         }
         let last = self.items.len() - 1;
-        let entry = |index: usize| self.entry(&self.items[index], ctx, index == last);
-        let entries: Vec<Html> = if self.items.len() > MAX_VISIBLE {
-            let tail = self.items.len() - TAIL;
-            std::iter::once(entry(0))
-                .chain(std::iter::once(Self::ellipsis(&self.items[1..tail], ctx)))
-                .chain((tail..=last).map(entry))
-                .collect()
-        } else {
-            (0..=last).map(entry).collect()
-        };
         let label = self
             .label
             .as_ref()
             .map_or_else(|| ctx.sdui("sdui-breadcrumb"), |label| label.get(ctx));
-        HtmlNav::new()
-            .aria("label", label)
-            .child(
-                HtmlOl::new()
-                    .class(ElementKind::BREADCRUMBS.default_classes())
-                    .children(entries)
-                    .to_html(),
-            )
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/panel-page-nav.css"))
+        sink.buf.push_static("<nav aria-label=\"");
+        sink.buf.push_attr_escaped(&label);
+        sink.buf.push_static("\"><ol class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::BREADCRUMBS.default_classes());
+        sink.buf.push_static("\">");
+        if self.items.len() > MAX_VISIBLE {
+            let tail = self.items.len() - TAIL;
+            self.render_entry(&self.items[0], ctx, false, sink);
+            Self::render_ellipsis(&self.items[1..tail], ctx, sink);
+            for index in tail..=last {
+                self.render_entry(&self.items[index], ctx, index == last, sink);
+            }
+        } else {
+            for index in 0..=last {
+                self.render_entry(&self.items[index], ctx, index == last, sink);
+            }
+        }
+        sink.buf.push_static("</ol></nav>");
+        push_style(sink, crate::sdui::style!(file: "assets/panel-page-nav.css"));
     }
 
     /// 折叠段在视觉上是省略号，读屏仍然读到被折叠的层级名。
-    fn ellipsis(hidden: &[BreadcrumbItem], ctx: &ClosureCtx<'_>) -> Html {
+    fn render_ellipsis(hidden: &[BreadcrumbItem], ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let names = hidden
             .iter()
             .map(|item| item.label.get(ctx))
             .collect::<Vec<_>>()
             .join(&format!(" {SEPARATOR} "));
-        let mark = HtmlSpan::new()
-            .class("kxed-breadcrumb-ellipsis")
-            .child(
-                HtmlSpan::new()
-                    .aria("hidden", "true")
-                    .child(Html::text("...")),
-            )
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-sr-only")
-                    .child(Html::text(&names)),
-            )
-            .to_html();
+        let mut mark = String::from(
+            "<span class=\"kxed-breadcrumb-ellipsis\"><span aria-hidden=\"true\">...</span><span class=\"kxed-sr-only\">",
+        );
+        escape_text_into(&mut mark, &names);
+        mark.push_str("</span></span>");
+        sink.buf.push_static("<li class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::BREADCRUMB_ITEM.default_classes());
+        sink.buf.push_static("\">");
         // 悬停看全名与其他悬停提示同一种写法；面包屑贴着顶栏上沿，说明朝下展开。
-        let hint = Tooltip::html(names, mark)
+        Tooltip::raw_html(names, mark)
             .placement(OverlayPlacement::Bottom)
-            .render_schema(ctx);
-        HtmlLi::new()
-            .class(ElementKind::BREADCRUMB_ITEM.default_classes())
-            .child(hint)
-            .child(separator())
-            .to_html()
+            .render_schema(ctx, sink);
+        render_separator(sink);
+        sink.buf.push_static("</li>");
     }
 
-    fn entry(&self, item: &BreadcrumbItem, ctx: &ClosureCtx<'_>, current: bool) -> Html {
+    fn render_entry(
+        &self,
+        item: &BreadcrumbItem,
+        ctx: &ClosureCtx<'_>,
+        current: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let text = item.label.get(ctx);
-        let body = match (&item.url, current) {
-            (Some(url), false) if crate::sdui::url::is_safe_href(url) => HtmlA::new()
-                .class(ElementKind::BREADCRUMB_LINK.default_classes())
-                .href(url.clone())
-                .data("livecell-navigate", "")
-                .child(Html::text(&text))
-                .to_html(),
-            (_, true) => HtmlSpan::new()
-                .class(ElementKind::BREADCRUMB_CURRENT.default_classes())
-                .aria("current", "page")
-                .child(Html::text(&text))
-                .to_html(),
-            _ => HtmlSpan::new()
-                .class(ElementKind::BREADCRUMB_CURRENT.default_classes())
-                .child(Html::text(&text))
-                .to_html(),
-        };
-        let mut entry = HtmlLi::new()
-            .class(ElementKind::BREADCRUMB_ITEM.default_classes())
-            .child(body);
-        if !current {
-            entry = entry.child(separator());
+        sink.buf.push_static("<li class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::BREADCRUMB_ITEM.default_classes());
+        sink.buf.push_static("\">");
+        match (&item.url, current) {
+            (Some(url), false) if crate::sdui::url::is_safe_href(url) => {
+                sink.buf.push_static("<a class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::BREADCRUMB_LINK.default_classes());
+                sink.buf.push_static("\" href=\"");
+                sink.buf.push_attr_escaped(url);
+                sink.buf.push_static("\" data-livecell-navigate=\"\">");
+                sink.buf.push_escaped(&text);
+                sink.buf.push_static("</a>");
+            }
+            (_, true) => {
+                sink.buf.push_static("<span class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::BREADCRUMB_CURRENT.default_classes());
+                sink.buf.push_static("\" aria-current=\"page\">");
+                sink.buf.push_escaped(&text);
+                sink.buf.push_static("</span>");
+            }
+            _ => {
+                sink.buf.push_static("<span class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::BREADCRUMB_CURRENT.default_classes());
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&text);
+                sink.buf.push_static("</span>");
+            }
         }
-        entry.to_html()
+        if !current {
+            render_separator(sink);
+        }
+        sink.buf.push_static("</li>");
     }
 }
 
-fn separator() -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::BREADCRUMB_SEPARATOR.default_classes())
-        .aria("hidden", "true")
-        .child(Html::text(SEPARATOR))
-        .to_html()
+fn render_separator(sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::BREADCRUMB_SEPARATOR.default_classes());
+    sink.buf.push_static("\" aria-hidden=\"true\">");
+    sink.buf.push_static(SEPARATOR);
+    sink.buf.push_static("</span>");
 }

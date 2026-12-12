@@ -1,5 +1,5 @@
 use super::super::{Brand, Navigation, NavigationItem, NavigationMode, RouteSkeleton, ThemeSwitch};
-use crate::sdui::{ClosureCtx, Html};
+use crate::sdui::{render_to_string, ClosureCtx, PreEscaped};
 
 #[test]
 fn an_item_declares_the_loading_skeleton_shape_on_its_link_in_both_navigations() {
@@ -12,14 +12,18 @@ fn an_item_declares_the_loading_skeleton_shape_on_its_link_in_both_navigations()
         ])
         .resolve_public("/");
     let ctx = ClosureCtx::empty();
-    let side = crate::sdui::panel::navigation::render_navigation(&tree, &ctx, "Main").into_string();
-    let top = crate::sdui::panel::navigation::render_top_navigation(
-        &tree,
-        &ctx,
-        "Main",
-        NavigationMode::Top,
-    )
-    .into_string();
+    let side = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(&tree, &ctx, "Main", sink);
+    });
+    let top = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_top_navigation(
+            &tree,
+            &ctx,
+            "Main",
+            NavigationMode::Top,
+            sink,
+        );
+    });
     for html in [side, top] {
         let tag = |href: &str| {
             html.split('<')
@@ -45,7 +49,7 @@ fn an_item_declares_the_loading_skeleton_shape_on_its_link_in_both_navigations()
 
 #[test]
 fn theme_switch_only_touches_browser_state() {
-    let html = ThemeSwitch::make().render().into_string();
+    let html = ThemeSwitch::make().render_to_string();
     let light = html.find(">Light<").expect("light option");
     let dark = html.find(">Dark<").expect("dark option");
     let auto = html.find(">Auto<").expect("auto option");
@@ -57,7 +61,7 @@ fn theme_switch_only_touches_browser_state() {
 
 #[test]
 fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
-    let html = ThemeSwitch::make().render().into_string();
+    let html = ThemeSwitch::make().render_to_string();
     assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 1, "{html}");
     assert!(html.contains("aria-label=\"Theme: Auto\""), "{html}");
     assert!(html.contains("title=\"Theme: Auto\""), "{html}");
@@ -82,15 +86,14 @@ fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
 
 #[test]
 fn brand_without_logo_keeps_an_initial_mark_for_the_collapsed_sidebar() {
-    let html = Brand::make("星河数码").render().into_string();
+    let html = Brand::make("星河数码").render_to_string();
     assert!(
         html.contains("<span class=\"kxed-brand-initial\" aria-hidden=\"true\">星</span>"),
         "{html}"
     );
     let logo = Brand::make("星河数码")
-        .logo(Html::text("L"))
-        .render()
-        .into_string();
+        .logo(PreEscaped("L".to_owned()))
+        .render_to_string();
     assert!(!logo.contains("kxed-brand-initial"), "{logo}");
 }
 
@@ -100,8 +103,7 @@ fn brand_renders_both_themed_images_and_a_wordmark_stands_in_for_the_name() {
         .logo_image_themed("/mark-light.svg", "/mark-dark.svg", "")
         .wordmark_image_themed("/word-light.svg", "/word-dark.svg")
         .url("/")
-        .render()
-        .into_string();
+        .render_to_string();
     for (class, src) in [
         ("kxed-brand-light", "/mark-light.svg"),
         ("kxed-brand-dark", "/mark-dark.svg"),
@@ -126,8 +128,7 @@ fn brand_renders_both_themed_images_and_a_wordmark_stands_in_for_the_name() {
 fn brand_drops_an_unsafe_image_source_but_keeps_the_other_theme() {
     let html = Brand::make("Kxed")
         .logo_image_themed("/mark-light.svg", "javascript:alert(1)", "")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("javascript:"), "{html}");
     assert!(html.contains("/mark-light.svg"), "{html}");
 }
@@ -136,8 +137,7 @@ fn brand_drops_an_unsafe_image_source_but_keeps_the_other_theme() {
 fn brand_refuses_to_emit_an_unsafe_href() {
     let html = Brand::make("Acme")
         .url("javascript:alert(1)")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("javascript:"));
     assert!(!html.contains("<a "));
     assert!(html.contains("class=\"kxed-brand\""));

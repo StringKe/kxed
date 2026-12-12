@@ -3,7 +3,7 @@ use super::super::{
     NavigationItem, PageHeader, PanelLayout, SubNavigation, SubNavigationPosition, TimezoneChoice,
     TimezoneSwitch,
 };
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::Locale;
 
 #[test]
@@ -30,8 +30,7 @@ fn page_header_help_action_renders_callout_and_safe_video_modal() {
     let html = PageHeader::make("Orders")
         .subheading("Manage daily orders")
         .help_action(help)
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("aria-haspopup=\"dialog\""), "{html}");
     assert!(html.contains("role=\"dialog\""), "{html}");
@@ -57,8 +56,7 @@ fn panel_layout_accepts_help_action_in_header() {
     let html = PanelLayout::make()
         .heading("Billing")
         .help_action(HelpAction::make("Billing Help").callout(HelpCallout::make("Note", "Monthly")))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("Billing Help"), "{html}");
     assert!(html.contains("data-kxed-page-help=\"true\""), "{html}");
@@ -68,15 +66,13 @@ fn panel_layout_accepts_help_action_in_header() {
 fn sub_navigation_supports_top_and_sidebar_positions() {
     let top = SubNavigation::make("/admin/settings/general")
         .item(NavigationItem::make("General", "/admin/settings/general"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(top.contains("data-kxed-subnav-position=\"top\""), "{top}");
 
     let sidebar = SubNavigation::make("/admin/settings/general")
         .position(SubNavigationPosition::Sidebar)
         .item(NavigationItem::make("General", "/admin/settings/general"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         sidebar.contains("data-kxed-subnav-position=\"sidebar\""),
         "{sidebar}"
@@ -94,8 +90,7 @@ fn timezone_switch_renders_clock_pinned_group_and_csp_safe_actions() {
         ],
     )
     .clock_text("14:30")
-    .render()
-    .into_string();
+    .render_to_string();
 
     assert!(html.contains("data-kxed-tz-clock=\"true\""), "{html}");
     assert!(html.contains(">14:30<"), "{html}");
@@ -125,8 +120,7 @@ fn locale_switch_renders_short_label_and_csp_safe_click() {
         ],
     )
     .cookie_name("ops_locale")
-    .render_schema(&ctx)
-    .into_string();
+    .render_schema_to_string(&ctx);
 
     assert!(html.contains(">中文<"), "{html}");
     assert!(html.contains("语言：简体中文"), "{html}");
@@ -144,8 +138,7 @@ fn help_action_and_timezone_switch_localize_defaults_in_zh_cn() {
     let zh = Locale::parse("zh-CN").unwrap();
     let ctx = ClosureCtx::empty().with_language(&zh, None);
     let help = HelpAction::make("操作说明")
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
     assert!(help.contains(">帮助<"), "{help}");
     assert!(!help.contains(">Help<"), "{help}");
 
@@ -153,8 +146,7 @@ fn help_action_and_timezone_switch_localize_defaults_in_zh_cn() {
         "Asia/Shanghai",
         [TimezoneChoice::new("Asia/Shanghai", "上海 (UTC+8)")],
     )
-    .render_schema(&ctx)
-    .into_string();
+    .render_schema_to_string(&ctx);
     assert!(tz.contains("时区：上海 (UTC+8)"), "{tz}");
     assert!(!tz.contains("Timezone:"), "{tz}");
 }

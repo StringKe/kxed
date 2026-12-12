@@ -3,7 +3,7 @@
 use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{Html, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink};
 
 /// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
 const PALETTE: [Color; 5] = [
@@ -65,44 +65,50 @@ impl Avatar {
     }
 
     /// 供 `AvatarGroup` 在同一次求值上下文里内联渲染每个头像。
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let name = self.name.get(ctx);
         let label = self.resolved_label(ctx);
         let color = self
             .color
             .as_ref()
             .map_or_else(|| avatar_color(&name), |color| color.get(ctx));
-        let mut root = HtmlSpan::new()
-            .class(AVATAR.default_classes())
-            .class(color.class())
-            .role("img")
-            .aria("label", label);
-        if let Some(size) = self.size.get(ctx).data_value() {
-            root = root.data(Size::DATA, size);
-        }
+        sink.buf.push_static("<span class=\"");
+        sink.buf.push_attr_escaped(AVATAR.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_attr_escaped(color.class());
         if !self.circle {
-            root = root.class(AVATAR_SQUARE.default_classes());
+            sink.buf.push_static(" ");
+            sink.buf.push_attr_escaped(AVATAR_SQUARE.default_classes());
         }
-        root = root.child(
-            HtmlSpan::new()
-                .class(AVATAR_FALLBACK.default_classes())
-                .aria("hidden", "true")
-                .child(Html::text(&initials(&name))),
-        );
+        sink.buf.push_static("\" role=\"img\" aria-label=\"");
+        sink.buf.push_attr_escaped(&label);
+        sink.buf.push_static("\"");
+        if let Some(size) = self.size.get(ctx).data_value() {
+            sink.buf.push_static(" data-");
+            sink.buf.push_static(Size::DATA);
+            sink.buf.push_static("=\"");
+            sink.buf.push_attr_escaped(size);
+            sink.buf.push_static("\"");
+        }
+        sink.buf.push_static("><span class=\"");
+        sink.buf
+            .push_attr_escaped(AVATAR_FALLBACK.default_classes());
+        sink.buf.push_static("\" aria-hidden=\"true\">");
+        sink.buf.push_escaped(&initials(&name));
+        sink.buf.push_static("</span>");
         if let Some(src) = &self.src {
             let source = src.get(ctx);
             if !source.is_empty() && crate::sdui::url::is_safe_href(&source) {
-                root = root.child(
-                    HtmlImg::new()
-                        .class(AVATAR_IMAGE.default_classes())
-                        .src(source)
-                        .alt("")
-                        .loading("lazy")
-                        .data("livecell-hide-broken", ""),
-                );
+                sink.buf.push_static("<img class=\"");
+                sink.buf.push_attr_escaped(AVATAR_IMAGE.default_classes());
+                sink.buf.push_static("\" src=\"");
+                sink.buf.push_attr_escaped(&source);
+                sink.buf
+                    .push_static("\" alt=\"\" loading=\"lazy\" data-livecell-hide-broken=\"\">");
             }
         }
-        root.to_html().style(media_style())
+        sink.buf.push_static("</span>");
+        push_style(sink, media_style());
     }
 
     /// `alt` 缺省时用 `name`；`AvatarGroup` 用它拼折叠徽标的 tooltip 文字。
@@ -115,30 +121,41 @@ impl Avatar {
 }
 
 /// 与 `Avatar` 同一套几何与图片失败回退的装饰性头像，整块 `aria-hidden`：可访问名由所在控件给出，例如用户菜单触发器上的显示名。`slot` 是调用方的主题槽位 class。
-pub(crate) fn decorative(initials: &str, src: Option<&str>, size: Size, slot: ElementKind) -> Html {
-    let mut root = HtmlSpan::new()
-        .class(AVATAR.default_classes())
-        .class(slot.default_classes())
-        .aria("hidden", "true");
+pub(crate) fn decorative(
+    initials: &str,
+    src: Option<&str>,
+    size: Size,
+    slot: ElementKind,
+    sink: &mut RenderSink<'_>,
+) {
+    sink.buf.push_static("<span class=\"");
+    sink.buf.push_attr_escaped(AVATAR.default_classes());
+    sink.buf.push_static(" ");
+    sink.buf.push_attr_escaped(slot.default_classes());
+    sink.buf.push_static("\" aria-hidden=\"true\"");
     if let Some(size) = size.data_value() {
-        root = root.data(Size::DATA, size);
+        sink.buf.push_static(" data-");
+        sink.buf.push_static(Size::DATA);
+        sink.buf.push_static("=\"");
+        sink.buf.push_attr_escaped(size);
+        sink.buf.push_static("\"");
     }
-    root = root.child(
-        HtmlSpan::new()
-            .class(AVATAR_FALLBACK.default_classes())
-            .child(Html::text(initials)),
-    );
+    sink.buf.push_static("><span class=\"");
+    sink.buf
+        .push_attr_escaped(AVATAR_FALLBACK.default_classes());
+    sink.buf.push_static("\">");
+    sink.buf.push_escaped(initials);
+    sink.buf.push_static("</span>");
     if let Some(src) = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src)) {
-        root = root.child(
-            HtmlImg::new()
-                .class(AVATAR_IMAGE.default_classes())
-                .src(src)
-                .alt("")
-                .loading("lazy")
-                .data("livecell-hide-broken", ""),
-        );
+        sink.buf.push_static("<img class=\"");
+        sink.buf.push_attr_escaped(AVATAR_IMAGE.default_classes());
+        sink.buf.push_static("\" src=\"");
+        sink.buf.push_attr_escaped(src);
+        sink.buf
+            .push_static("\" alt=\"\" loading=\"lazy\" data-livecell-hide-broken=\"\">");
     }
-    root.to_html().style(media_style())
+    sink.buf.push_static("</span>");
+    push_style(sink, media_style());
 }
 
 crate::sdui::schema::impl_schema_render!(Avatar);

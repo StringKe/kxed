@@ -5,12 +5,12 @@ use super::head::{actions_header, header_cell, leading_headers};
 use super::Frame;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::{ColumnAlign, ColumnFixed};
-use crate::sdui::{Html, HtmlAttributes, HtmlTh, HtmlTr, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
-/// 若当前可见列没有任何列属于已声明的 `ColumnGroup`，返回 `None` 走单级表头。
-pub(super) fn grouped_rows(frame: &Frame<'_>) -> Option<[Html; 2]> {
+/// 若当前可见列没有任何列属于已声明的 `ColumnGroup`，返回 `false` 走单级表头。
+pub(super) fn grouped_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     if frame.table.column_groups.is_empty() {
-        return None;
+        return false;
     }
     let memberships: Vec<Option<usize>> = frame
         .columns
@@ -18,30 +18,22 @@ pub(super) fn grouped_rows(frame: &Frame<'_>) -> Option<[Html; 2]> {
         .map(|col| group_of(frame, &col.column().name))
         .collect();
     if memberships.iter().all(Option::is_none) {
-        return None;
+        return false;
     }
 
-    let mut top = HtmlTr::new()
+    let top_attrs = AttrBag::new()
         .class(ElementKind::TABLE_ROW.default_classes())
         .data("header-level", "group");
-    for cell in leading_headers(frame, Some(2)) {
-        top = top.child(cell);
-    }
-
-    let mut leaf = HtmlTr::new()
-        .class(ElementKind::TABLE_ROW.default_classes())
-        .data("header-level", "leaf");
+    sink.buf.push_static("<tr");
+    top_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    leading_headers(frame, Some(2), sink);
 
     let mut idx = 0;
     while idx < frame.columns.len() {
         match memberships[idx] {
             None => {
-                top = top.child(header_cell(
-                    frame,
-                    idx,
-                    frame.columns[idx].column(),
-                    Some(2),
-                ));
+                header_cell(frame, idx, frame.columns[idx].column(), Some(2), sink);
                 idx += 1;
             }
             Some(group_id) => {
@@ -54,20 +46,27 @@ pub(super) fn grouped_rows(frame: &Frame<'_>) -> Option<[Html; 2]> {
                     end += 1;
                 }
                 let span = (end - idx) as u32;
-                top = top.child(group_cell(frame, group_id, idx, end, span, fixed));
-                for pos in idx..end {
-                    leaf = leaf.child(header_cell(frame, pos, frame.columns[pos].column(), None));
-                }
+                group_cell(frame, group_id, idx, end, span, fixed, sink);
                 idx = end;
             }
         }
     }
+    actions_header(frame, Some(2), sink);
+    sink.buf.push_static("</tr>");
 
-    if let Some(actions) = actions_header(frame, Some(2)) {
-        top = top.child(actions);
+    let leaf_attrs = AttrBag::new()
+        .class(ElementKind::TABLE_ROW.default_classes())
+        .data("header-level", "leaf");
+    sink.buf.push_static("<tr");
+    leaf_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    for (pos, membership) in memberships.iter().enumerate() {
+        if membership.is_some() {
+            header_cell(frame, pos, frame.columns[pos].column(), None, sink);
+        }
     }
-
-    Some([top.to_html(), leaf.to_html()])
+    sink.buf.push_static("</tr>");
+    true
 }
 
 fn group_of(frame: &Frame<'_>, name: &str) -> Option<usize> {
@@ -85,23 +84,27 @@ fn group_cell(
     end: usize,
     span: u32,
     fixed: Option<ColumnFixed>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let group = &frame.table.column_groups[group_id];
     let label = group.label.get(&frame.ctx);
     let sticky = group_sticky(frame, start, end, fixed);
-    let mut attrs = HtmlAttributes::new()
+    let mut attrs = AttrBag::new()
         .class(ElementKind::TABLE_HEADER_CELL.default_classes())
         .class("kxed-table-column-group")
         .class("kxed-table-group-col");
     if let Some(align) = group.align {
         attrs = attrs.class(align_class(align));
     }
-    HtmlTh::new()
-        .with_attributes(sticky.styled(attrs))
-        .scope("colgroup")
-        .colspan(span)
-        .child(Html::text(&label))
-        .to_html()
+    let attrs = sticky
+        .styled(attrs)
+        .attr("scope", "colgroup")
+        .attr("colspan", span.to_string());
+    sink.buf.push_static("<th");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(&label);
+    sink.buf.push_static("</th>");
 }
 
 /// 组头在固定列上的 sticky 偏移与边缘阴影：Start 取组内首列偏移、末列边缘；End 取组内末列偏移、首列边缘。

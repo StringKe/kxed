@@ -266,7 +266,7 @@ macro_rules! column_builders {
             /// 取值旁边的装饰图标。schema 层不自带图标集，图标由产品提供。
             pub fn icon(
                 mut self,
-                icon: impl $crate::sdui::IntoClosure<$crate::sdui::Html>,
+                icon: impl $crate::sdui::IntoClosure<$crate::sdui::PreEscaped<String>>,
             ) -> Self {
                 self.column.icon = Some(icon.into_closure());
                 self.column.assets = std::mem::take(&mut self.column.assets)

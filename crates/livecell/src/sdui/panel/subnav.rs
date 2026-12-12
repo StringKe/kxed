@@ -5,7 +5,7 @@ use super::hook_slots::wrap_page;
 use super::navigation::NavigationItem;
 use crate::hooks::PageHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlA, HtmlNav, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 /// 二级导航摆放位置：内容区顶部横排或左侧子侧栏。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -71,50 +71,69 @@ impl SubNavigation {
         self.items.is_empty()
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.items.is_empty() {
-            return Html::default();
+            return;
         }
         let label = self
             .label
             .as_ref()
             .map_or_else(|| ctx.sdui("sdui-subnav"), |label| label.get(ctx));
-        let mut nav = HtmlNav::new()
-            .class(ElementKind::SUB_NAVIGATION.default_classes())
-            .aria("label", label)
-            .data("kxed-subnav-position", self.position.as_str());
-        nav = nav.children(self.items.iter().map(|item| self.entry(item, ctx)));
-        let nav = nav
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/panel-page-nav.css"));
         wrap_page(
             ctx,
             PageHook::SubNavigationBefore,
-            nav,
             PageHook::SubNavigationAfter,
-        )
+            sink,
+            |sink| {
+                let attrs = AttrBag::new()
+                    .class(ElementKind::SUB_NAVIGATION.default_classes())
+                    .aria("label", label)
+                    .data("kxed-subnav-position", self.position.as_str());
+                sink.buf.push_static("<nav");
+                attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                for item in &self.items {
+                    self.render_entry(item, ctx, sink);
+                }
+                sink.buf.push_static("</nav>");
+                push_style(sink, crate::sdui::style!(file: "assets/panel-page-nav.css"));
+            },
+        );
     }
 
-    fn entry(&self, item: &NavigationItem, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_entry(
+        &self,
+        item: &NavigationItem,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         if !item.visible.get(ctx) {
-            return Html::default();
+            return;
         }
-        let text = Html::text(&item.label.get(ctx));
+        let text = item.label.get(ctx);
         let url = item.url_path();
         if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
-            return HtmlSpan::new()
-                .class(ElementKind::SUB_NAV_ITEM.default_classes())
-                .child(text)
-                .to_html();
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::SUB_NAV_ITEM.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&text);
+            sink.buf.push_static("</span>");
+            return;
         }
-        let mut link = HtmlA::new()
+        let mut attrs = AttrBag::new()
             .class(ElementKind::SUB_NAV_ITEM.default_classes())
-            .href(url)
-            .data("livecell-navigate", "")
-            .child(text);
+            .attr("href", url)
+            .data("livecell-navigate", "");
         if item.is_active(&self.current_path) {
-            link = link.aria("current", "page").data("kxed-active", "true");
+            attrs = attrs
+                .aria("current", "page")
+                .data("kxed-active", "true");
         }
-        link.to_html()
+        sink.buf.push_static("<a");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</a>");
     }
 }

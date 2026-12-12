@@ -4,7 +4,7 @@ use crate::sdui::table::query::{SortDirection, TableCapabilities, TableQuery, Ta
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{NumberColumn, Table, TextColumn};
-use crate::sdui::{Button, ComponentEvent, ComponentOperation, SchemaComponent};
+use crate::sdui::{Button, ComponentEvent, ComponentOperation, SchemaComponentExt};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -39,7 +39,7 @@ async fn make_state(query: Option<&str>, capabilities: TableCapabilities) -> Tab
 }
 
 fn render_html(table: Table) -> String {
-    table.render_schema(&Render::empty().ctx()).into_string()
+    table.render_schema_to_string(&Render::empty().ctx())
 }
 
 #[tokio::test]
@@ -178,8 +178,7 @@ async fn runtime_pin_unpin_updates_state_url_and_column_panel() {
     let zh_html = Table::make(&reloaded)
         .column(TextColumn::make("team"))
         .pinnable_columns()
-        .render_schema(&ctx.ctx().with_language(&zh, None))
-        .into_string();
+        .render_schema_to_string(&ctx.ctx().with_language(&zh, None));
     assert!(zh_html.contains("固定左侧"), "{zh_html}");
     assert!(zh_html.contains("固定右侧"), "{zh_html}");
     assert!(zh_html.contains("取消固定"), "{zh_html}");

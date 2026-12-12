@@ -3,15 +3,23 @@
 use crate::sdui::widgets::{
     ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, StatWidget,
 };
-use crate::sdui::Color;
+use crate::sdui::{render_with_assets, Color, ViewAsset};
 use serde_json::{json, Value};
 
 fn render(chart: ChartWidget) -> String {
-    chart.render().into_string()
+    chart.render_to_string()
+}
+
+fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
+    assets.items().iter().any(|asset| match asset {
+        ViewAsset::StyleSheet { href, .. } => href.ends_with(suffix),
+        ViewAsset::Script { src, .. } => src.ends_with(suffix),
+        _ => false,
+    })
 }
 
 fn payload_of(chart: &ChartWidget) -> Value {
-    let html = chart.render().into_string();
+    let html = chart.render_to_string();
     let tag_pos = html
         .find("data-livecell-island-payload=\"\"")
         .expect("island payload script");
@@ -75,17 +83,18 @@ fn doughnut_chart_uses_ring_radius_and_splits_by_positive_total() {
 
 #[test]
 fn charts_attach_echarts_assets_on_demand_and_stat_widgets_do_not() {
-    let chart_html = ChartWidget::make(ChartKind::Bar)
-        .series(ChartSeries::new("Revenue", [1.0, 2.0]))
-        .render();
-    assert!(chart_html.assets().file("vendor/echarts.min.js").is_some());
-    assert!(chart_html.assets().file("echarts-driver.js").is_some());
-    assert!(chart_html.assets().file("chart.css").is_some());
-    assert!(chart_html.assets().file("island.css").is_some());
+    let chart = ChartWidget::make(ChartKind::Bar)
+        .series(ChartSeries::new("Revenue", [1.0, 2.0]));
+    let (_, chart_assets) = render_with_assets(|sink| chart.render(sink));
+    assert!(has_asset(&chart_assets, "vendor/echarts.min.js"));
+    assert!(has_asset(&chart_assets, "echarts-driver.js"));
+    assert!(has_asset(&chart_assets, "chart.css"));
+    assert!(has_asset(&chart_assets, "island.css"));
 
-    let stat_html = StatWidget::make().render();
-    assert!(stat_html.assets().file("vendor/echarts.min.js").is_none());
-    assert!(stat_html.assets().file("echarts-driver.js").is_none());
+    let stat = StatWidget::make();
+    let (_, stat_assets) = render_with_assets(|sink| stat.render(sink));
+    assert!(!has_asset(&stat_assets, "vendor/echarts.min.js"));
+    assert!(!has_asset(&stat_assets, "echarts-driver.js"));
 }
 
 #[test]
@@ -101,9 +110,8 @@ fn empty_data_renders_message_without_mounting_echarts_island() {
         (unusable, "No data"),
         (hollow, "No data"),
     ] {
-        let html = chart.render();
-        assert!(html.assets().file("vendor/echarts.min.js").is_none());
-        let markup = html.into_string();
+        let (markup, assets) = render_with_assets(|sink| chart.render(sink));
+        assert!(!has_asset(&assets, "vendor/echarts.min.js"));
         assert!(markup.contains(&format!("<p class=\"kxed-chart-empty\">{expected}</p>")));
         assert!(!markup.contains("data-livecell-island-kind=\"kxed.echarts\""));
     }
@@ -119,7 +127,7 @@ fn series_colors_follow_semantic_token_or_whitelist_and_reject_injection() {
     assert_eq!(opt["series"][0]["itemStyle"]["color"], "var(--kxed-danger)");
     assert_eq!(opt["series"][1]["itemStyle"]["color"], "#0f0");
     assert!(opt["series"][2].get("itemStyle").is_none());
-    assert!(!chart.render().into_string().contains("position:fixed"));
+    assert!(!chart.render_to_string().contains("position:fixed"));
 }
 
 #[test]

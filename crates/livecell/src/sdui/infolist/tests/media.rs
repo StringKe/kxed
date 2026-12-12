@@ -2,7 +2,7 @@
 
 use super::render;
 use crate::sdui::infolist::{ColorEntry, IconEntry, ImageEntry};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 use serde_json::json;
 
 #[test]
@@ -10,7 +10,7 @@ fn icon_entries_only_colour_values_that_pass_the_allowlist() {
     let mapped = render(json!({"status": "active"}), |infolist| {
         infolist.entry(
             IconEntry::make("status")
-                .icon("active", Html::text("on"))
+                .icon("active", PreEscaped("on".to_string()))
                 .color("active", "#0a0"),
         )
     });
@@ -21,7 +21,7 @@ fn icon_entries_only_colour_values_that_pass_the_allowlist() {
     let injected = render(json!({"status": "active"}), |infolist| {
         infolist.entry(
             IconEntry::make("status")
-                .icon("active", Html::text("on"))
+                .icon("active", PreEscaped("on".to_string()))
                 .color("active", "red;position:fixed"),
         )
     });
@@ -29,7 +29,7 @@ fn icon_entries_only_colour_values_that_pass_the_allowlist() {
     assert!(!injected.contains("style="));
 
     let unmapped = render(json!({"status": "archived"}), |infolist| {
-        infolist.entry(IconEntry::make("status").icon("active", Html::text("on")))
+        infolist.entry(IconEntry::make("status").icon("active", PreEscaped("on".to_string())))
     });
     assert!(unmapped.contains(">archived</dd>"));
 }
@@ -40,7 +40,7 @@ fn icon_entries_write_the_state_text_next_to_the_icon() {
         render(json!({"on_sale": value}), |infolist| {
             infolist.entry(
                 IconEntry::make("on_sale")
-                    .boolean(Html::text("on"), Html::text("off"))
+                    .boolean(PreEscaped("on".to_string()), PreEscaped("off".to_string()))
                     .boolean_labels("Listed", "Unlisted"),
             )
         })

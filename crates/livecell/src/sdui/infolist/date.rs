@@ -7,7 +7,7 @@ use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::temporal::{
     build_time_element, normalize_temporal_value, split_date, TimeRenderSpec, TimestampUnit,
 };
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 
 /// 日期详情条目（Infolist）。支持 ISO 8601 与 Unix 秒/毫秒时间戳，与 `DateColumn` 共享时区与相对时间语义。
 pub struct DateEntry {
@@ -140,10 +140,11 @@ impl InfolistEntry for DateEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let raw_state = prepared.state();
         if raw_state.is_empty() && self.text.is_none() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         let resolved = prepared.resolved();
         let normalized = if self.calendar_date {
@@ -153,31 +154,32 @@ impl InfolistEntry for DateEntry {
         };
         let custom_text = self.text.as_ref().map(|text| text.get(prepared.ctx()));
         if custom_text.as_deref().is_some_and(str::is_empty) {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         let machine = match &self.datetime {
             Some(datetime) => datetime.get(prepared.ctx()),
             None => normalized,
         };
-        let (time, _localized) = build_time_element(&TimeRenderSpec {
-            machine: &machine,
-            custom_text: custom_text.as_deref(),
-            date_only: self.date_only,
-            calendar_date: self.calendar_date,
-            viewer_time_zone: self.viewer_time_zone,
-            relative: self.relative,
-            with_millis: self.with_millis,
-            utc_tooltip: self.utc_tooltip,
-        });
-        let affix = |slot: &Option<Closure<String>>| {
-            slot.as_ref()
-                .map(|text| Html::text(&text.get(prepared.ctx())))
-        };
-        let parts = affix(&self.prefix)
-            .into_iter()
-            .chain([time])
-            .chain(affix(&self.suffix));
-        Html::fragment(parts)
+        if let Some(prefix) = &self.prefix {
+            sink.buf.push_escaped(&prefix.get(prepared.ctx()));
+        }
+        let _ = build_time_element(
+            &TimeRenderSpec {
+                machine: &machine,
+                custom_text: custom_text.as_deref(),
+                date_only: self.date_only,
+                calendar_date: self.calendar_date,
+                viewer_time_zone: self.viewer_time_zone,
+                relative: self.relative,
+                with_millis: self.with_millis,
+                utc_tooltip: self.utc_tooltip,
+            },
+            sink,
+        );
+        if let Some(suffix) = &self.suffix {
+            sink.buf.push_escaped(&suffix.get(prepared.ctx()));
+        }
     }
 }
 

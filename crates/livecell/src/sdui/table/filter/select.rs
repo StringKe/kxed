@@ -3,7 +3,7 @@
 use super::{contains_option, PreparedFilter, TableFilter};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
 
@@ -182,9 +182,10 @@ impl TableFilter for SelectFilter {
         }
     }
 
-    fn control(&self, filter: &PreparedFilter<'_>) -> Html {
+    fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         if self.multiple {
-            return self.checklist(filter);
+            self.checklist(filter, sink);
+            return;
         }
         let ctx = filter.ctx();
         let value = filter.value(&self.key);
@@ -200,7 +201,7 @@ impl TableFilter for SelectFilter {
         SimpleSelect::new(self.label(ctx), selected)
             .model(filter.target(&self.key))
             .options(options)
-            .render()
+            .render(sink);
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {
@@ -224,65 +225,79 @@ impl TableFilter for SelectFilter {
 impl SelectFilter {
     /// 多选收成与单选同高的触发器，点开是一列勾选框。
     /// 原生 `<select multiple>` 渲染成多行列表框，会把同一行的筛选控件撑成不同高度。
-    fn checklist(&self, filter: &PreparedFilter<'_>) -> Html {
+    fn checklist(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        push_style(sink, crate::sdui::style!(file: "assets/pickers.css"));
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/select-dropdown.css"),
+        );
         let ctx = filter.ctx();
         let value = filter.value(&self.key);
         let label = TableFilter::label(self, ctx);
         let target = filter.target(&self.key);
         let resolved = self.resolved_options(filter);
-        let items = resolved.into_iter().map(|(option_value, option_label)| {
-            let mut input = HtmlInput::new()
-                .class(ElementKind::CHECKBOX.default_classes())
-                .r#type("checkbox")
-                .value(&option_value)
-                .data("livecell-model", &target)
-                .data("livecell-events", "change")
-                .data("livecell-debounce", "0")
-                .data("livecell-value", "array");
-            if contains_option(value, &option_value) {
-                input = input.checked();
-            }
-            HtmlLabel::new()
-                .class(CHECKLIST_OPTION.default_classes())
-                .child(input)
-                .child(Html::text(&option_label))
-                .to_html()
-        });
         let summary = self
             .summary(filter)
             .unwrap_or_else(|| self.placeholder.get(ctx));
-        let dropdown = crate::sdui::overlay::DROPDOWN_TRANSITION
+
+        let root_attrs = AttrBag::new()
+            .class("kxed-picker-root")
+            .data("livecell-field", "")
+            .attr("x-data", "kxedPicker()")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:click.outside", "open=false");
+        let trigger_attrs = AttrBag::new()
+            .attr("type", "button")
+            .class(ElementKind::INPUT.default_classes())
+            .class("kxed-select-trigger")
+            .aria("label", &label)
+            .aria("expanded", "false")
+            .attr("x-bind:aria-expanded", "open")
+            .attr("x-on:click", "open = !open");
+        let mut dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
             .into_iter()
-            .fold(HtmlDiv::new(), |panel, (name, value)| {
+            .fold(AttrBag::new(), |panel, (name, value)| {
                 panel.attr(name, value)
             })
             .class("kxed-select-dropdown")
             .role("group")
             .aria("label", &label)
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .children(items);
-        HtmlDiv::new()
-            .class("kxed-picker-root")
-            .data("livecell-field", "")
-            .attr("x-data", "kxedPicker()")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open=false")
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .class(ElementKind::INPUT.default_classes())
-                    .class("kxed-select-trigger")
-                    .aria("label", &label)
-                    .aria("expanded", "false")
-                    .attr("x-bind:aria-expanded", "open")
-                    .attr("x-on:click", "open = !open")
-                    .child(Html::text(&summary)),
-            )
-            .child(dropdown)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/pickers.css"))
-            .style(crate::sdui::style!(file: "assets/select-dropdown.css"))
+            .attr("x-cloak", "");
+        let _ = &mut dropdown_attrs;
+
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static("><button");
+        trigger_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(&summary);
+        sink.buf.push_static("</button><div");
+        dropdown_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+
+        let label_attrs = AttrBag::new().class(CHECKLIST_OPTION.default_classes());
+        for (option_value, option_label) in resolved {
+            let mut input_attrs = AttrBag::new()
+                .class(ElementKind::CHECKBOX.default_classes())
+                .attr("type", "checkbox")
+                .attr("value", &option_value)
+                .data("livecell-model", &target)
+                .data("livecell-events", "change")
+                .data("livecell-debounce", "0")
+                .data("livecell-value", "array");
+            if contains_option(value, &option_value) {
+                input_attrs = input_attrs.bool_attr("checked", true);
+            }
+            sink.buf.push_static("<label");
+            label_attrs.write_to(sink.buf);
+            sink.buf.push_static("><input");
+            input_attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+            sink.buf.push_escaped(&option_label);
+            sink.buf.push_static("</label>");
+        }
+        sink.buf.push_static("</div></div>");
     }
 }
 

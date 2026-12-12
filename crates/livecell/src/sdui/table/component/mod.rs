@@ -18,7 +18,7 @@ use super::query::TableCapabilities;
 use super::state::TableState;
 use super::wire::TableEdit;
 use crate::sdui::schema::{field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{Assets, ComponentEvent, Html, RenderOperation, Viewer};
+use crate::sdui::{Assets, ComponentEvent, RenderOperation, RenderSink, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -216,8 +216,8 @@ impl Table {
         Ok(cache)
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        super::render::render(self, ctx)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        super::render::render(self, ctx, sink);
     }
 }
 

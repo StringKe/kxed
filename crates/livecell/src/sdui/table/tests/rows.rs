@@ -2,7 +2,7 @@
 
 use super::support::{users, Render};
 use crate::sdui::table::{FilterOption, ImageColumn, SelectFilter, Table, TextColumn};
-use crate::sdui::{Button, RouteSkeleton, SchemaComponent};
+use crate::sdui::{Button, RouteSkeleton, SchemaComponentExt};
 
 fn row<'a>(html: &'a str, key: &str) -> &'a str {
     let start = html
@@ -49,8 +49,7 @@ async fn only_the_rows_named_as_added_carry_the_highlight_marker() {
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
         .added_rows(vec!["2".to_string(), "missing".to_string()])
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert!(
         row(&html, "2").starts_with("<tr class=\"kxed-table-row\" data-livecell-added=\"\""),
         "{html}"
@@ -61,8 +60,7 @@ async fn only_the_rows_named_as_added_carry_the_highlight_marker() {
 
     let plain = Table::make(&state)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert!(!plain.contains("data-livecell-added"));
 }
 
@@ -74,8 +72,7 @@ async fn sdui_inline_controls_use_the_compact_subtle_button() {
         .column(TextColumn::make("name"))
         .reorderable()
         .row_actions([Button::make("Edit").action("edit")])
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     let first = row(&html, "1");
     assert_eq!(
         first.matches("kxed-table-inline-action").count(),

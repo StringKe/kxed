@@ -4,7 +4,7 @@ use super::TreeMarkup;
 use crate::sdui::tree::index::TreeIndex;
 use crate::sdui::tree::node::TreeNode;
 use crate::sdui::tree::search::TreeFilter;
-use crate::sdui::{ElementKind, Html, HtmlDiv, HtmlLi, HtmlP, HtmlSpan, HtmlUl, ToHtml};
+use crate::sdui::{ElementKind, RenderSink, RenderSsr};
 
 pub(super) struct Walk<'a> {
     pub markup: &'a TreeMarkup<'a>,
@@ -13,7 +13,13 @@ pub(super) struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    pub fn nodes(&self, nodes: &[TreeNode], level: usize, under_match: bool) -> Vec<Html> {
+    pub fn nodes(
+        &self,
+        nodes: &[TreeNode],
+        level: usize,
+        under_match: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let shown: Vec<&TreeNode> = nodes
             .iter()
             .filter(|node| {
@@ -22,11 +28,9 @@ impl Walk<'_> {
             })
             .collect();
         let size = shown.len();
-        shown
-            .into_iter()
-            .enumerate()
-            .map(|(position, node)| self.item(node, level, position + 1, size, under_match))
-            .collect()
+        for (position, node) in shown.into_iter().enumerate() {
+            self.item(node, level, position + 1, size, under_match, sink);
+        }
     }
 
     fn item(
@@ -36,123 +40,163 @@ impl Walk<'_> {
         position: usize,
         size: usize,
         under_match: bool,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let markup = self.markup;
         let view = &markup.view;
         let state = markup.state;
         let matched = self.filter.is_some_and(|filter| filter.is_match(&node.id));
         let open = is_open(node, markup, self.filter);
-        let mut item = HtmlLi::new()
-            .class(ElementKind::TREE_ITEM.default_classes())
-            .role("treeitem")
-            .data(
-                "livecell-key",
-                format!("tree:{}:{}", state.field_root(), node.id),
-            )
-            .data("kxed-tree-id", node.id.as_str())
-            .aria("level", level.to_string())
-            .aria("setsize", size.to_string())
-            .aria("posinset", position.to_string())
-            .tabindex(if self.focus == Some(node.id.as_str()) {
-                0
-            } else {
-                -1
-            });
+        sink.buf.push_static("<li class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TREE_ITEM.default_classes());
+        sink.buf
+            .push_static("\" role=\"treeitem\" data-livecell-key=\"tree:");
+        sink.buf.push_attr_escaped(state.field_root());
+        sink.buf.push_static(":");
+        sink.buf.push_attr_escaped(&node.id);
+        sink.buf.push_static("\" data-kxed-tree-id=\"");
+        sink.buf.push_attr_escaped(&node.id);
+        sink.buf.push_static("\" aria-level=\"");
+        sink.buf.push_usize(level);
+        sink.buf.push_static("\" aria-setsize=\"");
+        sink.buf.push_usize(size);
+        sink.buf.push_static("\" aria-posinset=\"");
+        sink.buf.push_usize(position);
+        sink.buf.push_static("\" tabindex=\"");
+        sink.buf.push_static(if self.focus == Some(node.id.as_str()) {
+            "0"
+        } else {
+            "-1"
+        });
+        sink.buf.push_static("\"");
         if node.is_expandable() {
-            item = item.aria("expanded", open.to_string());
+            sink.buf.push_static(" aria-expanded=\"");
+            sink.buf.push_static(if open { "true" } else { "false" });
+            sink.buf.push_static("\"");
         }
         if state.is_selectable() {
-            item = item.aria("selected", view.selected.contains(&node.id).to_string());
+            sink.buf.push_static(" aria-selected=\"");
+            sink.buf.push_static(if view.selected.contains(&node.id) {
+                "true"
+            } else {
+                "false"
+            });
+            sink.buf.push_static("\"");
         }
         if state.is_checkable() {
-            item = item.aria("checked", check_value(markup, &node.id));
+            sink.buf.push_static(" aria-checked=\"");
+            sink.buf.push_static(check_value(markup, &node.id));
+            sink.buf.push_static("\"");
         }
         if node.disabled {
-            item = item.aria("disabled", "true");
+            sink.buf.push_static(" aria-disabled=\"true\"");
         } else if markup.interactive && state.is_draggable() {
-            item = item.attr("draggable", "true");
+            sink.buf.push_static(" draggable=\"true\"");
         }
         if matched {
-            item = item.data("kxed-tree-match", "true");
+            sink.buf.push_static(" data-kxed-tree-match=\"true\"");
         }
-        item = item.child(self.row(node, open));
+        sink.buf.push_static(">");
+        self.row(node, open, sink);
         if let Some(error) = state.error(&node.id) {
-            item = item.child(
-                HtmlP::new()
-                    .class(ElementKind::TREE_ERROR.default_classes())
-                    .role("alert")
-                    .child(Html::text(error)),
-            );
+            sink.buf.push_static("<p class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TREE_ERROR.default_classes());
+            sink.buf.push_static("\" role=\"alert\">");
+            sink.buf.push_escaped(error);
+            sink.buf.push_static("</p>");
         }
         if open {
             let children = node.children.as_deref().unwrap_or_default();
-            let group = HtmlUl::new()
-                .class(ElementKind::TREE_GROUP.default_classes())
-                .role("group")
-                .children(self.nodes(children, level + 1, under_match || matched));
-            item = item.child(group);
+            sink.buf.push_static("<ul class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TREE_GROUP.default_classes());
+            sink.buf.push_static("\" role=\"group\">");
+            self.nodes(children, level + 1, under_match || matched, sink);
+            sink.buf.push_static("</ul>");
         }
-        item.to_html()
+        sink.buf.push_static("</li>");
     }
 
-    fn row(&self, node: &TreeNode, open: bool) -> Html {
+    fn row(&self, node: &TreeNode, open: bool, sink: &mut RenderSink<'_>) {
         let markup = self.markup;
         let state = markup.state;
         let enabled = markup.interactive && !node.disabled;
         let params = serde_json::to_string(&[node.id.as_str()]).expect("tree node id serializes");
-        let action = |span: HtmlSpan, operation: &str, allowed: bool| {
-            if allowed {
-                span.data("livecell-click", state.action(operation))
-                    .data("livecell-params", params.clone())
-            } else {
-                span
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TREE_ROW.default_classes());
+        sink.buf.push_static("\"><span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TREE_TOGGLE.default_classes());
+        sink.buf.push_static("\" data-state=\"");
+        if node.is_expandable() {
+            sink.buf.push_static(if open { "open" } else { "closed" });
+            sink.buf.push_static("\"");
+            if markup.interactive {
+                sink.buf.push_static(" data-livecell-click=\"");
+                sink.buf.push_attr_escaped(&state.action("toggle"));
+                sink.buf.push_static("\" data-livecell-params=\"");
+                sink.buf.push_attr_escaped(&params);
+                sink.buf.push_static("\"");
             }
-        };
-        let mut row = HtmlDiv::new().class(ElementKind::TREE_ROW.default_classes());
-        let toggle = HtmlSpan::new().class(ElementKind::TREE_TOGGLE.default_classes());
-        row = row.child(if node.is_expandable() {
-            action(
-                toggle.data("state", if open { "open" } else { "closed" }),
-                "toggle",
-                markup.interactive,
-            )
         } else {
-            toggle.data("state", "leaf")
-        });
+            sink.buf.push_static("leaf\"");
+        }
+        sink.buf.push_static("></span>");
         if state.is_checkable() {
-            let checkbox = HtmlSpan::new()
-                .class(ElementKind::TREE_CHECKBOX.default_classes())
-                .data("state", check_value(markup, &node.id));
-            row = row.child(action(checkbox, "check", enabled));
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TREE_CHECKBOX.default_classes());
+            sink.buf.push_static("\" data-state=\"");
+            sink.buf.push_static(check_value(markup, &node.id));
+            sink.buf.push_static("\"");
+            if enabled {
+                sink.buf.push_static(" data-livecell-click=\"");
+                sink.buf.push_attr_escaped(&state.action("check"));
+                sink.buf.push_static("\" data-livecell-params=\"");
+                sink.buf.push_attr_escaped(&params);
+                sink.buf.push_static("\"");
+            }
+            sink.buf.push_static("></span>");
         }
         if markup.show_icon {
             if let Some(icon) = &node.icon {
-                row = row.child(
-                    HtmlSpan::new()
-                        .class(ElementKind::TREE_ICON.default_classes())
-                        .child(icon.clone()),
-                );
+                sink.buf.push_static("<span class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::TREE_ICON.default_classes());
+                sink.buf.push_static("\">");
+                icon.render_to(sink);
+                sink.buf.push_static("</span>");
             }
         }
-        let text = match self.filter {
-            Some(filter) => filter.highlight(&node.label),
-            None => Html::text(&node.label),
-        };
         let selects = enabled && (state.is_selectable() || state.is_checkable());
         let operation = if state.is_selectable() {
             "select"
         } else {
             "check"
         };
-        let mut label = action(
-            HtmlSpan::new().class(ElementKind::TREE_LABEL.default_classes()),
-            operation,
-            selects,
-        );
-        if selects && markup.close_on_select {
-            label = label.attr("x-on:click", "open = false");
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TREE_LABEL.default_classes());
+        sink.buf.push_static("\"");
+        if selects {
+            sink.buf.push_static(" data-livecell-click=\"");
+            sink.buf.push_attr_escaped(&state.action(operation));
+            sink.buf.push_static("\" data-livecell-params=\"");
+            sink.buf.push_attr_escaped(&params);
+            sink.buf.push_static("\"");
+            if markup.close_on_select {
+                sink.buf.push_static(" x-on:click=\"open = false\"");
+            }
         }
-        row.child(label.child(text)).to_html()
+        sink.buf.push_static(">");
+        match self.filter {
+            Some(filter) => filter.highlight(&node.label, sink.buf),
+            None => sink.buf.push_escaped(&node.label),
+        }
+        sink.buf.push_static("</span></div>");
     }
 }
 

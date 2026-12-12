@@ -1,7 +1,6 @@
 //! 帮助弹窗的内容块：图文 `HelpCallout` 与嵌入视频 `HelpVideo`。
 
-use crate::sdui::elements::{HtmlDiv, HtmlElement, HtmlImg, HtmlP, ToHtml};
-use crate::sdui::Html;
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
 /// 图文 Callout 的语义色调。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,33 +53,30 @@ impl HelpCallout {
         self
     }
 
-    pub(super) fn render(&self) -> Html {
-        let mut block = HtmlDiv::new()
-            .class("kxed-help-callout")
-            .data("kxed-callout-tone", self.tone.as_str())
-            .child(
-                HtmlP::new()
-                    .class("kxed-help-callout-title")
-                    .child(Html::text(&self.title)),
-            )
-            .child(
-                HtmlP::new()
-                    .class("kxed-help-callout-body")
-                    .child(Html::text(&self.body)),
-            );
+    pub(super) fn render(&self, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_static("<div class=\"kxed-help-callout\" data-kxed-callout-tone=\"");
+        sink.buf.push_static(self.tone.as_str());
+        sink.buf
+            .push_static("\"><p class=\"kxed-help-callout-title\">");
+        sink.buf.push_escaped(&self.title);
+        sink.buf
+            .push_static("</p><p class=\"kxed-help-callout-body\">");
+        sink.buf.push_escaped(&self.body);
+        sink.buf.push_static("</p>");
         if let Some(url) = self
             .image_url
             .as_deref()
             .filter(|url| crate::sdui::url::is_safe_href(url))
         {
-            block = block.child(
-                HtmlImg::new()
-                    .class("kxed-help-callout-image")
-                    .src(url)
-                    .alt(&self.image_alt),
-            );
+            sink.buf
+                .push_static("<img class=\"kxed-help-callout-image\" src=\"");
+            sink.buf.push_attr_escaped(url);
+            sink.buf.push_static("\" alt=\"");
+            sink.buf.push_attr_escaped(&self.image_alt);
+            sink.buf.push_static("\">");
         }
-        block.to_html()
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -127,44 +123,45 @@ impl HelpVideo {
         self
     }
 
-    pub(super) fn render(&self) -> Html {
+    pub(super) fn render(&self, sink: &mut RenderSink<'_>) {
         if !is_safe_media_url(&self.src) {
-            return Html::default();
+            return;
         }
-        let media = if self.embed {
-            HtmlElement::new("iframe")
+        sink.buf.push_static("<figure class=\"kxed-help-video\">");
+        if self.embed {
+            let attrs = AttrBag::new()
                 .class("kxed-help-video-frame")
                 .attr("src", &self.src)
-                .attr("title", &self.title)
+                .title(&self.title)
                 .attr("loading", "lazy")
                 .attr(
                     "sandbox",
                     "allow-scripts allow-same-origin allow-presentation",
-                )
-                .to_html()
+                );
+            sink.buf.push_static("<iframe");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static("></iframe>");
         } else {
-            let mut video = HtmlElement::new("video")
+            let mut attrs = AttrBag::new()
                 .class("kxed-help-video-player")
                 .attr("src", &self.src)
                 .attr("controls", "")
                 .attr("preload", "metadata")
                 .aria("label", &self.title);
             if let Some(poster) = self.poster.as_deref().filter(|u| is_safe_media_url(u)) {
-                video = video.attr("poster", poster);
+                attrs = attrs.attr("poster", poster);
             }
-            video.to_html()
-        };
-        let mut figure = HtmlElement::new("figure")
-            .class("kxed-help-video")
-            .child(media);
-        if let Some(caption) = &self.caption {
-            figure = figure.child(
-                HtmlElement::new("figcaption")
-                    .class("kxed-help-video-caption")
-                    .child(Html::text(caption)),
-            );
+            sink.buf.push_static("<video");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static("></video>");
         }
-        figure.to_html()
+        if let Some(caption) = &self.caption {
+            sink.buf
+                .push_static("<figcaption class=\"kxed-help-video-caption\">");
+            sink.buf.push_escaped(caption);
+            sink.buf.push_static("</figcaption>");
+        }
+        sink.buf.push_static("</figure>");
     }
 }
 
@@ -179,15 +176,15 @@ fn is_safe_media_url(url: &str) -> bool {
 pub enum HelpContent {
     Callout(HelpCallout),
     Video(HelpVideo),
-    Html(Html),
+    RawHtml(String),
 }
 
 impl HelpContent {
-    pub(super) fn render(&self) -> Html {
+    pub(super) fn render(&self, sink: &mut RenderSink<'_>) {
         match self {
-            Self::Callout(callout) => callout.render(),
-            Self::Video(video) => video.render(),
-            Self::Html(html) => html.clone(),
+            Self::Callout(callout) => callout.render(sink),
+            Self::Video(video) => video.render(sink),
+            Self::RawHtml(html) => sink.buf.push_raw(html),
         }
     }
 }

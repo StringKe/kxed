@@ -6,13 +6,13 @@ use crate::sdui::panel::{
     AppLayout, Brand, NavigationItem, NavigationMode, PageHeader, PageLayout, PanelLayout,
     SubNavigation, ThemeSwitch,
 };
-use crate::sdui::{Html, RenderCtx, RenderOperation, Schema, SchemaRender, Viewer};
+use crate::sdui::{RenderCtx, RenderOperation, Schema, SchemaNode, SchemaRender, Viewer};
 use serde_json::Value;
 
 fn render_with_hooks(
     registry: &RenderHookRegistry,
     ambient: HookAmbient<'_>,
-    render: impl FnOnce(&RenderCtx<'_>) -> Html,
+    render: impl FnOnce(&RenderCtx<'_>) -> String,
 ) -> String {
     let state = Value::Null;
     let viewer = Viewer::authenticated("alice");
@@ -20,7 +20,7 @@ fn render_with_hooks(
     let ctx = base
         .with_schema(&state, &viewer, RenderOperation::Direct)
         .with_hook_runtime(RenderHookRuntime::new(registry, ambient));
-    render(&ctx).into_string()
+    render(&ctx)
 }
 
 fn tag_registry() -> RenderHookRegistry {
@@ -48,7 +48,7 @@ fn tag_registry() -> RenderHookRegistry {
         (ShellHook::Footer, "H_FOOTER"),
     ];
     for (slot, marker) in shell_slots {
-        registry.register(slot, move |_| Some(Html::text(marker)));
+        registry.register(slot, move |_, sink| sink.buf.push_static(marker));
     }
     let page_slots = [
         (PageHook::ContentBefore, "H_CONTENT_BEFORE"),
@@ -63,7 +63,7 @@ fn tag_registry() -> RenderHookRegistry {
         (PageHook::SubNavigationAfter, "H_SUBNAV_AFTER"),
     ];
     for (slot, marker) in page_slots {
-        registry.register(slot, move |_| Some(Html::text(marker)));
+        registry.register(slot, move |_, sink| sink.buf.push_static(marker));
     }
     registry
 }
@@ -85,14 +85,14 @@ fn page_layout_wires_shell_and_page_hooks_with_footer_outside_main() {
         &registry,
         HookAmbient::new().with_layout(HookLayoutKind::Page),
         |ctx| {
-            ctx.render(
+            ctx.render_to_string(
                 PageLayout::make()
                     .brand(Brand::make("Acme"))
-                    .header_end(Html::text("HEADER_END_ITEM"))
+                    .header_end(SchemaNode::view("HEADER_END_ITEM"))
                     .theme_switch(ThemeSwitch::make())
                     .heading("Landing")
-                    .child(Html::text("BODY_TEXT"))
-                    .footer(Html::text("EXPLICIT_FOOTER")),
+                    .child(SchemaNode::view("BODY_TEXT"))
+                    .footer(SchemaNode::view("EXPLICIT_FOOTER")),
             )
         },
     );
@@ -143,13 +143,13 @@ fn app_layout_renders_footer_outside_main_and_wraps_sub_navigation() {
         &registry,
         HookAmbient::new().with_layout(HookLayoutKind::App),
         |ctx| {
-            ctx.render(
+            ctx.render_to_string(
                 AppLayout::make()
                     .brand(Brand::make("Acme"))
-                    .topbar_end(Html::text("TOPBAR_ITEM"))
+                    .topbar_end(SchemaNode::view("TOPBAR_ITEM"))
                     .sub_navigation(sub_nav)
                     .heading("Profile")
-                    .child(Html::text("APP_BODY")),
+                    .child(SchemaNode::view("APP_BODY")),
             )
         },
     );
@@ -199,12 +199,12 @@ fn panel_layout_side_top_and_mix_wire_sidebar_topnav_tabs_and_footer() {
         &registry,
         HookAmbient::new().with_layout(HookLayoutKind::PanelSide),
         |ctx| {
-            ctx.render(
+            ctx.render_to_string(
                 PanelLayout::make()
                     .brand(Brand::make("Acme"))
                     .navigation(nav.clone())
                     .tabs_bar()
-                    .child(Html::text("SIDE_BODY")),
+                    .child(SchemaNode::view("SIDE_BODY")),
             )
         },
     );
@@ -244,13 +244,13 @@ fn panel_layout_side_top_and_mix_wire_sidebar_topnav_tabs_and_footer() {
         (NavigationMode::Mix, HookLayoutKind::PanelMix),
     ] {
         let html = render_with_hooks(&registry, HookAmbient::new().with_layout(kind), |ctx| {
-            ctx.render(
+            ctx.render_to_string(
                 PanelLayout::make()
                     .navigation_mode(mode)
                     .brand(Brand::make("Acme"))
                     .navigation(nav.clone())
                     .tabs_bar()
-                    .child(Html::text("MODE_BODY")),
+                    .child(SchemaNode::view("MODE_BODY")),
             )
         });
         assert_order(
@@ -287,10 +287,10 @@ fn page_start_and_end_skip_when_ambient_has_inner_page() {
             .with_layout(HookLayoutKind::PanelSide)
             .with_inner_page(true),
         |ctx| {
-            ctx.render(
+            ctx.render_to_string(
                 PanelLayout::make()
                     .brand(Brand::make("Acme"))
-                    .child(Html::text("INNER_RESOURCE_PAGE")),
+                    .child(SchemaNode::view("INNER_RESOURCE_PAGE")),
             )
         },
     );
@@ -303,16 +303,20 @@ fn page_start_and_end_skip_when_ambient_has_inner_page() {
 #[test]
 fn page_header_renders_actions_container_when_only_hooks_are_registered() {
     let mut registry = RenderHookRegistry::new();
-    registry.register(PageHook::HeaderBefore, |_| Some(Html::text("HDR_BEFORE")));
-    registry.register(PageHook::HeaderAfter, |_| Some(Html::text("HDR_AFTER")));
-    registry.register(PageHook::HeaderActionsBefore, |_| {
-        Some(Html::text("ACT_BEFORE"))
+    registry.register(PageHook::HeaderBefore, |_, sink| {
+        sink.buf.push_static("HDR_BEFORE");
     });
-    registry.register(PageHook::HeaderActionsAfter, |_| {
-        Some(Html::text("ACT_AFTER"))
+    registry.register(PageHook::HeaderAfter, |_, sink| {
+        sink.buf.push_static("HDR_AFTER");
+    });
+    registry.register(PageHook::HeaderActionsBefore, |_, sink| {
+        sink.buf.push_static("ACT_BEFORE");
+    });
+    registry.register(PageHook::HeaderActionsAfter, |_, sink| {
+        sink.buf.push_static("ACT_AFTER");
     });
     let html = render_with_hooks(&registry, HookAmbient::new(), |ctx| {
-        ctx.render(Schema::new().component(PageHeader::make("Orders")))
+        ctx.render_to_string(Schema::new().component(PageHeader::make("Orders")))
     });
     assert_order(
         &html,
@@ -329,6 +333,6 @@ fn page_header_renders_actions_container_when_only_hooks_are_registered() {
         ],
     );
 
-    let empty = PageHeader::make("Orders").render().into_string();
+    let empty = PageHeader::make("Orders").render_to_string();
     assert!(!empty.contains("kxed-panel-header-actions"), "{empty}");
 }

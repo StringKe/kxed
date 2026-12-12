@@ -2,9 +2,8 @@
 
 use crate::i18n::LOCALE_COOKIE;
 use crate::sdui::account::dropdown::{self, DropdownIds};
-use crate::sdui::elements::{HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::Html;
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 
 /// 语言切换下拉菜单中的一个候选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,13 +80,9 @@ impl LocaleSwitch {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.options.is_empty() {
-            return Html::default();
+            return;
         }
         let ids = DropdownIds::new("kxed-locale-switch", "locale");
         let matched = self.match_current();
@@ -100,49 +95,47 @@ impl LocaleSwitch {
             .clone()
             .unwrap_or_else(|| localized_aria_label(ctx, full));
 
-        let trigger = dropdown::trigger(
-            HtmlButton::new()
+        let trigger_attrs = dropdown::trigger(
+            AttrBag::new()
                 .class("kxed-locale-switch-trigger")
                 .aria("label", &aria)
-                .attr("title", full),
+                .title(full),
             &ids,
-        )
-        .child(
-            HtmlSpan::new()
-                .class("kxed-locale-switch-icon")
-                .aria("hidden", "true")
-                .child(crate::sdui::icons::globe()),
-        )
-        .child(
-            HtmlSpan::new()
-                .class("kxed-locale-switch-code")
-                .child(Html::text(&short)),
         );
-
-        let panel = dropdown::panel(
-            HtmlDiv::new()
+        let panel_attrs = dropdown::panel(
+            AttrBag::new()
                 .class("kxed-menu-panel kxed-locale-switch-panel")
                 .data("placement", "bottom-end"),
             &ids,
-        )
-        .children(
-            self.options
-                .iter()
-                .map(|opt| self.render_option(opt, matched)),
         );
-
-        let menu = dropdown::root(HtmlDiv::new().class("kxed-menu"))
-            .data("livecell-key", "locale-switch")
-            .child(trigger)
-            .child(panel);
-
-        HtmlDiv::new()
+        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
+            .data("livecell-key", "locale-switch");
+        let root_attrs = AttrBag::new()
             .class("kxed-locale-switch")
             .data("kxed-locale", &self.current)
-            .data("kxed-locale-cookie", &self.cookie_name)
-            .child(menu)
-            .to_html()
-            .style(crate::sdui::menu::menu_style())
+            .data("kxed-locale-cookie", &self.cookie_name);
+
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static("><div");
+        menu_attrs.write_to(sink.buf);
+        sink.buf.push_static("><button");
+        trigger_attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><span class=\"kxed-locale-switch-icon\" aria-hidden=\"true\">");
+        crate::sdui::icons::globe().render_to(sink);
+        sink.buf
+            .push_static("</span><span class=\"kxed-locale-switch-code\">");
+        sink.buf.push_escaped(&short);
+        sink.buf.push_static("</span></button><div");
+        panel_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        for opt in &self.options {
+            self.render_option(opt, matched, sink);
+        }
+        sink.buf.push_static("</div></div></div>");
+
+        push_style(sink, crate::sdui::menu::menu_style());
     }
 
     fn match_current(&self) -> Option<&LocaleChoice> {
@@ -157,29 +150,27 @@ impl LocaleSwitch {
             })
     }
 
-    fn render_option(&self, opt: &LocaleChoice, matched: Option<&LocaleChoice>) -> Html {
+    fn render_option(
+        &self,
+        opt: &LocaleChoice,
+        matched: Option<&LocaleChoice>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let is_current = matched.is_some_and(|cur| cur.tag == opt.tag);
         let click = switch_click_expression(&opt.tag);
-        HtmlButton::new()
-            .r#type("button")
+        let attrs = AttrBag::new()
+            .attr("type", "button")
             .class("kxed-menu-item kxed-locale-option")
             .role("menuitem")
             .tabindex(-1)
             .data("kxed-locale-option", &opt.tag)
             .aria("current", if is_current { "true" } else { "false" })
-            .attr("x-on:click", click)
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-menu-label")
-                    .child(Html::text(&opt.label)),
-            )
-            .to_html()
-    }
-}
-
-impl SchemaComponent for LocaleSwitch {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
+            .attr("x-on:click", click);
+        sink.buf.push_static("<button");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static("><span class=\"kxed-menu-label\">");
+        sink.buf.push_escaped(&opt.label);
+        sink.buf.push_static("</span></button>");
     }
 }
 

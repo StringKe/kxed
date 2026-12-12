@@ -8,7 +8,7 @@ use super::sparkline::{self, Visual};
 use super::stat_value::{NumberFormat, StatNumber, StatTrend, StatValue};
 use crate::sdui::display::CURRENCY_PRECISION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, PreEscaped, RenderSink};
 use std::time::SystemTime;
 
 /// 一块统计数字。迷你图的取值是已经算好的数，非有限点在绘制时被跳过。
@@ -19,7 +19,7 @@ pub struct Stat {
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
     description: Option<Closure<String>>,
-    icon: Option<Closure<Html>>,
+    icon: Option<Closure<PreEscaped<String>>>,
     color: Option<Closure<Color>>,
     trend: Option<Closure<StatTrend>>,
     trend_inverse: bool,
@@ -85,8 +85,8 @@ impl Stat {
         self
     }
 
-    /// 装饰图标，接受内置 `Icon` 或自定义 `Html`。图标是装饰，标签已经说明了数字含义。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    /// 装饰图标，接受内置 `Icon` 或自定义 `PreEscaped<String>`。图标是装饰，标签已经说明了数字含义。
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }
@@ -212,16 +212,20 @@ impl Stat {
         self
     }
 
-    pub fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_as(ctx, self.loading.get(ctx))
+    pub fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_as(ctx, self.loading.get(ctx), sink);
+    }
+
+    pub fn render_to_string(&self, ctx: &ClosureCtx<'_>) -> String {
+        crate::sdui::render_to_string(|sink| self.render(ctx, sink))
     }
 
     /// 所在卡片整体加载中时按加载态渲染，保留标签与描述，数值换成骨架。
-    pub(super) fn render_loading(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_as(ctx, true)
+    pub(super) fn render_loading(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_as(ctx, true, sink);
     }
 
-    fn render_as(&self, ctx: &ClosureCtx<'_>, loading: bool) -> Html {
+    fn render_as(&self, ctx: &ClosureCtx<'_>, loading: bool, sink: &mut RenderSink<'_>) {
         let trend = self.trend.as_ref().map(|trend| trend.get(ctx));
         // 显示出来的对比文字自带趋势色，数字保持正文色。
         let compare = self.trend_label.is_some() && trend.is_some();
@@ -231,99 +235,118 @@ impl Stat {
             (None, Some(trend)) => Some(trend.color(self.trend_inverse)),
             (None, None) => None,
         };
-        let mut stat = HtmlDiv::new().class(ElementKind::STAT.default_classes());
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::STAT.default_classes());
+        sink.buf.push_static("\"");
         if let Some(color) = color {
             // 颜色写在卡片上，数字与 sparkline 走 currentcolor 继承，标签与描述在 CSS 里已固定为 muted。
-            stat = stat.attr("style", format!("color:{}", color.text_var()));
+            sink.buf.push_static(" style=\"color:");
+            sink.buf.push_attr_escaped(color.text_var());
+            sink.buf.push_static("\"");
         }
         if loading {
-            stat = stat.aria("busy", "true");
+            sink.buf.push_static(" aria-busy=\"true\"");
         }
-        stat = stat.child(
-            HtmlSpan::new()
-                .class(ElementKind::STAT_LABEL.default_classes())
-                .child(self.label(ctx)),
-        );
-        stat = stat.child(if loading {
-            self.skeleton(ctx)
+        sink.buf.push_static(">");
+
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::STAT_LABEL.default_classes());
+        sink.buf.push_static("\">");
+        self.write_label(ctx, sink);
+        sink.buf.push_static("</span>");
+
+        if loading {
+            self.write_skeleton(ctx, sink);
         } else {
-            self.value_row(ctx, trend.filter(|_| !compare))
-        });
+            self.write_value_row(ctx, trend.filter(|_| !compare), sink);
+        }
+
         if let (Some(trend), Some(label), false) =
             (trend.filter(|_| compare), &self.trend_label, loading)
         {
-            stat = stat.child(self.compare(trend, &label.get(ctx)));
+            self.write_compare(trend, &label.get(ctx), sink);
         }
-        if let Some(foot) = self.foot(ctx).filter(|_| !loading) {
-            stat = stat.child(foot);
+        if !loading {
+            self.write_foot(ctx, sink);
         }
         if let Some(description) = &self.description {
-            stat = stat.child(
-                HtmlSpan::new()
-                    .class(ElementKind::STAT_DESCRIPTION.default_classes())
-                    .child(Html::text(&description.get(ctx))),
-            );
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::STAT_DESCRIPTION.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&description.get(ctx));
+            sink.buf.push_static("</span>");
         }
         if let Some(icon) = &self.icon {
-            stat = stat.child(
-                HtmlSpan::new()
-                    .class(ElementKind::STAT_ICON.default_classes())
-                    .aria("hidden", "true")
-                    .child(icon.get(ctx)),
-            );
+            sink.buf.push_static("<span class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::STAT_ICON.default_classes());
+            sink.buf.push_static("\" aria-hidden=\"true\">");
+            sink.buf.push_raw(icon.get(ctx).as_str());
+            sink.buf.push_static("</span>");
         }
-        stat.to_html().style(super::chrome_style())
+        sink.buf.push_static("</div>");
+        push_style(sink, super::chrome_style());
     }
 
     /// 只有数值本身时保持单个 `.kxed-stat-value`，前后缀与趋势出现时才包一层横排容器。
-    fn value_row(&self, ctx: &ClosureCtx<'_>, trend: Option<StatTrend>) -> Html {
+    fn write_value_row(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        trend: Option<StatTrend>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let class = ElementKind::STAT_VALUE.default_classes();
-        let value = match &self.value {
-            StatValue::Text(text) => HtmlSpan::new()
-                .class(class)
-                .child(Html::text(&text.get(ctx)))
-                .to_html(),
-            StatValue::Number(number) => HtmlSpan::new()
-                .class(class)
-                .child(Html::text(&self.format.format(*number, ctx)))
-                .to_html(),
-            StatValue::Countdown(countdown) => countdown.render(class).style(display_style()),
-        };
-        if self.prefix.is_none() && self.suffix.is_none() && trend.is_none() {
-            return value;
+        let has_wrapper = self.prefix.is_some() || self.suffix.is_some() || trend.is_some();
+        if has_wrapper {
+            sink.buf.push_static("<div class=\"kxed-stat-value-row\">");
+            if let Some(trend) = trend {
+                let label = match &self.trend_label {
+                    Some(label) => label.get(ctx),
+                    None => trend.default_label(ctx),
+                };
+                sink.buf.push_static("<span class=\"kxed-stat-trend ");
+                sink.buf.push_attr_escaped(trend.class());
+                sink.buf.push_static("\"><span class=\"kxed-sr-only\">");
+                sink.buf.push_escaped(&label);
+                sink.buf.push_static("</span></span>");
+            }
+            if let Some(prefix) = &self.prefix {
+                sink.buf.push_static("<span class=\"kxed-stat-prefix\">");
+                sink.buf.push_escaped(&prefix.get(ctx));
+                sink.buf.push_static("</span>");
+            }
         }
-        let mut row = HtmlDiv::new().class("kxed-stat-value-row");
-        if let Some(trend) = trend {
-            let label = match &self.trend_label {
-                Some(label) => label.get(ctx),
-                None => trend.default_label(ctx),
-            };
-            row = row.child(
-                HtmlSpan::new()
-                    .class("kxed-stat-trend")
-                    .class(trend.class())
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-sr-only")
-                            .child(Html::text(&label)),
-                    ),
-            );
+        match &self.value {
+            StatValue::Text(text) => {
+                sink.buf.push_static("<span class=\"");
+                sink.buf.push_attr_escaped(class);
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&text.get(ctx));
+                sink.buf.push_static("</span>");
+            }
+            StatValue::Number(number) => {
+                sink.buf.push_static("<span class=\"");
+                sink.buf.push_attr_escaped(class);
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&self.format.format(*number, ctx));
+                sink.buf.push_static("</span>");
+            }
+            StatValue::Countdown(countdown) => {
+                countdown.render(class, sink);
+                push_style(sink, display_style());
+            }
         }
-        if let Some(prefix) = &self.prefix {
-            row = row.child(
-                HtmlSpan::new()
-                    .class("kxed-stat-prefix")
-                    .child(Html::text(&prefix.get(ctx))),
-            );
+        if has_wrapper {
+            if let Some(suffix) = &self.suffix {
+                sink.buf.push_static("<span class=\"kxed-stat-suffix\">");
+                sink.buf.push_escaped(&suffix.get(ctx));
+                sink.buf.push_static("</span>");
+            }
+            sink.buf.push_static("</div>");
+            push_style(sink, display_style());
         }
-        row = row.child(value);
-        if let Some(suffix) = &self.suffix {
-            row = row.child(
-                HtmlSpan::new()
-                    .class("kxed-stat-suffix")
-                    .child(Html::text(&suffix.get(ctx))),
-            );
-        }
-        row.to_html().style(display_style())
     }
 }

@@ -6,7 +6,7 @@ use crate::sdui::i18n::msg;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent, Size,
 };
-use crate::sdui::{Assets, Html, MessageArg};
+use crate::sdui::{Assets, MessageArg, RenderSink, RenderSsr, RenderSsrExt};
 use serde_json::Value;
 
 /// 两侧保留页数的上限。页码序列的长度随它线性增长，上限让单次渲染的 DOM 规模有界。
@@ -164,13 +164,23 @@ impl Pagination {
         self
     }
 
-    pub fn render(&self) -> Html {
-        render::render(self, &ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        render::render(self, &ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for Pagination {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        render::render(self, &ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Pagination {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render::render(self, ctx)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::render(self, ctx, sink);
     }
 }

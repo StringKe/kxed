@@ -6,7 +6,7 @@ use super::InfolistEntry;
 use crate::sdui::display::{number_format_builders, NumberFormat};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::cell_text;
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 数值条目。取值是数字或数字字符串时格式化，其余取值退回原文，空值走 placeholder。
@@ -72,9 +72,10 @@ impl InfolistEntry for NumberEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = prepared.resolved().as_deref().and_then(number) else {
-            return prepared.text_or_placeholder(&prepared.state());
+            prepared.text_or_placeholder(&prepared.state(), sink);
+            return;
         };
         let mut text = self.format.format(prepared.ctx(), value);
         if let Some(prefix) = &self.prefix {
@@ -83,7 +84,7 @@ impl InfolistEntry for NumberEntry {
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(prepared.ctx()));
         }
-        Html::text(&text)
+        sink.buf.push_escaped(&text);
     }
 }
 

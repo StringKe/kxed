@@ -3,51 +3,63 @@
 use super::super::Frame;
 use crate::sdui::schema::{Color, ElementKind, Variant};
 use crate::sdui::table::column::{Column, ColumnFixed};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 use serde_json::json;
 
 /// 渲染单列的「固定左侧 / 固定右侧 / 取消固定」按钮组。
-pub(super) fn pin_controls(frame: &Frame<'_>, column: &Column) -> Html {
+pub(super) fn pin_controls(frame: &Frame<'_>, column: &Column, sink: &mut RenderSink<'_>) {
     let current = frame.effective_pin(column);
     let pin_start = frame.ctx.sdui("sdui-table-pin-left");
     let pin_end = frame.ctx.sdui("sdui-table-pin-right");
     let unpin = frame.ctx.sdui("sdui-table-unpin");
-    HtmlDiv::new()
-        .class("kxed-table-column-pin")
-        .child(pin_button(
-            frame,
-            column,
-            &pin_start,
-            "start",
-            current == Some(ColumnFixed::Start),
-        ))
-        .child(pin_button(
-            frame,
-            column,
-            &pin_end,
-            "end",
-            current == Some(ColumnFixed::End),
-        ))
-        .child(pin_button(frame, column, &unpin, "none", current.is_none()))
-        .to_html()
+    sink.buf
+        .push_static("<div class=\"kxed-table-column-pin\">");
+    pin_button(
+        frame,
+        column,
+        &pin_start,
+        "start",
+        current == Some(ColumnFixed::Start),
+        sink,
+    );
+    pin_button(
+        frame,
+        column,
+        &pin_end,
+        "end",
+        current == Some(ColumnFixed::End),
+        sink,
+    );
+    pin_button(frame, column, &unpin, "none", current.is_none(), sink);
+    sink.buf.push_static("</div>");
 }
 
-fn pin_button(frame: &Frame<'_>, column: &Column, label: &str, side: &str, active: bool) -> Html {
+fn pin_button(
+    frame: &Frame<'_>,
+    column: &Column,
+    label: &str,
+    side: &str,
+    active: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let params = json!([column.name, side]);
-    HtmlButton::new()
+    let attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
         .class(Variant::Ghost.class().unwrap_or_default())
         .data("kxed-size", "sm")
         .data("pin-action", side)
-        .r#type("button")
+        .attr("type", "button")
         .aria("pressed", if active { "true" } else { "false" })
         .aria(
             "label",
             format!("{label}: {}", column.header_label(&frame.ctx)),
         )
         .data("livecell-click", frame.state.pin_column_action())
-        .data("livecell-params", params.to_string())
-        .child(Html::text(label))
-        .to_html()
+        .data("livecell-params", params.to_string());
+    sink.buf.push_static("<button");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</button>");
 }

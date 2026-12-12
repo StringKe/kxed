@@ -11,12 +11,12 @@ mod split;
 mod text;
 
 use super::{Infolist, InfolistEntry, ListEntry, TextEntry};
-use crate::sdui::{ClosureCtx, Html, RenderOperation, SchemaComponent, Viewer};
+use crate::sdui::{ClosureCtx, RenderOperation, RenderSink, SchemaComponentExt, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 fn render(record: Value, build: impl FnOnce(Infolist) -> Infolist) -> String {
-    build(Infolist::make(record)).render().into_string()
+    build(Infolist::make(record)).render_to_string()
 }
 
 /// 渲染上下文的持有者：field store 快照是求值根，记录来源闭包从这里读回整条记录。
@@ -134,8 +134,7 @@ fn the_record_source_is_evaluated_against_the_surrounding_context() {
     let html = Infolist::make(|ctx: &ClosureCtx| ctx.get("user").cloned().unwrap_or_default())
         .entry(TextEntry::make("email"))
         .entry(ListEntry::make("roles"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">a@b.c</dd>"));
     assert!(html.contains("<li class=\"kxed-badge\" data-variant=\"light\">admin</li>"));
@@ -152,8 +151,9 @@ fn third_party_entries_mix_with_built_in_ones() {
             &self.entry
         }
 
-        fn value(&self, prepared: &super::PreparedEntry<'_>) -> Html {
-            Html::text(&prepared.state().chars().rev().collect::<String>())
+        fn value(&self, prepared: &super::PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
+            let reversed: String = prepared.state().chars().rev().collect();
+            sink.buf.push_escaped(&reversed);
         }
     }
 

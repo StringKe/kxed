@@ -7,72 +7,86 @@ use crate::sdui::panel::navigation::render_top_navigation;
 use crate::sdui::panel::tabs_bar::TabsBar;
 use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PanelLayout {
-    pub(super) fn topbar_html(&self, ctx: &ClosureCtx<'_>, drawer: bool) -> Html {
-        let leading = if drawer {
-            self.toggle(ctx)
-        } else {
-            Html::default()
-        };
+    pub(super) fn render_topbar(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        drawer: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let leading = Lazy(|s: &mut RenderSink<'_>| {
+            if drawer {
+                self.render_toggle(ctx, s);
+            }
+        });
         if self.mode == NavigationMode::Side {
-            let mut trailing = Vec::new();
-            // 窄屏侧栏收进抽屉，顶栏左端补一个只有 logo 的品牌位，桌面上由 CSS 隐藏。
-            if let Some(brand) = self.app.page.brand.as_ref().filter(|_| drawer) {
-                trailing.push(
-                    HtmlDiv::new()
-                        .class(ElementKind::PANEL_TOPBAR_BRAND.default_classes())
-                        .child(wrap_brand_in_topbar(
-                            ctx,
-                            brand.clone().hidden_name().render_with_context(ctx),
-                        ))
-                        .to_html(),
-                );
-            }
-            let crumb = self.breadcrumb.render_with_context(ctx);
-            if !crumb.__rendered().is_empty() {
-                trailing.push(crumb);
-            }
-            self.app
-                .render_topbar(ctx, leading, None, Html::fragment(trailing), None, false)
+            let trailing = Lazy(|s: &mut RenderSink<'_>| {
+                // 窄屏侧栏收进抽屉，顶栏左端补一个只有 logo 的品牌位，桌面上由 CSS 隐藏。
+                if let Some(brand) = self.app.page.brand.as_ref().filter(|_| drawer) {
+                    s.buf.push_static("<div class=\"");
+                    s.buf
+                        .push_attr_escaped(ElementKind::PANEL_TOPBAR_BRAND.default_classes());
+                    s.buf.push_static("\">");
+                    let hidden_brand = brand.clone().hidden_name();
+                    wrap_brand_in_topbar(ctx, s, |inner| hidden_brand.render_with_context(ctx, inner));
+                    s.buf.push_static("</div>");
+                }
+                self.breadcrumb.render_with_context(ctx, s);
+            });
+            self.app.render_topbar(
+                ctx,
+                leading,
+                None,
+                trailing,
+                None::<PreEscaped<&'static str>>,
+                false,
+                sink,
+            );
         } else {
-            let nav =
-                render_top_navigation(&self.navigation, ctx, &self.navigation_name(ctx), self.mode);
-            let switcher = self
-                .app_switcher
-                .as_ref()
-                .map(|slot| slot.get(ctx))
-                .filter(|html| !html.__rendered().is_empty());
-            self.app
-                .render_topbar(ctx, leading, switcher, Html::default(), Some(nav), true)
+            let nav_name = self.navigation_name(ctx);
+            let center = Lazy(|s: &mut RenderSink<'_>| {
+                render_top_navigation(&self.navigation, ctx, &nav_name, self.mode, s);
+            });
+            self.app.render_topbar(
+                ctx,
+                leading,
+                self.app_switcher.as_ref(),
+                PreEscaped(""),
+                Some(center),
+                true,
+                sink,
+            );
         }
     }
 
-    fn toggle(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_toggle(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let expanded = (self.default_sidebar_state() == "open").to_string();
-        HtmlButton::new()
+        let attrs = AttrBag::new()
             .class(ElementKind::PANEL_TOGGLE.default_classes())
-            .r#type("button")
+            .attr("type", "button")
             .aria("label", self.toggle_label.get(ctx))
             .aria("controls", SIDEBAR_ID)
             .aria("expanded", expanded)
             .attr("x-ref", "toggle")
             .attr("x-bind:aria-expanded", "sidebar")
-            .attr("x-on:click", "toggle()")
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::PANEL_TOGGLE_ICON.default_classes())
-                    .aria("hidden", "true")
-                    .child(crate::sdui::icons::menu())
-                    .to_html(),
-            )
-            .to_html()
+            .attr("x-on:click", "toggle()");
+        sink.buf.push_static("<button");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static("><span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::PANEL_TOGGLE_ICON.default_classes());
+        sink.buf.push_static("\" aria-hidden=\"true\">");
+        crate::sdui::icons::menu().render_to(sink);
+        sink.buf.push_static("</span></button>");
     }
 
     /// 标签标题依次取 `tab_title`、页头标题、面包屑末段与导航激活分支的末段，都没有时由浏览器用地址代替。
-    pub(super) fn tabs_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let scope = self.tabs_bar.as_ref()?;
+    pub(super) fn render_tabs(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(scope) = self.tabs_bar.as_ref() else {
+            return;
+        };
         let title = self
             .tab_title
             .as_ref()
@@ -106,6 +120,6 @@ impl PanelLayout {
             title,
             home,
         };
-        Some(bar.render(ctx))
+        bar.render(ctx, sink);
     }
 }

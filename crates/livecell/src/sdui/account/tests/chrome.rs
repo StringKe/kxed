@@ -1,7 +1,8 @@
 use super::support::Render;
 use crate::sdui::account::{SimplePage, TenantChoice, TenantSwitcher, UserMenu};
 use crate::sdui::{
-    Action, Html, Link, Schema, SchemaComponent, TextInput, Viewer, ViewerProfile, ViewerTenant,
+    Action, Link, Schema, SchemaComponentExt, SchemaNode, TextInput, Viewer, ViewerProfile,
+    ViewerTenant,
 };
 
 fn menu() -> UserMenu {
@@ -16,7 +17,7 @@ fn menu() -> UserMenu {
 
 #[test]
 fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
-    let html = menu().render().into_string();
+    let html = menu().render_to_string();
 
     assert!(html.contains("src=\"https://cdn.example/ada.png\""));
     assert!(html.contains(
@@ -36,8 +37,7 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
 fn an_unsafe_avatar_url_falls_back_to_initials() {
     let html = UserMenu::make("Ada Lovelace")
         .avatar("javascript:alert(1)")
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(!html.contains("<img"));
     assert!(!html.contains("javascript:"));
@@ -52,15 +52,11 @@ fn user_menu_is_gated_by_authorization() {
     };
 
     let anonymous = Render::empty();
-    assert!(gated()
-        .render_schema(&anonymous.ctx())
-        .into_string()
-        .is_empty());
+    assert!(gated().render_schema_to_string(&anonymous.ctx()).is_empty());
 
     let signed_in = Render::as_viewer(Viewer::authenticated("ada"));
     assert!(gated()
-        .render_schema(&signed_in.ctx())
-        .into_string()
+        .render_schema_to_string(&signed_in.ctx())
         .contains("Ada"));
 }
 
@@ -72,8 +68,7 @@ fn tenant_switcher_marks_the_current_tenant_and_builds_path_urls() {
     ])
     .path_template("/t/{tenant}/orders")
     .heading("Tenants")
-    .render()
-    .into_string();
+    .render_to_string();
 
     assert!(html.contains("href=\"/t/acme/orders\""));
     assert!(html.contains("href=\"/t/globex/orders\""));
@@ -85,8 +80,8 @@ fn tenant_switcher_marks_the_current_tenant_and_builds_path_urls() {
 
 #[test]
 fn account_dropdowns_open_and_close_with_the_menu_slide() {
-    let switcher = TenantSwitcher::make([TenantChoice::new("acme", "Acme")]).render();
-    for html in [menu().render().into_string(), switcher.into_string()] {
+    let switcher = TenantSwitcher::make([TenantChoice::new("acme", "Acme")]).render_to_string();
+    for html in [menu().render_to_string(), switcher] {
         let panel = &html[html.find("role=\"menu\"").unwrap()..];
         assert!(
             panel.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
@@ -107,10 +102,10 @@ fn account_dropdowns_share_the_menu_keyboard_wiring() {
         TenantChoice::new("globex", "Globex"),
     ])
     .key("workspaces")
-    .render();
+    .render_to_string();
     for (html, panel) in [
-        (menu().render().into_string(), "kxed-user-menu-Ada_Lovelace"),
-        (switcher.into_string(), "kxed-tenant-switcher-workspaces"),
+        (menu().render_to_string(), "kxed-user-menu-Ada_Lovelace"),
+        (switcher, "kxed-tenant-switcher-workspaces"),
     ] {
         assert!(html.contains("data-livecell-menu"), "{html}");
         assert!(html.contains("x-data=\"kxedMenu("), "{html}");
@@ -141,8 +136,7 @@ fn account_dropdowns_share_the_menu_keyboard_wiring() {
 fn tenant_ids_outside_the_path_segment_alphabet_never_become_links() {
     let html = TenantSwitcher::make([TenantChoice::new("../admin", "Escape")])
         .path_template("/t/{tenant}")
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(!html.contains("href"));
     assert!(html.contains("aria-disabled=\"true\""));
@@ -153,8 +147,7 @@ fn tenant_ids_outside_the_path_segment_alphabet_never_become_links() {
 fn a_custom_url_builder_replaces_the_path_template() {
     let html = TenantSwitcher::make([TenantChoice::new("acme", "Acme")])
         .url_using(|tenant| format!("/switch?to={}", tenant.id()))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("href=\"/switch?to=acme\""));
 }
@@ -163,8 +156,7 @@ fn a_custom_url_builder_replaces_the_path_template() {
 fn an_empty_tenant_list_says_so() {
     let html = TenantSwitcher::make([])
         .empty_label("No workspaces")
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("kxed-tenant-switcher-empty"));
     assert!(html.contains("No workspaces"));
@@ -173,13 +165,12 @@ fn an_empty_tenant_list_says_so() {
 #[test]
 fn simple_page_stacks_brand_heading_body_and_footer() {
     let html = SimplePage::make()
-        .brand(Html::text("kxed"))
+        .brand(SchemaNode::view("kxed"))
         .heading("Sign in")
         .subheading("Use your account")
         .schema(Schema::new().component(TextInput::make("username")))
         .footer(Schema::new().component(Link::make("Back", "/")))
-        .render()
-        .into_string();
+        .render_to_string();
 
     let order = |needle: &str| html.find(needle).expect("fragment is rendered");
     assert!(order("kxed-simple-page-brand") < order("kxed-simple-page-heading"));
@@ -194,7 +185,7 @@ fn simple_page_stacks_brand_heading_body_and_footer() {
 #[test]
 fn viewer_profile_feeds_the_account_chrome() {
     let blank = ViewerProfile::default();
-    let anonymous_menu = UserMenu::from_profile(&blank).render().into_string();
+    let anonymous_menu = UserMenu::from_profile(&blank).render_to_string();
     assert!(anonymous_menu.contains("Account"));
     assert!(!anonymous_menu.contains("<img"));
     assert!(TenantSwitcher::from_profile(&blank).tenants().is_empty());
@@ -208,15 +199,14 @@ fn viewer_profile_feeds_the_account_chrome() {
             ViewerTenant::new("globex", "Globex"),
         ],
     };
-    let menu = UserMenu::from_profile(&profile).render().into_string();
+    let menu = UserMenu::from_profile(&profile).render_to_string();
     assert!(menu.contains("Ada Lovelace"));
     assert!(menu.contains("src=\"https://cdn.example/ada.png\""));
     assert!(menu.contains("Admin"));
 
     let switcher = TenantSwitcher::from_profile(&profile)
         .path_template("/t/{tenant}/orders")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(switcher.contains("href=\"/t/acme/orders\""));
     assert!(switcher.contains("href=\"/t/globex/orders\""));
     assert!(switcher.contains("kxed-tenant-switcher-current"));
@@ -260,8 +250,7 @@ fn switching_tenants_navigates_by_url_instead_of_mutating_server_state() {
         TenantChoice::new("globex", "Globex"),
     ])
     .path_template("/t/{tenant}/orders")
-    .render()
-    .into_string();
+    .render_to_string();
 
     assert!(html.contains("href=\"/t/globex/orders\""));
     assert!(html.contains("data-livecell-navigate"));

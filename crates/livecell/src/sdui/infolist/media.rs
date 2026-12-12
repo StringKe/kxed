@@ -5,17 +5,17 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::value::css_color;
-use crate::sdui::{Html, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{PreEscaped, RenderSink};
 
 const ICON_LABEL: ElementKind = ElementKind::new("kxed-infolist-icon-label");
 
 /// 图标条目：把取值映射成一段图标 HTML 与一个颜色。schema 层不自带图标集，图标由产品提供。
 pub struct IconEntry {
     entry: Entry,
-    icons: Vec<(String, Closure<Html>)>,
+    icons: Vec<(String, Closure<PreEscaped<String>>)>,
     colors: Vec<(String, Closure<String>)>,
     labels: Vec<(String, Closure<String>)>,
-    fallback: Option<Closure<Html>>,
+    fallback: Option<Closure<PreEscaped<String>>>,
 }
 
 impl IconEntry {
@@ -45,13 +45,21 @@ impl IconEntry {
     }
 
     /// 取值文本化后等于 `value` 时用这个图标。
-    pub fn icon(mut self, value: impl Into<String>, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(
+        mut self,
+        value: impl Into<String>,
+        icon: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
         self.icons.push((value.into(), icon.into_closure()));
         self
     }
 
     /// 布尔取值的两个图标，等价于登记 `true` 与 `false` 两条映射。
-    pub fn boolean(self, truthy: impl IntoClosure<Html>, falsy: impl IntoClosure<Html>) -> Self {
+    pub fn boolean(
+        self,
+        truthy: impl IntoClosure<PreEscaped<String>>,
+        falsy: impl IntoClosure<PreEscaped<String>>,
+    ) -> Self {
         self.icon("true", truthy).icon("false", falsy)
     }
 
@@ -62,7 +70,7 @@ impl IconEntry {
     }
 
     /// 没有任何映射命中时的图标。不设置时退回文本，取值因此不会静默消失。
-    pub fn fallback(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn fallback(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.fallback = Some(icon.into_closure());
         self
     }
@@ -73,38 +81,52 @@ impl InfolistEntry for IconEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let state = prepared.state();
         if state.is_empty() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         let icon = matched(&self.icons, &state).or(self.fallback.as_ref());
         let Some(icon) = icon else {
-            return Html::text(&state);
+            sink.buf.push_escaped(&state);
+            return;
         };
         let label = matched(&self.labels, &state).map(|label| label.get(prepared.ctx()));
-        let mut span = HtmlSpan::new().class(ElementKind::INFOLIST_ICON.default_classes());
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_ICON.default_classes());
+        sink.buf.push_static("\"");
         if label.is_none() {
-            span = span.role("img").aria("label", state.clone());
+            sink.buf.push_static(" role=\"img\" aria-label=\"");
+            sink.buf.push_attr_escaped(&state);
+            sink.buf.push_static("\"");
         }
         if let Some(mapped) = matched(&self.colors, &state).map(|color| color.get(prepared.ctx())) {
             if let Some(color) = css_color(&mapped) {
-                span = span.attr("style", format!("color:{color}"));
+                sink.buf.push_static(" style=\"color:");
+                sink.buf.push_attr_escaped(color);
+                sink.buf.push_static("\"");
             }
         }
+        sink.buf.push_static(">");
         let icon = icon.get(prepared.ctx());
         match label {
             // 文字是可见内容，图标退成装饰，整段由文字读出。
-            Some(label) => span
-                .child(HtmlSpan::new().aria("hidden", "true").child(icon))
-                .child(
-                    HtmlSpan::new()
-                        .class(ICON_LABEL.default_classes())
-                        .child(Html::text(&label)),
-                )
-                .to_html(),
-            None => span.child(icon).to_html(),
+            Some(label) => {
+                sink.buf.push_static("<span aria-hidden=\"true\">");
+                sink.buf.push_raw(icon.as_str());
+                sink.buf.push_static("</span><span class=\"");
+                sink.buf.push_attr_escaped(ICON_LABEL.default_classes());
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(&label);
+                sink.buf.push_static("</span>");
+            }
+            None => {
+                sink.buf.push_raw(icon.as_str());
+            }
         }
+        sink.buf.push_static("</span>");
     }
 }
 
@@ -163,31 +185,43 @@ impl InfolistEntry for ImageEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let source = match &self.src {
             Some(src) => src.get(prepared.ctx()),
             None => prepared.state(),
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留占位。
         if source.is_empty() || !crate::sdui::url::is_safe_href(&source) {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         let alt = match &self.alt {
             Some(alt) => alt.get(prepared.ctx()),
             None => prepared.entry().label_text(prepared.ctx()),
         };
-        let mut image = HtmlImg::new()
-            .class(ElementKind::INFOLIST_IMAGE.default_classes())
-            .src(source)
-            .alt(alt)
-            .loading("lazy");
-        if let Some(size) = self.size {
-            image = image.width(size).height(size);
-        }
+        sink.buf.push_static("<img class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_IMAGE.default_classes());
         if self.circular {
-            image = image.class("kxed-infolist-image-circle");
+            sink.buf.push_static(" kxed-infolist-image-circle");
         }
-        image.to_html()
+        sink.buf.push_static("\" alt=\"");
+        sink.buf.push_attr_escaped(&alt);
+        sink.buf.push_static("\"");
+        if let Some(size) = self.size {
+            sink.buf.push_static(" height=\"");
+            sink.buf.push_u64(u64::from(size));
+            sink.buf.push_static("\"");
+        }
+        sink.buf.push_static(" loading=\"lazy\" src=\"");
+        sink.buf.push_attr_escaped(&source);
+        sink.buf.push_static("\"");
+        if let Some(size) = self.size {
+            sink.buf.push_static(" width=\"");
+            sink.buf.push_u64(u64::from(size));
+            sink.buf.push_static("\"");
+        }
+        sink.buf.push_static(">");
     }
 }
 
@@ -216,21 +250,24 @@ impl InfolistEntry for ColorEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let raw = match &self.color {
             Some(color) => color.get(prepared.ctx()),
             None => prepared.state(),
         };
         let Some(color) = css_color(&raw) else {
-            return prepared.text_or_placeholder(&raw);
+            prepared.text_or_placeholder(&raw, sink);
+            return;
         };
-        let swatch = HtmlSpan::new()
-            .class(ElementKind::INFOLIST_COLOR.default_classes())
-            .attr("style", format!("background:{color}"))
-            .role("img")
-            .aria("label", color)
-            .to_html();
-        Html::fragment([swatch, Html::text(&format!(" {color}"))])
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_COLOR.default_classes());
+        sink.buf.push_static("\" role=\"img\" aria-label=\"");
+        sink.buf.push_attr_escaped(color);
+        sink.buf.push_static("\" style=\"background:");
+        sink.buf.push_attr_escaped(color);
+        sink.buf.push_static("\"></span> ");
+        sink.buf.push_escaped(color);
     }
 }
 

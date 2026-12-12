@@ -6,7 +6,9 @@ use crate::sdui::infolist::text_size_style;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IconPosition, SchemaComponent};
 use crate::sdui::value::{cell_text, truncate};
-use crate::sdui::{Html, HtmlButton, HtmlSpan, Style, ToHtml, Tooltip};
+use crate::sdui::{
+    render_with_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, Style, Tooltip,
+};
 
 /// 列装饰与展示型列的样式。第三方 crate 展开 `column_builders!` 时也要拿到这份 CSS，因此它是函数而不是宏：`style!` 的 include 基准是调用宏的 crate，宏展开在别处会找不到文件。
 pub fn column_style() -> Style {
@@ -81,61 +83,79 @@ impl PreparedColumn<'_> {
 
     /// 单元格内容的统一出口：先贴图标，再按列 URL 或整行行为包链接，最后挂复制按钮。
     /// 复制按钮留在链接外面，`<a>` 里嵌 `<button>` 不是合法的 HTML。
-    pub fn decorated(&self, body: Html) -> Html {
-        let content = self.linked(self.attach_icon(body));
-        match self.copy_button() {
-            Some(button) => Html::fragment([content, button]),
-            None => content,
-        }
+    pub fn decorated(&self, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
+        self.linked(
+            Lazy(|sink: &mut RenderSink<'_>| self.attach_icon(&body, sink)),
+            sink,
+        );
+        self.write_copy_button(sink);
     }
 
     /// 把列的 `cell_title` 写成单元格内容的 SDUI Tooltip：单根元素（如徽章/链接）直接挂 `data-kxed-tooltip-text` 零额外 DOM 节点，纯文本或多兄弟片段由 `Tooltip` 自动包一层 span。
-    pub fn wrap_cell_tooltip(&self, body: Html) -> Html {
+    pub fn wrap_cell_tooltip(&self, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
         let column = self.column();
         match column
             .cell_title(self.ctx())
             .filter(|text| !text.is_empty())
         {
-            Some(text) => Tooltip::html(text, body)
-                .key(format!("cell-{}", hashed_key(&self.field_path())))
-                .render_schema(self.ctx()),
-            None => body,
+            Some(text) => {
+                let (raw_html, assets) = render_with_assets(|inner| body.render_to(inner));
+                sink.assets.extend_assets(&assets);
+                Tooltip::raw_html(text, raw_html)
+                    .key(format!("cell-{}", hashed_key(&self.field_path())))
+                    .render_schema(self.ctx(), sink);
+            }
+            None => body.render_to(sink),
         }
     }
 
     /// 图标是装饰而不是内容：它带 aria-hidden，屏幕阅读器读到的仍然是取值本身。
-    fn attach_icon(&self, body: Html) -> Html {
+    fn attach_icon(&self, body: &impl RenderSsr, sink: &mut RenderSink<'_>) {
         let Some(icon) = &self.column().icon else {
-            return body;
+            body.render_to(sink);
+            return;
         };
-        let icon = HtmlSpan::new()
-            .class(ElementKind::TABLE_CELL_ICON.default_classes())
-            .aria("hidden", "true")
-            .child(icon.get(self.ctx()))
-            .to_html();
+        let write_icon = |sink: &mut RenderSink<'_>| {
+            let attrs = AttrBag::new()
+                .class(ElementKind::TABLE_CELL_ICON.default_classes())
+                .aria("hidden", "true");
+            sink.buf.push_static("<span");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+            icon.get(self.ctx()).render_to(sink);
+            sink.buf.push_static("</span>");
+        };
         match self.column().icon_position {
-            IconPosition::Before => Html::fragment([icon, body]),
-            IconPosition::After => Html::fragment([body, icon]),
+            IconPosition::Before => {
+                write_icon(sink);
+                body.render_to(sink);
+            }
+            IconPosition::After => {
+                body.render_to(sink);
+                write_icon(sink);
+            }
         }
     }
 
     /// 复制按钮是纯客户端行为：它自带 `x-data` 作用域，因此不依赖祖先上是否已有 Alpine 组件，也不回传服务端。复制的是记录原文，不是截断与加缀之后的展示文本。
-    fn copy_button(&self) -> Option<Html> {
+    fn write_copy_button(&self, sink: &mut RenderSink<'_>) {
         if !self.column().copyable.get(self.ctx()) {
-            return None;
+            return;
         }
         let text = self.state();
         if text.is_empty() {
-            return None;
+            return;
         }
-        Some(
-            HtmlButton::new()
-                .r#type("button")
-                .class(ElementKind::COPY_BUTTON.default_classes())
-                .data("livecell-copy", text)
-                .child(Html::text(&self.column().copy_label.get(self.ctx())))
-                .to_html(),
-        )
+        let attrs = AttrBag::new()
+            .attr("type", "button")
+            .class(ElementKind::COPY_BUTTON.default_classes())
+            .data("livecell-copy", text);
+        sink.buf.push_static("<button");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        sink.buf
+            .push_escaped(&self.column().copy_label.get(self.ctx()));
+        sink.buf.push_static("</button>");
     }
 }
 

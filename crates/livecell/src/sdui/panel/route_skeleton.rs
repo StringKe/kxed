@@ -1,6 +1,6 @@
 //! 跨页导航在途时内容区的占位形状。链接与导航条目写成 `data-kxed-skeleton`，runtime 在往返超过 `--kxed-delay-progress` 后据此换上与真实页面同形的占位；没声明的链接用通用页面形状（页头加两张卡片）。
 
-use crate::sdui::HtmlA;
+use crate::sdui::{AttrBag, AttrBagExt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteSkeleton {
@@ -41,9 +41,9 @@ impl RouteSkeleton {
 }
 
 /// 给链接写占位声明：未声明时原样返回。
-pub(crate) fn declare(link: HtmlA, skeleton: Option<RouteSkeleton>) -> HtmlA {
+pub(crate) fn declare(attrs: AttrBag, skeleton: Option<RouteSkeleton>) -> AttrBag {
     match skeleton {
-        Some(skeleton) => link.data("kxed-skeleton", skeleton.token()),
-        None => link,
+        Some(skeleton) => attrs.data("kxed-skeleton", skeleton.token()),
+        None => attrs,
     }
 }

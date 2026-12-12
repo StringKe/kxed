@@ -3,7 +3,7 @@
 use super::{admin_navigation, DenyPrefix};
 use crate::sdui::panel::navigation::NavigationAccess;
 use crate::sdui::panel::{Navigation, NavigationGroup, NavigationItem};
-use crate::sdui::{ClosureCtx, Viewer};
+use crate::sdui::{render_to_string, ClosureCtx, PreEscaped, Viewer};
 use std::future::Ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -51,9 +51,9 @@ fn a_collapsible_group_uses_grid_transition_and_inert_without_x_show() {
         )
         .group(NavigationGroup::make("Fixed").item(NavigationItem::make("Home", "/home")))
         .resolve_public("/");
-    let html =
-        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
+    });
     assert!(!html.contains("x-show=\"expanded\""), "{html}");
     assert!(
         html.contains("x-bind:data-kxed-group-open=\"openState\""),
@@ -145,9 +145,9 @@ fn nested_groups_resolve_render_and_expand_when_descendant_is_active() {
         ["/platform/security/keys"]
     );
 
-    let html =
-        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
+    });
     assert_eq!(
         html.matches("x-data=\"kxedNavGroup()\"").count(),
         3,
@@ -228,12 +228,12 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
             NavigationGroup::make("Sales")
                 .collapsible()
                 .item(NavigationItem::make("orders", "/orders"))
-                .item(NavigationItem::make("Users", "/users").icon(crate::sdui::Html::text("U"))),
+                .item(NavigationItem::make("Users", "/users").icon(PreEscaped("U".to_owned()))),
         )
         .resolve_public("/");
-    let html =
-        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
+    });
     assert!(
         html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">O</span>"),
         "{html}"
@@ -284,9 +284,9 @@ fn same_initial_entries_get_distinct_marks_and_badge_counts_join_the_collapsed_n
             NavigationItem::make("订单统计", "/orders/stats"),
         ])
         .resolve_public("/");
-    let html =
-        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
+    });
     for mark in ["订单", "订统"] {
         let expected =
             format!("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">{mark}</span>");

@@ -5,7 +5,7 @@ use super::active::NavigationActive;
 use super::badge::NavigationBadge;
 use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, IntoClosure};
-use crate::sdui::{Html, Viewer};
+use crate::sdui::{PreEscaped, Viewer};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ pub struct NavigationItem {
     pub(crate) key: String,
     pub(crate) label: Closure<String>,
     pub(crate) url: String,
-    pub(crate) icon: Option<Closure<Html>>,
+    pub(crate) icon: Option<Closure<PreEscaped<String>>>,
     pub(crate) badge: Option<NavigationBadge>,
     pub(crate) sort: i32,
     pub(crate) active: NavigationActive,
@@ -63,7 +63,7 @@ impl NavigationItem {
         self
     }
 
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }

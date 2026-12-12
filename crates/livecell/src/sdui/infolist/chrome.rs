@@ -5,7 +5,7 @@ use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ColumnSpan, ElementKind, FieldSlots};
 use crate::sdui::schema::{IconPosition, Size};
 use crate::sdui::value::cell_text;
-use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
+use crate::sdui::{Assets, PreEscaped, RenderSink};
 use serde_json::Value;
 use std::borrow::Cow;
 
@@ -35,7 +35,7 @@ pub struct Entry {
     pub text_size: Size,
     pub weight: EntryWeight,
     pub color: Option<Closure<Color>>,
-    pub icon: Option<Closure<Html>>,
+    pub icon: Option<Closure<PreEscaped<String>>>,
     pub icon_position: IconPosition,
     /// 值渲染成 badge 药丸形态。
     pub badge: Closure<bool>,
@@ -134,24 +134,26 @@ impl<'a> PreparedEntry<'a> {
         cell_text(self.resolved().as_deref())
     }
 
-    /// 空值占位。placeholder 设成空串时返回空 `Html`，`<dd>` 因此留空。
-    pub fn placeholder(&self) -> Html {
+    /// 空值占位。placeholder 设成空串时不写入任何节点，`<dd>` 因此留空。
+    pub fn placeholder(&self, sink: &mut RenderSink<'_>) {
         let text = self.entry.placeholder.get(&self.ctx);
         if text.is_empty() {
-            return Html::default();
+            return;
         }
-        HtmlSpan::new()
-            .class(ElementKind::INFOLIST_PLACEHOLDER.default_classes())
-            .child(Html::text(&text))
-            .to_html()
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_PLACEHOLDER.default_classes());
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</span>");
     }
 
-    /// 展示文本的统一出口：空串走 placeholder，非空一律经 `Html::text` 转义。
-    pub fn text_or_placeholder(&self, text: &str) -> Html {
+    /// 展示文本的统一出口：空串走 placeholder，非空一律经 `push_escaped` 转义。
+    pub fn text_or_placeholder(&self, text: &str, sink: &mut RenderSink<'_>) {
         if text.is_empty() {
-            self.placeholder()
+            self.placeholder(sink);
         } else {
-            Html::text(text)
+            sink.buf.push_escaped(text);
         }
     }
 }

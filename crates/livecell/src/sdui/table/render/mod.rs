@@ -19,7 +19,7 @@ use super::state::{RowCheckState, TableState};
 use crate::hooks::TableHook;
 use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
+use crate::sdui::{push_assets, push_style, AttrBag, AttrBagExt, RenderSink, Style};
 use std::collections::{HashMap, HashSet};
 
 /// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
@@ -91,7 +91,7 @@ impl Frame<'_> {
     }
 }
 
-pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let selected = table.state.selected(ctx);
     let check_states = table.state.check_states(&selected);
     let columns = visible_columns(table, ctx);
@@ -129,86 +129,65 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         header_labels,
         row_labels,
     };
-    let mut wrap = HtmlDiv::new()
+
+    hooks::render(&frame, TableHook::WrapBefore, sink);
+
+    let mut wrap_attrs = AttrBag::new()
         .class(ElementKind::TABLE_WRAP.default_classes())
         .data("livecell-key", format!("table:{}", frame.state.table()));
     if table.rows.selectable {
         // 行选择按最近的 data-livecell-field 收集 array 形状，选中框分散在各行，承载它的元素必须包住整张表。
-        wrap = wrap.data("livecell-field", frame.state.selected_path());
+        wrap_attrs = wrap_attrs.data("livecell-field", frame.state.selected_path());
     }
     if frame.state.status().is_loading() && !frame.state.records().is_empty() {
-        wrap = wrap.aria("busy", "true");
+        wrap_attrs = wrap_attrs.aria("busy", "true");
     }
     if frame.reorderable {
-        wrap = wrap.data("livecell-reorder", frame.state.reorder_action());
+        wrap_attrs = wrap_attrs.data("livecell-reorder", frame.state.reorder_action());
     }
-    wrap = toolbar::query_wrap(&frame, wrap);
-    if let Some(before) = hooks::render(&frame, TableHook::TabsBefore) {
-        wrap = wrap.child(before);
-    }
-    if let Some(tabs) = tabs::render(&frame) {
-        wrap = wrap.child(tabs);
-    }
-    if let Some(after) = hooks::render(&frame, TableHook::TabsAfter) {
-        wrap = wrap.child(after);
-    }
-    if let Some(form) = toolbar::query_form(&frame) {
-        wrap = wrap.child(form);
-    }
-    if let Some(toolbar) = toolbar::render(&frame) {
-        wrap = wrap.child(toolbar);
-    }
-    if let Some(before) = hooks::render(&frame, TableHook::FilterIndicatorsBefore) {
-        wrap = wrap.child(before);
-    }
-    if let Some(indicators) = toolbar::indicators(&frame) {
-        wrap = wrap.child(indicators);
-    }
-    if let Some(after) = hooks::render(&frame, TableHook::FilterIndicatorsAfter) {
-        wrap = wrap.child(after);
-    }
-    if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Top) {
-        wrap = wrap.child(bar);
-    }
-    if let Some(before) = hooks::render(&frame, TableHook::ContentBefore) {
-        wrap = wrap.child(before);
-    }
-    wrap = wrap.child(scroll_region(&frame));
-    if let Some(after) = hooks::render(&frame, TableHook::ContentAfter) {
-        wrap = wrap.child(after);
-    }
-    if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Bottom) {
-        wrap = wrap.child(bar);
-    }
+    wrap_attrs = toolbar::query_wrap_attrs(&frame, wrap_attrs);
+
+    sink.buf.push_static("<div");
+    wrap_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    toolbar::write_query_wrap_state(&frame, sink);
+    hooks::render(&frame, TableHook::TabsBefore, sink);
+    tabs::render(&frame, sink);
+    hooks::render(&frame, TableHook::TabsAfter, sink);
+    toolbar::query_form(&frame, sink);
+    toolbar::render(&frame, sink);
+    hooks::render(&frame, TableHook::FilterIndicatorsBefore, sink);
+    toolbar::indicators(&frame, sink);
+    hooks::render(&frame, TableHook::FilterIndicatorsAfter, sink);
+    action_bar::render(&frame, ActionBarPosition::Top, sink);
+    hooks::render(&frame, TableHook::ContentBefore, sink);
+    scroll_region(&frame, sink);
+    hooks::render(&frame, TableHook::ContentAfter, sink);
+    action_bar::render(&frame, ActionBarPosition::Bottom, sink);
     if frame.table.rows.selectable {
-        wrap = wrap.child(selection_stats());
+        selection_stats(sink);
     }
-    if let Some(before) = hooks::render(&frame, TableHook::PaginationBefore) {
-        wrap = wrap.child(before);
+    hooks::render(&frame, TableHook::PaginationBefore, sink);
+    pagination::render(&frame, sink);
+    sink.buf.push_static("</div>");
+
+    push_assets(sink, &table.assets);
+    push_style(sink, table_view_style());
+    if table.view.stack_narrow {
+        push_style(sink, crate::sdui::style!(file: "assets/table-stack.css"));
     }
-    if let Some(pagination) = pagination::render(&frame) {
-        wrap = wrap.child(pagination);
-    }
-    let html = wrap
-        .to_html()
-        .with_assets(&table.assets)
-        .style(table_view_style());
-    let html = if table.view.stack_narrow {
-        html.style(crate::sdui::style!(file: "assets/table-stack.css"))
-    } else {
-        html
-    };
-    hooks::wrap_before_after(&frame, TableHook::WrapBefore, html, TableHook::WrapAfter)
+
+    hooks::render(&frame, TableHook::WrapAfter, sink);
 }
 
 /// 横向滚动与固定表头都在这个区域里发生。能横向滚动时 Alpine 按滚动位置标出两侧阴影，固定列只有在确实被内容压住的那一侧才显示阴影。
-fn scroll_region(frame: &Frame<'_>) -> Html {
+fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let view = &frame.table.view;
     let label = frame.table.caption.as_ref().map_or_else(
         || frame.ctx.sdui("sdui-table"),
         |caption| caption.get(&frame.ctx),
     );
-    let mut region = HtmlDiv::new()
+    let mut region = AttrBag::new()
         .class("kxed-table-scroll")
         .role("region")
         .aria("label", label)
@@ -234,7 +213,11 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
             region = region.attr("x-bind:style", "actions");
         }
     }
-    region.child(table_element(frame)).to_html()
+    sink.buf.push_static("<div");
+    region.write_to(sink.buf);
+    sink.buf.push_static(">");
+    table_element(frame, sink);
+    sink.buf.push_static("</div>");
 }
 
 /// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关，最后按列设置的顺序排列，起始侧固定列排到最前、末尾侧固定列排到最后。`visible` 的求值上下文是表级而不是行级。
@@ -290,12 +273,10 @@ pub(super) fn visible_columns<'a>(
     columns
 }
 
-fn selection_stats() -> Html {
-    HtmlDiv::new()
-        .class("kxed-selection-stats")
-        .data("kxed-selection-stats", "")
-        .aria("live", "polite")
-        .to_html()
+fn selection_stats(sink: &mut RenderSink<'_>) {
+    sink.buf.push_static(
+        "<div class=\"kxed-selection-stats\" aria-live=\"polite\" data-kxed-selection-stats=\"\"></div>",
+    );
 }
 
 pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
@@ -306,31 +287,29 @@ pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
             .is_column_visible(&column.name, column.toggled_hidden)
 }
 
-fn table_element(frame: &Frame<'_>) -> Html {
-    let mut element = HtmlTable::new()
+fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    let mut attrs = AttrBag::new()
         .class(ElementKind::TABLE.default_classes())
         .data("density", frame.density().as_str());
     if frame.table.view.max_height.is_some() {
-        element = element.data("sticky-head", "");
+        attrs = attrs.data("sticky-head", "");
     }
     if frame.table.view.stack_narrow {
-        element = element.data("stack", "narrow");
+        attrs = attrs.data("stack", "narrow");
     }
     if let Some(width) = frame.table.view.min_width.as_deref().and_then(css_length) {
-        element = element.attr("style", format!("min-width:{width}"));
+        attrs = attrs.attr("style", format!("min-width:{width}"));
     }
+    sink.buf.push_static("<table");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
     if let Some(caption) = &frame.table.caption {
-        element = element.child(
-            HtmlCaption::new()
-                .child(Html::text(&caption.get(&frame.ctx)))
-                .to_html(),
-        );
+        sink.buf.push_static("<caption>");
+        sink.buf.push_escaped(&caption.get(&frame.ctx));
+        sink.buf.push_static("</caption>");
     }
-    element = element
-        .child(head::render(frame))
-        .child(body::render(frame));
-    if let Some(footer) = summary::footer(frame) {
-        element = element.child(footer);
-    }
-    element.to_html()
+    head::render(frame, sink);
+    body::render(frame, sink);
+    summary::footer(frame, sink);
+    sink.buf.push_static("</table>");
 }

@@ -2,14 +2,19 @@
 //! 顶栏承载品牌、返回入口与右侧工具条，正文居中并支持 `SubNavigation`；`PanelLayout` 直接组合本结构复用顶栏与主内容区。
 
 use super::brand::Brand;
-use super::hook_slots::{shell_hook, wrap_brand_in_topbar, wrap_shell};
-use super::page_layout::{slots, PageLayout};
+use super::hook_slots::{render_shell_hook, wrap_brand_in_topbar, wrap_shell};
+use super::page_layout::{render_slots_with_assets, PageLayout};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
 use crate::hooks::ShellHook;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema};
-use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlHeader, HtmlSpan, Script, Style, ToHtml};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, SchemaComponent, SchemaNode,
+};
+use crate::sdui::{
+    push_assets, render_with_assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    Script, Style,
+};
 
 pub struct AppLayout {
     pub(super) page: PageLayout,
@@ -115,17 +120,17 @@ impl AppLayout {
         self
     }
 
-    pub fn topbar_start(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn topbar_start(mut self, content: impl SchemaComponent) -> Self {
         self.page = self.page.header_start(content);
         self
     }
 
-    pub fn topbar_end(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn topbar_end(mut self, content: impl SchemaComponent) -> Self {
         self.page = self.page.header_end(content);
         self
     }
 
-    pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn header_action(mut self, content: impl SchemaComponent) -> Self {
         self.page = self.page.header_action(content);
         self
     }
@@ -135,18 +140,23 @@ impl AppLayout {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
         self.page = self.page.child(child);
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.page = self.page.children(children);
         self
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut root = HtmlDiv::new()
+    pub fn footer(mut self, content: impl SchemaComponent) -> Self {
+        self.page = self.page.footer(content);
+        self
+    }
+
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let mut root_attrs = AttrBag::new()
             .class(ElementKind::PANEL.default_classes())
             .class("kxed-app-layout")
             .data("kxed-layout", "app")
@@ -159,124 +169,159 @@ impl AppLayout {
                 },
             )
             .data("kxed-content", self.page.width.name())
-            .attr("style", self.page.width.style())
-            .child(PageLayout::skip_link(ctx));
-        if let Some(start) = shell_hook(ctx, ShellHook::LayoutStart) {
-            root = root.child(start);
-        }
+            .attr("style", self.page.width.style());
         if let Some(base) = &self.page.base_path {
-            root = root.data("livecell-base", base);
+            root_attrs = root_attrs.data("livecell-base", base);
         }
         if let Some(doc_title) = self.page.document_title(ctx, None) {
-            root = root.data("kxed-title", doc_title);
+            root_attrs = root_attrs.data("kxed-title", doc_title);
         }
-        let mut main_col = HtmlDiv::new()
-            .class(ElementKind::PANEL_MAIN.default_classes())
-            .child(self.render_content(ctx, Html::default()));
-        if let Some(footer) = self.page.footer_html(ctx) {
-            main_col = main_col.child(footer);
-        }
-        root = root
-            .child(self.render_topbar(ctx, Html::default(), None, Html::default(), None, true))
-            .child(main_col.to_html());
-        if let Some(end) = shell_hook(ctx, ShellHook::LayoutEnd) {
-            root = root.child(end);
-        }
-        root.to_html().with_assets(&self.page.assets)
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        PageLayout::render_skip_link(ctx, sink);
+        render_shell_hook(ctx, ShellHook::LayoutStart, sink);
+        self.render_topbar(
+            ctx,
+            PreEscaped(""),
+            None,
+            PreEscaped(""),
+            None::<PreEscaped<&'static str>>,
+            true,
+            sink,
+        );
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::PANEL_MAIN.default_classes());
+        sink.buf.push_static("\">");
+        self.render_content(ctx, PreEscaped(""), sink);
+        self.page.render_footer(ctx, sink);
+        sink.buf.push_static("</div>");
+        render_shell_hook(ctx, ShellHook::LayoutEnd, sink);
+        sink.buf.push_static("</div>");
+        push_assets(sink, &self.page.assets);
     }
 
     /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：左侧排布启动器、返回、应用切换器、品牌与前置槽，中间放主导航，右侧复用 `PageLayout::render_topbar_end`。
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn render_topbar(
         &self,
         ctx: &ClosureCtx<'_>,
-        start_leading: Html,
-        app_switcher: Option<Html>,
-        start_trailing: Html,
-        center: Option<Html>,
+        start_leading: impl RenderSsr,
+        app_switcher: Option<&SchemaNode>,
+        start_trailing: impl RenderSsr,
+        center: Option<impl RenderSsr>,
         include_brand: bool,
-    ) -> Html {
-        let mut start = HtmlDiv::new().class(ElementKind::PANEL_TOPBAR_START.default_classes());
-        if !start_leading.__rendered().is_empty() {
-            start = start.child(start_leading);
-        }
-        if let Some(hook_start) = shell_hook(ctx, ShellHook::TopbarStart) {
-            start = start.child(hook_start);
-        }
-        let launcher = self.app_launcher_html(ctx);
-        let back = self.back_link_html(ctx);
-        let switcher = app_switcher.filter(|html| !html.__rendered().is_empty());
-        let brand = (include_brand && switcher.is_none())
-            .then(|| {
-                self.page
-                    .brand
-                    .as_ref()
-                    .map(|b| wrap_brand_in_topbar(ctx, b.render_with_context(ctx)))
-            })
-            .flatten();
-        let extra_start = slots(&self.page.header_start, ctx);
-        let has_trailing =
-            !start_trailing.__rendered().is_empty() || !extra_start.__rendered().is_empty();
-        let has_center = center.as_ref().is_some_and(|c| !c.__rendered().is_empty());
+        sink: &mut RenderSink<'_>,
+    ) {
+        let (leading_html, leading_assets) = render_with_assets(|s| start_leading.render_to(s));
+        let switcher = app_switcher.and_then(|node| {
+            let (html, assets) = render_with_assets(|s| node.render(ctx, s));
+            if html.is_empty() {
+                sink.assets.extend_assets(&assets);
+                None
+            } else {
+                Some((html, assets))
+            }
+        });
+        let (trailing_html, trailing_assets) = render_with_assets(|s| start_trailing.render_to(s));
+        let (extra_start_html, extra_start_assets) =
+            render_slots_with_assets(&self.page.header_start, ctx);
+        let center_rendered = center.map(|c| render_with_assets(|s| c.render_to(s)));
+
+        let launcher = self.app_launcher_resolved(ctx);
+        let back = self.back_link_resolved(ctx);
+        let has_brand = include_brand && switcher.is_none() && self.page.brand.is_some();
+        let has_trailing = !trailing_html.is_empty() || !extra_start_html.is_empty();
+        let has_center = center_rendered
+            .as_ref()
+            .is_some_and(|(html, _)| !html.is_empty());
         let has_launcher_or_back = launcher.is_some() || back.is_some();
         let divider_after_controls = if switcher.is_some() {
             has_center || has_trailing
         } else {
-            has_launcher_or_back && (brand.is_some() || has_center || has_trailing)
+            has_launcher_or_back && (has_brand || has_center || has_trailing)
         };
 
-        if let Some(launcher) = launcher {
-            start = start.child(launcher);
-        }
-        if let Some(back) = back {
-            start = start.child(back);
-        }
-        if let Some(switcher) = switcher {
-            start = start.child(switcher);
-        }
-        if divider_after_controls {
-            start = start.child(Self::topbar_divider());
-        }
-        if let Some(brand) = brand {
-            start = start.child(brand);
-        }
-        if !start_trailing.__rendered().is_empty() {
-            start = start.child(start_trailing);
-        }
-        if !extra_start.__rendered().is_empty() {
-            start = start.child(extra_start);
-        }
-
-        let mut header = HtmlHeader::new()
-            .class(ElementKind::PANEL_TOPBAR.default_classes())
-            .child(start.to_html());
-        if let Some(center) = center {
-            header = header.child(center);
-        }
-        let end = self
-            .page
-            .render_topbar_end(ctx, ElementKind::PANEL_TOPBAR_END.default_classes());
         wrap_shell(
             ctx,
             ShellHook::TopbarBefore,
-            header.child(end).to_html(),
             ShellHook::TopbarAfter,
-        )
+            sink,
+            |sink| {
+                sink.buf.push_static("<header class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_TOPBAR.default_classes());
+                sink.buf.push_static("\"><div class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_TOPBAR_START.default_classes());
+                sink.buf.push_static("\">");
+                if !leading_html.is_empty() {
+                    sink.buf.push_raw(&leading_html);
+                }
+                sink.assets.extend_assets(&leading_assets);
+                render_shell_hook(ctx, ShellHook::TopbarStart, sink);
+                if let Some((url, label)) = &launcher {
+                    Self::render_app_launcher(url, label, sink);
+                }
+                if let Some((label, href)) = &back {
+                    Self::render_back_link(label, href, sink);
+                }
+                if let Some((switcher_html, switcher_assets)) = &switcher {
+                    sink.buf.push_raw(switcher_html);
+                    sink.assets.extend_assets(switcher_assets);
+                }
+                if divider_after_controls {
+                    Self::render_topbar_divider(sink);
+                }
+                if has_brand {
+                    if let Some(brand) = &self.page.brand {
+                        wrap_brand_in_topbar(ctx, sink, |s| brand.render_with_context(ctx, s));
+                    }
+                }
+                if !trailing_html.is_empty() {
+                    sink.buf.push_raw(&trailing_html);
+                }
+                sink.assets.extend_assets(&trailing_assets);
+                if !extra_start_html.is_empty() {
+                    sink.buf.push_raw(&extra_start_html);
+                }
+                sink.assets.extend_assets(&extra_start_assets);
+                sink.buf.push_static("</div>");
+                if let Some((center_html, center_assets)) = &center_rendered {
+                    sink.buf.push_raw(center_html);
+                    sink.assets.extend_assets(center_assets);
+                }
+                self.page.render_topbar_end(
+                    ctx,
+                    ElementKind::PANEL_TOPBAR_END.default_classes(),
+                    sink,
+                );
+                sink.buf.push_static("</header>");
+            },
+        );
     }
 
     /// 供 `AppLayout` 与 `PanelLayout` 共用的主内容区渲染（前置面包屑 + `SubNavigation` + `PageLayout::render_main`）。
-    pub(super) fn render_content(&self, ctx: &ClosureCtx<'_>, before_subnav: Html) -> Html {
-        let sub_nav = self
-            .sub_navigation
-            .as_ref()
-            .map(|nav| nav.render_with_context(ctx))
-            .unwrap_or_default();
-        let leading = Html::fragment([before_subnav, sub_nav]);
+    pub(super) fn render_content(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        before_subnav: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let leading = Lazy(|s: &mut RenderSink<'_>| {
+            before_subnav.render_to(s);
+            if let Some(nav) = &self.sub_navigation {
+                nav.render_with_context(ctx, s);
+            }
+        });
         self.page.render_main(
             ctx,
             ElementKind::PANEL_CONTENT.default_classes(),
             ElementKind::PANEL_CONTENT_INNER.default_classes(),
             leading,
-        )
+            sink,
+        );
     }
 
     pub(super) fn app_launcher_resolved(&self, ctx: &ClosureCtx<'_>) -> Option<(String, String)> {
@@ -288,49 +333,48 @@ impl AppLayout {
         Some((url, label.get(ctx)))
     }
 
-    fn app_launcher_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let (url, label) = self.app_launcher_resolved(ctx)?;
-        Some(
-            HtmlA::new()
-                .class("kxed-launcher-trigger")
-                .href(url)
-                .aria("label", &label)
-                .attr("title", &label)
-                .data("livecell-external", "true")
-                .child(crate::sdui::icons::app_launcher())
-                .to_html(),
-        )
-    }
-
-    fn topbar_divider() -> Html {
-        HtmlSpan::new()
-            .class("kxed-topbar-divider")
-            .aria("hidden", "true")
-            .to_html()
-    }
-
-    fn back_link_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+    fn back_link_resolved(&self, ctx: &ClosureCtx<'_>) -> Option<(String, String)> {
         let (label, href) = self.back_link.as_ref()?;
         let label = label.get(ctx);
         let href = href.get(ctx);
         if href.is_empty() || !crate::sdui::url::is_safe_href(&href) {
             return None;
         }
-        Some(
-            HtmlA::new()
-                .class("kxed-button kxed-color-default kxed-app-back kxed-account-back")
-                .data("kxed-size", "sm")
-                .href(href)
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-app-back-icon")
-                        .aria("hidden", "true")
-                        .child(crate::sdui::icons::arrow_left())
-                        .to_html(),
-                )
-                .child(Html::text(&label))
-                .to_html(),
-        )
+        Some((label, href))
+    }
+
+    fn render_app_launcher(url: &str, label: &str, sink: &mut RenderSink<'_>) {
+        let attrs = AttrBag::new()
+            .class("kxed-launcher-trigger")
+            .attr("href", url)
+            .aria("label", label)
+            .title(label)
+            .data("livecell-external", "true");
+        sink.buf.push_static("<a");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        crate::sdui::icons::app_launcher().render_to(sink);
+        sink.buf.push_static("</a>");
+    }
+
+    fn render_topbar_divider(sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_static("<span class=\"kxed-topbar-divider\" aria-hidden=\"true\"></span>");
+    }
+
+    fn render_back_link(label: &str, href: &str, sink: &mut RenderSink<'_>) {
+        let attrs = AttrBag::new()
+            .class("kxed-button kxed-color-default kxed-app-back kxed-account-back")
+            .data("kxed-size", "sm")
+            .attr("href", href);
+        sink.buf.push_static("<a");
+        attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><span class=\"kxed-app-back-icon\" aria-hidden=\"true\">");
+        crate::sdui::icons::arrow_left().render_to(sink);
+        sink.buf.push_static("</span>");
+        sink.buf.push_escaped(label);
+        sink.buf.push_static("</a>");
     }
 }
 

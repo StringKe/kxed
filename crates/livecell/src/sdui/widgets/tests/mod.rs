@@ -7,7 +7,7 @@ mod stat;
 mod state;
 
 use crate::sdui::widgets::{ChartKind, ChartWidget, Stat, StatWidget, Widget, Widgets};
-use crate::sdui::{ClosureCtx, SchemaComponent};
+use crate::sdui::{ClosureCtx, RenderSink, SchemaComponentExt, SchemaNode};
 
 #[test]
 fn grid_wraps_every_visible_card_and_writes_the_column_span() {
@@ -24,8 +24,7 @@ fn grid_wraps_every_visible_card_and_writes_the_column_span() {
                 .heading("Hidden")
                 .visible(false),
         )
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(markup.contains("class=\"kxed-widgets\""));
     assert!(markup.contains("<section class=\"kxed-widget\""));
@@ -40,9 +39,8 @@ fn grid_wraps_every_visible_card_and_writes_the_column_span() {
 fn a_single_column_card_carries_no_span_style_and_renders_its_footer() {
     let markup = StatWidget::make()
         .stat(Stat::make("Total", "1"))
-        .footer(crate::sdui::Html::text("updated just now"))
-        .render()
-        .into_string();
+        .footer(SchemaNode::view("updated just now"))
+        .render_to_string();
 
     assert!(!markup.contains("grid-column"));
     assert!(markup.contains("<div class=\"kxed-widget-footer\">updated just now</div>"));
@@ -52,19 +50,17 @@ fn a_single_column_card_carries_no_span_style_and_renders_its_footer() {
 fn the_extra_slot_sits_in_the_header_after_the_title_block() {
     let markup = ChartWidget::make(ChartKind::Line)
         .heading("Revenue")
-        .extra(crate::sdui::Html::text("View details"))
-        .render()
-        .into_string();
+        .extra(SchemaNode::view("View details"))
+        .render_to_string();
     let bare = ChartWidget::make(ChartKind::Line)
-        .extra(crate::sdui::Html::text("Drill down"))
-        .render()
-        .into_string();
+        .extra(SchemaNode::view("Drill down"))
+        .render_to_string();
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Revenue</h2><div class=\"kxed-widget-extra\">View details</div></div>"));
     assert!(bare.contains(
         "<div class=\"kxed-widget-header\"><div class=\"kxed-widget-extra\">Drill down</div></div>"
     ));
-    let plain = ChartWidget::make(ChartKind::Line).render().into_string();
+    let plain = ChartWidget::make(ChartKind::Line).render_to_string();
     assert!(!plain.contains("kxed-widget-header"));
 }
 
@@ -73,8 +69,7 @@ fn headings_and_labels_are_escaped_before_they_reach_the_card() {
     let markup = StatWidget::make()
         .heading("<b>ops</b>")
         .stat(Stat::make("<i>label</i>", "<script>"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(markup.contains("&lt;b&gt;ops&lt;/b&gt;"));
     assert!(markup.contains("&lt;i&gt;label&lt;/i&gt;"));
@@ -94,7 +89,7 @@ fn widgets_mix_boxed_widgets_and_report_their_count() {
 
     assert_eq!(widgets.len(), 4);
     assert!(!widgets.is_empty());
-    let markup = widgets.render_schema(&ClosureCtx::empty()).into_string();
+    let markup = widgets.render_schema_to_string(&ClosureCtx::empty());
     assert_eq!(markup.matches("<section class=\"kxed-widget\"").count(), 4);
 }
 
@@ -107,8 +102,8 @@ fn a_third_party_widget_reuses_the_same_card_shell() {
             &self.0
         }
 
-        fn body(&self, _context: &ClosureCtx<'_>) -> crate::sdui::Html {
-            crate::sdui::Html::text("panel body")
+        fn body(&self, _context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_escaped("panel body");
         }
     }
 
@@ -116,8 +111,7 @@ fn a_third_party_widget_reuses_the_same_card_shell() {
         .widget(Panel(
             crate::sdui::widgets::WidgetChrome::new().heading("Panel"),
         ))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Panel</h2>"));
     assert!(markup.contains("<div class=\"kxed-widget-body\">panel body</div>"));

@@ -1,7 +1,7 @@
 use super::support::{update, Render};
 use crate::sdui::{
-    record_loader, MemoryRecords, RecordPage, RecordSource, SchemaComponent, SortDirection, Table,
-    TableEvent, TableGroup, TableQuery, TableSort, TableState, TableUrl, TextColumn,
+    record_loader, MemoryRecords, RecordPage, RecordSource, SchemaComponentExt, SortDirection,
+    Table, TableEvent, TableGroup, TableQuery, TableSort, TableState, TableUrl, TextColumn,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -162,8 +162,7 @@ async fn cursor_table_links_restore_the_same_records_and_ignore_page_events() {
     assert_eq!(state.total_pages(), None);
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
-        .render_schema(&Render::empty().ctx())
-        .into_string();
+        .render_schema_to_string(&Render::empty().ctx());
     assert!(html.contains("rel=\"next\""));
     assert!(!html.contains("aria-current=\"page\""));
     let mut restored = TableState::new("rows", source).with_defaults(query());

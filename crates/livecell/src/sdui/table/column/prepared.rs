@@ -3,10 +3,10 @@
 use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
 use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::table::inline::inline_button;
+use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::records::Record;
 use crate::sdui::value::cell_text;
-use crate::sdui::{Html, HtmlA, HtmlAttributes, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 
 /// 整行点击行为。URL 优先于动作：能写成地址的行为要保持可分享、可回退、可粘贴。
@@ -51,27 +51,37 @@ impl RecordLink {
         self.url.is_none() && self.action.is_none()
     }
 
-    fn wrap(&self, content: Html) -> Html {
+    pub fn wrap(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
         if let Some(url) = &self.url {
-            let mut link = HtmlA::new()
+            let mut attrs = AttrBag::new()
                 .class(ElementKind::LINK.default_classes())
-                .href(url)
-                .child(content);
-            link = if self.open_in_new_tab {
-                link.target("_blank").rel("noopener noreferrer")
+                .attr("href", url);
+            attrs = if self.open_in_new_tab {
+                attrs
+                    .attr("target", "_blank")
+                    .attr("rel", "noopener noreferrer")
             } else {
-                declare_skeleton(link.data("livecell-navigate", ""), self.skeleton)
+                declare_skeleton(attrs.data("livecell-navigate", ""), self.skeleton)
             };
-            return link.to_html();
+            sink.buf.push_static("<a");
+            attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+            content.render_to(sink);
+            sink.buf.push_static("</a>");
+            return;
         }
         let Some(action) = &self.action else {
-            return content;
+            content.render_to(sink);
+            return;
         };
-        inline_button()
+        let attrs = inline_button_attrs()
             .data("livecell-click", action)
-            .data("livecell-params", self.params.clone().unwrap_or_default())
-            .child(content)
-            .to_html()
+            .data("livecell-params", self.params.clone().unwrap_or_default());
+        sink.buf.push_static("<button");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        content.render_to(sink);
+        sink.buf.push_static("</button>");
     }
 }
 
@@ -183,8 +193,8 @@ impl<'a> PreparedColumn<'a> {
         kind: ElementKind,
         events: &str,
         debounce: std::time::Duration,
-    ) -> HtmlAttributes {
-        let mut attributes = HtmlAttributes::new();
+    ) -> AttrBag {
+        let mut attributes = AttrBag::new();
         if kind.has_input_base() {
             attributes = attributes.class(ElementKind::INPUT.default_classes());
         }
@@ -197,30 +207,37 @@ impl<'a> PreparedColumn<'a> {
     }
 
     /// 按列的 `url` 把内容包成链接，没有列 URL 时回落到整行点击行为。href 与 Redirect 走同一道 scheme 白名单，被拒的 URL 不渲染链接而是原样交回内容。
-    pub fn linked(&self, content: Html) -> Html {
+    pub fn linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
         let Some(url) = &self.column.url else {
-            return self.record_linked(content);
+            self.record_linked(content, sink);
+            return;
         };
         let url = url.get(&self.ctx);
         if url.is_empty() || !crate::sdui::url::is_safe_href(&url) {
-            return self.record_linked(content);
+            self.record_linked(content, sink);
+            return;
         }
-        let mut link = HtmlA::new()
+        let mut attrs = AttrBag::new()
             .class(ElementKind::LINK.default_classes())
-            .href(url)
-            .child(content);
+            .attr("href", url);
         if self.column.open_in_new_tab {
-            link = link.target("_blank").rel("noopener noreferrer");
+            attrs = attrs
+                .attr("target", "_blank")
+                .attr("rel", "noopener noreferrer");
         } else {
-            link = declare_skeleton(link.data("livecell-navigate", ""), self.column.skeleton);
+            attrs = declare_skeleton(attrs.data("livecell-navigate", ""), self.column.skeleton);
         }
-        link.to_html()
+        sink.buf.push_static("<a");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        content.render_to(sink);
+        sink.buf.push_static("</a>");
     }
 
-    fn record_linked(&self, content: Html) -> Html {
+    fn record_linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
         match self.record_link {
-            Some(link) if self.column.record_link => link.wrap(content),
-            _ => content,
+            Some(link) if self.column.record_link => link.wrap(content, sink),
+            _ => content.render_to(sink),
         }
     }
 }

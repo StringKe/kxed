@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{Html, HtmlKbd, HtmlMark, ToHtml};
+use crate::sdui::{push_style, RenderSink};
 
 /// 键盘按键或组合键。组合键按 HTML 规范写成外层 `<kbd>` 嵌套每个按键的 `<kbd>`，读屏软件因此能区分「一次输入」与「其中的单个按键」。
 pub struct Kbd {
@@ -31,31 +31,34 @@ impl Kbd {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let keys: Vec<String> = self.keys.iter().map(|key| key.get(ctx)).collect();
-        let html = match keys.as_slice() {
-            [single] => HtmlKbd::new()
-                .class("kxed-kbd")
-                .child(Html::text(single))
-                .to_html(),
+        match keys.as_slice() {
+            [single] => {
+                sink.buf.push_static("<kbd class=\"kxed-kbd\">");
+                sink.buf.push_escaped(single);
+                sink.buf.push_static("</kbd>");
+            }
             _ => {
-                let mut combo = HtmlKbd::new().class("kxed-kbd-combo");
+                sink.buf.push_static("<kbd class=\"kxed-kbd-combo\">");
                 for (index, key) in keys.iter().enumerate() {
                     if index > 0 {
-                        combo = combo.child(Html::text(&self.separator));
+                        sink.buf.push_escaped(&self.separator);
                     }
-                    combo = combo.child(HtmlKbd::new().class("kxed-kbd").child(Html::text(key)));
+                    sink.buf.push_static("<kbd class=\"kxed-kbd\">");
+                    sink.buf.push_escaped(key);
+                    sink.buf.push_static("</kbd>");
                 }
-                combo.to_html()
+                sink.buf.push_static("</kbd>");
             }
-        };
-        html.style(display_style())
+        }
+        push_style(sink, display_style());
     }
 }
 
 crate::sdui::schema::impl_schema_render!(Kbd);
 
-/// 在一段文本里标出搜索词。匹配不区分大小写、按 char 比较，多个词重叠时取最长的那个；文本与词都经 `Html::text` 转义，高亮不会把记录内容变成 trusted HTML。
+/// 在一段文本里标出搜索词。匹配不区分大小写、按 char 比较，多个词重叠时取最长的那个；文本与词都经 `push_escaped` 转义，高亮不会把记录内容变成 trusted HTML。
 pub struct Highlight {
     text: Closure<String>,
     terms: Closure<Vec<String>>,
@@ -75,15 +78,15 @@ impl Highlight {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        highlight(&self.text.get(ctx), &self.terms.get(ctx))
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        highlight(&self.text.get(ctx), &self.terms.get(ctx), sink);
     }
 }
 
 crate::sdui::schema::impl_schema_render!(Highlight);
 
-/// `Highlight` 的函数形态，供表格列与自定义组件直接调用。没有命中时只返回转义文本。
-pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S]) -> Html {
+/// `Highlight` 的函数形态，供表格列与自定义组件直接调用。没有命中时只输出转义文本。
+pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S], sink: &mut RenderSink<'_>) {
     let mut needles: Vec<Vec<char>> = terms
         .iter()
         .map(|term| fold(term.as_ref().trim()))
@@ -95,7 +98,6 @@ pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S]) -> Html {
         .iter()
         .map(|character| fold_char(*character))
         .collect();
-    let mut parts = Vec::new();
     let mut plain = String::new();
     let mut index = 0;
     let mut matched = false;
@@ -110,26 +112,21 @@ pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S]) -> Html {
             continue;
         };
         if !plain.is_empty() {
-            parts.push(Html::text(&std::mem::take(&mut plain)));
+            sink.buf.push_escaped(&plain);
+            plain.clear();
         }
         let segment: String = characters[index..index + length].iter().collect();
-        parts.push(
-            HtmlMark::new()
-                .class("kxed-highlight")
-                .child(Html::text(&segment))
-                .to_html(),
-        );
+        sink.buf.push_static("<mark class=\"kxed-highlight\">");
+        sink.buf.push_escaped(&segment);
+        sink.buf.push_static("</mark>");
         index += length;
         matched = true;
     }
     if !plain.is_empty() {
-        parts.push(Html::text(&plain));
+        sink.buf.push_escaped(&plain);
     }
-    let html = Html::fragment(parts);
     if matched {
-        html.style(display_style())
-    } else {
-        html
+        push_style(sink, display_style());
     }
 }
 

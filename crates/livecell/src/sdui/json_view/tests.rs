@@ -1,12 +1,12 @@
 //! JSON 查看器合同：路径写法、截断预算、转义与复用入口。
 
 use super::{json_path_child, render_json, JsonColumn, JsonEntry, JsonSegment, JsonView};
-use crate::sdui::{Infolist, MemoryRecords, Table, TableState};
+use crate::sdui::{render_to_string, Infolist, MemoryRecords, Table, TableState};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn markup(value: &Value, view: &JsonView) -> String {
-    let html = render_json(value, view).into_string();
+    let html = render_to_string(|sink| render_json(value, view, sink));
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -125,8 +125,7 @@ fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
     let html = Infolist::make(json!({"meta": {"k": "v"}, "empty": null}))
         .entry(JsonEntry::make("meta"))
         .entry(JsonEntry::make("empty").placeholder("none"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("aria-label=\"Meta\""));
     assert!(html.contains("data-livecell-copy=\"$.k\""));
@@ -142,8 +141,7 @@ async fn the_table_column_renders_a_collapsed_tree_per_row() {
     state.load().await;
     let html = Table::make(&state)
         .column(JsonColumn::make("payload"))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("class=\"kxed-json\""));
     assert!(html.contains("data-livecell-copy=\"$.ok\""));

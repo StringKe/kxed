@@ -3,7 +3,7 @@ use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableEvent;
 use crate::sdui::{
     record_loader, ComponentEvent, ComponentOperation, Record, RecordError, RecordGroup,
-    RecordPage, SchemaComponent, Table, TableState, TextColumn,
+    RecordPage, SchemaComponentExt, Table, TableState, TextColumn,
 };
 use serde_json::{json, Value};
 use std::sync::{
@@ -133,6 +133,5 @@ fn call(target: &str) -> ComponentEvent {
 fn html(state: &TableState, render: &Render) -> String {
     Table::make(state)
         .column(TextColumn::make("name"))
-        .render_schema(&render.ctx())
-        .into_string()
+        .render_schema_to_string(&render.ctx())
 }

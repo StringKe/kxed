@@ -2,7 +2,7 @@
 
 use super::TenantChoice;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlButton, HtmlForm, HtmlInput, HtmlSpan, Link, ToHtml};
+use crate::sdui::{Link, RenderSink};
 use std::sync::Arc;
 
 /// 路径模板里被租户标识替换的占位符。
@@ -54,13 +54,19 @@ pub(super) enum TenantTarget {
 }
 
 impl TenantTarget {
-    pub(super) fn item(&self, ctx: &ClosureCtx<'_>, tenant: &TenantChoice, external: bool) -> Html {
+    pub(super) fn render_item(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        tenant: &TenantChoice,
+        external: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let classes = item_classes(tenant);
         match self {
             Self::Submit(submit) if crate::sdui::url::is_safe_href(&submit.action) => {
-                submit.form(tenant, classes)
+                submit.render_form(tenant, &classes, sink);
             }
-            Self::Submit(_) => disabled(tenant, classes),
+            Self::Submit(_) => render_disabled(tenant, &classes, sink),
             navigation => match navigation.href(tenant) {
                 Some(url) => {
                     let mut link = Link::make(tenant.name().to_string(), url)
@@ -71,9 +77,9 @@ impl TenantTarget {
                     if tenant.is_current() {
                         link = link.extra_attribute("aria-current", "true");
                     }
-                    link.render_with_context(ctx)
+                    link.render_with_context(ctx, sink);
                 }
-                None => disabled(tenant, classes),
+                None => render_disabled(tenant, &classes, sink),
             },
         }
     }
@@ -91,43 +97,43 @@ impl TenantTarget {
 
 impl TenantSubmit {
     /// 表单只是条目的外壳，`role="none"` 让菜单的子树只剩 menuitem；提交走浏览器原生 POST，不经 Livecell 回传。
-    fn form(&self, tenant: &TenantChoice, classes: String) -> Html {
-        let hidden = |name: &str, value: &str| {
-            HtmlInput::new()
-                .attr("type", "hidden")
-                .attr("name", name)
-                .attr("value", value)
-        };
-        let mut button = HtmlButton::new()
-            .r#type("submit")
-            .class(classes)
-            .role("menuitem")
-            .tabindex(-1)
-            .child(Html::text(tenant.name()));
+    fn render_form(&self, tenant: &TenantChoice, classes: &str, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<form method=\"post\" action=\"");
+        sink.buf.push_attr_escaped(&self.action);
+        sink.buf.push_static("\" class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TENANT_SWITCHER_FORM.default_classes());
+        sink.buf
+            .push_static("\" role=\"none\"><input type=\"hidden\" name=\"");
+        sink.buf.push_attr_escaped(&self.csrf_field);
+        sink.buf.push_static("\" value=\"");
+        sink.buf.push_attr_escaped(&self.csrf);
+        sink.buf
+            .push_static("\"><input type=\"hidden\" name=\"");
+        sink.buf.push_attr_escaped(&self.tenant_field);
+        sink.buf.push_static("\" value=\"");
+        sink.buf.push_attr_escaped(tenant.id());
+        sink.buf
+            .push_static("\"><button type=\"submit\" class=\"");
+        sink.buf.push_attr_escaped(classes);
+        sink.buf.push_static("\" role=\"menuitem\" tabindex=\"-1\"");
         if tenant.is_current() {
-            button = button.aria("current", "true");
+            sink.buf.push_static(" aria-current=\"true\"");
         }
-        HtmlForm::new()
-            .attr("method", "post")
-            .attr("action", &self.action)
-            .class(ElementKind::TENANT_SWITCHER_FORM.default_classes())
-            .role("none")
-            .child(hidden(&self.csrf_field, &self.csrf))
-            .child(hidden(&self.tenant_field, tenant.id()))
-            .child(button)
-            .to_html()
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(tenant.name());
+        sink.buf.push_static("</button></form>");
     }
 }
 
 /// 不可进入的租户仍是菜单项：读屏照样读出它和「不可用」，方向键漫游按 `aria-disabled` 跳过它。
-fn disabled(tenant: &TenantChoice, classes: String) -> Html {
-    HtmlSpan::new()
-        .class(classes)
-        .role("menuitem")
-        .tabindex(-1)
-        .aria("disabled", "true")
-        .child(Html::text(tenant.name()))
-        .to_html()
+fn render_disabled(tenant: &TenantChoice, classes: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<span class=\"");
+    sink.buf.push_attr_escaped(classes);
+    sink.buf
+        .push_static("\" role=\"menuitem\" tabindex=\"-1\" aria-disabled=\"true\">");
+    sink.buf.push_escaped(tenant.name());
+    sink.buf.push_static("</span>");
 }
 
 fn item_classes(tenant: &TenantChoice) -> String {

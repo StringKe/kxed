@@ -7,7 +7,7 @@ use super::{PreparedFilter, TableFilter};
 use crate::sdui::fields::DatePicker;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Schema};
 use crate::sdui::table::query::TableQuery;
-use crate::sdui::{Html, HtmlA, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 use std::time::SystemTime;
 
 pub struct DateRangeFilter {
@@ -144,7 +144,8 @@ impl DateRangeFilter {
         key: &str,
         label: String,
         placeholder: Closure<String>,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let picker = DatePicker::make(filter.field_name(key))
             .calendar()
             .close_on_date_selection()
@@ -152,12 +153,12 @@ impl DateRangeFilter {
             .hidden_label()
             .placeholder(placeholder)
             .value(filter.text(key));
-        Schema::new().component(picker).render(filter.ctx())
+        Schema::new().component(picker).render(filter.ctx(), sink);
     }
 
-    fn presets_bar(&self, filter: &PreparedFilter<'_>) -> Option<Html> {
+    fn write_presets_bar(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         if self.presets.is_empty() {
-            return None;
+            return;
         }
         let (y, m, d) = self.today();
         let ctx = filter.ctx();
@@ -165,26 +166,34 @@ impl DateRangeFilter {
         let end_key = self.end_key();
         let cur_from = filter.text(&start_key);
         let cur_to = filter.text(&end_key);
-        let mut bar = HtmlDiv::new()
+        let bar_attrs = AttrBag::new()
             .class("kxed-date-range-presets")
             .role("group")
             .aria("label", self.label(ctx));
+        sink.buf.push_static("<div");
+        bar_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
         for preset in &self.presets {
             let (from, until) = preset.resolve_on(y, m, d);
             let active = cur_from == from && cur_to == until;
             let url = filter.set_filters_url(&[(&start_key, &from), (&end_key, &until)]);
-            let mut link = HtmlA::new()
+            let mut link_attrs = AttrBag::new()
                 .class("kxed-date-range-preset")
-                .href(url)
+                .attr("href", url)
                 .data("livecell-navigate", "")
-                .data("preset", preset.key())
-                .child(Html::text(&ctx.sdui(preset.i18n_key())));
+                .data("preset", preset.key());
             if active {
-                link = link.data("kxed-active", "true").aria("current", "true");
+                link_attrs = link_attrs
+                    .data("kxed-active", "true")
+                    .aria("current", "true");
             }
-            bar = bar.child(link);
+            sink.buf.push_static("<a");
+            link_attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+            sink.buf.push_escaped(&ctx.sdui(preset.i18n_key()));
+            sink.buf.push_static("</a>");
         }
-        Some(bar.to_html())
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -200,52 +209,52 @@ impl TableFilter for DateRangeFilter {
         }
     }
 
-    fn control(&self, filter: &PreparedFilter<'_>) -> Html {
+    fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        push_style(sink, crate::sdui::style!(file: "assets/datetime.css"));
         let from = self.from_label.get(filter.ctx());
         let to = self.to_label.get(filter.ctx());
-        let mut inputs = HtmlDiv::new()
-            .class("kxed-filter-date-range-inputs")
-            .child(self.bound(
-                filter,
-                &self.start_key(),
-                from,
-                crate::sdui::i18n::msg("sdui-date-from-placeholder"),
-            ))
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-date-range-separator")
-                    .aria("hidden", "true")
-                    .child(Html::text("~")),
-            )
-            .child(self.bound(
-                filter,
-                &self.end_key(),
-                to,
-                crate::sdui::i18n::msg("sdui-date-to-placeholder"),
-            ));
+        let root_attrs = AttrBag::new()
+            .class("kxed-filter-date-range")
+            .data("range-semantics", "half-open");
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><div class=\"kxed-filter-date-range-inputs\">");
+        self.bound(
+            filter,
+            &self.start_key(),
+            from,
+            crate::sdui::i18n::msg("sdui-date-from-placeholder"),
+            sink,
+        );
+        sink.buf
+            .push_static("<span class=\"kxed-date-range-separator\" aria-hidden=\"true\">~</span>");
+        self.bound(
+            filter,
+            &self.end_key(),
+            to,
+            crate::sdui::i18n::msg("sdui-date-to-placeholder"),
+            sink,
+        );
         if filter.is_active() {
             let clear_label = filter.ctx().sdui("sdui-clear");
-            inputs = inputs.child(
-                HtmlA::new()
-                    .class("kxed-date-range-clear")
-                    .href(filter.clear_url())
-                    .data("livecell-navigate", "")
-                    .aria(
-                        "label",
-                        format!("{clear_label} {}", self.label(filter.ctx())),
-                    )
-                    .child(Html::text(&clear_label)),
-            );
+            let clear_attrs = AttrBag::new()
+                .class("kxed-date-range-clear")
+                .attr("href", filter.clear_url())
+                .data("livecell-navigate", "")
+                .aria(
+                    "label",
+                    format!("{clear_label} {}", self.label(filter.ctx())),
+                );
+            sink.buf.push_static("<a");
+            clear_attrs.write_to(sink.buf);
+            sink.buf.push_static(">");
+            sink.buf.push_escaped(&clear_label);
+            sink.buf.push_static("</a>");
         }
-        let mut root = HtmlDiv::new()
-            .class("kxed-filter-date-range")
-            .data("range-semantics", "half-open")
-            .child(inputs);
-        if let Some(presets) = self.presets_bar(filter) {
-            root = root.child(presets);
-        }
-        root.to_html()
-            .style(crate::sdui::style!(file: "assets/datetime.css"))
+        sink.buf.push_static("</div>");
+        self.write_presets_bar(filter, sink);
+        sink.buf.push_static("</div>");
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

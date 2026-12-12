@@ -8,7 +8,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
     SchemaSource,
 };
-use crate::sdui::{Assets, Html, HtmlDl, ToHtml};
+use crate::sdui::{push_assets, push_style, Assets, AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
 
 /// 一条记录的只读详情。记录来源可以是直接给的 `Value`，也可以是按当前求值根算出记录的闭包；渲染时求值根换成这条记录，每个 entry 的取值路径因此相对记录本身。
@@ -61,41 +61,37 @@ impl Infolist {
             .collect()
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let record = self.record.get(ctx);
         let record_ctx = ctx.for_record(&record);
-        let list = HtmlDl::new().class(ElementKind::INFOLIST.default_classes());
-        let (mut list, styled) = self.descriptions.apply(list, ctx);
-        if let Some(schema) = &self.derived_schema {
-            for entry in super::derived::build_entries(schema, &record_ctx) {
-                list = list.child(render_entry(entry.as_ref(), &record_ctx));
-            }
-        }
-        for entry in &self.entries {
-            list = list.child(render_entry(entry.as_ref(), &record_ctx));
-        }
-        let html = list.to_html();
-        // 带边框的格子留白读 table-view.css 里的密度变量，两张样式表一起挂。
-        let html = if styled {
-            html.style(crate::sdui::table::table_view_style())
-                .style(descriptions_style())
-        } else {
-            html
-        };
-        let html = html.with_assets(&self.assets);
-        let Some(render_ctx) = ctx.render_ctx() else {
-            return html;
-        };
         let payload = HookPayload::Infolist {
             record: (!record.is_null()).then_some(&record),
         };
-        let before = render_ctx.render_hook_html(FormHook::InfolistBefore, payload);
-        let after = render_ctx.render_hook_html(FormHook::InfolistAfter, payload);
-        match (before, after) {
-            (None, None) => html,
-            (before, after) => {
-                Html::fragment(before.into_iter().chain(std::iter::once(html)).chain(after))
+        if let Some(render_ctx) = ctx.render_ctx() {
+            render_ctx.render_hook_to(FormHook::InfolistBefore, payload, sink);
+        }
+        let attrs = AttrBag::new().class(ElementKind::INFOLIST.default_classes());
+        let (attrs, styled) = self.descriptions.apply(attrs, ctx);
+        sink.buf.push_static("<dl");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        if let Some(schema) = &self.derived_schema {
+            for entry in super::derived::build_entries(schema, &record_ctx) {
+                render_entry(entry.as_ref(), &record_ctx, sink);
             }
+        }
+        for entry in &self.entries {
+            render_entry(entry.as_ref(), &record_ctx, sink);
+        }
+        sink.buf.push_static("</dl>");
+        // 带边框的格子留白读 table-view.css 里的密度变量，两张样式表一起挂。
+        if styled {
+            push_style(sink, crate::sdui::table::table_view_style());
+            push_style(sink, descriptions_style());
+        }
+        push_assets(sink, &self.assets);
+        if let Some(render_ctx) = ctx.render_ctx() {
+            render_ctx.render_hook_to(FormHook::InfolistAfter, payload, sink);
         }
     }
 }

@@ -46,7 +46,7 @@ pub use money::MoneyColumn;
 pub use number::NumberColumn;
 pub use prepared::{PreparedColumn, RecordLink};
 
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 一列的合同：交出 chrome 供表头与单元格外壳使用，再按行渲染单元格内容。
@@ -54,7 +54,7 @@ use serde_json::Value;
 pub trait TableColumn: Send + Sync + 'static {
     fn column(&self) -> &Column;
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html;
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>);
 
     /// 行内编辑的服务端复核。默认拒绝：只读列不能因为客户端伪造一条编辑路径就被改写。
     fn accepts_edit(&self, _cell: &PreparedColumn<'_>, _value: &Value) -> bool {
@@ -77,8 +77,8 @@ impl TableColumn for Box<dyn TableColumn> {
         (**self).column()
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        (**self).cell(cell)
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        (**self).cell(cell, sink)
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {

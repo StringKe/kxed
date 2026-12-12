@@ -115,7 +115,7 @@ async fn date_range_renders_builtin_presets_and_inline_clear_when_active() {
     state.read_location("/logs", None);
     state.load().await;
 
-    let idle_html = make_table(&state).render().__rendered().to_string();
+    let idle_html = make_table(&state).render_to_string();
     assert!(
         idle_html.contains("data-range-semantics=\"half-open\""),
         "{idle_html}"
@@ -156,7 +156,7 @@ async fn date_range_renders_builtin_presets_and_inline_clear_when_active() {
         Some("logs_f_created_from=2026-04-15&logs_f_created_to=2026-04-15"),
     );
     state.load().await;
-    let active_html = make_table(&state).render().__rendered().to_string();
+    let active_html = make_table(&state).render_to_string();
     assert!(
         active_html.contains("kxed-date-range-clear"),
         "{active_html}"

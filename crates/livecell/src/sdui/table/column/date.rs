@@ -9,7 +9,7 @@ use crate::sdui::temporal::{
     build_time_element, normalize_temporal_value, split_date, TemporalColumnKind, TimeRenderSpec,
     TimestampUnit,
 };
-use crate::sdui::Html;
+use crate::sdui::{Lazy, RenderSink};
 
 /// 日期列。支持 ISO 8601 字符串与 Unix 秒/毫秒整数时间戳；`format_state_using` 覆盖人读文本，`datetime` 覆盖机器读值。
 pub struct DateColumn {
@@ -141,10 +141,11 @@ impl TableColumn for DateColumn {
         }
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let raw_state = cell.state();
         if raw_state.is_empty() && self.text.is_none() {
-            return cell.decorated(Html::text(&cell.display_text()));
+            cell.decorated(cell.display_text(), sink);
+            return;
         }
         let normalized = if self.calendar_date {
             split_date(&raw_state).to_owned()
@@ -156,26 +157,32 @@ impl TableColumn for DateColumn {
             Some(datetime) => datetime.get(cell.ctx()),
             None => normalized,
         };
-        let (time, _localized) = build_time_element(&TimeRenderSpec {
-            machine: &machine,
-            custom_text: custom_text.as_deref(),
-            date_only: self.date_only,
-            calendar_date: self.calendar_date,
-            viewer_time_zone: self.viewer_time_zone,
-            relative: self.relative,
-            with_millis: self.with_millis,
-            utc_tooltip: self.utc_tooltip,
-        });
         // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
-        let column = cell.column();
-        let affix = |slot: &Option<Closure<String>>| {
-            slot.as_ref().map(|text| Html::text(&text.get(cell.ctx())))
-        };
-        let parts = affix(&column.prefix)
-            .into_iter()
-            .chain([time])
-            .chain(affix(&column.suffix));
-        cell.decorated(Html::fragment(parts))
+        cell.decorated(
+            Lazy(|sink: &mut RenderSink<'_>| {
+                let column = cell.column();
+                if let Some(prefix) = &column.prefix {
+                    sink.buf.push_escaped(&prefix.get(cell.ctx()));
+                }
+                let _localized = build_time_element(
+                    &TimeRenderSpec {
+                        machine: &machine,
+                        custom_text: custom_text.as_deref(),
+                        date_only: self.date_only,
+                        calendar_date: self.calendar_date,
+                        viewer_time_zone: self.viewer_time_zone,
+                        relative: self.relative,
+                        with_millis: self.with_millis,
+                        utc_tooltip: self.utc_tooltip,
+                    },
+                    sink,
+                );
+                if let Some(suffix) = &column.suffix {
+                    sink.buf.push_escaped(&suffix.get(cell.ctx()));
+                }
+            }),
+            sink,
+        );
     }
 }
 
@@ -190,7 +197,7 @@ mod tz_tests {
         ACTION_SET_TIMEZONE,
     };
     use crate::sdui::table::column::tests::cell;
-    use crate::sdui::{ClosureCtx, Html, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
+    use crate::sdui::{ClosureCtx, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer};
     use serde_json::json;
     use std::sync::Arc;
 
@@ -211,7 +218,7 @@ mod tz_tests {
     struct DateProbe;
 
     impl LiveComponent for DateProbe {
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             let record = json!({"created_at": "2026-09-05T11:22:33Z"});
             let viewer = cell(
                 &DateColumn::make("created_at").viewer_time_zone(),
@@ -230,12 +237,15 @@ mod tz_tests {
                     .format_state_using(|_: &ClosureCtx| "刚刚"),
                 record,
             );
-            Html::dangerously_from_raw(format!(
-                "<div data-case=\"viewer\">{viewer}</div>\
-                 <div data-case=\"biz\">{biz}</div>\
-                 <div data-case=\"plain\">{plain}</div>\
-                 <div data-case=\"custom\">{custom}</div>"
-            ))
+            sink.buf.push_static("<div data-case=\"viewer\">");
+            sink.buf.push_raw(&viewer);
+            sink.buf.push_static("</div><div data-case=\"biz\">");
+            sink.buf.push_raw(&biz);
+            sink.buf.push_static("</div><div data-case=\"plain\">");
+            sink.buf.push_raw(&plain);
+            sink.buf.push_static("</div><div data-case=\"custom\">");
+            sink.buf.push_raw(&custom);
+            sink.buf.push_static("</div>");
         }
     }
 

@@ -6,35 +6,37 @@ use crate::hooks::{
 use crate::sdui::actions::{Button, Link};
 use crate::sdui::fields::TextInput;
 use crate::sdui::render_form;
-use crate::sdui::{Html, RenderCtx, Schema, SchemaComponent};
+use crate::sdui::{render_to_string, RenderCtx, RenderSink, Schema, SchemaComponentExt};
 use serde_json::json;
 
-fn marker(tag: &'static str) -> Html {
-    Html::dangerously_from_raw(format!("<span data-hook=\"{tag}\"></span>"))
+fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<span data-hook=\"");
+    sink.buf.push_attr_escaped(tag);
+    sink.buf.push_static("\"></span>");
 }
 
 #[test]
 fn infolist_hooks_render_before_and_after_dl_with_record_payload() {
     let mut registry = RenderHookRegistry::new();
     registry
-        .add(RenderHookRegistration::html(
+        .add(RenderHookRegistration::new(
             FormHook::InfolistBefore,
-            |ctx| {
+            |ctx, sink| {
                 assert_eq!(
                     ctx.record().and_then(|r| r.get("email")),
                     Some(&json!("a@b.c"))
                 );
-                marker("infolist-before")
+                write_marker("infolist-before", sink);
             },
         ))
-        .add(RenderHookRegistration::html(
+        .add(RenderHookRegistration::new(
             FormHook::InfolistAfter,
-            |ctx| {
+            |ctx, sink| {
                 assert!(matches!(
                     ctx.payload,
                     HookPayload::Infolist { record: Some(_) }
                 ));
-                marker("infolist-after")
+                write_marker("infolist-after", sink);
             },
         ));
     let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::View, None);
@@ -45,8 +47,7 @@ fn infolist_hooks_render_before_and_after_dl_with_record_payload() {
 
     let html = Infolist::make(json!({"email": "a@b.c"}))
         .entry(TextEntry::make("email"))
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
 
     let before = html
         .find("data-hook=\"infolist-before\"")
@@ -64,39 +65,39 @@ fn infolist_hooks_respect_scope_and_keep_dom_identical_when_unused() {
     let holder = Render::new(json!({}));
     let baseline = Infolist::make(json!({"email": "a@b.c"}))
         .entry(TextEntry::make("email"))
-        .render_schema(&holder.ctx())
-        .into_string();
+        .render_schema_to_string(&holder.ctx());
 
     let empty_registry = RenderHookRegistry::new();
     let empty_rt = RenderHookRuntime::new(&empty_registry, HookAmbient::new());
     let empty_rctx = RenderCtx::new("infolist-zero", 0).with_hook_runtime(empty_rt);
     let with_empty = Infolist::make(json!({"email": "a@b.c"}))
         .entry(TextEntry::make("email"))
-        .render_schema(&holder.ctx().with_render_ctx(&empty_rctx))
-        .into_string();
+        .render_schema_to_string(&holder.ctx().with_render_ctx(&empty_rctx));
     assert_eq!(baseline, with_empty);
 
     let mut registry = RenderHookRegistry::new();
     registry
         .add(
-            RenderHookRegistration::html(FormHook::InfolistBefore, |_| marker("users-view")).scope(
-                HookScope::all([
-                    HookScope::resource("users"),
-                    HookScope::ResourcePage(HookResourcePageKind::View),
-                ]),
-            ),
+            RenderHookRegistration::new(FormHook::InfolistBefore, |_, sink| {
+                write_marker("users-view", sink);
+            })
+            .scope(HookScope::all([
+                HookScope::resource("users"),
+                HookScope::ResourcePage(HookResourcePageKind::View),
+            ])),
         )
         .add(
-            RenderHookRegistration::html(FormHook::InfolistBefore, |_| marker("orders-only"))
-                .scope(HookScope::resource("orders")),
+            RenderHookRegistration::new(FormHook::InfolistBefore, |_, sink| {
+                write_marker("orders-only", sink);
+            })
+            .scope(HookScope::resource("orders")),
         );
     let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::View, None);
     let rt = RenderHookRuntime::new(&registry, ambient);
     let rctx = RenderCtx::new("infolist-scope", 0).with_hook_runtime(rt);
     let html = Infolist::make(json!({"email": "a@b.c"}))
         .entry(TextEntry::make("email"))
-        .render_schema(&holder.ctx().with_render_ctx(&rctx))
-        .into_string();
+        .render_schema_to_string(&holder.ctx().with_render_ctx(&rctx));
     assert!(html.contains("data-hook=\"users-view\""));
     assert!(!html.contains("data-hook=\"orders-only\""));
 }
@@ -104,13 +105,15 @@ fn infolist_hooks_respect_scope_and_keep_dom_identical_when_unused() {
 #[test]
 fn sdui_render_form_mounts_all_six_form_hooks_in_order_and_respects_scope() {
     let build = |ctx: &RenderCtx<'_>| {
-        render_form(
-            ctx,
-            Schema::new().component(TextInput::make("title")),
-            Button::make("Save"),
-            Some(Link::make("Cancel", "/users")),
-        )
-        .into_string()
+        render_to_string(|sink| {
+            render_form(
+                ctx,
+                Schema::new().component(TextInput::make("title")),
+                Button::make("Save"),
+                Some(Link::make("Cancel", "/users")),
+                sink,
+            );
+        })
     };
 
     let base_ctx = RenderCtx::new("form-base", 0);
@@ -130,7 +133,7 @@ fn sdui_render_form_mounts_all_six_form_hooks_in_order_and_respects_scope() {
         (FormHook::ActionsEnd, "actions-end"),
         (FormHook::ActionsAfter, "actions-after"),
     ] {
-        registry.add(RenderHookRegistration::html(slot, move |ctx| {
+        registry.add(RenderHookRegistration::new(slot, move |ctx, sink| {
             assert!(matches!(
                 ctx.payload,
                 HookPayload::Form {
@@ -138,12 +141,14 @@ fn sdui_render_form_mounts_all_six_form_hooks_in_order_and_respects_scope() {
                     is_dirty: false,
                 }
             ));
-            marker(tag)
+            write_marker(tag, sink);
         }));
     }
     registry.add(
-        RenderHookRegistration::html(FormHook::FieldsBefore, |_| marker("wrong-scope"))
-            .scope(HookScope::resource("orders")),
+        RenderHookRegistration::new(FormHook::FieldsBefore, |_, sink| {
+            write_marker("wrong-scope", sink);
+        })
+        .scope(HookScope::resource("orders")),
     );
 
     let ambient = HookAmbient::new().with_resource("users", HookResourcePageKind::Create, None);

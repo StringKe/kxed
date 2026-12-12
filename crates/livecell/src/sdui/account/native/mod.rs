@@ -7,7 +7,8 @@ pub use input::AccountInput;
 pub use page::{AccountNavItem, AccountPage};
 
 use crate::hooks::AccountHook;
-use crate::sdui::{Html, HtmlButton, HtmlForm, HtmlH2, HtmlInput, HtmlP, ToHtml};
+use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
 pub struct AccountForm {
@@ -75,15 +76,18 @@ impl AccountForm {
         self
     }
 
-    fn render(
-        self,
+    pub(super) fn render_to(
+        &self,
         csrf: &str,
         index: usize,
         lang: &str,
         hook_view: Option<hooks::AccountHookView<'_>>,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let active_hooks = self.main_form.then_some(hook_view).flatten();
-        let mut form = HtmlForm::new()
+        hooks::render_slot(active_hooks, AccountHook::FormBefore, sink);
+
+        let mut form = AttrBag::new()
             .attr("method", "post")
             .attr("action", &self.action)
             .data("kxed-submit-guard", "true")
@@ -91,61 +95,77 @@ impl AccountForm {
                 "kxed-account-form kxed-account-form-continued"
             } else {
                 "kxed-account-form"
-            })
-            .child(
-                HtmlInput::new()
-                    .attr("type", "hidden")
-                    .attr("name", "csrf")
-                    .attr("value", csrf),
-            );
-        if let Some(heading) = self.heading {
-            let id = format!("kxed-account-section-{index}");
-            form = form
-                .attr("aria-labelledby", &id)
-                .child(HtmlH2::new().attr("id", id).child(Html::text(&heading)));
+            });
+        let section_id = self
+            .heading
+            .as_ref()
+            .map(|_| format!("kxed-account-section-{index}"));
+        if let Some(id) = &section_id {
+            form = form.attr("aria-labelledby", id);
         } else {
             form = form.attr("aria-label", &self.label);
         }
-        if let Some(note) = self.note {
-            form = form.child(
-                HtmlP::new()
-                    .class("kxed-account-note")
-                    .child(Html::text(&note)),
-            );
+        sink.buf.push_static("<form");
+        form.write_to(sink.buf);
+        sink.buf
+            .push_static("><input type=\"hidden\" name=\"csrf\" value=\"");
+        sink.buf.push_attr_escaped(csrf);
+        sink.buf.push_static("\">");
+
+        if let (Some(heading), Some(id)) = (&self.heading, &section_id) {
+            sink.buf.push_static("<h2 id=\"");
+            sink.buf.push_attr_escaped(id);
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(heading);
+            sink.buf.push_static("</h2>");
         }
-        for (name, value) in self.hidden {
-            form = form.child(
-                HtmlInput::new()
-                    .attr("type", "hidden")
-                    .attr("name", name)
-                    .attr("value", value),
-            );
+        if let Some(note) = &self.note {
+            sink.buf.push_static("<p class=\"kxed-account-note\">");
+            sink.buf.push_escaped(note);
+            sink.buf.push_static("</p>");
+        }
+        for (name, value) in &self.hidden {
+            sink.buf.push_static("<input type=\"hidden\" name=\"");
+            sink.buf.push_attr_escaped(name);
+            sink.buf.push_static("\" value=\"");
+            sink.buf.push_attr_escaped(value);
+            sink.buf.push_static("\">");
         }
         let prefix = format!("kxed-account-{index}");
-        let actions_before = hooks::render_slot(active_hooks, AccountHook::FormActionsBefore);
-        let actions_after = hooks::render_slot(active_hooks, AccountHook::FormActionsAfter);
-        let button = HtmlButton::new()
-            .attr("type", "submit")
-            .class(if self.primary {
-                "kxed-button kxed-color-primary"
-            } else {
-                "kxed-button kxed-color-default"
-            })
-            .child(Html::text(&self.label));
-        let rendered = form
-            .children(
-                self.inputs
-                    .into_iter()
-                    .map(|input| input.render(&prefix, lang)),
-            )
-            .children(actions_before)
-            .child(button)
-            .children(actions_after)
-            .to_html();
-        hooks::wrap_slot(
-            hooks::render_slot(active_hooks, AccountHook::FormBefore),
-            rendered,
-            hooks::render_slot(active_hooks, AccountHook::FormAfter),
-        )
+        for input in &self.inputs {
+            input.render_to(&prefix, lang, sink);
+        }
+        hooks::render_slot(active_hooks, AccountHook::FormActionsBefore, sink);
+        sink.buf.push_static("<button type=\"submit\" class=\"");
+        sink.buf.push_static(if self.primary {
+            "kxed-button kxed-color-primary"
+        } else {
+            "kxed-button kxed-color-default"
+        });
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&self.label);
+        sink.buf.push_static("</button>");
+        hooks::render_slot(active_hooks, AccountHook::FormActionsAfter, sink);
+        sink.buf.push_static("</form>");
+
+        hooks::render_slot(active_hooks, AccountHook::FormAfter, sink);
+    }
+}
+
+pub(super) struct FormBlockNode {
+    pub(super) form: AccountForm,
+    pub(super) csrf: String,
+    pub(super) index: usize,
+    pub(super) lang: String,
+    pub(super) base: String,
+}
+
+impl SchemaComponent for FormBlockNode {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let hook_view = ctx
+            .render_ctx()
+            .map(|r| hooks::AccountHookView::new(r, &self.base, &self.csrf));
+        self.form
+            .render_to(&self.csrf, self.index, &self.lang, hook_view, sink);
     }
 }

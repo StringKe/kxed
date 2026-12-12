@@ -4,19 +4,19 @@ use super::option::{self, BuiltOption};
 use super::{ChartRenderer, ChartTheme, ChartWidget};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::widgets::{JsIsland, Widget};
-use crate::sdui::{Html, HtmlDiv, HtmlP, ToHtml};
+use crate::sdui::{push_style, RenderSink};
 use serde_json::{json, Map, Value};
 
 pub(super) const ECHARTS_ISLAND_KIND: &str = "kxed.echarts";
 const DEFAULT_CHART_HEIGHT: &str = "280px";
 
-pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let Some(built) = option::build(chart, ctx) else {
-        return HtmlP::new()
-            .class("kxed-chart-empty")
-            .child(Html::text(&chart.empty_message.get(ctx)))
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/chart.css"));
+        sink.buf.push_static("<p class=\"kxed-chart-empty\">");
+        sink.buf.push_escaped(&chart.empty_message.get(ctx));
+        sink.buf.push_static("</p>");
+        push_style(sink, crate::sdui::style!(file: "assets/chart.css"));
+        return;
     };
     let aria_label = build_aria_label(chart, &built, ctx);
     let id = resolve_id(chart, &aria_label);
@@ -45,7 +45,8 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
         chart.min_height.as_deref(),
         &allowed_events,
         &[("role", "img"), ("aria-label", &aria_label)],
-    )
+        sink,
+    );
 }
 
 /// 供 `ChartWidget` 与 `GaugeChart` 共用的 ECharts `JsIsland` 渲染入口。
@@ -56,7 +57,8 @@ pub(super) fn render_echarts_island(
     min_height: Option<&str>,
     events: &[String],
     wrapper_attrs: &[(&str, &str)],
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let mut island = JsIsland::make(id, ECHARTS_ISLAND_KIND)
         .payload(&payload)
         .height(height)
@@ -67,14 +69,21 @@ pub(super) fn render_echarts_island(
     if let Some(min_h) = min_height {
         island = island.min_height(min_h);
     }
-    let mut wrapper = HtmlDiv::new().class(ElementKind::CHART.default_classes());
+    sink.buf.push_static("<div class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::CHART.default_classes());
+    sink.buf.push_static("\"");
     for &(name, value) in wrapper_attrs {
-        wrapper = wrapper.attr(name, value);
+        sink.buf.push_static(" ");
+        sink.buf.push_raw(name);
+        sink.buf.push_static("=\"");
+        sink.buf.push_attr_escaped(value);
+        sink.buf.push_static("\"");
     }
-    wrapper
-        .child(island.body(&ClosureCtx::empty()))
-        .to_html()
-        .style(crate::sdui::style!(file: "assets/chart.css"))
+    sink.buf.push_static(">");
+    island.body(&ClosureCtx::empty(), sink);
+    sink.buf.push_static("</div>");
+    push_style(sink, crate::sdui::style!(file: "assets/chart.css"));
 }
 
 pub(super) fn gauge_payload(

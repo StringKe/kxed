@@ -3,14 +3,48 @@
 
 use crate::hooks::{HookPayload, PageHook, ShellHook};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlDiv, HtmlFooter, HtmlHeader, RenderCtx, ToHtml};
+use crate::sdui::{render_with_assets, RenderCtx, RenderSink, RenderSsr};
 
-pub(crate) fn shell_hook(ctx: &ClosureCtx<'_>, hook: ShellHook) -> Option<Html> {
-    ctx.render_ctx()?.render_hook_html(hook, HookPayload::Shell)
+pub(crate) fn render_shell_hook(
+    ctx: &ClosureCtx<'_>,
+    hook: ShellHook,
+    sink: &mut RenderSink<'_>,
+) -> bool {
+    ctx.render_ctx()
+        .is_some_and(|rc| rc.render_hook_to(hook, HookPayload::Shell, sink))
 }
 
-pub(crate) fn page_hook(ctx: &ClosureCtx<'_>, hook: PageHook) -> Option<Html> {
-    ctx.render_ctx()?.render_hook_html(hook, HookPayload::Page)
+pub(crate) fn render_page_hook(
+    ctx: &ClosureCtx<'_>,
+    hook: PageHook,
+    sink: &mut RenderSink<'_>,
+) -> bool {
+    ctx.render_ctx()
+        .is_some_and(|rc| rc.render_hook_to(hook, HookPayload::Page, sink))
+}
+
+pub(crate) fn shell_hook_string(
+    ctx: &ClosureCtx<'_>,
+    hook: ShellHook,
+) -> Option<(String, crate::kxed_view::Assets)> {
+    let (html, assets) = ctx.render_ctx()?.render_hook_string(hook, HookPayload::Shell);
+    if html.is_empty() && assets.is_empty() {
+        None
+    } else {
+        Some((html, assets))
+    }
+}
+
+pub(crate) fn page_hook_string(
+    ctx: &ClosureCtx<'_>,
+    hook: PageHook,
+) -> Option<(String, crate::kxed_view::Assets)> {
+    let (html, assets) = ctx.render_ctx()?.render_hook_string(hook, HookPayload::Page);
+    if html.is_empty() && assets.is_empty() {
+        None
+    } else {
+        Some((html, assets))
+    }
 }
 
 pub(crate) fn has_inner_page(ctx: &ClosureCtx<'_>) -> bool {
@@ -19,109 +53,129 @@ pub(crate) fn has_inner_page(ctx: &ClosureCtx<'_>) -> bool {
         .is_some_and(|runtime| runtime.ambient().has_inner_page)
 }
 
-pub(crate) fn wrap_opt(before: Option<Html>, inner: Html, after: Option<Html>) -> Html {
-    if before.is_none() && after.is_none() {
-        return inner;
-    }
-    let mut parts = Vec::with_capacity(3);
-    if let Some(html) = before {
-        parts.push(html);
-    }
-    parts.push(inner);
-    if let Some(html) = after {
-        parts.push(html);
-    }
-    Html::fragment(parts)
-}
-
 pub(crate) fn wrap_shell(
     ctx: &ClosureCtx<'_>,
     before: ShellHook,
-    inner: Html,
     after: ShellHook,
-) -> Html {
-    wrap_opt(shell_hook(ctx, before), inner, shell_hook(ctx, after))
+    sink: &mut RenderSink<'_>,
+    inner: impl FnOnce(&mut RenderSink<'_>),
+) {
+    render_shell_hook(ctx, before, sink);
+    inner(sink);
+    render_shell_hook(ctx, after, sink);
 }
 
 pub(crate) fn wrap_page(
     ctx: &ClosureCtx<'_>,
     before: PageHook,
-    inner: Html,
     after: PageHook,
-) -> Html {
-    wrap_opt(page_hook(ctx, before), inner, page_hook(ctx, after))
+    sink: &mut RenderSink<'_>,
+    inner: impl FnOnce(&mut RenderSink<'_>),
+) {
+    render_page_hook(ctx, before, sink);
+    inner(sink);
+    render_page_hook(ctx, after, sink);
 }
 
-pub(crate) fn wrap_brand_in_topbar(ctx: &ClosureCtx<'_>, brand: Html) -> Html {
+pub(crate) fn wrap_brand_in_topbar(
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+    brand: impl FnOnce(&mut RenderSink<'_>),
+) {
     wrap_shell(
         ctx,
         ShellHook::TopbarLogoBefore,
-        brand,
         ShellHook::TopbarLogoAfter,
-    )
+        sink,
+        brand,
+    );
 }
 
-pub(crate) fn wrap_brand_in_sidebar(ctx: &ClosureCtx<'_>, brand: Html) -> Html {
+pub(crate) fn wrap_brand_in_sidebar(
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+    brand: impl FnOnce(&mut RenderSink<'_>),
+) {
     wrap_shell(
         ctx,
         ShellHook::SidebarLogoBefore,
-        brand,
         ShellHook::SidebarLogoAfter,
-    )
+        sink,
+        brand,
+    );
 }
 
 /// 三套页头（`PageLayout::page_heading_html`、`PageHeader`、`ResourcePage::header`）共用的渲染入口：
 /// 放开空 `actions` 守卫（`actions` / `before` / `after` 任一非空即输出动作区容器），并包裹 `HeaderBefore` / `HeaderAfter`。
 pub(crate) fn render_page_header_with_hooks(
     ctx: &ClosureCtx<'_>,
-    titles: Html,
-    actions: Html,
-) -> Html {
-    let actions_before = page_hook(ctx, PageHook::HeaderActionsBefore);
-    let actions_after = page_hook(ctx, PageHook::HeaderActionsAfter);
-    let has_actions = !actions.__rendered().is_empty();
-    let mut header = HtmlHeader::new()
-        .class(ElementKind::PANEL_HEADER.default_classes())
-        .child(titles);
-    if has_actions || actions_before.is_some() || actions_after.is_some() {
-        let mut bar = HtmlDiv::new().class(ElementKind::PANEL_HEADER_ACTIONS.default_classes());
-        if let Some(before) = actions_before {
-            bar = bar.child(before);
-        }
-        if has_actions {
-            bar = bar.child(actions);
-        }
-        if let Some(after) = actions_after {
-            bar = bar.child(after);
-        }
-        header = header.child(bar.to_html());
-    }
+    titles: impl RenderSsr,
+    actions: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    let actions_before = page_hook_string(ctx, PageHook::HeaderActionsBefore);
+    let actions_after = page_hook_string(ctx, PageHook::HeaderActionsAfter);
+    let (actions_html, actions_assets) = render_with_assets(|s| actions.render_to(s));
+    let has_actions = !actions_html.is_empty();
     wrap_page(
         ctx,
         PageHook::HeaderBefore,
-        header.to_html(),
         PageHook::HeaderAfter,
-    )
+        sink,
+        |sink| {
+            sink.buf.push_static("<header class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::PANEL_HEADER.default_classes());
+            sink.buf.push_static("\">");
+            titles.render_to(sink);
+            if has_actions || actions_before.is_some() || actions_after.is_some() {
+                sink.buf.push_static("<div class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_HEADER_ACTIONS.default_classes());
+                sink.buf.push_static("\">");
+                if let Some((before_html, before_assets)) = actions_before {
+                    sink.buf.push_raw(&before_html);
+                    sink.assets.extend_assets(&before_assets);
+                }
+                if has_actions {
+                    sink.buf.push_raw(&actions_html);
+                    sink.assets.extend_assets(&actions_assets);
+                }
+                if let Some((after_html, after_assets)) = actions_after {
+                    sink.buf.push_raw(&after_html);
+                    sink.assets.extend_assets(&after_assets);
+                }
+                sink.buf.push_static("</div>");
+            } else {
+                sink.assets.extend_assets(&actions_assets);
+            }
+            sink.buf.push_static("</header>");
+        },
+    );
 }
 
 /// 在 `<main>` 之外统一渲染语义 `<footer class="kxed-page-footer">`（`PageLayout` / `AppLayout` / `PanelLayout` 共用）。
-pub(crate) fn render_footer_with_hooks(ctx: &ClosureCtx<'_>, explicit: Html) -> Option<Html> {
-    let hook_footer = shell_hook(ctx, ShellHook::Footer);
-    let has_explicit = !explicit.__rendered().is_empty();
+pub(crate) fn render_footer_with_hooks(
+    ctx: &ClosureCtx<'_>,
+    explicit: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    let hook_footer = shell_hook_string(ctx, ShellHook::Footer);
+    let (explicit_html, explicit_assets) = render_with_assets(|s| explicit.render_to(s));
+    let has_explicit = !explicit_html.is_empty();
     if !has_explicit && hook_footer.is_none() {
-        return None;
+        sink.assets.extend_assets(&explicit_assets);
+        return;
     }
-    let mut inner = HtmlDiv::new().class("kxed-page-footer-inner");
+    sink.buf
+        .push_static("<footer class=\"kxed-page-footer\"><div class=\"kxed-page-footer-inner\">");
     if has_explicit {
-        inner = inner.child(explicit);
+        sink.buf.push_raw(&explicit_html);
     }
-    if let Some(hook_html) = hook_footer {
-        inner = inner.child(hook_html);
+    sink.assets.extend_assets(&explicit_assets);
+    if let Some((hook_html, hook_assets)) = hook_footer {
+        sink.buf.push_raw(&hook_html);
+        sink.assets.extend_assets(&hook_assets);
     }
-    Some(
-        HtmlFooter::new()
-            .class("kxed-page-footer")
-            .child(inner.to_html())
-            .to_html(),
-    )
+    sink.buf.push_static("</div></footer>");
 }

@@ -4,7 +4,7 @@ use super::{
     SubNavigation,
 };
 use crate::sdui::schema::Color;
-use crate::sdui::Viewer;
+use crate::sdui::{render_to_string, Viewer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod breadcrumb;
@@ -43,8 +43,7 @@ fn panel_renders_three_regions_and_pins_the_content_width() {
         .heading("Orders")
         .subheading("A & B")
         .width(ContentWidth::Wide)
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("class=\"kxed-panel\""));
     assert!(html.contains("<aside id=\"kxed-panel-sidebar\""));
@@ -60,8 +59,7 @@ fn panel_renders_three_regions_and_pins_the_content_width() {
 fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
     let collapsible = PanelLayout::make()
         .collapsed_sidebar()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(collapsible.contains("data-kxed-sidebar=\"collapsed\""));
     assert!(collapsible.contains("x-bind:data-kxed-sidebar"));
     assert!(collapsible.contains("class=\"kxed-panel-toggle\""));
@@ -69,11 +67,11 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
     // 折叠是一次性 UI 偏好，不回传服务端，因此不应出现任何 wire 目标。
     assert!(!collapsible.contains("data-livecell-click"));
 
-    let fixed = PanelLayout::make().fixed_sidebar().render().into_string();
+    let fixed = PanelLayout::make().fixed_sidebar().render_to_string();
     assert!(!fixed.contains("kxed-panel-toggle"));
     assert!(!fixed.contains("x-bind:data-kxed-sidebar"));
 
-    let bare = PanelLayout::make().without_sidebar().render().into_string();
+    let bare = PanelLayout::make().without_sidebar().render_to_string();
     assert!(!bare.contains("kxed-panel-sidebar"));
 }
 
@@ -82,8 +80,7 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
 fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
     let html = PanelLayout::make()
         .collapsed_sidebar()
-        .render()
-        .into_string();
+        .render_to_string();
     let tag = |class: &str| -> String {
         let start = html.find(class).expect(class);
         let open = html[..start].rfind('<').expect("tag start");
@@ -116,7 +113,7 @@ fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
     assert!(html.contains("data-kxed-sidebar=\"collapsed\""));
     assert!(tag("kxed-panel-sidebar\"").contains("x-on:click=\"closeOnLink($event)\""));
 
-    let fixed = PanelLayout::make().fixed_sidebar().render().into_string();
+    let fixed = PanelLayout::make().fixed_sidebar().render_to_string();
     assert!(!fixed.contains("trap($event)"));
     assert!(!fixed.contains("x-bind:inert"));
     assert!(!fixed.contains("kxed-panel-backdrop"));
@@ -134,8 +131,7 @@ async fn resolution_drops_denied_branches_and_keeps_public_targets() {
         .expect("navigation resolves");
     let html = PanelLayout::make()
         .navigation(tree.clone())
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("/orders"));
     // 父条目被拒时整棵子树消失，子路由不该单独留在菜单上。
@@ -196,9 +192,14 @@ fn the_active_branch_is_marked_and_its_ancestors_expand() {
         .collect();
     assert_eq!(trail, ["/admin/users", "/admin/users/roles"]);
 
-    let html =
-        super::navigation::render_navigation(&tree, &crate::sdui::ClosureCtx::empty(), "Main");
-    let html = html.into_string();
+    let html = render_to_string(|sink| {
+        super::navigation::render_navigation(
+            &tree,
+            &crate::sdui::ClosureCtx::empty(),
+            "Main",
+            sink,
+        );
+    });
     assert!(html.contains("aria-label=\"Main\""));
     // 父子条目都按前缀命中，当前页只落在最深的一个上，父条目改标所在分支。
     assert_eq!(html.matches("aria-current=\"page\"").count(), 1);
@@ -230,9 +231,14 @@ fn deferred_badges_leave_a_morph_target_for_the_push_side() {
                 .badge(NavigationBadge::deferred().color(Color::Danger)),
         )
         .resolve_public("/");
-    let html =
-        super::navigation::render_navigation(&tree, &crate::sdui::ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        super::navigation::render_navigation(
+            &tree,
+            &crate::sdui::ClosureCtx::empty(),
+            "Main",
+            sink,
+        );
+    });
 
     assert_eq!(navigation_badge_target("orders"), "nav-badge-orders");
     assert!(html.contains("id=\"lc-nav-badge-orders\""));
@@ -247,8 +253,7 @@ fn sub_navigation_marks_the_current_page_only() {
             NavigationItem::make("Profile", "/settings/profile"),
             NavigationItem::make("Security", "/settings/security"),
         ])
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(html.matches("data-kxed-active=\"true\"").count(), 1);
     assert!(html.contains("aria-label=\"Settings\""));
 }
@@ -262,9 +267,14 @@ fn container_items_render_without_a_dead_link() {
                 .child(NavigationItem::make("Sales", "/reports/sales")),
         )
         .resolve_public("/reports/sales");
-    let html =
-        super::navigation::render_navigation(&tree, &crate::sdui::ClosureCtx::empty(), "Main")
-            .into_string();
+    let html = render_to_string(|sink| {
+        super::navigation::render_navigation(
+            &tree,
+            &crate::sdui::ClosureCtx::empty(),
+            "Main",
+            sink,
+        );
+    });
     assert!(html.contains("class=\"kxed-nav-item\" data-kxed-trail=\"true\">"));
     assert!(html.contains("class=\"kxed-nav-children\""));
 }

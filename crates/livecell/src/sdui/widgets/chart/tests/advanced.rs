@@ -25,7 +25,7 @@ fn sankey_deduplicates_nodes_filters_invalid_links_and_maps_display_labels() {
             SankeyLink::new("home", "drop", 0.0),
             SankeyLink::new("home", "nan", f64::NAN),
         ]);
-    let markup = chart.render().into_string();
+    let markup = chart.render_to_string();
     assert_eq!(ChartWidget::sankey().kind(), ChartKind::Sankey);
     assert_eq!(
         attribute(&markup, "aria-label"),
@@ -88,7 +88,7 @@ fn scatter_supports_inverse_y_intensity_visual_map_and_bubble_weight() {
             )
             .color(Color::Primary),
         );
-    let payload = island_payload(&chart.render().into_string());
+    let payload = island_payload(&chart.render_to_string());
     assert_eq!(payload["meta"]["scatterBubbleMax"], 40.0);
     let opt = &payload["option"];
     assert_eq!(opt["xAxis"]["position"], "top");

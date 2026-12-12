@@ -4,12 +4,12 @@ use super::Table;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::records::Record;
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 use std::sync::Arc;
 
 /// 展开行的渲染闭包。`detail` 是 `RecordSource::detail` 在 mount 或 event 里预取的数据，闭包是同步的，嵌套子表用 `TableState::preloaded` 建状态，详情用 `Infolist` 直接渲染。
-pub type ExpandRender = Arc<dyn Fn(&ExpandedRow<'_>) -> Html + Send + Sync>;
+pub type ExpandRender = Arc<dyn Fn(&ExpandedRow<'_>, &mut RenderSink<'_>) + Send + Sync>;
 
 /// 展开区的求值材料。
 pub struct ExpandedRow<'a> {
@@ -83,7 +83,7 @@ impl Table {
     /// 可展开行：每行前加一个展开按钮，展开区跨满整行。展开集合由服务端持有，写在 `$table.<表>.details`；展开时 `RecordSource::detail` 在 event 里预取数据，渲染闭包只读结果。
     pub fn expandable(
         mut self,
-        render: impl Fn(&ExpandedRow<'_>) -> Html + Send + Sync + 'static,
+        render: impl Fn(&ExpandedRow<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
     ) -> Self {
         self.view.expand = Some(Arc::new(render));
         self

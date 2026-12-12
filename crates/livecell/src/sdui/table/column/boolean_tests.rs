@@ -1,7 +1,7 @@
 use super::{BadgeColumn, BooleanColumn, NumberColumn, PreparedColumn, TableColumn, TextColumn};
 use crate::i18n::Locale;
 use crate::sdui::table::records::Record;
-use crate::sdui::{ClosureCtx, Color, HtmlTd, ToHtml};
+use crate::sdui::{push_assets, render_to_string, ClosureCtx, Color, Lazy, RenderSink};
 use serde_json::{json, Value};
 
 fn cell_with_locale(column: &dyn TableColumn, value: Value, locale: &Locale) -> String {
@@ -10,13 +10,18 @@ fn cell_with_locale(column: &dyn TableColumn, value: Value, locale: &Locale) -> 
     let ctx = base.for_record(record.value()).with_language(locale, None);
     let chrome = column.column();
     let prepared = PreparedColumn::new(chrome, ctx, &record, "$table.demo");
-    let body = prepared.wrap_cell_tooltip(column.cell(&prepared));
-    let html = HtmlTd::new()
-        .with_attributes(chrome.cell_attributes(&ctx))
-        .child(body)
-        .to_html()
-        .with_assets(&chrome.assets)
-        .into_string();
+    let html = render_to_string(|sink| {
+        push_assets(sink, &chrome.assets);
+        let attrs = chrome.cell_attributes(&ctx);
+        sink.buf.push_static("<td");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        prepared.wrap_cell_tooltip(
+            Lazy(|s: &mut RenderSink<'_>| column.cell(&prepared, s)),
+            sink,
+        );
+        sink.buf.push_static("</td>");
+    });
     crate::sdui::csp_subset::assert_csp_subset(&html);
     html
 }
@@ -248,7 +253,7 @@ fn table_widget_renders_booleans_as_badges_and_null_as_soft_dash() {
 
     let zh = Locale::parse("zh-CN").expect("zh-CN");
     let ctx_zh = ClosureCtx::empty().with_language(&zh, None);
-    let html_zh = widget.body(&ctx_zh).into_string();
+    let html_zh = render_to_string(|sink| widget.body(&ctx_zh, sink));
     assert!(
         html_zh.contains(
             "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">是</span>"
@@ -270,7 +275,7 @@ fn table_widget_renders_booleans_as_badges_and_null_as_soft_dash() {
 
     let en = Locale::en();
     let ctx_en = ClosureCtx::empty().with_language(&en, None);
-    let html_en = widget.body(&ctx_en).into_string();
+    let html_en = render_to_string(|sink| widget.body(&ctx_en, sink));
     assert!(html_en.contains(">Yes</span>"), "{html_en}");
     assert!(html_en.contains(">No</span>"), "{html_en}");
 }

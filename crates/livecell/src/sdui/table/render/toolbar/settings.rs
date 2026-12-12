@@ -4,59 +4,59 @@ use super::super::{toggled_on, Frame};
 use crate::sdui::schema::{Color, ElementKind, Variant};
 use crate::sdui::table::column::Column;
 use crate::sdui::table::state::COLUMN_MOVE;
-use crate::sdui::{
-    Html, HtmlButton, HtmlDetails, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, HtmlSummary, ToHtml,
-};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 use serde_json::json;
 
 /// 收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
-pub(super) fn panel(frame: &Frame<'_>) -> Option<Html> {
+pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let table = frame.table;
     let reorder = table.view.reorderable_columns;
     let pinnable = table.view.pinnable_columns;
     let columns = ordered(frame);
     let last = columns.len().saturating_sub(1);
-    let mut entries = Vec::new();
-    for (position, column) in columns.iter().enumerate() {
-        if !column.toggleable && !reorder && !pinnable {
-            continue;
-        }
+    let active_columns: Vec<(usize, &Column)> = columns
+        .into_iter()
+        .enumerate()
+        .filter(|(_, column)| column.toggleable || reorder || pinnable)
+        .collect();
+    if active_columns.is_empty() {
+        return false;
+    }
+    let details_attrs = AttrBag::new().class(ElementKind::TABLE_COLUMN_TOGGLE.default_classes());
+    sink.buf.push_static("<details");
+    details_attrs.write_to(sink.buf);
+    sink.buf.push_static("><summary>");
+    sink.buf
+        .push_escaped(&table.toolbar.columns_label.get(&frame.ctx));
+    sink.buf.push_static("</summary>");
+    let body_attrs = AttrBag::new()
+        .data("livecell-field", frame.state.columns_path())
+        .data("placement", "bottom-end");
+    sink.buf.push_static("<div");
+    body_attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    for (position, column) in active_columns {
         let label = column.header_label(&frame.ctx);
-        let control = if column.toggleable {
-            toggle_box(frame, &label, column)
+        sink.buf
+            .push_static("<div class=\"kxed-table-column-setting\">");
+        if column.toggleable {
+            toggle_box(frame, &label, column, sink);
         } else {
-            HtmlSpan::new().child(Html::text(&label)).to_html()
-        };
-        let mut row = HtmlDiv::new()
-            .class("kxed-table-column-setting")
-            .child(control);
+            sink.buf.push_static("<span>");
+            sink.buf.push_escaped(&label);
+            sink.buf.push_static("</span>");
+        }
         if reorder {
-            row = row
-                .child(move_button(frame, column, -1, position > 0))
-                .child(move_button(frame, column, 1, position < last));
+            move_button(frame, column, -1, position > 0, sink);
+            move_button(frame, column, 1, position < last, sink);
         }
         if pinnable {
-            row = row.child(super::columns::pin_controls(frame, column));
+            super::columns::pin_controls(frame, column, sink);
         }
-        entries.push(row.to_html());
+        sink.buf.push_static("</div>");
     }
-    if entries.is_empty() {
-        return None;
-    }
-    Some(
-        HtmlDetails::new()
-            .class(ElementKind::TABLE_COLUMN_TOGGLE.default_classes())
-            .child(
-                HtmlSummary::new().child(Html::text(&table.toolbar.columns_label.get(&frame.ctx))),
-            )
-            .child(
-                HtmlDiv::new()
-                    .data("livecell-field", frame.state.columns_path())
-                    .data("placement", "bottom-end")
-                    .children(entries),
-            )
-            .to_html(),
-    )
+    sink.buf.push_static("</div></details>");
+    true
 }
 
 /// 面板按用户排过的顺序列出全部在场的列，不做固定列的分区：面板排的是偏好顺序。
@@ -80,48 +80,60 @@ fn ordered<'a>(frame: &Frame<'a>) -> Vec<&'a Column> {
     columns
 }
 
-fn toggle_box(frame: &Frame<'_>, label: &str, column: &Column) -> Html {
-    let mut control = HtmlInput::new()
-        .class(ElementKind::CHECKBOX.default_classes())
-        .r#type("checkbox")
-        .value(&column.name)
+fn toggle_box(frame: &Frame<'_>, label: &str, column: &Column, sink: &mut RenderSink<'_>) {
+    let mut control = AttrBag::new().class(ElementKind::CHECKBOX.default_classes());
+    if toggled_on(frame.table, column) {
+        control = control.boolean("checked", true);
+    }
+    control = control
+        .data("livecell-debounce", "0")
+        .data("livecell-events", "change")
         .data("livecell-model", frame.state.columns_target())
         .data("livecell-value", "array")
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0");
-    if toggled_on(frame.table, column) {
-        control = control.checked();
-    }
-    HtmlLabel::new()
-        .class(ElementKind::CHECKBOX_FIELD.default_classes())
-        .child(control)
-        .child(HtmlSpan::new().child(Html::text(label)))
-        .to_html()
+        .attr("type", "checkbox")
+        .attr("value", &column.name);
+    let label_attrs = AttrBag::new().class(ElementKind::CHECKBOX_FIELD.default_classes());
+    sink.buf.push_static("<label");
+    label_attrs.write_to(sink.buf);
+    sink.buf.push_static("><input");
+    control.write_to(sink.buf);
+    sink.buf.push_static("><span>");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</span></label>");
 }
 
 /// 上下移只发意图，服务端相对应用时的顺序挪一格，同一次渲染上连点两次挪两格。
-fn move_button(frame: &Frame<'_>, column: &Column, by: i64, enabled: bool) -> Html {
+fn move_button(
+    frame: &Frame<'_>,
+    column: &Column,
+    by: i64,
+    enabled: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let (earlier, later) = &frame.table.view.move_column_labels;
     let label = if by < 0 { earlier } else { later }.get(&frame.ctx);
-    let mut button = HtmlButton::new()
+    let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
         .class(Variant::Ghost.class().unwrap_or_default())
         .data("kxed-size", "sm")
-        .r#type("button")
+        .attr("type", "button")
         .aria(
             "label",
             format!("{label}: {}", column.header_label(&frame.ctx)),
-        )
-        .child(Html::text(&label));
+        );
     if enabled {
         let intent = json!({ COLUMN_MOVE: column.name, "by": by });
-        button = button
+        attrs = attrs
             .data("livecell-update", frame.state.order_target())
             .data("livecell-update-value", intent.to_string())
             .data("livecell-optimistic", "false");
     } else {
-        button = button.disabled();
+        attrs = attrs.boolean("disabled", true);
     }
-    button.to_html()
+    sink.buf.push_static("<button");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(&label);
+    sink.buf.push_static("</button>");
 }

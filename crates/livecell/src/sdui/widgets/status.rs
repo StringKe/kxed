@@ -1,7 +1,7 @@
 //! 单块卡片的数据状态：加载、无数据、读取失败、无权与不存在各自一句话，与真实的 0 分开；更新时间与过期标记写在标题行右侧，读数的时效一眼可见。
 
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{Button, Html, HtmlP, HtmlSpan, Skeleton, TimeDisplay, ToHtml, ViewState};
+use crate::sdui::{Button, RenderSink, RenderSsr, Skeleton, TimeDisplay, ViewState};
 use serde_json::Value;
 use std::time::SystemTime;
 
@@ -55,57 +55,64 @@ pub(super) fn state_name(state: &ViewState) -> Option<&'static str> {
 }
 
 /// 非就绪时替代 widget body。加载中是段落骨架（`role="status"` 带读屏文案），读数到达时卡片高度变化最小；其余状态是一句话，读取失败用 `role="alert"`，带重试动作时句子后面跟一个重试按钮。
-pub(super) fn body(status: &WidgetStatus, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn body(status: &WidgetStatus, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     if status.state == ViewState::Loading {
-        return Skeleton::make().without_title().active().render_schema(ctx);
+        Skeleton::make().without_title().active().render_schema(ctx, sink);
+        return;
     }
-    let line = line(&status.state, ctx);
-    match (&status.state, &status.retry) {
-        (ViewState::Error(_), Some((action, arguments))) => {
-            let retry = Button::make(ctx.sdui("sdui-retry"))
-                .action(action.clone())
-                .arguments(arguments.clone());
-            Html::fragment([line, retry.render_with_context(ctx)])
-        }
-        _ => line,
+    write_line(&status.state, ctx, sink);
+    if let (ViewState::Error(_), Some((action, arguments))) = (&status.state, &status.retry) {
+        let retry = Button::make(ctx.sdui("sdui-retry"))
+            .action(action.clone())
+            .arguments(arguments.clone());
+        retry.render_schema(ctx, sink);
     }
 }
 
-fn line(state: &ViewState, ctx: &ClosureCtx<'_>) -> Html {
+fn write_line(state: &ViewState, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let (text, role) = match state {
-        ViewState::Ready | ViewState::Loading => return Html::default(),
+        ViewState::Ready | ViewState::Loading => return,
         ViewState::Empty => (ctx.sdui("sdui-widget-empty"), None),
         ViewState::Error(message) if !message.is_empty() => (message.clone(), Some("alert")),
         ViewState::Error(_) => (ctx.sdui("sdui-status-error"), Some("alert")),
         ViewState::Forbidden => (ctx.sdui("sdui-status-forbidden"), None),
         ViewState::NotFound => (ctx.sdui("sdui-status-not-found"), None),
     };
-    let mut line = HtmlP::new().class("kxed-widget-status");
+    sink.buf.push_static("<p class=\"kxed-widget-status\"");
     if let Some(role) = role {
-        line = line.role(role);
+        sink.buf.push_static(" role=\"");
+        sink.buf.push_attr_escaped(role);
+        sink.buf.push_static("\"");
     }
-    line.child(Html::text(&text)).to_html()
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(&text);
+    sink.buf.push_static("</p>");
+}
+
+pub(super) fn has_freshness(updated: Option<SystemTime>, stale: bool) -> bool {
+    stale || updated.is_some()
 }
 
 /// 标题行右侧的更新时间；`stale` 为真时显示数据可能已过期，两者都没有时不渲染。时刻是文案后面的 `<time>`：服务端写 UTC，runtime 按 `data-livecell-local-time` 换成查看者的时区。
-pub(super) fn freshness(
+pub(super) fn write_freshness(
     ctx: &ClosureCtx<'_>,
     updated: Option<SystemTime>,
     stale: bool,
-) -> Option<Html> {
+    sink: &mut RenderSink<'_>,
+) {
     let (key, time) = match (stale, updated) {
-        (false, None) => return None,
+        (false, None) => return,
         (false, Some(time)) => ("sdui-widget-updated", Some(time)),
         (true, Some(time)) => ("sdui-widget-stale-since", Some(time)),
         (true, None) => ("sdui-widget-stale", None),
     };
-    let mut note = HtmlSpan::new()
-        .class("kxed-widget-updated")
-        .child(Html::text(&ctx.sdui(key)));
+    sink.buf.push_static("<span class=\"kxed-widget-updated\">");
+    sink.buf.push_escaped(&ctx.sdui(key));
     if let Some(time) = time {
-        note = note
-            .child(Html::text(" "))
-            .child(TimeDisplay::system_time(time).minute_precision().render());
+        sink.buf.push_static(" ");
+        TimeDisplay::system_time(time)
+            .minute_precision()
+            .render_to(sink);
     }
-    Some(note.to_html())
+    sink.buf.push_static("</span>");
 }

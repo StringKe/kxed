@@ -1,6 +1,6 @@
 use super::attribute;
 use crate::sdui::menu::{Menu, MenuItem};
-use crate::sdui::{Action, Html, Link, Popconfirm};
+use crate::sdui::{Action, Link, Popconfirm, PreEscaped};
 use serde_json::json;
 
 #[test]
@@ -10,8 +10,7 @@ fn action_items_keep_their_own_visibility_authorization_and_disabled_state() {
         .action(Action::make("hide").label("Hide").visible(false))
         .action(Action::make("purge").label("Purge").authorize(false))
         .action(Action::make("lock").label("Lock").disabled())
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(!html.contains("data-livecell-click=\"hide\""));
     assert!(!html.contains("data-livecell-click=\"purge\""));
@@ -27,8 +26,7 @@ fn disabled_link_items_stay_menuitems_without_a_target() {
         .item(MenuItem::link(
             Link::make("Invoice", "/orders/7/invoice").disabled(),
         ))
-        .render()
-        .into_string();
+        .render_to_string();
     let item = &html[html.rfind("<a").unwrap()..];
     assert!(item.contains("role=\"menuitem\""), "{html}");
     assert!(item.contains("aria-disabled=\"true\""), "{html}");
@@ -46,8 +44,7 @@ fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
                 .requires_confirmation()
                 .modal_heading("Delete order 7?"),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-action\""), "{html}");
     assert!(html.contains("class=\"kxed-modal\""), "{html}");
     assert!(html.contains("role=\"dialog\""));
@@ -75,8 +72,7 @@ fn popconfirm_item_confirms_inside_the_menu_and_closes_it_after_success() {
         .item(MenuItem::popconfirm(
             Popconfirm::make("purge").authorize(false),
         ))
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(html.matches("role=\"menuitem\"").count(), 1, "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(!html.contains("popconfirm:purge"), "{html}");
@@ -124,8 +120,7 @@ fn danger_links_shortcuts_groups_and_dividers() {
         .divider()
         .item(MenuItem::action(Action::make("delete").label("Delete")).danger())
         .divider()
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(html.matches("role=\"separator\"").count(), 1, "{html}");
     let group = &html[html.find("role=\"group\"").unwrap()..];
     let heading = attribute(group, "aria-labelledby").expect("group label");
@@ -159,8 +154,7 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
                 MenuItem::action(Action::make("moveArchive").label("Archive")),
             ],
         )
-        .render()
-        .into_string();
+        .render_to_string();
     crate::sdui::csp_subset::assert_csp_subset(&html);
     let trigger = &html[html.find("kxed-menu-subtrigger").unwrap()..];
     assert_eq!(attribute(trigger, "role"), Some("menuitem"));
@@ -180,9 +174,8 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
             "Move to",
             [MenuItem::action(Action::make("moveInbox").authorize(false))],
         )
-        .item(MenuItem::submenu("Tags", []).icon(Html::text("#")))
-        .render()
-        .into_string();
+        .item(MenuItem::submenu("Tags", []).icon(PreEscaped("#".to_string())))
+        .render_to_string();
     assert!(!empty.contains("kxed-menu-subtrigger"), "{empty}");
 }
 
@@ -200,8 +193,7 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
                 .label("Delete")
                 .color(crate::sdui::Color::Danger),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(html.matches("kxed-menu-divider").count(), 1, "{html}");
     let edit_pos = html.find(">Edit<").expect("edit item");
     let divider_pos = html.find("kxed-menu-divider").expect("divider");
@@ -218,8 +210,7 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
                 .label("Delete")
                 .color(crate::sdui::Color::Danger),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         danger_only.matches("kxed-menu-divider").count(),
         0,
@@ -229,8 +220,7 @@ fn danger_actions_get_an_automatic_divider_after_regular_items() {
     let with_popconfirm = Menu::make("More")
         .action(Action::make("edit").label("Edit"))
         .popconfirm(crate::sdui::Popconfirm::make("delete").label("Delete"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(
         with_popconfirm.matches("kxed-menu-divider").count(),
         1,

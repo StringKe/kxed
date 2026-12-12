@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{Html, HtmlButton, HtmlCode, HtmlDiv, HtmlPre, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 
 pub struct Code {
     text: Closure<String>,
@@ -48,44 +48,59 @@ impl Code {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 
-    fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::COPY_BUTTON.default_classes())
-            .data("livecell-copy", text)
-            .child(Html::text(&self.copy_label.get(ctx)))
-            .to_html()
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+
+    fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<button type=\"button\" class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::COPY_BUTTON.default_classes());
+        sink.buf.push_static("\" data-livecell-copy=\"");
+        sink.buf.push_attr_escaped(text);
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&self.copy_label.get(ctx));
+        sink.buf.push_static("</button>");
+    }
+}
+
+impl RenderSsr for Code {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Code {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let text = self.text.get(ctx);
         if !self.block {
-            return HtmlCode::new()
-                .class("kxed-code")
-                .child(Html::text(&text))
-                .to_html()
-                .style(display_style());
+            sink.buf.push_static("<code class=\"kxed-code\">");
+            sink.buf.push_escaped(&text);
+            sink.buf.push_static("</code>");
+            push_style(sink, display_style());
+            return;
         }
-        let mut pre = HtmlPre::new().class("kxed-code-pre");
+        sink.buf
+            .push_static("<div class=\"kxed-code-block\"><pre class=\"kxed-code-pre\"");
         if let Some(syntax) = &self.syntax {
             let syntax = syntax.get(ctx);
             if !syntax.is_empty() {
-                pre = pre.data("language", syntax);
+                sink.buf.push_static(" data-language=\"");
+                sink.buf.push_attr_escaped(&syntax);
+                sink.buf.push_static("\"");
             }
         }
-        let body = pre.child(HtmlCode::new().child(Html::text(&text)).to_html());
-        let mut wrapper = HtmlDiv::new()
-            .class("kxed-code-block")
-            .child(body.to_html());
+        sink.buf.push_static("><code>");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</code></pre>");
         if self.copyable && !text.is_empty() {
-            wrapper = wrapper.child(self.copy_button(&text, ctx));
+            self.copy_button(&text, ctx, sink);
         }
-        wrapper.to_html().style(display_style())
+        sink.buf.push_static("</div>");
+        push_style(sink, display_style());
     }
 }

@@ -6,140 +6,190 @@ use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::IconPosition;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    Html, HtmlA, HtmlAttributes, HtmlButton, HtmlDd, HtmlDiv, HtmlDt, HtmlP, HtmlSpan, ToHtml,
-    Tooltip,
+    push_assets, push_style, render_with_assets, AttrBag, AttrBagExt, RenderSink, Tooltip,
 };
 
 /// inline 是每个 entry 一个布尔开关，与 `EntryAlign` 同理写成 inline style，不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。
 const INLINE_STYLE: &str = "display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0.5rem";
 
-pub(super) fn render_entry(entry: &dyn InfolistEntry, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn render_entry(
+    entry: &dyn InfolistEntry,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let chrome = entry.entry();
     let prepared = PreparedEntry::new(chrome, *ctx);
     let ctx = prepared.ctx();
     if !chrome.visible.get(ctx) {
-        return Html::default();
+        return;
     }
     let span = chrome.column_span.style(ctx);
-    HtmlDiv::new()
-        .with_attributes(wrapper_attributes(chrome, ctx, span.as_deref()))
-        .child(label_html(chrome, ctx))
-        .child(value_html(entry, &prepared))
-        .to_html()
-        .with_assets(&chrome.assets)
+    let attrs = wrapper_attributes(chrome, ctx, span.as_deref());
+    sink.buf.push_static("<div");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    write_label(chrome, ctx, sink);
+    write_value(entry, &prepared, sink);
+    sink.buf.push_static("</div>");
+    push_assets(sink, &chrome.assets);
 }
 
 /// 只有取值（含图标、badge 与链接装饰），不带 label 与 `<dd>` 外壳，供表格单元格使用。
-pub(super) fn entry_content(entry: &dyn InfolistEntry, ctx: &ClosureCtx<'_>) -> Html {
+pub(super) fn entry_content(
+    entry: &dyn InfolistEntry,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let chrome = entry.entry();
     let prepared = PreparedEntry::new(chrome, *ctx);
     let ctx = prepared.ctx();
     if !chrome.visible.get(ctx) {
-        return Html::default();
+        return;
     }
-    decorated(chrome, ctx, entry.value(&prepared)).with_assets(&chrome.assets)
+    write_decorated(chrome, ctx, |s| entry.value(&prepared, s), sink);
+    push_assets(sink, &chrome.assets);
 }
 
-fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
+fn write_value(
+    entry: &dyn InfolistEntry,
+    prepared: &PreparedEntry<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let chrome = prepared.entry();
     let ctx = prepared.ctx();
     let slots = &chrome.slots;
-    let mut children = Vec::new();
-    push_slot(
-        &mut children,
+    let attrs = value_attributes(chrome, ctx);
+    sink.buf.push_static("<dd");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    write_slot(
         ElementKind::SLOT_ABOVE_CONTENT,
         &slots.above_content,
         ctx,
+        sink,
     );
-    push_slot(
-        &mut children,
+    write_slot(
         ElementKind::SLOT_BEFORE_CONTENT,
         &slots.before_content,
         ctx,
+        sink,
     );
-    children.push(wrap_tooltip(
+    write_with_tooltip(
         chrome,
         ctx,
-        decorated(chrome, ctx, entry.value(prepared)),
-    ));
-    push_slot(
-        &mut children,
+        |s| write_decorated(chrome, ctx, |inner| entry.value(prepared, inner), s),
+        sink,
+    );
+    write_slot(
         ElementKind::SLOT_AFTER_CONTENT,
         &slots.after_content,
         ctx,
+        sink,
     );
-    push_slot(
-        &mut children,
+    write_slot(
         ElementKind::SLOT_BELOW_CONTENT,
         &slots.below_content,
         ctx,
+        sink,
     );
     if chrome.copyable.get(ctx) {
-        children.extend(copy_button(prepared));
+        write_copy_button(prepared, sink);
     }
-    children.extend(helper_html(chrome, ctx));
-    HtmlDd::new()
-        .with_attributes(value_attributes(chrome, ctx))
-        .children(children)
-        .to_html()
+    write_helper(chrome, ctx, sink);
+    sink.buf.push_static("</dd>");
 }
 
 /// 装饰顺序：图标贴着值，badge 药丸包住图标与值，链接再包住 badge；反过来会让药丸只裹住一半内容，或者在链接里再嵌一个链接。
-fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
-    let already_badge = value.__rendered().starts_with("<span class=\"kxed-badge");
-    let mut content = attach_icon(entry, ctx, value);
-    if entry.badge.get(ctx) && !already_badge {
-        let mut badge = HtmlSpan::new().class("kxed-badge").data("variant", "light");
-        if let Some(color) = entry.color.as_ref().map(|color| color.get(ctx)) {
-            badge = badge.class(color.class());
+fn write_decorated(
+    entry: &Entry,
+    ctx: &ClosureCtx<'_>,
+    render_value: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    let safe_url = entry
+        .url
+        .as_ref()
+        .map(|url| url.get(ctx))
+        .filter(|url| !url.is_empty() && crate::sdui::url::is_safe_href(url));
+
+    if let Some(url) = safe_url.as_deref() {
+        sink.buf.push_static("<a class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::LINK.default_classes());
+        sink.buf.push_static("\"");
+        if entry.open_in_new_tab {
+            sink.buf.push_static(" href=\"");
+            sink.buf.push_attr_escaped(url);
+            sink.buf
+                .push_static("\" rel=\"noopener noreferrer\" target=\"_blank\">");
+        } else {
+            sink.buf
+                .push_static(" data-livecell-navigate=\"\" href=\"");
+            sink.buf.push_attr_escaped(url);
+            sink.buf.push_static("\">");
         }
-        content = badge
-            .child(content)
-            .to_html()
-            .style(crate::sdui::display::display_style());
     }
-    linked(entry, ctx, content)
+
+    if entry.badge.get(ctx) {
+        let (val_html, val_assets) = render_with_assets(render_value);
+        let already_badge = val_html.starts_with("<span class=\"kxed-badge");
+        if !already_badge {
+            sink.buf.push_static("<span class=\"kxed-badge");
+            if let Some(color) = entry.color.as_ref().map(|color| color.get(ctx)) {
+                sink.buf.push_static(" ");
+                sink.buf.push_attr_escaped(color.class());
+            }
+            sink.buf.push_static("\" data-variant=\"light\">");
+            write_with_icon(entry, ctx, |s| s.buf.push_raw(&val_html), sink);
+            sink.buf.push_static("</span>");
+            push_style(sink, crate::sdui::display::display_style());
+        } else {
+            write_with_icon(entry, ctx, |s| s.buf.push_raw(&val_html), sink);
+        }
+        sink.assets.extend_assets(&val_assets);
+    } else {
+        write_with_icon(entry, ctx, render_value, sink);
+    }
+
+    if safe_url.is_some() {
+        sink.buf.push_static("</a>");
+    }
 }
 
 /// 图标是装饰而不是内容：它带 aria-hidden，屏幕阅读器读到的仍然是值本身。
-fn attach_icon(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+fn write_with_icon(
+    entry: &Entry,
+    ctx: &ClosureCtx<'_>,
+    render_value: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
     let Some(icon) = &entry.icon else {
-        return value;
+        render_value(sink);
+        return;
     };
-    let icon = HtmlSpan::new()
-        .class(ElementKind::INFOLIST_ENTRY_ICON.default_classes())
-        .aria("hidden", "true")
-        .child(icon.get(ctx))
-        .to_html();
+    let icon_html = icon.get(ctx);
+    let write_icon = |s: &mut RenderSink<'_>| {
+        s.buf.push_static("<span class=\"");
+        s.buf
+            .push_attr_escaped(ElementKind::INFOLIST_ENTRY_ICON.default_classes());
+        s.buf.push_static("\" aria-hidden=\"true\">");
+        s.buf.push_raw(icon_html.as_str());
+        s.buf.push_static("</span>");
+    };
     match entry.icon_position {
-        IconPosition::Before => Html::fragment([icon, value]),
-        IconPosition::After => Html::fragment([value, icon]),
+        IconPosition::Before => {
+            write_icon(sink);
+            render_value(sink);
+        }
+        IconPosition::After => {
+            render_value(sink);
+            write_icon(sink);
+        }
     }
 }
 
-/// href 与 Redirect 走同一道 scheme 白名单，被拒的地址不渲染链接而是原样交回内容。
-fn linked(entry: &Entry, ctx: &ClosureCtx<'_>, content: Html) -> Html {
-    let Some(url) = &entry.url else {
-        return content;
-    };
-    let url = url.get(ctx);
-    if url.is_empty() || !crate::sdui::url::is_safe_href(&url) {
-        return content;
-    }
-    let mut link = HtmlA::new()
-        .class(ElementKind::LINK.default_classes())
-        .href(url)
-        .child(content);
-    if entry.open_in_new_tab {
-        link = link.target("_blank").rel("noopener noreferrer");
-    } else {
-        link = link.data("livecell-navigate", "");
-    }
-    link.to_html()
-}
-
-fn wrapper_attributes(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -> HtmlAttributes {
-    let mut attributes = HtmlAttributes::new().class(ElementKind::INFOLIST_ENTRY.default_classes());
+fn wrapper_attributes(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -> AttrBag {
+    let mut attributes = AttrBag::new().class(ElementKind::INFOLIST_ENTRY.default_classes());
     for class in &entry.extra_classes {
         attributes = attributes.class(class.get(ctx));
     }
@@ -162,8 +212,8 @@ fn wrapper_style(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -> Opt
 }
 
 /// 语义色同时写 class 与 color：class 让 badge、图标这些读 `--kxed-role` 的子元素跟着变色，inline color 让值文本自己也跟着变，取值来自 `Color` 常量因此无需过白名单。
-fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
-    let mut attributes = HtmlAttributes::new().class(entry.value_kind.default_classes());
+fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> AttrBag {
+    let mut attributes = AttrBag::new().class(entry.value_kind.default_classes());
     let color = entry.color.as_ref().map(|color| color.get(ctx));
     if let Some(color) = color {
         attributes = attributes.class(color.class());
@@ -180,108 +230,123 @@ fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
     attributes
 }
 
-fn label_html(entry: &Entry, ctx: &ClosureCtx<'_>) -> Html {
+fn write_label(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let slots = &entry.slots;
-    let mut children = Vec::new();
-    push_slot(
-        &mut children,
+    sink.buf.push_static("<dt class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::INFOLIST_ENTRY_LABEL.default_classes());
+    if entry.hidden_label.get(ctx) {
+        // `<dl>` 要求每个 dd 都有配对的 dt，隐藏 label 因此只做视觉隐藏，不删节点。
+        sink.buf.push_static(" kxed-sr-only");
+    }
+    sink.buf.push_static("\">");
+    write_slot(
         ElementKind::SLOT_ABOVE_LABEL,
         &slots.above_label,
         ctx,
+        sink,
     );
-    push_slot(
-        &mut children,
+    write_slot(
         ElementKind::SLOT_BEFORE_LABEL,
         &slots.before_label,
         ctx,
+        sink,
     );
-    children.push(Html::text(&entry.label_text(ctx)));
-    push_slot(
-        &mut children,
+    sink.buf.push_escaped(&entry.label_text(ctx));
+    write_slot(
         ElementKind::SLOT_AFTER_LABEL,
         &slots.after_label,
         ctx,
+        sink,
     );
-    push_slot(
-        &mut children,
+    write_slot(
         ElementKind::SLOT_BELOW_LABEL,
         &slots.below_label,
         ctx,
+        sink,
     );
-    let mut label = HtmlDt::new().class(ElementKind::INFOLIST_ENTRY_LABEL.default_classes());
-    if entry.hidden_label.get(ctx) {
-        // `<dl>` 要求每个 dd 都有配对的 dt，隐藏 label 因此只做视觉隐藏，不删节点。
-        label = label.class("kxed-sr-only");
-    }
-    label.children(children).to_html()
+    sink.buf.push_static("</dt>");
 }
 
 /// tooltip 包在 `<dd>` 里的值外：`<dl>` 的分组 div 只能放 dt 与 dd，说明面板不能挂在 wrapper 上；值是链接时说明关联到链接，否则包一层补了 `tabindex` 的 span 让键盘用户也能触发。
 /// id 由 entry 名、作用域与说明导出，同一段说明挂在几个 entry 上时 id 不重复。
-fn wrap_tooltip(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+fn write_with_tooltip(
+    entry: &Entry,
+    ctx: &ClosureCtx<'_>,
+    render_content: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
     let Some(text) = entry.tooltip.as_ref().map(|tooltip| tooltip.get(ctx)) else {
-        return value;
+        render_content(sink);
+        return;
     };
     if text.is_empty() {
-        return value;
+        render_content(sink);
+        return;
     }
+    let (val_html, val_assets) = render_with_assets(render_content);
     let key = format!(
         "entry-{}",
         hashed_key(&format!("{}\u{0}{}\u{0}{text}", ctx.scope(), entry.name))
     );
-    let tooltip = if value.__rendered().starts_with("<a ") {
-        Tooltip::html(text, value)
+    let tooltip = if val_html.starts_with("<a ") {
+        Tooltip::raw_html(text, val_html)
     } else {
-        Tooltip::html(text, HtmlSpan::new().child(value).to_html()).focusable()
+        Tooltip::raw_html(text, format!("<span>{val_html}</span>")).focusable()
     };
     tooltip
         .key(key)
         .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
-        .render_schema(ctx)
+        .render_schema(ctx, sink);
+    sink.assets.extend_assets(&val_assets);
 }
 
 /// helper 是值的说明而不是 entry 的独立内容，因此跟着值留在 `<dd>` 里，屏幕阅读器读完值就接着读到它。
-fn helper_html(entry: &Entry, ctx: &ClosureCtx<'_>) -> Option<Html> {
-    let helper = entry.helper_text.as_ref()?.get(ctx);
-    (!helper.is_empty()).then(|| {
-        HtmlP::new()
-            .class(ElementKind::INFOLIST_ENTRY_HELPER.default_classes())
-            .child(Html::text(&helper))
-            .to_html()
-    })
+fn write_helper(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let Some(helper) = entry.helper_text.as_ref().map(|h| h.get(ctx)) else {
+        return;
+    };
+    if helper.is_empty() {
+        return;
+    }
+    sink.buf.push_static("<p class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::INFOLIST_ENTRY_HELPER.default_classes());
+    sink.buf.push_static("\">");
+    sink.buf.push_escaped(&helper);
+    sink.buf.push_static("</p>");
 }
 
 /// 复制按钮是纯客户端行为：它自带 `x-data` 作用域，因此不依赖祖先上是否已有 Alpine 组件，也不回传服务端；复制的是记录原文，不是 entry 格式化之后的展示文本。
-fn copy_button(prepared: &PreparedEntry<'_>) -> Option<Html> {
+fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     let text = prepared.state();
     if text.is_empty() {
-        return None;
+        return;
     }
     let label = prepared.entry().copy_label.get(prepared.ctx());
-    Some(
-        HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::INFOLIST_COPY.default_classes())
-            .data("livecell-copy", text)
-            .child(Html::text(&label))
-            .to_html(),
-    )
+    sink.buf.push_static("<button class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::INFOLIST_COPY.default_classes());
+    sink.buf.push_static("\" data-livecell-copy=\"");
+    sink.buf.push_attr_escaped(&text);
+    sink.buf.push_static("\" type=\"button\">");
+    sink.buf.push_escaped(&label);
+    sink.buf.push_static("</button>");
 }
 
 /// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。
-fn push_slot(
-    children: &mut Vec<Html>,
+fn write_slot(
     kind: ElementKind,
-    slot: &Option<Closure<Html>>,
+    slot: &Option<Closure<String>>,
     ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
 ) {
     let Some(slot) = slot else {
         return;
     };
-    children.push(
-        HtmlDiv::new()
-            .class(kind.default_classes())
-            .child(slot.get(ctx))
-            .to_html(),
-    );
+    sink.buf.push_static("<div class=\"");
+    sink.buf.push_attr_escaped(kind.default_classes());
+    sink.buf.push_static("\">");
+    sink.buf.push_raw(&slot.get(ctx));
+    sink.buf.push_static("</div>");
 }

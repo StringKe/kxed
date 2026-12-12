@@ -1,9 +1,9 @@
 //! `Image`：独立图片组件。`src` 走 `is_safe_href` 白名单，被拒或运行期加载失败都回退到 `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode};
 use crate::sdui::widgets::css_length;
-use crate::sdui::{Html, HtmlFigcaption, HtmlFigure, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr};
 
 const IMAGE: ElementKind = ElementKind::new("kxed-image");
 const IMAGE_IMG: ElementKind = ElementKind::new("kxed-image-img");
@@ -41,7 +41,7 @@ pub struct Image {
     height: Option<u32>,
     radius: String,
     caption: Option<Closure<String>>,
-    fallback: Option<Closure<Html>>,
+    fallback: Option<SchemaNode>,
 }
 
 impl Image {
@@ -94,8 +94,8 @@ impl Image {
     }
 
     /// `src` 缺失、被 `is_safe_href` 拒绝或运行期加载失败时显示的内容，缺省是一个占位图形。
-    pub fn fallback(mut self, fallback: impl IntoClosure<Html>) -> Self {
-        self.fallback = Some(fallback.into_closure());
+    pub fn fallback(mut self, fallback: impl SchemaComponent) -> Self {
+        self.fallback = Some(SchemaNode::component(fallback));
         self
     }
 
@@ -110,63 +110,66 @@ impl Image {
         style
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_frame(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let alt = self.alt.get(ctx);
         let source = self.src.get(ctx);
         let safe = !source.is_empty() && crate::sdui::url::is_safe_href(&source);
-        let fallback = self
-            .fallback
-            .as_ref()
-            .map_or_else(placeholder_glyph, |fallback| fallback.get(ctx));
 
-        let mut frame = HtmlSpan::new()
-            .class(IMAGE.default_classes())
-            .attr("style", self.frame_style())
-            .role("img")
-            .aria("label", alt)
-            .child(
-                HtmlSpan::new()
-                    .class(IMAGE_FALLBACK.default_classes())
-                    .aria("hidden", "true")
-                    .child(fallback),
-            );
+        sink.buf.push_static("<span class=\"");
+        sink.buf.push_attr_escaped(IMAGE.default_classes());
+        sink.buf.push_static("\" style=\"");
+        sink.buf.push_attr_escaped(&self.frame_style());
+        sink.buf.push_static("\" role=\"img\" aria-label=\"");
+        sink.buf.push_attr_escaped(&alt);
+        sink.buf.push_static("\"><span class=\"");
+        sink.buf
+            .push_attr_escaped(IMAGE_FALLBACK.default_classes());
+        sink.buf.push_static("\" aria-hidden=\"true\">");
+        match &self.fallback {
+            Some(fallback) => fallback.render(ctx, sink),
+            None => crate::sdui::icons::image().render_to(sink),
+        }
+        sink.buf.push_static("</span>");
         if safe {
-            let mut image = HtmlImg::new()
-                .class(IMAGE_IMG.default_classes())
-                .src(source)
-                .alt("")
-                .loading("lazy")
-                .attr("style", format!("object-fit:{}", self.fit.css_value()))
-                .data("livecell-hide-broken", "");
+            sink.buf.push_static("<img class=\"");
+            sink.buf.push_attr_escaped(IMAGE_IMG.default_classes());
+            sink.buf.push_static("\" src=\"");
+            sink.buf.push_attr_escaped(&source);
+            sink.buf.push_static("\" alt=\"\" loading=\"lazy\" style=\"object-fit:");
+            sink.buf.push_static(self.fit.css_value());
+            sink.buf.push_static("\" data-livecell-hide-broken=\"\"");
             if let Some(width) = self.width {
-                image = image.width(width);
+                sink.buf.push_static(" width=\"");
+                sink.buf.push_u64(u64::from(width));
+                sink.buf.push_static("\"");
             }
             if let Some(height) = self.height {
-                image = image.height(height);
+                sink.buf.push_static(" height=\"");
+                sink.buf.push_u64(u64::from(height));
+                sink.buf.push_static("\"");
             }
-            frame = frame.child(image);
+            sink.buf.push_static(">");
         }
-        let frame = frame.to_html();
+        sink.buf.push_static("</span>");
+    }
 
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(caption) = &self.caption else {
-            return frame.style(media_style());
+            self.render_frame(ctx, sink);
+            push_style(sink, media_style());
+            return;
         };
-        HtmlFigure::new()
-            .class(IMAGE_FIGURE.default_classes())
-            .child(frame)
-            .child(
-                HtmlFigcaption::new()
-                    .class(IMAGE_CAPTION.default_classes())
-                    .child(Html::text(&caption.get(ctx))),
-            )
-            .to_html()
-            .style(media_style())
+        sink.buf.push_static("<figure class=\"");
+        sink.buf.push_attr_escaped(IMAGE_FIGURE.default_classes());
+        sink.buf.push_static("\">");
+        self.render_frame(ctx, sink);
+        sink.buf.push_static("<figcaption class=\"");
+        sink.buf.push_attr_escaped(IMAGE_CAPTION.default_classes());
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&caption.get(ctx));
+        sink.buf.push_static("</figcaption></figure>");
+        push_style(sink, media_style());
     }
 }
 
 crate::sdui::schema::impl_schema_render!(Image);
-
-/// 默认占位图形：使用统一图标包的 `image` 线性图标，线条取 `currentColor` 跟随文字色。
-fn placeholder_glyph() -> Html {
-    crate::sdui::icons::image()
-}

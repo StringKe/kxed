@@ -64,8 +64,7 @@ fn input_is_wired_to_its_own_search_namespace() {
     let state = GlobalSearchState::new("global", Recorded::new(hits()));
     let html = GlobalSearch::make(&state)
         .debounce(Duration::from_millis(250))
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("data-livecell-model=\"field:$search.global.term\""));
     assert!(html.contains("data-livecell-events=\"input\""));
@@ -155,7 +154,7 @@ async fn results_are_grouped_in_arrival_order_and_carry_keyboard_indexes() {
     state.set_term("ada");
     state.load(&Viewer::anonymous()).await;
 
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
     let grace = html.find("Grace").expect("second person");
     let orders = html.find("Order 12").expect("order hit");
     assert!(grace < orders, "same group stays together");
@@ -179,7 +178,7 @@ async fn a_failed_group_reports_in_place_and_leaves_the_other_groups_navigable()
     state.set_term("ada");
     state.load(&Viewer::anonymous()).await;
 
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
     let orders = html.find(">Orders<").expect("failed group keeps its label");
     let failure = html
         .find("Orders could not be searched")
@@ -198,7 +197,7 @@ async fn a_source_notice_replaces_the_empty_line_and_is_not_selectable() {
     state.set_term("ada");
     state.load(&Viewer::anonymous()).await;
 
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
     assert!(
         html.contains("Nothing found. You can search: Products"),
         "{html}"
@@ -226,7 +225,7 @@ async fn a_failed_search_keeps_the_previous_results_and_reports_the_error() {
         Some("upstream unavailable")
     );
 
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
     assert!(html.contains("upstream unavailable"));
     assert!(html.contains("role=\"alert\""));
 }
@@ -238,8 +237,7 @@ async fn an_empty_result_set_says_so_and_a_short_term_asks_for_more() {
     state.load(&Viewer::anonymous()).await;
     assert!(GlobalSearch::make(&state)
         .empty_message("Nothing here")
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("Nothing here"));
 
     let mut short = GlobalSearchState::new("global", Recorded::new(hits()));
@@ -247,8 +245,7 @@ async fn an_empty_result_set_says_so_and_a_short_term_asks_for_more() {
     short.load(&Viewer::anonymous()).await;
     assert!(GlobalSearch::make(&short)
         .hint_message("Keep going")
-        .render()
-        .into_string()
+        .render_to_string()
         .contains("Keep going"));
 }
 
@@ -260,8 +257,7 @@ async fn rendering_never_reaches_the_search_source() {
 
     for _ in 0..3 {
         assert!(GlobalSearch::make(&state)
-            .render()
-            .into_string()
+            .render_to_string()
             .contains("role=\"combobox\""));
     }
     assert_eq!(source.calls.load(Ordering::SeqCst), 0);
@@ -275,8 +271,7 @@ async fn rendering_never_reaches_the_search_source() {
 
     for _ in 0..3 {
         assert!(GlobalSearch::make(&state)
-            .render()
-            .into_string()
+            .render_to_string()
             .contains("/people/ada"));
     }
     assert_eq!(source.calls.load(Ordering::SeqCst), 1);
@@ -288,7 +283,7 @@ async fn the_result_panel_carries_a_complete_keyboard_surface() {
     let mut state = GlobalSearchState::new("global", Recorded::new(hits()));
     state.set_term("ada");
     state.load(&Viewer::anonymous()).await;
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
 
     assert!(html.contains("x-on:keydown.arrow-down.prevent=\"next()\""));
     assert!(html.contains("x-on:keydown.arrow-up.prevent=\"previous()\""));

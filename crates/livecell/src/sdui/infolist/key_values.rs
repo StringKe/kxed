@@ -5,7 +5,7 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::value::cell_text;
-use crate::sdui::{Html, HtmlDd, HtmlDl, HtmlDt, HtmlSpan, ToHtml};
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 键值条目：对象的每个键渲染成一组 dt/dd，整体嵌在值所在的 `<dd>` 里；键的顺序跟随取值本身，schema 层不重排，键与值都经 `Html::text` 转义。
@@ -26,49 +26,61 @@ impl InfolistEntry for KeyValuesEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let resolved = prepared.resolved();
         let Some(Value::Object(pairs)) = resolved.as_deref() else {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         };
         if pairs.is_empty() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         let ctx = prepared.ctx();
-        let mut list = HtmlDl::new().class(ElementKind::INFOLIST_KEY_VALUES.default_classes());
+        sink.buf.push_static("<dl class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_KEY_VALUES.default_classes());
+        sink.buf.push_static("\">");
         for (key, value) in pairs {
-            list = list.child(key_html(key)).child(value_html(value, ctx));
+            write_key(key, sink);
+            write_value(value, ctx, sink);
         }
-        list.to_html()
+        sink.buf.push_static("</dl>");
     }
 }
 
 /// dt 与 dd 直接挂在键值 `<dl>` 下：主题按两列栅格排它们，中间多一层 wrapper 会让键列失去自适应宽度。
-fn key_html(key: &str) -> Html {
-    HtmlDt::new().child(Html::text(key)).to_html()
+fn write_key(key: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<dt>");
+    sink.buf.push_escaped(key);
+    sink.buf.push_static("</dt>");
 }
 
-fn value_html(value: &Value, ctx: &ClosureCtx<'_>) -> Html {
-    let body = match value {
-        Value::Null => muted_placeholder(),
-        Value::Bool(flag) => Html::text(&ctx.sdui(if *flag { "sdui-yes" } else { "sdui-no" })),
+fn write_value(value: &Value, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<dd>");
+    match value {
+        Value::Null => write_muted_placeholder(sink),
+        Value::Bool(flag) => {
+            sink.buf
+                .push_escaped(&ctx.sdui(if *flag { "sdui-yes" } else { "sdui-no" }));
+        }
         other => {
             let text = cell_text(Some(other));
             if text.is_empty() {
-                muted_placeholder()
+                write_muted_placeholder(sink);
             } else {
-                Html::text(&text)
+                sink.buf.push_escaped(&text);
             }
         }
-    };
-    HtmlDd::new().child(body).to_html()
+    }
+    sink.buf.push_static("</dd>");
 }
 
-fn muted_placeholder() -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::INFOLIST_PLACEHOLDER.default_classes())
-        .child(Html::text("—"))
-        .to_html()
+fn write_muted_placeholder(sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::INFOLIST_PLACEHOLDER.default_classes());
+    sink.buf.push_static("\">—</span>");
 }
 
 entry_builders!(KeyValuesEntry);
@@ -77,7 +89,8 @@ entry_builders!(KeyValuesEntry);
 mod tests {
     use super::KeyValuesEntry;
     use crate::sdui::infolist::Infolist;
-    use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
     use serde_json::json;
 
@@ -87,9 +100,7 @@ mod tests {
         let infolist = Infolist::make(record).entry(KeyValuesEntry::make("meta"));
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = infolist
-            .render_schema(&ClosureCtx::empty().with_language(&zh, None))
-            .into_string();
+        let zh_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("<dt>enabled</dt><dd>是</dd>"), "{zh_html}");
         assert!(
             zh_html.contains("<dt>archived</dt><dd>否</dd>"),
@@ -103,9 +114,7 @@ mod tests {
         );
 
         let en = Locale::parse("en").unwrap();
-        let en_html = infolist
-            .render_schema(&ClosureCtx::empty().with_language(&en, None))
-            .into_string();
+        let en_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(
             en_html.contains("<dt>enabled</dt><dd>Yes</dd>"),
             "{en_html}"

@@ -4,16 +4,16 @@ use super::{hooks, Frame};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 use crate::sdui::table::query::MAX_PER_PAGE;
 use crate::sdui::table::state::SELECT_PAGE;
-use crate::sdui::{Html, SchemaComponent};
+use crate::sdui::{RenderSink, SchemaComponent};
 use serde_json::json;
 
-pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition) -> Option<Html> {
+pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition, sink: &mut RenderSink<'_>) {
     let rows = &frame.table.rows;
     if rows.action_bar != position || frame.selected.is_empty() {
-        return None;
+        return;
     }
     if !rows.selectable && rows.bulk_actions.is_none() {
-        return None;
+        return;
     }
     let texts = ActionBarTexts {
         label: rows.action_bar_label.clone(),
@@ -32,8 +32,5 @@ pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition) -> Option<H
         .position(position)
         .texts(texts)
         .with_actions(rows.bulk_actions.clone());
-    Some(hooks::inject_selection_bar_hooks(
-        frame,
-        bar.render_schema(&frame.ctx),
-    ))
+    hooks::inject_selection_bar_hooks(frame, |s| bar.render_schema(&frame.ctx, s), sink);
 }

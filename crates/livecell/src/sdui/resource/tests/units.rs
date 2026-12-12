@@ -5,7 +5,9 @@ use crate::sdui::schema::ClosureCtx;
 use crate::sdui::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::sdui::store::FieldView;
 use crate::sdui::widgets::{Stat, StatWidget};
-use crate::sdui::{ComponentEvent, ComponentOperation, EmptyState, ViewState};
+use crate::sdui::{
+    render_to_string, ComponentEvent, ComponentOperation, EmptyState, ViewState,
+};
 use serde_json::{json, Value};
 
 fn update_event(target: &str, value: Value) -> ComponentEvent {
@@ -146,7 +148,7 @@ fn dashboard_sorts_widgets_and_writes_column_variables() {
         .widget_sorted(2, StatWidget::make().stat(Stat::make("Later", "2")))
         .widget_sorted(1, StatWidget::make().stat(Stat::make("Earlier", "1")))
         .header_widget(StatWidget::make().stat(Stat::make("Header", "0")));
-    let html = dashboard.render_widgets(&ClosureCtx::empty()).into_string();
+    let html = render_to_string(|sink| dashboard.render_widgets(&ClosureCtx::empty(), sink));
     assert!(html.contains("--kxed-cols:2;--kxed-cols-md:3"));
     assert!(html.contains("kxed-resource-dashboard-header"));
     assert!(html.contains("kxed-resource-dashboard-body"));
@@ -159,8 +161,9 @@ fn dashboard_sorts_widgets_and_writes_column_variables() {
 fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
     let dashboard =
         || Dashboard::make("Overview").widget(StatWidget::make().stat(Stat::make("Orders", "0")));
-    let render =
-        |dashboard: &Dashboard| dashboard.render_widgets(&ClosureCtx::empty()).into_string();
+    let render = |dashboard: &Dashboard| {
+        render_to_string(|sink| dashboard.render_widgets(&ClosureCtx::empty(), sink))
+    };
     let ready = render(&dashboard());
     assert!(ready.contains("Orders"));
 
@@ -205,13 +208,15 @@ fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
 #[test]
 fn the_form_shell_scopes_validation_and_the_submit_button_asks_for_it() {
     let ctx = crate::sdui::RenderCtx::new("page", 1);
-    let html = crate::sdui::render_form(
-        &ctx,
-        crate::sdui::Schema::new().component(crate::sdui::TextInput::make("title")),
-        crate::sdui::Button::make("Save").action("save"),
-        None,
-    )
-    .into_string();
+    let html = render_to_string(|sink| {
+        crate::sdui::render_form(
+            &ctx,
+            crate::sdui::Schema::new().component(crate::sdui::TextInput::make("title")),
+            crate::sdui::Button::make("Save").action("save"),
+            None,
+            sink,
+        )
+    });
     let shell = html.split('>').next().expect("shell tag");
     assert!(shell.contains("data-livecell-validate-scope"), "{html}");
     let button = html
@@ -226,6 +231,6 @@ fn the_form_shell_scopes_validation_and_the_submit_button_asks_for_it() {
 #[test]
 fn empty_dashboard_sections_render_nothing() {
     let dashboard = Dashboard::make("Overview");
-    let html = dashboard.render_widgets(&ClosureCtx::empty()).into_string();
+    let html = render_to_string(|sink| dashboard.render_widgets(&ClosureCtx::empty(), sink));
     assert!(!html.contains("kxed-resource-dashboard-body"));
 }

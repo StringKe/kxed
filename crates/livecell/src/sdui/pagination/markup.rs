@@ -3,9 +3,7 @@
 use super::{PAGINATION, PAGINATION_ITEM};
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::Size;
-use crate::sdui::{
-    Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, Style, ToHtml,
-};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, Style};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Step {
@@ -16,15 +14,6 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const fn icon(self) -> &'static str {
-        match self {
-            Self::First => "first",
-            Self::Previous => "prev",
-            Self::Next => "next",
-            Self::Last => "last",
-        }
-    }
-
     pub(crate) const fn relation(self) -> Option<&'static str> {
         match self {
             Self::Previous => Some("prev"),
@@ -33,12 +22,21 @@ impl Step {
         }
     }
 
-    pub(crate) fn content(self) -> Html {
-        HtmlSpan::new()
-            .class("kxed-pagination-icon")
-            .data("icon", self.icon())
-            .aria("hidden", "true")
-            .to_html()
+    pub(crate) const fn content(self) -> PreEscaped<&'static str> {
+        PreEscaped(match self {
+            Self::First => {
+                "<span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"first\"></span>"
+            }
+            Self::Previous => {
+                "<span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span>"
+            }
+            Self::Next => {
+                "<span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span>"
+            }
+            Self::Last => {
+                "<span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"last\"></span>"
+            }
+        })
     }
 }
 
@@ -47,93 +45,99 @@ pub(crate) fn pagination_style() -> Style {
 }
 
 /// 页码、下拉与跳页输入读同一个 `data-kxed-size`。
-pub(crate) fn nav(size: Size, label: &str) -> HtmlNav {
-    let nav = HtmlNav::new()
+pub(crate) fn nav_attrs(size: Size, label: &str) -> AttrBag {
+    let attrs = AttrBag::new()
         .class(PAGINATION.default_classes())
         .aria("label", label);
     match size.data_value() {
-        Some(size) => nav.data(Size::DATA, size),
-        None => nav,
+        Some(size) => attrs.data(Size::DATA, size),
+        None => attrs,
     }
 }
 
-pub(crate) fn list(items: Vec<Html>) -> Html {
-    HtmlUl::new()
-        .class("kxed-pagination-list")
-        .children(items)
-        .to_html()
+pub(crate) fn render_list(sink: &mut RenderSink<'_>, body: impl FnOnce(&mut RenderSink<'_>)) {
+    sink.buf.push_static("<ul class=\"kxed-pagination-list\">");
+    body(sink);
+    sink.buf.push_static("</ul>");
 }
 
-pub(crate) fn item(control: Html) -> Html {
-    HtmlLi::new().child(control).to_html()
+pub(crate) fn render_item(sink: &mut RenderSink<'_>, body: impl FnOnce(&mut RenderSink<'_>)) {
+    sink.buf.push_static("<li>");
+    body(sink);
+    sink.buf.push_static("</li>");
 }
 
 /// 可去的页渲染成导航链接，浏览器回退、新标签打开与复制地址都落回同一页。
-pub(crate) fn link(
-    href: String,
+pub(crate) fn render_link(
+    href: &str,
     label: &str,
-    content: Html,
+    content: impl RenderSsr,
     relation: Option<&str>,
     current: bool,
-) -> Html {
-    let mut anchor = HtmlA::new()
-        .class(PAGINATION_ITEM.default_classes())
-        .href(href)
-        .aria("label", label)
-        .data("livecell-navigate", "")
-        .child(content);
-    if let Some(relation) = relation {
-        anchor = anchor.rel(relation);
-    }
+    sink: &mut RenderSink<'_>,
+) {
+    sink.buf.push_static("<a class=\"");
+    sink.buf
+        .push_attr_escaped(PAGINATION_ITEM.default_classes());
+    sink.buf.push_static("\"");
     if current {
-        anchor = anchor.aria("current", "page");
+        sink.buf.push_static(" aria-current=\"page\"");
     }
-    anchor.to_html()
+    sink.buf.push_static(" aria-label=\"");
+    sink.buf.push_attr_escaped(label);
+    sink.buf.push_static("\" data-livecell-navigate=\"\" href=\"");
+    sink.buf.push_attr_escaped(href);
+    sink.buf.push_static("\"");
+    if let Some(relation) = relation {
+        sink.buf.push_static(" rel=\"");
+        sink.buf.push_attr_escaped(relation);
+        sink.buf.push_static("\"");
+    }
+    sink.buf.push_static(">");
+    content.render_to(sink);
+    sink.buf.push_static("</a>");
 }
 
 /// 页码按钮的骨架。无处可去的控件由调用方加 `disabled`：没有 href 的 `<a>` 不可聚焦，键盘用户会直接跳过它而不知道原因。
-pub(crate) fn button(label: &str, content: Html) -> HtmlButton {
-    HtmlButton::new()
+pub(crate) fn button_attrs(label: &str) -> AttrBag {
+    AttrBag::new()
         .class(PAGINATION_ITEM.default_classes())
-        .r#type("button")
         .aria("label", label)
-        .child(content)
+        .attr("type", "button")
 }
 
-pub(crate) fn disabled(label: &str, content: Html) -> Html {
-    button(label, content).disabled().to_html()
+pub(crate) fn render_disabled(label: &str, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<button class=\"");
+    sink.buf
+        .push_attr_escaped(PAGINATION_ITEM.default_classes());
+    sink.buf.push_static("\" aria-label=\"");
+    sink.buf.push_attr_escaped(label);
+    sink.buf.push_static("\" disabled type=\"button\">");
+    content.render_to(sink);
+    sink.buf.push_static("</button>");
 }
 
-pub(crate) fn gap() -> Html {
-    item(
-        HtmlSpan::new()
-            .class("kxed-pagination-ellipsis")
-            .aria("hidden", "true")
-            .child(Html::text("..."))
-            .to_html(),
-    )
+pub(crate) fn render_gap(sink: &mut RenderSink<'_>) {
+    sink.buf.push_static(
+        "<li><span class=\"kxed-pagination-ellipsis\" aria-hidden=\"true\">...</span></li>",
+    );
 }
 
 /// 总页数未知或只要一个位置提示时的「当前页 / 总页数」。
-pub(crate) fn simple_pager(text: &str) -> Html {
-    item(
-        HtmlSpan::new()
-            .class("kxed-pagination-simple-pager")
-            .aria("current", "page")
-            .child(Html::text(text))
-            .to_html(),
-    )
+pub(crate) fn render_simple_pager(text: &str, sink: &mut RenderSink<'_>) {
+    sink.buf
+        .push_static("<li><span class=\"kxed-pagination-simple-pager\" aria-current=\"page\">");
+    sink.buf.push_escaped(text);
+    sink.buf.push_static("</span></li>");
 }
 
 /// 每页条数下拉。可见文字写在选项里（「20 / page」），控件名由 `aria-label` 给出。
-pub(crate) fn size_select(select: SimpleSelect, size: Size) -> Html {
-    let control = select
+pub(crate) fn render_size_select(select: SimpleSelect, size: Size, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<div class=\"kxed-pagination-size\">");
+    select
         .compact()
         .size(size)
         .trigger_class("kxed-pagination-select")
-        .render();
-    HtmlDiv::new()
-        .class("kxed-pagination-size")
-        .child(control)
-        .to_html()
+        .render(sink);
+    sink.buf.push_static("</div>");
 }

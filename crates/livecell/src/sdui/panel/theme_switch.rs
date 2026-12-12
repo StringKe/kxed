@@ -4,7 +4,7 @@
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, ThemeMode};
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
 
 #[derive(Clone)]
 pub struct ThemeSwitch {
@@ -43,9 +43,9 @@ impl ThemeSwitch {
     }
 
     /// 外层持有当前档位 `mode`，内层是 Menu 同一份开合状态；Alpine 的嵌套作用域让菜单项读写外层的 `mode`。
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.options.is_empty() {
-            return Html::default();
+            return;
         }
         let label = self
             .label
@@ -53,39 +53,51 @@ impl ThemeSwitch {
             .map_or_else(|| ctx.sdui("sdui-theme"), |label| label.get(ctx));
         let ids = DropdownIds::new(ElementKind::THEME_SWITCH.default_classes(), "theme");
         let names = self.current_names(ctx, &label);
-        let trigger = dropdown::trigger(
-            HtmlButton::new()
+
+        let trigger_attrs = dropdown::trigger(
+            AttrBag::new()
                 .class(ElementKind::THEME_SWITCH_TRIGGER.default_classes())
                 .aria("label", &names.initial)
-                .attr("title", &names.initial)
+                .title(&names.initial)
                 .attr("x-bind:aria-label", &names.expression)
                 .attr("x-bind:title", &names.expression),
             &ids,
-        )
-        .children(self.options.iter().map(|(mode, _)| trigger_icon(*mode)));
-        let items = self
-            .options
-            .iter()
-            .map(|(mode, text)| option(*mode, &text.get(ctx)));
-        let panel = dropdown::panel(
-            HtmlDiv::new()
+        );
+        let panel_attrs = dropdown::panel(
+            AttrBag::new()
                 .class("kxed-menu-panel")
                 .class(ElementKind::THEME_SWITCH_PANEL.default_classes())
                 .data("placement", "bottom-end"),
             &ids,
-        )
-        .children(items);
-        let menu = dropdown::root(HtmlDiv::new().class("kxed-menu"))
-            .data("livecell-key", "theme-switch")
-            .child(trigger)
-            .child(panel);
-        HtmlDiv::new()
-            .class(ElementKind::THEME_SWITCH.default_classes())
-            .attr("x-data", "{mode: $theme.mode}")
-            .child(menu)
-            .to_html()
-            .style(crate::sdui::menu::menu_style())
-            .style(crate::sdui::style!(file: "assets/panel-theme-switch.css"))
+        );
+        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
+            .data("livecell-key", "theme-switch");
+
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::THEME_SWITCH.default_classes());
+        sink.buf
+            .push_static("\" x-data=\"{mode: $theme.mode}\"><div");
+        menu_attrs.write_to(sink.buf);
+        sink.buf.push_static("><button");
+        trigger_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        for (mode, _) in &self.options {
+            render_trigger_icon(*mode, sink);
+        }
+        sink.buf.push_static("</button><div");
+        panel_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        for (mode, text) in &self.options {
+            render_option(*mode, &text.get(ctx), sink);
+        }
+        sink.buf.push_static("</div></div></div>");
+
+        push_style(sink, crate::sdui::menu::menu_style());
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/panel-theme-switch.css"),
+        );
     }
 }
 
@@ -130,27 +142,29 @@ impl Default for ThemeSwitch {
 }
 
 /// 按钮上只露出当前档位的图标。三枚均标 `x-cloak`，接管后由 `x-show` 直接显出当前偏好，避免非系统偏好首帧闪现系统图标。
-fn trigger_icon(mode: ThemeMode) -> Html {
+fn render_trigger_icon(mode: ThemeMode, sink: &mut RenderSink<'_>) {
     let value = mode.value();
-    HtmlSpan::new()
-        .class(ElementKind::THEME_SWITCH_ICON.default_classes())
-        .aria("hidden", "true")
-        .attr("x-show", format!("mode === '{value}'"))
-        .attr("x-cloak", "")
-        .child(icon(mode))
-        .to_html()
+    sink.buf.push_static("<span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::THEME_SWITCH_ICON.default_classes());
+    sink.buf
+        .push_static("\" aria-hidden=\"true\" x-show=\"mode === '");
+    sink.buf.push_static(value);
+    sink.buf.push_static("'\" x-cloak=\"\">");
+    icon(mode).render_to(sink);
+    sink.buf.push_static("</span>");
 }
 
 /// 当前档写 `aria-current`，menuitem 不允许 `aria-checked`，Menu 的漫游与收起只认 `role="menuitem"`。
-fn option(mode: ThemeMode, label: &str) -> Html {
+fn render_option(mode: ThemeMode, label: &str, sink: &mut RenderSink<'_>) {
     let value = mode.value();
     let current = if mode == ThemeMode::System {
         "true"
     } else {
         "false"
     };
-    HtmlButton::new()
-        .r#type("button")
+    let attrs = AttrBag::new()
+        .attr("type", "button")
         .class("kxed-menu-item")
         .class(ElementKind::THEME_SWITCH_OPTION.default_classes())
         .role("menuitem")
@@ -158,22 +172,21 @@ fn option(mode: ThemeMode, label: &str) -> Html {
         .data("kxed-theme-option", value)
         .aria("current", current)
         .attr("x-bind:aria-current", format!("mode === '{value}'"))
-        .attr("x-on:click", format!("mode = $theme.set('{value}')"))
-        .child(
-            HtmlSpan::new()
-                .class(ElementKind::THEME_SWITCH_ICON.default_classes())
-                .aria("hidden", "true")
-                .child(icon(mode)),
-        )
-        .child(
-            HtmlSpan::new()
-                .class("kxed-menu-label")
-                .child(Html::text(label)),
-        )
-        .to_html()
+        .attr("x-on:click", format!("mode = $theme.set('{value}')"));
+    sink.buf.push_static("<button");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static("><span class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::THEME_SWITCH_ICON.default_classes());
+    sink.buf.push_static("\" aria-hidden=\"true\">");
+    icon(mode).render_to(sink);
+    sink.buf
+        .push_static("</span><span class=\"kxed-menu-label\">");
+    sink.buf.push_escaped(label);
+    sink.buf.push_static("</span></button>");
 }
 
-fn icon(mode: ThemeMode) -> Html {
+fn icon(mode: ThemeMode) -> PreEscaped<String> {
     match mode {
         ThemeMode::Light => crate::sdui::icons::sun(),
         ThemeMode::Dark => crate::sdui::icons::moon(),

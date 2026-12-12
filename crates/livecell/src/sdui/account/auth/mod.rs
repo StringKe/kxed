@@ -11,9 +11,15 @@ pub use totp::{
 };
 
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{Action, Html};
+use crate::sdui::{Action, RenderSink};
 
 /// 提交按钮统一渲染在表单末尾。没有配提交按钮时表单只有字段，由使用者自己在别处放置触发点。
-pub(super) fn submit_html(submit: Option<&Action>, ctx: &ClosureCtx<'_>) -> Html {
-    submit.map_or_else(Html::default, |action| action.render_with_context(ctx))
+pub(super) fn render_submit(
+    submit: Option<&Action>,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    if let Some(action) = submit {
+        action.render_with_context(ctx, sink);
+    }
 }

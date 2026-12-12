@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{Html, HtmlDiv, HtmlHr, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DividerOrientation {
@@ -64,49 +64,45 @@ impl Divider {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for Divider {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Divider {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.orientation == DividerOrientation::Vertical {
-            return HtmlDiv::new()
-                .class("kxed-divider")
-                .class("kxed-divider-vertical")
-                .role("separator")
-                .aria("orientation", "vertical")
-                .to_html()
-                .style(display_style());
+            sink.buf.push_static(
+                "<div class=\"kxed-divider kxed-divider-vertical\" role=\"separator\" aria-orientation=\"vertical\"></div>",
+            );
+            push_style(sink, display_style());
+            return;
         }
         let Some(label) = &self.label else {
-            return HtmlHr::new()
-                .class("kxed-divider")
-                .to_html()
-                .style(display_style());
+            sink.buf.push_static("<hr class=\"kxed-divider\">");
+            push_style(sink, display_style());
+            return;
         };
-        let line = || {
-            HtmlSpan::new()
-                .class("kxed-divider-line")
-                .aria("hidden", "true")
-                .to_html()
-        };
-        HtmlDiv::new()
-            .class("kxed-divider")
-            .class("kxed-divider-labelled")
-            .data("label-position", self.label_position.token())
-            .role("separator")
-            .aria("orientation", "horizontal")
-            .child(line())
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-divider-text")
-                    .child(Html::text(&label.get(ctx)))
-                    .to_html(),
-            )
-            .child(line())
-            .to_html()
-            .style(display_style())
+        sink.buf
+            .push_static("<div class=\"kxed-divider kxed-divider-labelled\" data-label-position=\"");
+        sink.buf.push_static(self.label_position.token());
+        sink.buf.push_static(
+            "\" role=\"separator\" aria-orientation=\"horizontal\"><span class=\"kxed-divider-line\" aria-hidden=\"true\"></span><span class=\"kxed-divider-text\">",
+        );
+        sink.buf.push_escaped(&label.get(ctx));
+        sink.buf.push_static(
+            "</span><span class=\"kxed-divider-line\" aria-hidden=\"true\"></span></div>",
+        );
+        push_style(sink, display_style());
     }
 }

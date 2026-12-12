@@ -14,8 +14,10 @@ use super::page_header::{HelpAction, PageHeader};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema};
-use crate::sdui::{Html, Script, Style};
+use crate::sdui::schema::{
+    Closure, IntoClosure, IntoSchema, SchemaComponent, SchemaNode,
+};
+use crate::sdui::{Script, Style};
 
 pub struct PanelLayout {
     pub(super) app: AppLayout,
@@ -31,9 +33,9 @@ pub struct PanelLayout {
     pub(super) tabs_bar: Option<String>,
     pub(super) tab_title: Option<Closure<String>>,
     pub(super) toggle_label: Closure<String>,
-    pub(super) app_switcher: Option<Closure<Html>>,
-    pub(super) sidebar_header: Vec<Closure<Html>>,
-    pub(super) sidebar_footer: Vec<Closure<Html>>,
+    pub(super) app_switcher: Option<SchemaNode>,
+    pub(super) sidebar_header: Vec<SchemaNode>,
+    pub(super) sidebar_footer: Vec<SchemaNode>,
 }
 
 impl PanelLayout {
@@ -90,8 +92,8 @@ impl PanelLayout {
     }
 
     /// 应用切换器统一槽位：`Side` 模式落在侧栏头部，`Top`/`Mix` 模式落在顶栏左端并替代裸 `Brand`。
-    pub fn app_switcher(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.app_switcher = Some(content.into_closure());
+    pub fn app_switcher(mut self, content: impl SchemaComponent) -> Self {
+        self.app_switcher = Some(SchemaNode::component(content));
         self
     }
 
@@ -232,43 +234,41 @@ impl PanelLayout {
     }
 
     /// topbar 左侧追加内容，排在折叠按钮与面包屑之后。
-    pub fn topbar_start(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn topbar_start(mut self, content: impl SchemaComponent) -> Self {
         self.app = self.app.topbar_start(content);
         self
     }
 
     /// topbar 右侧追加内容。用户菜单与租户切换器放这里，它们的数据来自 viewer，由页面自己组装后传进来。
-    pub fn topbar_end(mut self, content: impl IntoClosure<Html>) -> Self {
+    pub fn topbar_end(mut self, content: impl SchemaComponent) -> Self {
         self.app = self.app.topbar_end(content);
         self
     }
 
-    pub fn sidebar_header(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.sidebar_header.push(content.into_closure());
+    pub fn sidebar_header(mut self, content: impl SchemaComponent) -> Self {
+        self.sidebar_header.push(SchemaNode::component(content));
         self
     }
 
-    pub fn sidebar_footer(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.sidebar_footer.push(content.into_closure());
+    pub fn sidebar_footer(mut self, content: impl SchemaComponent) -> Self {
+        self.sidebar_footer.push(SchemaNode::component(content));
         self
     }
 
-    /// 页面标题右侧的动作区。传进来的是已渲染的 `Html`，`Action` 与 `ActionGroup` 各自 `render_with_context` 之后放进来。
-    pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
+    /// 页面标题右侧的动作区。
+    pub fn header_action(mut self, content: impl SchemaComponent) -> Self {
         self.app = self.app.header_action(content);
         self
     }
 
     /// 页面标题右侧的帮助/使用说明弹窗入口。
     pub fn help_action(self, help: HelpAction) -> Self {
-        self.header_action(move |ctx: &ClosureCtx<'_>| help.render_with_context(ctx))
+        self.header_action(help)
     }
 
     /// 用声明式 `PageHeader` 一次性设置页头。
     pub fn page_header(mut self, header: PageHeader) -> Self {
-        self.app = self
-            .app
-            .header_action(Closure::new(move |ctx| header.render_with_context(ctx)));
+        self.app = self.app.header_action(header);
         self
     }
 
@@ -277,18 +277,19 @@ impl PanelLayout {
         self
     }
 
-    pub fn child(mut self, child: impl Into<Html>) -> Self {
+    pub fn child(mut self, child: impl SchemaComponent) -> Self {
         self.app = self.app.child(child);
         self
     }
 
-    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+    pub fn children(mut self, children: impl IntoIterator<Item = SchemaNode>) -> Self {
         self.app = self.app.children(children);
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
+    pub fn footer(mut self, content: impl SchemaComponent) -> Self {
+        self.app = self.app.footer(content);
+        self
     }
 }
 

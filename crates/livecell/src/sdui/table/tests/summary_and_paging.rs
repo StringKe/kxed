@@ -78,9 +78,7 @@ async fn summary_row_supports_weighted_ratios_and_static_data_rows() {
         .column(TextColumn::make("conversions"))
         .summary_row(weighted)
         .summary_row(static_row)
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
 
     assert!(html.contains("<tfoot>"), "{html}");
     assert!(html.contains("Sum") && html.contains("600"), "{html}");
@@ -113,9 +111,7 @@ async fn simple_pagination_skips_total_and_renders_only_prev_next() {
 
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
 
     assert!(html.contains("data-pagination-mode=\"simple\""), "{html}");
     assert!(html.contains("events_page=2"), "{html}");
@@ -159,18 +155,14 @@ async fn zero_active_filters_never_renders_zero_badge() {
     state.load().await;
 
     let panel_empty = build(&state, FiltersLayout::Panel)
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
     assert!(
         !panel_empty.contains("kxed-table-filter-count"),
         "{panel_empty}"
     );
 
     let query_empty = build(&state, FiltersLayout::Query)
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
     assert!(
         !query_empty.contains("kxed-query-filter-count"),
         "{query_empty}"
@@ -179,9 +171,7 @@ async fn zero_active_filters_never_renders_zero_badge() {
     state.read_location("/items", Some("items_f_name=C1"));
     state.load().await;
     let panel_active = build(&state, FiltersLayout::Panel)
-        .render()
-        .__rendered()
-        .to_string();
+        .render_to_string();
     assert!(
         panel_active.contains("<span class=\"kxed-table-filter-count\">1</span>"),
         "{panel_active}"

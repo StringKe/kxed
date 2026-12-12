@@ -1,9 +1,9 @@
 use super::{attribute, island_payload};
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
-use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponent};
+use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
 
 fn render(chart: ChartWidget) -> String {
-    chart.render().into_string()
+    chart.render_to_string()
 }
 
 #[test]
@@ -82,8 +82,7 @@ fn funnel_escapes_labels_respects_color_whitelist_and_chinese_locale() {
     let markup = ChartWidget::funnel()
         .series(ChartSeries::new("<Visit>", [100.0]).color(Color::Success))
         .series(ChartSeries::new("Pay", [50.0]).css_color("red;position:fixed"))
-        .render_schema(&ctx)
-        .into_string();
+        .render_schema_to_string(&ctx);
 
     assert!(markup.contains("aria-label=\"漏斗图: &lt;Visit&gt;, Pay\""));
     let opt = &island_payload(&markup)["option"];

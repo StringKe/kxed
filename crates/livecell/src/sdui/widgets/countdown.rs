@@ -1,7 +1,7 @@
 //! 倒计时：服务端只下发截止时刻与显示格式，逐秒刷新由 runtime 的 `kxedCountdown` 组件完成，组件不注册服务端定时器，也不因每秒变化产生往返。首屏文字按渲染时刻算好，脚本未就绪时也有读数。
 
 use super::utc::{iso_utc, unix_ms};
-use crate::sdui::{Html, HtmlTime, ToHtml};
+use crate::sdui::RenderSink;
 use std::time::SystemTime;
 
 pub(super) struct Countdown {
@@ -11,25 +11,31 @@ pub(super) struct Countdown {
 }
 
 impl Countdown {
-    pub fn render(&self, class: &str) -> Html {
+    pub fn render(&self, class: &str, sink: &mut RenderSink<'_>) {
         let deadline_ms = unix_ms(self.deadline);
         let remaining = deadline_ms
             .saturating_sub(unix_ms(SystemTime::now()))
             .max(0);
-        let mut time = HtmlTime::new()
-            .class(class)
-            .class("kxed-stat-countdown")
-            .role("timer")
-            .datetime(iso_utc(self.deadline))
-            .data("kxed-deadline", deadline_ms.to_string())
-            .data("kxed-format", &self.format)
-            .attr("x-data", "kxedCountdown()")
-            .attr("x-text", "text")
-            .child(Html::text(&format_remaining(remaining, &self.format)));
+        sink.buf.push_static("<time class=\"");
+        sink.buf.push_attr_escaped(class);
+        sink.buf
+            .push_static(" kxed-stat-countdown\" role=\"timer\" datetime=\"");
+        sink.buf.push_attr_escaped(&iso_utc(self.deadline));
+        sink.buf.push_static("\" data-kxed-deadline=\"");
+        sink.buf.push_i64(deadline_ms);
+        sink.buf.push_static("\" data-kxed-format=\"");
+        sink.buf.push_attr_escaped(&self.format);
+        sink.buf
+            .push_static("\" x-data=\"kxedCountdown()\" x-text=\"text\"");
         if let Some(action) = &self.finish_action {
-            time = time.data("kxed-finish", action);
+            sink.buf.push_static(" data-kxed-finish=\"");
+            sink.buf.push_attr_escaped(action);
+            sink.buf.push_static("\"");
         }
-        time.to_html()
+        sink.buf.push_static(">");
+        sink.buf
+            .push_escaped(&format_remaining(remaining, &self.format));
+        sink.buf.push_static("</time>");
     }
 }
 

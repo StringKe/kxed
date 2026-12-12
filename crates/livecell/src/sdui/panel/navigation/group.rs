@@ -2,13 +2,13 @@
 
 use super::item::NavigationItem;
 use crate::sdui::schema::{Closure, IntoClosure};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 #[derive(Clone)]
 pub struct NavigationGroup {
     pub(crate) key: String,
     pub(crate) label: Option<Closure<String>>,
-    pub(crate) icon: Option<Closure<Html>>,
+    pub(crate) icon: Option<Closure<PreEscaped<String>>>,
     pub(crate) collapsible: bool,
     pub(crate) collapsed: bool,
     pub(crate) sort: i32,
@@ -53,7 +53,7 @@ impl NavigationGroup {
         self
     }
 
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
         self
     }

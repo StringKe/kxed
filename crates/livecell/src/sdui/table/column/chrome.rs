@@ -3,7 +3,7 @@
 use crate::sdui::infolist::EntryWeight;
 use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
-use crate::sdui::{Assets, Html, HtmlAttributes};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, PreEscaped};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
 
 /// 行内编辑在 field store 里的命名段，完整路径形如 `$table.users.$edit.status:42`。
@@ -115,7 +115,7 @@ pub struct Column {
     pub limit: Option<usize>,
     /// 按空白分词的词数上限，先于 `limit` 生效。
     pub words: Option<usize>,
-    pub icon: Option<Closure<Html>>,
+    pub icon: Option<Closure<PreEscaped<String>>>,
     pub icon_position: IconPosition,
     pub text_size: Size,
     pub weight: EntryWeight,
@@ -195,7 +195,7 @@ impl Column {
     }
 
     /// `<th>` 的属性：表头槽位 class、宽度与对齐，以及表头独有的额外属性。
-    pub fn header_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+    pub fn header_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
         self.header_attributes_with(ctx, &[])
     }
 
@@ -204,15 +204,14 @@ impl Column {
         &self,
         ctx: &ClosureCtx<'_>,
         extra_style: &[String],
-    ) -> HtmlAttributes {
-        let attributes =
-            HtmlAttributes::new().class(ElementKind::TABLE_HEADER_CELL.default_classes());
+    ) -> AttrBag {
+        let attributes = AttrBag::new().class(ElementKind::TABLE_HEADER_CELL.default_classes());
         self.styled(attributes, ctx, &self.extra_header_attributes, extra_style)
     }
 
     /// `<td>` 的属性：单元格槽位 class、语义色、额外 class、宽度、对齐与额外属性；悬停说明见 `PreparedColumn::wrap_cell_tooltip`。
     /// 语义色写在 `<td>` 上，单元格里的 badge、进度条与星级因此靠 `--kxed-role-*` 继承取色。
-    pub fn cell_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+    pub fn cell_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
         self.cell_attributes_with(ctx, &[])
     }
 
@@ -220,8 +219,8 @@ impl Column {
         &self,
         ctx: &ClosureCtx<'_>,
         extra_style: &[String],
-    ) -> HtmlAttributes {
-        let mut attributes = HtmlAttributes::new().class(self.cell_kind.default_classes());
+    ) -> AttrBag {
+        let mut attributes = AttrBag::new().class(self.cell_kind.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }
@@ -234,7 +233,7 @@ impl Column {
     }
 
     /// 汇总单元格的属性：只跟着列的宽度与对齐走，不带行级的 class 与悬停说明。
-    pub fn summary_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
+    pub fn summary_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
         self.summary_attributes_with(ctx, &[])
     }
 
@@ -242,13 +241,12 @@ impl Column {
         &self,
         ctx: &ClosureCtx<'_>,
         extra_style: &[String],
-    ) -> HtmlAttributes {
-        let attributes =
-            HtmlAttributes::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes());
+    ) -> AttrBag {
+        let attributes = AttrBag::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes());
         self.styled(attributes, ctx, &[], extra_style)
     }
 
-    /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，分开写入会互相覆盖：`HtmlAttributes::attr` 对同名属性是覆盖式写入。
+    /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，分开写入会互相覆盖：`AttrBag::attr` 对同名属性是覆盖式写入。
     fn box_style(&self) -> Vec<String> {
         let mut declarations: Vec<String> = Vec::new();
         if let Some(align) = self.align.style() {
@@ -277,11 +275,11 @@ impl Column {
 
     fn styled(
         &self,
-        mut attributes: HtmlAttributes,
+        mut attributes: AttrBag,
         ctx: &ClosureCtx<'_>,
         extra: &[(Closure<String>, Closure<String>)],
         extra_style: &[String],
-    ) -> HtmlAttributes {
+    ) -> AttrBag {
         if self.narrow_hidden {
             attributes = attributes.class("kxed-col-narrow-hidden");
         }

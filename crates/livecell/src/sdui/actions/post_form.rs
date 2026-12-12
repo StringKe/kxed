@@ -3,7 +3,7 @@
 use super::builders::action_chrome_builders;
 use super::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlButton, HtmlForm, HtmlInput, ToHtml};
+use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 pub struct PostForm {
     chrome: ActionChrome,
@@ -51,41 +51,51 @@ impl PostForm {
         self.chrome.color.get(ctx) == crate::sdui::schema::Color::Danger
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
-            return Html::default();
+            return;
         }
         let action = self.action.get(ctx);
         let submittable = !self.chrome.disabled.get(ctx) && crate::sdui::url::is_safe_href(&action);
-        let attributes = self.chrome.attributes(ctx, ElementKind::BUTTON);
-        let mut button = HtmlButton::new()
-            .with_attributes(attributes)
-            .r#type("submit")
-            .child(self.chrome.content(ctx));
+        let mut button_attrs = self
+            .chrome
+            .attributes(ctx, ElementKind::BUTTON)
+            .attr("type", "submit");
         if !submittable {
-            button = button
-                .disabled()
-                .attr("aria-disabled", "true")
+            button_attrs = button_attrs
+                .boolean("disabled", true)
+                .aria("disabled", "true")
                 .data("kxed-disabled", "");
         }
-        let mut form = HtmlForm::new().method("post").role("none");
+        let mut form_attrs = AttrBag::new().attr("method", "post").attr("role", "none");
         if let Some(class) = &self.form_class {
-            form = form.class(class);
+            form_attrs = form_attrs.class(class.clone());
         }
         if submittable {
-            form = form.action(action);
+            form_attrs = form_attrs.attr("action", action);
         }
-        for (name, value) in &self.fields {
-            form = form.child(
-                HtmlInput::new()
-                    .r#type("hidden")
-                    .name(name)
-                    .value(value.get(ctx)),
-            );
-        }
-        form = form.child(button);
-        self.chrome
-            .wrap_tooltip(ctx, form.to_html().with_assets(&self.chrome.assets))
+        self.chrome.wrap_tooltip(
+            ctx,
+            Lazy(|sink: &mut RenderSink<'_>| {
+                sink.buf.push_static("<form");
+                form_attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                for (name, value) in &self.fields {
+                    sink.buf.push_static("<input type=\"hidden\" name=\"");
+                    sink.buf.push_attr_escaped(name);
+                    sink.buf.push_static("\" value=\"");
+                    sink.buf.push_attr_escaped(&value.get(ctx));
+                    sink.buf.push_static("\">");
+                }
+                sink.buf.push_static("<button");
+                button_attrs.write_to(sink.buf);
+                sink.buf.push_static(">");
+                self.chrome.content(ctx, sink);
+                sink.buf.push_static("</button></form>");
+                push_assets(sink, &self.chrome.assets);
+            }),
+            sink,
+        );
     }
 }
 

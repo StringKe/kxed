@@ -6,7 +6,7 @@ use super::InfolistEntry;
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::table::column_style;
-use crate::sdui::{Assets, Html};
+use crate::sdui::{Assets, RenderSink};
 use kxed_utils::money::Currency;
 
 /// 详情页金额条目：默认按最小货币单位整数解析并以 `tabular-nums` 渲染。
@@ -97,15 +97,15 @@ impl InfolistEntry for MoneyEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let resolved = prepared.resolved();
-        match self
-            .display
-            .render_value(prepared.ctx(), resolved.as_deref(), |text| {
-                self.decorate(prepared.ctx(), text)
-            }) {
-            Some(node) => node,
-            None => prepared.text_or_placeholder(&prepared.state()),
+        if !self.display.render_value(
+            prepared.ctx(),
+            resolved.as_deref(),
+            |text| self.decorate(prepared.ctx(), text),
+            sink,
+        ) {
+            prepared.text_or_placeholder(&prepared.state(), sink);
         }
     }
 }

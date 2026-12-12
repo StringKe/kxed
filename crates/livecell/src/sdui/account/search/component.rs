@@ -6,7 +6,7 @@ use crate::sdui::account::assets::search_assets;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{push_assets, Assets, AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use std::time::Duration;
 
 /// 输入静默期。全局搜索每次回车都要跨进程取数，比表内搜索更值得多等一会儿。
@@ -88,53 +88,54 @@ impl GlobalSearch {
     }
 
     /// 关闭判定挂在外壳而不是面板上：挂在面板上时点输入框算「点在面板之外」，聚焦刚打开的面板会被同一次点击立刻关掉。
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        push_assets(sink, &self.assets);
         let panel_id = format!("kxed-search-{}-panel", self.state.name());
-        let body = panel::render(self, ctx, &panel_id);
-        let mut wrapper = HtmlDiv::new().class(ElementKind::GLOBAL_SEARCH.default_classes());
+        let has_content = panel::has_content(self);
+        let mut wrapper = AttrBag::new().class(ElementKind::GLOBAL_SEARCH.default_classes());
         for class in &self.extra_classes {
             wrapper = wrapper.class(class.get(ctx));
         }
         const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
 
-        wrapper
-            .attr("x-data", self.scope(&body))
+        wrapper = wrapper
+            .attr("x-data", self.scope(has_content))
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "open=false")
             .attr("x-on:keydown.meta.k.window", FOCUS_SHORTCUT)
-            .attr("x-on:keydown.ctrl.k.window", FOCUS_SHORTCUT)
-            .child(decoration(
-                ElementKind::GLOBAL_SEARCH_ICON,
-                crate::sdui::icons::search(),
-            ))
-            .child(self.input(ctx, &panel_id))
-            .child(
-                HtmlSpan::new()
-                    .class(ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes())
-                    .aria("hidden", "true")
-                    .attr("x-text", "shortcutLabel('⌘K', 'Ctrl K')")
-                    .child(Html::text("⌘K"))
-                    .to_html(),
-            )
-            .child(body.html)
-            .to_html()
-            .with_assets(&self.assets)
+            .attr("x-on:keydown.ctrl.k.window", FOCUS_SHORTCUT);
+        sink.buf.push_static("<div");
+        wrapper.write_to(sink.buf);
+        sink.buf.push_static(">");
+        render_decoration(
+            ElementKind::GLOBAL_SEARCH_ICON,
+            crate::sdui::icons::search(),
+            sink,
+        );
+        self.render_input(ctx, &panel_id, sink);
+        sink.buf.push_static("<span class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes());
+        sink.buf
+            .push_static("\" aria-hidden=\"true\" x-text=\"shortcutLabel('⌘K', 'Ctrl K')\">⌘K</span>");
+        panel::render_to(self, ctx, &panel_id, sink);
+        sink.buf.push_static("</div>");
     }
 
     /// 面板初始是否展开由服务端算：重挂之后带着搜索词回来，结果要立刻可见。候选数随重渲染变化，`kxedSearch` 每次按键都从面板里现数。
-    fn scope(&self, body: &panel::PanelBody) -> String {
-        format!("kxedSearch({{open: {}}})", body.has_content)
+    fn scope(&self, has_content: bool) -> String {
+        format!("kxedSearch({{open: {has_content}}})")
     }
 
-    fn input(&self, ctx: &ClosureCtx<'_>, panel_id: &str) -> Html {
+    fn render_input(&self, ctx: &ClosureCtx<'_>, panel_id: &str, sink: &mut RenderSink<'_>) {
         let label = self.label.get(ctx);
-        HtmlInput::new()
+        let input = AttrBag::new()
             .class(ElementKind::INPUT.default_classes())
             .class(ElementKind::GLOBAL_SEARCH_INPUT.default_classes())
-            .r#type("search")
+            .attr("type", "search")
             .role("combobox")
-            .value(self.state.term())
-            .placeholder(self.placeholder.get(ctx))
+            .attr("value", self.state.term())
+            .attr("placeholder", self.placeholder.get(ctx))
             .aria("label", label)
             .aria("keyshortcuts", "Meta+K Control+K")
             .attr("x-ref", "input")
@@ -142,9 +143,9 @@ impl GlobalSearch {
             .aria("autocomplete", "list")
             .attr("x-bind:aria-expanded", "open")
             .attr("x-bind:aria-activedescendant", "activeId()")
-            .autocomplete("off")
+            .attr("autocomplete", "off")
             .data("1p-ignore", "true")
-            .autofocus(self.autofocus)
+            .bool_attr("autofocus", self.autofocus)
             .data("livecell-model", self.state.term_target())
             .data("livecell-events", "input")
             .data("livecell-debounce", self.debounce.as_millis().to_string())
@@ -152,15 +153,17 @@ impl GlobalSearch {
             .attr("x-on:input", "reset()")
             .attr("x-on:keydown.arrow-down.prevent", "next()")
             .attr("x-on:keydown.arrow-up.prevent", "previous()")
-            .attr("x-on:keydown.enter.prevent", "activate()")
-            .to_html()
+            .attr("x-on:keydown.enter.prevent", "activate()");
+        sink.buf.push_static("<input");
+        input.write_to(sink.buf);
+        sink.buf.push_static(">");
     }
 }
 
-fn decoration(kind: ElementKind, content: Html) -> Html {
-    HtmlSpan::new()
-        .class(kind.default_classes())
-        .aria("hidden", "true")
-        .child(content)
-        .to_html()
+fn render_decoration(kind: ElementKind, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<span class=\"");
+    sink.buf.push_attr_escaped(kind.default_classes());
+    sink.buf.push_static("\" aria-hidden=\"true\">");
+    content.render_to(sink);
+    sink.buf.push_static("</span>");
 }

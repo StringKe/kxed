@@ -5,10 +5,19 @@ use super::{
     HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint,
     ReachSegment, HEATMAP_OVERLAY_ISLAND_KIND,
 };
+use crate::sdui::{render_with_assets, ViewAsset};
 use serde_json::Value;
 
+fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
+    assets.items().iter().any(|asset| match asset {
+        ViewAsset::StyleSheet { href, .. } => href.ends_with(suffix),
+        ViewAsset::Script { src, .. } => src.ends_with(suffix),
+        _ => false,
+    })
+}
+
 fn payload_of(overlay: &HeatmapOverlay) -> Value {
-    let html = overlay.render().into_string();
+    let html = overlay.render_to_string();
     let tag_pos = html
         .find("data-livecell-island-payload=\"\"")
         .expect("payload tag");
@@ -32,12 +41,10 @@ fn click_overlay_attaches_only_canvas_driver_assets_without_echarts() {
             HeatmapPoint::new(f64::NAN, 10.0, 5.0),
             HeatmapPoint::new(100.0, 200.0, 0.0),
         ]);
-    let html = overlay.render();
-    assert!(html.assets().file("heatmap-overlay.js").is_some());
-    assert!(html.assets().file("heatmap-overlay.css").is_some());
-    assert!(html.assets().file("vendor/echarts.min.js").is_none());
-
-    let markup = html.into_string();
+    let (markup, assets) = render_with_assets(|sink| overlay.render(sink));
+    assert!(has_asset(&assets, "heatmap-overlay.js"));
+    assert!(has_asset(&assets, "heatmap-overlay.css"));
+    assert!(!has_asset(&assets, "vendor/echarts.min.js"));
     assert!(markup.contains(&format!(
         "data-livecell-island-kind=\"{HEATMAP_OVERLAY_ISLAND_KIND}\""
     )));

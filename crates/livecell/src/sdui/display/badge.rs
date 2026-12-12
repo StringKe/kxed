@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BadgeVariant {
@@ -63,32 +63,41 @@ impl Badge {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for Badge {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Badge {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
-        let mut badge = HtmlSpan::new()
-            .class("kxed-badge")
-            .class(color.class())
-            .data("variant", self.variant.token());
+        sink.buf.push_static("<span class=\"kxed-badge ");
+        sink.buf.push_attr_escaped(color.class());
+        sink.buf.push_static("\" data-variant=\"");
+        sink.buf.push_static(self.variant.token());
+        sink.buf.push_static("\"");
         if let Some(size) = self.size.get(ctx).data_value() {
-            badge = badge.data("kxed-size", size);
+            sink.buf.push_static(" data-kxed-size=\"");
+            sink.buf.push_attr_escaped(size);
+            sink.buf.push_static("\"");
         }
+        sink.buf.push_static(">");
         if self.variant == BadgeVariant::Dot {
-            badge = badge.child(
-                HtmlSpan::new()
-                    .class("kxed-badge-dot")
-                    .aria("hidden", "true")
-                    .to_html(),
-            );
+            sink.buf
+                .push_static("<span class=\"kxed-badge-dot\" aria-hidden=\"true\"></span>");
         }
-        badge
-            .child(Html::text(&self.content.get(ctx)))
-            .to_html()
-            .style(display_style())
+        sink.buf.push_escaped(&self.content.get(ctx));
+        sink.buf.push_static("</span>");
+        push_style(sink, display_style());
     }
 }

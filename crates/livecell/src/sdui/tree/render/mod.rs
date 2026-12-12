@@ -7,7 +7,7 @@ use super::search::TreeFilter;
 use super::state::{TreeView, KEY_SEARCH};
 use super::{tree_style, TreeState};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{Assets, ElementKind, Html, HtmlDiv, HtmlInput, HtmlP, HtmlUl, ToHtml};
+use crate::sdui::{push_style, ElementKind, RenderSink, RenderSsr, RenderSsrExt};
 
 /// 已求值的树渲染配置，`Tree` 与 `TreeSelect` 共用。
 pub(crate) struct TreeMarkup<'a> {
@@ -101,13 +101,23 @@ impl Tree {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_schema(&ClosureCtx::empty())
+    pub fn render(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
+    }
+
+    pub fn render_to_string(&self) -> String {
+        RenderSsrExt::render_to_string(self)
+    }
+}
+
+impl RenderSsr for Tree {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_schema(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Tree {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let view = self.state.view(|path| ctx.get(path), None);
         let markup = TreeMarkup {
             state: &self.state,
@@ -120,26 +130,31 @@ impl SchemaComponent for Tree {
             empty_message: self.empty_message.get(ctx),
             no_match_message: self.no_match_message.get(ctx),
         };
-        let mut container = HtmlDiv::new()
-            .class(ElementKind::TREE.default_classes())
-            .data("livecell-key", format!("tree:{}", self.state.field_root()));
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TREE.default_classes());
         if markup.show_line {
-            container = container.class(ElementKind::TREE_SHOW_LINE.default_classes());
+            sink.buf.push_static(" ");
+            sink.buf
+                .push_attr_escaped(ElementKind::TREE_SHOW_LINE.default_classes());
         }
+        sink.buf.push_static("\" data-livecell-key=\"tree:");
+        sink.buf.push_attr_escaped(self.state.field_root());
+        sink.buf.push_static("\">");
         if self.searchable.get(ctx) {
             let placeholder = self.search_placeholder.get(ctx);
-            container = container.child(search_input(
+            search_input(
                 &self.state,
                 &markup.view.search,
                 &placeholder,
                 &placeholder,
                 ctx,
-            ));
+                sink,
+            );
         }
-        container
-            .child(render_tree(&markup))
-            .to_html()
-            .with_assets(&Assets::default().styles([tree_style()]))
+        render_tree(&markup, sink);
+        sink.buf.push_static("</div>");
+        push_style(sink, tree_style());
     }
 }
 
@@ -150,40 +165,44 @@ pub(crate) fn search_input(
     placeholder: &str,
     label: &str,
     ctx: &ClosureCtx<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let target = state.field_target(KEY_SEARCH);
-    let mut input = HtmlInput::new()
-        .class(ElementKind::INPUT.default_classes())
-        .class(ElementKind::TREE_SEARCH.default_classes())
-        .r#type("search")
-        .value(value)
-        .placeholder(placeholder)
-        .aria("label", label)
-        .data("livecell-model", target.clone())
-        .data("livecell-events", "input")
-        .data("livecell-debounce", "200");
+    sink.buf.push_static("<input class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::INPUT.default_classes());
+    sink.buf.push_static(" ");
+    sink.buf
+        .push_attr_escaped(ElementKind::TREE_SEARCH.default_classes());
+    sink.buf.push_static("\" type=\"search\" value=\"");
+    sink.buf.push_attr_escaped(value);
+    sink.buf.push_static("\" placeholder=\"");
+    sink.buf.push_attr_escaped(placeholder);
+    sink.buf.push_static("\" aria-label=\"");
+    sink.buf.push_attr_escaped(label);
+    sink.buf.push_static("\" data-livecell-model=\"");
+    sink.buf.push_attr_escaped(&target);
+    sink.buf
+        .push_static("\" data-livecell-events=\"input\" data-livecell-debounce=\"200\"");
     if ctx.is_recovery_enabled() {
-        input = input.data("livecell-restore", target);
+        sink.buf.push_static(" data-livecell-restore=\"");
+        sink.buf.push_attr_escaped(&target);
+        sink.buf.push_static("\"");
     }
-    input.to_html()
+    sink.buf.push_static(">");
 }
 
 /// `role="tree"` 列表本体。没有节点或搜索没有命中时换成 `role="status"` 的提示。
-pub(crate) fn render_tree(markup: &TreeMarkup<'_>) -> Html {
+pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
     let index = TreeIndex::new(markup.state.nodes());
     let filter = TreeFilter::new(&index, &markup.view.search);
-    let status = |message: &str| {
-        HtmlP::new()
-            .class(ElementKind::TREE_STATUS.default_classes())
-            .role("status")
-            .child(Html::text(message))
-            .to_html()
-    };
     if markup.state.nodes().is_empty() {
-        return status(&markup.empty_message);
+        render_status(&markup.empty_message, sink);
+        return;
     }
     if filter.as_ref().is_some_and(TreeFilter::is_empty) {
-        return status(&markup.no_match_message);
+        render_status(&markup.no_match_message, sink);
+        return;
     }
     let focus = item::focus_id(markup, &index, filter.as_ref());
     let walk = item::Walk {
@@ -191,21 +210,36 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>) -> Html {
         filter: filter.as_ref(),
         focus: focus.as_deref(),
     };
-    let mut list = HtmlUl::new()
-        .class(ElementKind::TREE_LIST.default_classes())
-        .role("tree")
-        .data("livecell-tree", markup.state.field_root());
+    sink.buf.push_static("<ul class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::TREE_LIST.default_classes());
+    sink.buf
+        .push_static("\" role=\"tree\" data-livecell-tree=\"");
+    sink.buf.push_attr_escaped(markup.state.field_root());
+    sink.buf.push_static("\"");
     if let Some(label) = markup.label.as_deref().filter(|label| !label.is_empty()) {
-        list = list.aria("label", label);
+        sink.buf.push_static(" aria-label=\"");
+        sink.buf.push_attr_escaped(label);
+        sink.buf.push_static("\"");
     }
     if markup.state.is_multiple() || markup.state.is_checkable() {
-        list = list.aria("multiselectable", "true");
+        sink.buf.push_static(" aria-multiselectable=\"true\"");
     }
     if !markup.interactive {
-        list = list.aria("disabled", "true");
+        sink.buf.push_static(" aria-disabled=\"true\"");
     } else if markup.state.is_draggable() {
-        list = list.data("kxed-tree-draggable", "true");
+        sink.buf.push_static(" data-kxed-tree-draggable=\"true\"");
     }
-    list.children(walk.nodes(markup.state.nodes(), 1, false))
-        .to_html()
+    sink.buf.push_static(">");
+    walk.nodes(markup.state.nodes(), 1, false, sink);
+    sink.buf.push_static("</ul>");
+}
+
+fn render_status(message: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<p class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::TREE_STATUS.default_classes());
+    sink.buf.push_static("\" role=\"status\">");
+    sink.buf.push_escaped(message);
+    sink.buf.push_static("</p>");
 }

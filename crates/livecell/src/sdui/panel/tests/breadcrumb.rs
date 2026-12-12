@@ -6,13 +6,12 @@ fn breadcrumb_last_segment_is_never_a_link() {
     let html = Breadcrumb::make()
         .item("Shop", "/shop")
         .item("Orders", "/shop/orders")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("class=\"kxed-breadcrumb-link\""));
     assert!(html.contains("href=\"/shop\""));
     assert!(!html.contains("href=\"/shop/orders\""));
     assert!(html.contains("aria-current=\"page\""));
-    assert!(Breadcrumb::make().render().__rendered().is_empty());
+    assert!(Breadcrumb::make().render_to_string().is_empty());
 }
 
 #[test]
@@ -20,7 +19,7 @@ fn breadcrumb_can_follow_the_resolved_active_trail() {
     let tree = admin_navigation().resolve_public("/admin/users/roles");
     let breadcrumb = Breadcrumb::from_navigation(&tree);
     assert_eq!(breadcrumb.len(), 2);
-    let html = breadcrumb.render().into_string();
+    let html = breadcrumb.render_to_string();
     assert!(html.contains("href=\"/admin/users\""));
     assert!(html.contains(">Roles</span>"));
 }
@@ -36,8 +35,7 @@ fn deep_breadcrumbs_fold_the_middle_levels() {
         crumb
     };
     let html = crumbs(&["A", "B", "C", "D", "E", "F"])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("href=\"/A\""));
     assert!(!html.contains("href=\"/B\"") && !html.contains("href=\"/C\""));
     assert!(!html.contains(" title="), "{html}");
@@ -49,7 +47,7 @@ fn deep_breadcrumbs_fold_the_middle_levels() {
     assert!(html.contains("<span class=\"kxed-sr-only\">B / C</span>"));
     assert!(html.contains("href=\"/D\"") && html.contains(">F</span>"));
 
-    let five = crumbs(&["A", "B", "C", "D", "E"]).render().into_string();
+    let five = crumbs(&["A", "B", "C", "D", "E"]).render_to_string();
     assert!(!five.contains("kxed-breadcrumb-ellipsis"));
     assert!(five.contains("href=\"/B\""));
 }

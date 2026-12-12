@@ -6,7 +6,7 @@ use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::{css_length, Column, ColumnFixed, TableColumn};
 use crate::sdui::table::component::Table;
 use crate::sdui::table::state::TableState;
-use crate::sdui::HtmlAttributes;
+use crate::sdui::{AttrBag, AttrBagExt};
 
 pub(super) const FIXED_START: &str = "kxed-table-fixed-start";
 pub(super) const FIXED_START_EDGE: &str = "kxed-table-fixed-start-edge";
@@ -207,7 +207,7 @@ fn actions_offset(table: &Table, has_sticky_actions: bool) -> Option<String> {
 
 impl Sticky {
     /// 追加 class 与 `data-pin`；style 已经由列的 `*_attributes_with` 合并写入。
-    pub fn apply(&self, mut attributes: HtmlAttributes) -> HtmlAttributes {
+    pub fn apply(&self, mut attributes: AttrBag) -> AttrBag {
         for class in &self.classes {
             attributes = attributes.class(*class);
         }
@@ -218,7 +218,7 @@ impl Sticky {
     }
 
     /// 追加 class、`data-pin` 并写入 style，给没有列 style 的前导、动作与空白单元格用。
-    pub fn styled(&self, attributes: HtmlAttributes) -> HtmlAttributes {
+    pub fn styled(&self, attributes: AttrBag) -> AttrBag {
         let attributes = self.apply(attributes);
         if self.style.is_empty() {
             attributes
@@ -248,8 +248,8 @@ impl Frame<'_> {
     }
 
     /// 第 `index` 个前导列的属性。`kind` 是它的基础槽位 class。前导列右侧总有起始侧固定的数据列，阴影因此只画在数据列上。
-    pub fn lead(&self, index: u32, kind: ElementKind) -> HtmlAttributes {
-        let attributes = HtmlAttributes::new().class(kind.default_classes());
+    pub fn lead(&self, index: u32, kind: ElementKind) -> AttrBag {
+        let attributes = AttrBag::new().class(kind.default_classes());
         if !self.has_fixed_start() {
             return attributes;
         }

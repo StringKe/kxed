@@ -8,35 +8,48 @@ mod tree;
 use super::{empty, summary, Frame};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::state::LoadStatus;
-use crate::sdui::{Html, HtmlTbody, ToHtml};
+use crate::sdui::RenderSink;
 
-pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>) -> Html {
-    let mut body = HtmlTbody::new().class(ElementKind::TABLE_BODY.default_classes());
+pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<tbody class=\"");
+    sink.buf
+        .push_attr_escaped(ElementKind::TABLE_BODY.default_classes());
+    sink.buf.push_static("\">");
+    render_rows(frame, sink);
+    sink.buf.push_static("</tbody>");
+}
+
+fn render_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let records = frame.state.records();
     match frame.state.status() {
         LoadStatus::Failed(error) if error.is_forbidden() => {
             let message = error.localized_message(&frame.ctx);
-            return body.child(empty::forbidden(frame, &message)).to_html();
+            empty::forbidden(frame, &message, sink);
+            return;
         }
         LoadStatus::Failed(error) => {
             let message = error.localized_message(&frame.ctx);
-            body = body.child(empty::error(frame, &message, error.is_retryable()));
+            empty::error(frame, &message, error.is_retryable(), sink);
             if records.is_empty() {
-                return body.to_html();
+                return;
             }
         }
         LoadStatus::Idle | LoadStatus::Loading if records.is_empty() => {
-            return body.children(empty::skeleton(frame)).to_html();
+            empty::skeleton(frame, sink);
+            return;
         }
-        _ if records.is_empty() => return body.child(empty::render(frame)).to_html(),
+        _ if records.is_empty() => {
+            empty::render(frame, sink);
+            return;
+        }
         _ => {}
     }
     let groups = frame.state.snapshot().groups();
     if groups.is_empty() {
         for (index, record) in records.iter().enumerate() {
-            body = body.children(tree::render(frame, record, index));
+            tree::render(frame, record, index, sink);
         }
-        return body.to_html();
+        return;
     }
     let mut cursor = 0usize;
     for boundary in groups {
@@ -47,19 +60,18 @@ pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>) -> Html {
         }
         // 组边界之外的记录照常渲染：数据源可以只对一部分记录分组，落在组外的行不该因此消失。
         for (index, record) in records.iter().enumerate().take(start).skip(cursor) {
-            body = body.children(tree::render(frame, record, index));
+            tree::render(frame, record, index, sink);
         }
-        body = body.child(group::header(frame, boundary));
+        group::header(frame, boundary, sink);
         for (index, record) in records.iter().enumerate().take(end).skip(start) {
-            body = body.children(tree::render(frame, record, index));
+            tree::render(frame, record, index, sink);
         }
         if boundary.has_summaries() && frame.has_summary() {
-            body = body.child(summary::row(frame, &boundary.summaries_value()));
+            summary::row(frame, &boundary.summaries_value(), sink);
         }
         cursor = end;
     }
     for (index, record) in records.iter().enumerate().skip(cursor) {
-        body = body.children(tree::render(frame, record, index));
+        tree::render(frame, record, index, sink);
     }
-    body.to_html()
 }

@@ -1,4 +1,4 @@
-//! 按预算遍历 `Value`：先到先写，节点预算用尽或单层超量时在原位写截断说明；键、字符串与路径一律经 `Html::text` 或属性转义，记录里的 `<script>` 只会是文本。
+//! 按预算遍历 `Value`：先到先写，节点预算用尽或单层超量时在原位写截断说明；键、字符串与路径一律经 `HtmlBuffer` 转义，记录里的 `<script>` 只会是文本。
 
 use super::path::{json_path_child, JsonSegment};
 use super::{
@@ -7,19 +7,21 @@ use super::{
 };
 use crate::sdui::i18n::count;
 use crate::sdui::value::truncate;
-use crate::sdui::{
-    ClosureCtx, Html, HtmlButton, HtmlDetails, HtmlDiv, HtmlLi, HtmlP, HtmlSpan, HtmlSummary,
-    HtmlUl, ToHtml,
-};
+use crate::sdui::{push_style, ClosureCtx, HtmlBuffer, RenderSink};
 use serde_json::Value;
 
 /// 渲染一棵只读 JSON 树。它不依赖求值上下文，自定义组件直接调用它；未设置的文案与截断说明按英文补齐。
-pub fn render_json(value: &Value, view: &JsonView) -> Html {
-    render_json_in(value, view, &ClosureCtx::empty())
+pub fn render_json(value: &Value, view: &JsonView, sink: &mut RenderSink<'_>) {
+    render_json_in(value, view, &ClosureCtx::empty(), sink);
 }
 
 /// infolist entry 与表格列的入口：文案与截断说明按 `ctx` 的 page 语言取。
-pub(crate) fn render_json_in(value: &Value, view: &JsonView, ctx: &ClosureCtx<'_>) -> Html {
+pub(crate) fn render_json_in(
+    value: &Value,
+    view: &JsonView,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let view = &view.resolve_labels(ctx);
     let mut walker = Walker {
         view,
@@ -27,21 +29,24 @@ pub(crate) fn render_json_in(value: &Value, view: &JsonView, ctx: &ClosureCtx<'_
         nodes: 0,
         truncated: false,
     };
-    let root = walker.node(Html::text("$"), "$", value, 0);
-    let mut container = HtmlDiv::new()
-        .class(JSON_VIEW.default_classes())
-        .role("group")
-        .aria("label", shown(&view.label))
-        .child(HtmlUl::new().class(JSON_TREE.default_classes()).child(root));
+    sink.buf.push_static("<div class=\"");
+    sink.buf.push_attr_escaped(JSON_VIEW.default_classes());
+    sink.buf.push_static("\" role=\"group\" aria-label=\"");
+    sink.buf.push_attr_escaped(shown(&view.label));
+    sink.buf.push_static("\"><ul class=\"");
+    sink.buf.push_attr_escaped(JSON_TREE.default_classes());
+    sink.buf.push_static("\">");
+    walker.node("$", "$", value, 0, sink.buf);
+    sink.buf.push_static("</ul>");
     if walker.truncated {
-        container = container.child(
-            HtmlP::new()
-                .class(JSON_NOTE.default_classes())
-                .data("json-truncated", "true")
-                .child(Html::text(shown(&view.truncated_label))),
-        );
+        sink.buf.push_static("<p class=\"");
+        sink.buf.push_attr_escaped(JSON_NOTE.default_classes());
+        sink.buf.push_static("\" data-json-truncated=\"true\">");
+        sink.buf.push_escaped(shown(&view.truncated_label));
+        sink.buf.push_static("</p>");
     }
-    container.to_html().style(json_style())
+    sink.buf.push_static("</div>");
+    push_style(sink, json_style());
 }
 
 struct Walker<'a, 'c> {
@@ -52,13 +57,25 @@ struct Walker<'a, 'c> {
 }
 
 impl Walker<'_, '_> {
-    fn node(&mut self, key: Html, path: &str, value: &Value, depth: usize) -> Html {
+    fn node(
+        &mut self,
+        key: &str,
+        path: &str,
+        value: &Value,
+        depth: usize,
+        buf: &mut HtmlBuffer,
+    ) {
         self.nodes += 1;
-        let key = HtmlSpan::new()
-            .class(JSON_KEY.default_classes())
-            .child(key)
-            .to_html();
-        let body = match value {
+        buf.push_static("<li class=\"");
+        buf.push_attr_escaped(JSON_NODE.default_classes());
+        buf.push_static("\" data-json-path=\"");
+        buf.push_attr_escaped(path);
+        buf.push_static("\">");
+        if self.view.copy_paths {
+            self.copy_button(path, buf);
+        }
+        buf.push_static("<div class=\"kxed-json-line\">");
+        match value {
             Value::Object(map) => {
                 let children = map
                     .iter()
@@ -66,11 +83,12 @@ impl Walker<'_, '_> {
                 self.container(
                     key,
                     path,
-                    format!("Object({})", map.len()),
+                    &format!("Object({})", map.len()),
                     children,
                     map.len(),
                     depth,
-                )
+                    buf,
+                );
             }
             Value::Array(items) => {
                 let children = items
@@ -80,50 +98,70 @@ impl Walker<'_, '_> {
                 self.container(
                     key,
                     path,
-                    format!("Array({})", items.len()),
+                    &format!("Array({})", items.len()),
                     children,
                     items.len(),
                     depth,
-                )
+                    buf,
+                );
             }
-            leaf => Html::fragment([key, self.leaf(leaf)]),
-        };
-        let line = HtmlDiv::new().class("kxed-json-line").child(body);
-        let mut item = HtmlLi::new()
-            .class(JSON_NODE.default_classes())
-            .data("json-path", path);
-        // 复制键绝对定位到树右缘，先于正文写出才落在本行首行的高度上，嵌套层的键也与根节点对齐成一列。
-        if self.view.copy_paths {
-            item = item.child(self.copy_button(path));
+            leaf => {
+                self.write_key(key, buf);
+                self.leaf(leaf, buf);
+            }
         }
-        item.child(line).to_html()
+        buf.push_static("</div></li>");
     }
 
+    fn write_key(&self, key: &str, buf: &mut HtmlBuffer) {
+        buf.push_static("<span class=\"");
+        buf.push_attr_escaped(JSON_KEY.default_classes());
+        buf.push_static("\">");
+        buf.push_escaped(key);
+        buf.push_static("</span>");
+    }
+
+    fn write_meta(&self, meta: &str, buf: &mut HtmlBuffer) {
+        buf.push_static("<span class=\"");
+        buf.push_attr_escaped(JSON_META.default_classes());
+        buf.push_static("\">");
+        buf.push_escaped(meta);
+        buf.push_static("</span>");
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn container<'v>(
         &mut self,
-        key: Html,
+        key: &str,
         path: &str,
-        meta: String,
+        meta: &str,
         children: impl Iterator<Item = (JsonSegment<'v>, &'v Value)>,
         len: usize,
         depth: usize,
-    ) -> Html {
-        let meta = HtmlSpan::new()
-            .class(JSON_META.default_classes())
-            .child(Html::text(&meta))
-            .to_html();
+        buf: &mut HtmlBuffer,
+    ) {
         if len == 0 {
-            return Html::fragment([key, meta]);
+            self.write_key(key, buf);
+            self.write_meta(meta, buf);
+            return;
         }
         if depth >= self.view.max_depth {
             self.truncated = true;
-            return Html::fragment([
-                key,
-                meta,
-                self.note(&count(self.ctx, "sdui-json-more", len)),
-            ]);
+            self.write_key(key, buf);
+            self.write_meta(meta, buf);
+            self.note(&count(self.ctx, "sdui-json-more", len), buf);
+            return;
         }
-        let mut list = HtmlUl::new().class(JSON_TREE.default_classes());
+        if depth < self.view.expand_depth {
+            buf.push_static("<details open><summary>");
+        } else {
+            buf.push_static("<details><summary>");
+        }
+        self.write_key(key, buf);
+        self.write_meta(meta, buf);
+        buf.push_static("</summary><ul class=\"");
+        buf.push_attr_escaped(JSON_TREE.default_classes());
+        buf.push_static("\">");
         let mut written = 0;
         for (segment, child) in children {
             if written >= self.view.max_items || self.nodes >= self.view.max_nodes {
@@ -131,30 +169,23 @@ impl Walker<'_, '_> {
                 break;
             }
             let label = match segment {
-                JsonSegment::Key(name) => Html::text(&truncate(name, self.view.max_string)),
-                JsonSegment::Index(index) => Html::text(&index.to_string()),
+                JsonSegment::Key(name) => truncate(name, self.view.max_string),
+                JsonSegment::Index(index) => index.to_string(),
             };
-            list = list.child(self.node(label, &json_path_child(path, segment), child, depth + 1));
+            self.node(&label, &json_path_child(path, segment), child, depth + 1, buf);
             written += 1;
         }
         if written < len {
-            list = list.child(
-                HtmlLi::new()
-                    .class(JSON_NODE.default_classes())
-                    .child(self.note(&count(self.ctx, "sdui-json-more", len - written))),
-            );
+            buf.push_static("<li class=\"");
+            buf.push_attr_escaped(JSON_NODE.default_classes());
+            buf.push_static("\">");
+            self.note(&count(self.ctx, "sdui-json-more", len - written), buf);
+            buf.push_static("</li>");
         }
-        let mut details = HtmlDetails::new();
-        if depth < self.view.expand_depth {
-            details = details.open();
-        }
-        details
-            .child(HtmlSummary::new().child(key).child(meta))
-            .child(list)
-            .to_html()
+        buf.push_static("</ul></details>");
     }
 
-    fn leaf(&self, value: &Value) -> Html {
+    fn leaf(&self, value: &Value, buf: &mut HtmlBuffer) {
         let (kind, text, note) = match value {
             Value::String(text) => {
                 let chars = text.chars().count();
@@ -168,32 +199,35 @@ impl Walker<'_, '_> {
             Value::Bool(flag) => ("boolean", flag.to_string(), None),
             _ => ("null", "null".to_string(), None),
         };
-        let value = HtmlSpan::new()
-            .class(format!("kxed-json-{kind}"))
-            .child(Html::text(&text))
-            .to_html();
-        match note {
-            Some(note) => Html::fragment([value, self.note(&note)]),
-            None => value,
+        buf.push_static("<span class=\"kxed-json-");
+        buf.push_static(kind);
+        buf.push_static("\">");
+        buf.push_escaped(&text);
+        buf.push_static("</span>");
+        if let Some(note) = note {
+            self.note(&note, buf);
         }
     }
 
-    fn note(&self, text: &str) -> Html {
-        HtmlSpan::new()
-            .class(JSON_NOTE.default_classes())
-            .child(Html::text(text))
-            .to_html()
+    fn note(&self, text: &str, buf: &mut HtmlBuffer) {
+        buf.push_static("<span class=\"");
+        buf.push_attr_escaped(JSON_NOTE.default_classes());
+        buf.push_static("\">");
+        buf.push_escaped(text);
+        buf.push_static("</span>");
     }
 
     /// 可见文字保持简短，完整路径写进可访问名称：读屏用户能听到复制的是哪一个节点。
-    fn copy_button(&self, path: &str) -> Html {
-        HtmlButton::new()
-            .r#type("button")
-            .class(JSON_COPY.default_classes())
-            .data("livecell-copy", path)
-            .aria("label", format!("{} {path}", shown(&self.view.copy_label)))
-            .child(Html::text(shown(&self.view.copy_label)))
-            .to_html()
+    fn copy_button(&self, path: &str, buf: &mut HtmlBuffer) {
+        buf.push_static("<button type=\"button\" class=\"");
+        buf.push_attr_escaped(JSON_COPY.default_classes());
+        buf.push_static("\" data-livecell-copy=\"");
+        buf.push_attr_escaped(path);
+        buf.push_static("\" aria-label=\"");
+        buf.push_attr_escaped(&format!("{} {path}", shown(&self.view.copy_label)));
+        buf.push_static("\">");
+        buf.push_escaped(shown(&self.view.copy_label));
+        buf.push_static("</button>");
     }
 }
 

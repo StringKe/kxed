@@ -7,7 +7,7 @@ use super::TableColumn;
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{Html, HtmlAttributes, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -41,7 +41,7 @@ impl ColumnEdit {
         cell: &PreparedColumn<'_>,
         kind: ElementKind,
         events: &str,
-    ) -> HtmlAttributes {
+    ) -> AttrBag {
         cell.control(kind, events, self.debounce)
     }
 
@@ -100,7 +100,7 @@ impl TableColumn for SelectColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
         let ctx = cell.ctx();
         let state = cell.state();
         let mut options = Vec::new();
@@ -118,7 +118,7 @@ impl TableColumn for SelectColumn {
             .disabled_if(self.edit.is_disabled(ctx))
             .compact()
             .options(options)
-            .render()
+            .render(sink);
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
@@ -154,8 +154,8 @@ impl TableColumn for ToggleColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        checkbox(cell, &self.edit, ElementKind::TOGGLE, true)
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        checkbox(cell, &self.edit, ElementKind::TOGGLE, true, sink);
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
@@ -183,8 +183,8 @@ impl TableColumn for CheckboxColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        checkbox(cell, &self.edit, ElementKind::CHECKBOX, false)
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        checkbox(cell, &self.edit, ElementKind::CHECKBOX, false, sink);
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
@@ -192,34 +192,51 @@ impl TableColumn for CheckboxColumn {
     }
 }
 
-fn checkbox(cell: &PreparedColumn<'_>, edit: &ColumnEdit, kind: ElementKind, switch: bool) -> Html {
-    let mut control = HtmlInput::new()
-        .with_attributes(edit.attributes(cell, kind, "change"))
-        .r#type("checkbox");
+fn checkbox(
+    cell: &PreparedColumn<'_>,
+    edit: &ColumnEdit,
+    kind: ElementKind,
+    switch: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let mut attrs = edit
+        .attributes(cell, kind, "change")
+        .attr("type", "checkbox");
     if switch {
-        control = control.role("switch");
+        attrs = attrs.role("switch");
     }
     if is_truthy(cell.value()) {
-        control = control.checked();
+        attrs = attrs.bool_attr("checked", true);
     }
     if edit.is_disabled(cell.ctx()) {
-        control = control.disabled();
+        attrs = attrs.bool_attr("disabled", true);
     }
     if !switch {
-        return control.to_html();
+        sink.buf.push_static("<input");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        return;
     }
     // 轨道与滑块只靠颜色表意，旁边写出「开」或「关」；两段文案都输出，由 `:checked` 兄弟选择器留下当前一段，勾选后服务端回渲染之前文字也不会落后于滑块。
-    let state = |kind: ElementKind, key: &'static str| {
-        HtmlSpan::new()
-            .class(kind.default_classes())
-            .child(Html::text(&crate::sdui::i18n::msg(key).get(cell.ctx())))
-    };
-    HtmlSpan::new()
-        .class(TOGGLE_CELL.default_classes())
-        .child(control)
-        .child(state(ElementKind::TOGGLE_ON, "sdui-toggle-on"))
-        .child(state(ElementKind::TOGGLE_OFF, "sdui-toggle-off"))
-        .to_html()
+    let wrap_attrs = AttrBag::new().class(TOGGLE_CELL.default_classes());
+    sink.buf.push_static("<span");
+    wrap_attrs.write_to(sink.buf);
+    sink.buf.push_static("><input");
+    attrs.write_to(sink.buf);
+    sink.buf.push_static(">");
+    for (state_kind, key) in [
+        (ElementKind::TOGGLE_ON, "sdui-toggle-on"),
+        (ElementKind::TOGGLE_OFF, "sdui-toggle-off"),
+    ] {
+        let state_attrs = AttrBag::new().class(state_kind.default_classes());
+        sink.buf.push_static("<span");
+        state_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        sink.buf
+            .push_escaped(&crate::sdui::i18n::msg(key).get(cell.ctx()));
+        sink.buf.push_static("</span>");
+    }
+    sink.buf.push_static("</span>");
 }
 
 /// 文本输入列。默认 500ms 静默后回传，逐字输入不会每敲一下就发一次。
@@ -253,15 +270,18 @@ impl TableColumn for TextInputColumn {
         &self.column
     }
 
-    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        let mut control = HtmlInput::new()
-            .with_attributes(self.edit.attributes(cell, ElementKind::TEXT_INPUT, "input"))
-            .r#type(self.input_type.get(cell.ctx()))
-            .value(cell.state());
+    fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
+        let mut attrs = self
+            .edit
+            .attributes(cell, ElementKind::TEXT_INPUT, "input")
+            .attr("type", self.input_type.get(cell.ctx()))
+            .attr("value", cell.state());
         if self.edit.is_disabled(cell.ctx()) {
-            control = control.disabled();
+            attrs = attrs.bool_attr("disabled", true);
         }
-        control.to_html()
+        sink.buf.push_static("<input");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {

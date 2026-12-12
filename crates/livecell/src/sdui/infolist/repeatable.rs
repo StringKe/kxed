@@ -6,9 +6,7 @@ use super::decorate::EntryAlign;
 use super::render::{entry_content, render_entry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Surface};
-use crate::sdui::{
-    Html, HtmlDiv, HtmlDl, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
-};
+use crate::sdui::{push_style, RenderSink};
 use serde_json::Value;
 
 /// 紧凑只读表格模式的列定义：表头文案、列宽、对齐方式与单元格只读 entry。
@@ -100,112 +98,123 @@ impl RepeatableEntry {
         self
     }
 
-    fn render_compact_table(&self, items: &[Value], ctx: &ClosureCtx<'_>) -> Html {
-        let head = self.compact_columns.iter().fold(
-            HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes()),
-            |row, column| {
-                let mut cell = HtmlTh::new()
-                    .class(ElementKind::TABLE_HEADER_CELL.default_classes())
-                    .scope("col")
-                    .child(Html::text(&column.label_text(ctx)));
-                if let Some(style) = column.header_style() {
-                    cell = cell.attr("style", style);
-                }
-                row.child(cell)
-            },
+    fn render_compact_table(
+        &self,
+        items: &[Value],
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        sink.buf.push_static("<div class=\"kxed-table-scroll\"><table class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE.default_classes());
+        sink.buf.push_static(
+            " kxed-infolist-compact-table\" data-density=\"compact\" data-kxed-compact-table=\"true\" data-stack=\"narrow\"><thead class=\"",
         );
-        let rows = items.iter().map(|item| {
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE_HEAD.default_classes());
+        sink.buf.push_static("\"><tr class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
+        sink.buf.push_static("\">");
+        for column in &self.compact_columns {
+            sink.buf.push_static("<th class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TABLE_HEADER_CELL.default_classes());
+            sink.buf.push_static("\" scope=\"col\"");
+            if let Some(style) = column.header_style() {
+                sink.buf.push_static(" style=\"");
+                sink.buf.push_attr_escaped(&style);
+                sink.buf.push_static("\"");
+            }
+            sink.buf.push_static(">");
+            sink.buf.push_escaped(&column.label_text(ctx));
+            sink.buf.push_static("</th>");
+        }
+        sink.buf.push_static("</tr></thead><tbody>");
+        for item in items {
             let item_ctx = ctx.for_record(item);
-            self.compact_columns
-                .iter()
-                .enumerate()
-                .fold(
-                    HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes()),
-                    |row, (index, column)| {
-                        let mut cell = HtmlTd::new()
-                            .class(ElementKind::TABLE_CELL.default_classes())
-                            .data("label", column.label_text(ctx))
-                            .child(entry_content(column.entry.as_ref(), &item_ctx));
-                        if let Some(style) = column.align.style() {
-                            cell = cell.attr("style", style);
-                        }
-                        if index == 0 {
-                            cell = cell.data("stack-title", "");
-                        }
-                        row.child(cell)
-                    },
-                )
-                .to_html()
-        });
-        let table = HtmlTable::new()
-            .class(ElementKind::TABLE.default_classes())
-            .class("kxed-infolist-compact-table")
-            .data("density", "compact")
-            .data("kxed-compact-table", "true")
-            .data("stack", "narrow")
-            .child(
-                HtmlThead::new()
-                    .class(ElementKind::TABLE_HEAD.default_classes())
-                    .child(head),
-            )
-            .child(HtmlTbody::new().children(rows));
-        HtmlDiv::new()
-            .class("kxed-table-scroll")
-            .child(table)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/repeatable-table.css"))
-            .style(crate::sdui::style!(file: "assets/table-stack.css"))
+            sink.buf.push_static("<tr class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
+            sink.buf.push_static("\">");
+            for (index, column) in self.compact_columns.iter().enumerate() {
+                sink.buf.push_static("<td class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::TABLE_CELL.default_classes());
+                sink.buf.push_static("\" data-label=\"");
+                sink.buf.push_attr_escaped(&column.label_text(ctx));
+                sink.buf.push_static("\"");
+                if let Some(style) = column.align.style() {
+                    sink.buf.push_static(" style=\"");
+                    sink.buf.push_attr_escaped(style);
+                    sink.buf.push_static("\"");
+                }
+                if index == 0 {
+                    sink.buf.push_static(" data-stack-title=\"\"");
+                }
+                sink.buf.push_static(">");
+                entry_content(column.entry.as_ref(), &item_ctx, sink);
+                sink.buf.push_static("</td>");
+            }
+            sink.buf.push_static("</tr>");
+        }
+        sink.buf.push_static("</tbody></table></div>");
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/repeatable-table.css"),
+        );
+        push_style(sink, crate::sdui::style!(file: "assets/table-stack.css"));
     }
 
-    fn render_table(&self, items: &[Value], ctx: &ClosureCtx<'_>) -> Html {
-        let head = self.entries.iter().fold(
-            HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes()),
-            |row, entry| {
-                row.child(
-                    HtmlTh::new()
-                        .class(ElementKind::TABLE_HEADER_CELL.default_classes())
-                        .scope("col")
-                        .child(Html::text(&entry.entry().label_text(ctx))),
-                )
-            },
-        );
-        let rows = items.iter().map(|item| {
+    fn render_table(&self, items: &[Value], ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div class=\"kxed-table-scroll\"><table class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE.default_classes());
+        sink.buf
+            .push_static("\" data-density=\"compact\" data-stack=\"narrow\"><thead class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE_HEAD.default_classes());
+        sink.buf.push_static("\"><tr class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
+        sink.buf.push_static("\">");
+        for entry in &self.entries {
+            sink.buf.push_static("<th class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TABLE_HEADER_CELL.default_classes());
+            sink.buf.push_static("\" scope=\"col\">");
+            sink.buf.push_escaped(&entry.entry().label_text(ctx));
+            sink.buf.push_static("</th>");
+        }
+        sink.buf.push_static("</tr></thead><tbody>");
+        for item in items {
             let item_ctx = ctx.for_record(item);
-            self.entries
-                .iter()
-                .enumerate()
-                .fold(
-                    HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes()),
-                    |row, (index, entry)| {
-                        let cell = HtmlTd::new()
-                            .class(ElementKind::TABLE_CELL.default_classes())
-                            .data("label", entry.entry().label_text(ctx))
-                            .child(entry_content(entry.as_ref(), &item_ctx));
-                        row.child(if index == 0 {
-                            cell.data("stack-title", "")
-                        } else {
-                            cell
-                        })
-                    },
-                )
-                .to_html()
-        });
-        let table = HtmlTable::new()
-            .class(ElementKind::TABLE.default_classes())
-            .data("density", "compact")
-            .data("stack", "narrow")
-            .child(
-                HtmlThead::new()
-                    .class(ElementKind::TABLE_HEAD.default_classes())
-                    .child(head),
-            )
-            .child(HtmlTbody::new().children(rows));
-        HtmlDiv::new()
-            .class("kxed-table-scroll")
-            .child(table)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/repeatable-table.css"))
-            .style(crate::sdui::style!(file: "assets/table-stack.css"))
+            sink.buf.push_static("<tr class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
+            sink.buf.push_static("\">");
+            for (index, entry) in self.entries.iter().enumerate() {
+                sink.buf.push_static("<td class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::TABLE_CELL.default_classes());
+                sink.buf.push_static("\" data-label=\"");
+                sink.buf.push_attr_escaped(&entry.entry().label_text(ctx));
+                sink.buf.push_static("\"");
+                if index == 0 {
+                    sink.buf.push_static(" data-stack-title=\"\"");
+                }
+                sink.buf.push_static(">");
+                entry_content(entry.as_ref(), &item_ctx, sink);
+                sink.buf.push_static("</td>");
+            }
+            sink.buf.push_static("</tr>");
+        }
+        sink.buf.push_static("</tbody></table></div>");
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/repeatable-table.css"),
+        );
+        push_style(sink, crate::sdui::style!(file: "assets/table-stack.css"));
     }
 
     /// 追加一个子 entry。本方法遮蔽了 `InfolistEntry::entry`，取 chrome 用 `InfolistEntry::entry(&value)` 这条完全限定路径。
@@ -232,36 +241,47 @@ impl InfolistEntry for RepeatableEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let resolved = prepared.resolved();
         let Some(Value::Array(items)) = resolved.as_deref() else {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         };
         if items.is_empty() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
         if self.compact && !self.compact_columns.is_empty() {
-            return self.render_compact_table(items, prepared.ctx());
+            self.render_compact_table(items, prepared.ctx(), sink);
+            return;
         }
         if self.table || self.compact {
-            return self.render_table(items, prepared.ctx());
+            self.render_table(items, prepared.ctx(), sink);
+            return;
         }
-        let mut wrapper = HtmlDiv::new().class(ElementKind::INFOLIST_REPEATABLE.default_classes());
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_REPEATABLE.default_classes());
+        sink.buf.push_static("\">");
         for item in items {
             let item_ctx = prepared.ctx().for_record(item);
-            let mut nested = HtmlDl::new()
-                .class(ElementKind::INFOLIST.default_classes())
-                .data(Surface::DATA, Surface::Plain.name());
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::INFOLIST_REPEATABLE_ITEM.default_classes());
+            sink.buf.push_static("\"><dl class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::INFOLIST.default_classes());
+            sink.buf.push_static("\" data-");
+            sink.buf.push_raw(Surface::DATA);
+            sink.buf.push_static("=\"");
+            sink.buf.push_attr_escaped(Surface::Plain.name());
+            sink.buf.push_static("\">");
             for entry in &self.entries {
-                nested = nested.child(render_entry(entry.as_ref(), &item_ctx));
+                render_entry(entry.as_ref(), &item_ctx, sink);
             }
-            wrapper = wrapper.child(
-                HtmlDiv::new()
-                    .class(ElementKind::INFOLIST_REPEATABLE_ITEM.default_classes())
-                    .child(nested),
-            );
+            sink.buf.push_static("</dl></div>");
         }
-        wrapper.to_html()
+        sink.buf.push_static("</div>");
     }
 }
 

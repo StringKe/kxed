@@ -85,7 +85,7 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
         MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults, TimezoneSwitcher,
         ACTION_SET_TIMEZONE,
     };
-    use crate::sdui::{Html, Infolist, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
+    use crate::sdui::{Infolist, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer};
     use std::sync::Arc;
 
     struct AllowAll;
@@ -105,10 +105,10 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
     struct EntryProbe;
 
     impl LiveComponent for EntryProbe {
-        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
             Infolist::make(json!({"created_at": 1_788_607_353_i64}))
                 .entry(DateEntry::make("created_at").viewer_time_zone())
-                .render()
+                .render(sink);
         }
     }
 

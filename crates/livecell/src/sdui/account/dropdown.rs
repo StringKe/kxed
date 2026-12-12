@@ -2,7 +2,7 @@
 
 use crate::sdui::menu::{PANEL_REF, STATE, TRIGGER_REF};
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
-use crate::sdui::{HtmlButton, HtmlDiv};
+use crate::sdui::{AttrBag, AttrBagExt};
 
 pub(crate) struct DropdownIds {
     pub trigger: String,
@@ -25,8 +25,8 @@ impl DropdownIds {
     }
 }
 
-pub(crate) fn root(wrapper: HtmlDiv) -> HtmlDiv {
-    wrapper
+pub(crate) fn root(attrs: AttrBag) -> AttrBag {
+    attrs
         .data("livecell-menu", "")
         .attr("x-data", STATE)
         .attr("x-on:click.outside", "close()")
@@ -35,9 +35,9 @@ pub(crate) fn root(wrapper: HtmlDiv) -> HtmlDiv {
         .attr("x-on:keydown.tab", "tab($event)")
 }
 
-pub(crate) fn trigger(button: HtmlButton, ids: &DropdownIds) -> HtmlButton {
-    button
-        .r#type("button")
+pub(crate) fn trigger(attrs: AttrBag, ids: &DropdownIds) -> AttrBag {
+    attrs
+        .attr("type", "button")
         .id(&ids.trigger)
         .aria("haspopup", "menu")
         .aria("controls", &ids.panel)
@@ -48,8 +48,8 @@ pub(crate) fn trigger(button: HtmlButton, ids: &DropdownIds) -> HtmlButton {
         .attr("x-on:keydown.arrow-up.prevent", "openAt(true)")
 }
 
-pub(crate) fn panel(panel: HtmlDiv, ids: &DropdownIds) -> HtmlDiv {
-    let mut panel = panel
+pub(crate) fn panel(attrs: AttrBag, ids: &DropdownIds) -> AttrBag {
+    let mut panel = attrs
         .id(&ids.panel)
         .role("menu")
         .aria("labelledby", &ids.trigger)

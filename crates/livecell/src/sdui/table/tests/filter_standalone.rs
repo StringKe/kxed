@@ -41,7 +41,7 @@ fn submit() -> ComponentEvent {
 #[test]
 fn a_standalone_query_form_binds_drafts_without_a_table() {
     let (_, form) = feed(Some("feed_f_status=open"));
-    let html = form.render().into_string();
+    let html = form.render_to_string();
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("role=\"combobox\""), "{html}");
@@ -65,8 +65,7 @@ fn a_multiple_select_filter_collapses_into_a_checklist_trigger() {
     state.read_location("/feed", Some("feed_f_status=open"));
     let html = QueryFilter::make(&state)
         .filter(multi())
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("multiple"), "{html}");
     assert!(!html.contains("<select"), "{html}");
     assert_eq!(html.matches("type=\"checkbox\"").count(), 2);
@@ -113,8 +112,7 @@ fn a_standalone_light_filter_shows_the_applied_value() {
     let (state, _) = feed(Some("feed_f_status=closed"));
     let html = LightFilter::make(&state)
         .filter(status())
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("data-livecell-key=\"light-filter:feed\""));
     assert!(html.contains("<span class=\"kxed-light-filter-value\">Closed</span>"));

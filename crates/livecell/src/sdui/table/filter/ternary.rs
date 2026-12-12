@@ -3,7 +3,7 @@
 use super::{PreparedFilter, TableFilter};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 
 pub struct TernaryFilter {
@@ -64,7 +64,7 @@ impl TableFilter for TernaryFilter {
         }
     }
 
-    fn control(&self, filter: &PreparedFilter<'_>) -> Html {
+    fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         let ctx = filter.ctx();
         let selected = match Self::state(filter.value(&self.key)) {
             Some(true) => "true",
@@ -78,7 +78,7 @@ impl TableFilter for TernaryFilter {
                 SimpleOption::new("true", self.truthy.get(ctx)),
                 SimpleOption::new("false", self.falsy.get(ctx)),
             ])
-            .render()
+            .render(sink);
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

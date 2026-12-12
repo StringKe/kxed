@@ -2,7 +2,7 @@
 
 use super::render;
 use crate::sdui::infolist::{EntryWeight, IconPosition, TextEntry};
-use crate::sdui::{ClosureCtx, Color, ElementKind, Html, Infolist, Size};
+use crate::sdui::{ClosureCtx, Color, ElementKind, Infolist, PreEscaped, Size};
 use serde_json::json;
 
 #[test]
@@ -73,8 +73,7 @@ fn alignment_and_column_spans_reach_the_wrapper_style() {
                 .column_span(2u16)
                 .column_span_md(4u16),
         )
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains(concat!(
         "<div class=\"kxed-infolist-entry\" ",
@@ -111,11 +110,11 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
 fn icons_sit_beside_the_value_and_stay_hidden_from_assistive_technology() {
     let html = render(json!({"status": "ok"}), |infolist| {
         infolist
-            .entry(TextEntry::make("status").icon(Html::text("*")))
+            .entry(TextEntry::make("status").icon(PreEscaped("*".to_string())))
             .entry(
                 TextEntry::make("status")
                     .label("After")
-                    .icon(Html::text("*"))
+                    .icon(PreEscaped("*".to_string()))
                     .icon_position(IconPosition::After),
             )
     });
@@ -143,14 +142,14 @@ fn the_eight_content_slots_render_inside_the_label_and_the_value() {
     let html = render(json!({"id": 7}), |infolist| {
         infolist.entry(
             TextEntry::make("id")
-                .above_label(Html::text("AL"))
-                .before_label(Html::text("BL"))
-                .after_label(Html::text("FL"))
-                .below_label(Html::text("UL"))
-                .above_content(Html::text("AC"))
-                .before_content(Html::text("BC"))
-                .after_content(Html::text("FC"))
-                .below_content(Html::text("UC")),
+                .above_label("AL")
+                .before_label("BL")
+                .after_label("FL")
+                .below_label("UL")
+                .above_content("AC")
+                .before_content("BC")
+                .after_content("FC")
+                .below_content("UC"),
         )
     });
 

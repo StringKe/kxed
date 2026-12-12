@@ -4,7 +4,9 @@ use super::ResourcePage;
 use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::widgets::{render_widget, Widget};
-use crate::sdui::{Html, HtmlDiv, LiveComponent, RenderCtx, StatusView, Style, ToHtml, ViewState};
+use crate::sdui::{
+    Lazy, LiveComponent, RenderCtx, RenderSink, RenderSsr, StatusView, Style, ViewState,
+};
 use serde_json::Value;
 
 struct Slot {
@@ -183,13 +185,14 @@ impl Dashboard {
     }
 
     /// 三段栅格，不含页头。把仪表盘嵌进别的页面时用它；非 `Ready` 时是对应的状态呈现。
-    pub fn render_widgets(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_widgets(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.state != ViewState::Ready {
             let mut view = StatusView::make(self.state.clone());
             if let Some(configure) = &self.status_view {
                 view = configure(view);
             }
-            return view.render_schema(ctx);
+            view.render_schema(ctx, sink);
+            return;
         }
         let render_ctx = ctx.render_ctx();
         let payload = HookPayload::Dashboard {
@@ -199,70 +202,75 @@ impl Dashboard {
                     .filter(|id| !id.is_empty())
             }),
         };
-        let mut container = HtmlDiv::new().class(ElementKind::RESOURCE_DASHBOARD.default_classes());
-        if let Some(before) = render_ctx
-            .and_then(|rc| rc.render_hook_html(DashboardHook::HeaderWidgetsBefore, payload))
-        {
-            container = container.child(before);
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::RESOURCE_DASHBOARD.default_classes());
+        sink.buf.push_static("\">");
+        if let Some(rc) = render_ctx {
+            rc.render_hook_to(DashboardHook::HeaderWidgetsBefore, payload, sink);
         }
-        container = container.child(self.section(
-            ElementKind::RESOURCE_DASHBOARD_HEADER,
-            &self.header,
-            ctx,
-        ));
-        if let Some(after) = render_ctx
-            .and_then(|rc| rc.render_hook_html(DashboardHook::HeaderWidgetsAfter, payload))
-        {
-            container = container.child(after);
+        self.render_section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx, sink);
+        if let Some(rc) = render_ctx {
+            rc.render_hook_to(DashboardHook::HeaderWidgetsAfter, payload, sink);
         }
-        container =
-            container.child(self.section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx));
-        if let Some(before) = render_ctx
-            .and_then(|rc| rc.render_hook_html(DashboardHook::FooterWidgetsBefore, payload))
-        {
-            container = container.child(before);
+        self.render_section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx, sink);
+        if let Some(rc) = render_ctx {
+            rc.render_hook_to(DashboardHook::FooterWidgetsBefore, payload, sink);
         }
-        container = container.child(self.section(
-            ElementKind::RESOURCE_DASHBOARD_FOOTER,
-            &self.footer,
-            ctx,
-        ));
-        if let Some(after) = render_ctx
-            .and_then(|rc| rc.render_hook_html(DashboardHook::FooterWidgetsAfter, payload))
-        {
-            container = container.child(after);
+        self.render_section(ElementKind::RESOURCE_DASHBOARD_FOOTER, &self.footer, ctx, sink);
+        if let Some(rc) = render_ctx {
+            rc.render_hook_to(DashboardHook::FooterWidgetsAfter, payload, sink);
         }
-        container.to_html()
+        sink.buf.push_static("</div>");
     }
 
-    fn section(&self, kind: ElementKind, slots: &[Slot], ctx: &ClosureCtx<'_>) -> Html {
+    fn render_section(
+        &self,
+        kind: ElementKind,
+        slots: &[Slot],
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
         if slots.is_empty() {
-            return Html::default();
+            return;
         }
         let mut ordered: Vec<&Slot> = slots.iter().collect();
         ordered.sort_by_key(|slot| slot.sort);
-        let mut section = HtmlDiv::new();
-        // 没写列数时用卡片栅格：按容器宽度自动分列，`column_span` 才有落点；写了列数才退回等分栅格。
-        section = match self.columns.style() {
-            Some(style) => section
-                .class(ElementKind::GRID.default_classes())
-                .attr("style", style),
-            None => section.class(ElementKind::WIDGETS.default_classes()),
-        };
-        section = section.class(kind.default_classes());
-        section
-            .children(
-                ordered
-                    .into_iter()
-                    .map(|slot| render_widget(slot.widget.as_ref(), ctx)),
-            )
-            .to_html()
+        sink.buf.push_static("<div class=\"");
+        match self.columns.style() {
+            Some(style) => {
+                sink.buf
+                    .push_attr_escaped(ElementKind::GRID.default_classes());
+                sink.buf.push_static(" ");
+                sink.buf.push_attr_escaped(kind.default_classes());
+                sink.buf.push_static("\" style=\"");
+                sink.buf.push_attr_escaped(&style);
+                sink.buf.push_static("\">");
+            }
+            None => {
+                sink.buf
+                    .push_attr_escaped(ElementKind::WIDGETS.default_classes());
+                sink.buf.push_static(" ");
+                sink.buf.push_attr_escaped(kind.default_classes());
+                sink.buf.push_static("\">");
+            }
+        }
+        for slot in ordered {
+            render_widget(slot.widget.as_ref(), ctx, sink);
+        }
+        sink.buf.push_static("</div>");
+    }
+}
+
+impl RenderSsr for Dashboard {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        self.render_widgets(&ClosureCtx::empty(), sink);
     }
 }
 
 impl SchemaComponent for Dashboard {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_widgets(ctx)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_widgets(ctx, sink);
     }
 }
 
@@ -284,9 +292,15 @@ impl LiveComponent for Dashboard {
         self.push_transport
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let body = self.render_widgets(&super::closure_ctx(&ctx).with_render_ctx(&ctx));
-        self.page.render(&ctx, body)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.page.render(
+            &ctx,
+            Lazy(|body_sink: &mut RenderSink<'_>| {
+                let cctx = super::closure_ctx(&ctx).with_render_ctx(&ctx);
+                self.render_widgets(&cctx, body_sink);
+            }),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> Value {

@@ -1,9 +1,9 @@
 //! TOTP 停用流程的页面 Schema：当前密码与验证码二选一。两个都空才算不通过，因此判定写在密码字段上，错误只出现一次。
 
 use super::{code_field, FIELD_CURRENT_PASSWORD, FIELD_TOTP_CODE};
-use crate::sdui::account::auth::submit_html;
+use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
-use crate::sdui::{Action, Html, TextInput};
+use crate::sdui::{Action, RenderSink, TextInput};
 use serde_json::Value;
 
 /// 二选一判定的规则 key。用它配合 `validation_message` 覆盖失败文案。
@@ -84,11 +84,9 @@ impl TotpDisableForm {
             .field(&self.code_field())
     }
 
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Html::fragment([
-            self.schema().render(ctx),
-            submit_html(self.submit.as_ref(), ctx),
-        ])
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.schema().render(ctx, sink);
+        render_submit(self.submit.as_ref(), ctx, sink);
     }
 }
 

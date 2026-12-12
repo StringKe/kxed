@@ -4,7 +4,7 @@ use super::chrome::WidgetChrome;
 use super::stat::Stat;
 use super::Widget;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Html, HtmlDiv, ToHtml};
+use crate::sdui::RenderSink;
 
 pub struct StatWidget {
     chrome: WidgetChrome,
@@ -28,10 +28,6 @@ impl StatWidget {
         self.stats.extend(stats);
         self
     }
-
-    pub fn render(&self) -> Html {
-        super::render_widget(self, &ClosureCtx::empty())
-    }
 }
 
 impl Default for StatWidget {
@@ -45,22 +41,30 @@ impl Widget for StatWidget {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .class(ElementKind::STAT_GRID.default_classes())
-            .children(self.stats.iter().map(|stat| stat.render(ctx)))
-            .to_html()
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::STAT_GRID.default_classes());
+        sink.buf.push_static("\">");
+        for stat in &self.stats {
+            stat.render(ctx, sink);
+        }
+        sink.buf.push_static("</div>");
     }
 
-    fn skeleton(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+    fn skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
         if self.stats.is_empty() {
-            return None;
+            return false;
         }
-        let grid = HtmlDiv::new()
-            .class(ElementKind::STAT_GRID.default_classes())
-            .role("status")
-            .children(self.stats.iter().map(|stat| stat.render_loading(ctx)));
-        Some(grid.to_html())
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::STAT_GRID.default_classes());
+        sink.buf.push_static("\" role=\"status\">");
+        for stat in &self.stats {
+            stat.render_loading(ctx, sink);
+        }
+        sink.buf.push_static("</div>");
+        true
     }
 }
 

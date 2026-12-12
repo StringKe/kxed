@@ -4,7 +4,7 @@
 use super::badge::NavigationBadge;
 use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx};
-use crate::sdui::Html;
+use crate::sdui::PreEscaped;
 
 #[derive(Clone, Default)]
 pub struct ResolvedNavigation {
@@ -16,7 +16,7 @@ pub struct ResolvedNavigation {
 pub struct ResolvedGroup {
     pub(crate) key: String,
     pub(crate) label: Option<Closure<String>>,
-    pub(crate) icon: Option<Closure<Html>>,
+    pub(crate) icon: Option<Closure<PreEscaped<String>>>,
     pub(crate) collapsible: bool,
     pub(crate) collapsed: bool,
     pub(crate) visible: Closure<bool>,
@@ -29,7 +29,7 @@ pub struct ResolvedItem {
     pub(crate) key: String,
     pub(crate) label: Closure<String>,
     pub(crate) url: String,
-    pub(crate) icon: Option<Closure<Html>>,
+    pub(crate) icon: Option<Closure<PreEscaped<String>>>,
     pub(crate) badge: Option<NavigationBadge>,
     pub(crate) visible: Closure<bool>,
     pub(crate) active: bool,

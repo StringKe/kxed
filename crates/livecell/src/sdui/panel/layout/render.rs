@@ -1,15 +1,19 @@
-//! 骨架的 DOM 组装：直接复用 `PageLayout::skip_link`、`AppLayout::render_topbar` 与 `AppLayout::render_content`，
+//! 骨架的 DOM 组装：直接复用 `PageLayout::render_skip_link`、`AppLayout::render_topbar` 与 `AppLayout::render_content`，
 //! 在此之上叠加侧栏、折叠态与窄屏抽屉。折叠态是 `data-kxed-sidebar` 上的取值而不是第二套 class，服务端先写默认值，
 //! runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
 
 use super::PanelLayout;
 use crate::hooks::ShellHook;
-use crate::sdui::panel::hook_slots::{shell_hook, wrap_brand_in_sidebar, wrap_shell};
+use crate::sdui::panel::hook_slots::{
+    render_shell_hook, shell_hook_string, wrap_brand_in_sidebar, wrap_shell,
+};
 use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNavigation};
-use crate::sdui::panel::page_layout::{slots, PageLayout};
+use crate::sdui::panel::page_layout::{render_slots_with_assets, PageLayout};
 use crate::sdui::panel::NavigationMode;
-use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::{Html, HtmlA, HtmlAside, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::schema::{ClosureCtx, ElementKind};
+use crate::sdui::{
+    push_assets, render_with_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 use std::borrow::Cow;
 
 /// 侧栏的 DOM id。折叠按钮用 `aria-controls` 指向它，读屏因此知道按钮控制的是哪块区域。
@@ -23,17 +27,11 @@ struct Pane<'a> {
     navigation: Cow<'a, ResolvedNavigation>,
 }
 
-impl SchemaComponent for PanelLayout {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
-
 impl PanelLayout {
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let side = self.side_navigation(ctx);
         let drawer = side.is_some() && (self.collapsible || self.mode == NavigationMode::Top);
-        let mut root = HtmlDiv::new()
+        let mut root_attrs = AttrBag::new()
             .class(ElementKind::PANEL.default_classes())
             .data("kxed-layout", self.mode.token())
             .data(
@@ -45,13 +43,9 @@ impl PanelLayout {
                 },
             )
             .data("kxed-content", self.app.page.width.name())
-            .attr("style", self.app.page.width.style())
-            .child(PageLayout::skip_link(ctx));
-        if let Some(start) = shell_hook(ctx, ShellHook::LayoutStart) {
-            root = root.child(start);
-        }
+            .attr("style", self.app.page.width.style());
         if let Some(base) = &self.app.page.base_path {
-            root = root.data("livecell-base", base);
+            root_attrs = root_attrs.data("livecell-base", base);
         }
         let page_title = self
             .tab_title
@@ -66,12 +60,12 @@ impl PanelLayout {
                     .map(|i| i.label_text(ctx))
             });
         if let Some(doc_title) = self.app.page.document_title(ctx, page_title.as_deref()) {
-            root = root.data("kxed-title", doc_title);
+            root_attrs = root_attrs.data("kxed-title", doc_title);
         }
         if side.is_some() {
-            root = root.data("kxed-sidebar", self.default_sidebar_state());
+            root_attrs = root_attrs.data("kxed-sidebar", self.default_sidebar_state());
             if drawer {
-                root = root
+                root_attrs = root_attrs
                     .attr("x-data", "kxedSidebar()")
                     .data("kxed-sidebar-collapsible", "true")
                     .data("kxed-sidebar-key", self.sidebar_storage_key())
@@ -82,30 +76,30 @@ impl PanelLayout {
                         "x-bind:data-kxed-drawer",
                         "narrow && sidebar ? 'open' : 'closed'",
                     )
-                    .attr("x-bind:data-kxed-sidebar-ready", "ready")
-                    .child(
-                        HtmlDiv::new()
-                            .class("kxed-panel-backdrop")
-                            .attr("x-cloak", "")
-                            .attr("x-show", "narrow && sidebar")
-                            .attr("x-transition:enter", "kxed-motion-fade-enter")
-                            .attr("x-transition:leave", "kxed-motion-fade-leave")
-                            .attr("x-on:click", "close()")
-                            .attr("aria-hidden", "true"),
-                    );
+                    .attr("x-bind:data-kxed-sidebar-ready", "ready");
             }
         }
+
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        PageLayout::render_skip_link(ctx, sink);
+        render_shell_hook(ctx, ShellHook::LayoutStart, sink);
+        if side.is_some() && drawer {
+            sink.buf.push_static(
+                "<div class=\"kxed-panel-backdrop\" x-cloak=\"\" x-show=\"narrow &amp;&amp; sidebar\" x-transition:enter=\"kxed-motion-fade-enter\" x-transition:leave=\"kxed-motion-fade-leave\" x-on:click=\"close()\" aria-hidden=\"true\"></div>",
+            );
+        }
         if self.mode != NavigationMode::Side {
-            root = root.child(self.topbar_html(ctx, drawer));
+            self.render_topbar(ctx, drawer, sink);
         }
         if let Some(panes) = &side {
-            root = root.child(self.aside(ctx, panes, drawer));
+            self.render_aside(ctx, panes, drawer, sink);
         }
-        root = root.child(self.main_column(ctx, drawer));
-        if let Some(end) = shell_hook(ctx, ShellHook::LayoutEnd) {
-            root = root.child(end);
-        }
-        root.to_html().with_assets(&self.app.page.assets)
+        self.render_main_column(ctx, drawer, sink);
+        render_shell_hook(ctx, ShellHook::LayoutEnd, sink);
+        sink.buf.push_static("</div>");
+        push_assets(sink, &self.app.page.assets);
     }
 
     /// 侧栏里放哪些树：Side 是整棵导航；Top 只有窄屏抽屉，放整棵导航；Mix 每个有条目的一级入口各放一段，当前入口没有条目就不出侧栏。
@@ -164,169 +158,192 @@ impl PanelLayout {
     }
 
     /// Mix 的品牌位在顶栏上，侧栏不重复；Top 的抽屉顶上仍放品牌位，窄屏打开抽屉时知道在哪个产品里。
-    fn aside(&self, ctx: &ClosureCtx<'_>, panes: &[Pane<'_>], drawer: bool) -> Html {
+    fn render_aside(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        panes: &[Pane<'_>],
+        drawer: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let label = panes
             .iter()
             .find(|pane| pane.active)
             .map_or("", |pane| pane.label.as_str());
-        let mut aside = HtmlAside::new()
+        let mut aside_attrs = AttrBag::new()
             .id(SIDEBAR_ID)
             .class(ElementKind::PANEL_SIDEBAR.default_classes());
         if drawer {
-            aside = aside
+            aside_attrs = aside_attrs
                 .attr("x-ref", "sidebar")
                 .attr("x-on:click", "closeOnLink($event)");
         }
-        if let Some(start) = shell_hook(ctx, ShellHook::SidebarStart) {
-            aside = aside.child(start);
-        }
-        let brand = self
-            .app
-            .page
-            .brand
-            .as_ref()
-            .filter(|_| self.mode != NavigationMode::Mix)
-            .map(|brand| wrap_brand_in_sidebar(ctx, brand.render_with_context(ctx)));
-        // Mix 的侧栏顶上写出当前一级入口的名称，与顶栏高亮的那一项对应。
-        let section = (self.mode == NavigationMode::Mix && !label.is_empty()).then(|| {
-            HtmlDiv::new()
-                .class(ElementKind::PANEL_SIDEBAR_SECTION.default_classes())
-                .aria("hidden", "true")
-                .data("kxed-section-title", "")
-                .child(Html::text(label))
-                .to_html()
-        });
-        // Side 模式下将 app_switcher 渲染在侧栏头部；Mix 左侧栏绝不渲染 Brand 或 AppSwitcher。
+        sink.buf.push_static("<aside");
+        aside_attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
+        render_shell_hook(ctx, ShellHook::SidebarStart, sink);
+
+        let has_brand = self.app.page.brand.is_some() && self.mode != NavigationMode::Mix;
+        let has_section = self.mode == NavigationMode::Mix && !label.is_empty();
         let switcher = (self.mode == NavigationMode::Side)
-            .then(|| self.app_switcher.as_ref().map(|slot| slot.get(ctx)))
-            .flatten()
-            .filter(|html| !html.__rendered().is_empty());
-        let extra = Html::fragment(
-            section
-                .into_iter()
-                .chain(switcher)
-                .chain(std::iter::once(slots(&self.sidebar_header, ctx))),
-        );
-        let close = drawer.then(|| {
-            let label = ctx.sdui("sdui-panel-close-navigation");
-            HtmlButton::new()
-                .r#type("button")
-                .class(ElementKind::PANEL_SIDEBAR_CLOSE.default_classes())
-                .aria("label", &label)
-                .attr("title", &label)
-                .attr("x-on:click", "close()")
-                .child(crate::sdui::icons::x())
-                .to_html()
-        });
-        if brand.is_some() || close.is_some() || !extra.__rendered().is_empty() {
-            aside = aside.child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_SIDEBAR_HEADER.default_classes())
-                    .children(brand.into_iter().chain(std::iter::once(extra)).chain(close))
-                    .to_html(),
-            );
+            .then(|| {
+                self.app_switcher.as_ref().and_then(|node| {
+                    let (html, assets) = render_with_assets(|s| node.render(ctx, s));
+                    if html.is_empty() {
+                        sink.assets.extend_assets(&assets);
+                        None
+                    } else {
+                        Some((html, assets))
+                    }
+                })
+            })
+            .flatten();
+        let (extra_header_html, extra_header_assets) =
+            render_slots_with_assets(&self.sidebar_header, ctx);
+        let has_extra = has_section || switcher.is_some() || !extra_header_html.is_empty();
+        if has_brand || drawer || has_extra {
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::PANEL_SIDEBAR_HEADER.default_classes());
+            sink.buf.push_static("\">");
+            if has_brand {
+                if let Some(brand) = &self.app.page.brand {
+                    wrap_brand_in_sidebar(ctx, sink, |s| brand.render_with_context(ctx, s));
+                }
+            }
+            if has_section {
+                sink.buf.push_static("<div class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_SIDEBAR_SECTION.default_classes());
+                sink.buf
+                    .push_static("\" aria-hidden=\"true\" data-kxed-section-title=\"\">");
+                sink.buf.push_escaped(label);
+                sink.buf.push_static("</div>");
+            }
+            if let Some((switcher_html, switcher_assets)) = &switcher {
+                sink.buf.push_raw(switcher_html);
+                sink.assets.extend_assets(switcher_assets);
+            }
+            if !extra_header_html.is_empty() {
+                sink.buf.push_raw(&extra_header_html);
+            }
+            sink.assets.extend_assets(&extra_header_assets);
+            if drawer {
+                let close_label = ctx.sdui("sdui-panel-close-navigation");
+                sink.buf.push_static("<button type=\"button\" class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_SIDEBAR_CLOSE.default_classes());
+                sink.buf.push_static("\" aria-label=\"");
+                sink.buf.push_attr_escaped(&close_label);
+                sink.buf.push_static("\" title=\"");
+                sink.buf.push_attr_escaped(&close_label);
+                sink.buf.push_static("\" x-on:click=\"close()\">");
+                crate::sdui::icons::x().render_to(sink);
+                sink.buf.push_static("</button>");
+            }
+            sink.buf.push_static("</div>");
+        } else {
+            sink.assets.extend_assets(&extra_header_assets);
         }
-        let navigation = wrap_shell(
+
+        sink.buf.push_static("<div class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::PANEL_SIDEBAR_BODY.default_classes());
+        sink.buf.push_static("\">");
+        wrap_shell(
             ctx,
             ShellHook::SidebarNavStart,
-            Html::fragment(panes.iter().map(|pane| pane_html(pane, ctx))),
             ShellHook::SidebarNavEnd,
+            sink,
+            |sink| {
+                for pane in panes {
+                    render_pane(pane, ctx, sink);
+                }
+            },
         );
-        aside = aside.child(
-            HtmlDiv::new()
-                .class(ElementKind::PANEL_SIDEBAR_BODY.default_classes())
-                .child(navigation)
-                .to_html(),
-        );
-        let launcher_link = self.sidebar_launcher_link(ctx);
-        let footer = slots(&self.sidebar_footer, ctx);
-        let hook_footer = shell_hook(ctx, ShellHook::SidebarFooter);
-        if launcher_link.is_some() || !footer.__rendered().is_empty() || hook_footer.is_some() {
-            aside = aside.child(
-                HtmlDiv::new()
-                    .class(ElementKind::PANEL_SIDEBAR_FOOTER.default_classes())
-                    .children(
-                        launcher_link
-                            .into_iter()
-                            .chain(std::iter::once(footer))
-                            .chain(hook_footer),
-                    )
-                    .to_html(),
-            );
+        sink.buf.push_static("</div>");
+
+        let launcher = self.app.app_launcher_resolved(ctx);
+        let (footer_html, footer_assets) = render_slots_with_assets(&self.sidebar_footer, ctx);
+        let hook_footer = shell_hook_string(ctx, ShellHook::SidebarFooter);
+        if launcher.is_some() || !footer_html.is_empty() || hook_footer.is_some() {
+            sink.buf.push_static("<div class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::PANEL_SIDEBAR_FOOTER.default_classes());
+            sink.buf.push_static("\">");
+            if let Some((url, label)) = &launcher {
+                Self::render_sidebar_launcher_link(url, label, sink);
+            }
+            if !footer_html.is_empty() {
+                sink.buf.push_raw(&footer_html);
+            }
+            sink.assets.extend_assets(&footer_assets);
+            if let Some((hook_html, hook_assets)) = &hook_footer {
+                sink.buf.push_raw(hook_html);
+                sink.assets.extend_assets(hook_assets);
+            }
+            sink.buf.push_static("</div>");
+        } else {
+            sink.assets.extend_assets(&footer_assets);
         }
-        aside.to_html()
+        sink.buf.push_static("</aside>");
     }
 
     /// 窄屏抽屉底部的应用启动器入口（桌面展开侧栏由 CSS 隐藏，窄屏抽屉展示）。
-    fn sidebar_launcher_link(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let (url, label) = self.app.app_launcher_resolved(ctx)?;
-        Some(
-            HtmlA::new()
-                .class("kxed-sidebar-launcher-link")
-                .href(url)
-                .data("livecell-external", "true")
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-sidebar-launcher-icon")
-                        .aria("hidden", "true")
-                        .child(crate::sdui::icons::app_launcher())
-                        .to_html(),
-                )
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-sidebar-launcher-label")
-                        .child(Html::text(&label))
-                        .to_html(),
-                )
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-sidebar-launcher-arrow")
-                        .aria("hidden", "true")
-                        .child(Html::text("→"))
-                        .to_html(),
-                )
-                .to_html(),
-        )
+    fn render_sidebar_launcher_link(url: &str, label: &str, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_static("<a class=\"kxed-sidebar-launcher-link\" href=\"");
+        sink.buf.push_attr_escaped(url);
+        sink.buf.push_static(
+            "\" data-livecell-external=\"true\"><span class=\"kxed-sidebar-launcher-icon\" aria-hidden=\"true\">",
+        );
+        crate::sdui::icons::app_launcher().render_to(sink);
+        sink.buf
+            .push_static("</span><span class=\"kxed-sidebar-launcher-label\">");
+        sink.buf.push_escaped(label);
+        sink.buf.push_static(
+            "</span><span class=\"kxed-sidebar-launcher-arrow\" aria-hidden=\"true\">→</span></a>",
+        );
     }
 
-    fn main_column(&self, ctx: &ClosureCtx<'_>, drawer: bool) -> Html {
-        let mut column = HtmlDiv::new().class(ElementKind::PANEL_MAIN.default_classes());
+    fn render_main_column(&self, ctx: &ClosureCtx<'_>, drawer: bool, sink: &mut RenderSink<'_>) {
+        let mut attrs = AttrBag::new().class(ElementKind::PANEL_MAIN.default_classes());
         if drawer {
-            column = column.attr("x-bind:inert", "narrow && sidebar");
+            attrs = attrs.attr("x-bind:inert", "narrow && sidebar");
         }
+        sink.buf.push_static("<div");
+        attrs.write_to(sink.buf);
+        sink.buf.push_static(">");
         if self.mode == NavigationMode::Side && self.topbar {
-            column = column.child(self.topbar_html(ctx, drawer));
+            self.render_topbar(ctx, drawer, sink);
         }
-        if let Some(tabs) = self.tabs_html(ctx) {
-            column = column.child(tabs);
-        }
-        let before_subnav = if !self.topbar || self.mode != NavigationMode::Side {
-            self.breadcrumb.render_with_context(ctx)
-        } else {
-            Html::default()
-        };
-        column = column.child(self.app.render_content(ctx, before_subnav));
-        if let Some(footer) = self.app.page.footer_html(ctx) {
-            column = column.child(footer);
-        }
-        column.to_html()
+        self.render_tabs(ctx, sink);
+        let before_subnav = Lazy(|s: &mut RenderSink<'_>| {
+            if !self.topbar || self.mode != NavigationMode::Side {
+                self.breadcrumb.render_with_context(ctx, s);
+            }
+        });
+        self.app.render_content(ctx, before_subnav, sink);
+        self.app.page.render_footer(ctx, sink);
+        sink.buf.push_static("</div>");
     }
 }
 
 /// Mix 的段落包一层 `data-kxed-section`，非当前的先藏起来；Side 与 Top 的整棵导航不包。
-fn pane_html(pane: &Pane<'_>, ctx: &ClosureCtx<'_>) -> Html {
+fn render_pane(pane: &Pane<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     if pane.navigation.is_empty() {
-        return Html::default();
+        return;
     }
-    let navigation = render_navigation(&pane.navigation, ctx, &pane.label);
     let Some(index) = pane.index else {
-        return navigation;
+        render_navigation(&pane.navigation, ctx, &pane.label, sink);
+        return;
     };
-    let mut wrapper = HtmlDiv::new()
-        .data("kxed-section", index.to_string())
-        .child(navigation);
+    sink.buf.push_static("<div data-kxed-section=\"");
+    sink.buf.push_usize(index);
+    sink.buf.push_static("\"");
     if !pane.active {
-        wrapper = wrapper.attr("hidden", "");
+        sink.buf.push_static(" hidden=\"\"");
     }
-    wrapper.to_html()
+    sink.buf.push_static(">");
+    render_navigation(&pane.navigation, ctx, &pane.label, sink);
+    sink.buf.push_static("</div>");
 }

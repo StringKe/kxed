@@ -4,10 +4,11 @@ mod blocks;
 
 pub use blocks::{HelpCallout, HelpCalloutTone, HelpContent, HelpVideo};
 
-use crate::sdui::elements::{HtmlButton, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSpan, ToHtml};
 use crate::sdui::panel::hook_slots::render_page_header_with_hooks;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{Html, PageLanguage};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
+};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr};
 
 /// 页头帮助入口：按钮 + 客户端开合弹窗，不额外占用服务端往返。
 #[derive(Clone)]
@@ -65,62 +66,29 @@ impl HelpAction {
         &self.blocks
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let title_id = "kxed-page-help-title";
         let close_label = ctx.sdui("sdui-close");
         let trigger_label = self
             .trigger_label
             .clone()
             .unwrap_or_else(|| default_help_label(ctx));
-        let trigger = HtmlButton::new()
-            .r#type("button")
+
+        let root_attrs = AttrBag::new()
+            .class("kxed-page-help")
+            .data("kxed-page-help", "true")
+            .attr(
+                "x-data",
+                "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})",
+            );
+        let trigger_attrs = AttrBag::new()
+            .attr("type", "button")
             .class("kxed-button kxed-page-help-trigger")
             .attr("x-ref", "kxedActionTrigger")
             .attr("x-on:click", "show('panel')")
             .aria("haspopup", "dialog")
-            .attr("x-bind:aria-expanded", "open")
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-page-help-icon")
-                    .aria("hidden", "true")
-                    .child(crate::sdui::icons::help_circle()),
-            )
-            .child(Html::text(&trigger_label));
-
-        let mut body = HtmlDiv::new().class("kxed-modal-body kxed-page-help-body");
-        if let Some(description) = &self.description {
-            body = body.child(
-                HtmlP::new()
-                    .class("kxed-page-help-description")
-                    .child(Html::text(description)),
-            );
-        }
-        for block in &self.blocks {
-            body = body.child(block.render());
-        }
-
-        let header = HtmlDiv::new()
-            .class("kxed-modal-header")
-            .child(
-                HtmlH2::new()
-                    .id(title_id)
-                    .class("kxed-modal-heading")
-                    .child(Html::text(&self.title)),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .class("kxed-modal-close")
-                    .aria("label", &close_label)
-                    .attr("x-on:click", "dismiss()")
-                    .child(crate::sdui::icons::x()),
-            );
-
-        let panel = HtmlDiv::new()
+            .attr("x-bind:aria-expanded", "open");
+        let panel_attrs = AttrBag::new()
             .class("kxed-modal-panel kxed-page-help-modal")
             .role("dialog")
             .aria("modal", "true")
@@ -129,35 +97,45 @@ impl HelpAction {
             .attr("x-ref", "kxedModalPanel")
             .attr("x-show", "open")
             .attr("x-cloak", "")
-            .attr("x-on:keydown.escape.stop", "dismiss()")
-            .child(header)
-            .child(body);
+            .attr("x-on:keydown.escape.stop", "dismiss()");
 
-        let backdrop = HtmlDiv::new()
-            .class("kxed-modal-backdrop")
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:click", "dismiss()")
-            .aria("hidden", "true");
+        sink.buf.push_static("<div");
+        root_attrs.write_to(sink.buf);
+        sink.buf.push_static("><button");
+        trigger_attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><span class=\"kxed-page-help-icon\" aria-hidden=\"true\">");
+        crate::sdui::icons::help_circle().render_to(sink);
+        sink.buf.push_static("</span>");
+        sink.buf.push_escaped(&trigger_label);
+        sink.buf.push_static(
+            "</button><div class=\"kxed-modal-backdrop\" x-show=\"open\" x-cloak=\"\" x-on:click=\"dismiss()\" aria-hidden=\"true\"></div><div",
+        );
+        panel_attrs.write_to(sink.buf);
+        sink.buf
+            .push_static("><div class=\"kxed-modal-header\"><h2 id=\"");
+        sink.buf.push_static(title_id);
+        sink.buf.push_static("\" class=\"kxed-modal-heading\">");
+        sink.buf.push_escaped(&self.title);
+        sink.buf
+            .push_static("</h2><button type=\"button\" class=\"kxed-modal-close\" aria-label=\"");
+        sink.buf.push_attr_escaped(&close_label);
+        sink.buf.push_static("\" x-on:click=\"dismiss()\">");
+        crate::sdui::icons::x().render_to(sink);
+        sink.buf
+            .push_static("</button></div><div class=\"kxed-modal-body kxed-page-help-body\">");
+        if let Some(description) = &self.description {
+            sink.buf
+                .push_static("<p class=\"kxed-page-help-description\">");
+            sink.buf.push_escaped(description);
+            sink.buf.push_static("</p>");
+        }
+        for block in &self.blocks {
+            block.render(sink);
+        }
+        sink.buf.push_static("</div></div></div>");
 
-        HtmlDiv::new()
-            .class("kxed-page-help")
-            .data("kxed-page-help", "true")
-            .attr(
-                "x-data",
-                "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})",
-            )
-            .child(trigger)
-            .child(backdrop)
-            .child(panel)
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/overlay.css"))
-    }
-}
-
-impl SchemaComponent for HelpAction {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
+        push_style(sink, crate::sdui::style!(file: "assets/overlay.css"));
     }
 }
 
@@ -165,7 +143,7 @@ impl SchemaComponent for HelpAction {
 pub struct PageHeader {
     heading: Closure<String>,
     subheading: Option<Closure<String>>,
-    actions: Vec<Closure<Html>>,
+    actions: Vec<SchemaNode>,
     help: Option<HelpAction>,
 }
 
@@ -184,8 +162,8 @@ impl PageHeader {
         self
     }
 
-    pub fn action(mut self, action: impl IntoClosure<Html>) -> Self {
-        self.actions.push(action.into_closure());
+    pub fn action(mut self, action: impl SchemaComponent) -> Self {
+        self.actions.push(SchemaNode::component(action));
         self
     }
 
@@ -199,34 +177,35 @@ impl PageHeader {
         self.help.as_ref()
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
-    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut titles = HtmlDiv::new().child(
-            HtmlH1::new()
-                .class(ElementKind::PANEL_HEADING.default_classes())
-                .child(Html::text(&self.heading.get(ctx))),
-        );
-        if let Some(subheading) = &self.subheading {
-            titles = titles.child(
-                HtmlP::new()
-                    .class(ElementKind::PANEL_SUBHEADING.default_classes())
-                    .child(Html::text(&subheading.get(ctx))),
-            );
-        }
-        let mut action_nodes: Vec<Html> = self.actions.iter().map(|a| a.get(ctx)).collect();
-        if let Some(help) = &self.help {
-            action_nodes.push(help.render_with_context(ctx));
-        }
-        render_page_header_with_hooks(ctx, titles.to_html(), Html::fragment(action_nodes))
-    }
-}
-
-impl SchemaComponent for PageHeader {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let heading = self.heading.get(ctx);
+        let subheading = self.subheading.as_ref().map(|s| s.get(ctx));
+        let titles = Lazy(|sink: &mut RenderSink<'_>| {
+            sink.buf.push_static("<div><h1 class=\"");
+            sink.buf
+                .push_attr_escaped(ElementKind::PANEL_HEADING.default_classes());
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&heading);
+            sink.buf.push_static("</h1>");
+            if let Some(sub) = &subheading {
+                sink.buf.push_static("<p class=\"");
+                sink.buf
+                    .push_attr_escaped(ElementKind::PANEL_SUBHEADING.default_classes());
+                sink.buf.push_static("\">");
+                sink.buf.push_escaped(sub);
+                sink.buf.push_static("</p>");
+            }
+            sink.buf.push_static("</div>");
+        });
+        let actions = Lazy(|sink: &mut RenderSink<'_>| {
+            for action in &self.actions {
+                action.render(ctx, sink);
+            }
+            if let Some(help) = &self.help {
+                help.render_with_context(ctx, sink);
+            }
+        });
+        render_page_header_with_hooks(ctx, titles, actions, sink);
     }
 }
 

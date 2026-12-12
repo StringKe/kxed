@@ -2,7 +2,7 @@
 
 use super::render;
 use crate::sdui::infolist::{BooleanEntry, CodeEntry, KeyValuesEntry, NumberEntry, UrlEntry};
-use crate::sdui::{Color, Html};
+use crate::sdui::{Color, PreEscaped};
 use serde_json::json;
 
 #[test]
@@ -64,7 +64,7 @@ fn boolean_entries_take_product_icons_labels_and_colours() {
     let html = render(json!({"active": "yes"}), |infolist| {
         infolist.entry(
             BooleanEntry::make("active")
-                .true_icon(Html::text("Y"))
+                .true_icon(PreEscaped("Y".to_string()))
                 .true_color(Color::Primary)
                 .true_label("Enabled"),
         )

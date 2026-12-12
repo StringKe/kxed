@@ -26,8 +26,7 @@ fn layout(mode: NavigationMode, path: &str) -> String {
         .brand(Brand::make("Acme"))
         .navigation(admin_navigation().resolve_public(path))
         .navigation_mode(mode)
-        .render()
-        .into_string()
+        .render_to_string()
 }
 
 #[test]
@@ -35,8 +34,7 @@ fn side_is_the_default_and_keeps_navigation_and_breadcrumb_where_they_were() {
     let html = PanelLayout::make()
         .navigation(admin_navigation().resolve_public("/orders"))
         .breadcrumb_from_navigation()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-kxed-layout=\"side\""), "{html}");
     assert!(html.contains("data-kxed-header=\"fixed\""), "{html}");
     assert!(region(&html, "<aside", "</aside>").contains("href=\"/orders\""));
@@ -79,8 +77,7 @@ fn top_ignores_a_fixed_or_removed_sidebar_because_the_drawer_is_its_only_narrow_
         .navigation_mode(NavigationMode::Top)
         .fixed_sidebar()
         .without_sidebar()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("<aside"), "{html}");
     assert!(html.contains("class=\"kxed-panel-toggle\""), "{html}");
 }
@@ -112,8 +109,7 @@ fn mix_section_link_declares_the_skeleton_of_its_landing_page() {
     let html = PanelLayout::make()
         .navigation(navigation.resolve_public("/"))
         .navigation_mode(NavigationMode::Mix)
-        .render()
-        .into_string();
+        .render_to_string();
     let shop = region(&html, "href=\"/orders\"", "</a>");
     assert!(shop.contains("data-kxed-skeleton=\"list-media\""), "{shop}");
 }
@@ -180,8 +176,7 @@ fn mix_drops_the_sidebar_when_the_current_entry_has_nothing_below_it() {
     let html = PanelLayout::make()
         .navigation(navigation.resolve_public("/"))
         .navigation_mode(NavigationMode::Mix)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("<aside"), "{html}");
     assert!(!html.contains("data-kxed-sidebar"), "{html}");
     assert!(!html.contains("kxedSidebar"), "{html}");
@@ -194,8 +189,7 @@ fn the_sidebar_preference_key_follows_the_panel_scope() {
     let render = |layout: PanelLayout| {
         layout
             .navigation(admin_navigation().resolve_public("/admin/users/roles"))
-            .render()
-            .into_string()
+            .render_to_string()
     };
     let shared = render(PanelLayout::make());
     assert!(
@@ -215,8 +209,7 @@ fn the_sidebar_preference_key_follows_the_panel_scope() {
 fn fixed_header_can_be_switched_off() {
     let html = PanelLayout::make()
         .without_fixed_header()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-kxed-header=\"static\""), "{html}");
 }
 
@@ -225,8 +218,7 @@ fn the_tabs_bar_hands_the_browser_only_the_current_page_and_its_storage_key() {
     let html = PanelLayout::make()
         .navigation(admin_navigation().resolve_public("/admin/users/roles"))
         .tabs_bar()
-        .render()
-        .into_string();
+        .render_to_string();
     let bar = region(&html, "class=\"kxed-panel-tabs\"", "</nav>");
     assert!(bar.contains("x-data=\"kxedTabsBar()\""), "{bar}");
     assert!(bar.contains("data-kxed-tabs-key=\"kxed-tabs\""), "{bar}");
@@ -246,8 +238,7 @@ fn the_tabs_bar_hands_the_browser_only_the_current_page_and_its_storage_key() {
         .tabs_bar_scope("admin")
         .tab_title("Settings")
         .heading("Ignored")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         scoped.contains("data-kxed-tabs-key=\"kxed-tabs:admin\""),
         "{scoped}"
@@ -258,13 +249,13 @@ fn the_tabs_bar_hands_the_browser_only_the_current_page_and_its_storage_key() {
     );
     assert!(!scoped.contains("data-kxed-tab-home"), "{scoped}");
 
-    let plain = PanelLayout::make().render().into_string();
+    let plain = PanelLayout::make().render_to_string();
     assert!(!plain.contains("kxed-panel-tabs"), "{plain}");
 }
 
 #[test]
 fn content_width_marks_inner_container_and_preserves_non_full_tiers() {
-    let full = PanelLayout::make().full_width().render().into_string();
+    let full = PanelLayout::make().full_width().render_to_string();
     let full_inner = region(&full, "class=\"kxed-panel-content-inner\"", ">");
     assert!(full.contains("data-kxed-content=\"full\""), "{full}");
     assert!(full.contains("--kxed-content-max:none"), "{full}");
@@ -279,7 +270,7 @@ fn content_width_marks_inner_container_and_preserves_non_full_tiers() {
         (ContentWidth::Wide, "wide", "96rem"),
         (ContentWidth::custom("prose", "65ch"), "prose", "65ch"),
     ] {
-        let html = PanelLayout::make().width(width).render().into_string();
+        let html = PanelLayout::make().width(width).render_to_string();
         let inner = region(&html, "class=\"kxed-panel-content-inner\"", ">");
         assert!(
             html.contains(&format!("data-kxed-content=\"{expected_name}\"")),

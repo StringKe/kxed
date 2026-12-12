@@ -1,13 +1,13 @@
 //! GaugeChart：单值仪表盘，支持 180° 半圆与 270° 三分之四表盘、阈值分段着色、进度弧或指针指示，由 Apache ECharts 6.1.0 统一渲染。
 
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::chart::option::stable_chart_id;
 use crate::sdui::widgets::chart::render::{gauge_payload, render_echarts_island};
 use crate::sdui::widgets::chart::{ChartRenderer, ChartTheme};
 use crate::sdui::widgets::color::color_variable;
 use crate::sdui::widgets::length::css_length;
-use crate::sdui::widgets::{render_widget, svg_number, Widget, WidgetChrome};
-use crate::sdui::Html;
+use crate::sdui::widgets::{svg_number, Widget, WidgetChrome};
+use crate::sdui::RenderSink;
 use serde_json::{json, Value};
 
 const DEFAULT_GAUGE_HEIGHT: &str = "220px";
@@ -252,10 +252,6 @@ impl GaugeChart {
         stops.push(json!([1.0, current_color]));
         stops
     }
-
-    pub fn render(&self) -> Html {
-        render_widget(self, &ClosureCtx::empty())
-    }
 }
 
 impl Widget for GaugeChart {
@@ -263,7 +259,7 @@ impl Widget for GaugeChart {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let scale = Scale::new(self.min, self.max);
         let raw_value = self.value.get(ctx);
         let clamped = scale.clamp(raw_value);
@@ -304,13 +300,8 @@ impl Widget for GaugeChart {
                 ("aria-valuetext", &valuetext),
                 ("data-sweep", &sweep_s),
             ],
-        )
-    }
-}
-
-impl SchemaComponent for GaugeChart {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        render_widget(self, ctx)
+            sink,
+        );
     }
 }
 

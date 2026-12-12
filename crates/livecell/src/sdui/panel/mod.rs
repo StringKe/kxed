@@ -49,7 +49,12 @@ crate::sdui::schema::impl_schema_render!(
     AppLayout,
     Brand,
     Breadcrumb,
+    HelpAction,
+    LocaleSwitch,
+    PageHeader,
     PageLayout,
+    PanelLayout,
     SubNavigation,
-    ThemeSwitch
+    ThemeSwitch,
+    TimezoneSwitch
 );

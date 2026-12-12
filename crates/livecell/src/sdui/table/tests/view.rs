@@ -1,13 +1,11 @@
 use super::support::{users, Render};
 use crate::sdui::table::{Table, TextColumn, TextInputColumn};
-use crate::sdui::{RouteSkeleton, SchemaComponent};
+use crate::sdui::{RouteSkeleton, SchemaComponentExt};
 
 async fn render(build: impl FnOnce(Table) -> Table) -> String {
     let state = users(2).await;
     let context = Render::empty();
-    build(Table::make(&state))
-        .render_schema(&context.ctx())
-        .into_string()
+    build(Table::make(&state)).render_schema_to_string(&context.ctx())
 }
 
 #[tokio::test]

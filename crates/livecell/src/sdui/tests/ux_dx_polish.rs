@@ -27,12 +27,11 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
             SelectOption::new("user", "User"),
         ])
         .value("admin")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(single.contains("kxed-select-empty"), "{single}");
     assert!(single.contains("No matching options"), "{single}");
     assert!(single.contains("kxed-select-clear"), "{single}");
-    assert!(single.contains(&icons::x().into_string()), "{single}");
+    assert!(single.contains(icons::x().as_str()), "{single}");
     crate::sdui::csp_subset::assert_csp_subset(&single);
 
     let required = Select::make("role")
@@ -40,8 +39,7 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
         .required()
         .options([SelectOption::new("admin", "Admin")])
         .value("admin")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!required.contains("kxed-select-clear"), "{required}");
 
     let multiple = Select::make("tags")
@@ -49,8 +47,7 @@ fn select_searchable_renders_no_match_hint_and_clear_button() {
         .searchable()
         .options([SelectOption::new("a", "A"), SelectOption::new("b", "B")])
         .values(["a"])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(multiple.contains("kxed-select-clear"), "{multiple}");
     assert!(multiple.contains("[&quot;tags&quot;,[]]"), "{multiple}");
     crate::sdui::csp_subset::assert_csp_subset(&multiple);
@@ -62,8 +59,7 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
     bare.load().await;
     let bare_html = Table::make(&bare)
         .column(TextColumn::make("name"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(bare_html.contains("kxed-empty-icon"), "{bare_html}");
     assert!(
         bare_html.contains("<p class=\"kxed-label\">No records</p>"),
@@ -75,8 +71,7 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
     filtered.load().await;
     let filtered_html = Table::make(&filtered)
         .column(TextColumn::make("name"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         filtered_html.contains("No matching results"),
         "{filtered_html}"
@@ -91,7 +86,7 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
 #[test]
 fn global_search_guards_modals_selects_on_focus_and_supports_platform_shortcut() {
     let state = GlobalSearchState::new("global", Arc::new(EmptySearch));
-    let html = GlobalSearch::make(&state).render().into_string();
+    let html = GlobalSearch::make(&state).render_to_string();
     assert!(html.contains("$refs.input.select()"), "{html}");
     assert!(html.contains("$el.closest("), "{html}");
     assert!(html.contains("Ctrl K"), "{html}");
@@ -106,13 +101,12 @@ fn account_form_has_submit_guard_and_login_form_is_revealable_by_default() {
         .document("csrf-token");
     assert!(page.contains("data-kxed-submit-guard=\"true\""), "{page}");
 
-    let login = LoginForm::make().render().into_string();
+    let login = LoginForm::make().render_to_string();
     assert!(login.contains("type=\"button\""), "{login}");
 
     let hidden = LoginForm::make()
         .without_revealable()
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!hidden.contains("type=\"button\""), "{hidden}");
 }
 
@@ -125,8 +119,7 @@ fn section_and_fieldset_support_grid_columns_directly() {
             TextInput::make("name"),
             TextInput::make("bio").column_span(2),
         ])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(section.contains("kxed-section-body kxed-grid"), "{section}");
     assert!(section.contains("--kxed-cols:2"), "{section}");
     assert!(section.contains("--kxed-cols-md:3"), "{section}");
@@ -134,8 +127,7 @@ fn section_and_fieldset_support_grid_columns_directly() {
     let fieldset = Fieldset::make("Address")
         .columns(2)
         .schema(schema![TextInput::make("city"), TextInput::make("zip")])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         fieldset.contains("kxed-fieldset-body kxed-grid"),
         "{fieldset}"
@@ -153,23 +145,21 @@ fn action_order_independence_semantic_colors_and_modal_color_inheritance() {
         .run("users.ban")
         .requires_confirmation();
 
-    let html = before.render().into_string();
+    let html = before.render_to_string();
     let footer = &html[html.find("kxed-modal-footer").expect("modal footer")..];
     assert!(footer.contains("kxed-color-danger"), "{footer}");
 
     let warn = Action::make("archive")
         .warning()
         .requires_confirmation()
-        .render()
-        .into_string();
+        .render_to_string();
     let warn_footer = &warn[warn.find("kxed-modal-footer").expect("modal footer")..];
     assert!(warn_footer.contains("kxed-color-warning"), "{warn_footer}");
 
     let overridden = Action::make("ban")
         .danger()
         .modal_color(Color::Primary)
-        .render()
-        .into_string();
+        .render_to_string();
     let overridden_footer =
         &overridden[overridden.find("kxed-modal-footer").expect("modal footer")..];
     assert!(
@@ -185,7 +175,7 @@ async fn heterogeneous_macros_compile_and_render() {
         Checkbox::make("active"),
         DatePicker::make("birthday"),
     ];
-    let form_html = form.render(&ClosureCtx::empty()).into_string();
+    let form_html = form.render_to_string(&ClosureCtx::empty());
     assert!(form_html.contains("name=\"name\""));
     assert!(form_html.contains("name=\"active\""));
     assert!(form_html.contains("name=\"birthday\""));
@@ -206,8 +196,7 @@ async fn heterogeneous_macros_compile_and_render() {
             BadgeColumn::make("status").states([("paid", "Paid", Color::Success)]),
             DateColumn::make("created_at"),
         ])
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(table_html.contains("Ada"));
     assert!(table_html.contains("Paid"));
     assert!(table_html.contains("kxed-color-success"));
@@ -223,8 +212,7 @@ async fn heterogeneous_macros_compile_and_render() {
         TextEntry::make("status").states([("paid", "Paid", Color::Success)]),
         DateEntry::make("created_at"),
     ])
-    .render()
-    .into_string();
+    .render_to_string();
     assert!(info_html.contains("Ada"));
     assert!(info_html.contains("kxed-badge kxed-color-success"));
     assert!(info_html.contains("data-livecell-local-time=\"datetime\""));
@@ -254,7 +242,7 @@ fn infolist_from_schema_reads_real_viewer_defaults_two_cols_and_maps_types() {
     let admin = Viewer::authenticated("admin");
     let admin_ctx =
         ClosureCtx::for_render(&errors, &record, &admin, RenderOperation::Direct, false);
-    let admin_html = infolist.render_schema(&admin_ctx).into_string();
+    let admin_html = infolist.render_schema_to_string(&admin_ctx);
     assert!(admin_html.contains("--kxed-cols-md:2"), "{admin_html}");
     assert!(admin_html.contains("top-secret"), "{admin_html}");
     assert!(admin_html.contains("<time"), "{admin_html}");
@@ -263,7 +251,7 @@ fn infolist_from_schema_reads_real_viewer_defaults_two_cols_and_maps_types() {
     let guest = Viewer::authenticated("guest");
     let guest_ctx =
         ClosureCtx::for_render(&errors, &record, &guest, RenderOperation::Direct, false);
-    let guest_html = infolist.render_schema(&guest_ctx).into_string();
+    let guest_html = infolist.render_schema_to_string(&guest_ctx);
     assert!(!guest_html.contains("top-secret"), "{guest_html}");
 }
 
@@ -282,27 +270,26 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
                 .icon_for("paid", Icon::Trash)
                 .icon_for("paid", Icon::CheckCircle),
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("kxed-color-success"), "{html}");
     assert!(!html.contains("kxed-color-danger"), "{html}");
     assert!(
-        html.contains(&Icon::CheckCircle.to_html().into_string()),
+        html.contains(Icon::CheckCircle.to_html().as_str()),
         "{html}"
     );
 
     let action_html = Action::make("delete")
         .icon(Icon::Trash)
         .modal_icon(Icon::AlertTriangle)
-        .render()
-        .into_string();
-    assert!(action_html.contains(&Icon::Trash.to_html().into_string()));
+        .render_to_string();
+    assert!(action_html.contains(Icon::Trash.to_html().as_str()));
 
-    let stat_html = Stat::make("Users", "42")
-        .icon(Icon::Users)
-        .render(&ClosureCtx::empty())
-        .into_string();
-    assert!(stat_html.contains(&Icon::Users.to_html().into_string()));
+    let stat_html = render_to_string(|sink| {
+        Stat::make("Users", "42")
+            .icon(Icon::Users)
+            .render(&ClosureCtx::empty(), sink);
+    });
+    assert!(stat_html.contains(Icon::Users.to_html().as_str()));
 
     let notif = Notification::success("Saved")
         .icon(Icon::Check)
@@ -313,13 +300,13 @@ async fn badge_column_dedups_overrides_and_icon_enum_and_notification_class_work
         message: notif.message(),
         read: false,
     };
-    let rendered_notice = NotificationTheme::new().render(&[record]).into_string();
+    let rendered_notice = render_to_string(|sink| NotificationTheme::new().render(&[record], sink));
     assert!(
         rendered_notice.contains("custom-toast"),
         "{rendered_notice}"
     );
     assert!(
-        rendered_notice.contains(&Icon::Check.to_html().into_string()),
+        rendered_notice.contains(Icon::Check.to_html().as_str()),
         "{rendered_notice}"
     );
 }
@@ -347,8 +334,7 @@ fn repeatable_text_entry_badge_keeps_semantic_color_and_boolean_entry_renders_pi
                 }
             })),
     )
-    .render()
-    .into_string();
+    .render_to_string();
 
     assert!(
         html.contains(
@@ -381,8 +367,7 @@ async fn table_head_never_renders_empty_search_row_without_visible_searchable_co
     let global_only = Table::make(&state)
         .column(TextColumn::make("name"))
         .searchable()
-        .render()
-        .into_string();
+        .render_to_string();
     let thead =
         &global_only[global_only.find("<thead").unwrap()..global_only.find("</thead>").unwrap()];
     assert_eq!(thead.matches("<tr ").count(), 1, "{thead}");
@@ -391,8 +376,7 @@ async fn table_head_never_renders_empty_search_row_without_visible_searchable_co
     let hidden_col_search = Table::make(&state)
         .column(TextColumn::make("name"))
         .column(TextColumn::make("secret").searchable().visible(false))
-        .render()
-        .into_string();
+        .render_to_string();
     let thead_hidden = &hidden_col_search
         [hidden_col_search.find("<thead").unwrap()..hidden_col_search.find("</thead>").unwrap()];
     assert_eq!(thead_hidden.matches("<tr ").count(), 1, "{thead_hidden}");
@@ -413,8 +397,7 @@ fn select_multiple_renders_option_checkboxes_and_removable_tag_pills() {
             SelectOption::new("ts", "TypeScript"),
         ])
         .values(["rust"])
-        .render()
-        .into_string();
+        .render_to_string();
 
     assert!(html.contains("kxed-select-option-check"), "{html}");
     assert!(html.contains("data-checked=\"true\""), "{html}");

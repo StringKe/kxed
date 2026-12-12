@@ -3,7 +3,7 @@ use crate::sdui::table::query::{TableGroup, TableQuery};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{FilterOption, SelectFilter, Table, TernaryFilter, TextColumn};
-use crate::sdui::SchemaComponent;
+use crate::sdui::{PreEscaped, SchemaComponentExt};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -41,8 +41,7 @@ async fn summaries_land_in_a_footer_row_and_after_every_group() {
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
         .column(TextColumn::make("cost").summarize().summary_label("Total"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("<tfoot><tr class=\"kxed-table-summary\">"));
     assert!(html.contains("<td class=\"kxed-table-summary-cell\"><span class=\"kxed-table-description\">Total</span>60</td>"));
@@ -57,8 +56,7 @@ async fn group_headers_span_the_table_and_carry_a_stable_key() {
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
         .column(TextColumn::make("team"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains(
         "<tr class=\"kxed-table-group-header\" data-livecell-key=\"group:core\"><th colspan=\"2\" scope=\"colgroup\">core</th></tr>"
@@ -75,8 +73,7 @@ async fn a_table_without_declared_summaries_renders_no_footer() {
     let context = Render::empty();
     let html = Table::make(&state)
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
     assert!(!html.contains("<tfoot>"));
     assert!(!html.contains("kxed-table-summary"));
 }
@@ -98,7 +95,7 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
     state.read_location("/users", Some("users_f_team=core"));
     state.load().await;
     let context = Render::empty();
-    let html = table(&state).render_schema(&context.ctx()).into_string();
+    let html = table(&state).render_schema_to_string(&context.ctx());
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("class=\"kxed-table-filter-panel\""));
@@ -121,8 +118,7 @@ async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
     let html = Table::make(&state)
         .reorderable()
         .column(TextColumn::make("name"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("data-livecell-reorder=\"$table.users.$reorder\""));
     assert!(html.contains("data-livecell-click=\"$table.users.$reorder\""));
@@ -145,9 +141,8 @@ async fn an_empty_table_can_carry_a_heading_description_and_action() {
         .column(TextColumn::make("name"))
         .empty_heading("Nothing yet")
         .empty_description("Add the first record to get started")
-        .empty_icon(crate::sdui::Html::text("[]"))
-        .render_schema(&context.ctx())
-        .into_string();
+        .empty_icon(PreEscaped("[]".to_string()))
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
     assert!(html.contains("<p class=\"kxed-label\">Nothing yet</p>"));
@@ -171,8 +166,7 @@ async fn active_filters_or_search_override_custom_empty_heading_and_actions() {
         .empty_heading("Nothing yet")
         .empty_description("Add the first record to get started")
         .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(html.contains("data-state=\"empty\""), "{html}");
     assert!(html.contains("No matching results"), "{html}");
@@ -190,8 +184,7 @@ async fn active_filters_or_search_override_custom_empty_heading_and_actions() {
         .column(TextColumn::make("name"))
         .empty_heading("Nothing yet")
         .empty_actions([crate::sdui::Link::make("New user", "/users/create")])
-        .render_schema(&context.ctx())
-        .into_string();
+        .render_schema_to_string(&context.ctx());
 
     assert!(
         filtered_html.contains("No matching results"),

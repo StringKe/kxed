@@ -6,13 +6,13 @@ use super::InfolistEntry;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{Html, HtmlSpan, ToHtml};
+use crate::sdui::{push_style, PreEscaped, RenderSink};
 
 /// 布尔条目。真假判定与 checkbox 的 `is_truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
 pub struct BooleanEntry {
     entry: Entry,
-    true_icon: Closure<Html>,
-    false_icon: Closure<Html>,
+    true_icon: Closure<PreEscaped<String>>,
+    false_icon: Closure<PreEscaped<String>>,
     true_color: Closure<Color>,
     false_color: Closure<Color>,
     true_label: Closure<String>,
@@ -32,12 +32,12 @@ impl BooleanEntry {
         }
     }
 
-    pub fn true_icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn true_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.true_icon = icon.into_closure();
         self
     }
 
-    pub fn false_icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+    pub fn false_icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.false_icon = icon.into_closure();
         self
     }
@@ -69,9 +69,10 @@ impl InfolistEntry for BooleanEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = prepared.resolved() else {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         };
         let ctx = prepared.ctx();
         let state = is_truthy(Some(value.as_ref()));
@@ -81,23 +82,25 @@ impl InfolistEntry for BooleanEntry {
             (&self.false_icon, &self.false_color, &self.false_label)
         };
         let text = label.get(ctx);
-        HtmlSpan::new()
-            .class("kxed-badge")
-            .class(ElementKind::INFOLIST_BOOLEAN.default_classes())
-            .class(color.get(ctx).class())
-            .data("variant", "light")
-            .child(icon.get(ctx))
-            .child(HtmlSpan::new().child(Html::text(&text)))
-            .to_html()
-            .style(display_style())
+        sink.buf.push_static("<span class=\"kxed-badge ");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_BOOLEAN.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_attr_escaped(color.get(ctx).class());
+        sink.buf.push_static("\" data-variant=\"light\">");
+        sink.buf.push_raw(icon.get(ctx).as_str());
+        sink.buf.push_static("<span>");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</span></span>");
+        push_style(sink, display_style());
     }
 }
 
-fn check_icon() -> Html {
+fn check_icon() -> PreEscaped<String> {
     crate::sdui::icons::check()
 }
 
-fn cross_icon() -> Html {
+fn cross_icon() -> PreEscaped<String> {
     crate::sdui::icons::x()
 }
 

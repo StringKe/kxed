@@ -36,8 +36,7 @@ fn render_in(tag: &str, component: impl crate::sdui::SchemaComponent) -> String 
     let locale = Locale::parse(tag).unwrap();
     RenderCtx::new("page", 0)
         .with_locale(&locale, None)
-        .render(component)
-        .into_string()
+        .render_to_string(component)
 }
 
 #[tokio::test]

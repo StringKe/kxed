@@ -4,7 +4,8 @@ mod items;
 mod overflow;
 
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
-use crate::sdui::{Action, Html, Link};
+use crate::sdui::schema::SchemaNode;
+use crate::sdui::{Action, Link};
 
 /// 取出第一个 `name="..."` 属性的值。
 fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
@@ -19,16 +20,14 @@ fn menu_size_reaches_the_trigger_and_the_root_panel() {
     let html = Menu::make("More")
         .size(crate::sdui::Size::Lg)
         .link(Link::make("Open", "/orders/7"))
-        .render()
-        .into_string();
+        .render_to_string();
     let panel = &html[html.find("class=\"kxed-menu-panel\"").unwrap()..];
     assert_eq!(attribute(panel, "data-kxed-size"), Some("lg"), "{html}");
     let trigger = &html[html.find("<button").unwrap()..];
     assert_eq!(attribute(trigger, "data-kxed-size"), Some("lg"), "{html}");
     let md = Menu::make("More")
         .link(Link::make("Open", "/orders/7"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");
 }
 
@@ -39,8 +38,7 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
         .placement(MenuPlacement::BottomStart)
         .action(Action::make("archive").label("Archive"))
         .link(Link::make("Open", "/orders/7"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.contains("data-livecell-menu=\"\""), "{html}");
     assert!(
         html.contains("data-livecell-key=\"menu:order-7\""),
@@ -99,12 +97,11 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
 #[test]
 fn custom_trigger_node_is_named_by_the_menu_label() {
     let html = Menu::make("Account")
-        .trigger(Html::dangerously_from_raw(
+        .trigger(SchemaNode::raw_html(
             "<span class=\"avatar\">AL</span>",
         ))
         .action(Action::make("logout").label("Sign out"))
-        .render()
-        .into_string();
+        .render_to_string();
     let trigger = &html[html.find("<button").unwrap()..];
     assert_eq!(attribute(trigger, "aria-label"), Some("Account"));
     let classes = attribute(trigger, "class").expect("trigger classes");
@@ -122,14 +119,12 @@ fn menu_without_visible_items_renders_nothing() {
             "Danger",
             [MenuItem::action(Action::make("purge").visible(false))],
         )
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(empty, "");
     let hidden = Menu::make("More")
         .visible(false)
         .action(Action::make("edit"))
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(hidden, "");
 }
 

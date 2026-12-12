@@ -4,7 +4,7 @@ use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlCode, HtmlPre, ToHtml};
+use crate::sdui::RenderSink;
 
 /// 代码条目：日志、SQL、配置片段这类需要保留空白与换行的取值用它。
 pub struct CodeEntry {
@@ -32,21 +32,27 @@ impl InfolistEntry for CodeEntry {
         &self.entry
     }
 
-    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+    fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let text = prepared.state();
         if text.is_empty() {
-            return prepared.placeholder();
+            prepared.placeholder(sink);
+            return;
         }
-        let mut block = HtmlPre::new().class(ElementKind::INFOLIST_CODE.default_classes());
+        sink.buf.push_static("<pre class=\"");
+        sink.buf
+            .push_attr_escaped(ElementKind::INFOLIST_CODE.default_classes());
+        sink.buf.push_static("\"");
         if let Some(syntax) = &self.syntax {
             let syntax = syntax.get(prepared.ctx());
             if !syntax.is_empty() {
-                block = block.data("language", syntax);
+                sink.buf.push_static(" data-language=\"");
+                sink.buf.push_attr_escaped(&syntax);
+                sink.buf.push_static("\"");
             }
         }
-        block
-            .child(HtmlCode::new().child(Html::text(&text)))
-            .to_html()
+        sink.buf.push_static("><code>");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</code></pre>");
     }
 }
 

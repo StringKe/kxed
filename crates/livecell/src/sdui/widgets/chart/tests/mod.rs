@@ -20,3 +20,11 @@ fn island_payload(html: &str) -> serde_json::Value {
     let end = html[start..].find("</script>").expect("closing script");
     serde_json::from_str(&html[start..start + end]).expect("valid island json payload")
 }
+
+fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
+    assets.items().iter().any(|asset| match asset {
+        crate::sdui::ViewAsset::StyleSheet { href, .. } => href.ends_with(suffix),
+        crate::sdui::ViewAsset::Script { src, .. } => src.ends_with(suffix),
+        _ => false,
+    })
+}

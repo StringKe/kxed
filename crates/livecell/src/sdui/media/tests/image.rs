@@ -1,11 +1,10 @@
 use crate::sdui::media::{Image, ImageFit};
-use crate::sdui::Html;
+use crate::sdui::schema::SchemaNode;
 
 #[test]
 fn image_renders_frame_and_img_with_required_alt() {
     let html = Image::make("https://example.com/cat.png", "A sleeping cat")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(html.starts_with("<span class=\"kxed-image\""), "{html}");
     assert!(html.contains("role=\"img\""), "{html}");
     assert!(html.contains("aria-label=\"A sleeping cat\""), "{html}");
@@ -27,8 +26,7 @@ fn image_fit_size_and_radius_are_written_into_style() {
         .fit(ImageFit::Contain)
         .dimensions(200, 100)
         .radius("0.5rem")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.contains("style=\"border-radius:0.5rem;width:200px;height:100px\""),
         "{html}"
@@ -42,16 +40,15 @@ fn image_fit_size_and_radius_are_written_into_style() {
 fn image_radius_rejects_unsafe_values_and_shortcuts_are_trusted() {
     let hacked = Image::make("a", "a")
         .radius("0;position:fixed")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(hacked.contains("border-radius:0\""), "{hacked}");
     assert!(!hacked.contains("position:fixed"), "{hacked}");
-    let rounded = Image::make("a", "a").rounded().render().into_string();
+    let rounded = Image::make("a", "a").rounded().render_to_string();
     assert!(
         rounded.contains("border-radius:var(--kxed-radius)"),
         "{rounded}"
     );
-    let circle = Image::make("a", "a").circle().render().into_string();
+    let circle = Image::make("a", "a").circle().render_to_string();
     assert!(
         circle.contains("border-radius:var(--kxed-radius-pill)"),
         "{circle}"
@@ -61,8 +58,7 @@ fn image_radius_rejects_unsafe_values_and_shortcuts_are_trusted() {
 #[test]
 fn image_without_safe_src_renders_default_fallback_glyph() {
     let html = Image::make("javascript:alert(1)", "Broken")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("<img"), "{html}");
     assert!(!html.contains("javascript:"), "{html}");
     assert!(html.contains("<svg"), "{html}");
@@ -72,9 +68,8 @@ fn image_without_safe_src_renders_default_fallback_glyph() {
 #[test]
 fn image_custom_fallback_overrides_default_glyph() {
     let html = Image::make("", "Missing")
-        .fallback(Html::text("no photo"))
-        .render()
-        .into_string();
+        .fallback(SchemaNode::view("no photo"))
+        .render_to_string();
     assert!(!html.contains("<img"), "{html}");
     assert!(!html.contains("<svg"), "{html}");
     assert!(html.contains("no photo"), "{html}");
@@ -84,8 +79,7 @@ fn image_custom_fallback_overrides_default_glyph() {
 fn image_caption_wraps_output_in_a_figure() {
     let html = Image::make("a", "a")
         .caption("A caption <with> text")
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.starts_with("<figure class=\"kxed-image-figure\">"),
         "{html}"

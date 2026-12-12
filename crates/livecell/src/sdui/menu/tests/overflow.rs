@@ -18,8 +18,7 @@ fn overflow_keeps_the_first_visible_actions_inline_and_folds_the_rest_into_a_men
         .label("More")
         .key("row-7")
         .overflow(2)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(
         html.starts_with("<div class=\"kxed-action-group\""),
         "{html}"
@@ -50,8 +49,7 @@ fn overflow_keeps_the_first_visible_actions_inline_and_folds_the_rest_into_a_men
 fn overflow_without_leftovers_renders_no_menu() {
     let html = ActionGroup::make(row_actions())
         .overflow(3)
-        .render()
-        .into_string();
+        .render_to_string();
     assert!(!html.contains("data-livecell-menu"), "{html}");
     assert!(!html.contains("aria-haspopup"), "{html}");
     assert!(html.contains("data-livecell-click=\"delete\""));
@@ -63,8 +61,7 @@ fn menu_mode_puts_every_visible_action_behind_the_trigger() {
         .label("Row actions")
         .align_start()
         .menu()
-        .render()
-        .into_string();
+        .render_to_string();
     let menu_at = html.find("data-livecell-menu").expect("menu");
     assert!(!html[..menu_at].contains("data-livecell-click"), "{html}");
     assert_eq!(html.matches("role=\"menuitem\"").count(), 3, "{html}");
@@ -74,7 +71,6 @@ fn menu_mode_puts_every_visible_action_behind_the_trigger() {
     let hidden = ActionGroup::make(row_actions())
         .menu()
         .authorize(false)
-        .render()
-        .into_string();
+        .render_to_string();
     assert_eq!(hidden, "");
 }

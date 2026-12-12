@@ -7,9 +7,10 @@ mod tests;
 pub use item::{TimelineItem, TimelineSide};
 
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, Size,
+    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    SchemaComponent, SchemaNode, Size,
 };
-use crate::sdui::{Assets, Html, HtmlDiv, HtmlLi, HtmlOl, HtmlSpan, ToHtml};
+use crate::sdui::{push_assets, push_style, Assets, RenderSink};
 
 pub const TIMELINE: ElementKind = ElementKind::new("kxed-timeline");
 pub const TIMELINE_ITEM: ElementKind = ElementKind::new("kxed-timeline-item");
@@ -44,7 +45,7 @@ pub struct Timeline {
     reverse: bool,
     label: Option<Closure<String>>,
     pending: Option<Closure<String>>,
-    pending_dot: Option<Closure<Html>>,
+    pending_dot: Option<SchemaNode>,
     size: Closure<Size>,
     assets: Assets,
 }
@@ -99,8 +100,8 @@ impl Timeline {
     }
 
     /// pending 项的圆点内容，缺省是 CSS 画的旋转环。
-    pub fn pending_dot(mut self, dot: impl IntoClosure<Html>) -> Self {
-        self.pending_dot = Some(dot.into_closure());
+    pub fn pending_dot(mut self, dot: impl SchemaComponent) -> Self {
+        self.pending_dot = Some(SchemaNode::component(dot));
         self
     }
 
@@ -110,33 +111,47 @@ impl Timeline {
         self
     }
 
-    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut rows: Vec<Html> = self
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let visible: Vec<(usize, &TimelineItem)> = self
             .items
             .iter()
             .filter(|item| item.is_visible(ctx))
             .enumerate()
-            .map(|(index, item)| item.render(ctx, self.side(item, index)))
             .collect();
-        if let Some(pending) = self.pending_item(ctx, rows.len()) {
-            rows.push(pending);
-        }
-        if self.reverse {
-            rows.reverse();
-        }
-        let mut list = HtmlOl::new()
-            .class(TIMELINE.default_classes())
-            .class(self.mode.class());
+        let pending_index = visible.len();
+
+        sink.buf.push_static("<ol class=\"");
+        sink.buf.push_attr_escaped(TIMELINE.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_static(self.mode.class());
+        sink.buf.push_static("\"");
         if let Some(size) = self.size.get(ctx).data_value() {
-            list = list.data(Size::DATA, size);
+            sink.buf.push_static(" data-");
+            sink.buf.push_static(Size::DATA);
+            sink.buf.push_static("=\"");
+            sink.buf.push_attr_escaped(size);
+            sink.buf.push_static("\"");
         }
         if let Some(label) = &self.label {
-            list = list.aria("label", label.get(ctx));
+            sink.buf.push_static(" aria-label=\"");
+            sink.buf.push_attr_escaped(&label.get(ctx));
+            sink.buf.push_static("\"");
         }
-        list.children(rows)
-            .to_html()
-            .style(timeline_style())
-            .with_assets(&self.assets)
+        sink.buf.push_static(">");
+        if self.reverse {
+            self.render_pending_item(ctx, pending_index, sink);
+            for &(index, item) in visible.iter().rev() {
+                item.render(ctx, self.side(item, index), sink);
+            }
+        } else {
+            for &(index, item) in &visible {
+                item.render(ctx, self.side(item, index), sink);
+            }
+            self.render_pending_item(ctx, pending_index, sink);
+        }
+        sink.buf.push_static("</ol>");
+        push_style(sink, timeline_style());
+        push_assets(sink, &self.assets);
     }
 
     fn side(&self, item: &TimelineItem, index: usize) -> TimelineSide {
@@ -152,41 +167,42 @@ impl Timeline {
     }
 
     /// pending 是状态说明而不是一条已发生的事件：它带 `role="status"`，页面更新时读屏软件会播报新的进行中文字。
-    fn pending_item(&self, ctx: &ClosureCtx<'_>, index: usize) -> Option<Html> {
-        let text = self.pending.as_ref()?.get(ctx);
+    fn render_pending_item(&self, ctx: &ClosureCtx<'_>, index: usize, sink: &mut RenderSink<'_>) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        let text = pending.get(ctx);
         let side = match self.mode {
             TimelineMode::Right => TimelineSide::Start,
             TimelineMode::Alternate if index % 2 == 1 => TimelineSide::Start,
             _ => TimelineSide::End,
         };
-        let dot = match &self.pending_dot {
-            Some(dot) => HtmlSpan::new()
-                .class(TIMELINE_DOT.default_classes())
-                .child(dot.get(ctx)),
-            None => HtmlSpan::new()
-                .class(TIMELINE_DOT.default_classes())
-                .class("kxed-timeline-spinner"),
-        };
-        Some(
-            HtmlLi::new()
-                .class(TIMELINE_ITEM.default_classes())
-                .class(TIMELINE_PENDING.default_classes())
-                .class(side.class())
-                .aria("busy", "true")
-                .child(
-                    HtmlDiv::new()
-                        .class(TIMELINE_RAIL.default_classes())
-                        .aria("hidden", "true")
-                        .child(dot),
-                )
-                .child(
-                    HtmlDiv::new()
-                        .class(TIMELINE_CONTENT.default_classes())
-                        .role("status")
-                        .child(Html::text(&text)),
-                )
-                .to_html(),
-        )
+        sink.buf.push_static("<li class=\"");
+        sink.buf
+            .push_attr_escaped(TIMELINE_ITEM.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf
+            .push_attr_escaped(TIMELINE_PENDING.default_classes());
+        sink.buf.push_static(" ");
+        sink.buf.push_static(side.class());
+        sink.buf.push_static("\" aria-busy=\"true\"><div class=\"");
+        sink.buf
+            .push_attr_escaped(TIMELINE_RAIL.default_classes());
+        sink.buf.push_static("\" aria-hidden=\"true\"><span class=\"");
+        sink.buf.push_attr_escaped(TIMELINE_DOT.default_classes());
+        if self.pending_dot.is_none() {
+            sink.buf.push_static(" kxed-timeline-spinner");
+        }
+        sink.buf.push_static("\">");
+        if let Some(dot) = &self.pending_dot {
+            dot.render(ctx, sink);
+        }
+        sink.buf.push_static("</span></div><div class=\"");
+        sink.buf
+            .push_attr_escaped(TIMELINE_CONTENT.default_classes());
+        sink.buf.push_static("\" role=\"status\">");
+        sink.buf.push_escaped(&text);
+        sink.buf.push_static("</div></li>");
     }
 }
 
