@@ -4433,6 +4433,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-view"
+version = "0.0.19-alpha"
+dependencies = [
+ "kxed-view-core",
+ "kxed-view-macros",
+ "trybuild",
+]
+
+[[package]]
 name = "kxed-view-core"
 version = "0.0.19-alpha"
 dependencies = [

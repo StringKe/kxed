@@ -1,0 +1,9 @@
+error[E0599]: no method named `href` found for struct `kxed_view::elements::Div` in the current scope
+ --> tests/ui/invalid_attr_on_div.rs:5:14
+  |
+4 |       let _ = view! {
+  |  _____________-
+5 | |         <div href="https://example.com">"invalid"</div>
+  | |             -^^^^ method not found in `kxed_view::elements::Div`
+  | |_____________|
+  |

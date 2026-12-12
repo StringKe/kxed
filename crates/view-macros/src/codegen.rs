@@ -39,7 +39,7 @@ pub fn generate_view_with_core(tpl: &IrTemplate, core: &TokenStream) -> TokenStr
     let view_expr = generate_template_expr(tpl, core);
     quote! {
         {
-            #[allow(unused_braces)]
+            #[allow(unused_braces, clippy::needless_update)]
             {
                 #checks
                 #view_expr
@@ -89,11 +89,11 @@ fn generate_component_call(
     });
     let slot_inits = slots.iter().map(|(k, tpl)| {
         let sub = generate_view_with_core(tpl, core);
-        quote! { #k: #core::render::BoxView::new(#sub), }
+        quote! { #k: ::core::convert::Into::into(::std::boxed::Box::new(#sub) as #core::render::BoxView<'_>), }
     });
     let children_init = children.map(|tpl| {
         let sub = generate_view_with_core(tpl, core);
-        quote! { children: #core::render::BoxView::new(#sub), }
+        quote! { children: ::core::convert::Into::into(::std::boxed::Box::new(#sub) as #core::render::BoxView<'_>), }
     });
     quote! {
         #path(#props_ty {
@@ -122,7 +122,7 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
             *slot_id,
             quote! {
                 #core::block::DynamicSlot::Attr {
-                    name: #name,
+                    name: ::std::string::ToString::to_string(#name),
                     value: #core::render::IntoOptionalAttr::into_optional_attr(#expr),
                 }
             },
@@ -135,7 +135,7 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
             *slot_id,
             quote! {
                 #core::block::DynamicSlot::BoolAttr {
-                    name: #name,
+                    name: ::std::string::ToString::to_string(#name),
                     enabled: (#expr),
                 }
             },
@@ -160,9 +160,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
                         let __kx_v = #else_view;
                         #core::block::DynamicSlot::Branch {
                             branch_id: 1u32,
-                            html: #core::render::View::render_to_string(&__kx_v),
+                            html: #core::render::RenderSsrExt::render_to_string(&__kx_v),
                             inner: ::core::option::Option::Some(::std::boxed::Box::new(
-                                #core::render::View::render_snapshot(&__kx_v),
+                                #core::render::View::snapshot(&__kx_v),
                             )),
                         }
                     }
@@ -182,9 +182,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
                         let __kx_v = #then_view;
                         #core::block::DynamicSlot::Branch {
                             branch_id: 2u32,
-                            html: #core::render::View::render_to_string(&__kx_v),
+                            html: #core::render::RenderSsrExt::render_to_string(&__kx_v),
                             inner: ::core::option::Option::Some(::std::boxed::Box::new(
-                                #core::render::View::render_snapshot(&__kx_v),
+                                #core::render::View::snapshot(&__kx_v),
                             )),
                         }
                     } else {
@@ -208,9 +208,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
                         let __kx_v = #body_view;
                         #core::block::DynamicSlot::Branch {
                             branch_id: #branch_id,
-                            html: #core::render::View::render_to_string(&__kx_v),
+                            html: #core::render::RenderSsrExt::render_to_string(&__kx_v),
                             inner: ::core::option::Option::Some(::std::boxed::Box::new(
-                                #core::render::View::render_snapshot(&__kx_v),
+                                #core::render::View::snapshot(&__kx_v),
                             )),
                         }
                     }
@@ -241,8 +241,8 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
                         for #pat in #iter {
                             let __kx_k = ::std::string::ToString::to_string(&(#key_expr));
                             let __kx_v = #body_view;
-                            let __kx_html = #core::render::View::render_to_string(&__kx_v);
-                            let __kx_snap = #core::render::View::render_snapshot(&__kx_v);
+                            let __kx_html = #core::render::RenderSsrExt::render_to_string(&__kx_v);
+                            let __kx_snap = #core::render::View::snapshot(&__kx_v);
                             __kx_items.push(#core::block::KeyedItemSnapshot {
                                 key: ::core::convert::Into::into(__kx_k),
                                 html: __kx_html,
@@ -268,9 +268,9 @@ fn generate_slot_value_expr(node: &IrNode, core: &TokenStream) -> Option<(u32, T
                     {
                         let __kx_comp = #call;
                         #core::block::DynamicSlot::Component {
-                            html: #core::render::View::render_to_string(&__kx_comp),
+                            html: #core::render::RenderSsrExt::render_to_string(&__kx_comp),
                             inner: ::std::boxed::Box::new(
-                                #core::render::View::render_snapshot(&__kx_comp),
+                                #core::render::View::snapshot(&__kx_comp),
                             ),
                         }
                     }
@@ -431,7 +431,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
             let expr = &ev.expr;
             quote! {
                 #id => {
-                    #core::render::call_event_handler(#expr, __kx_event);
+                    #core::render::call_event_handler(&(#expr), __kx_event);
                 }
             }
         })
@@ -444,7 +444,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream) -> TokenStream {
                 #core::block::WireTemplateId(#template_id),
                 __KX_STATIC_CHUNKS,
                 #slot_count,
-                move |__kx_mode: #core::render::EvalMode<'_>| {
+                move |__kx_mode: #core::render::EvalMode<'_, '_>| {
                     match __kx_mode {
                         #core::render::EvalMode::Ssr(__kx_sink) => {
                             #(#ssr_stmts)*

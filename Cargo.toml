@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/view-core",
+    "crates/view-macros",
+    "crates/view",
     "crates/web-site",
     "crates/cli-ops",
     "crates/duration",
@@ -19,7 +21,6 @@ members = [
     "crates/plugins",
     "crates/ledger",
     "crates/spreadsheet",
-    "crates/view-macros",
     "crates/kxed",
     "crates/smoke",
     "benchmark",
@@ -53,6 +54,8 @@ members = [
 default-members = [
     "crates/core",
     "crates/view-core",
+    "crates/view-macros",
+    "crates/view",
     "crates/web-site",
     "crates/cli-ops",
     "crates/duration",
@@ -64,7 +67,6 @@ default-members = [
     "crates/plugins",
     "crates/ledger",
     "crates/spreadsheet",
-    "crates/view-macros",
     "crates/kxed",
     "crates/smoke",
     "benchmark",
@@ -114,7 +116,9 @@ categories = ["web-programming::http-server", "web-programming::websocket", "asy
 [workspace.dependencies]
 kxed = { version = "0.0.19-alpha", path = "crates/kxed" }
 kxed-core = { version = "0.0.19-alpha", path = "crates/core" }
+kxed-view = { version = "0.0.19-alpha", path = "crates/view" }
 kxed-view-core = { version = "0.0.19-alpha", path = "crates/view-core" }
+kxed-view-macros = { version = "0.0.19-alpha", path = "crates/view-macros" }
 kxed-web-site = { version = "0.0.19-alpha", path = "crates/web-site" }
 kxed-cli-ops = { version = "0.0.19-alpha", path = "crates/cli-ops" }
 kxed-duration = { version = "0.0.19-alpha", path = "crates/duration" }
@@ -126,7 +130,6 @@ kxed-plugins = { version = "0.0.19-alpha", path = "crates/plugins" }
 kxed-runtime = { version = "0.0.19-alpha", path = "crates/runtime" }
 kxed-spreadsheet = { version = "0.0.19-alpha", path = "crates/spreadsheet" }
 kxed-utils = { version = "0.0.19-alpha", path = "crates/utils" }
-kxed-view-macros = { version = "0.0.19-alpha", path = "crates/view-macros" }
 anstream = { version = "1.0.0", default-features = false }
 anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }

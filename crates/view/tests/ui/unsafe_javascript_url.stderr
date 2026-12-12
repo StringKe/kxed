@@ -1,0 +1,5 @@
+error: unsafe URL scheme in `href` attribute
+ --> tests/ui/unsafe_javascript_url.rs:5:17
+  |
+5 |         <a href="javascript:alert(1)">"xss"</a>
+  |                 ^^^^^^^^^^^^^^^^^^^^^

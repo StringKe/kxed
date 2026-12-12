@@ -1,0 +1,21 @@
+[package]
+name = "kxed-view"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Unified facade crate for kxed-view: HTML rendering, BlockSnapshot diff, fine-grained reactivity, and view! macro"
+keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
+categories = ["web-programming", "template-engine"]
+
+[dependencies]
+kxed-view-core = { workspace = true }
+kxed-view-macros = { workspace = true }
+
+[dev-dependencies]
+trybuild = { workspace = true }
+
+[lints]
+workspace = true
