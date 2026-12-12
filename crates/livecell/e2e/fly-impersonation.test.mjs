@@ -52,9 +52,36 @@ describe('fly-tenant impersonation', () => {
       const page = await context.newPage()
       await signInOperator(page, '/t/ops/orders')
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
-      const home = await page.goto(`${BASE}/account/login`)
-      assert.equal(home.status(), 200)
-      assert.equal(new URL(page.url()).pathname, '/t/ops/users')
+      for (const path of ['login', 'register', 'tenant?tenant=ops']) {
+        const home = await page.goto(`${BASE}/account/${path}`)
+        assert.equal(home.status(), 200)
+        assert.equal(new URL(page.url()).pathname, '/t/ops/users', path)
+      }
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('the account workspace and confirmation pages use the operator home unless a valid return path is given', async () => {
+    const context = await browser.newContext({ locale: 'en' })
+    try {
+      const page = await context.newPage()
+      await signInOperator(page)
+      const back = page.getByRole('link', { name: 'Back to panel', exact: true })
+      for (const section of ['profile', 'sessions', 'logout']) {
+        for (const [target, expected] of [
+          [null, '/t/ops/users'],
+          ['/t/ops/tenants?scope=all', '/t/ops/tenants?scope=all'],
+          ['/t/ops/orders', '/t/ops/orders'],
+          ['//example.invalid/blocked', '/t/ops/users'],
+        ]) {
+          const url = new URL(`/account/${section}`, BASE)
+          if (target) url.searchParams.set('return_to', target)
+          const response = await page.goto(url.href)
+          assert.equal(response.status(), 200)
+          assert.equal(await back.getAttribute('href'), expected, url.href)
+        }
+      }
     } finally {
       await context.close()
     }
@@ -71,6 +98,11 @@ describe('fly-tenant impersonation', () => {
       await page.goto(`${BASE}/account/stop-impersonating`)
       await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])
       assert.equal(await page.locator('.kxed-alert').filter({ hasText: 'You are acting as' }).count(), 0)
+      assert.equal(await page.locator('input[name="display_name"]').inputValue(), 'Olivia')
+      const panel = page.getByRole('link', { name: 'Back to panel', exact: true })
+      assert.equal(await panel.getAttribute('href'), '/t/ops/users')
+      await Promise.all([page.waitForURL('**/t/ops/users'), panel.click()])
+      await page.getByRole('row').filter({ hasText: 'bob' }).first().waitFor()
     } finally {
       await close()
     }

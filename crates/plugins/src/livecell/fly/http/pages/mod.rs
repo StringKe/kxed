@@ -117,16 +117,24 @@ fn build_invalid_redirect_page(accounts: &FlyAccounts, words: &Words) -> Account
     status::with(status::blank(words, "fly-invalid-request-title"), block)
 }
 
-/// 确认页的「返回」：顶栏菜单带来的站内地址通过校验时回到那一页，否则回到当前租户的后台首页。
+/// 账户页和确认页共用同一返回目标，未带有效原地址时回到当前租户的登录首页。
+fn panel_return_path(
+    accounts: &FlyAccounts,
+    viewer: &kxed_livecell::Viewer,
+    return_to: Option<&str>,
+) -> String {
+    return_to
+        .and_then(|path| accounts.return_path(path))
+        .unwrap_or_else(|| accounts.home(viewer.tenant()))
+}
+
 pub(super) fn back_link(
     accounts: &FlyAccounts,
     words: &Words,
     viewer: &kxed_livecell::Viewer,
     return_to: Option<&str>,
 ) -> status::RenderedFragment {
-    let href = return_to
-        .and_then(|path| accounts.return_path(path))
-        .unwrap_or_else(|| accounts.home(viewer.tenant()));
+    let href = panel_return_path(accounts, viewer, return_to);
     link(href, &words.t("fly-account-back-to-panel"))
 }
 

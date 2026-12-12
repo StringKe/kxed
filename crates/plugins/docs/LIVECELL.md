@@ -100,7 +100,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 启用 `livecell-fly-seaorm` 后，`FlyAccountPlugin::seaorm(base, home, tables)` 返回组合插件 `FlyDatabaseAccountPlugin`，接好 `SessionPlugin`、`AuthPlugin` 与 `SeaOrmAccountService`。自定义 `AccountService` 用 `FlyAccountPlugin::database`，自定义认证存储用 `FlyAccountPlugin::new`。
 
-当不同租户需要不同的登录首页时，可在账户插件或数据库组合插件上调用 `.with_tenant_login_home("ops", "/t/ops/users")?`。若原 `home` 为 `/t/{tenant}/orders`，只有 `ops` 租户未指定有效返回地址的登录会改用用户页。指定的固定路径须在站内，并在 `{tenant}` 对应位置写明同一租户。其他租户仍用原模板。登录首页配置不授予页面权限。
+当不同租户需要不同的登录首页时，可在账户插件或数据库组合插件上调用 `.with_tenant_login_home("ops", "/t/ops/users")?`。若原 `home` 为 `/t/{tenant}/orders`，`ops` 租户登录、切换到该租户或从账户页返回时，默认进入用户页。有效的站内返回地址优先。指定的固定路径须在站内，并在 `{tenant}` 对应位置写明同一租户。其他租户仍用原模板。登录首页配置不授予页面权限。
 
 - **路由与权限**：`base` 为账户路由前缀（挂载的 11 条账户路由及 `with_registration()` 开启的注册路由自动标为匿名放行；若启用 `AuthorizationPlugin`，需在 `authorization.public_paths` 放行该前缀），`home` 为登录后跳转地址（支持 `{tenant}` 参数）。返回的 `FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`，可直接交给 `Panel::new`。
 - **内置运维命令**：自动向应用二进制注入 `fly tenant create`、`fly user create/show/list/password/disable/enable/delete`、`fly member add/update/remove/show` 与 `fly totp import/reset/rekey` 共 15 条子命令（无终端执行破坏性子命令须传 `--force`，支持 `--id <ID>` 精确定位冲突用户名，详见 [账户运维命令](../../livecell/docs/FLY.md#账户运维命令) 与 [参考实现](../../livecell/docs/FLY.md#参考实现-seaormaccountservice)）。

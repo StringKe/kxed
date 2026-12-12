@@ -28,6 +28,9 @@ impl FlyAccounts {
     pub(crate) fn home(&self, tenant: Option<&str>) -> String {
         match tenant {
             Some(tenant) => {
+                if let Some(home) = self.tenant_login_homes.get(tenant) {
+                    return home.clone();
+                }
                 let encoded = kxed_utils::codec::encode_url_component(tenant);
                 self.home.replace("{tenant}", &encoded.to_string())
             }
@@ -54,13 +57,6 @@ impl FlyAccounts {
         self.tenant_login_homes
             .insert(tenant.to_owned(), path.to_owned());
         Ok(())
-    }
-
-    pub(in crate::livecell::fly) fn login_home(&self, tenant: Option<&str>) -> String {
-        tenant
-            .and_then(|id| self.tenant_login_homes.get(id))
-            .cloned()
-            .unwrap_or_else(|| self.home(tenant))
     }
 
     /// home 的 `{tenant}` 段上写的租户（已解码）；home 不带租户段或 `path` 不在 home 之下时为 `None`。

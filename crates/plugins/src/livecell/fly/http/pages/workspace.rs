@@ -108,9 +108,7 @@ pub(in crate::livecell::fly::http) async fn render_workspace_page_with_csrf(
     styles.push(kxed_livecell::fly::ADMIN_STYLE);
     styles.extend_from_slice(extra_styles);
 
-    let fallback_href = return_to
-        .and_then(|path| accounts.return_path(path))
-        .unwrap_or_else(|| accounts.home(viewer.tenant()));
+    let fallback_href = super::panel_return_path(accounts, viewer, return_to);
     let back_label = words.t("fly-account-back-to-panel");
 
     if let Some(shell) = accounts.resolve_panel_shell(return_to) {
