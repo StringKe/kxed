@@ -50,6 +50,21 @@ pub(super) struct PanelPage {
     has_inner_page: bool,
 }
 
+impl PanelPage {
+    fn warn_denied(&self, viewer: &Viewer, reason: &'static str) {
+        tracing::warn!(
+            target: "kxed::livecell::access",
+            guard = viewer.guard().unwrap_or(""),
+            reason,
+            panel = self.shared.id.as_str(),
+            path = %self.path,
+            subject = viewer.subject().unwrap_or(""),
+            tenant = viewer.tenant().unwrap_or(""),
+            "panel page denied"
+        );
+    }
+}
+
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();
@@ -73,9 +88,12 @@ impl LiveComponent for PanelPage {
             .api_tokens
             .as_ref()
             .and_then(|config| config.bound_url(|name| ctx.param(name)));
-        if !self.tenant_matches(ctx.viewer())
-            || !context::check_cluster_gate(&self.shared, self.cluster, ctx.viewer()).await?
-        {
+        if !self.tenant_matches(ctx.viewer()) {
+            self.warn_denied(ctx.viewer(), "tenant_mismatch");
+            return Err(self.denied());
+        }
+        if !context::check_cluster_gate(&self.shared, self.cluster, ctx.viewer()).await? {
+            self.warn_denied(ctx.viewer(), "cluster_gate_denied");
             return Err(self.denied());
         }
         self.entries = navigation::bind(&self.shared, ctx);
@@ -85,6 +103,7 @@ impl LiveComponent for PanelPage {
                 .await
                 .or_unavailable()?
         else {
+            self.warn_denied(ctx.viewer(), "navigation_authorize_denied");
             return Err(self.denied());
         };
         self.navigation = resolved;

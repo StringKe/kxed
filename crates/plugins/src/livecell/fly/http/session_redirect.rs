@@ -7,7 +7,7 @@ use crate::session::{SameSiteConfig, Session, SessionCookieConfig};
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_core::RequestContext;
 use std::sync::Arc;
@@ -137,8 +137,27 @@ async fn redirect_revoked_session_html_get(
         .map(|id| crate::livecell::assembly::viewer(Some(id)));
     if let Some(ref viewer) = viewer {
         match state.accounts.is_session_valid(viewer).await {
-            // 会话仍有效：已认证但无权限（或 Spoke 正常跳 Hub 账户页），保留原响应且不清 Cookie。
-            Ok(true) => return response,
+            // 会话仍有效：若因未完成强制合规（如 TOTP/改密）被面板拒绝，303 引导至合规页且不清 Cookie。
+            Ok(true) => {
+                if !is_account && response.status() == StatusCode::FORBIDDEN {
+                    if let Ok(Some(required)) =
+                        state.accounts.pending_compliance_redirect(viewer).await
+                    {
+                        tracing::info!(
+                            target: "kxed::livecell::access",
+                            guard = viewer.guard().unwrap_or(""),
+                            subject = viewer.subject().unwrap_or(""),
+                            tenant = viewer.tenant().unwrap_or(""),
+                            path = target.as_deref().unwrap_or(""),
+                            location = %required,
+                            reason = "pending_compliance_redirect",
+                            "redirecting panel request to required compliance page"
+                        );
+                        return axum::response::Redirect::to(&required).into_response();
+                    }
+                }
+                return response;
+            }
             // 认证存储暂不可用时不误判为登出。
             Err(_) => return response,
             Ok(false) => {}

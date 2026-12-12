@@ -47,24 +47,71 @@ impl PanelAccess for FlyAccounts {
             .await
             .map_err(|error| error.to_string())?
         {
+            tracing::warn!(
+                target: "kxed::livecell::access",
+                guard = viewer.guard().unwrap_or(""),
+                reason = "session_mismatch",
+                panel,
+                path,
+                subject = viewer.subject().unwrap_or(""),
+                tenant = viewer.tenant().unwrap_or(""),
+                "panel access denied"
+            );
             return Ok(false);
         }
         if self.allows_sso_without_local_db(viewer) {
-            return self.allows_mesh_iam_spoke(panel, viewer, path).await;
+            let allowed = self.allows_mesh_iam_spoke(panel, viewer, path).await?;
+            if !allowed {
+                tracing::warn!(
+                    target: "kxed::livecell::access",
+                    guard = viewer.guard().unwrap_or(""),
+                    reason = "spoke_mesh_iam_denied",
+                    panel,
+                    path,
+                    subject = viewer.subject().unwrap_or(""),
+                    tenant = viewer.tenant().unwrap_or(""),
+                    "panel access denied"
+                );
+            }
+            return Ok(allowed);
         }
-        if self
+        if let Some(required) = self
             .pending_compliance_redirect(viewer)
             .await
             .map_err(|error| error.to_string())?
-            .is_some()
         {
+            tracing::warn!(
+                target: "kxed::livecell::access",
+                guard = viewer.guard().unwrap_or(""),
+                reason = "pending_compliance_redirect",
+                required = %required,
+                panel,
+                path,
+                subject = viewer.subject().unwrap_or(""),
+                tenant = viewer.tenant().unwrap_or(""),
+                "panel access blocked pending compliance"
+            );
             return Ok(false);
         }
-        self.service()
+        let allowed = self
+            .service()
             .map_err(|error| error.to_string())?
             .allows(panel, viewer, path)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        if !allowed {
+            tracing::warn!(
+                target: "kxed::livecell::access",
+                guard = viewer.guard().unwrap_or(""),
+                reason = "service_denied",
+                panel,
+                path,
+                subject = viewer.subject().unwrap_or(""),
+                tenant = viewer.tenant().unwrap_or(""),
+                "panel access denied"
+            );
+        }
+        Ok(allowed)
     }
 
     async fn allows_paths(
@@ -78,6 +125,16 @@ impl PanelAccess for FlyAccounts {
             .await
             .map_err(|error| error.to_string())?
         {
+            tracing::warn!(
+                target: "kxed::livecell::access",
+                guard = viewer.guard().unwrap_or(""),
+                reason = "session_mismatch",
+                panel,
+                paths = paths.len(),
+                subject = viewer.subject().unwrap_or(""),
+                tenant = viewer.tenant().unwrap_or(""),
+                "panel paths denied"
+            );
             return Ok(vec![false; paths.len()]);
         }
         if self.allows_sso_without_local_db(viewer) {
@@ -88,12 +145,22 @@ impl PanelAccess for FlyAccounts {
             )
             .await;
         }
-        if self
+        if let Some(required) = self
             .pending_compliance_redirect(viewer)
             .await
             .map_err(|error| error.to_string())?
-            .is_some()
         {
+            tracing::warn!(
+                target: "kxed::livecell::access",
+                guard = viewer.guard().unwrap_or(""),
+                reason = "pending_compliance_redirect",
+                required = %required,
+                panel,
+                paths = paths.len(),
+                subject = viewer.subject().unwrap_or(""),
+                tenant = viewer.tenant().unwrap_or(""),
+                "panel paths blocked pending compliance"
+            );
             return Ok(vec![false; paths.len()]);
         }
         let service = self.service().map_err(|error| error.to_string())?;

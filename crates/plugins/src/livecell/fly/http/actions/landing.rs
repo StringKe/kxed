@@ -11,13 +11,16 @@ pub(in crate::livecell::fly::http) async fn landing(
     session: &Session,
     intended: Option<String>,
 ) -> Result<String, Failure> {
+    if accounts.current(session).await?.is_none() {
+        return Ok(accounts.home(None));
+    }
+    let entered = ensure_session_tenant(accounts, session, intended.as_deref()).await?;
     let Some(viewer) = accounts.current(session).await? else {
         return Ok(accounts.home(None));
     };
     if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
         return Ok(required);
     }
-    let entered = ensure_session_tenant(accounts, session, intended.as_deref()).await?;
     Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
 }
 

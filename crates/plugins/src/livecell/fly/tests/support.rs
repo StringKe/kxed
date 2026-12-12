@@ -57,6 +57,21 @@ impl Fixture {
         .await
     }
 
+    pub async fn single_tenant_with_require_totp(policy: serde_json::Value) -> Self {
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        let harness = PluginHarness::new()
+            .config_override("fly.accounts.tenancy", "single")
+            .config_override("fly.accounts.require_totp", policy);
+        Self::assemble(
+            store,
+            LivecellPlugin::new(),
+            harness,
+            |auth| auth,
+            |fly| fly.with_tenancy(Tenancy::Single),
+        )
+        .await
+    }
+
     pub async fn with_auth_capacity(capacity: usize) -> Self {
         Self::with_auth_store(Arc::new(MemoryAuthStore::new(capacity).unwrap())).await
     }
