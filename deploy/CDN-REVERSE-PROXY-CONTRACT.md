@@ -20,7 +20,7 @@ kxed 内建插件与应用自定义路由中涉及 WebSocket Upgrade 的路径�
 | --- | --- | --- | --- |
 | `/_livecell`（可通过 `LivecellPlugin::with_endpoint` 修改） | `crates/plugins/src/livecell/builder.rs` | 业务 HTTP 端口；同时承载 `GET`（能力探测 / WS Upgrade）、`QUERY`、`POST`（HTTP 回退） | 必须透传 `Upgrade`、`Connection`、`Host`、`Origin`、`Sec-Fetch-Site`；同端点下的 `/_livecell/upload`、`/upload/direct`、`/direct/complete`、`/locale`、`/assets/<hash>/<path>` 同步走业务端口 |
 | `/_mesh/v1`（常量 `DEFAULT_MESH_PATH`，可通过 `mesh.path` 修改） | `crates/plugins/src/mesh/config.rs` | 业务 HTTP 端口；子协议 `kxed-mesh-v1`；非 WS GET 返回 `426 Upgrade Required` | 服务端对等长连接，无浏览器 `Origin`。与 `SecurityPlugin` 同进程启用时自动纳入 `WebsocketOrigin` 精确路径豁免（拒绝 `..`、`%5f`、尾斜杠、前缀混淆）。若不跨公网组网，应在 nginx 层阻断或限制来源 IP |
-| 应用自定义 WS 路由 | `App::ws_route` / Procedure WS 路由 | 默认与 HTTP 共享 `server.http.bind`；配置 `server.ws.bind` 时由独立端口承载 | 运行 `<app> routes` 查看应用注册的全部 `ws` 路由与监听端口 |
+| 应用自定义 WS 路由 | `App::ws_route` / Procedure WS 路由 | 默认与 HTTP 共享 `server.http.bind`；配置 `server.websocket.bind` 时由独立端口承载 | 运行 `<app> routes` 查看应用注册的全部 `ws` 路由与监听端口 |
 
 ## 3. 请求头精确要求
 
@@ -207,9 +207,9 @@ server {
 
    ```bash
    # 查看全部白名单语句
-   <app> db check-session --list
+   <app> db session check --list
    # 对目标库逐条试跑
-   <app> db check-session
+   <app> db session check
    ```
 
 3. **公网入口自检**（验证 HTTP 可达性、WebSocket 101 升级、`Origin`/`Host` 一致性与代理头透传，失败时自动归因 CDN 边缘层 / 反向代理层 / 应用层并给出修法）：

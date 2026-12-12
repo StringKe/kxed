@@ -175,7 +175,7 @@ pub(in crate::livecell::fly::http) async fn render_customized(
         .with_layout(kxed_livecell::hooks::HookLayoutKind::Simple)
         .with_account_page(kind)
         .with_route_path(&route_path)
-        .with_return_to(return_to)
+        .with_return_path(return_to)
         .with_timezone(words.timezone());
     let runtime =
         kxed_livecell::hooks::RenderHookRuntime::new(accounts.sync_render_hooks(), ambient)

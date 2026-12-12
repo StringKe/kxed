@@ -289,7 +289,7 @@ impl AccountCustomizations {
         let ambient = HookAmbient::new()
             .with_account_page(kind)
             .with_route_path(route_path)
-            .with_return_to(ctx.return_to());
+            .with_return_path(ctx.return_to());
         let pre_rendered = self.async_hooks.pre_render(&ambient, &ctx).await;
         PreparedAccountPage::Page {
             page: Box::new(page),

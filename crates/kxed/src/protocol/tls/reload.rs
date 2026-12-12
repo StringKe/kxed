@@ -1,8 +1,9 @@
 use super::handshake::{load_client_verifier, provider, TlsHandshake};
 use super::redirect::AcmeChallengeStore;
+#[cfg(feature = "tls-acme")]
+use super::reloader::update_min_expiry;
 use super::reloader::{
-    parse_disk_snapshot, read_disk_snapshot, update_min_expiry, Reloader, WatchedAcmeCache,
-    WatchedCert,
+    parse_disk_snapshot, read_disk_snapshot, Reloader, WatchedAcmeCache, WatchedCert,
 };
 use super::sni::SniReloadingResolver;
 use super::{record_not_after, TlsAcceptors};

@@ -53,7 +53,7 @@ impl Reloader {
         Ok(())
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "tls-acme"))]
     pub(super) async fn poll_once(&mut self) {
         self.poll().await;
     }

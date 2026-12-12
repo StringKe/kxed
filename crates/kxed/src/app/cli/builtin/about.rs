@@ -148,6 +148,7 @@ features!(
     "testing",
     "tls",
     "tls-acme",
+    "tls-acme-route53",
     "tls-ring",
     "http2",
     "grpc",

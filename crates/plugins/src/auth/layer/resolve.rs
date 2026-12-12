@@ -44,6 +44,7 @@ pub(super) async fn resolve(
     #[cfg_attr(not(feature = "auth-session"), allow(unused_variables))] required: bool,
 ) -> Result<bool, Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
+    #[cfg_attr(not(feature = "auth-session"), allow(unused_mut))]
     let mut stale_session_binding = false;
     #[cfg(feature = "auth-session")]
     if let SessionCredential::Enabled(session) = &credentials.session {

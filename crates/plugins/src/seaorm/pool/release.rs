@@ -33,6 +33,7 @@ pub(crate) enum Released {
     Clean,
     Transaction,
     ReadOnly,
+    #[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
     DirtySession,
 }
 

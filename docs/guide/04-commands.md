@@ -178,6 +178,7 @@ order  7
 | `migrate status`、`migrate up`、`migrate down`、`migrate reset`、`migrate refresh`、`migrate fresh` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 查看、执行、回滚或重建数据库表迁移（`fresh` 保留 `kxed_` 系统表，`refresh`/`fresh` 可带 `--seed`，多库加 `--connection <name>`） |
 | `db seed` | `SeaOrmPlugin` | 按顺序运行已注册的初始化数据脚本（任一报错整批回滚，支持 `--class <NAME>` 与 `--connection <name>`） |
 | `db rekey` | `SeaOrmPlugin` | 轮换 `app.key` 后用新密钥重加密指定表的 `Encrypted` 加密列，输出 `unreadable 0` 后即可删掉旧密钥 |
+| `db session check [--list] [--connection <name>]` | `SeaOrmPlugin` | 列出或向目标库逐条试跑白名单内的会话 `SET` 语句（供 TiDB Cloud Essential 等托管库上线前预检） |
 | `search status` | `SearchPlugin` | 查看各全文搜索索引的待同步条数、死信数与最近导入状态 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 查看搜索同步失败记录，或按 ID / `--all [--after <id>]` 重新放回同步队列重试 |
 | `search relay run` | `SearchPlugin` | 手动单次执行一批数据库到搜索引擎的增量同步 |

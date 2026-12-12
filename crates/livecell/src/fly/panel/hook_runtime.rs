@@ -35,7 +35,7 @@ pub(in crate::fly::panel) fn panel_ambient<'a>(
         .with_panel(&shared.id)
         .with_layout(panel_layout_kind(shared.layout.mode()))
         .with_route_path(route_path)
-        .with_return_to(Some(return_to))
+        .with_return_path(Some(return_to))
         .with_timezone(Some(timezone))
         .with_status_code(status_code)
         .with_inner_page(has_inner_page)
@@ -51,7 +51,7 @@ pub(in crate::fly::panel) fn frame_ambient<'a>(
         .with_panel(&shared.id)
         .with_layout(layout)
         .with_route_path(route_path_from_return_to(return_to))
-        .with_return_to(Some(return_to))
+        .with_return_path(Some(return_to))
         .with_timezone(Some(timezone))
         .with_inner_page(false)
 }

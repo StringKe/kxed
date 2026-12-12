@@ -1045,6 +1045,8 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时回 503 | [Security](../crates/plugins/docs/SECURITY.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `unset` | 客户端真实 IP 采信策略：`peer` 只看直连 IP，`forwarded_headers` 从代理转发头还原真实 IP（公网绑定时必填其一） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../SECURITY.md) |
+| `security.trusted_proxy.trust_forwarded_host` | `false` | 是否在命中可信代理时采信经校验的 `X-Forwarded-Host` 作为对外权威主机（默认关闭、严格 fail-closed，仅 `policy = "forwarded_headers"` 可开启） | [CDN 契约](../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
+| `security.trusted_proxy.origin_secrets` | `[]` | 多值回源校验密钥列表（最多 16 项，支持与 `origin_secret` 并存实现零停机轮换，配合 `origin_secret_header` 使用） | [CDN 契约](../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
 | `security.trusted_hosts` | `[]` | 允许访问的 `Host` 域名白名单（支持精确域名或 `*.example.com`），不匹配回 400 `http_host_denied` | [Security](../crates/plugins/docs/SECURITY.md#host-白名单) |
 | `security.https_redirect.enabled` | `false` | 开启后将明文 HTTP 的 GET/HEAD 请求 308 重定向到 `https://`，其余明文写方法回 400 `http_https_required` | [Security](../crates/plugins/docs/SECURITY.md#https-跳转) |
 | `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 HSTS（默认遵守 RFC 6797 仅在 HTTPS 响应下发） | [Security](../crates/plugins/docs/SECURITY.md) |

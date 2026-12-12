@@ -17,7 +17,7 @@ aho-corasick = "1"
 anyhow = { workspace = true, default-features = true }
 base64 = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
-flate2 = "1"
+flate2 = { workspace = true, default-features = true }
 getrandom = "0.4.3"
 hmac = "0.13.0"
 ipnet = { workspace = true, default-features = true }

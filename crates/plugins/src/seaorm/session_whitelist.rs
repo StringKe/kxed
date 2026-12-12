@@ -1,5 +1,5 @@
 //! MySQL / TiDB 会话级 `SET` 语句权威白名单与目标库试跑预检。
-//! 用于在发布前暴露 TiDB Cloud Essential 等托管库拒绝的会话变量语句，并通过 `db check-session` 对外提供自检入口。
+//! 用于在发布前暴露 TiDB Cloud Essential 等托管库拒绝的会话变量语句，并通过 `db session check` 对外提供自检入口。
 
 use crate::seaorm::connection::dialect::detect;
 use crate::seaorm::pool::release::{MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL};
@@ -167,7 +167,7 @@ pub async fn preflight_session_statements_with<C: ConnectionTrait + ?Sized>(
 
 #[derive(Command)]
 #[command(
-    name = "db check-session",
+    name = "db session check",
     owners = [SeaOrmPlugin],
     about = "List or preflight-probe every MySQL/TiDB session SET statement issued by kxed"
 )]
@@ -205,7 +205,7 @@ impl Command for DbCheckSession {
             None => ctx.db()?,
         };
         let report = preflight_session_statements(&conn).await.map_err(|error| {
-            crate::seaorm::connection::cause::warn("db check-session dialect probe failed", &error);
+            crate::seaorm::connection::cause::warn("db session check dialect probe failed", &error);
             AppErr::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "failed to detect database dialect before session preflight",

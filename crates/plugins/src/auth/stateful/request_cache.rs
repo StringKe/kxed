@@ -1,7 +1,9 @@
 //! HTTP 请求作用域内的已校验认证记录缓存，消除单次请求内重复查询 `kxed_auth_records` 与 `kxed_session_records`。
 //! 任意认证存储写操作或会话绑定变更立即清空当前请求缓存，避免写后读到陈旧记录；无请求作用域时自动退化为透传。
 
-use super::{AuthKind, AuthSessionInfo, StoredAuthSession};
+#[cfg(feature = "livecell-fly")]
+use super::AuthSessionInfo;
+use super::{AuthKind, StoredAuthSession};
 use kxed_core::GuardName;
 use parking_lot::Mutex;
 use std::future::Future;

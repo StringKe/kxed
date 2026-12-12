@@ -58,7 +58,7 @@ impl<'a> HookAmbient<'a> {
         self
     }
 
-    pub const fn with_return_to(mut self, return_to: Option<&'a str>) -> Self {
+    pub const fn with_return_path(mut self, return_to: Option<&'a str>) -> Self {
         self.return_to = return_to;
         self
     }

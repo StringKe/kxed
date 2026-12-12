@@ -35,6 +35,7 @@ impl MysqlReleaseState {
         }
     }
 
+    #[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
     pub(crate) fn has_active_tidb_snapshot(&self) -> bool {
         self.active_tidb_snapshots.load(Ordering::Acquire) > 0
     }
@@ -44,6 +45,7 @@ impl MysqlReleaseState {
             .fetch_max(elapsed_ms().saturating_add(1), Ordering::AcqRel);
     }
 
+    #[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
     pub(crate) fn predates_tidb_snapshot_leak(&self, age: Duration) -> bool {
         let leaked = self
             .leaked_tidb_snapshot_ms
@@ -57,6 +59,7 @@ impl MysqlReleaseState {
             .fetch_add(1, Ordering::AcqRel);
     }
 
+    #[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
     pub(crate) fn take_reply_sync_check(&self) -> bool {
         let mut current = self.pending_reply_sync_checks.load(Ordering::Acquire);
         while current > 0 {
@@ -117,6 +120,7 @@ impl Drop for TidbSnapshotDirtyGuard<'_> {
     }
 }
 
+#[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MysqlReleaseInput {
     pub(crate) is_tidb: bool,
@@ -129,6 +133,7 @@ pub(crate) struct MysqlReleaseInput {
     pub(crate) pending_sync_check: bool,
 }
 
+#[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct MysqlReleasePlan {
     pub(crate) rollback: bool,
@@ -138,6 +143,7 @@ pub(crate) struct MysqlReleasePlan {
     pub(crate) check_read_only: bool,
 }
 
+#[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
 impl MysqlReleasePlan {
     pub(crate) const fn is_fast_clean(self) -> bool {
         !self.rollback
@@ -148,6 +154,7 @@ impl MysqlReleasePlan {
     }
 }
 
+#[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
 pub(crate) const fn plan_mysql_release(input: MysqlReleaseInput) -> MysqlReleasePlan {
     let dirty_transaction =
         input.in_transaction || input.had_pending_write || input.was_interrupted;
@@ -163,6 +170,7 @@ pub(crate) const fn plan_mysql_release(input: MysqlReleaseInput) -> MysqlRelease
     }
 }
 
+#[cfg_attr(not(feature = "seaorm-mysql"), allow(dead_code))]
 pub(crate) fn opened_before(reported: Option<u64>, now: u64, age: Duration) -> bool {
     reported.is_some_and(|reported| now.saturating_sub(millis(age)) <= reported)
 }

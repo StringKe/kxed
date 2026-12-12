@@ -20,6 +20,7 @@ const PING_FRAME: &[u8] = b": ping\n\n";
 const CHANNEL_CAPACITY: usize = 64;
 
 /// 写入端感知到客户端断开连接或编码失败。
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SseWriteError;
 
