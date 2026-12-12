@@ -86,7 +86,7 @@ test('expressions outside the subset fail loudly instead of evaluating', async (
   }
 })
 
-test('Alpine.morph keeps component state under the CSP build and runtime starts once', async () => {
+test('Kxed.patchDomTree keeps component state under the CSP build and runtime starts once', async () => {
   const body = `<div id="host"><div id="box" x-data="kxedDisclosure()"><button id="open" type="button" x-on:click="toggle()">o</button><span id="state" x-text="open"></span></div></div>`
   await within(
     body,
@@ -94,7 +94,7 @@ test('Alpine.morph keeps component state under the CSP build and runtime starts 
       await page.click('#open')
       await page.evaluate(() => {
         const host = document.getElementById('host')
-        window.Alpine.morph(host, '<div id="host"><div id="box" x-data="kxedDisclosure()"><button id="open" type="button" x-on:click="toggle()">o</button><span id="state" x-text="open"></span><em>added</em></div></div>')
+        window.Kxed.patchDomTree(host, '<div id="host"><div id="box" x-data="kxedDisclosure()"><button id="open" type="button" x-on:click="toggle()">o</button><span id="state" x-text="open"></span><em>added</em></div></div>')
       })
       await nextFrame(page)
       assert.equal(await text(page, '#state'), 'true')

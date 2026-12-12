@@ -4,9 +4,8 @@
 
 ## Alpine.js（运行时）
 
-版本固定为 Alpine.js 3.17.5 的 CSP 构建，Layout 必须按 Morph -> Livecell runtime -> 第三方 before_alpine 脚本 -> Alpine CSP 构建加载。CSP 构建不用 `Function` 或 AsyncFunction 求值表达式，页面因此不需要 `script-src 'unsafe-eval'`；表达式只支持 Alpine CSP 子集，见 `crates/livecell/docs/LIVECELL.md`。
+版本固定为 Alpine.js 3.17.5 的 CSP 构建，Layout 必须按 Livecell runtime（内建 `kxed-view-patcher`） -> 第三方 before_alpine 脚本 -> Alpine CSP 构建加载。CSP 构建不用 `Function` 或 AsyncFunction 求值表达式，页面因此不需要 `script-src 'unsafe-eval'`；表达式只支持 Alpine CSP 子集，见 `crates/livecell/docs/LIVECELL.md`。
 
-- `alpine-morph.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/morph@3.17.5/dist/cdn.min.js`, SHA-256 `40741b6d946e9c7e01787d8fefead1c1537a20cf7203726be648cda9d2c9f375`
 - `alpine-csp.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.5/dist/cdn.min.js`, SHA-256 `48c170c92032e527cbae71b8ce75cf1f96ca06fa869a6120ef0fe438d8e92c36`
 
 ## Trix 与 Prism（SDUI 编辑器字段）

@@ -2,6 +2,7 @@ import { modalStack } from '../dom/stack-manager'
 import { reportError } from '../client/errors'
 import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
+import { createViewPatcher, patchDomTree, type KxedViewPatchOp, type KxedViewPatcher } from '../dom/view-patcher'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
 import type { KxedIslandDriver } from './islands'
 import { holdLeaving } from './leaving'
@@ -123,6 +124,7 @@ export class KxedHooks {
   private readonly directives = new Map<string, { events: string[]; handler: KxedDirectiveHandler }>()
   private readonly listeners = new Map<string, EventListener>()
   private readonly plugins = new Map<string, KxedDispose>()
+  private readonly patchers = new WeakMap<Element, KxedViewPatcher>()
   private readonly frames = new KxedFrameScheduler()
   private sequence = 0
   private hookSequence = 0
@@ -184,6 +186,25 @@ export class KxedHooks {
     window.dispatchEvent(new CustomEvent('kxed:' + name, { detail }))
   }
 
+  patch(target: string, element: Element, ops: KxedViewPatchOp[], seq?: number): boolean {
+    let patcher = this.patchers.get(element)
+    if (!patcher) {
+      patcher = createViewPatcher(element)
+      this.patchers.set(element, patcher)
+    }
+    this.emit('morph.updating', { target, element, ops })
+    modalStack.suspendPortals()
+    let applied = false
+    try {
+      const result = patcher.applyBatch(ops, seq)
+      applied = result.ok
+    } finally {
+      modalStack.resumePortals()
+    }
+    this.emit('morph.updated', { target, element })
+    return applied
+  }
+
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
     modalStack.suspendPortals()
@@ -191,15 +212,13 @@ export class KxedHooks {
     const streams: Array<[Element, Element]> = []
     let updated = element
     try {
-      window.Alpine.morph(element, html, {
-        // 原根与新根的 key 不同（如换页）时 Morph 用新根的克隆整个替换元素，监听器要拿到文档里的这个新根。
+      const patchFn = typeof window !== 'undefined' && window.Kxed?.patchDomTree ? window.Kxed.patchDomTree : patchDomTree
+      updated = patchFn(element, html, {
         added: (node) => {
           if (!element.isConnected && node instanceof Element) updated = node
         },
-        key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
-        lookahead: true,
-        // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；data-livecell-ignore 保活第三方岛屿挂载槽；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
-        updating: (from, to, _childrenOnly, skip, skipChildren) => {
+        key: (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
+        updating: (from, to, skip, skipChildren) => {
           const ignored = ignoreMode(from, to)
           if (ignored === 'self') skip()
           else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
@@ -211,6 +230,8 @@ export class KxedHooks {
       })
       for (const [from, to] of streams) mergeStreamChildren(from, to)
       restore()
+      const existingPatcher = this.patchers.get(updated)
+      if (existingPatcher) existingPatcher.hydrate()
     } finally {
       modalStack.resumePortals()
     }

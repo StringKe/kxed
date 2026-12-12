@@ -117,14 +117,14 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
       })
     })
     await page.evaluate(() => {
-      const origMorph = window.Alpine.morph.bind(window.Alpine)
-      window.Alpine.morph = function (...args) {
+      const hooks = window.$kxed.hooks
+      const origMorph = hooks.morph.bind(hooks)
+      hooks.morph = function (...args) {
         const t0 = performance.now()
         const out = origMorph(...args)
         window.__perf.morphMs = performance.now() - t0
         return out
       }
-      const hooks = window.$kxed.hooks
       const origEmit = hooks.emit.bind(hooks)
       hooks.emit = function (name, detail) {
         const t0 = performance.now()

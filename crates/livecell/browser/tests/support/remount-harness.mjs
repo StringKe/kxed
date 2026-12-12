@@ -132,8 +132,11 @@ export function bootBrowser(root) {
   globalThis.window = {
     Alpine: {
       magic() {},
-      morph(target, html) {
+    },
+    Kxed: {
+      patchDomTree(target, html) {
         morphs.push({ target, html })
+        return target
       },
     },
     location: { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '', assign: (url) => assigned.push(url) },

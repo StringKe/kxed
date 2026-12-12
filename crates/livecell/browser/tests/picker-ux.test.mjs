@@ -95,7 +95,7 @@ test('scroll lock clears across viewport breakpoints, modal teardown, page navig
   await within(modalBody, async (page) => {
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-kxed-scroll-lock'))
     await page.evaluate(() => {
-      window.Alpine.morph(document.getElementById('wrap'), '<div id="wrap"><p>navigated</p></div>')
+      window.Kxed.patchDomTree(document.getElementById('wrap'), '<div id="wrap"><p>navigated</p></div>')
     })
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-kxed-scroll-lock'))
     await page.evaluate(() => {

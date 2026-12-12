@@ -182,7 +182,7 @@ export class ModalStack {
     return this.active.some((entry) => entry.modal)
   }
 
-  // morph 前把已移入 Portal 的节点临时归位，让 Alpine.morph 在原位差量更新后再移回 Portal。
+  // patch 前把已移入 Portal 的节点临时归位，让 kxed-view-patcher 在原位差量更新后再移回 Portal。
   suspendPortals() {
     this.ensureCurrentDocument()
     for (const entry of Array.from(this.leaving)) {

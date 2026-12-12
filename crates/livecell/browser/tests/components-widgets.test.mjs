@@ -101,7 +101,7 @@ test('kxedScrollShadow writes the measured row actions width for end-fixed colum
     await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('end')).insetInlineEnd) >= 700)
     const [grown, moved] = await offsets()
     assert.ok(Math.abs(moved - grown) < 0.5, `${moved} beside ${grown}`)
-    await page.evaluate((html) => window.Alpine.morph(document.getElementById('region'), html.replace('width:60px', 'width:700px')), ACTIONS_TABLE.trim())
+    await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('region'), html.replace('width:60px', 'width:700px')), ACTIONS_TABLE.trim())
     await nextFrame(page)
     const [morphed, kept] = await offsets()
     assert.ok(Math.abs(kept - morphed) < 0.5 && kept >= 700, `${kept} beside ${morphed} after morph`)
@@ -177,7 +177,7 @@ test('kxedSearch closes an open panel on Escape without clearing the search inpu
 test('kxedSearch keeps a panel dismissed before the results arrive closed after the results morph in', async () => {
   const shell = (open, results) => `<div id="search" x-data="kxedSearch({open:${open}})" x-on:keydown.escape="escape($event)" x-on:click.outside="open=false"><input id="q" type="search" x-on:input="reset()" x-on:focus="open=true"><div id="panel" x-ref="panel" x-show="open">${results}</div></div>`
   await within(`<div id="host">${shell(false, '')}</div>`, async (page) => {
-    const morph = (html) => page.evaluate((next) => window.Alpine.morph(document.getElementById('search'), next), html)
+    const morph = (html) => page.evaluate((next) => window.Kxed.patchDomTree(document.getElementById('search'), next), html)
     await page.fill('#q', 'ab')
     await page.keyboard.press('Escape')
     await morph(shell(true, '<a role="option" href="#a">a</a>'))

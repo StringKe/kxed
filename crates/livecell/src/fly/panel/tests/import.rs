@@ -162,7 +162,6 @@ async fn the_shell_loads_the_layout_scripts_in_order() {
     };
     let order = [
         at("theme.js"),
-        at("alpine-morph.min.js"),
         at("runtime.js"),
         at("alpine-csp.min.js"),
     ];

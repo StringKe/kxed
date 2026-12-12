@@ -196,11 +196,12 @@ test('SPA navigation dynamically switches push transport across none -> websocke
   const { httpRequests } = bootPushBrowser(root)
 
   new PageSession(new KxedHooks()).start()
-  const origMorph = window.Alpine.morph
-  window.Alpine.morph = (target, html) => {
-    origMorph(target, html)
+  const origPatch = window.Kxed.patchDomTree
+  window.Kxed.patchDomTree = (target, html) => {
+    const out = origPatch(target, html)
     const match = html.match(/data-livecell-push="([^"]+)"/)
     if (match) root.dataset.livecellPush = match[1]
+    return out
   }
   await flush()
   assert.equal(FakeWebSocket.instances.length, 0)

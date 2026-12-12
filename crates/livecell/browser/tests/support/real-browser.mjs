@@ -50,8 +50,8 @@ export async function openPage(browser, body, { head = '', application = '', fil
     document.addEventListener('securitypolicyviolation', (event) => window.__kxedCsp.push(`${event.violatedDirective} ${event.blockedURI}`))
   })
   if (init) await page.addInitScript(init)
-  const scripts = { '/morph.js': vendor('alpine-morph.min.js'), '/runtime.js': await runtimeBundle(), '/alpine.js': vendor('alpine-csp.min.js') }
-  const html = `<!doctype html><html><head><meta charset="utf-8">${head}<script defer src="/morph.js"></script>${runtime ? '<script defer src="/runtime.js"></script>' : ''}<script defer src="/alpine.js"></script>${application}</head><body>${body}</body></html>`
+  const scripts = { '/runtime.js': await runtimeBundle(), '/alpine.js': vendor('alpine-csp.min.js') }
+  const html = `<!doctype html><html><head><meta charset="utf-8">${head}${runtime ? '<script defer src="/runtime.js"></script>' : ''}<script defer src="/alpine.js"></script>${application}</head><body>${body}</body></html>`
   await page.route(ORIGIN + '/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (scripts[path] !== undefined) return route.fulfill({ contentType: 'text/javascript', body: scripts[path] })

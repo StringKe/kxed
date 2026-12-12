@@ -1,3 +1,5 @@
+import { patchDomTree } from '../dom/view-patcher'
+
 // 列表差量：data-kxed-stream 容器的直接子元素按 data-kxed-stream-key 识别。
 // 服务端不保留已插入的项，整页 morph 只把渲染里带 key 的项按 key 并入，不删浏览器里已有的项。
 export const STREAM_ATTRIBUTE = 'data-kxed-stream'
@@ -42,7 +44,7 @@ export function mergeStreamChildren(from: Element, to: Element) {
     const key = rendered.getAttribute(STREAM_KEY_ATTRIBUTE)
     if (!key) continue
     const existing = streamItem(from, key)
-    if (existing) window.Alpine.morph(existing, rendered.outerHTML)
+    if (existing) patchDomTree(existing, rendered.outerHTML)
     else from.append(rendered.cloneNode(true))
   }
 }

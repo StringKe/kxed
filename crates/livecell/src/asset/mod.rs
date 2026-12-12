@@ -149,7 +149,6 @@ impl Assets {
                 crate::script!(file: "assets/theme.js")
                     .before_alpine()
                     .with_defer(false),
-                crate::script!(file: "assets/vendor/alpine-morph.min.js").before_alpine(),
                 crate::script!(file: "assets/runtime.js").before_alpine(),
                 crate::script!(file: "assets/vendor/alpine-csp.min.js").alpine_core(),
             ],

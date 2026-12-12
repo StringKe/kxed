@@ -88,7 +88,7 @@ fn every_head_script_is_same_origin_and_the_theme_script_runs_synchronously_firs
     assert!(theme.contains("/theme.js\""), "{theme}");
     assert!(!theme.contains("defer"), "{theme}");
     assert!(
-        scripts[1].contains("/vendor/alpine-morph.min.js\""),
+        scripts[1].contains("/runtime.js\""),
         "{scripts:?}"
     );
 }
