@@ -184,6 +184,7 @@ fn lease_duration_must_be_at_least_four_times_lease_renew_interval() {
     let settings = ResidentSettings {
         placement_lease_renew_interval: Duration::from_secs(1),
         placement_lease_duration: Duration::from_secs(3),
+        placement_claim_grace: Duration::ZERO,
         ..defaults()
     };
     let error = rejection(settings.clone());

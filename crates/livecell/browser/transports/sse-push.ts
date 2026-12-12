@@ -16,6 +16,7 @@ export interface PushPageCredentials {
 }
 
 export interface SsePushLifecycle {
+  connected?: () => void
   unauthorized(): void
   reconcile(): void
   malformed(error: unknown): void
@@ -120,6 +121,9 @@ export class SsePushTransport {
         return response
       },
     })
+    client.onState((state) => {
+      if (gen === this.generation && state === 'open') this.lifecycle.connected?.()
+    })
     client.onMessage((event) => this.handleSseEvent(event, gen))
     client.onError((error) => {
       if (gen !== this.generation) return
@@ -137,6 +141,9 @@ export class SsePushTransport {
 
   private startWebTransport(url: string, gen: number): void {
     const client = new WebTransportClient({ url })
+    client.onState((state) => {
+      if (gen === this.generation && state === 'open') this.lifecycle.connected?.()
+    })
     client.onMessage((message) => {
       if (gen !== this.generation) return
       if (typeof message === 'string') {

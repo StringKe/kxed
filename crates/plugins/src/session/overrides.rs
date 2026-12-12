@@ -102,7 +102,7 @@ async fn rewrite_login_redirect(
     let headers = request.headers().clone();
     let request_scheme = request.extensions().get::<RequestScheme>().copied();
     let mut response = next.run(request).await;
-    if response.status() != StatusCode::FOUND {
+    if !matches!(response.status(), StatusCode::FOUND | StatusCode::SEE_OTHER) {
         return response;
     }
     let Some(location) = response

@@ -211,7 +211,7 @@ async fn stateless_aead_cookie_sso_across_independent_seaorm_databases() {
         String::new(),
     )
     .await;
-    assert_eq!(s, StatusCode::FOUND);
+    assert_eq!(s, StatusCode::SEE_OTHER);
     assert!(
         loc.as_deref()
             .is_some_and(|u| u.starts_with("https://hub.example.com/account/login")),
@@ -338,7 +338,7 @@ async fn auth_store_sso_across_independent_seaorm_databases_and_instant_revoke()
         String::new(),
     )
     .await;
-    assert_eq!(s, StatusCode::FOUND);
+    assert_eq!(s, StatusCode::SEE_OTHER);
     assert!(
         loc.as_deref()
             .is_some_and(|u| u.starts_with("https://hub.example.com/account/login")),

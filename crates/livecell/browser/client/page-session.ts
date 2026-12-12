@@ -103,6 +103,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
           wtUrl: this.state.wtUrl,
         }),
         sseLifecycle: {
+          connected: () => window.dispatchEvent(new CustomEvent('livecell:connected')),
           unauthorized: () => this.recovery.apply('reauthenticate'),
           reconcile: () => this.recovery.apply('reconcile'),
           malformed: reportError,
@@ -291,7 +292,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.transportStarted = true
     // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
     this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
-    if (!this.state.detached) this.transports.start(this.state.pushTransport)
+    if (!this.state.detached) {
+      this.transports.start(this.state.pushTransport)
+      if (this.state.pushTransport === 'none') {
+        window.dispatchEvent(new CustomEvent('livecell:connected'))
+      }
+    }
   }
 
   private commandFailed(eventId: string, error: unknown) {
