@@ -267,7 +267,68 @@ fn find_case_insensitive(haystack: &str, needle_lower: &str) -> Option<usize> {
     None
 }
 
-/// 在 HTML 中定位下一个合法的 `<!--kx:t-->` 或 `<!--kx:t:N-->` 文本槽位（跳过 raw-text/RCDATA 标签内部，遇到 `data-kx-s=` 安全中止以防与元素槽位编号错位）。
+fn find_tag_end(rest: &str) -> Option<usize> {
+    let bytes = rest.as_bytes();
+    let mut i = 1usize;
+    let mut quote: u8 = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if quote != 0 {
+            if b == quote {
+                quote = 0;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = b;
+        } else if b == b'>' {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn advance_auto_slot_from_tag(tag_open: &str, auto_slot: &mut u32) -> bool {
+    let mut scan = tag_open;
+    while let Some(pos) = scan.find("data-kx-s=") {
+        let before_ok = pos == 0
+            || scan.as_bytes()[pos - 1].is_ascii_whitespace()
+            || scan.as_bytes()[pos - 1] == b'<';
+        let after = &scan[pos + "data-kx-s=".len()..];
+        if !before_ok {
+            scan = after;
+            continue;
+        }
+        let Some(quote) = after.as_bytes().first().copied() else {
+            return false;
+        };
+        if quote != b'"' && quote != b'\'' {
+            return false;
+        }
+        let inner = &after[1..];
+        let Some(end) = inner.find(quote as char) else {
+            return false;
+        };
+        let raw_slots = &inner[..end];
+        if raw_slots.is_empty() {
+            return false;
+        }
+        for part in raw_slots.split(',') {
+            let Ok(id) = part.trim().parse::<u32>() else {
+                return false;
+            };
+            if id >= *auto_slot {
+                let Some(next_auto) = id.checked_add(1) else {
+                    return false;
+                };
+                *auto_slot = next_auto;
+            }
+        }
+        scan = &inner[end + 1..];
+    }
+    true
+}
+
+/// 在 HTML 中定位下一个合法的 `<!--kx:t-->` 或 `<!--kx:t:N-->` 文本槽位（跳过 raw-text/RCDATA 标签内部，遇到 `data-kx-s=` 或 `<!--kx:b:N-->` 同步推进 `auto_slot` 与浏览器水合器保持精确一致）。
 fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotScan<'a> {
     let bytes = html.as_bytes();
     let mut cursor = from;
@@ -312,10 +373,6 @@ fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotSc
                     continue;
                 };
 
-            // 检查本段静态骨架中是否出现 data-kx-s=，避免与元素槽位编号交错
-            if html[from..pos].contains("data-kx-s=") {
-                return SlotScan::Abort;
-            }
             let tail = &html[after_marker..];
             let Some(close_rel) = tail.find(&expected_close) else {
                 return SlotScan::Abort;
@@ -390,7 +447,7 @@ fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotSc
             continue;
         }
 
-        // 检查是否进入 raw-text / RCDATA 标签（script/style/textarea/title）
+        // 检查开标签：同步 data-kx-s 元素槽位编号，并跳过 raw-text / RCDATA 标签体（script/style/textarea/title）
         if bytes
             .get(pos + 1)
             .is_some_and(|b| b.is_ascii_alphabetic())
@@ -399,11 +456,15 @@ fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotSc
             while tag_end < bytes.len() && bytes[tag_end].is_ascii_alphanumeric() {
                 tag_end += 1;
             }
+            let Some(open_gt) = find_tag_end(rest) else {
+                return SlotScan::Abort;
+            };
+            let tag_open = &rest[..=open_gt];
+            if tag_open.contains("data-kx-s=") && !advance_auto_slot_from_tag(tag_open, auto_slot) {
+                return SlotScan::Abort;
+            }
             let tag_lower = html[pos + 1..tag_end].to_ascii_lowercase();
             if let Some(close_needle) = raw_text_close_tag(&tag_lower) {
-                let Some(open_gt) = rest.find('>') else {
-                    return SlotScan::Abort;
-                };
                 let body_start = pos + open_gt + 1;
                 let Some(close_rel) = find_case_insensitive(&html[body_start..], close_needle)
                 else {
@@ -416,14 +477,13 @@ fn next_text_slot<'a>(html: &'a str, from: usize, auto_slot: &mut u32) -> SlotSc
                 cursor = close_start + close_gt + 1;
                 continue;
             }
+            cursor = pos + open_gt + 1;
+            continue;
         }
 
         cursor = pos + 1;
     }
 
-    if html[from..].contains("data-kx-s=") {
-        return SlotScan::Abort;
-    }
     SlotScan::End
 }
 
@@ -644,9 +704,20 @@ mod tests {
         let raw_in_slot = "<div><!--kx:t--><b>hi</b><!--/kx:t--></div>";
         assert!(diff_text_slots("<div><!--kx:t-->hi<!--/kx:t--></div>", raw_in_slot).is_none());
 
-        // Element slot attribute (data-kx-s=) falls back to Morph to keep slot numbering exact
-        let with_el_slot = "<div data-kx-s=\"0\"><!--kx:t-->a<!--/kx:t--></div>";
-        assert!(diff_text_slots(with_el_slot, with_el_slot).is_none());
+        // Element slot attribute (data-kx-s=) advances auto_slot to stay aligned with browser hydration;
+        // text changes after an unchanged dynamic-attr element emit SetText with the shifted slot ID,
+        // while attribute changes fall back to Morph.
+        let with_el_slot_old = "<div data-x=\"1\" data-kx-s=\"0\"><!--kx:t-->a<!--/kx:t--></div>";
+        let with_el_slot_new = "<div data-x=\"1\" data-kx-s=\"0\"><!--kx:t-->b<!--/kx:t--></div>";
+        assert_eq!(
+            diff_text_slots(with_el_slot_old, with_el_slot_new),
+            Some(vec![PatchOp::SetText {
+                slot: 1,
+                text: "b".into(),
+            }])
+        );
+        let with_el_attr_changed = "<div data-x=\"2\" data-kx-s=\"0\"><!--kx:t-->a<!--/kx:t--></div>";
+        assert!(diff_text_slots(with_el_slot_old, with_el_attr_changed).is_none());
 
         // Block / keyed-list anchors have nested slot scopes: changes inside fall back to Morph,
         // while top-level text after a block advances autoSlot past the block's slot ID.

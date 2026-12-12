@@ -66,9 +66,8 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
         attribute(&html, "aria-labelledby"),
         Some("kxed-drawer-edit-heading")
     );
-    assert!(html.contains(
-        "<h2 id=\"kxed-drawer-edit-heading\" class=\"kxed-drawer-heading\"><!--kx:t-->Edit order<!--/kx:t--></h2>"
-    ));
+    assert!(html.contains("<h2 id=\"kxed-drawer-edit-heading\" class=\"kxed-drawer-heading\""));
+    assert!(html.contains("><!--kx:t-->Edit order<!--/kx:t--></h2>"));
     assert_eq!(
         attribute(&html, "aria-describedby"),
         Some("kxed-drawer-edit-description")
@@ -219,8 +218,16 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     let fixed = edit_drawer("pinned")
         .without_close_on_backdrop()
         .render_to_string();
-    assert!(fixed
-        .contains("<div class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\"></div>"));
+    assert!(
+        fixed
+            .split("<div class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\"")
+            .skip(1)
+            .any(|rest| rest
+                .split_once('>')
+                .is_some_and(|(attrs, after)| !attrs.contains("x-on:click")
+                    && after.starts_with("</div>"))),
+        "{fixed}"
+    );
 
     let allowed = edit_drawer("allow")
         .close_on_backdrop()

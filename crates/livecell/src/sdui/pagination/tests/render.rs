@@ -31,18 +31,44 @@ fn the_rendered_sequence_folds_with_the_configured_siblings_and_boundaries() {
     );
 }
 
+fn strip_kx_s(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 #[test]
 fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
     let html = Pagination::make(&orders())
         .with_edges()
         .render_to_string();
-    assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-livecell-key=\"pagination:orders\">"), "{html}");
-    assert_eq!(control_tag(&html, "Page 1"), "<button class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" type=\"button\"");
+    assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-livecell-key=\"pagination:orders\""), "{html}");
     assert_eq!(
-        control_tag(&html, "First page"),
+        strip_kx_s(control_tag(&html, "Page 1")),
+        "<button class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" type=\"button\""
+    );
+    assert_eq!(
+        strip_kx_s(control_tag(&html, "First page")),
         "<button class=\"kxed-pagination-item\" aria-label=\"First page\" disabled type=\"button\""
     );
-    assert_eq!(control_tag(&html, "Previous page"), "<button class=\"kxed-pagination-item\" aria-label=\"Previous page\" disabled type=\"button\"");
+    assert_eq!(
+        strip_kx_s(control_tag(&html, "Previous page")),
+        "<button class=\"kxed-pagination-item\" aria-label=\"Previous page\" disabled type=\"button\""
+    );
     assert!(control_tag(&html, "Next page")
         .contains("data-livecell-click=\"$pagination.orders.$page\" data-livecell-params=\"[2]\""));
     assert!(control_tag(&html, "Last page").contains("data-livecell-params=\"[10]\""));
@@ -122,7 +148,10 @@ fn url_mode_renders_navigation_links_that_keep_other_keys() {
     let mut state = orders().with_url();
     state.read_location("/orders", Some("tab=a&orders_page=2"));
     let html = Pagination::make(&state).render_to_string();
-    assert_eq!(control_tag(&html, "Page 2"), "<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/orders?tab=a&amp;orders_page=2\"");
+    assert_eq!(
+        strip_kx_s(control_tag(&html, "Page 2")),
+        "<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/orders?tab=a&amp;orders_page=2\""
+    );
     assert!(control_tag(&html, "Previous page").contains("href=\"/orders?tab=a\" rel=\"prev\""));
     assert!(control_tag(&html, "Next page")
         .contains("href=\"/orders?tab=a&amp;orders_page=3\" rel=\"next\""));

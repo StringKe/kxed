@@ -20,10 +20,30 @@ fn delivered(notification: &Notification) -> NotificationRecord {
     }
 }
 
+fn strip_kx_s(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn render(records: &[NotificationRecord]) -> String {
     let html = NotificationTheme::new().render_to_string(records);
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    html
+    strip_kx_s(&html)
 }
 
 fn render_one(notification: &Notification) -> String {

@@ -109,7 +109,7 @@ fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
             </body>
         </html>
     }
-    .render_to_string();
+    .render_to_clean_string();
     protected(axum::response::Html(html).into_response())
 }
 

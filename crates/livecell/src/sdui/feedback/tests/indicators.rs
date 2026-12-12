@@ -132,20 +132,18 @@ fn spin_follows_server_state_or_the_runtime_in_flight_state() {
 
 #[test]
 fn loading_overlay_covers_its_content_and_can_follow_in_flight_commands() {
-    let html = LoadingOverlay::make()
-        .label("Refreshing")
-        .content(Schema::new().raw_html("chart"))
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &LoadingOverlay::make()
+            .label("Refreshing")
+            .content(Schema::new().raw_html("chart"))
+            .render_to_string(),
+    );
     assert!(
-        html.starts_with(
-            "<div class=\"kxed-loading-container\" aria-busy=\"true\"><!--kx:t-->chart<!--/kx:t-->"
-        ),
+        html.starts_with("<div class=\"kxed-loading-container\" aria-busy=\"true\">chart"),
         "{html}"
     );
     assert!(html.contains("kxed-loading-overlay-backdrop"));
-    assert!(
-        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Refreshing<!--/kx:t--></span>")
-    );
+    assert!(html.contains("<span class=\"kxed-sr-only\">Refreshing</span>"));
     let runtime = LoadingOverlay::make()
         .while_loading(["reload"])
         .render_to_string();

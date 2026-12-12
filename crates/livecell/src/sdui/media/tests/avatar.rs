@@ -4,15 +4,17 @@ use crate::sdui::{Color, Size};
 
 #[test]
 fn avatar_with_image_renders_fallback_and_image() {
-    let html = Avatar::make("Ada Lovelace")
-        .src("https://example.com/ada.png")
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Avatar::make("Ada Lovelace")
+            .src("https://example.com/ada.png")
+            .render_to_string(),
+    );
     assert!(html.starts_with("<span class=\"kxed-avatar"), "{html}");
     assert_eq!(attribute(&html, "role"), Some("img"));
     assert_eq!(attribute(&html, "aria-label"), Some("Ada Lovelace"));
     assert_eq!(attribute(&html, "data-kxed-size"), None);
     assert!(
-        html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\"><!--kx:t-->AL<!--/kx:t--></span>"),
+        html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\">AL</span>"),
         "{html}"
     );
     assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");

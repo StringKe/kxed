@@ -309,7 +309,7 @@ fn amounts_render_with_currency_and_two_decimals_and_the_column_aligns_right() {
     let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(vec![record.clone()])));
     runtime().block_on(state.load());
     let table = Orders::table(&state).render_to_string();
-    let cell = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
+    let cell = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\"";
     assert!(table.contains(cell), "{table}");
     assert!(table.contains("¥1,234,567.00"), "{table}");
     let detail = Orders::infolist(&record).render_to_string();

@@ -66,14 +66,16 @@ fn tooltips_ride_with_the_value_and_urls_pass_the_scheme_allowlist() {
 
 #[test]
 fn alignment_and_column_spans_reach_the_wrapper_style() {
-    let html = Infolist::make(json!({"total": 12}))
-        .entry(
-            TextEntry::make("total")
-                .align_end()
-                .column_span(2u16)
-                .column_span_md(4u16),
-        )
-        .render_to_string();
+    let html = super::strip_kx_anchors(
+        &Infolist::make(json!({"total": 12}))
+            .entry(
+                TextEntry::make("total")
+                    .align_end()
+                    .column_span(2u16)
+                    .column_span_md(4u16),
+            )
+            .render_to_string(),
+    );
 
     assert!(html.contains(concat!(
         "<div class=\"kxed-infolist-entry\" ",

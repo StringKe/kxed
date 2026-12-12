@@ -1,5 +1,40 @@
 use super::{Repeater, RepeaterColumn, RepeaterItem};
 use crate::sdui::schema::{AsField, ClosureCtx};
+
+pub(super) fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
 use crate::sdui::{
     Dehydrator, RenderOperation, Schema, SchemaComponentExt, TextInput, Validator, Viewer,
 };
@@ -222,7 +257,7 @@ fn declared_items_are_matched_by_one_key_index() {
 
 #[test]
 fn item_label_falls_back_to_content_and_stays_per_item() {
-    let html = with_state(
+    let html = strip_kx_anchors(&with_state(
         json!({"members": [{"id": "1", "email": "a@b.c"}, {"id": "2", "email": "d@e.f"}]}),
         |ctx: &ClosureCtx<'_>| {
             Repeater::make("members")
@@ -235,13 +270,13 @@ fn item_label_falls_back_to_content_and_stays_per_item() {
                 .schema(Schema::new().component(TextInput::make("email")))
                 .render_schema_to_string(ctx)
         },
-    );
+    ));
     assert!(
-        html.contains("class=\"kxed-repeater-label\"><!--kx:t-->a@b.c<!--/kx:t--></span>"),
+        html.contains("class=\"kxed-repeater-label\">a@b.c</span>"),
         "{html}"
     );
     assert!(
-        html.contains("class=\"kxed-repeater-label\"><!--kx:t-->d@e.f<!--/kx:t--></span>"),
+        html.contains("class=\"kxed-repeater-label\">d@e.f</span>"),
         "{html}"
     );
 }

@@ -99,7 +99,7 @@ async fn the_login_page_shows_the_application_subheading_under_its_title() {
     assert!(heading < note && note < form, "{}", page.html);
     let mut plain = Fixture::boot().await;
     let bare = plain.browser.get("/account/login").await;
-    let subheading = "<p class=\"kxed-simple-page-subheading\">";
+    let subheading = "<p class=\"kxed-simple-page-subheading\"";
     assert!(page.html.contains(subheading), "{}", page.html);
     assert!(!bare.html.contains(subheading), "{}", bare.html);
     plain.running.shutdown().await.unwrap();

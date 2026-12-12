@@ -201,23 +201,25 @@ fn account_page_writes_text_direction_from_lang_tag() {
 #[test]
 fn workspace_renders_default_brand_fallback_and_custom_cross_page_nav() {
     use crate::sdui::AccountNavItem;
-    let html = AccountPage::new("登录设备")
-        .lang("zh-CN")
-        .brand_title("个人中心")
-        .nav(vec![
-            AccountNavItem::new("个人资料", "/account/profile#kxed-account-card-0"),
-            AccountNavItem::new("登录设备", "/account/sessions")
-                .divider_before()
-                .with_current(true),
-        ])
-        .workspace("/account/profile", "返回账户页")
-        .document("csrf");
+    let html = crate::sdui::strip_kx_anchors(
+        &AccountPage::new("登录设备")
+            .lang("zh-CN")
+            .brand_title("个人中心")
+            .nav(vec![
+                AccountNavItem::new("个人资料", "/account/profile#kxed-account-card-0"),
+                AccountNavItem::new("登录设备", "/account/sessions")
+                    .divider_before()
+                    .with_current(true),
+            ])
+            .workspace("/account/profile", "返回账户页")
+            .document("csrf"),
+    );
     assert!(html.contains("kxed-account-bar-inner"), "{html}");
     assert!(html.contains("kxed-account-brand-fallback"), "{html}");
     assert!(html.contains("个人中心"), "{html}");
     assert!(html.contains("kxed-account-nav-divider"), "{html}");
     assert!(
-        html.contains("aria-current=\"page\" href=\"/account/sessions\"><!--kx:t-->登录设备<!--/kx:t--></a>"),
+        html.contains("aria-current=\"page\" href=\"/account/sessions\">登录设备</a>"),
         "{html}"
     );
 }

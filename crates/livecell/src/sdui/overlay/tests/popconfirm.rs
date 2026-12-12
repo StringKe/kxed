@@ -60,8 +60,9 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
         Some("kxed-popconfirm-delete-7-title")
     );
     assert!(html.contains(
-        "<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\"><!--kx:t-->Delete this order?<!--/kx:t--></p>"
+        "<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\""
     ));
+    assert!(html.contains("><!--kx:t-->Delete this order?<!--/kx:t--></p>"));
     assert_eq!(
         attribute(&html, "aria-describedby"),
         Some("kxed-popconfirm-delete-7-description")

@@ -39,9 +39,20 @@ async fn patch<'a>(page: &'a mut LiveTest<'_>, path: &str, value: &str) -> &'a s
 async fn the_markdown_preview_follows_the_value_the_browser_wrote() {
     let runtime = runtime();
     let mut page = runtime.test("/editors", Viewer::anonymous()).await.unwrap();
-    page.assert_see("<div class=\"kxed-markdown-preview\"><!--kx:t--><!--/kx:t--></div>")
+    page.assert_see("<div class=\"kxed-markdown-preview\"")
         .assert_see("data-livecell-model=\"field:body\"")
         .assert_see("data-livecell-debounce=\"400\"");
+    let preview = page
+        .html()
+        .split_once("<div class=\"kxed-markdown-preview\"")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(_, inner)| inner)
+        .expect("markdown preview container");
+    assert!(
+        preview.starts_with("<!--kx:t--><!--/kx:t--></div>"),
+        "{}",
+        page.html()
+    );
 
     let html = patch(&mut page, "field:body", "# Title\n\n- one").await;
     assert!(html.contains("<h1>Title</h1>"), "{html}");
@@ -89,10 +100,12 @@ async fn rich_text_returns_stored_markup_only_as_an_escaped_attribute() {
     );
     assert!(!html.contains("<img"), "{html}");
     // 编辑区始终是空元素：内容由 Trix 从 hidden input 载入，服务端不写任何标记。
-    assert!(
-        html.contains("toolbar=\"note-toolbar\"></trix-editor>"),
-        "{html}"
-    );
+    let editor = html
+        .split_once("toolbar=\"note-toolbar\"")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(_, inner)| inner)
+        .expect("trix-editor element");
+    assert!(editor.starts_with("</trix-editor>"), "{html}");
 }
 
 #[tokio::test]

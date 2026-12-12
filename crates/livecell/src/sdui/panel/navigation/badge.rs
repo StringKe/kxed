@@ -297,9 +297,13 @@ mod tests {
         });
         let target = navigation_badge_name_target(navigation.groups()[0].items[0].item_key());
         assert!(
-            html.contains(&format!(
-                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\"><!--kx:t-->Orders<!--/kx:t--></span>"
-            )),
+            html.split(&format!(
+                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\""
+            ))
+            .skip(1)
+            .any(|rest| rest
+                .split_once('>')
+                .is_some_and(|(_, after)| after.starts_with("<!--kx:t-->Orders<!--/kx:t--></span>"))),
             "{html}"
         );
         let pushed = navigation_badge_name_html(
@@ -309,9 +313,15 @@ mod tests {
             &ClosureCtx::empty(),
         )
         .0;
-        assert_eq!(
-            pushed,
-            format!("<span id=\"lc-{target}\" data-livecell-id=\"{target}\"><!--kx:t-->Orders (12)<!--/kx:t--></span>")
+        assert!(
+            pushed.starts_with(&format!(
+                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\""
+            )),
+            "{pushed}"
+        );
+        assert!(
+            pushed.ends_with("><!--kx:t-->Orders (12)<!--/kx:t--></span>"),
+            "{pushed}"
         );
         let empty =
             navigation_badge_name_html("orders", "Orders", "", &ClosureCtx::empty()).0;

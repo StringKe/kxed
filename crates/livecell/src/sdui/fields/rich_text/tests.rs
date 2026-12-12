@@ -1,9 +1,44 @@
 use super::{RichText, RichTextTool};
 use crate::sdui::{SchemaComponentExt, ViewAsset};
 
+fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 #[test]
 fn renders_the_trix_dom_contract() {
-    let html = RichText::make("body").label("Body").render_to_string();
+    let html = strip_kx_anchors(&RichText::make("body").label("Body").render_to_string());
     assert!(html.contains("<div class=\"kxed-rich-text-editor\""));
     assert!(html.contains("data-livecell-key=\"rich-text:body\""));
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
@@ -19,10 +54,10 @@ fn renders_the_trix_dom_contract() {
 
 #[test]
 fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
-    let html = RichText::make("body").render_to_string();
+    let html = strip_kx_anchors(&RichText::make("body").render_to_string());
     assert!(
         html.contains(
-            "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\"><!--kx:t-->Body<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>"
+            "<label id=\"body-label\" class=\"kxed-label kxed-sr-only\" for=\"body\">Body</label>"
         ),
         "{html}"
     );
@@ -43,9 +78,11 @@ fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
 
 #[test]
 fn stored_html_only_reaches_the_hidden_input_value_escaped() {
-    let html = RichText::make("body")
-        .value("<img src=x onerror=alert(1)>")
-        .render_to_string();
+    let html = strip_kx_anchors(
+        &RichText::make("body")
+            .value("<img src=x onerror=alert(1)>")
+            .render_to_string(),
+    );
     assert!(html.contains("value=\"&lt;img src=x onerror=alert(1)&gt;\""));
     assert!(!html.contains("<img"));
     // 编辑区必须是空元素：内容由 Trix 从 hidden input 载入，服务端不写任何标记。
@@ -91,10 +128,10 @@ fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
 
 #[test]
 fn buttons_carry_the_trix_attribute_action_and_key_contract() {
-    let html = RichText::make("body").render_to_string();
+    let html = strip_kx_anchors(&RichText::make("body").render_to_string());
     assert!(html.contains("data-kxed-tooltip-text=\"Bold\""));
     assert!(html.contains(
-        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><!--kx:t--><svg viewBox=\"0 0 24 24\""
+        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><svg viewBox=\"0 0 24 24\""
     ));
     assert!(!html.contains("title=\"Bold\""), "{html}");
     assert!(html.contains("aria-label=\"Strike through\" data-trix-attribute=\"strike\""));
@@ -134,7 +171,7 @@ fn toolbar_buttons_draw_lucide_icons_and_keep_the_accessible_name() {
 
 #[test]
 fn link_dialog_appears_only_with_the_link_tool_and_never_blocks_form_submit() {
-    let with_link = RichText::make("body").render_to_string();
+    let with_link = strip_kx_anchors(&RichText::make("body").render_to_string());
     assert!(with_link.contains(
         "<input class=\"trix-input trix-input--dialog\" aria-label=\"URL\" data-trix-input=\"\" data-trix-validate-href=\"\" name=\"href\" placeholder=\"https://\" type=\"url\">"
     ));
@@ -196,7 +233,7 @@ fn an_editable_rich_text_leaves_contenteditable_to_trix() {
 
 #[test]
 fn empty_toolbar_still_renders_the_element_trix_needs() {
-    let html = RichText::make("body").toolbar(&[]).render_to_string();
+    let html = strip_kx_anchors(&RichText::make("body").toolbar(&[]).render_to_string());
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
     assert!(html.contains("toolbar=\"body-toolbar\""));
     assert!(!html.contains("kxed-rich-text-button"));

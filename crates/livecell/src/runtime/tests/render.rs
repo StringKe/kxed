@@ -412,7 +412,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
             assert_eq!(
                 frame.ops,
                 vec![PatchOp::SetText {
-                    slot: 0,
+                    slot: 1,
                     text: "Q4 <Roadmap> & \"Notes\"".into(),
                 }]
             );
@@ -444,7 +444,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
             assert_eq!(
                 frame.ops,
                 vec![PatchOp::SetText {
-                    slot: 0,
+                    slot: 1,
                     text: "Final Title".into(),
                 }]
             );

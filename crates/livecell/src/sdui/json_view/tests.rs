@@ -28,10 +28,10 @@ fn paths_use_dot_keys_bracket_indices_and_quoted_odd_keys() {
 
 #[test]
 fn nodes_render_as_nested_disclosures_with_copyable_paths() {
-    let html = markup(
+    let html = crate::sdui::strip_kx_anchors(&markup(
         &json!({"user": {"tags": ["a", 1, true, null]}}),
         &JsonView::make(),
-    );
+    ));
 
     assert!(html.contains("class=\"kxed-json\""));
     assert!(html.contains("role=\"group\""));
@@ -39,10 +39,10 @@ fn nodes_render_as_nested_disclosures_with_copyable_paths() {
     assert!(html.contains("<details open"));
     assert!(html.contains("data-livecell-copy=\"$.user.tags[0]\""));
     assert!(html.contains("aria-label=\"Copy path $.user.tags[3]\""));
-    assert!(html.contains("<span class=\"kxed-json-string\"><!--kx:t-->\"a\"<!--/kx:t--></span>"));
-    assert!(html.contains("<span class=\"kxed-json-number\"><!--kx:t-->1<!--/kx:t--></span>"));
-    assert!(html.contains("<span class=\"kxed-json-boolean\"><!--kx:t-->true<!--/kx:t--></span>"));
-    assert!(html.contains("<span class=\"kxed-json-null\"><!--kx:t-->null<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-json-string\">\"a\"</span>"));
+    assert!(html.contains("<span class=\"kxed-json-number\">1</span>"));
+    assert!(html.contains("<span class=\"kxed-json-boolean\">true</span>"));
+    assert!(html.contains("<span class=\"kxed-json-null\">null</span>"));
     assert!(html.contains("Array(4)"));
     assert!(!html.contains("data-json-truncated"));
 }
@@ -122,16 +122,16 @@ fn copy_buttons_can_be_turned_off() {
 
 #[test]
 fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
-    let html = Infolist::make(json!({"meta": {"k": "v"}, "empty": null}))
-        .entry(JsonEntry::make("meta"))
-        .entry(JsonEntry::make("empty").placeholder("none"))
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Infolist::make(json!({"meta": {"k": "v"}, "empty": null}))
+            .entry(JsonEntry::make("meta"))
+            .entry(JsonEntry::make("empty").placeholder("none"))
+            .render_to_string(),
+    );
 
     assert!(html.contains("aria-label=\"Meta\""));
     assert!(html.contains("data-livecell-copy=\"$.k\""));
-    assert!(html.contains(
-        "<span class=\"kxed-infolist-placeholder\"><!--kx:t-->none<!--/kx:t--></span>"
-    ));
+    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">none</span>"));
 }
 
 #[tokio::test]

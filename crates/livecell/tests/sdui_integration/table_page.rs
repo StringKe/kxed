@@ -117,9 +117,17 @@ async fn mounting_a_paged_url_renders_that_page() {
 
     assert_eq!(rendered_rows(html), ["row 4", "row 5", "row 6"]);
     assert!(html.contains("<caption><!--kx:t-->Users<!--/kx:t--></caption>"));
-    assert!(html.contains(
-        "aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/users?users_page=2\"><!--kx:t-->2<!--/kx:t--></a>"
-    ));
+    let page_link = html
+        .split_once(
+            "aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/users?users_page=2\"",
+        )
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(_, inner)| inner)
+        .expect("current page link");
+    assert!(
+        page_link.starts_with("<!--kx:t-->2<!--/kx:t--></a>"),
+        "{html}"
+    );
     assert!(
         html.contains("href=\"/users?users_sort=name&amp;users_dir=asc\"")
             && html.contains("><!--kx:t-->Name<!--/kx:t-->"),

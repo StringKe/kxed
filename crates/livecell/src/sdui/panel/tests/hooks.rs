@@ -322,9 +322,9 @@ fn page_header_renders_actions_container_when_only_hooks_are_registered() {
         &html,
         &[
             "HDR_BEFORE",
-            "<header class=\"kxed-panel-header\">",
+            "<header class=\"kxed-panel-header\"",
             "Orders",
-            "<div class=\"kxed-panel-header-actions\">",
+            "<div class=\"kxed-panel-header-actions\"",
             "ACT_BEFORE",
             "ACT_AFTER",
             "</div>",

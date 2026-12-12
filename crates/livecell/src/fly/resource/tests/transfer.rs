@@ -102,6 +102,7 @@ async fn import_reports_each_failed_row_by_its_line_and_keeps_the_others() {
         .import(request(None), csv.as_bytes().to_vec())
         .await;
     let page = page.unwrap_or_else(|failure| panic!("{}", failure.document));
+    let page = crate::fly::strip_kx_anchors(&page);
     assert_eq!(notes.titles(), ["First", "Two\nlines"]);
     assert!(page.contains("2 records imported"), "{page}");
     assert!(page.contains("2 rows were not imported"), "{page}");
@@ -172,6 +173,7 @@ async fn an_import_cut_off_by_the_request_body_limit_is_a_413_result_page() {
 async fn the_import_page_carries_the_session_token_and_names_the_fields() {
     let page = transfer(&allowed(0), true).import_page(request(None)).await;
     let page = page.unwrap_or_else(|failure| panic!("{}", failure.document));
+    let page = crate::fly::strip_kx_anchors(&page);
     assert!(page.contains("enctype=\"multipart/form-data\""), "{page}");
     assert!(
         page.contains("<input name=\"csrf\" type=\"hidden\" value=\"token\">"),

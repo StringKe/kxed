@@ -197,7 +197,7 @@ fn the_read_only_body_wraps_rendered_markdown_and_carries_its_stylesheet() {
     let assets = collector.finish();
 
     assert!(
-        rendered.starts_with("<div class=\"kxed-markdown-body\">"),
+        rendered.starts_with("<div class=\"kxed-markdown-body\"") && rendered.ends_with("</div>"),
         "{rendered}"
     );
     assert!(rendered.contains("<h1>Title</h1>"), "{rendered}");

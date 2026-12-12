@@ -11,16 +11,18 @@ fn inline_code_escapes_its_text() {
 
 #[test]
 fn code_block_carries_its_language_and_escapes_content() {
-    let html = Code::block("<img src=x onerror=alert(1)>")
-        .syntax("html")
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Code::block("<img src=x onerror=alert(1)>")
+            .syntax("html")
+            .render_to_string(),
+    );
     assert!(
         html.starts_with("<div class=\"kxed-code-block\">"),
         "{html}"
     );
     assert!(html.contains("<pre class=\"kxed-code-pre\" data-language=\"html\">"));
     assert!(
-        html.contains("<code><!--kx:t-->&lt;img src=x onerror=alert(1)&gt;<!--/kx:t--></code>"),
+        html.contains("<code>&lt;img src=x onerror=alert(1)&gt;</code>"),
         "{html}"
     );
     assert!(!html.contains("<img src=x onerror"));

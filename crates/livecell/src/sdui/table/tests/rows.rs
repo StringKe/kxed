@@ -84,7 +84,7 @@ async fn sdui_inline_controls_use_the_compact_subtle_button() {
         "行内控件不走 Size 档位，高度来自 compact：{first}"
     );
     assert!(
-        first.contains("<div class=\"kxed-table-row-actions\">"),
+        super::support::strip_kx_anchors(first).contains("<div class=\"kxed-table-row-actions\">"),
         "{first}"
     );
     assert!(first.contains("data-livecell-click=\"edit\""));

@@ -1,6 +1,41 @@
 use super::{CodeEditor, CodeSyntax};
 use crate::sdui::{ClosureCtx, SchemaComponentExt, ViewAsset};
 
+fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn descriptors(assets: &kxed_view::Assets) -> String {
     format!("{:?}", assets.items())
 }
@@ -37,9 +72,9 @@ fn the_hidden_highlight_layer_stays_out_of_the_tab_order() {
 
 #[test]
 fn the_textarea_is_named_by_a_label_even_without_an_explicit_one() {
-    let markup = CodeEditor::make("snippet").render_to_string();
+    let markup = strip_kx_anchors(&CodeEditor::make("snippet").render_to_string());
     assert!(
-        markup.contains("<label id=\"snippet-label\" class=\"kxed-label kxed-sr-only\" for=\"snippet\"><!--kx:t-->Snippet<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>"),
+        markup.contains("<label id=\"snippet-label\" class=\"kxed-label kxed-sr-only\" for=\"snippet\">Snippet</label>"),
         "{markup}"
     );
     assert!(markup.contains("<textarea"), "{markup}");
@@ -83,9 +118,11 @@ fn gutter_line_numbers_match_the_value_line_count() {
 
 #[test]
 fn textarea_carries_an_extra_leading_newline_for_the_parser_to_drop() {
-    let markup = CodeEditor::make("snippet")
-        .value("\nfirst")
-        .render_to_string();
+    let markup = strip_kx_anchors(
+        &CodeEditor::make("snippet")
+            .value("\nfirst")
+            .render_to_string(),
+    );
     assert!(markup.contains("x-ref=\"input\">\n\nfirst</textarea>"));
 }
 

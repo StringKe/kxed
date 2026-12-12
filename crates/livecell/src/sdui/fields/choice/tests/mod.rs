@@ -1,6 +1,41 @@
 //! 选项类字段的合同：分组、描述、服务端截断、转义出口、多列排布、布尔取值归一与开关两端装饰。
 
 use crate::sdui::schema::ClosureCtx;
+
+pub(super) fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
 use crate::sdui::{
     RenderOperation, SchemaComponent, SchemaComponentExt, Select, SelectOption, Viewer,
 };
@@ -21,7 +56,7 @@ pub(super) fn render(state: Value, component: impl SchemaComponent) -> String {
 
 #[test]
 fn plain_select_folds_adjacent_groups_and_renders_descriptions_without_native_select() {
-    let html = render(
+    let html = strip_kx_anchors(&render(
         json!({}),
         Select::make("city").options([
             SelectOption::new("dxb", "Dubai")
@@ -31,7 +66,7 @@ fn plain_select_folds_adjacent_groups_and_renders_descriptions_without_native_se
             SelectOption::new("lon", "London").group("UK"),
             SelectOption::new("etc", "Elsewhere"),
         ]),
-    );
+    ));
 
     assert!(!html.contains("<select"), "{html}");
     assert!(!html.contains("<optgroup"), "{html}");
@@ -46,7 +81,7 @@ fn plain_select_folds_adjacent_groups_and_renders_descriptions_without_native_se
     assert!(html.contains("aria-label=\"UAE\""), "{html}");
     assert!(html.contains("aria-label=\"UK\""), "{html}");
     assert!(
-        html.contains("kxed-option-description\"><!--kx:t-->Emirate<!--/kx:t--></span>"),
+        html.contains("kxed-option-description\">Emirate</span>"),
         "{html}"
     );
     assert!(
@@ -96,22 +131,22 @@ fn searchable_select_renders_group_sections_that_hide_with_their_options() {
 #[test]
 fn searchable_select_names_its_listbox_after_the_field_label() {
     let options = || [SelectOption::new("open", "Open")];
-    let labelled = render(
+    let labelled = strip_kx_anchors(&render(
         json!({}),
         Select::make("status")
             .label("Status")
             .options(options())
             .searchable(),
-    );
-    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\"><!--kx:t-->Status<!--/kx:t--><!--kx:b:4--><!--/kx:b:4--></label>";
+    ));
+    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\">Status</label>";
     assert!(labelled.contains(label), "{labelled}");
     let list = "class=\"kxed-select-list\" role=\"listbox\" aria-labelledby=\"status-label\"";
     assert!(labelled.contains(list), "{labelled}");
 
-    let derived = render(
+    let derived = strip_kx_anchors(&render(
         json!({}),
         Select::make("status").options(options()).searchable(),
-    );
+    ));
     let hidden = "<label id=\"status-label\" class=\"kxed-label kxed-sr-only\" for=\"status\">";
     assert!(derived.contains(hidden), "{derived}");
     assert!(derived.contains(list), "{derived}");

@@ -1,6 +1,41 @@
 //! TreeSelect 的合同：取值来自 field store、三种回显策略、只读与禁用不输出动作、校验错误外壳，以及 `tree_select` 规则拒绝树里不存在的 id。
 
 use crate::sdui::schema::{field::AsField, ClosureCtx};
+
+fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
 use crate::sdui::{
     RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
 };
@@ -87,13 +122,13 @@ fn single_select_shows_the_stored_label_and_a_tree_panel() {
 
 #[test]
 fn an_empty_value_shows_the_placeholder() {
-    let html = render(
+    let html = strip_kx_anchors(&render(
         json!({}),
         BTreeMap::new(),
         TreeSelect::make("region", &state()).placeholder("Pick a region"),
-    );
+    ));
     assert!(
-        html.contains("kxed-tree-select-placeholder\"><!--kx:t-->Pick a region<!--/kx:t--></span>"),
+        html.contains("kxed-tree-select-placeholder\">Pick a region</span>"),
         "{html}"
     );
 }
@@ -149,11 +184,11 @@ fn checked_values_fold_by_strategy_and_render_removable_tags() {
 
 #[test]
 fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
-    let html = render(
+    let html = strip_kx_anchors(&render(
         json!({"region": ["cn", "fr"]}),
         BTreeMap::new(),
         TreeSelect::make("region", &state().multiple().default_selected(["cn", "fr"])),
-    );
+    ));
     let list = html.find("id=\"region-tags\"").expect("tag list");
     let trigger = html.find("role=\"combobox\"").expect("trigger");
     assert!(
@@ -164,7 +199,7 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
     let china = &html[html.find("tree-select-tag:region:cn").expect("china tag")..];
     let china = &china[..china.find("</button>").expect("china remove key")];
     for part in [
-        "><!--kx:t-->China<!--/kx:t-->",
+        ">China",
         "<button",
         "type=\"button\"",
         "class=\"kxed-tag-close\"",
@@ -175,7 +210,7 @@ fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
         assert!(china.contains(part), "{part} in {china}");
     }
     assert!(
-        html.contains("tree-select-tag:region:fr\"><!--kx:t-->France<!--/kx:t-->")
+        html.contains("tree-select-tag:region:fr\">France")
             && !html[html.find("tree-select-tag:region:fr").expect("fr tag")..]
                 .split("</span>")
                 .next()

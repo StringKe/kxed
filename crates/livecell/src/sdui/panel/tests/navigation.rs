@@ -235,7 +235,8 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
         crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
     });
     assert!(
-        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"><!--kx:t-->O<!--/kx:t--></span>"),
+        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"")
+            && html.contains("><!--kx:t-->O<!--/kx:t--></span>"),
         "{html}"
     );
     let header = html
@@ -248,7 +249,8 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
         "分组头只有文字，不与条目抢图标列：{header}"
     );
     assert!(
-        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\"><!--kx:t-->U<!--/kx:t--></span>"),
+        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\"")
+            && html.contains("><!--kx:t-->U<!--/kx:t--></span>"),
         "{html}"
     );
     assert!(
@@ -290,9 +292,14 @@ fn same_initial_entries_get_distinct_marks_and_badge_counts_join_the_collapsed_n
         crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
     });
     for mark in ["订单", "订统"] {
-        let expected =
-            format!("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"><!--kx:t-->{mark}<!--/kx:t--></span>");
-        assert!(html.contains(&expected), "{html}");
+        assert!(
+            html.split("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"")
+                .skip(1)
+                .any(|rest| rest.split_once('>').is_some_and(|(_, after)| {
+                    after.starts_with(&format!("<!--kx:t-->{mark}<!--/kx:t--></span>"))
+                })),
+            "{html}"
+        );
     }
     assert!(
         html.contains("<!--kx:b:3--><!--kx:t-->订单 (12)<!--/kx:t--><!--/kx:b:3--></span>"),

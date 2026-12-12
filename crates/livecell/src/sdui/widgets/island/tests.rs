@@ -33,6 +33,7 @@ fn island_renders_stable_keys_metadata_payload_and_morph_ignore_slot() {
         .on_event("point_click");
 
     let (markup, assets) = render_with_assets(|sink| island.render(sink));
+    let markup = crate::sdui::widgets::tests::strip_kx_anchors(&markup);
 
     assert_eq!(island.id(), "sales-echart");
     assert_eq!(island.kind(), "echarts");

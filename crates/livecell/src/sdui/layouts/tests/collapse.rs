@@ -39,9 +39,11 @@ fn toggle(store: &mut Value, path: &str, open: bool) {
 
 #[test]
 fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summary() {
-    let html = faq()
-        .open(vec!["billing".to_string()])
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &faq()
+            .open(vec!["billing".to_string()])
+            .render_to_string(),
+    );
 
     assert!(html.starts_with("<div class=\"kxed-collapse\" data-kxed-surface=\"auto\" data-livecell-key=\"collapse:faq\">"));
     assert_eq!(
@@ -52,10 +54,10 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
     assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
     assert!(html.contains("$collapse.faq._2024"));
     assert!(html.contains("<summary class=\"kxed-collapse-header\">"));
-    assert!(html.contains("<span class=\"kxed-collapse-title\"><!--kx:t-->Billing<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-collapse-title\">Billing</span>"));
     let details_end = html.find("</details>").expect("closing details");
     let extra_at = html
-        .find("<div class=\"kxed-collapse-extra\"><!--kx:t-->Edit<!--/kx:t--></div>")
+        .find("<div class=\"kxed-collapse-extra\">Edit</div>")
         .expect("collapse extra");
     assert!(details_end < extra_at, "{html}");
     assert_eq!(
@@ -67,12 +69,10 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
 /// 档位写在每个标题行与额外操作区上，面板正文不带档位；md 不写属性。
 #[test]
 fn collapse_size_marks_headers_and_extra_areas_only() {
-    let html = faq().size(crate::sdui::Size::Sm).render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&faq().size(crate::sdui::Size::Sm).render_to_string());
     assert_eq!(html.matches("data-kxed-size=\"sm\"").count(), 4, "{html}");
     assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"sm\">"));
-    assert!(html.contains(
-        "<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\"><!--kx:t-->Edit<!--/kx:t--></div>"
-    ));
+    assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\">Edit</div>"));
     assert!(html.contains("<div class=\"kxed-collapse-body\">"));
     let md = faq().size(crate::sdui::Size::Md).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");

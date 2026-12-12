@@ -161,16 +161,15 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
         .key("hint")
         .render_to_string();
     assert!(
-        text.contains(
-            "<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\"><!--kx:t-->plain<!--/kx:t--></span>"
-        ),
+        text.contains("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\"")
+            && text.contains("><!--kx:t-->plain<!--/kx:t--></span>"),
         "{text}"
     );
     let sibling_fragment = Tooltip::raw_html("Multi", "<span>a</span><span>b</span>")
         .render_to_string();
     assert!(
         sibling_fragment
-            .starts_with("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Multi\">"),
+            .starts_with("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Multi\""),
         "{sibling_fragment}"
     );
     let button = Tooltip::make("Save", Button::make("Save"))

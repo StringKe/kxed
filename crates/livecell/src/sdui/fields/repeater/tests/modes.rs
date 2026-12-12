@@ -1,4 +1,4 @@
-use super::{with_state, Repeater, RepeaterColumn};
+use super::{strip_kx_anchors, with_state, Repeater, RepeaterColumn};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::ColumnAlign;
 use crate::sdui::{SchemaComponentExt, TextInput};
@@ -69,7 +69,7 @@ fn simple_mode_binds_controls_straight_to_array_indexes() {
 
 #[test]
 fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
-    let html = with_state(
+    let html = strip_kx_anchors(&with_state(
         json!({"rows": [{"id": "1"}, {"id": "2"}]}),
         |ctx: &ClosureCtx<'_>| {
             Repeater::make("rows")
@@ -79,11 +79,11 @@ fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
                 ])
                 .render_schema_to_string(ctx)
         },
-    );
+    ));
     // 数据列的 <th> 只带 scope，动作列那一列另有 class，因此这条计数只落在声明的列上。
     assert_eq!(html.matches("<th scope=\"col\">").count(), 2, "{html}");
     assert!(
-        html.contains("kxed-sr-only\"><!--kx:t-->Actions<!--/kx:t--></span>"),
+        html.contains("kxed-sr-only\">Actions</span>"),
         "{html}"
     );
     assert_eq!(

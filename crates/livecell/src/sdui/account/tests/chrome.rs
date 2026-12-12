@@ -17,7 +17,7 @@ fn menu() -> UserMenu {
 
 #[test]
 fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
-    let html = menu().render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&menu().render_to_string());
 
     assert!(html.contains("src=\"https://cdn.example/ada.png\""));
     assert!(html.contains(

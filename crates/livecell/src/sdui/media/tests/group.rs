@@ -3,19 +3,21 @@ use crate::sdui::Size;
 
 #[test]
 fn avatar_group_folds_overflow_into_a_badge_with_tooltip() {
-    let html = AvatarGroup::make()
-        .avatar(Avatar::make("Alice"))
-        .avatar(Avatar::make("Bob"))
-        .avatar(Avatar::make("Carol"))
-        .max(2)
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &AvatarGroup::make()
+            .avatar(Avatar::make("Alice"))
+            .avatar(Avatar::make("Bob"))
+            .avatar(Avatar::make("Carol"))
+            .max(2)
+            .render_to_string(),
+    );
     assert!(
         html.starts_with("<div class=\"kxed-avatar-group\">"),
         "{html}"
     );
     assert_eq!(html.matches("kxed-avatar-fallback").count(), 2, "{html}");
     assert!(html.contains("kxed-avatar-more"), "{html}");
-    assert!(html.contains("<!--kx:t-->+1<!--/kx:t--></span>"), "{html}");
+    assert!(html.contains(">+1</span>"), "{html}");
     assert!(!html.contains(" title="), "{html}");
     assert!(
         html.contains("data-kxed-tooltip-text=\"+1 more: Carol\""),

@@ -121,7 +121,7 @@ impl Document {
                 </body>
             </html>
         }
-        .render_to_string()
+        .render_to_clean_string()
     }
 
     pub fn slot(&self, name: &str) -> Option<&Slot> {

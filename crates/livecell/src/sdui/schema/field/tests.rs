@@ -51,9 +51,11 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
         ("below-content", "UC"),
     ] {
         assert!(
-            html.contains(&format!(
-                "<div class=\"kxed-slot-{kind}\"><!--kx:t-->{text}<!--/kx:t--></div>"
-            )),
+            html.split(&format!("<div class=\"kxed-slot-{kind}\""))
+                .skip(1)
+                .any(|rest| rest.split_once('>').is_some_and(|(_, after)| {
+                    after.starts_with(&format!("<!--kx:t-->{text}<!--/kx:t--></div>"))
+                })),
             "{kind} 槽位没有渲染成扁平兄弟节点\n{html}"
         );
     }
@@ -71,13 +73,27 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
 #[test]
 fn an_unlabelled_control_still_gets_a_label_derived_from_its_name() {
     let derived = render_with(json!({}), |_| TextInput::make("first_name"));
-    let hidden = "<label id=\"first_name-label\" class=\"kxed-label kxed-sr-only\" for=\"first_name\"><!--kx:t-->First name<!--/kx:t-->";
-    assert!(derived.contains(hidden), "{derived}");
+    assert!(
+        derived.contains(
+            "<label id=\"first_name-label\" class=\"kxed-label kxed-sr-only\" for=\"first_name\""
+        ),
+        "{derived}"
+    );
+    assert!(
+        derived.contains("><!--kx:t-->First name<!--/kx:t-->"),
+        "{derived}"
+    );
     assert!(derived.contains("id=\"first_name\""), "{derived}");
 
     let visible = render(|field| field.label("Motto"));
-    let label = "<label id=\"motto-label\" class=\"kxed-label\" for=\"motto\"><!--kx:t-->Motto<!--/kx:t-->";
-    assert!(visible.contains(label), "{visible}");
+    assert!(
+        visible.contains("<label id=\"motto-label\" class=\"kxed-label\" for=\"motto\""),
+        "{visible}"
+    );
+    assert!(
+        visible.contains("><!--kx:t-->Motto<!--/kx:t-->"),
+        "{visible}"
+    );
 
     let opted_out = render(|field| field.label(""));
     assert!(!opted_out.contains("<label"), "{opted_out}");

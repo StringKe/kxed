@@ -127,16 +127,27 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
     assert_eq!(secondary_builds.load(Ordering::Relaxed), 0);
     view.assert_see("data-kxed-embedded-relations=\"true\"")
         .assert_see("href=\"/projects/1?relation=notes\"")
-        .assert_see("href=\"/projects/1?relation=audit\"")
-        .assert_see("data-kxed-relation-badge=\"notes\" data-variant=\"light\"><!--kx:t-->2<!--/kx:t--></span>")
-        .assert_see("data-kxed-relation-badge=\"audit\" data-variant=\"light\"><!--kx:t-->9<!--/kx:t--></span>");
+        .assert_see("href=\"/projects/1?relation=audit\"");
+    let clean = crate::fly::strip_kx_anchors(view.html());
+    assert!(
+        clean.contains("data-kxed-relation-badge=\"notes\" data-variant=\"light\">2</span>"),
+        "{clean}"
+    );
+    assert!(
+        clean.contains("data-kxed-relation-badge=\"audit\" data-variant=\"light\">9</span>"),
+        "{clean}"
+    );
 
     // 在详情页内直接执行子表删除动作，不影响父记录，并实时刷新子表角标。
     let deleted = view.call(ACTION_DELETE, [json!("1")]).await.unwrap();
     assert_eq!(deleted.error, None);
     assert_eq!(primary_child.titles(), ["Second note"]);
     assert_eq!(parent.titles(), ["First note", "Second note"]);
-    view.assert_see("data-kxed-relation-badge=\"notes\" data-variant=\"light\"><!--kx:t-->1<!--/kx:t--></span>");
+    let clean = crate::fly::strip_kx_anchors(view.html());
+    assert!(
+        clean.contains("data-kxed-relation-badge=\"notes\" data-variant=\"light\">1</span>"),
+        "{clean}"
+    );
 
     // 切换到第二个 Tab：懒加载构造第二个子表，并同步 URL `?relation=audit`。
     let switched = view

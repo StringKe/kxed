@@ -4,25 +4,25 @@ use crate::sdui::{Button, PreEscaped, Schema, SchemaNode, TextInput};
 
 #[test]
 fn card_renders_header_body_and_footer() {
-    let html = Card::make()
-        .title("Order #42")
-        .extra(PreEscaped("View all".to_owned()))
-        .schema(Schema::new().component(TextInput::make("note")))
-        .footer(Schema::new().component(Button::make("Save").action("save")))
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Card::make()
+            .title("Order #42")
+            .extra(PreEscaped("View all".to_owned()))
+            .schema(Schema::new().component(TextInput::make("note")))
+            .footer(Schema::new().component(Button::make("Save").action("save")))
+            .render_to_string(),
+    );
     assert!(
         html.starts_with("<div class=\"kxed-card\" data-kxed-surface=\"auto\">"),
         "{html}"
     );
     assert!(html.contains("<div class=\"kxed-card-header\">"), "{html}");
     assert!(
-        html.contains(
-            "<h2 class=\"kxed-card-title\" title=\"Order #42\"><!--kx:t-->Order #42<!--/kx:t--></h2>"
-        ),
+        html.contains("<h2 class=\"kxed-card-title\" title=\"Order #42\">Order #42</h2>"),
         "{html}"
     );
     assert!(
-        html.contains("<div class=\"kxed-card-extra\"><!--kx:t-->View all<!--/kx:t--></div>"),
+        html.contains("<div class=\"kxed-card-extra\">View all</div>"),
         "{html}"
     );
     assert!(html.contains("name=\"note\""), "{html}");
@@ -82,7 +82,7 @@ fn card_size_marks_the_root_only() {
             .size(size)
             .render_to_string()
     };
-    let small = card(crate::sdui::Size::Sm);
+    let small = crate::sdui::strip_kx_anchors(&card(crate::sdui::Size::Sm));
     assert!(
         small.starts_with(
             "<div class=\"kxed-card\" data-kxed-size=\"sm\" data-kxed-surface=\"auto\">"

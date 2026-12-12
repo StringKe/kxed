@@ -1,5 +1,40 @@
 use super::{KeyValue, KeyValueEntry};
 use crate::sdui::schema::ClosureCtx;
+
+fn strip_kx_anchors(html: &str) -> String {
+    let mut no_comments = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        no_comments.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        no_comments.push_str("<!--");
+        rest = after;
+    }
+    no_comments.push_str(rest);
+    let mut out = String::with_capacity(no_comments.len());
+    let mut rest = no_comments.as_str();
+    while let Some(pos) = rest.find(" data-kx-s=\"") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + " data-kx-s=\"".len()..];
+        if let Some(end) = after.find('"') {
+            let val = &after[..end];
+            if !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit() || b == b',') {
+                rest = &after[end + 1..];
+                continue;
+            }
+        }
+        out.push_str(" data-kx-s=\"");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -13,10 +48,10 @@ fn headers() -> KeyValue {
 
 #[test]
 fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
-    let html = headers().key_label("Header").render_to_string();
+    let html = strip_kx_anchors(&headers().key_label("Header").render_to_string());
     assert!(html.contains("class=\"kxed-key-value-head\""), "{html}");
     assert!(
-        html.contains("class=\"kxed-key-value-heading\"><!--kx:t-->Header<!--/kx:t--></span>"),
+        html.contains("class=\"kxed-key-value-heading\">Header</span>"),
         "{html}"
     );
     assert_eq!(html.matches("kxed-key-value-heading").count(), 3, "{html}");

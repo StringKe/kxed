@@ -3,10 +3,12 @@ use crate::sdui::{Schema, SchemaNode, TextInput};
 
 #[test]
 fn card_section_renders_schema_and_children() {
-    let html = CardSection::make()
-        .schema(Schema::new().component(TextInput::make("note")))
-        .child(SchemaNode::raw_html("tail"))
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &CardSection::make()
+            .schema(Schema::new().component(TextInput::make("note")))
+            .child(SchemaNode::raw_html("tail"))
+            .render_to_string(),
+    );
     assert!(
         html.starts_with("<div class=\"kxed-card-section\">"),
         "{html}"

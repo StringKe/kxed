@@ -16,8 +16,8 @@ async fn page_mode_links_previous_and_next_and_keeps_foreign_keys() {
     assert_eq!(state.records().len(), 10);
     assert_eq!(state.records()[0].key(), "11");
     assert_eq!(state.total_pages(), Some(4));
-    assert!(html.contains("<nav class=\"kxed-pagination kxed-pagination-simple kxed-list-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\">"), "{html}");
-    assert!(html.contains("<a class=\"kxed-pagination-item\" aria-label=\"Previous\" data-livecell-navigate=\"\" href=\"/people?tab=a\" rel=\"prev\">"));
+    assert!(html.contains("<nav class=\"kxed-pagination kxed-pagination-simple kxed-list-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\""), "{html}");
+    assert!(html.contains("<a class=\"kxed-pagination-item\" aria-label=\"Previous\" data-livecell-navigate=\"\" href=\"/people?tab=a\" rel=\"prev\""));
     assert!(html.contains("href=\"/people?tab=a&amp;people_page=3\" rel=\"next\""));
     assert!(html.contains(
         "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\"><!--kx:t-->2 / 4<!--/kx:t--></span>"
@@ -31,7 +31,16 @@ async fn the_last_page_disables_next_as_a_focusable_button() {
 
     assert_eq!(state.records().len(), 5);
     assert!(state.next_url().is_none());
-    assert!(html.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><!--kx:t--><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span><!--/kx:t--></button>"));
+    assert!(
+        html.split(
+            "<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\""
+        )
+        .skip(1)
+        .any(|rest| rest.split_once('>').is_some_and(|(_, after)| {
+            after.starts_with("<!--kx:t--><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span><!--/kx:t--></button>")
+        })),
+        "{html}"
+    );
 }
 
 #[tokio::test]

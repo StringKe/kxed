@@ -77,17 +77,17 @@ fn image_custom_fallback_overrides_default_glyph() {
 
 #[test]
 fn image_caption_wraps_output_in_a_figure() {
-    let html = Image::make("a", "a")
-        .caption("A caption <with> text")
-        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(
+        &Image::make("a", "a")
+            .caption("A caption <with> text")
+            .render_to_string(),
+    );
     assert!(
         html.starts_with("<figure class=\"kxed-image-figure\">"),
         "{html}"
     );
     assert!(
-        html.contains(
-            "<figcaption class=\"kxed-image-caption\"><!--kx:t-->A caption &lt;with&gt; text<!--/kx:t--></figcaption>"
-        ),
+        html.contains("<figcaption class=\"kxed-image-caption\">A caption &lt;with&gt; text</figcaption>"),
         "{html}"
     );
 }

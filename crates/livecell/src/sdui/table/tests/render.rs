@@ -159,10 +159,12 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
     });
     assert!(format!("{:?}", pagination_assets.items()).contains("pagination"));
 
-    let last = Table::make(&located(Some("users_page=4")).await)
-        .column(TextColumn::make("name"))
-        .render_schema_to_string(&context.ctx());
-    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><!--kx:t--><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span><!--/kx:t--></button>"), "{last}");
+    let last = super::support::strip_kx_anchors(
+        &Table::make(&located(Some("users_page=4")).await)
+            .column(TextColumn::make("name"))
+            .render_schema_to_string(&context.ctx()),
+    );
+    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"), "{last}");
     assert!(last.contains("rel=\"prev\""));
 }
 
@@ -218,8 +220,8 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
         "{middle}"
     );
     assert!(
-        middle.contains(
-            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\"><!--kx:t-->5<!--/kx:t--></a>"
+        super::support::strip_kx_anchors(&middle).contains(
+            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
         ),
         "{middle}"
     );

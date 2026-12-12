@@ -4,9 +4,9 @@ use serde_json::json;
 
 #[test]
 fn plain_tag_is_a_semantic_color_pill_without_a_close_button() {
-    let html = Tag::make("Draft").color(Color::Gray).render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&Tag::make("Draft").color(Color::Gray).render_to_string());
     assert!(
-        html.starts_with("<span class=\"kxed-tag kxed-color-gray\"><!--kx:t-->Draft<!--/kx:t-->"),
+        html.starts_with("<span class=\"kxed-tag kxed-color-gray\">Draft"),
         "{html}"
     );
     assert!(!html.contains("kxed-tag-close"), "{html}");
@@ -14,11 +14,9 @@ fn plain_tag_is_a_semantic_color_pill_without_a_close_button() {
 
 #[test]
 fn tag_size_writes_the_shared_size_attribute_and_md_writes_none() {
-    let small = Tag::make("Draft").size(Size::Sm).render_to_string();
+    let small = crate::sdui::strip_kx_anchors(&Tag::make("Draft").size(Size::Sm).render_to_string());
     assert!(
-        small.starts_with(
-            "<span class=\"kxed-tag kxed-color-gray\" data-kxed-size=\"sm\"><!--kx:t-->Draft<!--/kx:t-->"
-        ),
+        small.starts_with("<span class=\"kxed-tag kxed-color-gray\" data-kxed-size=\"sm\">Draft"),
         "{small}"
     );
     let large = Tag::make("Draft").size(Size::Lg).render_to_string();

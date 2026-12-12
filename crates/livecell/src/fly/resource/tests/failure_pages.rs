@@ -23,10 +23,11 @@ fn morphs(reply: &ServerMessage) -> String {
 }
 
 fn heading(html: &str) -> String {
+    let clean = crate::fly::strip_kx_anchors(html);
     let open = "<h1 class=\"kxed-resource-page-heading\">";
-    let start = html.find(open).expect("page heading") + open.len();
-    let end = start + html[start..].find("</h1>").expect("heading end");
-    crate::fly::strip_kx_anchors(&html[start..end])
+    let start = clean.find(open).expect("page heading") + open.len();
+    let end = start + clean[start..].find("</h1>").expect("heading end");
+    clean[start..end].to_owned()
 }
 
 #[tokio::test]

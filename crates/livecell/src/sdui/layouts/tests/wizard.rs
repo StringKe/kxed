@@ -86,12 +86,10 @@ fn flow_steps_are_read_only_and_mark_only_the_current_step() {
 
 #[test]
 fn step_chrome_carries_icon_description_and_the_current_step_marker() {
-    let html = onboarding().render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&onboarding().render_to_string());
     assert!(html.contains("class=\"kxed-wizard-step-icon\""));
     assert!(html.contains("class=\"kxed-wizard-step-label\""));
-    assert!(html.contains(
-        "<span class=\"kxed-wizard-step-description\"><!--kx:t-->Who you are<!--/kx:t--></span>"
-    ));
+    assert!(html.contains("<span class=\"kxed-wizard-step-description\">Who you are</span>"));
     assert!(html.contains("aria-current=\"step\""));
     assert!(html.contains("class=\"kxed-wizard-actions\""));
 }
@@ -209,12 +207,12 @@ fn an_explicit_step_status_overrides_progress() {
 
 #[test]
 fn steps_number_themselves_and_expose_layout_variants() {
-    let plain = Wizard::make("setup")
-        .steps([Step::make("One"), Step::make("Two")])
-        .render_to_string();
-    assert!(plain.contains(
-        "<span class=\"kxed-wizard-step-icon\" aria-hidden=\"true\"><!--kx:b:1--><!--kx:t-->2<!--/kx:t--><!--/kx:b:1--></span>"
-    ));
+    let plain = crate::sdui::strip_kx_anchors(
+        &Wizard::make("setup")
+            .steps([Step::make("One"), Step::make("Two")])
+            .render_to_string(),
+    );
+    assert!(plain.contains("<span class=\"kxed-wizard-step-icon\" aria-hidden=\"true\">2</span>"));
     assert!(!plain.contains("aria-orientation"));
 
     let styled = Wizard::make("setup")
