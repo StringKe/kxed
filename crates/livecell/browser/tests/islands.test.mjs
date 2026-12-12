@@ -47,7 +47,6 @@ test('registerIsland runs full mount -> morph update keepalive -> emit -> unmoun
     options.updating(
       mount,
       new FakeEl('div', { 'data-livecell-ignore': '' }),
-      () => {},
       () => (skipped = true),
       () => (skippedChildren = true),
     )
@@ -126,7 +125,6 @@ test('island handles dynamic insert, kind switch, children-only ignore, observer
     options.updating(
       first.mount,
       new FakeEl('div', { 'data-livecell-ignore': 'children' }),
-      () => {},
       () => (skipped = true),
       () => (skippedChildren = true),
     )

@@ -291,7 +291,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private startTransport() {
     if (this.transportStarted || this.dropped || !this.state.read()) return
     this.transportStarted = true
-    this.hooks.hydrateRoot(document.getElementById('lc-' + this.state.page) || this.state.root())
+    const rootEl = (typeof document.getElementById === 'function' ? document.getElementById('lc-' + this.state.page) : null) || this.state.root()
+    this.hooks.hydrateRoot(rootEl)
     // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
     this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
     if (!this.state.detached) {

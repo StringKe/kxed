@@ -206,21 +206,22 @@ export class KxedHooks {
     let updated = element
     try {
       const patchFn = typeof window !== 'undefined' && window.Kxed?.patchDomTree ? window.Kxed.patchDomTree : patchDomTree
-      updated = patchFn(element, html, {
-        added: (node) => {
-          if (!element.isConnected && node instanceof Element) updated = node
-        },
-        key: (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
-        updating: (from, to, skip, skipChildren) => {
-          const ignored = ignoreMode(from, to)
-          if (ignored === 'self') skip()
-          else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
-          else if (isStreamPair(from, to)) {
-            skipChildren()
-            streams.push([from as Element, to as Element])
-          } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
-        },
-      })
+      updated =
+        patchFn(element, html, {
+          added: (node) => {
+            if (!element.isConnected && node instanceof Element) updated = node
+          },
+          key: (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
+          updating: (from, to, skip, skipChildren) => {
+            const ignored = ignoreMode(from, to)
+            if (ignored === 'self') skip()
+            else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
+            else if (isStreamPair(from, to)) {
+              skipChildren()
+              streams.push([from as Element, to as Element])
+            } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
+          },
+        }) || updated
       for (const [from, to] of streams) mergeStreamChildren(from, to)
       restore()
       const existingPatcher = this.patchers.get(updated)

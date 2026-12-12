@@ -159,8 +159,11 @@ export function setupIslandHarness(initialIslands = []) {
   globalThis.window = {
     Alpine: {
       magic() {},
-      morph(target, html, options) {
+    },
+    Kxed: {
+      patchDomTree(target, html, options) {
         if (typeof html === 'function') html(target, options)
+        return target
       },
     },
     location: { href: 'http://example.test/', origin: 'http://example.test', pathname: '/', search: '', assign() {} },

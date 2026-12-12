@@ -142,10 +142,13 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
   globalThis.window = {
     Alpine: {
       magic() {},
-      morph(target, html) {
+    },
+    Kxed: {
+      patchDomTree(target, html) {
         applicationOrder.push('morph')
         morphs.push({ target, html })
         if (pendingInput) pendingInput.isConnected = false
+        return target
       },
     },
     location: { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '', assign: (url) => assignedUrls.push(url) },

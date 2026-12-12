@@ -150,7 +150,9 @@ export function fakeBrowser() {
   globalThis.window = {
     Alpine: {
       magic() {},
-      morph(target, html) {
+    },
+    Kxed: {
+      patchDomTree(target, html) {
         const id = html.match(/\bid="([^"]+)"/)?.[1]
         assert.ok(id)
         elements.delete(target.id)
@@ -159,13 +161,14 @@ export function fakeBrowser() {
         elements.set(id, target)
         if (target === notifications) {
           notifications.morphCount += 1
-          return
+          return target
         }
         assert.equal(target, inner)
         link.isConnected = false
         input.isConnected = false
         inner = target
         controls(html.match(/data-route="([^"]+)"/)?.[1])
+        return target
       },
     },
     location,

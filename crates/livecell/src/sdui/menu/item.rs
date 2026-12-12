@@ -293,14 +293,11 @@ impl Submenu {
         }
         let rows_html = rows_buf.into_string();
         let trigger_id = format!("{id}-trigger");
-        let trigger_class = format!("{ITEM_CLASS} kxed-menu-subtrigger");
-        let icon_class = ElementKind::ACTION_ICON.default_classes();
         let icon_html = self.icon.as_ref().map(|icon| icon.get(ctx));
         let label_text = self.label.get(ctx);
-        let mut transition_attrs = AttrBag::new();
-        for (name, value) in DROPDOWN_TRANSITION {
-            transition_attrs = transition_attrs.attr(name, value);
-        }
+        let transition_attrs = DROPDOWN_TRANSITION
+            .iter()
+            .fold(AttrBag::new(), |bag, &(name, value)| bag.attr(name, value));
         let mut buf = HtmlBuffer::new();
         let mut sink = RenderSink::new(&mut buf, assets);
         view! {
@@ -314,7 +311,7 @@ impl Submenu {
                 <button
                     type="button"
                     id={&trigger_id}
-                    class={&trigger_class}
+                    class={format!("{ITEM_CLASS} kxed-menu-subtrigger")}
                     role="menuitem"
                     tabindex="-1"
                     aria-haspopup="menu"
@@ -324,7 +321,7 @@ impl Submenu {
                     x-on:keydown.arrow-right.prevent="expand($event)"
                 >
                     @if let Some(icon) = &icon_html {
-                        <span class={icon_class} aria-hidden="true">{icon}</span>
+                        <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">{icon}</span>
                     }
                     <span class="kxed-menu-label">{&label_text}</span>
                     <span class="kxed-menu-chevron" aria-hidden="true"></span>

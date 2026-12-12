@@ -159,7 +159,9 @@ function installBrowser(errors, assigned) {
   globalThis.window = {
     Alpine: {
       magic() {},
-      morph(target, html) {
+    },
+    Kxed: {
+      patchDomTree(target, html) {
         if (html.includes('fail-morph')) throw new Error('morph exploded')
         if (html.includes('replace-root')) {
           const replacement = new FakeElement()
@@ -167,7 +169,9 @@ function installBrowser(errors, assigned) {
           replacement.dataset = { ...target.dataset }
           target.isConnected = false
           currentRoot = replacement
+          return replacement
         }
+        return target
       },
     },
     location,

@@ -68,6 +68,7 @@ class FakeNode {
     return this.children.flatMap((child) => [...(matches(child) ? [child] : []), ...child.querySelectorAll(selector)])
   }
   querySelector(selector) {
+    if (selector === 'script[type="application/json"][data-kx-hydrate]') return null
     assert.equal(selector, '.kxed-notifications')
     for (const child of this.children) {
       const found = child.stack ? child : child.querySelector(selector)
@@ -88,8 +89,8 @@ function notificationsPage(duration, keys = ['a', 'b']) {
   globalThis.getComputedStyle = () => ({ animationDuration: duration })
   globalThis.window = {
     dispatchEvent: () => true,
-    Alpine: {
-      morph(_element, html) {
+    Kxed: {
+      patchDomTree(element, html) {
         const existing = new Map(list.children.map((node) => [node.key, node]))
         for (const node of list.children.splice(0)) node.parentElement = null
         for (const [, key] of html.matchAll(/data-livecell-key="([^"]+)"/g)) {
@@ -97,6 +98,7 @@ function notificationsPage(duration, keys = ['a', 'b']) {
           delete node.dataset.state
           list.insertBefore(node, null)
         }
+        return element
       },
     },
   }
@@ -202,9 +204,10 @@ test('morph keys preserve one region but replace a different page region', () =>
   }
   globalThis.window = {
     dispatchEvent: () => true,
-    Alpine: {
-      morph(_element, _html, value) {
+    Kxed: {
+      patchDomTree(element, _html, value) {
         options = value
+        return element
       },
     },
   }
@@ -212,7 +215,7 @@ test('morph keys preserve one region but replace a different page region', () =>
   new KxedHooks().morph('page-a', {}, '<main id="lc-page-b"></main>')
 
   const element = (attributes, id = '') => ({ id, getAttribute: (name) => attributes[name] || null })
-  assert.equal(options.lookahead, true)
+  assert.equal(options.key(element({ 'data-kx-key': 'kx:1', 'data-livecell-key': 'row:1' }, 'lc-region')), 'kx:1')
   assert.equal(options.key(element({ 'data-livecell-key': 'row:1', 'data-livecell-id': 'region' }, 'lc-region')), 'row:1')
   assert.equal(options.key(element({ 'data-livecell-id': 'page-a' }, 'lc-page-a')), 'page-a')
   assert.equal(options.key(element({}, 'control')), 'control')
