@@ -262,3 +262,90 @@ async fn cloudfront_viewer_address_with_port_restores_real_client_ip_only_from_t
     );
     app.manager.shutdown().await.unwrap();
 }
+
+/// 回环直连且无任何转发头时按对端回环 IP 放行；携带转发头却缺 `client_ip_header` 或非回环代理缺头时仍返回 503。
+#[tokio::test]
+async fn loopback_direct_allows_without_headers_and_proxied_missing_header_fails_closed() {
+    let repo = repository(&[
+        ("security.trusted_proxy.policy", json!("forwarded_headers")),
+        (
+            "security.trusted_proxy.cidrs",
+            json!(["127.0.0.1/32", "::1/128", "10.0.0.0/8"]),
+        ),
+        (
+            "security.trusted_proxy.client_ip_header",
+            json!("X-Real-IP"),
+        ),
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+    ]);
+    let routes = Router::new()
+        .route(
+            "/health",
+            get(|ClientIp(ip): ClientIp| async move { ip.to_string() }),
+        )
+        .route(
+            "/_mesh/v1",
+            get(|ClientIp(ip): ClientIp| async move { ip.to_string() }),
+        );
+    let mut app = secured(repo, routes, None).await;
+
+    for (path, peer, expected) in [
+        ("/health", "127.0.0.1", "127.0.0.1"),
+        ("/_mesh/v1", "127.0.0.1", "127.0.0.1"),
+        ("/health", "::1", "::1"),
+    ] {
+        let req = from_peer(
+            Request::get(path).body(Body::empty()).unwrap(),
+            peer.parse::<IpAddr>().unwrap(),
+        );
+        assert_eq!(
+            call(&app.http, req).await,
+            (StatusCode::OK, expected.into()),
+            "{path} from {peer}"
+        );
+    }
+
+    // 携带 X-Forwarded-For 或 Forwarded 却缺 X-Real-IP 时仍严格 fail-closed 返回 503。
+    for (header, value) in [
+        ("x-forwarded-for", "203.0.113.10"),
+        ("forwarded", "for=203.0.113.10"),
+    ] {
+        let req = from_peer(
+            Request::get("/health")
+                .header(header, value)
+                .body(Body::empty())
+                .unwrap(),
+            IpAddr::from([127, 0, 0, 1]),
+        );
+        assert_eq!(
+            call(&app.http, req).await.0,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{header} without X-Real-IP"
+        );
+    }
+
+    // nginx 反代携带合法 X-Real-IP 时照旧还原客户端真实 IP。
+    let proxied = from_peer(
+        Request::get("/health")
+            .header("x-forwarded-for", "203.0.113.10, 127.0.0.1")
+            .header("x-real-ip", "203.0.113.10")
+            .body(Body::empty())
+            .unwrap(),
+        IpAddr::from([127, 0, 0, 1]),
+    );
+    assert_eq!(
+        call(&app.http, proxied).await,
+        (StatusCode::OK, "203.0.113.10".into())
+    );
+
+    // 非回环可信代理不带任何转发头时仍 fail-closed 返回 503。
+    let non_loopback = from_peer(
+        Request::get("/health").body(Body::empty()).unwrap(),
+        IpAddr::from([10, 0, 0, 2]),
+    );
+    assert_eq!(
+        call(&app.http, non_loopback).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    app.manager.shutdown().await.unwrap();
+}

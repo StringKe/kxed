@@ -31,9 +31,9 @@ fn metrics(app: &TestApp) -> std::sync::Arc<SecurityMetrics> {
         .unwrap()
 }
 
-/// 可信代理携带 `CF-Connecting-IP` 时优先解析该头并用于限流；缺失该头时回退标准转发头。
+/// 可信代理携带 `CF-Connecting-IP` 时解析该头并用于限流；缺失该头但携带其他转发头时 fail-closed 返回 503。
 #[tokio::test]
-async fn trusted_proxy_prefers_custom_client_ip_header_and_falls_back_when_absent() {
+async fn trusted_proxy_enforces_custom_client_ip_header_and_fails_closed_when_absent() {
     let config = repository(&[
         ("security.trusted_proxy.policy", json!("forwarded_headers")),
         ("security.trusted_proxy.cidrs", json!(["10.0.0.0/8"])),
@@ -74,8 +74,8 @@ async fn trusted_proxy_prefers_custom_client_ip_header_and_falls_back_when_absen
         StatusCode::TOO_MANY_REQUESTS
     );
 
-    // 未携带自定义头时回退到 X-Forwarded-For（跳过可信网段）。
-    let fallback = from_peer(
+    // 配置了 client_ip_header 但仅携带 X-Forwarded-For 时严格 fail-closed，不回退到 XFF。
+    let missing = from_peer(
         Request::get("/")
             .header("x-forwarded-for", "198.51.100.77, 10.0.0.5")
             .body(Body::empty())
@@ -83,8 +83,12 @@ async fn trusted_proxy_prefers_custom_client_ip_header_and_falls_back_when_absen
         IpAddr::from([10, 0, 0, 2]),
     );
     assert_eq!(
-        call(&app.http, fallback).await,
-        (StatusCode::OK, "198.51.100.77".into())
+        call(&app.http, missing).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        metrics(&app).reject_total(SecurityRejectReason::ForwardedHeader),
+        1
     );
 
     // 未配 cidrs（单跳可信代理）同样支持自定义客户端 IP 头与 IPv6。

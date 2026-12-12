@@ -33,7 +33,7 @@ impl ForwardedClient {
     }
 
     /// 未配置 `cidrs` 时将连接对端视作唯一代理；配置 `cidrs` 时对端不在网段内直接取对端地址。
-    /// 对端可信且配置了 `client_ip_header` 时优先读取该头中的单个合法 IP；头缺失时再回退标准转发头。
+    /// 回环对端且完全无转发头时按本机直连放行；配置了 `client_ip_header` 时严格只读该头中的单个合法 IP。
     pub(crate) fn resolve<T>(&self, request: &axum::http::Request<T>) -> Option<IpAddr> {
         let peer = request
             .extensions()

@@ -60,8 +60,15 @@ enum CustomHeaderIp {
     Invalid,
 }
 
+fn has_forwarding_headers(headers: &HeaderMap, client_ip_header: Option<&HeaderName>) -> bool {
+    headers.contains_key(X_FORWARDED_FOR)
+        || headers.contains_key(X_REAL_IP)
+        || headers.contains_key(FORWARDED)
+        || client_ip_header.is_some_and(|header| headers.contains_key(header))
+}
+
 /// 按 `security.trusted_proxy` 还原真实客户端地址：未配可信代理时视对端可信，已配时要求 `peer` 命中 `trusted_proxy`。
-/// 优先读 `client_ip_header`（重复或非法时直接返 `None` 不回退），缺失时回退 `X-Forwarded-For`/`Forwarded`/`X-Real-IP`。
+/// 对端为回环地址且完全未携带转发头时按本机直连放行；配置了 `client_ip_header` 时严格只认该头，缺失或非法均返 `None`。
 pub fn resolve_forwarded_client(
     headers: &HeaderMap,
     peer: Option<IpAddr>,
@@ -69,28 +76,29 @@ pub fn resolve_forwarded_client(
     trusted_proxy: impl Fn(IpAddr) -> bool,
     client_ip_header: Option<&HeaderName>,
 ) -> Option<IpAddr> {
-    if !trusted_proxies_configured {
-        if let Some(header) = client_ip_header {
-            match resolve_custom_header(headers, header) {
-                CustomHeaderIp::Valid(ip) => return Some(ip.to_canonical()),
-                CustomHeaderIp::Invalid => return None,
-                CustomHeaderIp::Missing => {}
-            }
+    let canonical_peer = peer.map(|ip| ip.to_canonical());
+    if trusted_proxies_configured {
+        let peer = canonical_peer?;
+        if !trusted_proxy(peer) {
+            return Some(peer);
         }
-        return forwarded_client(headers);
     }
-    let peer = peer?.to_canonical();
-    if !trusted_proxy(peer) {
-        return Some(peer);
+    if let Some(peer) = canonical_peer.filter(|ip| ip.is_loopback()) {
+        if !has_forwarding_headers(headers, client_ip_header) {
+            return Some(peer);
+        }
     }
     if let Some(header) = client_ip_header {
-        match resolve_custom_header(headers, header) {
-            CustomHeaderIp::Valid(ip) => return Some(ip.to_canonical()),
-            CustomHeaderIp::Invalid => return None,
-            CustomHeaderIp::Missing => {}
-        }
+        return match resolve_custom_header(headers, header) {
+            CustomHeaderIp::Valid(ip) => Some(ip.to_canonical()),
+            CustomHeaderIp::Invalid | CustomHeaderIp::Missing => None,
+        };
     }
-    forwarded_client_through(headers, trusted_proxy)
+    if trusted_proxies_configured {
+        forwarded_client_through(headers, trusted_proxy)
+    } else {
+        forwarded_client(headers)
+    }
 }
 
 fn resolve_custom_header(headers: &HeaderMap, name: &HeaderName) -> CustomHeaderIp {

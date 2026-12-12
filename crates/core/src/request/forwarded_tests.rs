@@ -197,17 +197,17 @@ fn resolve_forwarded_client_prefers_custom_header_and_blocks_invalid_fallback() 
         ),
         None
     );
-    let mut fallback = HeaderMap::new();
-    fallback.append("x-forwarded-for", "198.51.100.9, 10.0.0.5".parse().unwrap());
+    let mut missing = HeaderMap::new();
+    missing.append("x-forwarded-for", "198.51.100.9, 10.0.0.5".parse().unwrap());
     assert_eq!(
         resolve_forwarded_client(
-            &fallback,
+            &missing,
             Some("10.0.0.1".parse().unwrap()),
             true,
             trusted,
             Some(&cf)
         ),
-        ip("198.51.100.9")
+        None
     );
 }
 
@@ -295,6 +295,62 @@ fn resolve_forwarded_client_parses_ip_port_and_ipv6_port_in_custom_header() {
             ),
             None,
             "malformed value `{bad}` must not fall back"
+        );
+    }
+}
+
+#[test]
+fn loopback_direct_without_forwarding_headers_is_allowed_while_missing_custom_header_fails_closed()
+{
+    let x_real_ip = HeaderName::from_static("x-real-ip");
+    let trusted =
+        |addr: IpAddr| addr.is_loopback() || addr == "10.0.0.1".parse::<IpAddr>().unwrap();
+    let empty = HeaderMap::new();
+
+    for (raw, expected) in [
+        ("127.0.0.1", "127.0.0.1"),
+        ("::1", "::1"),
+        ("::ffff:127.0.0.1", "127.0.0.1"),
+    ] {
+        let peer: IpAddr = raw.parse().unwrap();
+        assert_eq!(
+            resolve_forwarded_client(&empty, Some(peer), true, trusted, Some(&x_real_ip)),
+            ip(expected),
+            "{raw} with client_ip_header"
+        );
+        assert_eq!(
+            resolve_forwarded_client(&empty, Some(peer), true, trusted, None),
+            ip(expected),
+            "{raw} without client_ip_header"
+        );
+    }
+    assert_eq!(
+        resolve_forwarded_client(
+            &empty,
+            Some("10.0.0.1".parse().unwrap()),
+            true,
+            trusted,
+            Some(&x_real_ip)
+        ),
+        None
+    );
+
+    for (header, value) in [
+        ("x-forwarded-for", "203.0.113.10"),
+        ("forwarded", "for=203.0.113.10"),
+    ] {
+        let mut proxied = HeaderMap::new();
+        proxied.append(header, value.parse().unwrap());
+        assert_eq!(
+            resolve_forwarded_client(
+                &proxied,
+                Some("127.0.0.1".parse().unwrap()),
+                true,
+                trusted,
+                Some(&x_real_ip)
+            ),
+            None,
+            "carrying {header} without configured client_ip_header must fail closed"
         );
     }
 }
