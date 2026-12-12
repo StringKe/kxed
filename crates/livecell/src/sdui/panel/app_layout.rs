@@ -12,8 +12,8 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, SchemaComponent, SchemaNode,
 };
 use crate::sdui::{
-    push_assets, render_with_assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
-    Script, Style,
+    push_assets, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
+    RenderSsr, Script, Style,
 };
 
 pub struct AppLayout {
@@ -176,29 +176,34 @@ impl AppLayout {
         if let Some(doc_title) = self.page.document_title(ctx, None) {
             root_attrs = root_attrs.data("kxed-title", doc_title);
         }
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        PageLayout::render_skip_link(ctx, sink);
-        render_shell_hook(ctx, ShellHook::LayoutStart, sink);
-        self.render_topbar(
-            ctx,
-            PreEscaped(""),
-            None,
-            PreEscaped(""),
-            None::<PreEscaped<&'static str>>,
-            true,
-            sink,
-        );
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::PANEL_MAIN.default_classes());
-        sink.buf.push_static("\">");
-        self.render_content(ctx, PreEscaped(""), sink);
-        self.page.render_footer(ctx, sink);
-        sink.buf.push_static("</div>");
-        render_shell_hook(ctx, ShellHook::LayoutEnd, sink);
-        sink.buf.push_static("</div>");
+        let main_class = ElementKind::PANEL_MAIN.default_classes();
+        view! {
+            <div ..&root_attrs>
+                {Lazy::new(|s| {
+                    PageLayout::render_skip_link(ctx, s);
+                    render_shell_hook(ctx, ShellHook::LayoutStart, s);
+                    self.render_topbar(
+                        ctx,
+                        PreEscaped(""),
+                        None,
+                        PreEscaped(""),
+                        None::<PreEscaped<&'static str>>,
+                        true,
+                        s,
+                    );
+                })}
+                <div class={main_class}>
+                    {Lazy::new(|s| {
+                        self.render_content(ctx, PreEscaped(""), s);
+                        self.page.render_footer(ctx, s);
+                    })}
+                </div>
+                {Lazy::new(|s| {
+                    render_shell_hook(ctx, ShellHook::LayoutEnd, s);
+                })}
+            </div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.page.assets);
     }
 
@@ -243,61 +248,64 @@ impl AppLayout {
             has_launcher_or_back && (has_brand || has_center || has_trailing)
         };
 
+        let topbar_class = ElementKind::PANEL_TOPBAR.default_classes();
+        let topbar_start_class = ElementKind::PANEL_TOPBAR_START.default_classes();
+        let topbar_end_class = ElementKind::PANEL_TOPBAR_END.default_classes();
         wrap_shell(
             ctx,
             ShellHook::TopbarBefore,
             ShellHook::TopbarAfter,
             sink,
             |sink| {
-                sink.buf.push_static("<header class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_TOPBAR.default_classes());
-                sink.buf.push_static("\"><div class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_TOPBAR_START.default_classes());
-                sink.buf.push_static("\">");
-                if !leading_html.is_empty() {
-                    sink.buf.push_raw(&leading_html);
+                view! {
+                    <header class={topbar_class}>
+                        <div class={topbar_start_class}>
+                            {Lazy::new(|s| {
+                                if !leading_html.is_empty() {
+                                    s.buf.push_raw(&leading_html);
+                                }
+                                s.assets.extend_assets(&leading_assets);
+                                render_shell_hook(ctx, ShellHook::TopbarStart, s);
+                                if let Some((url, label)) = &launcher {
+                                    Self::render_app_launcher(url, label, s);
+                                }
+                                if let Some((label, href)) = &back {
+                                    Self::render_back_link(label, href, s);
+                                }
+                                if let Some((switcher_html, switcher_assets)) = &switcher {
+                                    s.buf.push_raw(switcher_html);
+                                    s.assets.extend_assets(switcher_assets);
+                                }
+                                if divider_after_controls {
+                                    Self::render_topbar_divider(s);
+                                }
+                                if has_brand {
+                                    if let Some(brand) = &self.page.brand {
+                                        wrap_brand_in_topbar(ctx, s, |inner| {
+                                            brand.render_with_context(ctx, inner)
+                                        });
+                                    }
+                                }
+                                if !trailing_html.is_empty() {
+                                    s.buf.push_raw(&trailing_html);
+                                }
+                                s.assets.extend_assets(&trailing_assets);
+                                if !extra_start_html.is_empty() {
+                                    s.buf.push_raw(&extra_start_html);
+                                }
+                                s.assets.extend_assets(&extra_start_assets);
+                            })}
+                        </div>
+                        {Lazy::new(|s| {
+                            if let Some((center_html, center_assets)) = &center_rendered {
+                                s.buf.push_raw(center_html);
+                                s.assets.extend_assets(center_assets);
+                            }
+                            self.page.render_topbar_end(ctx, topbar_end_class, s);
+                        })}
+                    </header>
                 }
-                sink.assets.extend_assets(&leading_assets);
-                render_shell_hook(ctx, ShellHook::TopbarStart, sink);
-                if let Some((url, label)) = &launcher {
-                    Self::render_app_launcher(url, label, sink);
-                }
-                if let Some((label, href)) = &back {
-                    Self::render_back_link(label, href, sink);
-                }
-                if let Some((switcher_html, switcher_assets)) = &switcher {
-                    sink.buf.push_raw(switcher_html);
-                    sink.assets.extend_assets(switcher_assets);
-                }
-                if divider_after_controls {
-                    Self::render_topbar_divider(sink);
-                }
-                if has_brand {
-                    if let Some(brand) = &self.page.brand {
-                        wrap_brand_in_topbar(ctx, sink, |s| brand.render_with_context(ctx, s));
-                    }
-                }
-                if !trailing_html.is_empty() {
-                    sink.buf.push_raw(&trailing_html);
-                }
-                sink.assets.extend_assets(&trailing_assets);
-                if !extra_start_html.is_empty() {
-                    sink.buf.push_raw(&extra_start_html);
-                }
-                sink.assets.extend_assets(&extra_start_assets);
-                sink.buf.push_static("</div>");
-                if let Some((center_html, center_assets)) = &center_rendered {
-                    sink.buf.push_raw(center_html);
-                    sink.assets.extend_assets(center_assets);
-                }
-                self.page.render_topbar_end(
-                    ctx,
-                    ElementKind::PANEL_TOPBAR_END.default_classes(),
-                    sink,
-                );
-                sink.buf.push_static("</header>");
+                .render_to(sink);
             },
         );
     }
@@ -344,37 +352,41 @@ impl AppLayout {
     }
 
     fn render_app_launcher(url: &str, label: &str, sink: &mut RenderSink<'_>) {
-        let attrs = AttrBag::new()
-            .class("kxed-launcher-trigger")
-            .attr("href", url)
-            .aria("label", label)
-            .title(label)
-            .data("livecell-external", "true");
-        sink.buf.push_static("<a");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        crate::sdui::icons::app_launcher().render_to(sink);
-        sink.buf.push_static("</a>");
+        view! {
+            <a
+                class="kxed-launcher-trigger"
+                href={url}
+                aria-label={label}
+                title={label}
+                data-livecell-external="true"
+            >
+                {crate::sdui::icons::app_launcher()}
+            </a>
+        }
+        .render_to(sink);
     }
 
     fn render_topbar_divider(sink: &mut RenderSink<'_>) {
-        sink.buf
-            .push_static("<span class=\"kxed-topbar-divider\" aria-hidden=\"true\"></span>");
+        view! {
+            <span class="kxed-topbar-divider" aria-hidden="true"></span>
+        }
+        .render_to(sink);
     }
 
     fn render_back_link(label: &str, href: &str, sink: &mut RenderSink<'_>) {
-        let attrs = AttrBag::new()
-            .class("kxed-button kxed-color-default kxed-app-back kxed-account-back")
-            .data("kxed-size", "sm")
-            .attr("href", href);
-        sink.buf.push_static("<a");
-        attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><span class=\"kxed-app-back-icon\" aria-hidden=\"true\">");
-        crate::sdui::icons::arrow_left().render_to(sink);
-        sink.buf.push_static("</span>");
-        sink.buf.push_escaped(label);
-        sink.buf.push_static("</a>");
+        view! {
+            <a
+                class="kxed-button kxed-color-default kxed-app-back kxed-account-back"
+                data-kxed-size="sm"
+                href={href}
+            >
+                <span class="kxed-app-back-icon" aria-hidden="true">
+                    {crate::sdui::icons::arrow_left()}
+                </span>
+                {label}
+            </a>
+        }
+        .render_to(sink);
     }
 }
 

@@ -4,7 +4,7 @@
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, ThemeMode};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 #[derive(Clone)]
 pub struct ThemeSwitch {
@@ -73,25 +73,28 @@ impl ThemeSwitch {
         let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
             .data("livecell-key", "theme-switch");
 
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::THEME_SWITCH.default_classes());
-        sink.buf
-            .push_static("\" x-data=\"{mode: $theme.mode}\"><div");
-        menu_attrs.write_to(sink.buf);
-        sink.buf.push_static("><button");
-        trigger_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        for (mode, _) in &self.options {
-            render_trigger_icon(*mode, sink);
+        let switch_class = ElementKind::THEME_SWITCH.default_classes();
+        view! {
+            <div class={switch_class} x-data="{mode: $theme.mode}">
+                <div ..&menu_attrs>
+                    <button ..&trigger_attrs>
+                        {Lazy::new(|s| {
+                            for (mode, _) in &self.options {
+                                render_trigger_icon(*mode, s);
+                            }
+                        })}
+                    </button>
+                    <div ..&panel_attrs>
+                        {Lazy::new(|s| {
+                            for (mode, text) in &self.options {
+                                render_option(*mode, &text.get(ctx), s);
+                            }
+                        })}
+                    </div>
+                </div>
+            </div>
         }
-        sink.buf.push_static("</button><div");
-        panel_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        for (mode, text) in &self.options {
-            render_option(*mode, &text.get(ctx), sink);
-        }
-        sink.buf.push_static("</div></div></div>");
+        .render_to(sink);
 
         push_style(sink, crate::sdui::menu::menu_style());
         push_style(
@@ -144,15 +147,15 @@ impl Default for ThemeSwitch {
 /// 按钮上只露出当前档位的图标。三枚均标 `x-cloak`，接管后由 `x-show` 直接显出当前偏好，避免非系统偏好首帧闪现系统图标。
 fn render_trigger_icon(mode: ThemeMode, sink: &mut RenderSink<'_>) {
     let value = mode.value();
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::THEME_SWITCH_ICON.default_classes());
-    sink.buf
-        .push_static("\" aria-hidden=\"true\" x-show=\"mode === '");
-    sink.buf.push_static(value);
-    sink.buf.push_static("'\" x-cloak=\"\">");
-    icon(mode).render_to(sink);
-    sink.buf.push_static("</span>");
+    let icon_class = ElementKind::THEME_SWITCH_ICON.default_classes();
+    let show = format!("mode === '{value}'");
+    let svg = icon(mode);
+    view! {
+        <span class={icon_class} aria-hidden="true" x-show={&show} x-cloak="">
+            {&svg}
+        </span>
+    }
+    .render_to(sink);
 }
 
 /// 当前档写 `aria-current`，menuitem 不允许 `aria-checked`，Menu 的漫游与收起只认 `role="menuitem"`。
@@ -173,17 +176,15 @@ fn render_option(mode: ThemeMode, label: &str, sink: &mut RenderSink<'_>) {
         .aria("current", current)
         .attr("x-bind:aria-current", format!("mode === '{value}'"))
         .attr("x-on:click", format!("mode = $theme.set('{value}')"));
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("><span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::THEME_SWITCH_ICON.default_classes());
-    sink.buf.push_static("\" aria-hidden=\"true\">");
-    icon(mode).render_to(sink);
-    sink.buf
-        .push_static("</span><span class=\"kxed-menu-label\">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span></button>");
+    let icon_class = ElementKind::THEME_SWITCH_ICON.default_classes();
+    let svg = icon(mode);
+    view! {
+        <button ..&attrs>
+            <span class={icon_class} aria-hidden="true">{&svg}</span>
+            <span class="kxed-menu-label">{label}</span>
+        </button>
+    }
+    .render_to(sink);
 }
 
 fn icon(mode: ThemeMode) -> PreEscaped<String> {

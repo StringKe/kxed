@@ -4,7 +4,7 @@ use super::component::GlobalSearch;
 use super::source::SearchResult;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 面板是否有内容决定初始展开。
 pub(super) fn has_content(search: &GlobalSearch) -> bool {
@@ -33,25 +33,26 @@ pub(super) fn render_to(
     for (name, value) in DROPDOWN_TRANSITION {
         panel = panel.attr(name, value);
     }
-    sink.buf.push_static("<div");
-    panel.write_to(sink.buf);
-    sink.buf.push_static(">");
-
-    if state.status().is_loading() {
-        render_status_line(&search.loading_message.get(ctx), sink);
+    view! {
+        <div ..&panel>
+            {Lazy::new(|s| {
+                if state.status().is_loading() {
+                    render_status_line(&search.loading_message.get(ctx), s);
+                }
+                if let Some(error) = state.status().error() {
+                    render_alert_line(error.message(), s);
+                }
+                if state.is_searchable() && !state.results().is_empty() {
+                    render_groups(state.results(), panel_id, s);
+                } else if state.is_searchable() && state.status().is_ready() {
+                    render_empty_line(&search.empty_message.get(ctx), s);
+                } else if !state.term().trim().is_empty() && !state.is_searchable() {
+                    render_empty_line(&search.hint_message.get(ctx), s);
+                }
+            })}
+        </div>
     }
-    if let Some(error) = state.status().error() {
-        render_alert_line(error.message(), sink);
-    }
-    if state.is_searchable() && !state.results().is_empty() {
-        render_groups(state.results(), panel_id, sink);
-    } else if state.is_searchable() && state.status().is_ready() {
-        render_empty_line(&search.empty_message.get(ctx), sink);
-    } else if !state.term().trim().is_empty() && !state.is_searchable() {
-        render_empty_line(&search.hint_message.get(ctx), sink);
-    }
-
-    sink.buf.push_static("</div>");
+    .render_to(sink);
 }
 
 /// 结果按 `group` 分段，段的先后取决于该段第一条结果的位置：数据源已经排好序，按名字重排会把排在最前的一段推到后面。
@@ -65,33 +66,39 @@ fn render_groups(results: &[SearchResult], panel_id: &str, sink: &mut RenderSink
             None => sections.push((name, vec![result])),
         }
     }
+    let group_class = ElementKind::GLOBAL_SEARCH_GROUP.default_classes();
+    let label_class = ElementKind::GLOBAL_SEARCH_GROUP_LABEL.default_classes();
     let mut position = 0;
     for (name, members) in sections {
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::GLOBAL_SEARCH_GROUP.default_classes());
-        sink.buf.push_static("\">");
-        if let Some(name) = name {
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::GLOBAL_SEARCH_GROUP_LABEL.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(name);
-            sink.buf.push_static("</p>");
+        let start = position;
+        position += members
+            .iter()
+            .filter(|m| !m.is_failure() && !m.is_notice())
+            .count();
+        let members_ref = members.as_slice();
+        view! {
+            <div class={group_class}>
+                @if let Some(name) = name {
+                    <p class={label_class}>{name}</p>
+                }
+                {Lazy::new(|s| {
+                    let mut pos = start;
+                    for member in members_ref {
+                        if member.is_failure() {
+                            render_alert_line(member.title(), s);
+                            continue;
+                        }
+                        if member.is_notice() {
+                            render_empty_line(member.title(), s);
+                            continue;
+                        }
+                        render_option(member, panel_id, pos, s);
+                        pos += 1;
+                    }
+                })}
+            </div>
         }
-        for member in members {
-            if member.is_failure() {
-                render_alert_line(member.title(), sink);
-                continue;
-            }
-            if member.is_notice() {
-                render_empty_line(member.title(), sink);
-                continue;
-            }
-            render_option(member, panel_id, position, sink);
-            position += 1;
-        }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 }
 
@@ -115,60 +122,49 @@ fn render_option(
     } else {
         anchor = anchor.aria("disabled", "true");
     }
-    sink.buf.push_static("<a");
-    anchor.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if let Some(icon) = result.icon_html() {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::GLOBAL_SEARCH_RESULT_ICON.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\">");
-        icon.render_to(sink);
-        sink.buf.push_static("</span>");
+    let icon = result.icon_html();
+    let icon_class = ElementKind::GLOBAL_SEARCH_RESULT_ICON.default_classes();
+    let text_class = ElementKind::GLOBAL_SEARCH_RESULT_TEXT.default_classes();
+    let title_class = ElementKind::GLOBAL_SEARCH_RESULT_TITLE.default_classes();
+    let desc_class = ElementKind::GLOBAL_SEARCH_RESULT_DESCRIPTION.default_classes();
+    let title = result.title();
+    let description = result.description_text();
+    view! {
+        <a ..&anchor>
+            @if let Some(icon) = &icon {
+                <span class={icon_class} aria-hidden="true">{icon}</span>
+            }
+            <span class={text_class}>
+                <span class={title_class}>{title}</span>
+                @if let Some(description) = description {
+                    <span class={desc_class}>{description}</span>
+                }
+            </span>
+        </a>
     }
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::GLOBAL_SEARCH_RESULT_TEXT.default_classes());
-    sink.buf.push_static("\"><span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::GLOBAL_SEARCH_RESULT_TITLE.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(result.title());
-    sink.buf.push_static("</span>");
-    if let Some(description) = result.description_text() {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::GLOBAL_SEARCH_RESULT_DESCRIPTION.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(description);
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</span></a>");
+    .render_to(sink);
 }
 
 fn render_alert_line(message: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<p class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::GLOBAL_SEARCH_ERROR.default_classes());
-    sink.buf.push_static("\" role=\"alert\">");
-    sink.buf.push_escaped(message);
-    sink.buf.push_static("</p>");
+    let class = ElementKind::GLOBAL_SEARCH_ERROR.default_classes();
+    view! {
+        <p class={class} role="alert">{message}</p>
+    }
+    .render_to(sink);
 }
 
 fn render_status_line(message: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<p class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::GLOBAL_SEARCH_STATUS.default_classes());
-    sink.buf.push_static("\" role=\"status\">");
-    sink.buf.push_escaped(message);
-    sink.buf.push_static("</p>");
+    let class = ElementKind::GLOBAL_SEARCH_STATUS.default_classes();
+    view! {
+        <p class={class} role="status">{message}</p>
+    }
+    .render_to(sink);
 }
 
 fn render_empty_line(message: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<p class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::GLOBAL_SEARCH_EMPTY.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(message);
-    sink.buf.push_static("</p>");
+    let class = ElementKind::GLOBAL_SEARCH_EMPTY.default_classes();
+    view! {
+        <p class={class}>{message}</p>
+    }
+    .render_to(sink);
 }

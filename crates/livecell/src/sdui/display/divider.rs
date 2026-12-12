@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DividerOrientation {
@@ -82,27 +82,31 @@ impl RenderSsr for Divider {
 impl SchemaComponent for Divider {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.orientation == DividerOrientation::Vertical {
-            sink.buf.push_static(
-                "<div class=\"kxed-divider kxed-divider-vertical\" role=\"separator\" aria-orientation=\"vertical\"></div>",
-            );
+            view! {
+                <div class="kxed-divider kxed-divider-vertical" role="separator" aria-orientation="vertical"></div>
+            }
+            .render_to(sink);
             push_style(sink, display_style());
             return;
         }
         let Some(label) = &self.label else {
-            sink.buf.push_static("<hr class=\"kxed-divider\">");
+            view! {
+                <hr class="kxed-divider">
+            }
+            .render_to(sink);
             push_style(sink, display_style());
             return;
         };
-        sink.buf
-            .push_static("<div class=\"kxed-divider kxed-divider-labelled\" data-label-position=\"");
-        sink.buf.push_static(self.label_position.token());
-        sink.buf.push_static(
-            "\" role=\"separator\" aria-orientation=\"horizontal\"><span class=\"kxed-divider-line\" aria-hidden=\"true\"></span><span class=\"kxed-divider-text\">",
-        );
-        sink.buf.push_escaped(&label.get(ctx));
-        sink.buf.push_static(
-            "</span><span class=\"kxed-divider-line\" aria-hidden=\"true\"></span></div>",
-        );
+        let pos = self.label_position.token();
+        let text = label.get(ctx);
+        view! {
+            <div class="kxed-divider kxed-divider-labelled" data-label-position={pos} role="separator" aria-orientation="horizontal">
+                <span class="kxed-divider-line" aria-hidden="true"></span>
+                <span class="kxed-divider-text">{&text}</span>
+                <span class="kxed-divider-line" aria-hidden="true"></span>
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, display_style());
     }
 }

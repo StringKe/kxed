@@ -8,7 +8,7 @@ fn dot_indicator_wraps_content_and_carries_no_visible_text() {
         .color(Color::Danger)
         .render_to_string();
     assert!(
-        html.starts_with("<span class=\"kxed-indicator\">Inbox"),
+        html.starts_with("<span class=\"kxed-indicator\"><!--kx:t-->Inbox<!--/kx:t-->"),
         "{html}"
     );
     assert!(html.contains("kxed-indicator-badge kxed-color-danger kxed-indicator-dot"));
@@ -22,18 +22,19 @@ fn numeric_indicator_caps_at_max_and_hides_on_zero_unless_shown() {
         .value(150u64)
         .max(99)
         .render_to_string();
-    assert!(over.contains(">99+</span>"));
+    assert!(over.contains("<!--kx:t-->99+<!--/kx:t--></span>"), "{over}");
 
     let zero_hidden = Indicator::make(SchemaNode::view("Bell"))
         .value(0u64)
         .render_to_string();
-    assert_eq!(zero_hidden, "<span class=\"kxed-indicator\">Bell</span>");
+    assert!(zero_hidden.starts_with("<span class=\"kxed-indicator\"><!--kx:t-->Bell<!--/kx:t-->"), "{zero_hidden}");
+    assert!(!zero_hidden.contains("kxed-indicator-badge"), "{zero_hidden}");
 
     let zero_shown = Indicator::make(SchemaNode::view("Bell"))
         .value(0u64)
         .with_zero()
         .render_to_string();
-    assert!(zero_shown.contains(">0</span>"));
+    assert!(zero_shown.contains("<!--kx:t-->0<!--/kx:t--></span>"), "{zero_shown}");
 }
 
 #[test]

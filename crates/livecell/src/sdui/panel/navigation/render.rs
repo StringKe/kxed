@@ -6,8 +6,8 @@ use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::sdui::panel::declare_skeleton;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    push_style, render_to_string, render_with_assets, AttrBag, AttrBagExt, OverlayPlacement,
-    PreEscaped, RenderSink, RenderSsr, Tooltip,
+    push_style, render_to_string, render_with_assets, view, AttrBag, AttrBagExt, Lazy,
+    OverlayPlacement, PreEscaped, RenderSink, RenderSsr, Tooltip,
 };
 
 /// 导航区默认可访问名的目录 key。页面有多个导航区时用 `PanelLayout::navigation_label` 区分。
@@ -32,16 +32,18 @@ pub(crate) fn render_navigation(
     sink: &mut RenderSink<'_>,
 ) {
     let initials = Initials::collect(navigation, ctx);
-    sink.buf.push_static("<nav class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::NAVIGATION.default_classes());
-    sink.buf.push_static("\" aria-label=\"");
-    sink.buf.push_attr_escaped(label);
-    sink.buf.push_static("\">");
-    for group in navigation.groups() {
-        render_group(group, ctx, &initials, sink);
+    let initials_ref = &initials;
+    let nav_class = ElementKind::NAVIGATION.default_classes();
+    view! {
+        <nav class={nav_class} aria-label={label}>
+            {Lazy::new(|s| {
+                for group in navigation.groups() {
+                    render_group(group, ctx, initials_ref, s);
+                }
+            })}
+        </nav>
     }
-    sink.buf.push_static("</nav>");
+    .render_to(sink);
     push_style(sink, crate::sdui::display::display_style());
     push_style(
         sink,
@@ -82,38 +84,43 @@ fn render_group(
             .data("kxed-group-open", expanded.to_string())
             .attr("x-bind:data-kxed-group-open", "openState");
     }
-    sink.buf.push_static("<div");
-    block_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    render_group_header(group, ctx, expanded, sink);
-    if group.is_collapsible() {
-        let mut body_attrs = AttrBag::new().class(ElementKind::NAV_GROUP_BODY.default_classes());
-        if !expanded {
-            body_attrs = body_attrs.bool_attr("inert", true);
-        }
-        body_attrs = body_attrs.attr("x-bind:inert", "collapsed");
-        sink.buf.push_static("<div");
-        body_attrs.write_to(sink.buf);
-        sink.buf.push_static("><div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::NAV_GROUP_INNER.default_classes());
-        sink.buf.push_static("\">");
-        if has_items {
-            render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, sink);
-        }
-        for sub in &group.groups {
-            render_group(sub, ctx, initials, sink);
-        }
-        sink.buf.push_static("</div></div>");
-    } else {
-        if has_items {
-            render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, sink);
-        }
-        for sub in &group.groups {
-            render_group(sub, ctx, initials, sink);
-        }
+    let collapsible = group.is_collapsible();
+    let mut body_attrs = AttrBag::new().class(ElementKind::NAV_GROUP_BODY.default_classes());
+    if !expanded {
+        body_attrs = body_attrs.bool_attr("inert", true);
     }
-    sink.buf.push_static("</div>");
+    body_attrs = body_attrs.attr("x-bind:inert", "collapsed");
+    let body_attrs_ref = &body_attrs;
+    let inner_class = ElementKind::NAV_GROUP_INNER.default_classes();
+    view! {
+        <div ..&block_attrs>
+            {Lazy::new(|s| render_group_header(group, ctx, expanded, s))}
+            @if collapsible {
+                <div ..body_attrs_ref>
+                    <div class={inner_class}>
+                        {Lazy::new(|s| {
+                            if has_items {
+                                render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, s);
+                            }
+                            for sub in &group.groups {
+                                render_group(sub, ctx, initials, s);
+                            }
+                        })}
+                    </div>
+                </div>
+            } else {
+                {Lazy::new(|s| {
+                    if has_items {
+                        render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS, s);
+                    }
+                    for sub in &group.groups {
+                        render_group(sub, ctx, initials, s);
+                    }
+                })}
+            }
+        </div>
+    }
+    .render_to(sink);
 }
 
 /// 无标题分组不出分组头，条目直接平铺。分组头只有文字：分组图标只给顶栏一级入口用，侧栏里与组内条目的图标放在同一列会成对重复。
@@ -126,32 +133,30 @@ fn render_group_header(
     let Some(label) = group.label_text(ctx) else {
         return;
     };
+    let header_class = ElementKind::NAV_GROUP_HEADER.default_classes();
+    let label_class = ElementKind::NAV_GROUP_LABEL.default_classes();
+    let label_ref = label.as_str();
     let header_html = render_to_string(|s| {
         if group.is_collapsible() {
             let attrs = AttrBag::new()
-                .class(ElementKind::NAV_GROUP_HEADER.default_classes())
+                .class(header_class)
                 .attr("type", "button")
                 .aria("expanded", expanded.to_string())
                 .attr("x-bind:aria-expanded", "expanded")
                 .attr("x-on:click", "toggle()");
-            s.buf.push_static("<button");
-            attrs.write_to(s.buf);
-            s.buf.push_static("><span class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::NAV_GROUP_LABEL.default_classes());
-            s.buf.push_static("\">");
-            s.buf.push_escaped(&label);
-            s.buf.push_static("</span></button>");
+            view! {
+                <button ..&attrs>
+                    <span class={label_class}>{label_ref}</span>
+                </button>
+            }
+            .render_to(s);
         } else {
-            s.buf.push_static("<div class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::NAV_GROUP_HEADER.default_classes());
-            s.buf.push_static("\"><span class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::NAV_GROUP_LABEL.default_classes());
-            s.buf.push_static("\">");
-            s.buf.push_escaped(&label);
-            s.buf.push_static("</span></div>");
+            view! {
+                <div class={header_class}>
+                    <span class={label_class}>{label_ref}</span>
+                </div>
+            }
+            .render_to(s);
         }
     });
     // 没有显式 key 的分组按标题文字区分说明，Tooltip 缺省就这样导出 id。
@@ -181,20 +186,19 @@ fn render_leading_mark(
 ) {
     match icon {
         Some(icon) => {
-            sink.buf.push_static("<span class=\"");
-            sink.buf.push_attr_escaped(kind.default_classes());
-            sink.buf.push_static("\" aria-hidden=\"true\">");
-            icon.render_to(sink);
-            sink.buf.push_static("</span>");
+            let class = kind.default_classes();
+            view! {
+                <span class={class} aria-hidden="true">{&icon}</span>
+            }
+            .render_to(sink);
         }
         None => {
             if let Some(initial) = initial {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::NAV_INITIAL.default_classes());
-                sink.buf.push_static("\" aria-hidden=\"true\">");
-                sink.buf.push_escaped(&initial);
-                sink.buf.push_static("</span>");
+                let class = ElementKind::NAV_INITIAL.default_classes();
+                view! {
+                    <span class={class} aria-hidden="true">{&initial}</span>
+                }
+                .render_to(sink);
             }
         }
     }
@@ -207,13 +211,17 @@ fn render_items(
     kind: ElementKind,
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf.push_static("<ul class=\"");
-    sink.buf.push_attr_escaped(kind.default_classes());
-    sink.buf.push_static("\">");
-    for item in items.iter().filter(|item| item.is_visible(ctx)) {
-        render_item(item, ctx, initials, sink);
+    let class = kind.default_classes();
+    view! {
+        <ul class={class}>
+            {Lazy::new(|s| {
+                for item in items.iter().filter(|item| item.is_visible(ctx)) {
+                    render_item(item, ctx, initials, s);
+                }
+            })}
+        </ul>
     }
-    sink.buf.push_static("</ul>");
+    .render_to(sink);
 }
 
 fn render_item(
@@ -237,18 +245,25 @@ fn render_item(
     {
         control = control.text_target(navigation_badge_name_target(item.item_key()));
     }
-    sink.buf.push_static("<li>");
-    control.render_schema(ctx, sink);
-    if item.children().iter().any(|child| child.is_visible(ctx)) {
-        render_items(
-            item.children(),
-            ctx,
-            initials,
-            ElementKind::NAV_CHILDREN,
-            sink,
-        );
+    let control_ref = &control;
+    let has_children = item.children().iter().any(|child| child.is_visible(ctx));
+    view! {
+        <li>
+            {Lazy::new(|s| {
+                control_ref.render_schema(ctx, s);
+                if has_children {
+                    render_items(
+                        item.children(),
+                        ctx,
+                        initials,
+                        ElementKind::NAV_CHILDREN,
+                        s,
+                    );
+                }
+            })}
+        </li>
     }
-    sink.buf.push_static("</li>");
+    .render_to(sink);
 }
 
 /// 折叠后徽章只剩角标圆点，计数写进名称说明；延迟徽章渲染时还没有数字，说明先只有名称，名称包在 `navigation_badge_name_target` 里，推送端补计数时一并替换。
@@ -293,11 +308,12 @@ fn render_item_control(
         if mark == Marking::Trail {
             attrs = attrs.data("kxed-trail", "true");
         }
-        sink.buf.push_static("<span");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        render_item_content(item, ctx, initials, sink);
-        sink.buf.push_static("</span>");
+        view! {
+            <span ..&attrs>
+                {Lazy::new(|s| render_item_content(item, ctx, initials, s))}
+            </span>
+        }
+        .render_to(sink);
         return;
     }
     let mut attrs = AttrBag::new().class(ElementKind::NAV_ITEM.default_classes());
@@ -322,11 +338,12 @@ fn render_item_control(
             .attr("rel", "noopener noreferrer");
     }
     attrs = declare_skeleton(attrs, item.skeleton);
-    sink.buf.push_static("<a");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    render_item_content(item, ctx, initials, sink);
-    sink.buf.push_static("</a>");
+    view! {
+        <a ..&attrs>
+            {Lazy::new(|s| render_item_content(item, ctx, initials, s))}
+        </a>
+    }
+    .render_to(sink);
 }
 
 fn render_item_content(
@@ -342,12 +359,11 @@ fn render_item_content(
         initials.of(&text),
         sink,
     );
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::NAV_ITEM_LABEL.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(&text);
-    sink.buf.push_static("</span>");
+    let label_class = ElementKind::NAV_ITEM_LABEL.default_classes();
+    view! {
+        <span class={label_class}>{&text}</span>
+    }
+    .render_to(sink);
     if let Some(badge) = &item.badge {
         badge.render(ctx, item.item_key(), sink);
     }

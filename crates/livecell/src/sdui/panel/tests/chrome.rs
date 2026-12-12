@@ -88,7 +88,7 @@ fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
 fn brand_without_logo_keeps_an_initial_mark_for_the_collapsed_sidebar() {
     let html = Brand::make("星河数码").render_to_string();
     assert!(
-        html.contains("<span class=\"kxed-brand-initial\" aria-hidden=\"true\">星</span>"),
+        html.contains("<span class=\"kxed-brand-initial\" aria-hidden=\"true\"><!--kx:t-->星<!--/kx:t--></span>"),
         "{html}"
     );
     let logo = Brand::make("星河数码")

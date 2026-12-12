@@ -3,7 +3,7 @@
 
 use crate::hooks::{HookPayload, PageHook, ShellHook};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_with_assets, RenderCtx, RenderSink, RenderSsr};
+use crate::sdui::{render_with_assets, view, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr};
 
 pub(crate) fn render_shell_hook(
     ctx: &ClosureCtx<'_>,
@@ -117,39 +117,47 @@ pub(crate) fn render_page_header_with_hooks(
     let actions_after = page_hook_string(ctx, PageHook::HeaderActionsAfter);
     let (actions_html, actions_assets) = render_with_assets(|s| actions.render_to(s));
     let has_actions = !actions_html.is_empty();
+    let show_actions = has_actions || actions_before.is_some() || actions_after.is_some();
+    let header_class = ElementKind::PANEL_HEADER.default_classes();
+    let actions_class = ElementKind::PANEL_HEADER_ACTIONS.default_classes();
+    let titles_ref = &titles;
+    let actions_before_ref = actions_before.as_ref();
+    let actions_after_ref = actions_after.as_ref();
+    let actions_html_ref = actions_html.as_str();
+    let actions_assets_ref = &actions_assets;
     wrap_page(
         ctx,
         PageHook::HeaderBefore,
         PageHook::HeaderAfter,
         sink,
         |sink| {
-            sink.buf.push_static("<header class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::PANEL_HEADER.default_classes());
-            sink.buf.push_static("\">");
-            titles.render_to(sink);
-            if has_actions || actions_before.is_some() || actions_after.is_some() {
-                sink.buf.push_static("<div class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_HEADER_ACTIONS.default_classes());
-                sink.buf.push_static("\">");
-                if let Some((before_html, before_assets)) = actions_before {
-                    sink.buf.push_raw(&before_html);
-                    sink.assets.extend_assets(&before_assets);
-                }
-                if has_actions {
-                    sink.buf.push_raw(&actions_html);
-                    sink.assets.extend_assets(&actions_assets);
-                }
-                if let Some((after_html, after_assets)) = actions_after {
-                    sink.buf.push_raw(&after_html);
-                    sink.assets.extend_assets(&after_assets);
-                }
-                sink.buf.push_static("</div>");
-            } else {
-                sink.assets.extend_assets(&actions_assets);
+            view! {
+                <header class={header_class}>
+                    {titles_ref}
+                    @if show_actions {
+                        <div class={actions_class}>
+                            {Lazy::new(|s| {
+                                if let Some((before_html, before_assets)) = actions_before_ref {
+                                    s.buf.push_raw(before_html);
+                                    s.assets.extend_assets(before_assets);
+                                }
+                                if has_actions {
+                                    s.buf.push_raw(actions_html_ref);
+                                    s.assets.extend_assets(actions_assets_ref);
+                                }
+                                if let Some((after_html, after_assets)) = actions_after_ref {
+                                    s.buf.push_raw(after_html);
+                                    s.assets.extend_assets(after_assets);
+                                }
+                            })}
+                        </div>
+                    }
+                </header>
             }
-            sink.buf.push_static("</header>");
+            .render_to(sink);
+            if !show_actions {
+                sink.assets.extend_assets(actions_assets_ref);
+            }
         },
     );
 }
@@ -167,15 +175,23 @@ pub(crate) fn render_footer_with_hooks(
         sink.assets.extend_assets(&explicit_assets);
         return;
     }
-    sink.buf
-        .push_static("<footer class=\"kxed-page-footer\"><div class=\"kxed-page-footer-inner\">");
-    if has_explicit {
-        sink.buf.push_raw(&explicit_html);
+    let explicit_ref = explicit_html.as_str();
+    let hook_html_ref = hook_footer.as_ref().map(|(h, _)| h.as_str());
+    view! {
+        <footer class="kxed-page-footer">
+            <div class="kxed-page-footer-inner">
+                @if has_explicit {
+                    {PreEscaped(explicit_ref)}
+                }
+                @if let Some(hook_html) = hook_html_ref {
+                    {PreEscaped(hook_html)}
+                }
+            </div>
+        </footer>
     }
+    .render_to(sink);
     sink.assets.extend_assets(&explicit_assets);
-    if let Some((hook_html, hook_assets)) = hook_footer {
-        sink.buf.push_raw(&hook_html);
+    if let Some((_, hook_assets)) = hook_footer {
         sink.assets.extend_assets(&hook_assets);
     }
-    sink.buf.push_static("</div></footer>");
 }

@@ -5,7 +5,7 @@ use super::{list_style, List};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Variant};
 use crate::sdui::table::{table_view_style, LoadStatus, Record};
-use crate::sdui::{push_assets, push_style, Color, RenderSink};
+use crate::sdui::{push_assets, push_style, view, Color, Lazy, RenderSink, RenderSsr};
 use serde_json::json;
 
 pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -16,32 +16,36 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_
     } else {
         Vec::new()
     };
-    sink.buf
-        .push_static("<div class=\"kxed-list-wrap\" data-livecell-key=\"list:");
-    sink.buf.push_attr_escaped(state.name());
-    sink.buf.push_static("\" data-list-state=\"");
-    sink.buf.push_static(view.name());
-    sink.buf.push_static("\"");
-    if list.selectable && view.shows_records() {
-        sink.buf.push_static(" data-livecell-field=\"");
-        sink.buf.push_attr_escaped(&state.selected_path());
-        sink.buf.push_static("\"");
+    let selected = selected.as_slice();
+    let livecell_key = format!("list:{}", state.name());
+    let state_name = view.name();
+    let livecell_field = (list.selectable && view.shows_records()).then(|| state.selected_path());
+    let shows_records = view.shows_records();
+    let floating = list.action_bar == ActionBarPosition::Bottom;
+    view! {
+        <div
+            class="kxed-list-wrap"
+            data-livecell-key={&livecell_key}
+            data-list-state={state_name}
+            data-livecell-field={livecell_field.as_deref()}
+        >
+            {Lazy::new(|s| status::render_banner(list, ctx, view, s))}
+            @if shows_records {
+                {Lazy::new(|s| {
+                    if list.selectable {
+                        let top = if floating { &[][..] } else { selected };
+                        render_toolbar(list, ctx, top, s);
+                    }
+                    render_items(list, ctx, selected, s);
+                    if list.selectable && floating && !selected.is_empty() {
+                        render_toolbar(list, ctx, selected, s);
+                    }
+                    status::render_pagination(list, ctx, s);
+                })}
+            }
+        </div>
     }
-    sink.buf.push_static(">");
-    status::render_banner(list, ctx, view, sink);
-    if view.shows_records() {
-        let floating = list.action_bar == ActionBarPosition::Bottom;
-        if list.selectable {
-            let top = if floating { &[][..] } else { &selected[..] };
-            render_toolbar(list, ctx, top, sink);
-        }
-        render_items(list, ctx, &selected, sink);
-        if list.selectable && floating && !selected.is_empty() {
-            render_toolbar(list, ctx, &selected, sink);
-        }
-        status::render_pagination(list, ctx, sink);
-    }
-    sink.buf.push_static("</div>");
+    .render_to(sink);
     push_style(sink, table_view_style());
     push_style(sink, list_style());
     push_assets(sink, &list.assets);
@@ -53,33 +57,36 @@ fn render_items(
     selected: &[String],
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf.push_static("<ul class=\"kxed-list");
-    if list.is_grid() {
-        sink.buf.push_static(" kxed-list-grid");
+    let ul_class = if list.is_grid() {
+        "kxed-list kxed-list-grid"
     } else if list.bordered {
-        sink.buf.push_static(" kxed-list-bordered");
-    }
-    sink.buf.push_static("\" aria-label=\"");
-    sink.buf.push_attr_escaped(&list.label.get(ctx));
-    sink.buf.push_static("\" data-density=\"");
-    sink.buf.push_static(list.density.as_str());
-    sink.buf.push_static("\"");
-    if list.is_grid() {
+        "kxed-list kxed-list-bordered"
+    } else {
+        "kxed-list"
+    };
+    let aria_label = list.label.get(ctx);
+    let density = list.density.as_str();
+    let style = list.is_grid().then(|| {
         let declarations = list.grid.declarations(ctx);
-        if !declarations.is_empty() {
-            sink.buf.push_static(" style=\"");
-            sink.buf.push_attr_escaped(&declarations.join(";"));
-            sink.buf.push_static("\"");
-        }
+        (!declarations.is_empty()).then(|| declarations.join(";"))
+    }).flatten();
+    let aria_busy = matches!(list.state.status(), LoadStatus::Loading).then_some("true");
+    view! {
+        <ul
+            class={ul_class}
+            aria-label={&aria_label}
+            data-density={density}
+            style={style.as_deref()}
+            aria-busy={aria_busy}
+        >
+            {Lazy::new(|s| {
+                for record in list.state.records() {
+                    render_item(list, ctx, record, selected, s);
+                }
+            })}
+        </ul>
     }
-    if matches!(list.state.status(), LoadStatus::Loading) {
-        sink.buf.push_static(" aria-busy=\"true\"");
-    }
-    sink.buf.push_static(">");
-    for record in list.state.records() {
-        render_item(list, ctx, record, selected, sink);
-    }
-    sink.buf.push_static("</ul>");
+    .render_to(sink);
 }
 
 fn render_item(
@@ -96,51 +103,56 @@ fn render_item(
         .as_ref()
         .map(|title| title.get(rctx))
         .unwrap_or_default();
-    sink.buf.push_static("<li class=\"kxed-list-item");
-    if list.is_grid() {
-        sink.buf.push_static(" kxed-list-card");
+    let item_class = if list.is_grid() {
+        "kxed-list-item kxed-list-card"
+    } else {
+        "kxed-list-item"
+    };
+    let key = record.key();
+    let title_ref = title.as_str();
+    let description = list.description.as_ref().map(|d| d.get(rctx));
+    let description_ref = description.as_deref();
+    view! {
+        <li class={item_class} data-livecell-key={key}>
+            {Lazy::new(|s| {
+                if list.selectable {
+                    let checked = selected.iter().any(|k| k == key);
+                    render_select_box(list, ctx, key, title_ref, checked, s);
+                }
+            })}
+            @if let Some(avatar) = &list.avatar {
+                <div class="kxed-list-avatar">
+                    {Lazy::new(|s| avatar.render(rctx, s))}
+                </div>
+            }
+            <div class="kxed-list-main">
+                @if list.title.is_some() {
+                    <div class="kxed-list-title">
+                        {Lazy::new(|s| render_title(list, rctx, title_ref, s))}
+                    </div>
+                }
+                @if let Some(description) = description_ref {
+                    <div class="kxed-list-description">{description}</div>
+                }
+                @if let Some(content) = &list.content {
+                    <div class="kxed-list-content">
+                        {Lazy::new(|s| content.render(rctx, s))}
+                    </div>
+                }
+            </div>
+            @if let Some(extra) = &list.extra {
+                <div class="kxed-list-extra">
+                    {Lazy::new(|s| extra.render(rctx, s))}
+                </div>
+            }
+            @if let Some(actions) = &list.actions {
+                <div class="kxed-list-actions">
+                    {Lazy::new(|s| actions.get(rctx).render(rctx, s))}
+                </div>
+            }
+        </li>
     }
-    sink.buf.push_static("\" data-livecell-key=\"");
-    sink.buf.push_attr_escaped(record.key());
-    sink.buf.push_static("\">");
-    if list.selectable {
-        let checked = selected.iter().any(|key| key == record.key());
-        render_select_box(list, ctx, record.key(), &title, checked, sink);
-    }
-    if let Some(avatar) = &list.avatar {
-        sink.buf.push_static("<div class=\"kxed-list-avatar\">");
-        avatar.render(rctx, sink);
-        sink.buf.push_static("</div>");
-    }
-    sink.buf.push_static("<div class=\"kxed-list-main\">");
-    if list.title.is_some() {
-        sink.buf.push_static("<div class=\"kxed-list-title\">");
-        render_title(list, rctx, &title, sink);
-        sink.buf.push_static("</div>");
-    }
-    if let Some(description) = &list.description {
-        sink.buf
-            .push_static("<div class=\"kxed-list-description\">");
-        sink.buf.push_escaped(&description.get(rctx));
-        sink.buf.push_static("</div>");
-    }
-    if let Some(content) = &list.content {
-        sink.buf.push_static("<div class=\"kxed-list-content\">");
-        content.render(rctx, sink);
-        sink.buf.push_static("</div>");
-    }
-    sink.buf.push_static("</div>");
-    if let Some(extra) = &list.extra {
-        sink.buf.push_static("<div class=\"kxed-list-extra\">");
-        extra.render(rctx, sink);
-        sink.buf.push_static("</div>");
-    }
-    if let Some(actions) = &list.actions {
-        sink.buf.push_static("<div class=\"kxed-list-actions\">");
-        actions.get(rctx).render(rctx, sink);
-        sink.buf.push_static("</div>");
-    }
-    sink.buf.push_static("</li>");
+    .render_to(sink);
 }
 
 /// 标题链接与 infolist 的 url 走同一道 scheme 白名单，站内地址走 livecell 导航。
@@ -153,14 +165,11 @@ fn render_title(list: &List, ctx: &ClosureCtx<'_>, title: &str, sink: &mut Rende
         sink.buf.push_escaped(title);
         return;
     }
-    sink.buf.push_static("<a class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::LINK.default_classes());
-    sink.buf.push_static("\" href=\"");
-    sink.buf.push_attr_escaped(&url);
-    sink.buf.push_static("\" data-livecell-navigate=\"\">");
-    sink.buf.push_escaped(title);
-    sink.buf.push_static("</a>");
+    let link_class = ElementKind::LINK.default_classes();
+    view! {
+        <a class={link_class} href={&url} data-livecell-navigate="">{title}</a>
+    }
+    .render_to(sink);
 }
 
 /// 勾选框的可访问名称带上项标题，读屏用户听到的是「选择 Alice」而不是一串同名的「选择」。
@@ -178,22 +187,21 @@ fn render_select_box(
     } else {
         format!("{prefix} {title}")
     };
-    sink.buf.push_static("<input class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::CHECKBOX.default_classes());
-    sink.buf
-        .push_static(" kxed-list-select\" type=\"checkbox\" value=\"");
-    sink.buf.push_attr_escaped(key);
-    sink.buf.push_static("\" aria-label=\"");
-    sink.buf.push_attr_escaped(&label);
-    sink.buf.push_static("\" data-livecell-model=\"");
-    sink.buf.push_attr_escaped(&list.state.selected_target());
-    sink.buf
-        .push_static("\" data-livecell-value=\"array\" data-livecell-events=\"change\"");
-    if checked {
-        sink.buf.push_static(" checked");
+    let input_class = format!("{} kxed-list-select", ElementKind::CHECKBOX.default_classes());
+    let model = list.state.selected_target();
+    view! {
+        <input
+            class={&input_class}
+            type="checkbox"
+            value={key}
+            aria-label={&label}
+            data-livecell-model={&model}
+            data-livecell-value="array"
+            data-livecell-events="change"
+            checked={checked}
+        >
     }
-    sink.buf.push_static(">");
+    .render_to(sink);
 }
 
 /// 全选直接写入这一次渲染的全部 key；服务端读取时再与当时的记录求交集，渲染之后记录变了，多出来的 key 不会作用到任何记录上。选中非空时整条换成 `ActionBar`。
@@ -219,26 +227,32 @@ fn render_toolbar(
             .render_schema(ctx, sink);
         return;
     }
-    sink.buf
-        .push_static("<div class=\"kxed-list-toolbar\"><button class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::BUTTON.default_classes());
-    sink.buf.push_static(" ");
-    sink.buf.push_attr_escaped(Color::Default.class());
+    let mut btn_class = format!(
+        "{} {}",
+        ElementKind::BUTTON.default_classes(),
+        Color::Default.class()
+    );
     if let Some(variant) = Variant::Ghost.class() {
-        sink.buf.push_static(" ");
-        sink.buf.push_attr_escaped(variant);
+        btn_class.push(' ');
+        btn_class.push_str(variant);
     }
-    sink.buf
-        .push_static("\" data-kxed-size=\"sm\" type=\"button\" data-livecell-update=\"");
-    sink.buf.push_attr_escaped(&list.state.selected_target());
-    sink.buf.push_static("\" data-livecell-update-value=\"");
-    sink.buf.push_attr_escaped(&json!(keys).to_string());
-    sink.buf.push_static("\"");
-    if keys.is_empty() {
-        sink.buf.push_static(" disabled");
+    let target = list.state.selected_target();
+    let update_value = json!(keys).to_string();
+    let disabled = keys.is_empty();
+    let select_all_label = list.texts.select_all.get(ctx);
+    view! {
+        <div class="kxed-list-toolbar">
+            <button
+                class={&btn_class}
+                data-kxed-size="sm"
+                type="button"
+                data-livecell-update={&target}
+                data-livecell-update-value={&update_value}
+                disabled={disabled}
+            >
+                {&select_all_label}
+            </button>
+        </div>
     }
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&list.texts.select_all.get(ctx));
-    sink.buf.push_static("</button></div>");
+    .render_to(sink);
 }

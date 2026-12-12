@@ -23,7 +23,10 @@ fn labelled_divider_wraps_the_text_and_escapes_it() {
         .label_position(DividerLabelPosition::Left)
         .render_to_string();
     assert_eq!(attribute(&html, "data-label-position"), Some("left"));
-    assert!(html.contains("<span class=\"kxed-divider-text\">&lt;b&gt;Section&lt;/b&gt;</span>"));
+    assert!(
+        html.contains("<span class=\"kxed-divider-text\"><!--kx:t-->&lt;b&gt;Section&lt;/b&gt;<!--/kx:t--></span>"),
+        "{html}"
+    );
     assert_eq!(html.matches("kxed-divider-line").count(), 2);
     assert!(!html.contains("<b>Section</b>"));
 }

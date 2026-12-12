@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
-use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BadgeVariant {
@@ -81,23 +81,20 @@ impl RenderSsr for Badge {
 impl SchemaComponent for Badge {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
-        sink.buf.push_static("<span class=\"kxed-badge ");
-        sink.buf.push_attr_escaped(color.class());
-        sink.buf.push_static("\" data-variant=\"");
-        sink.buf.push_static(self.variant.token());
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size.get(ctx).data_value() {
-            sink.buf.push_static(" data-kxed-size=\"");
-            sink.buf.push_attr_escaped(size);
-            sink.buf.push_static("\"");
+        let class = format!("kxed-badge {}", color.class());
+        let variant = self.variant.token();
+        let size = self.size.get(ctx).data_value();
+        let is_dot = self.variant == BadgeVariant::Dot;
+        let content = self.content.get(ctx);
+        view! {
+            <span class={&class} data-variant={variant} data-kxed-size={size}>
+                @if is_dot {
+                    <span class="kxed-badge-dot" aria-hidden="true"></span>
+                }
+                {&content}
+            </span>
         }
-        sink.buf.push_static(">");
-        if self.variant == BadgeVariant::Dot {
-            sink.buf
-                .push_static("<span class=\"kxed-badge-dot\" aria-hidden=\"true\"></span>");
-        }
-        sink.buf.push_escaped(&self.content.get(ctx));
-        sink.buf.push_static("</span>");
+        .render_to(sink);
         push_style(sink, display_style());
     }
 }

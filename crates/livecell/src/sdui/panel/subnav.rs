@@ -5,7 +5,7 @@ use super::hook_slots::wrap_page;
 use super::navigation::NavigationItem;
 use crate::hooks::PageHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 二级导航摆放位置：内容区顶部横排或左侧子侧栏。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,13 +89,16 @@ impl SubNavigation {
                     .class(ElementKind::SUB_NAVIGATION.default_classes())
                     .aria("label", label)
                     .data("kxed-subnav-position", self.position.as_str());
-                sink.buf.push_static("<nav");
-                attrs.write_to(sink.buf);
-                sink.buf.push_static(">");
-                for item in &self.items {
-                    self.render_entry(item, ctx, sink);
+                view! {
+                    <nav ..&attrs>
+                        {Lazy::new(|s| {
+                            for item in &self.items {
+                                self.render_entry(item, ctx, s);
+                            }
+                        })}
+                    </nav>
                 }
-                sink.buf.push_static("</nav>");
+                .render_to(sink);
                 push_style(sink, crate::sdui::style!(file: "assets/panel-page-nav.css"));
             },
         );
@@ -112,17 +115,16 @@ impl SubNavigation {
         }
         let text = item.label.get(ctx);
         let url = item.url_path();
+        let item_class = ElementKind::SUB_NAV_ITEM.default_classes();
         if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::SUB_NAV_ITEM.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&text);
-            sink.buf.push_static("</span>");
+            view! {
+                <span class={item_class}>{&text}</span>
+            }
+            .render_to(sink);
             return;
         }
         let mut attrs = AttrBag::new()
-            .class(ElementKind::SUB_NAV_ITEM.default_classes())
+            .class(item_class)
             .attr("href", url)
             .data("livecell-navigate", "");
         if item.is_active(&self.current_path) {
@@ -130,10 +132,9 @@ impl SubNavigation {
                 .aria("current", "page")
                 .data("kxed-active", "true");
         }
-        sink.buf.push_static("<a");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</a>");
+        view! {
+            <a ..&attrs>{&text}</a>
+        }
+        .render_to(sink);
     }
 }

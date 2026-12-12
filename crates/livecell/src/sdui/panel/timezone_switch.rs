@@ -2,7 +2,7 @@
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 时区下拉菜单中的一个候选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,58 +122,78 @@ impl TimezoneSwitch {
 
         let pinned: Vec<&TimezoneChoice> = self.options.iter().filter(|o| o.pinned).collect();
         let others: Vec<&TimezoneChoice> = self.options.iter().filter(|o| !o.pinned).collect();
+        let pinned_ref = pinned.as_slice();
+        let others_ref = others.as_slice();
+        let has_pinned = !pinned.is_empty();
+        let has_others = !others.is_empty();
+        let clock_ref = self.clock_text.as_deref();
+        let current_tz = self.current.as_str();
 
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static("><div");
-        menu_attrs.write_to(sink.buf);
-        sink.buf.push_static("><button");
-        trigger_attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><span class=\"kxed-timezone-switch-icon\" aria-hidden=\"true\">");
-        crate::sdui::icons::clock().render_to(sink);
-        sink.buf
-            .push_static("</span><span class=\"kxed-timezone-switch-lines\"><span class=\"kxed-timezone-switch-primary\"><span class=\"kxed-timezone-switch-name\">");
-        sink.buf.push_escaped(current_label);
-        sink.buf.push_static("</span>");
-        if let Some(clock) = &self.clock_text {
-            sink.buf
-                .push_static("<time class=\"kxed-timezone-switch-clock\" data-kxed-tz-clock=\"true\" data-kxed-timezone=\"");
-            sink.buf.push_attr_escaped(&self.current);
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(clock);
-            sink.buf.push_static("</time>");
+        view! {
+            <div ..&root_attrs>
+                <div ..&menu_attrs>
+                    <button ..&trigger_attrs>
+                        <span class="kxed-timezone-switch-icon" aria-hidden="true">
+                            {crate::sdui::icons::clock()}
+                        </span>
+                        <span class="kxed-timezone-switch-lines">
+                            <span class="kxed-timezone-switch-primary">
+                                <span class="kxed-timezone-switch-name">{current_label}</span>
+                                @if let Some(clock) = clock_ref {
+                                    <time
+                                        class="kxed-timezone-switch-clock"
+                                        data-kxed-tz-clock="true"
+                                        data-kxed-timezone={current_tz}
+                                    >
+                                        {clock}
+                                    </time>
+                                }
+                            </span>
+                            @if clock_ref.is_some() {
+                                <span
+                                    class="kxed-timezone-switch-local"
+                                    data-kxed-tz-local="true"
+                                    hidden
+                                >
+                                    <span
+                                        class="kxed-timezone-switch-local-name"
+                                        data-kxed-tz-local-name="true"
+                                    ></span>
+                                    <time
+                                        class="kxed-timezone-switch-local-clock"
+                                        data-kxed-tz-local-clock="true"
+                                    ></time>
+                                </span>
+                            }
+                        </span>
+                    </button>
+                    <div ..&panel_attrs>
+                        @if has_pinned {
+                            <div class="kxed-timezone-group" data-kxed-tz-group="pinned">
+                                {Lazy::new(|s| {
+                                    for opt in pinned_ref {
+                                        self.render_option(opt, s);
+                                    }
+                                })}
+                            </div>
+                            @if has_others {
+                                <div class="kxed-menu-divider" role="separator"></div>
+                            }
+                        }
+                        @if has_others {
+                            <div class="kxed-timezone-group" data-kxed-tz-group="other">
+                                {Lazy::new(|s| {
+                                    for opt in others_ref {
+                                        self.render_option(opt, s);
+                                    }
+                                })}
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
         }
-        sink.buf.push_static("</span>");
-        if self.clock_text.is_some() {
-            sink.buf.push_static(
-                "<span class=\"kxed-timezone-switch-local\" data-kxed-tz-local=\"true\" hidden=\"\"><span class=\"kxed-timezone-switch-local-name\" data-kxed-tz-local-name=\"true\"></span><time class=\"kxed-timezone-switch-local-clock\" data-kxed-tz-local-clock=\"true\"></time></span>",
-            );
-        }
-        sink.buf.push_static("</span></button><div");
-        panel_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if !pinned.is_empty() {
-            sink.buf
-                .push_static("<div class=\"kxed-timezone-group\" data-kxed-tz-group=\"pinned\">");
-            for opt in &pinned {
-                self.render_option(opt, sink);
-            }
-            sink.buf.push_static("</div>");
-            if !others.is_empty() {
-                sink.buf
-                    .push_static("<div class=\"kxed-menu-divider\" role=\"separator\"></div>");
-            }
-        }
-        if !others.is_empty() {
-            sink.buf
-                .push_static("<div class=\"kxed-timezone-group\" data-kxed-tz-group=\"other\">");
-            for opt in &others {
-                self.render_option(opt, sink);
-            }
-            sink.buf.push_static("</div>");
-        }
-        sink.buf.push_static("</div></div></div>");
+        .render_to(sink);
 
         push_style(sink, crate::sdui::menu::menu_style());
     }
@@ -194,11 +214,12 @@ impl TimezoneSwitch {
             .data("livecell-click", &self.action)
             .data("livecell-params", params)
             .aria("current", if is_current { "true" } else { "false" });
-        sink.buf.push_static("<button");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static("><span class=\"kxed-menu-label\">");
-        sink.buf.push_escaped(&opt.label);
-        sink.buf.push_static("</span></button>");
+        view! {
+            <button ..&attrs>
+                <span class="kxed-menu-label">{opt.label.as_str()}</span>
+            </button>
+        }
+        .render_to(sink);
     }
 }
 

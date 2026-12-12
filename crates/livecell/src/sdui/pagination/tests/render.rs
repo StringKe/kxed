@@ -89,9 +89,9 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
         .with_total_count()
         .render_to_string();
     assert!(html.contains("class=\"kxed-pagination kxed-pagination-simple\""));
-    assert!(html.contains("<span class=\"kxed-pagination-total\">11-20 of 95</span>"));
+    assert!(html.contains("<span class=\"kxed-pagination-total\"><!--kx:t-->11-20 of 95<!--/kx:t--></span>"));
     assert!(html.contains(
-        "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\">2 / 10</span>"
+        "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\"><!--kx:t-->2 / 10<!--/kx:t--></span>"
     ));
     assert!(rendered_sequence(&html).is_empty());
     assert!(!html.contains("<select") && !html.contains("data-livecell-custom-select"));
@@ -102,7 +102,7 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
             format!("Total {total} items")
         })
         .render_to_string();
-    assert!(custom.contains(">Total 95 items</span>"));
+    assert!(custom.contains("<!--kx:t-->Total 95 items<!--/kx:t--></span>"));
 }
 
 #[test]

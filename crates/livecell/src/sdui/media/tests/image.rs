@@ -86,7 +86,7 @@ fn image_caption_wraps_output_in_a_figure() {
     );
     assert!(
         html.contains(
-            "<figcaption class=\"kxed-image-caption\">A caption &lt;with&gt; text</figcaption>"
+            "<figcaption class=\"kxed-image-caption\"><!--kx:t-->A caption &lt;with&gt; text<!--/kx:t--></figcaption>"
         ),
         "{html}"
     );

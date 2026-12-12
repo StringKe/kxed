@@ -8,7 +8,9 @@ use crate::sdui::panel::hook_slots::render_page_header_with_hooks;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
 };
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr};
+use crate::sdui::{
+    push_style, view, AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr,
+};
 
 /// 页头帮助入口：按钮 + 客户端开合弹窗，不额外占用服务端往返。
 #[derive(Clone)]
@@ -99,41 +101,49 @@ impl HelpAction {
             .attr("x-cloak", "")
             .attr("x-on:keydown.escape.stop", "dismiss()");
 
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static("><button");
-        trigger_attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><span class=\"kxed-page-help-icon\" aria-hidden=\"true\">");
-        crate::sdui::icons::help_circle().render_to(sink);
-        sink.buf.push_static("</span>");
-        sink.buf.push_escaped(&trigger_label);
-        sink.buf.push_static(
-            "</button><div class=\"kxed-modal-backdrop\" x-show=\"open\" x-cloak=\"\" x-on:click=\"dismiss()\" aria-hidden=\"true\"></div><div",
-        );
-        panel_attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><div class=\"kxed-modal-header\"><h2 id=\"");
-        sink.buf.push_static(title_id);
-        sink.buf.push_static("\" class=\"kxed-modal-heading\">");
-        sink.buf.push_escaped(&self.title);
-        sink.buf
-            .push_static("</h2><button type=\"button\" class=\"kxed-modal-close\" aria-label=\"");
-        sink.buf.push_attr_escaped(&close_label);
-        sink.buf.push_static("\" x-on:click=\"dismiss()\">");
-        crate::sdui::icons::x().render_to(sink);
-        sink.buf
-            .push_static("</button></div><div class=\"kxed-modal-body kxed-page-help-body\">");
-        if let Some(description) = &self.description {
-            sink.buf
-                .push_static("<p class=\"kxed-page-help-description\">");
-            sink.buf.push_escaped(description);
-            sink.buf.push_static("</p>");
+        let title = self.title.as_str();
+        let description = self.description.as_deref();
+        view! {
+            <div ..&root_attrs>
+                <button ..&trigger_attrs>
+                    <span class="kxed-page-help-icon" aria-hidden="true">
+                        {crate::sdui::icons::help_circle()}
+                    </span>
+                    {&trigger_label}
+                </button>
+                <div
+                    class="kxed-modal-backdrop"
+                    x-show="open"
+                    x-cloak=""
+                    x-on:click="dismiss()"
+                    aria-hidden="true"
+                ></div>
+                <div ..&panel_attrs>
+                    <div class="kxed-modal-header">
+                        <h2 id={title_id} class="kxed-modal-heading">{title}</h2>
+                        <button
+                            type="button"
+                            class="kxed-modal-close"
+                            aria-label={&close_label}
+                            x-on:click="dismiss()"
+                        >
+                            {crate::sdui::icons::x()}
+                        </button>
+                    </div>
+                    <div class="kxed-modal-body kxed-page-help-body">
+                        @if let Some(description) = description {
+                            <p class="kxed-page-help-description">{description}</p>
+                        }
+                        {Lazy::new(|s| {
+                            for block in &self.blocks {
+                                block.render(s);
+                            }
+                        })}
+                    </div>
+                </div>
+            </div>
         }
-        for block in &self.blocks {
-            block.render(sink);
-        }
-        sink.buf.push_static("</div></div></div>");
+        .render_to(sink);
 
         push_style(sink, crate::sdui::style!(file: "assets/overlay.css"));
     }
@@ -179,23 +189,21 @@ impl PageHeader {
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let heading = self.heading.get(ctx);
+        let heading_ref = heading.as_str();
         let subheading = self.subheading.as_ref().map(|s| s.get(ctx));
+        let subheading_ref = subheading.as_deref();
+        let heading_class = ElementKind::PANEL_HEADING.default_classes();
+        let subheading_class = ElementKind::PANEL_SUBHEADING.default_classes();
         let titles = Lazy(|sink: &mut RenderSink<'_>| {
-            sink.buf.push_static("<div><h1 class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::PANEL_HEADING.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&heading);
-            sink.buf.push_static("</h1>");
-            if let Some(sub) = &subheading {
-                sink.buf.push_static("<p class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_SUBHEADING.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(sub);
-                sink.buf.push_static("</p>");
+            view! {
+                <div>
+                    <h1 class={heading_class}>{heading_ref}</h1>
+                    @if let Some(sub) = subheading_ref {
+                        <p class={subheading_class}>{sub}</p>
+                    }
+                </div>
             }
-            sink.buf.push_static("</div>");
+            .render_to(sink);
         });
         let actions = Lazy(|sink: &mut RenderSink<'_>| {
             for action in &self.actions {

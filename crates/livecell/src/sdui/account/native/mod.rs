@@ -8,7 +8,7 @@ pub use page::{AccountNavItem, AccountPage};
 
 use crate::hooks::AccountHook;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
 pub struct AccountForm {
@@ -105,48 +105,45 @@ impl AccountForm {
         } else {
             form = form.attr("aria-label", &self.label);
         }
-        sink.buf.push_static("<form");
-        form.write_to(sink.buf);
-        sink.buf
-            .push_static("><input type=\"hidden\" name=\"csrf\" value=\"");
-        sink.buf.push_attr_escaped(csrf);
-        sink.buf.push_static("\">");
-
-        if let (Some(heading), Some(id)) = (&self.heading, &section_id) {
-            sink.buf.push_static("<h2 id=\"");
-            sink.buf.push_attr_escaped(id);
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(heading);
-            sink.buf.push_static("</h2>");
-        }
-        if let Some(note) = &self.note {
-            sink.buf.push_static("<p class=\"kxed-account-note\">");
-            sink.buf.push_escaped(note);
-            sink.buf.push_static("</p>");
-        }
-        for (name, value) in &self.hidden {
-            sink.buf.push_static("<input type=\"hidden\" name=\"");
-            sink.buf.push_attr_escaped(name);
-            sink.buf.push_static("\" value=\"");
-            sink.buf.push_attr_escaped(value);
-            sink.buf.push_static("\">");
-        }
         let prefix = format!("kxed-account-{index}");
-        for input in &self.inputs {
-            input.render_to(&prefix, lang, sink);
-        }
-        hooks::render_slot(active_hooks, AccountHook::FormActionsBefore, sink);
-        sink.buf.push_static("<button type=\"submit\" class=\"");
-        sink.buf.push_static(if self.primary {
+        let prefix_ref = prefix.as_str();
+        let heading = self.heading.as_deref();
+        let section_id_ref = section_id.as_deref();
+        let note = self.note.as_deref();
+        let btn_class = if self.primary {
             "kxed-button kxed-color-primary"
         } else {
             "kxed-button kxed-color-default"
-        });
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&self.label);
-        sink.buf.push_static("</button>");
-        hooks::render_slot(active_hooks, AccountHook::FormActionsAfter, sink);
-        sink.buf.push_static("</form>");
+        };
+        let label_ref = self.label.as_str();
+        view! {
+            <form ..&form>
+                <input type="hidden" name="csrf" value={csrf}>
+                @if let (Some(heading), Some(id)) = (heading, section_id_ref) {
+                    <h2 id={id}>{heading}</h2>
+                }
+                @if let Some(note) = note {
+                    <p class="kxed-account-note">{note}</p>
+                }
+                {Lazy::new(|s| {
+                    for (name, value) in &self.hidden {
+                        view! {
+                            <input type="hidden" name={name.as_str()} value={value.as_str()}>
+                        }
+                        .render_to(s);
+                    }
+                    for input in &self.inputs {
+                        input.render_to(prefix_ref, lang, s);
+                    }
+                    hooks::render_slot(active_hooks, AccountHook::FormActionsBefore, s);
+                })}
+                <button type="submit" class={btn_class}>{label_ref}</button>
+                {Lazy::new(|s| {
+                    hooks::render_slot(active_hooks, AccountHook::FormActionsAfter, s);
+                })}
+            </form>
+        }
+        .render_to(sink);
 
         hooks::render_slot(active_hooks, AccountHook::FormAfter, sink);
     }

@@ -3,7 +3,8 @@
 use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::schema::{ElementKind, SchemaComponent, SchemaNode};
 use crate::sdui::{
-    push_style, HtmlBuffer, Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender, Style,
+    push_style, view, HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr,
+    SchemaRender, Style,
 };
 
 /// 页面 chrome。`heading` 是页面主标题，`title` 是文档标题：组件改不了 `<head>`，首屏 `<title>` 由宿主调用 `Layout::document` 时按 `document_title` 写入，SPA 换页时页根上的 `data-kxed-title` 带着同一份文案，宿主脚本据此同步浏览器标题。
@@ -118,62 +119,29 @@ impl ResourcePage {
         body: impl RenderSsr,
         sink: &mut RenderSink<'_>,
     ) {
-        sink.buf.push_static("<section class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_PAGE.default_classes());
-        sink.buf.push_static("\"");
-        if let Some(title) = &self.title {
-            sink.buf.push_static(" data-kxed-title=\"");
-            sink.buf.push_attr_escaped(title);
-            sink.buf.push_static("\"");
+        let page_class = ElementKind::RESOURCE_PAGE.default_classes();
+        let body_class = ElementKind::RESOURCE_PAGE_BODY.default_classes();
+        let title = self.title.as_deref();
+        view! {
+            <section class={page_class} data-kxed-title={title}>
+                {Lazy::new(|s| {
+                    ctx.render_hook_to(PageHook::PageStart, HookPayload::Page, s);
+                    if with_header {
+                        self.render_header(ctx, s);
+                    }
+                })}
+                <div class={body_class}>{&body}</div>
+                {Lazy::new(|s| {
+                    ctx.render_hook_to(PageHook::PageEnd, HookPayload::Page, s);
+                })}
+            </section>
         }
-        sink.buf.push_static(">");
-        ctx.render_hook_to(PageHook::PageStart, HookPayload::Page, sink);
-        if with_header {
-            self.render_header(ctx, sink);
-        }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_PAGE_BODY.default_classes());
-        sink.buf.push_static("\">");
-        body.render_to(sink);
-        sink.buf.push_static("</div>");
-        ctx.render_hook_to(PageHook::PageEnd, HookPayload::Page, sink);
-        sink.buf.push_static("</section>");
+        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/resource.css"));
     }
 
     fn render_header(&self, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         ctx.render_hook_to(PageHook::HeaderBefore, HookPayload::Page, sink);
-        sink.buf.push_static("<header class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_PAGE_HEADER.default_classes());
-        sink.buf.push_static("\"><div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_PAGE_HEADINGS.default_classes());
-        sink.buf.push_static("\"><h1 class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_PAGE_HEADING.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&self.heading);
-        sink.buf.push_static("</h1>");
-        if let Some(status) = &self.status {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::RESOURCE_PAGE_STATUS.default_classes());
-            sink.buf.push_static("\">");
-            ctx.render(status.clone(), sink);
-            sink.buf.push_static("</div>");
-        }
-        if let Some(subheading) = &self.subheading {
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::RESOURCE_PAGE_SUBHEADING.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(subheading);
-            sink.buf.push_static("</p>");
-        }
-        sink.buf.push_static("</div>");
         let mut before_buf = HtmlBuffer::new();
         let has_before = {
             let mut hook_sink = RenderSink::new(&mut before_buf, sink.assets);
@@ -184,29 +152,55 @@ impl ResourcePage {
             let mut hook_sink = RenderSink::new(&mut after_buf, sink.assets);
             ctx.render_hook_to(PageHook::HeaderActionsAfter, HookPayload::Page, &mut hook_sink)
         };
-        if !self.actions.is_empty() || has_before || has_after {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::RESOURCE_PAGE_ACTIONS.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_raw(before_buf.as_str());
-            for action in &self.actions {
-                ctx.render(action.clone(), sink);
-            }
-            sink.buf.push_raw(after_buf.as_str());
-            sink.buf.push_static("</div>");
+        let before_html = before_buf.into_string();
+        let after_html = after_buf.into_string();
+        let before_ref = before_html.as_str();
+        let after_ref = after_html.as_str();
+        let show_actions = !self.actions.is_empty() || has_before || has_after;
+        let header_class = ElementKind::RESOURCE_PAGE_HEADER.default_classes();
+        let headings_class = ElementKind::RESOURCE_PAGE_HEADINGS.default_classes();
+        let heading_class = ElementKind::RESOURCE_PAGE_HEADING.default_classes();
+        let status_class = ElementKind::RESOURCE_PAGE_STATUS.default_classes();
+        let subheading_class = ElementKind::RESOURCE_PAGE_SUBHEADING.default_classes();
+        let actions_class = ElementKind::RESOURCE_PAGE_ACTIONS.default_classes();
+        let heading = self.heading.as_str();
+        let subheading = self.subheading.as_deref();
+        view! {
+            <header class={header_class}>
+                <div class={headings_class}>
+                    <h1 class={heading_class}>{heading}</h1>
+                    @if let Some(status) = &self.status {
+                        <div class={status_class}>
+                            {Lazy::new(|s| ctx.render_ref(status, s))}
+                        </div>
+                    }
+                    @if let Some(subheading) = subheading {
+                        <p class={subheading_class}>{subheading}</p>
+                    }
+                </div>
+                @if show_actions {
+                    <div class={actions_class}>
+                        {PreEscaped(before_ref)}
+                        {Lazy::new(|s| {
+                            for action in &self.actions {
+                                ctx.render_ref(action, s);
+                            }
+                        })}
+                        {PreEscaped(after_ref)}
+                    </div>
+                }
+            </header>
         }
-        sink.buf.push_static("</header>");
+        .render_to(sink);
         ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
     }
 }
 
 /// 页面级提示：找不到记录、加载失败与无权访问都用它，文案由调用方给出。
 pub fn page_message(message: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<p class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::RESOURCE_PAGE_MESSAGE.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(message);
-    sink.buf.push_static("</p>");
+    let class = ElementKind::RESOURCE_PAGE_MESSAGE.default_classes();
+    view! {
+        <p class={class}>{message}</p>
+    }
+    .render_to(sink);
 }

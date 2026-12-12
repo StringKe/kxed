@@ -1,6 +1,6 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 pub struct AccountInput {
     name: String,
@@ -197,81 +197,78 @@ impl AccountInput {
             input = input.attr("aria-describedby", described_by.join(" "));
         }
 
-        sink.buf.push_static("<div class=\"kxed-field");
+        let mut field_class = "kxed-field".to_owned();
         if self.error.is_some() {
-            sink.buf.push_static(" kxed-field-invalid");
+            field_class.push_str(" kxed-field-invalid");
         }
         if checkbox {
-            sink.buf
-                .push_static(" kxed-field-inline kxed-checkbox-field");
+            field_class.push_str(" kxed-field-inline kxed-checkbox-field");
         }
-        sink.buf.push_static("\">");
+        let id_ref = id.as_str();
+        let label_ref = self.label.as_str();
+        let required = self.required;
+        let input_ref = &input;
+        let reveal_toggle = (!checkbox && self.kind == "password" && self.revealable).then(|| {
+            let (show, hide) = self
+                .reveal_labels
+                .clone()
+                .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
+            AttrBag::new()
+                .attr("type", "button")
+                .attr("tabindex", "-1")
+                .class("kxed-input-suffix kxed-password-toggle")
+                .attr("aria-controls", id_ref)
+                .attr("aria-pressed", "false")
+                .attr("aria-label", &show)
+                .attr("title", &show)
+                .data("kxed-password-toggle", id_ref)
+                .data("kxed-show-label", &show)
+                .data("kxed-hide-label", &hide)
+        });
+        let reveal_toggle_ref = reveal_toggle.as_ref();
+        let helper_id_ref = helper_id.as_str();
+        let error_id_ref = error_id.as_str();
+        let helper_ref = self.helper.as_deref();
+        let error_ref = self.error.as_deref();
 
-        let write_input = |sink: &mut RenderSink<'_>| {
-            sink.buf.push_static("<input");
-            input.write_to(sink.buf);
-            sink.buf.push_static(">");
-        };
-        let write_label = |sink: &mut RenderSink<'_>| {
-            sink.buf.push_static("<label for=\"");
-            sink.buf.push_attr_escaped(&id);
-            sink.buf.push_static("\" class=\"kxed-label\">");
-            sink.buf.push_escaped(&self.label);
-            if self.required {
-                sink.buf
-                    .push_static("<span class=\"kxed-required\" aria-hidden=\"true\"> *</span>");
-            }
-            sink.buf.push_static("</label>");
-        };
-
-        if checkbox {
-            write_input(sink);
-            write_label(sink);
-        } else {
-            write_label(sink);
-            sink.buf.push_static("<div class=\"kxed-input-wrap\">");
-            write_input(sink);
-            if self.kind == "password" && self.revealable {
-                let (show, hide) = self
-                    .reveal_labels
-                    .clone()
-                    .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
-                let toggle = AttrBag::new()
-                    .attr("type", "button")
-                    .attr("tabindex", "-1")
-                    .class("kxed-input-suffix kxed-password-toggle")
-                    .attr("aria-controls", &id)
-                    .attr("aria-pressed", "false")
-                    .attr("aria-label", &show)
-                    .attr("title", &show)
-                    .data("kxed-password-toggle", &id)
-                    .data("kxed-show-label", &show)
-                    .data("kxed-hide-label", &hide);
-                sink.buf.push_static("<button");
-                toggle.write_to(sink.buf);
-                sink.buf.push_static(">");
-                crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(sink);
-                crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(sink);
-                sink.buf.push_static("</button>");
-            }
-            sink.buf.push_static("</div>");
+        view! {
+            <div class={&field_class}>
+                @if checkbox {
+                    <input ..input_ref>
+                    <label for={id_ref} class="kxed-label">
+                        {label_ref}
+                        @if required {
+                            <span class="kxed-required" aria-hidden="true">" *"</span>
+                        }
+                    </label>
+                } else {
+                    <label for={id_ref} class="kxed-label">
+                        {label_ref}
+                        @if required {
+                            <span class="kxed-required" aria-hidden="true">" *"</span>
+                        }
+                    </label>
+                    <div class="kxed-input-wrap">
+                        <input ..input_ref>
+                        @if let Some(toggle) = reveal_toggle_ref {
+                            <button ..toggle>
+                                {Lazy::new(|s| {
+                                    crate::sdui::icons::eye_with_class("kxed-icon-eye").render_to(s);
+                                    crate::sdui::icons::eye_off_with_class("kxed-icon-eye-off").render_to(s);
+                                })}
+                            </button>
+                        }
+                    </div>
+                }
+                @if let Some(text) = helper_ref {
+                    <p id={helper_id_ref} class="kxed-helper">{text}</p>
+                }
+                @if let Some(message) = error_ref {
+                    <p id={error_id_ref} class="kxed-error">{message}</p>
+                }
+            </div>
         }
-
-        if let Some(text) = &self.helper {
-            sink.buf.push_static("<p id=\"");
-            sink.buf.push_attr_escaped(&helper_id);
-            sink.buf.push_static("\" class=\"kxed-helper\">");
-            sink.buf.push_escaped(text);
-            sink.buf.push_static("</p>");
-        }
-        if let Some(message) = &self.error {
-            sink.buf.push_static("<p id=\"");
-            sink.buf.push_attr_escaped(&error_id);
-            sink.buf.push_static("\" class=\"kxed-error\">");
-            sink.buf.push_escaped(message);
-            sink.buf.push_static("</p>");
-        }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 }
 

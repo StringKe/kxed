@@ -3,7 +3,7 @@
 use crate::i18n::LOCALE_COOKIE;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 语言切换下拉菜单中的一个候选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,25 +115,26 @@ impl LocaleSwitch {
             .data("kxed-locale", &self.current)
             .data("kxed-locale-cookie", &self.cookie_name);
 
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static("><div");
-        menu_attrs.write_to(sink.buf);
-        sink.buf.push_static("><button");
-        trigger_attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><span class=\"kxed-locale-switch-icon\" aria-hidden=\"true\">");
-        crate::sdui::icons::globe().render_to(sink);
-        sink.buf
-            .push_static("</span><span class=\"kxed-locale-switch-code\">");
-        sink.buf.push_escaped(&short);
-        sink.buf.push_static("</span></button><div");
-        panel_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        for opt in &self.options {
-            self.render_option(opt, matched, sink);
+        view! {
+            <div ..&root_attrs>
+                <div ..&menu_attrs>
+                    <button ..&trigger_attrs>
+                        <span class="kxed-locale-switch-icon" aria-hidden="true">
+                            {crate::sdui::icons::globe()}
+                        </span>
+                        <span class="kxed-locale-switch-code">{&short}</span>
+                    </button>
+                    <div ..&panel_attrs>
+                        {Lazy::new(|s| {
+                            for opt in &self.options {
+                                self.render_option(opt, matched, s);
+                            }
+                        })}
+                    </div>
+                </div>
+            </div>
         }
-        sink.buf.push_static("</div></div></div>");
+        .render_to(sink);
 
         push_style(sink, crate::sdui::menu::menu_style());
     }
@@ -166,11 +167,12 @@ impl LocaleSwitch {
             .data("kxed-locale-option", &opt.tag)
             .aria("current", if is_current { "true" } else { "false" })
             .attr("x-on:click", click);
-        sink.buf.push_static("<button");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static("><span class=\"kxed-menu-label\">");
-        sink.buf.push_escaped(&opt.label);
-        sink.buf.push_static("</span></button>");
+        view! {
+            <button ..&attrs>
+                <span class="kxed-menu-label">{opt.label.as_str()}</span>
+            </button>
+        }
+        .render_to(sink);
     }
 }
 

@@ -161,7 +161,7 @@ fn search_keeps_matches_and_ancestors_and_highlights_the_hit() {
         "{html}"
     );
     assert!(
-        html.contains("<mark class=\"kxed-tree-mark\">cli</mark>.rs"),
+        html.contains("<mark class=\"kxed-tree-mark\"><!--kx:t-->cli<!--/kx:t--></mark>.rs"),
         "{html}"
     );
     assert!(!html.contains("data-kxed-tree-id=\"docs\""), "{html}");
@@ -172,7 +172,7 @@ fn search_keeps_matches_and_ancestors_and_highlights_the_hit() {
         Tree::make(&state).no_match_message("Nothing"),
     );
     assert!(
-        none.contains("role=\"status\">Nothing</p>") || none.contains(">Nothing</p>"),
+        none.contains("role=\"status\"><!--kx:t-->Nothing<!--/kx:t--></p>"),
         "{none}"
     );
     assert!(!none.contains("role=\"tree\""), "{none}");
@@ -213,7 +213,7 @@ fn lazy_nodes_render_collapsed_with_a_toggle_and_icons_go_into_their_slot() {
     );
     assert!(html.contains("data-state=\"closed\""), "{html}");
     assert!(
-        html.contains("<span class=\"kxed-tree-icon\"><svg data-icon=\"folder\"></svg></span>"),
+        html.contains("<span class=\"kxed-tree-icon\"><!--kx:t--><svg data-icon=\"folder\"></svg><!--/kx:t--></span>"),
         "{html}"
     );
 
@@ -222,7 +222,7 @@ fn lazy_nodes_render_collapsed_with_a_toggle_and_icons_go_into_their_slot() {
         Tree::make(&TreeState::new("t", [])).empty_message("Nothing here"),
     );
     assert!(
-        empty.contains(">Nothing here</p>") && empty.contains("role=\"status\""),
+        empty.contains("<!--kx:t-->Nothing here<!--/kx:t--></p>") && empty.contains("role=\"status\""),
         "{empty}"
     );
 }

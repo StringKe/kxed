@@ -41,7 +41,7 @@ fn an_unsafe_avatar_url_falls_back_to_initials() {
 
     assert!(!html.contains("<img"));
     assert!(!html.contains("javascript:"));
-    assert!(html.contains(">AL</span>"));
+    assert!(html.contains("<!--kx:t-->AL<!--/kx:t--></span>"), "{html}");
 }
 
 #[test]

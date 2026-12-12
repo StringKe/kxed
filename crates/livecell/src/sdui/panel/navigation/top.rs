@@ -10,7 +10,7 @@ use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
 use crate::sdui::panel::hook_slots::wrap_shell;
 use crate::sdui::panel::{declare_skeleton, scroll_edges, NavigationMode};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 pub(crate) fn render_top_navigation(
     navigation: &ResolvedNavigation,
@@ -29,32 +29,41 @@ pub(crate) fn render_top_navigation(
         .data("kxed-topnav", mode.token())
         .attr("x-data", "kxedTopnav()")
         .aria("label", label);
-    sink.buf.push_static("<nav");
-    nav_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    scroll_edges::push_arrow(sink, "start");
-    wrap_shell(
-        ctx,
-        ShellHook::TopNavStart,
-        ShellHook::TopNavEnd,
-        sink,
-        |sink| {
-            sink.buf.push_static("<ul class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TOPNAV_LIST.default_classes());
-            sink.buf.push_static("\">");
-            for (index, entry) in entries.iter().enumerate() {
-                match mode {
-                    NavigationMode::Mix => render_section_link(entry, index, ctx, sink),
-                    NavigationMode::Side | NavigationMode::Top => render_top_entry(entry, ctx, sink),
-                }
-            }
-            render_more_entry(&entries, mode, ctx, sink);
-            sink.buf.push_static("</ul>");
-        },
-    );
-    scroll_edges::push_arrow(sink, "end");
-    sink.buf.push_static("</nav>");
+    let list_class = ElementKind::TOPNAV_LIST.default_classes();
+    let entries_ref = entries.as_slice();
+    view! {
+        <nav ..&nav_attrs>
+            {Lazy::new(|s| {
+                scroll_edges::push_arrow(s, "start");
+                wrap_shell(
+                    ctx,
+                    ShellHook::TopNavStart,
+                    ShellHook::TopNavEnd,
+                    s,
+                    |inner| {
+                        view! {
+                            <ul class={list_class}>
+                                {Lazy::new(|ul| {
+                                    for (index, entry) in entries_ref.iter().enumerate() {
+                                        match mode {
+                                            NavigationMode::Mix => render_section_link(entry, index, ctx, ul),
+                                            NavigationMode::Side | NavigationMode::Top => {
+                                                render_top_entry(entry, ctx, ul)
+                                            }
+                                        }
+                                    }
+                                    render_more_entry(entries_ref, mode, ctx, ul);
+                                })}
+                            </ul>
+                        }
+                        .render_to(inner);
+                    },
+                );
+                scroll_edges::push_arrow(s, "end");
+            })}
+        </nav>
+    }
+    .render_to(sink);
     push_style(sink, crate::sdui::display::display_style());
     push_style(
         sink,
@@ -100,37 +109,43 @@ fn render_more_entry(
         panel_attrs = panel_attrs.attr(name, value);
     }
 
-    sink.buf.push_static("<li");
-    li_attrs.write_to(sink.buf);
-    sink.buf.push_static("><button");
-    trigger_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    render_content(&label, None, None, ctx, sink);
-    sink.buf.push_static("</button><ul");
-    panel_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for (index, entry) in entries.iter().enumerate() {
-        sink.buf.push_static("<li data-kxed-overflow=\"");
-        sink.buf.push_usize(index);
-        sink.buf.push_static("\" hidden=\"\">");
-        match mode {
-            NavigationMode::Mix => render_section_body(entry, index, ctx, sink),
-            NavigationMode::Side | NavigationMode::Top => render_more_row(entry, ctx, sink),
-        }
-        sink.buf.push_static("</li>");
+    let label_ref = label.as_str();
+    view! {
+        <li ..&li_attrs>
+            <button ..&trigger_attrs>
+                {Lazy::new(|s| render_content(label_ref, None, None, ctx, s))}
+            </button>
+            <ul ..&panel_attrs>
+                {Lazy::new(|s| {
+                    for (index, entry) in entries.iter().enumerate() {
+                        let index_s = index.to_string();
+                        view! {
+                            <li data-kxed-overflow={&index_s} hidden>
+                                {Lazy::new(|li| match mode {
+                                    NavigationMode::Mix => render_section_body(entry, index, ctx, li),
+                                    NavigationMode::Side | NavigationMode::Top => {
+                                        render_more_row(entry, ctx, li)
+                                    }
+                                })}
+                            </li>
+                        }
+                        .render_to(s);
+                    }
+                })}
+            </ul>
+        </li>
     }
-    sink.buf.push_static("</ul></li>");
+    .render_to(sink);
 }
 
 /// 「更多」下拉里的一行：没有子项的入口是链接，分组与带子项的入口是小标题加缩进的子项。
 fn render_more_row(entry: &TopEntry<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let heading_class = ElementKind::TOPNAV_HEADING.default_classes();
     let render_heading = |text: &str, sink: &mut RenderSink<'_>| {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TOPNAV_HEADING.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(text);
-        sink.buf.push_static("</span>");
+        view! {
+            <span class={heading_class}>{text}</span>
+        }
+        .render_to(sink);
     };
     let children = match entry {
         TopEntry::Group(group) => {
@@ -150,12 +165,13 @@ fn render_more_row(entry: &TopEntry<'_>, ctx: &ClosureCtx<'_>, sink: &mut Render
             entry.children()
         }
     };
-    sink.buf.push_static("<ul class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TOPNAV_CHILDREN.default_classes());
-    sink.buf.push_static("\">");
-    render_panel_rows(children, ctx, sink);
-    sink.buf.push_static("</ul>");
+    let children_class = ElementKind::TOPNAV_CHILDREN.default_classes();
+    view! {
+        <ul class={children_class}>
+            {Lazy::new(|s| render_panel_rows(children, ctx, s))}
+        </ul>
+    }
+    .render_to(sink);
 }
 
 /// Mix 的一级入口只负责切换所在业务域：链到该域第一个可见页面，域内有当前页时高亮。
@@ -166,12 +182,13 @@ fn render_section_link(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf.push_static("<li class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TOPNAV_ENTRY.default_classes());
-    sink.buf.push_static("\">");
-    render_section_body(entry, index, ctx, sink);
-    sink.buf.push_static("</li>");
+    let entry_class = ElementKind::TOPNAV_ENTRY.default_classes();
+    view! {
+        <li class={entry_class}>
+            {Lazy::new(|s| render_section_body(entry, index, ctx, s))}
+        </li>
+    }
+    .render_to(sink);
 }
 
 fn render_section_body(
@@ -213,19 +230,23 @@ fn render_section_body(
                     .aria("current", if current { "page" } else { "true" })
                     .data("kxed-active", "true");
             }
-            sink.buf.push_static("<a");
-            attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-            render_content(&label, icon, badge, ctx, sink);
-            sink.buf.push_static("</a>");
+            let label_ref = label.as_str();
+            view! {
+                <a ..&attrs>
+                    {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+                </a>
+            }
+            .render_to(sink);
         }
         None => {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TOPNAV_LINK.default_classes());
-            sink.buf.push_static("\">");
-            render_content(&label, icon, badge, ctx, sink);
-            sink.buf.push_static("</span>");
+            let link_class = ElementKind::TOPNAV_LINK.default_classes();
+            let label_ref = label.as_str();
+            view! {
+                <span class={link_class}>
+                    {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+                </span>
+            }
+            .render_to(sink);
         }
     }
 }
@@ -240,12 +261,13 @@ fn render_top_entry(entry: &TopEntry<'_>, ctx: &ClosureCtx<'_>, sink: &mut Rende
         ),
         TopEntry::Item(item) => {
             if !item.children().iter().any(|child| child.is_visible(ctx)) {
-                sink.buf.push_static("<li class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TOPNAV_ENTRY.default_classes());
-                sink.buf.push_static("\">");
-                render_item_link(item, ctx, sink);
-                sink.buf.push_static("</li>");
+                let entry_class = ElementKind::TOPNAV_ENTRY.default_classes();
+                view! {
+                    <li class={entry_class}>
+                        {Lazy::new(|s| render_item_link(item, ctx, s))}
+                    </li>
+                }
+                .render_to(sink);
                 return;
             }
             (item.label_text(ctx), item.icon.as_ref(), Some(*item))
@@ -280,22 +302,22 @@ fn render_top_entry(entry: &TopEntry<'_>, ctx: &ClosureCtx<'_>, sink: &mut Rende
         panel_attrs = panel_attrs.attr(name, value);
     }
 
-    sink.buf.push_static("<li");
-    li_attrs.write_to(sink.buf);
-    sink.buf.push_static("><button");
-    trigger_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    render_content(&label, icon, None, ctx, sink);
-    sink.buf.push_static("</button><ul");
-    panel_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if let Some(item) = own.filter(|item| !item.url_path().is_empty()) {
-        sink.buf.push_static("<li>");
-        render_item_link_flat(item, ctx, sink);
-        sink.buf.push_static("</li>");
+    let label_ref = label.as_str();
+    let own_link = own.filter(|item| !item.url_path().is_empty());
+    view! {
+        <li ..&li_attrs>
+            <button ..&trigger_attrs>
+                {Lazy::new(|s| render_content(label_ref, icon, None, ctx, s))}
+            </button>
+            <ul ..&panel_attrs>
+                @if let Some(item) = own_link {
+                    <li>{Lazy::new(|s| render_item_link_flat(item, ctx, s))}</li>
+                }
+                {Lazy::new(|s| render_panel_rows(entry.children(), ctx, s))}
+            </ul>
+        </li>
     }
-    render_panel_rows(entry.children(), ctx, sink);
-    sink.buf.push_static("</ul></li>");
+    .render_to(sink);
 }
 
 fn render_panel_rows(
@@ -303,18 +325,20 @@ fn render_panel_rows(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    let children_class = ElementKind::TOPNAV_CHILDREN.default_classes();
     for item in items.iter().filter(|item| item.is_visible(ctx)) {
-        sink.buf.push_static("<li>");
-        render_item_link(item, ctx, sink);
-        if item.children().iter().any(|child| child.is_visible(ctx)) {
-            sink.buf.push_static("<ul class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TOPNAV_CHILDREN.default_classes());
-            sink.buf.push_static("\">");
-            render_panel_rows(item.children(), ctx, sink);
-            sink.buf.push_static("</ul>");
+        let has_children = item.children().iter().any(|child| child.is_visible(ctx));
+        view! {
+            <li>
+                {Lazy::new(|s| render_item_link(item, ctx, s))}
+                @if has_children {
+                    <ul class={children_class}>
+                        {Lazy::new(|s| render_panel_rows(item.children(), ctx, s))}
+                    </ul>
+                }
+            </li>
         }
-        sink.buf.push_static("</li>");
+        .render_to(sink);
     }
 }
 
@@ -344,16 +368,18 @@ fn render_link_html(
     let label = item.label_text(ctx);
     let icon = item.icon.as_ref();
     let badge = item.badge.as_ref();
+    let label_ref = label.as_str();
     if item.url_path().is_empty() || !crate::sdui::url::is_safe_href(item.url_path()) {
         let mut attrs = AttrBag::new().class(ElementKind::TOPNAV_LINK.default_classes());
         if mark == Marking::Trail {
             attrs = attrs.data("kxed-trail", "true");
         }
-        sink.buf.push_static("<span");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        render_content(&label, icon, badge, ctx, sink);
-        sink.buf.push_static("</span>");
+        view! {
+            <span ..&attrs>
+                {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+            </span>
+        }
+        .render_to(sink);
         return;
     }
     let mut attrs = AttrBag::new()
@@ -371,11 +397,12 @@ fn render_link_html(
         Marking::Plain => {}
     }
     attrs = target_flags(attrs, item);
-    sink.buf.push_static("<a");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    render_content(&label, icon, badge, ctx, sink);
-    sink.buf.push_static("</a>");
+    view! {
+        <a ..&attrs>
+            {Lazy::new(|s| render_content(label_ref, icon, badge, ctx, s))}
+        </a>
+    }
+    .render_to(sink);
 }
 
 fn target_flags(mut attrs: AttrBag, item: &ResolvedItem) -> AttrBag {
@@ -397,20 +424,17 @@ fn render_content(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    if let Some(icon) = icon {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TOPNAV_ICON.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\">");
-        icon.get(ctx).render_to(sink);
-        sink.buf.push_static("</span>");
+    let icon_val = icon.map(|i| i.get(ctx));
+    let icon_ref = icon_val.as_ref();
+    let icon_class = ElementKind::TOPNAV_ICON.default_classes();
+    let label_class = ElementKind::TOPNAV_LABEL.default_classes();
+    view! {
+        @if let Some(icon) = icon_ref {
+            <span class={icon_class} aria-hidden="true">{icon}</span>
+        }
+        <span class={label_class}>{label}</span>
     }
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TOPNAV_LABEL.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span>");
+    .render_to(sink);
     if let Some(badge) = badge {
         badge.render_inline(ctx, sink);
     }

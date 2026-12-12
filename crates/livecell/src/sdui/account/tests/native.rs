@@ -217,7 +217,7 @@ fn workspace_renders_default_brand_fallback_and_custom_cross_page_nav() {
     assert!(html.contains("个人中心"), "{html}");
     assert!(html.contains("kxed-account-nav-divider"), "{html}");
     assert!(
-        html.contains("aria-current=\"page\" href=\"/account/sessions\">登录设备</a>"),
+        html.contains("aria-current=\"page\" href=\"/account/sessions\"><!--kx:t-->登录设备<!--/kx:t--></a>"),
         "{html}"
     );
 }

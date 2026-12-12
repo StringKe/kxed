@@ -91,7 +91,7 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     assert!(html.contains("data-livecell-click=\"archive\""));
     assert!(html.contains("href=\"/orders/7\""));
     assert!(html.contains("data-livecell-navigate"));
-    assert!(html.contains(">Order actions</button>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Order actions<!--/kx:t--></button>"), "{html}");
 }
 
 #[test]

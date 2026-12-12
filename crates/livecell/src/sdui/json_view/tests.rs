@@ -39,10 +39,10 @@ fn nodes_render_as_nested_disclosures_with_copyable_paths() {
     assert!(html.contains("<details open"));
     assert!(html.contains("data-livecell-copy=\"$.user.tags[0]\""));
     assert!(html.contains("aria-label=\"Copy path $.user.tags[3]\""));
-    assert!(html.contains("<span class=\"kxed-json-string\">\"a\"</span>"));
-    assert!(html.contains("<span class=\"kxed-json-number\">1</span>"));
-    assert!(html.contains("<span class=\"kxed-json-boolean\">true</span>"));
-    assert!(html.contains("<span class=\"kxed-json-null\">null</span>"));
+    assert!(html.contains("<span class=\"kxed-json-string\"><!--kx:t-->\"a\"<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-json-number\"><!--kx:t-->1<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-json-boolean\"><!--kx:t-->true<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-json-null\"><!--kx:t-->null<!--/kx:t--></span>"));
     assert!(html.contains("Array(4)"));
     assert!(!html.contains("data-json-truncated"));
 }

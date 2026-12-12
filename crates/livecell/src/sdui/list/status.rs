@@ -5,7 +5,7 @@ use super::List;
 use crate::sdui::pagination::markup::{self, Step};
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
 use crate::sdui::table::LoadStatus;
-use crate::sdui::{push_style, AttrBagExt, Color, RenderSink};
+use crate::sdui::{push_style, view, AttrBagExt, Color, Lazy, RenderSink, RenderSsr};
 
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,65 +63,69 @@ pub(super) fn render_banner(
                 .forbidden()
                 .filter(|message| !message.is_empty())
                 .map_or_else(|| texts.forbidden.get(ctx), str::to_string);
-            sink.buf
-                .push_static("<div class=\"kxed-list-state kxed-list-forbidden\">");
-            render_title(&message, sink);
-            sink.buf.push_static("</div>");
+            view! {
+                <div class="kxed-list-state kxed-list-forbidden">
+                    <p class="kxed-list-state-title">{&message}</p>
+                </div>
+            }
+            .render_to(sink);
         }
         ListView::Loading => {
-            sink.buf.push_static(
-                "<div class=\"kxed-list-state kxed-list-loading\" role=\"status\" aria-busy=\"true\"><span class=\"kxed-sr-only\">",
-            );
-            sink.buf.push_escaped(&texts.loading.get(ctx));
-            sink.buf.push_static(
-                "</span><div class=\"kxed-list-skeleton\" aria-hidden=\"true\"><div class=\"kxed-list-skeleton-row\"></div><div class=\"kxed-list-skeleton-row\"></div><div class=\"kxed-list-skeleton-row\"></div></div></div>",
-            );
+            let loading = texts.loading.get(ctx);
+            view! {
+                <div class="kxed-list-state kxed-list-loading" role="status" aria-busy="true">
+                    <span class="kxed-sr-only">{&loading}</span>
+                    <div class="kxed-list-skeleton" aria-hidden="true">
+                        <div class="kxed-list-skeleton-row"></div>
+                        <div class="kxed-list-skeleton-row"></div>
+                        <div class="kxed-list-skeleton-row"></div>
+                    </div>
+                </div>
+            }
+            .render_to(sink);
         }
         ListView::Error { .. } => {
             let Some(error) = state.status().error() else {
                 return;
             };
-            sink.buf
-                .push_static("<div class=\"kxed-list-state kxed-list-error\" role=\"alert\">");
-            render_title(&texts.error.get(ctx), sink);
-            sink.buf.push_static("<p>");
-            sink.buf.push_escaped(&error.localized_message(ctx));
-            sink.buf.push_static("</p>");
-            if error.is_retryable() {
-                sink.buf.push_static("<a class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::LINK.default_classes());
-                sink.buf.push_static("\" href=\"");
-                sink.buf.push_attr_escaped(&state.current_url());
-                sink.buf.push_static("\" data-livecell-navigate=\"\">");
-                sink.buf.push_escaped(&texts.retry.get(ctx));
-                sink.buf.push_static("</a>");
+            let title = texts.error.get(ctx);
+            let message = error.localized_message(ctx);
+            let retryable = error.is_retryable();
+            let link_class = ElementKind::LINK.default_classes();
+            let current_url = state.current_url();
+            let current_url = current_url.as_str();
+            let retry_label = texts.retry.get(ctx);
+            let retry_label = retry_label.as_str();
+            view! {
+                <div class="kxed-list-state kxed-list-error" role="alert">
+                    <p class="kxed-list-state-title">{&title}</p>
+                    <p>{&message}</p>
+                    @if retryable {
+                        <a class={link_class} href={current_url} data-livecell-navigate="">{retry_label}</a>
+                    }
+                </div>
             }
-            sink.buf.push_static("</div>");
+            .render_to(sink);
         }
         ListView::Empty => {
-            sink.buf
-                .push_static("<div class=\"kxed-list-state kxed-list-empty\">");
-            render_title(&texts.empty.get(ctx), sink);
-            if let Some(description) = &texts.empty_description {
-                sink.buf.push_static("<p>");
-                sink.buf.push_escaped(&description.get(ctx));
-                sink.buf.push_static("</p>");
+            let title = texts.empty.get(ctx);
+            let description = texts.empty_description.as_ref().map(|d| d.get(ctx));
+            view! {
+                <div class="kxed-list-state kxed-list-empty">
+                    <p class="kxed-list-state-title">{&title}</p>
+                    @if let Some(description) = &description {
+                        <p>{description.as_str()}</p>
+                    }
+                    @if let Some(actions) = &list.empty_actions {
+                        <div class="kxed-list-actions">
+                            {Lazy::new(|s| actions.get(ctx).render(ctx, s))}
+                        </div>
+                    }
+                </div>
             }
-            if let Some(actions) = &list.empty_actions {
-                sink.buf.push_static("<div class=\"kxed-list-actions\">");
-                actions.get(ctx).render(ctx, sink);
-                sink.buf.push_static("</div>");
-            }
-            sink.buf.push_static("</div>");
+            .render_to(sink);
         }
     }
-}
-
-fn render_title(text: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<p class=\"kxed-list-state-title\">");
-    sink.buf.push_escaped(text);
-    sink.buf.push_static("</p>");
 }
 
 /// 页码模式给上一页、当前页与下一页；「加载更多」模式只给一个追加链接。都没有可去之处时不渲染。
@@ -132,17 +136,18 @@ pub(super) fn render_pagination(list: &List, ctx: &ClosureCtx<'_>, sink: &mut Re
         let Some(url) = state.more_url() else {
             return;
         };
-        sink.buf
-            .push_static("<div class=\"kxed-list-more\"><a class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::BUTTON.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_attr_escaped(Color::Default.class());
-        sink.buf.push_static("\" href=\"");
-        sink.buf.push_attr_escaped(&url);
-        sink.buf.push_static("\" data-livecell-navigate=\"\">");
-        sink.buf.push_escaped(&texts.more.get(ctx));
-        sink.buf.push_static("</a></div>");
+        let btn_class = format!(
+            "{} {}",
+            ElementKind::BUTTON.default_classes(),
+            Color::Default.class()
+        );
+        let more_label = texts.more.get(ctx);
+        view! {
+            <div class="kxed-list-more">
+                <a class={&btn_class} href={&url} data-livecell-navigate="">{&more_label}</a>
+            </div>
+        }
+        .render_to(sink);
         return;
     }
     let previous = state.previous_url();
@@ -153,21 +158,24 @@ pub(super) fn render_pagination(list: &List, ctx: &ClosureCtx<'_>, sink: &mut Re
     let nav = markup::nav_attrs(Size::Sm, &texts.pagination.get(ctx))
         .class("kxed-pagination-simple")
         .class("kxed-list-pagination");
-    sink.buf.push_static("<nav");
-    nav.write_to(sink.buf);
-    sink.buf.push_static(">");
-    markup::render_list(sink, |sink| {
-        render_step(&texts.previous.get(ctx), previous.as_deref(), Step::Previous, sink);
-        if !state.query().uses_cursor() {
-            let current = match state.total_pages() {
-                Some(total) => format!("{} / {total}", state.query().page()),
-                None => state.query().page().to_string(),
-            };
-            markup::render_simple_pager(&current, sink);
-        }
-        render_step(&texts.next.get(ctx), next.as_deref(), Step::Next, sink);
-    });
-    sink.buf.push_static("</nav>");
+    view! {
+        <nav ..&nav>
+            {Lazy::new(|s| {
+                markup::render_list(s, |s| {
+                    render_step(&texts.previous.get(ctx), previous.as_deref(), Step::Previous, s);
+                    if !state.query().uses_cursor() {
+                        let current = match state.total_pages() {
+                            Some(total) => format!("{} / {total}", state.query().page()),
+                            None => state.query().page().to_string(),
+                        };
+                        markup::render_simple_pager(&current, s);
+                    }
+                    render_step(&texts.next.get(ctx), next.as_deref(), Step::Next, s);
+                });
+            })}
+        </nav>
+    }
+    .render_to(sink);
     push_style(sink, markup::pagination_style());
 }
 

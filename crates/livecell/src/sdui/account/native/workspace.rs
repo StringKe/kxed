@@ -3,7 +3,7 @@
 use super::hooks::{self, AccountHookView};
 use super::page::{AccountBlock, AccountNavItem};
 use crate::hooks::AccountHook;
-use crate::sdui::{icons, RenderSink, RenderSsr};
+use crate::sdui::{icons, view, Lazy, RenderSink, RenderSsr};
 
 pub(super) struct Parts<'a> {
     pub title: &'a str,
@@ -75,36 +75,49 @@ pub(super) fn render_cards(
     sink: &mut RenderSink<'_>,
 ) {
     let (lead, cards) = partition_blocks(blocks);
-    sink.buf.push_static("<div class=\"kxed-account-content\">");
-    hooks::render_slot(hook_view, AccountHook::PageBefore, sink);
-    if let Some(subheading) = subheading {
-        sink.buf.push_static("<p class=\"kxed-account-note\">");
-        sink.buf.push_escaped(subheading);
-        sink.buf.push_static("</p>");
-    }
-    hooks::render_feedback(feedback, sink);
-    for block in lead {
-        render_block(0, block, csrf, lang, hook_view, sink);
-    }
-    if !cards.is_empty() {
-        sink.buf.push_static("<div class=\"kxed-account-cards\">");
-        for (card_index, card) in cards.iter().enumerate() {
-            sink.buf
-                .push_static("<section class=\"kxed-account-card\" id=\"");
-            sink.buf.push_attr_escaped(&card_id(card_index));
-            sink.buf.push_static("\">");
-            for &(block_index, block) in &card.items {
-                render_block(block_index, block, csrf, lang, hook_view, sink);
+    let lead_ref = lead.as_slice();
+    let cards_ref = cards.as_slice();
+    let has_cards = !cards.is_empty();
+    view! {
+        <div class="kxed-account-content">
+            {Lazy::new(|s| hooks::render_slot(hook_view, AccountHook::PageBefore, s))}
+            @if let Some(subheading) = subheading {
+                <p class="kxed-account-note">{subheading}</p>
             }
-            sink.buf.push_static("</section>");
-        }
-        sink.buf.push_static("</div>");
+            {Lazy::new(|s| {
+                hooks::render_feedback(feedback, s);
+                for block in lead_ref {
+                    render_block(0, block, csrf, lang, hook_view, s);
+                }
+            })}
+            @if has_cards {
+                <div class="kxed-account-cards">
+                    {Lazy::new(|s| {
+                        for (card_index, card) in cards_ref.iter().enumerate() {
+                            let id = card_id(card_index);
+                            view! {
+                                <section class="kxed-account-card" id={&id}>
+                                    {Lazy::new(|s| {
+                                        for &(block_index, block) in &card.items {
+                                            render_block(block_index, block, csrf, lang, hook_view, s);
+                                        }
+                                    })}
+                                </section>
+                            }
+                            .render_to(s);
+                        }
+                    })}
+                </div>
+            }
+            {Lazy::new(|s| {
+                for view in after_cards {
+                    view.render_to(s);
+                }
+                hooks::render_slot(hook_view, AccountHook::PageAfter, s);
+            })}
+        </div>
     }
-    for view in after_cards {
-        view.render_to(sink);
-    }
-    hooks::render_slot(hook_view, AccountHook::PageAfter, sink);
-    sink.buf.push_static("</div>");
+    .render_to(sink);
 }
 
 pub(super) fn render(
@@ -117,102 +130,108 @@ pub(super) fn render(
     sink: &mut RenderSink<'_>,
 ) {
     let (lead, cards) = partition_blocks(blocks);
+    let lead_ref = lead.as_slice();
+    let cards_ref = cards.as_slice();
     let (href, label) = parts.back;
+    let title = parts.title;
+    let subheading = parts.subheading;
+    let brand = parts.brand;
+    let fallback_heading = parts.brand_title.unwrap_or(parts.title);
+    let feedback = parts.feedback;
+    let nav = parts.nav;
 
-    sink.buf
-        .push_static("<div class=\"kxed-account-workspace\"><header class=\"kxed-account-bar\"><div class=\"kxed-account-bar-inner\"><div class=\"kxed-account-brand\">");
-    if let Some(brand) = parts.brand {
-        brand.render_to(sink);
-    } else {
-        let heading = parts.brand_title.unwrap_or(parts.title);
-        sink.buf
-            .push_static("<span class=\"kxed-account-brand-fallback\"><span class=\"kxed-account-brand-mark\" aria-hidden=\"true\">");
-        icons::user().render_to(sink);
-        sink.buf
-            .push_static("</span><span class=\"kxed-account-brand-title\">");
-        sink.buf.push_escaped(heading);
-        sink.buf.push_static("</span></span>");
+    view! {
+        <div class="kxed-account-workspace">
+            <header class="kxed-account-bar">
+                <div class="kxed-account-bar-inner">
+                    <div class="kxed-account-brand">
+                        @if let Some(brand) = brand {
+                            {Lazy::new(|s| brand.render_to(s))}
+                        } else {
+                            <span class="kxed-account-brand-fallback">
+                                <span class="kxed-account-brand-mark" aria-hidden="true">
+                                    {icons::user()}
+                                </span>
+                                <span class="kxed-account-brand-title">{fallback_heading}</span>
+                            </span>
+                        }
+                    </div>
+                    <a class="kxed-button kxed-color-default kxed-account-back" href={href}>{label}</a>
+                </div>
+            </header>
+            <div class="kxed-account-shell">
+                <div class="kxed-account-intro">
+                    {Lazy::new(|s| hooks::render_slot(hook_view, AccountHook::PageBefore, s))}
+                    <h1 class="kxed-account-title">{title}</h1>
+                    @if let Some(subheading) = subheading {
+                        <p class="kxed-account-note">{subheading}</p>
+                    }
+                    {Lazy::new(|s| {
+                        hooks::render_feedback(feedback, s);
+                        for block in lead_ref {
+                            render_block(0, block, csrf, lang, hook_view, s);
+                        }
+                    })}
+                </div>
+                {Lazy::new(|s| hooks::render_slot(hook_view, AccountHook::WorkspaceNavBefore, s))}
+                <nav class="kxed-account-nav" aria-label={title}>
+                    {Lazy::new(|s| match nav {
+                        Some(items) => {
+                            for item in items {
+                                let divider = item.divider_before;
+                                let current = item.current.then_some("page");
+                                view! {
+                                    @if divider {
+                                        <span class="kxed-account-nav-divider" aria-hidden="true"></span>
+                                    }
+                                    <a class="kxed-account-nav-link" aria-current={current} href={item.href.as_str()}>
+                                        {item.label.as_str()}
+                                    </a>
+                                }
+                                .render_to(s);
+                            }
+                        }
+                        None => {
+                            for (index, card) in cards_ref.iter().enumerate() {
+                                if let Some(card_label) = card.label {
+                                    let href = format!("#{}", card_id(index));
+                                    view! {
+                                        <a class="kxed-account-nav-link" href={&href}>{card_label}</a>
+                                    }
+                                    .render_to(s);
+                                }
+                            }
+                        }
+                    })}
+                </nav>
+                {Lazy::new(|s| hooks::render_slot(hook_view, AccountHook::WorkspaceNavAfter, s))}
+                <div class="kxed-account-cards">
+                    {Lazy::new(|s| {
+                        for (card_index, card) in cards_ref.iter().enumerate() {
+                            let id = card_id(card_index);
+                            view! {
+                                <section class="kxed-account-card" id={&id}>
+                                    {Lazy::new(|s| {
+                                        for &(block_index, block) in &card.items {
+                                            render_block(block_index, block, csrf, lang, hook_view, s);
+                                        }
+                                    })}
+                                </section>
+                            }
+                            .render_to(s);
+                        }
+                    })}
+                </div>
+                {Lazy::new(|s| {
+                    for view in after_cards {
+                        view.render_to(s);
+                    }
+                    hooks::render_slot(hook_view, AccountHook::PageAfter, s);
+                })}
+            </div>
+        </div>
     }
-    sink.buf
-        .push_static("</div><a class=\"kxed-button kxed-color-default kxed-account-back\" href=\"");
-    sink.buf.push_attr_escaped(href);
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(label);
-    sink.buf
-        .push_static("</a></div></header><div class=\"kxed-account-shell\"><div class=\"kxed-account-intro\">");
-
-    hooks::render_slot(hook_view, AccountHook::PageBefore, sink);
-    sink.buf.push_static("<h1 class=\"kxed-account-title\">");
-    sink.buf.push_escaped(parts.title);
-    sink.buf.push_static("</h1>");
-    if let Some(subheading) = parts.subheading {
-        sink.buf.push_static("<p class=\"kxed-account-note\">");
-        sink.buf.push_escaped(subheading);
-        sink.buf.push_static("</p>");
-    }
-    hooks::render_feedback(parts.feedback, sink);
-    for block in lead {
-        render_block(0, block, csrf, lang, hook_view, sink);
-    }
-    sink.buf.push_static("</div>");
-
-    hooks::render_slot(hook_view, AccountHook::WorkspaceNavBefore, sink);
-    sink.buf
-        .push_static("<nav class=\"kxed-account-nav\" aria-label=\"");
-    sink.buf.push_attr_escaped(parts.title);
-    sink.buf.push_static("\">");
-    match parts.nav {
-        Some(items) => {
-            for item in items {
-                if item.divider_before {
-                    sink.buf
-                        .push_static("<span class=\"kxed-account-nav-divider\" aria-hidden=\"true\"></span>");
-                }
-                sink.buf.push_static("<a class=\"kxed-account-nav-link\"");
-                if item.current {
-                    sink.buf.push_static(" aria-current=\"page\"");
-                }
-                sink.buf.push_static(" href=\"");
-                sink.buf.push_attr_escaped(&item.href);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&item.label);
-                sink.buf.push_static("</a>");
-            }
-        }
-        None => {
-            for (index, card) in cards.iter().enumerate() {
-                if let Some(card_label) = card.label {
-                    sink.buf
-                        .push_static("<a class=\"kxed-account-nav-link\" href=\"#");
-                    sink.buf.push_attr_escaped(&card_id(index));
-                    sink.buf.push_static("\">");
-                    sink.buf.push_escaped(card_label);
-                    sink.buf.push_static("</a>");
-                }
-            }
-        }
-    }
-    sink.buf.push_static("</nav>");
-    hooks::render_slot(hook_view, AccountHook::WorkspaceNavAfter, sink);
-
-    sink.buf.push_static("<div class=\"kxed-account-cards\">");
-    for (card_index, card) in cards.iter().enumerate() {
-        sink.buf
-            .push_static("<section class=\"kxed-account-card\" id=\"");
-        sink.buf.push_attr_escaped(&card_id(card_index));
-        sink.buf.push_static("\">");
-        for &(block_index, block) in &card.items {
-            render_block(block_index, block, csrf, lang, hook_view, sink);
-        }
-        sink.buf.push_static("</section>");
-    }
-    sink.buf.push_static("</div>");
-
-    for view in after_cards {
-        view.render_to(sink);
-    }
-    hooks::render_slot(hook_view, AccountHook::PageAfter, sink);
-    sink.buf.push_static("</div></div>");
+    .render_to(sink);
 }
 
 pub(super) struct UserLine {
@@ -236,19 +255,19 @@ impl RenderSsr for UserLine {
             name => name,
         };
         let initial: String = shown.chars().take(1).collect();
-        sink.buf
-            .push_static("<p class=\"kxed-account-user\"><span class=\"kxed-account-avatar\" aria-hidden=\"true\">");
-        sink.buf.push_escaped(&initial);
-        sink.buf
-            .push_static("</span><span class=\"kxed-account-user-name\">");
-        sink.buf.push_escaped(shown);
-        sink.buf.push_static("</span>");
-        if shown != self.username {
-            sink.buf.push_static("<span>@");
-            sink.buf.push_escaped(&self.username);
-            sink.buf.push_static("</span>");
+        let show_handle = shown != self.username;
+        let handle = format!("@{}", self.username);
+        let handle_ref = handle.as_str();
+        view! {
+            <p class="kxed-account-user">
+                <span class="kxed-account-avatar" aria-hidden="true">{&initial}</span>
+                <span class="kxed-account-user-name">{shown}</span>
+                @if show_handle {
+                    <span>{handle_ref}</span>
+                }
+            </p>
         }
-        sink.buf.push_static("</p>");
+        .render_to(sink);
     }
 }
 

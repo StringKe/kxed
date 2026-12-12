@@ -235,7 +235,7 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
         crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main", sink);
     });
     assert!(
-        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">O</span>"),
+        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"><!--kx:t-->O<!--/kx:t--></span>"),
         "{html}"
     );
     let header = html
@@ -248,7 +248,7 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
         "分组头只有文字，不与条目抢图标列：{header}"
     );
     assert!(
-        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\">U</span>"),
+        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\"><!--kx:t-->U<!--/kx:t--></span>"),
         "{html}"
     );
     assert!(
@@ -263,11 +263,9 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
     assert_eq!(html.matches("role=\"tooltip\"").count(), 3, "{html}");
     assert_eq!(html.matches("data-placement=\"end\"").count(), 3, "{html}");
     for label in ["orders", "Users", "Sales"] {
-        assert_eq!(
-            html.matches(&format!(">{label}</span>")).count(),
-            2,
-            "label and tooltip: {html}"
-        );
+        let count = html.matches(&format!(">{label}</span>")).count()
+            + html.matches(&format!("<!--kx:t-->{label}<!--/kx:t--></span>")).count();
+        assert_eq!(count, 2, "label and tooltip: {html}");
     }
     assert!(html.contains("x-on:click=\"toggle()\""), "{html}");
     assert!(html.contains("x-data=\"kxedNavGroup()\""), "{html}");
@@ -289,7 +287,7 @@ fn same_initial_entries_get_distinct_marks_and_badge_counts_join_the_collapsed_n
     });
     for mark in ["订单", "订统"] {
         let expected =
-            format!("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">{mark}</span>");
+            format!("<span class=\"kxed-nav-initial\" aria-hidden=\"true\"><!--kx:t-->{mark}<!--/kx:t--></span>");
         assert!(html.contains(&expected), "{html}");
     }
     assert!(html.contains(">订单 (12)</span>"), "{html}");

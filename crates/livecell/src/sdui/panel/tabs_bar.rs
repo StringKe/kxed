@@ -5,7 +5,7 @@ use crate::hooks::ShellHook;
 use crate::sdui::panel::hook_slots::wrap_shell;
 use crate::sdui::panel::scroll_edges;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 关闭按钮的可访问名由这段文字与标签链接拼成（`aria-labelledby`），读屏读出「关闭 订单」。
 const CLOSE_LABEL_ID: &str = "kxed-panel-tabs-close";
@@ -39,33 +39,31 @@ impl TabsBar<'_> {
                 }
                 bar_attrs = bar_attrs.attr("x-data", "kxedTabsBar()");
 
-                sink.buf.push_static("<div");
-                bar_attrs.write_to(sink.buf);
-                sink.buf.push_static("><nav class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_SCROLL_EDGES.default_classes());
-                sink.buf.push_static("\" x-ref=\"edges\" aria-label=\"");
-                sink.buf.push_attr_escaped(&ctx.sdui("sdui-panel-tabs"));
-                sink.buf.push_static("\">");
-                scroll_edges::push_arrow(sink, "start");
-                sink.buf.push_static("<ul class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_TABS_LIST.default_classes());
-                sink.buf.push_static("\" x-ref=\"list\"></ul>");
-                scroll_edges::push_arrow(sink, "end");
-                sink.buf.push_static("</nav><span id=\"");
-                sink.buf.push_static(CLOSE_LABEL_ID);
-                sink.buf.push_static("\" class=\"kxed-sr-only\">");
-                sink.buf
-                    .push_escaped(&ctx.sdui("sdui-panel-tab-close"));
-                sink.buf.push_static("</span><button type=\"button\" class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_TABS_CLOSE_OTHERS.default_classes());
-                sink.buf
-                    .push_static("\" x-ref=\"others\" x-on:click=\"closeOthers()\">");
-                sink.buf
-                    .push_escaped(&ctx.sdui("sdui-panel-tabs-close-others"));
-                sink.buf.push_static("</button></div>");
+                let edges_class = ElementKind::PANEL_SCROLL_EDGES.default_classes();
+                let list_class = ElementKind::PANEL_TABS_LIST.default_classes();
+                let close_others_class = ElementKind::PANEL_TABS_CLOSE_OTHERS.default_classes();
+                let tabs_label = ctx.sdui("sdui-panel-tabs");
+                let close_label = ctx.sdui("sdui-panel-tab-close");
+                let close_others_label = ctx.sdui("sdui-panel-tabs-close-others");
+                view! {
+                    <div ..&bar_attrs>
+                        <nav class={edges_class} x-ref="edges" aria-label={&tabs_label}>
+                            {Lazy::new(|s| scroll_edges::push_arrow(s, "start"))}
+                            <ul class={list_class} x-ref="list"></ul>
+                            {Lazy::new(|s| scroll_edges::push_arrow(s, "end"))}
+                        </nav>
+                        <span id={CLOSE_LABEL_ID} class="kxed-sr-only">{&close_label}</span>
+                        <button
+                            type="button"
+                            class={close_others_class}
+                            x-ref="others"
+                            x-on:click="closeOthers()"
+                        >
+                            {&close_others_label}
+                        </button>
+                    </div>
+                }
+                .render_to(sink);
 
                 push_style(sink, crate::sdui::style!(file: "assets/panel-tabs.css"));
                 scroll_edges::push_scroll_edges_style(sink);

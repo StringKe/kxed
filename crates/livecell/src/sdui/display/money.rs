@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::value::cell_text;
-use crate::sdui::{RenderSink};
+use crate::sdui::{view, RenderSink, RenderSsr};
 use kxed_utils::money::{
     format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128, Currency,
 };
@@ -162,20 +162,21 @@ fn render_money_span(
     } else {
         ("zero", "kxed-money-zero")
     };
-    sink.buf.push_static("<span class=\"kxed-money-value");
-    if colored {
-        sink.buf.push_static(" ");
-        sink.buf.push_static(semantic_class);
+    let class = if colored {
+        format!("kxed-money-value {semantic_class}")
+    } else {
+        "kxed-money-value".to_string()
+    };
+    let unknown = unknown_currency.then_some("true");
+    view! {
+        <span
+            class={&class}
+            style="font-variant-numeric:tabular-nums"
+            data-kxed-money-sign={sign_state}
+            data-kxed-money-unknown-currency={unknown}
+        >
+            {text}
+        </span>
     }
-    sink.buf
-        .push_static("\" style=\"font-variant-numeric:tabular-nums\" data-kxed-money-sign=\"");
-    sink.buf.push_static(sign_state);
-    sink.buf.push_static("\"");
-    if unknown_currency {
-        sink.buf
-            .push_static(" data-kxed-money-unknown-currency=\"true\"");
-    }
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(text);
-    sink.buf.push_static("</span>");
+    .render_to(sink);
 }

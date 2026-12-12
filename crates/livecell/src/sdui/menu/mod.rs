@@ -9,10 +9,11 @@ pub use item::MenuItem;
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode, Size,
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
 };
 use crate::sdui::{
-    push_assets, push_style, Action, AttrBagExt, Lazy, Link, Popconfirm, PostForm, RenderSink,
+    push_assets, push_style, view, Action, AttrBag, AttrBagExt, Lazy, Link, Popconfirm, PostForm,
+    PreEscaped, RenderSink, RenderSsr,
 };
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
@@ -152,46 +153,53 @@ impl Menu {
         let rows_html = rows_buf.into_string();
         let trigger_id = format!("{panel_id}-trigger");
         let tooltip_key = format!("{panel_id}-tooltip");
+        let livecell_key = format!("menu:{token}");
+        let placement = self.placement.token();
+        let size = self.chrome.size.get(ctx).data_value();
+        let mut transition_attrs = AttrBag::new();
+        for (name, value) in DROPDOWN_TRANSITION {
+            transition_attrs = transition_attrs.attr(name, value);
+        }
+        let transition_attrs = &transition_attrs;
+        let livecell_key = livecell_key.as_str();
+        let panel_id = panel_id.as_str();
+        let trigger_id = trigger_id.as_str();
+        let tooltip_key = tooltip_key.as_str();
+        let rows_html = rows_html.as_str();
         self.chrome.wrap_dropdown_tooltip(
             ctx,
-            &tooltip_key,
+            tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
-                sink.buf
-                    .push_static("<div class=\"kxed-menu\" data-livecell-menu=\"\" data-livecell-key=\"menu:");
-                sink.buf.push_attr_escaped(&token);
-                sink.buf.push_static("\" x-data=\"");
-                sink.buf.push_attr_escaped(STATE);
-                sink.buf.push_static(
-                    "\" x-on:click.outside=\"close()\" x-on:click=\"select($event)\" x-on:keydown.escape=\"escape($event)\" x-on:keydown.tab=\"tab($event)\">",
-                );
-                self.render_trigger(ctx, &trigger_id, &panel_id, &tooltip_key, sink);
-                sink.buf.push_static("<div id=\"");
-                sink.buf.push_attr_escaped(&panel_id);
-                sink.buf
-                    .push_static("\" class=\"kxed-menu-panel\" data-placement=\"");
-                sink.buf.push_static(self.placement.token());
-                sink.buf.push_static("\" role=\"menu\" aria-labelledby=\"");
-                sink.buf.push_attr_escaped(&trigger_id);
-                sink.buf.push_static("\" tabindex=\"-1\" x-ref=\"");
-                sink.buf.push_static(PANEL_REF);
-                sink.buf.push_static("\" x-show=\"open\" x-cloak=\"\"");
-                if let Some(size) = self.chrome.size.get(ctx).data_value() {
-                    sink.buf.push_static(" data-");
-                    sink.buf.push_static(Size::DATA);
-                    sink.buf.push_static("=\"");
-                    sink.buf.push_attr_escaped(size);
-                    sink.buf.push_static("\"");
+                view! {
+                    <div
+                        class="kxed-menu"
+                        data-livecell-menu=""
+                        data-livecell-key={livecell_key}
+                        x-data={STATE}
+                        x-on:click.outside="close()"
+                        x-on:click="select($event)"
+                        x-on:keydown.escape="escape($event)"
+                        x-on:keydown.tab="tab($event)"
+                    >
+                        {Lazy::new(|s| self.render_trigger(ctx, trigger_id, panel_id, tooltip_key, s))}
+                        <div
+                            id={panel_id}
+                            class="kxed-menu-panel"
+                            data-placement={placement}
+                            role="menu"
+                            aria-labelledby={trigger_id}
+                            tabindex="-1"
+                            x-ref={PANEL_REF}
+                            x-show="open"
+                            x-cloak=""
+                            data-kxed-size={size}
+                            ..transition_attrs
+                        >
+                            {PreEscaped(rows_html)}
+                        </div>
+                    </div>
                 }
-                for (name, value) in DROPDOWN_TRANSITION {
-                    sink.buf.push_static(" ");
-                    sink.buf.push_static(name);
-                    sink.buf.push_static("=\"");
-                    sink.buf.push_attr_escaped(value);
-                    sink.buf.push_static("\"");
-                }
-                sink.buf.push_static(">");
-                sink.buf.push_raw(&rows_html);
-                sink.buf.push_static("</div></div>");
+                .render_to(sink);
                 push_style(sink, menu_style());
                 push_assets(sink, &self.chrome.assets);
             }),
@@ -230,14 +238,15 @@ impl Menu {
             .attr("x-on:click", "toggle()")
             .attr("x-on:keydown.arrow-down.prevent", "openAt(false)")
             .attr("x-on:keydown.arrow-up.prevent", "openAt(true)");
-        sink.buf.push_static("<button");
-        attributes.write_to(sink.buf);
-        sink.buf.push_static(">");
-        match &self.trigger {
-            Some(content) => content.render(ctx, sink),
-            None => self.chrome.content(ctx, sink),
+        view! {
+            <button ..&attributes>
+                {Lazy::new(|s| match &self.trigger {
+                    Some(content) => content.render(ctx, s),
+                    None => self.chrome.content(ctx, s),
+                })}
+            </button>
         }
-        sink.buf.push_static("</button>");
+        .render_to(sink);
     }
 }
 

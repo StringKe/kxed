@@ -5,7 +5,7 @@ use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::widgets::{render_widget, Widget};
 use crate::sdui::{
-    Lazy, LiveComponent, RenderCtx, RenderSink, RenderSsr, StatusView, Style, ViewState,
+    view, Lazy, LiveComponent, RenderCtx, RenderSink, RenderSsr, StatusView, Style, ViewState,
 };
 use serde_json::Value;
 
@@ -202,26 +202,29 @@ impl Dashboard {
                     .filter(|id| !id.is_empty())
             }),
         };
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::RESOURCE_DASHBOARD.default_classes());
-        sink.buf.push_static("\">");
-        if let Some(rc) = render_ctx {
-            rc.render_hook_to(DashboardHook::HeaderWidgetsBefore, payload, sink);
+        let dashboard_class = ElementKind::RESOURCE_DASHBOARD.default_classes();
+        view! {
+            <div class={dashboard_class}>
+                {Lazy::new(|s| {
+                    if let Some(rc) = render_ctx {
+                        rc.render_hook_to(DashboardHook::HeaderWidgetsBefore, payload, s);
+                    }
+                    self.render_section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx, s);
+                    if let Some(rc) = render_ctx {
+                        rc.render_hook_to(DashboardHook::HeaderWidgetsAfter, payload, s);
+                    }
+                    self.render_section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx, s);
+                    if let Some(rc) = render_ctx {
+                        rc.render_hook_to(DashboardHook::FooterWidgetsBefore, payload, s);
+                    }
+                    self.render_section(ElementKind::RESOURCE_DASHBOARD_FOOTER, &self.footer, ctx, s);
+                    if let Some(rc) = render_ctx {
+                        rc.render_hook_to(DashboardHook::FooterWidgetsAfter, payload, s);
+                    }
+                })}
+            </div>
         }
-        self.render_section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx, sink);
-        if let Some(rc) = render_ctx {
-            rc.render_hook_to(DashboardHook::HeaderWidgetsAfter, payload, sink);
-        }
-        self.render_section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx, sink);
-        if let Some(rc) = render_ctx {
-            rc.render_hook_to(DashboardHook::FooterWidgetsBefore, payload, sink);
-        }
-        self.render_section(ElementKind::RESOURCE_DASHBOARD_FOOTER, &self.footer, ctx, sink);
-        if let Some(rc) = render_ctx {
-            rc.render_hook_to(DashboardHook::FooterWidgetsAfter, payload, sink);
-        }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 
     fn render_section(
@@ -236,29 +239,30 @@ impl Dashboard {
         }
         let mut ordered: Vec<&Slot> = slots.iter().collect();
         ordered.sort_by_key(|slot| slot.sort);
-        sink.buf.push_static("<div class=\"");
-        match self.columns.style() {
-            Some(style) => {
-                sink.buf
-                    .push_attr_escaped(ElementKind::GRID.default_classes());
-                sink.buf.push_static(" ");
-                sink.buf.push_attr_escaped(kind.default_classes());
-                sink.buf.push_static("\" style=\"");
-                sink.buf.push_attr_escaped(&style);
-                sink.buf.push_static("\">");
-            }
-            None => {
-                sink.buf
-                    .push_attr_escaped(ElementKind::WIDGETS.default_classes());
-                sink.buf.push_static(" ");
-                sink.buf.push_attr_escaped(kind.default_classes());
-                sink.buf.push_static("\">");
-            }
+        let style = self.columns.style();
+        let class = match &style {
+            Some(_) => format!(
+                "{} {}",
+                ElementKind::GRID.default_classes(),
+                kind.default_classes()
+            ),
+            None => format!(
+                "{} {}",
+                ElementKind::WIDGETS.default_classes(),
+                kind.default_classes()
+            ),
+        };
+        let ordered_ref = &ordered;
+        view! {
+            <div class={&class} style={style.as_deref()}>
+                {Lazy::new(|s| {
+                    for slot in ordered_ref {
+                        render_widget(slot.widget.as_ref(), ctx, s);
+                    }
+                })}
+            </div>
         }
-        for slot in ordered {
-            render_widget(slot.widget.as_ref(), ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 }
 

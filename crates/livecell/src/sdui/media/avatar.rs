@@ -3,7 +3,7 @@
 use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr};
 
 /// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
 const PALETTE: [Color; 5] = [
@@ -72,42 +72,29 @@ impl Avatar {
             .color
             .as_ref()
             .map_or_else(|| avatar_color(&name), |color| color.get(ctx));
-        sink.buf.push_static("<span class=\"");
-        sink.buf.push_attr_escaped(AVATAR.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_attr_escaped(color.class());
+        let mut class = format!("{} {}", AVATAR.default_classes(), color.class());
         if !self.circle {
-            sink.buf.push_static(" ");
-            sink.buf.push_attr_escaped(AVATAR_SQUARE.default_classes());
+            class.push(' ');
+            class.push_str(AVATAR_SQUARE.default_classes());
         }
-        sink.buf.push_static("\" role=\"img\" aria-label=\"");
-        sink.buf.push_attr_escaped(&label);
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size.get(ctx).data_value() {
-            sink.buf.push_static(" data-");
-            sink.buf.push_static(Size::DATA);
-            sink.buf.push_static("=\"");
-            sink.buf.push_attr_escaped(size);
-            sink.buf.push_static("\"");
+        let size = self.size.get(ctx).data_value();
+        let fallback_class = AVATAR_FALLBACK.default_classes();
+        let fallback_text = initials(&name);
+        let image_src = self
+            .src
+            .as_ref()
+            .map(|src| src.get(ctx))
+            .filter(|source| !source.is_empty() && crate::sdui::url::is_safe_href(source));
+        let image_class = AVATAR_IMAGE.default_classes();
+        view! {
+            <span class={&class} role="img" aria-label={&label} data-kxed-size={size}>
+                <span class={fallback_class} aria-hidden="true">{&fallback_text}</span>
+                @if let Some(source) = &image_src {
+                    <img class={image_class} src={source.as_str()} alt="" loading="lazy" data-livecell-hide-broken="">
+                }
+            </span>
         }
-        sink.buf.push_static("><span class=\"");
-        sink.buf
-            .push_attr_escaped(AVATAR_FALLBACK.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\">");
-        sink.buf.push_escaped(&initials(&name));
-        sink.buf.push_static("</span>");
-        if let Some(src) = &self.src {
-            let source = src.get(ctx);
-            if !source.is_empty() && crate::sdui::url::is_safe_href(&source) {
-                sink.buf.push_static("<img class=\"");
-                sink.buf.push_attr_escaped(AVATAR_IMAGE.default_classes());
-                sink.buf.push_static("\" src=\"");
-                sink.buf.push_attr_escaped(&source);
-                sink.buf
-                    .push_static("\" alt=\"\" loading=\"lazy\" data-livecell-hide-broken=\"\">");
-            }
-        }
-        sink.buf.push_static("</span>");
+        .render_to(sink);
         push_style(sink, media_style());
     }
 
@@ -128,33 +115,20 @@ pub(crate) fn decorative(
     slot: ElementKind,
     sink: &mut RenderSink<'_>,
 ) {
-    sink.buf.push_static("<span class=\"");
-    sink.buf.push_attr_escaped(AVATAR.default_classes());
-    sink.buf.push_static(" ");
-    sink.buf.push_attr_escaped(slot.default_classes());
-    sink.buf.push_static("\" aria-hidden=\"true\"");
-    if let Some(size) = size.data_value() {
-        sink.buf.push_static(" data-");
-        sink.buf.push_static(Size::DATA);
-        sink.buf.push_static("=\"");
-        sink.buf.push_attr_escaped(size);
-        sink.buf.push_static("\"");
+    let class = format!("{} {}", AVATAR.default_classes(), slot.default_classes());
+    let size = size.data_value();
+    let fallback_class = AVATAR_FALLBACK.default_classes();
+    let safe_src = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src));
+    let image_class = AVATAR_IMAGE.default_classes();
+    view! {
+        <span class={&class} aria-hidden="true" data-kxed-size={size}>
+            <span class={fallback_class}>{initials}</span>
+            @if let Some(src) = safe_src {
+                <img class={image_class} src={src} alt="" loading="lazy" data-livecell-hide-broken="">
+            }
+        </span>
     }
-    sink.buf.push_static("><span class=\"");
-    sink.buf
-        .push_attr_escaped(AVATAR_FALLBACK.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(initials);
-    sink.buf.push_static("</span>");
-    if let Some(src) = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src)) {
-        sink.buf.push_static("<img class=\"");
-        sink.buf.push_attr_escaped(AVATAR_IMAGE.default_classes());
-        sink.buf.push_static("\" src=\"");
-        sink.buf.push_attr_escaped(src);
-        sink.buf
-            .push_static("\" alt=\"\" loading=\"lazy\" data-livecell-hide-broken=\"\">");
-    }
-    sink.buf.push_static("</span>");
+    .render_to(sink);
     push_style(sink, media_style());
 }
 

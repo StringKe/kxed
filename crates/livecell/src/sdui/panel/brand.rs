@@ -2,7 +2,8 @@
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{
-    escape_attr_into, push_style, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr,
+    push_style, render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
+    RenderSsr,
 };
 
 #[derive(Clone)]
@@ -113,46 +114,41 @@ impl Brand {
         if frame.wordmark {
             attrs = attrs.data("kxed-wordmark", "");
         }
-        if is_link {
-            sink.buf.push_static("<a");
-            attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-        } else {
-            sink.buf.push_static("<div");
-            attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-        }
-        match &self.logo {
-            Some(logo) => {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::BRAND_LOGO.default_classes());
-                sink.buf.push_static("\" aria-hidden=\"true\">");
-                logo.get(ctx).render_to(sink);
-                sink.buf.push_static("</span>");
+        let attrs_ref = &attrs;
+        let name_ref = name.as_str();
+        let logo_class = ElementKind::BRAND_LOGO.default_classes();
+        let wordmark_class = ElementKind::BRAND_WORDMARK.default_classes();
+        let name_class = ElementKind::BRAND_NAME.default_classes();
+        let logo_val = self.logo.as_ref().map(|l| l.get(ctx));
+        let logo_ref = logo_val.as_ref();
+        let wordmark_val = self.wordmark.as_ref().map(|w| w.get(ctx));
+        let wordmark_ref = wordmark_val.as_ref();
+        let render_body = Lazy::new(|s: &mut RenderSink<'_>| {
+            view! {
+                @if let Some(logo) = logo_ref {
+                    <span class={logo_class} aria-hidden="true">{logo}</span>
+                } else {
+                    {Lazy::new(|inner| render_initial(name_ref, inner))}
+                }
+                @if let Some(wordmark) = wordmark_ref {
+                    <span class={wordmark_class} aria-hidden="true">{wordmark}</span>
+                }
+                @if !hidden {
+                    <span class={name_class}>{name_ref}</span>
+                }
             }
-            None => render_initial(&name, sink),
-        }
-        if let Some(wordmark) = &self.wordmark {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::BRAND_WORDMARK.default_classes());
-            sink.buf.push_static("\" aria-hidden=\"true\">");
-            wordmark.get(ctx).render_to(sink);
-            sink.buf.push_static("</span>");
-        }
-        if !hidden {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::BRAND_NAME.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&name);
-            sink.buf.push_static("</span>");
-        }
+            .render_to(s);
+        });
         if is_link {
-            sink.buf.push_static("</a>");
+            view! {
+                <a ..attrs_ref>{&render_body}</a>
+            }
+            .render_to(sink);
         } else {
-            sink.buf.push_static("</div>");
+            view! {
+                <div ..attrs_ref>{&render_body}</div>
+            }
+            .render_to(sink);
         }
         push_style(sink, crate::sdui::style!(file: "assets/panel-brand.css"));
     }
@@ -172,30 +168,25 @@ fn images(
 ) -> Closure<PreEscaped<String>> {
     Closure::new(move |ctx: &ClosureCtx<'_>| {
         let alt = alt.as_ref().map(|alt| alt.get(ctx)).unwrap_or_default();
-        let mut out = String::new();
-        let mut push_img = |src: String, class: Option<&str>| {
-            if !crate::sdui::url::is_safe_href(&src) {
-                return;
+        let alt_ref = alt.as_str();
+        let out = render_to_string(|sink| {
+            let push_img = |src: String, class: Option<&str>, sink: &mut RenderSink<'_>| {
+                if !crate::sdui::url::is_safe_href(&src) {
+                    return;
+                }
+                view! {
+                    <img class={class} src={&src} alt={alt_ref} decoding="async">
+                }
+                .render_to(sink);
+            };
+            match &dark {
+                Some(dark) => {
+                    push_img(light.get(ctx), Some("kxed-brand-light"), sink);
+                    push_img(dark.get(ctx), Some("kxed-brand-dark"), sink);
+                }
+                None => push_img(light.get(ctx), None, sink),
             }
-            out.push_str("<img");
-            if let Some(class) = class {
-                out.push_str(" class=\"");
-                escape_attr_into(&mut out, class);
-                out.push('"');
-            }
-            out.push_str(" src=\"");
-            escape_attr_into(&mut out, &src);
-            out.push_str("\" alt=\"");
-            escape_attr_into(&mut out, &alt);
-            out.push_str("\" decoding=\"async\">");
-        };
-        match &dark {
-            Some(dark) => {
-                push_img(light.get(ctx), Some("kxed-brand-light"));
-                push_img(dark.get(ctx), Some("kxed-brand-dark"));
-            }
-            None => push_img(light.get(ctx), None),
-        }
+        });
         PreEscaped(out)
     })
 }
@@ -206,10 +197,9 @@ fn render_initial(name: &str, sink: &mut RenderSink<'_>) {
         return;
     };
     let upper: String = first.to_uppercase().collect();
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::BRAND_INITIAL.default_classes());
-    sink.buf.push_static("\" aria-hidden=\"true\">");
-    sink.buf.push_escaped(&upper);
-    sink.buf.push_static("</span>");
+    let initial_class = ElementKind::BRAND_INITIAL.default_classes();
+    view! {
+        <span class={initial_class} aria-hidden="true">{&upper}</span>
+    }
+    .render_to(sink);
 }

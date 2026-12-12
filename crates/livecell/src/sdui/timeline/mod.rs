@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
     SchemaComponent, SchemaNode, Size,
 };
-use crate::sdui::{push_assets, push_style, Assets, RenderSink};
+use crate::sdui::{push_assets, push_style, view, Assets, Lazy, RenderSink, RenderSsr};
 
 pub const TIMELINE: ElementKind = ElementKind::new("kxed-timeline");
 pub const TIMELINE_ITEM: ElementKind = ElementKind::new("kxed-timeline-item");
@@ -120,36 +120,27 @@ impl Timeline {
             .collect();
         let pending_index = visible.len();
 
-        sink.buf.push_static("<ol class=\"");
-        sink.buf.push_attr_escaped(TIMELINE.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_static(self.mode.class());
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size.get(ctx).data_value() {
-            sink.buf.push_static(" data-");
-            sink.buf.push_static(Size::DATA);
-            sink.buf.push_static("=\"");
-            sink.buf.push_attr_escaped(size);
-            sink.buf.push_static("\"");
+        let ol_class = format!("{} {}", TIMELINE.default_classes(), self.mode.class());
+        let size = self.size.get(ctx).data_value();
+        let label = self.label.as_ref().map(|label| label.get(ctx));
+        view! {
+            <ol class={&ol_class} data-kxed-size={size} aria-label={label.as_deref()}>
+                {Lazy::new(|s| {
+                    if self.reverse {
+                        self.render_pending_item(ctx, pending_index, s);
+                        for &(index, item) in visible.iter().rev() {
+                            item.render(ctx, self.side(item, index), s);
+                        }
+                    } else {
+                        for &(index, item) in &visible {
+                            item.render(ctx, self.side(item, index), s);
+                        }
+                        self.render_pending_item(ctx, pending_index, s);
+                    }
+                })}
+            </ol>
         }
-        if let Some(label) = &self.label {
-            sink.buf.push_static(" aria-label=\"");
-            sink.buf.push_attr_escaped(&label.get(ctx));
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static(">");
-        if self.reverse {
-            self.render_pending_item(ctx, pending_index, sink);
-            for &(index, item) in visible.iter().rev() {
-                item.render(ctx, self.side(item, index), sink);
-            }
-        } else {
-            for &(index, item) in &visible {
-                item.render(ctx, self.side(item, index), sink);
-            }
-            self.render_pending_item(ctx, pending_index, sink);
-        }
-        sink.buf.push_static("</ol>");
+        .render_to(sink);
         push_style(sink, timeline_style());
         push_assets(sink, &self.assets);
     }
@@ -177,32 +168,34 @@ impl Timeline {
             TimelineMode::Alternate if index % 2 == 1 => TimelineSide::Start,
             _ => TimelineSide::End,
         };
-        sink.buf.push_static("<li class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_ITEM.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf
-            .push_attr_escaped(TIMELINE_PENDING.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_static(side.class());
-        sink.buf.push_static("\" aria-busy=\"true\"><div class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_RAIL.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\"><span class=\"");
-        sink.buf.push_attr_escaped(TIMELINE_DOT.default_classes());
-        if self.pending_dot.is_none() {
-            sink.buf.push_static(" kxed-timeline-spinner");
+        let item_class = format!(
+            "{} {} {}",
+            TIMELINE_ITEM.default_classes(),
+            TIMELINE_PENDING.default_classes(),
+            side.class()
+        );
+        let rail_class = TIMELINE_RAIL.default_classes();
+        let dot_class = if self.pending_dot.is_none() {
+            format!("{} kxed-timeline-spinner", TIMELINE_DOT.default_classes())
+        } else {
+            TIMELINE_DOT.default_classes().to_string()
+        };
+        let content_class = TIMELINE_CONTENT.default_classes();
+        view! {
+            <li class={&item_class} aria-busy="true">
+                <div class={rail_class} aria-hidden="true">
+                    <span class={&dot_class}>
+                        {Lazy::new(|s| {
+                            if let Some(dot) = &self.pending_dot {
+                                dot.render(ctx, s);
+                            }
+                        })}
+                    </span>
+                </div>
+                <div class={content_class} role="status">{&text}</div>
+            </li>
         }
-        sink.buf.push_static("\">");
-        if let Some(dot) = &self.pending_dot {
-            dot.render(ctx, sink);
-        }
-        sink.buf.push_static("</span></div><div class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_CONTENT.default_classes());
-        sink.buf.push_static("\" role=\"status\">");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</div></li>");
+        .render_to(sink);
     }
 }
 

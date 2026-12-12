@@ -6,7 +6,8 @@ use crate::sdui::panel::hook_slots::{
 };
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaNode};
 use crate::sdui::{
-    push_assets, render_with_assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    push_assets, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
+    RenderSsr,
 };
 
 impl PageLayout {
@@ -26,22 +27,25 @@ impl PageLayout {
         if let Some(doc_title) = self.document_title(ctx, None) {
             root_attrs = root_attrs.data("kxed-title", doc_title);
         }
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        Self::render_skip_link(ctx, sink);
-        render_shell_hook(ctx, ShellHook::LayoutStart, sink);
-        self.render_header(ctx, sink);
-        self.render_main(
-            ctx,
-            "kxed-page-main",
-            "kxed-page-content-inner",
-            PreEscaped(""),
-            sink,
-        );
-        self.render_footer(ctx, sink);
-        render_shell_hook(ctx, ShellHook::LayoutEnd, sink);
-        sink.buf.push_static("</div>");
+        view! {
+            <div ..&root_attrs>
+                {Lazy::new(|s| {
+                    Self::render_skip_link(ctx, s);
+                    render_shell_hook(ctx, ShellHook::LayoutStart, s);
+                    self.render_header(ctx, s);
+                    self.render_main(
+                        ctx,
+                        "kxed-page-main",
+                        "kxed-page-content-inner",
+                        PreEscaped(""),
+                        s,
+                    );
+                    self.render_footer(ctx, s);
+                    render_shell_hook(ctx, ShellHook::LayoutEnd, s);
+                })}
+            </div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.assets);
     }
 
@@ -50,11 +54,11 @@ impl PageLayout {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        sink.buf
-            .push_static("<a class=\"kxed-sr-only-focusable\" href=\"#kxed-main-content\">");
-        sink.buf
-            .push_escaped(&ctx.sdui("sdui-panel-skip-to-content"));
-        sink.buf.push_static("</a>");
+        let label = ctx.sdui("sdui-panel-skip-to-content");
+        view! {
+            <a class="kxed-sr-only-focusable" href="#kxed-main-content">{&label}</a>
+        }
+        .render_to(sink);
     }
 
     /// 按页标题与品牌名组合文档标题，供 `data-kxed-title` 同步浏览器标签页标题。
@@ -80,16 +84,19 @@ impl PageLayout {
         class: &str,
         sink: &mut RenderSink<'_>,
     ) {
-        sink.buf.push_static("<div class=\"");
-        sink.buf.push_attr_escaped(class);
-        sink.buf.push_static("\">");
-        render_shell_hook(ctx, ShellHook::TopbarEndStart, sink);
-        render_slots(&self.header_end, ctx, sink);
-        if let Some(switch) = &self.theme_switch {
-            switch.render_with_context(ctx, sink);
+        view! {
+            <div class={class}>
+                {Lazy::new(|s| {
+                    render_shell_hook(ctx, ShellHook::TopbarEndStart, s);
+                    render_slots(&self.header_end, ctx, s);
+                    if let Some(switch) = &self.theme_switch {
+                        switch.render_with_context(ctx, s);
+                    }
+                    render_shell_hook(ctx, ShellHook::TopbarEnd, s);
+                })}
+            </div>
         }
-        render_shell_hook(ctx, ShellHook::TopbarEnd, sink);
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 
     /// 供 `PageLayout` / `AppLayout` / `PanelLayout` 共用的主内容区底座（内容宽度、前置导航、页头、Schema 与子元素）。
@@ -101,28 +108,30 @@ impl PageLayout {
         leading: impl RenderSsr,
         sink: &mut RenderSink<'_>,
     ) {
-        sink.buf
-            .push_static("<main id=\"kxed-main-content\" tabindex=\"-1\" class=\"");
-        sink.buf.push_attr_escaped(main_class);
-        sink.buf.push_static("\"><div class=\"");
-        sink.buf.push_attr_escaped(inner_class);
-        sink.buf.push_static("\" data-kxed-content-width=\"");
-        sink.buf.push_attr_escaped(self.width.name());
-        sink.buf.push_static("\">");
-        leading.render_to(sink);
-        render_page_hook(ctx, PageHook::ContentBefore, sink);
+        let width_name = self.width.name();
         let own_page = !has_inner_page(ctx);
-        if own_page {
-            render_page_hook(ctx, PageHook::PageStart, sink);
+        let leading_ref = &leading;
+        view! {
+            <main id="kxed-main-content" tabindex="-1" class={main_class}>
+                <div class={inner_class} data-kxed-content-width={width_name}>
+                    {leading_ref}
+                    {Lazy::new(|s| {
+                        render_page_hook(ctx, PageHook::ContentBefore, s);
+                        if own_page {
+                            render_page_hook(ctx, PageHook::PageStart, s);
+                        }
+                        self.render_page_heading(ctx, s);
+                        self.schema.get(ctx).render(ctx, s);
+                        render_slots(&self.children, ctx, s);
+                        if own_page {
+                            render_page_hook(ctx, PageHook::PageEnd, s);
+                        }
+                        render_page_hook(ctx, PageHook::ContentAfter, s);
+                    })}
+                </div>
+            </main>
         }
-        self.render_page_heading(ctx, sink);
-        self.schema.get(ctx).render(ctx, sink);
-        render_slots(&self.children, ctx, sink);
-        if own_page {
-            render_page_hook(ctx, PageHook::PageEnd, sink);
-        }
-        render_page_hook(ctx, PageHook::ContentAfter, sink);
-        sink.buf.push_static("</div></main>");
+        .render_to(sink);
     }
 
     pub(in crate::sdui::panel) fn render_page_heading(
@@ -137,25 +146,22 @@ impl PageLayout {
             sink.assets.extend_assets(&actions_assets);
             return;
         }
+        let heading_ref = heading.as_deref();
+        let subheading_ref = subheading.as_deref();
+        let heading_class = ElementKind::PANEL_HEADING.default_classes();
+        let subheading_class = ElementKind::PANEL_SUBHEADING.default_classes();
         let titles = Lazy(|sink: &mut RenderSink<'_>| {
-            sink.buf.push_static("<div>");
-            if let Some(h) = &heading {
-                sink.buf.push_static("<h1 class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_HEADING.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(h);
-                sink.buf.push_static("</h1>");
+            view! {
+                <div>
+                    @if let Some(h) = heading_ref {
+                        <h1 class={heading_class}>{h}</h1>
+                    }
+                    @if let Some(s) = subheading_ref {
+                        <p class={subheading_class}>{s}</p>
+                    }
+                </div>
             }
-            if let Some(s) = &subheading {
-                sink.buf.push_static("<p class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::PANEL_SUBHEADING.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(s);
-                sink.buf.push_static("</p>");
-            }
-            sink.buf.push_static("</div>");
+            .render_to(sink);
         });
         let actions = Lazy(|sink: &mut RenderSink<'_>| {
             sink.buf.push_raw(&actions_html);
@@ -185,41 +191,58 @@ impl PageLayout {
             sink.assets.extend_assets(&end_assets);
             return;
         }
+        let hook_start_ref = hook_start.as_ref();
+        let start_html_ref = start_html.as_str();
+        let start_assets_ref = &start_assets;
+        let center_html_ref = center_html.as_str();
+        let center_assets_ref = &center_assets;
+        let end_html_ref = end_html.as_str();
+        let end_assets_ref = &end_assets;
         wrap_shell(
             ctx,
             ShellHook::TopbarBefore,
             ShellHook::TopbarAfter,
             sink,
             |sink| {
-                sink.buf
-                    .push_static("<header class=\"kxed-page-header\"><div class=\"kxed-page-header-inner\"><div class=\"kxed-page-header-start\">");
-                if let Some((hook_html, hook_assets)) = &hook_start {
-                    sink.buf.push_raw(hook_html);
-                    sink.assets.extend_assets(hook_assets);
+                view! {
+                    <header class="kxed-page-header">
+                        <div class="kxed-page-header-inner">
+                            <div class="kxed-page-header-start">
+                                {Lazy::new(|s| {
+                                    if let Some((hook_html, hook_assets)) = hook_start_ref {
+                                        s.buf.push_raw(hook_html);
+                                        s.assets.extend_assets(hook_assets);
+                                    }
+                                    if let Some(brand) = &self.brand {
+                                        wrap_brand_in_topbar(ctx, s, |inner| {
+                                            brand.render_with_context(ctx, inner)
+                                        });
+                                    }
+                                    s.buf.push_raw(start_html_ref);
+                                    s.assets.extend_assets(start_assets_ref);
+                                })}
+                            </div>
+                            @if has_center {
+                                <div class="kxed-page-header-center">
+                                    {PreEscaped(center_html_ref)}
+                                </div>
+                            }
+                            <div class="kxed-page-header-end">
+                                {Lazy::new(|s| {
+                                    s.assets.extend_assets(center_assets_ref);
+                                    render_shell_hook(ctx, ShellHook::TopbarEndStart, s);
+                                    s.buf.push_raw(end_html_ref);
+                                    s.assets.extend_assets(end_assets_ref);
+                                    if let Some(switch) = &self.theme_switch {
+                                        switch.render_with_context(ctx, s);
+                                    }
+                                    render_shell_hook(ctx, ShellHook::TopbarEnd, s);
+                                })}
+                            </div>
+                        </div>
+                    </header>
                 }
-                if let Some(brand) = &self.brand {
-                    wrap_brand_in_topbar(ctx, sink, |s| brand.render_with_context(ctx, s));
-                }
-                sink.buf.push_raw(&start_html);
-                sink.assets.extend_assets(&start_assets);
-                sink.buf.push_static("</div>");
-                if has_center {
-                    sink.buf
-                        .push_static("<div class=\"kxed-page-header-center\">");
-                    sink.buf.push_raw(&center_html);
-                    sink.buf.push_static("</div>");
-                }
-                sink.assets.extend_assets(&center_assets);
-                sink.buf
-                    .push_static("<div class=\"kxed-page-header-end\">");
-                render_shell_hook(ctx, ShellHook::TopbarEndStart, sink);
-                sink.buf.push_raw(&end_html);
-                sink.assets.extend_assets(&end_assets);
-                if let Some(switch) = &self.theme_switch {
-                    switch.render_with_context(ctx, sink);
-                }
-                render_shell_hook(ctx, ShellHook::TopbarEnd, sink);
-                sink.buf.push_static("</div></div></header>");
+                .render_to(sink);
             },
         );
     }

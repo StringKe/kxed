@@ -4,7 +4,7 @@ use super::TreeMarkup;
 use crate::sdui::tree::index::TreeIndex;
 use crate::sdui::tree::node::TreeNode;
 use crate::sdui::tree::search::TreeFilter;
-use crate::sdui::{ElementKind, RenderSink, RenderSsr};
+use crate::sdui::{view, ElementKind, Lazy, RenderSink, RenderSsr};
 
 pub(super) struct Walk<'a> {
     pub markup: &'a TreeMarkup<'a>,
@@ -47,76 +47,60 @@ impl Walk<'_> {
         let state = markup.state;
         let matched = self.filter.is_some_and(|filter| filter.is_match(&node.id));
         let open = is_open(node, markup, self.filter);
-        sink.buf.push_static("<li class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TREE_ITEM.default_classes());
-        sink.buf
-            .push_static("\" role=\"treeitem\" data-livecell-key=\"tree:");
-        sink.buf.push_attr_escaped(&state.field_root());
-        sink.buf.push_static(":");
-        sink.buf.push_attr_escaped(&node.id);
-        sink.buf.push_static("\" data-kxed-tree-id=\"");
-        sink.buf.push_attr_escaped(&node.id);
-        sink.buf.push_static("\" aria-level=\"");
-        sink.buf.push_usize(level);
-        sink.buf.push_static("\" aria-setsize=\"");
-        sink.buf.push_usize(size);
-        sink.buf.push_static("\" aria-posinset=\"");
-        sink.buf.push_usize(position);
-        sink.buf.push_static("\" tabindex=\"");
-        sink.buf.push_static(if self.focus == Some(node.id.as_str()) {
+        let item_class = ElementKind::TREE_ITEM.default_classes();
+        let livecell_key = format!("tree:{}:{}", state.field_root(), node.id);
+        let node_id = node.id.as_str();
+        let level_s = level.to_string();
+        let size_s = size.to_string();
+        let pos_s = position.to_string();
+        let tabindex = if self.focus == Some(node.id.as_str()) {
             "0"
         } else {
             "-1"
+        };
+        let aria_expanded = node.is_expandable().then_some(if open { "true" } else { "false" });
+        let aria_selected = state.is_selectable().then_some(if view.selected.contains(&node.id) {
+            "true"
+        } else {
+            "false"
         });
-        sink.buf.push_static("\"");
-        if node.is_expandable() {
-            sink.buf.push_static(" aria-expanded=\"");
-            sink.buf.push_static(if open { "true" } else { "false" });
-            sink.buf.push_static("\"");
+        let aria_checked = state.is_checkable().then(|| check_value(markup, &node.id));
+        let aria_disabled = node.disabled.then_some("true");
+        let draggable = (!node.disabled && markup.interactive && state.is_draggable()).then_some("true");
+        let match_attr = matched.then_some("true");
+        let error = state.error(&node.id);
+        let error_class = ElementKind::TREE_ERROR.default_classes();
+        let group_class = ElementKind::TREE_GROUP.default_classes();
+        let children = node.children.as_deref().unwrap_or_default();
+        view! {
+            <li
+                class={item_class}
+                role="treeitem"
+                data-livecell-key={&livecell_key}
+                data-kxed-tree-id={node_id}
+                aria-level={&level_s}
+                aria-setsize={&size_s}
+                aria-posinset={&pos_s}
+                tabindex={tabindex}
+                aria-expanded={aria_expanded}
+                aria-selected={aria_selected}
+                aria-checked={aria_checked}
+                aria-disabled={aria_disabled}
+                draggable={draggable}
+                data-kxed-tree-match={match_attr}
+            >
+                {Lazy::new(|s| self.row(node, open, s))}
+                @if let Some(error) = error {
+                    <p class={error_class} role="alert">{error}</p>
+                }
+                @if open {
+                    <ul class={group_class} role="group">
+                        {Lazy::new(|s| self.nodes(children, level + 1, under_match || matched, s))}
+                    </ul>
+                }
+            </li>
         }
-        if state.is_selectable() {
-            sink.buf.push_static(" aria-selected=\"");
-            sink.buf.push_static(if view.selected.contains(&node.id) {
-                "true"
-            } else {
-                "false"
-            });
-            sink.buf.push_static("\"");
-        }
-        if state.is_checkable() {
-            sink.buf.push_static(" aria-checked=\"");
-            sink.buf.push_static(check_value(markup, &node.id));
-            sink.buf.push_static("\"");
-        }
-        if node.disabled {
-            sink.buf.push_static(" aria-disabled=\"true\"");
-        } else if markup.interactive && state.is_draggable() {
-            sink.buf.push_static(" draggable=\"true\"");
-        }
-        if matched {
-            sink.buf.push_static(" data-kxed-tree-match=\"true\"");
-        }
-        sink.buf.push_static(">");
-        self.row(node, open, sink);
-        if let Some(error) = state.error(&node.id) {
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TREE_ERROR.default_classes());
-            sink.buf.push_static("\" role=\"alert\">");
-            sink.buf.push_escaped(error);
-            sink.buf.push_static("</p>");
-        }
-        if open {
-            let children = node.children.as_deref().unwrap_or_default();
-            sink.buf.push_static("<ul class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TREE_GROUP.default_classes());
-            sink.buf.push_static("\" role=\"group\">");
-            self.nodes(children, level + 1, under_match || matched, sink);
-            sink.buf.push_static("</ul>");
-        }
-        sink.buf.push_static("</li>");
+        .render_to(sink);
     }
 
     fn row(&self, node: &TreeNode, open: bool, sink: &mut RenderSink<'_>) {
@@ -124,79 +108,71 @@ impl Walk<'_> {
         let state = markup.state;
         let enabled = markup.interactive && !node.disabled;
         let params = serde_json::to_string(&[node.id.as_str()]).expect("tree node id serializes");
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TREE_ROW.default_classes());
-        sink.buf.push_static("\"><span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TREE_TOGGLE.default_classes());
-        sink.buf.push_static("\" data-state=\"");
-        if node.is_expandable() {
-            sink.buf.push_static(if open { "open" } else { "closed" });
-            sink.buf.push_static("\"");
-            if markup.interactive {
-                sink.buf.push_static(" data-livecell-click=\"");
-                sink.buf.push_attr_escaped(&state.action("toggle"));
-                sink.buf.push_static("\" data-livecell-params=\"");
-                sink.buf.push_attr_escaped(&params);
-                sink.buf.push_static("\"");
-            }
+        let params_ref = params.as_str();
+        let row_class = ElementKind::TREE_ROW.default_classes();
+        let toggle_class = ElementKind::TREE_TOGGLE.default_classes();
+        let toggle_state = if node.is_expandable() {
+            if open { "open" } else { "closed" }
         } else {
-            sink.buf.push_static("leaf\"");
-        }
-        sink.buf.push_static("></span>");
-        if state.is_checkable() {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TREE_CHECKBOX.default_classes());
-            sink.buf.push_static("\" data-state=\"");
-            sink.buf.push_static(check_value(markup, &node.id));
-            sink.buf.push_static("\"");
-            if enabled {
-                sink.buf.push_static(" data-livecell-click=\"");
-                sink.buf.push_attr_escaped(&state.action("check"));
-                sink.buf.push_static("\" data-livecell-params=\"");
-                sink.buf.push_attr_escaped(&params);
-                sink.buf.push_static("\"");
-            }
-            sink.buf.push_static("></span>");
-        }
-        if markup.show_icon {
-            if let Some(icon) = &node.icon {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TREE_ICON.default_classes());
-                sink.buf.push_static("\">");
-                icon.render_to(sink);
-                sink.buf.push_static("</span>");
-            }
-        }
+            "leaf"
+        };
+        let toggle_click = (node.is_expandable() && markup.interactive).then(|| state.action("toggle"));
+        let toggle_params = (node.is_expandable() && markup.interactive).then_some(params_ref);
+
+        let checkable = state.is_checkable();
+        let checkbox_class = ElementKind::TREE_CHECKBOX.default_classes();
+        let checkbox_state = check_value(markup, &node.id);
+        let check_click = (checkable && enabled).then(|| state.action("check"));
+        let check_click_ref = check_click.as_deref();
+        let check_params = (checkable && enabled).then_some(params_ref);
+
+        let icon = if markup.show_icon { node.icon.as_ref() } else { None };
+        let icon_class = ElementKind::TREE_ICON.default_classes();
+
         let selects = enabled && (state.is_selectable() || state.is_checkable());
         let operation = if state.is_selectable() {
             "select"
         } else {
             "check"
         };
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TREE_LABEL.default_classes());
-        sink.buf.push_static("\"");
-        if selects {
-            sink.buf.push_static(" data-livecell-click=\"");
-            sink.buf.push_attr_escaped(&state.action(operation));
-            sink.buf.push_static("\" data-livecell-params=\"");
-            sink.buf.push_attr_escaped(&params);
-            sink.buf.push_static("\"");
-            if markup.close_on_select {
-                sink.buf.push_static(" x-on:click=\"open = false\"");
-            }
+        let label_class = ElementKind::TREE_LABEL.default_classes();
+        let label_click = selects.then(|| state.action(operation));
+        let label_params = selects.then_some(params_ref);
+        let close_click = (selects && markup.close_on_select).then_some("open = false");
+
+        view! {
+            <div class={row_class}>
+                <span
+                    class={toggle_class}
+                    data-state={toggle_state}
+                    data-livecell-click={toggle_click.as_deref()}
+                    data-livecell-params={toggle_params}
+                ></span>
+                @if checkable {
+                    <span
+                        class={checkbox_class}
+                        data-state={checkbox_state}
+                        data-livecell-click={check_click_ref}
+                        data-livecell-params={check_params}
+                    ></span>
+                }
+                @if let Some(icon) = icon {
+                    <span class={icon_class}>{icon}</span>
+                }
+                <span
+                    class={label_class}
+                    data-livecell-click={label_click.as_deref()}
+                    data-livecell-params={label_params}
+                    x-on:click={close_click}
+                >
+                    {Lazy::new(|s| match self.filter {
+                        Some(filter) => filter.highlight(&node.label, s.buf),
+                        None => s.buf.push_escaped(&node.label),
+                    })}
+                </span>
+            </div>
         }
-        sink.buf.push_static(">");
-        match self.filter {
-            Some(filter) => filter.highlight(&node.label, sink.buf),
-            None => sink.buf.push_escaped(&node.label),
-        }
-        sink.buf.push_static("</span></div>");
+        .render_to(sink);
     }
 }
 

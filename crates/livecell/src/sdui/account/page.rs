@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
     Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_assets, Assets, RenderSink};
+use crate::sdui::{push_assets, view, Assets, Lazy, RenderSink, RenderSsr};
 
 pub struct SimplePage {
     wide: bool,
@@ -81,64 +81,58 @@ impl SimplePage {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         push_assets(sink, &self.assets);
         let render_ctx = ctx.render_ctx();
-        sink.buf.push_static("<main class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::SIMPLE_PAGE.default_classes());
-        sink.buf.push_static("\"><div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::SIMPLE_PAGE_PANEL.default_classes());
-        sink.buf.push_static("\"");
-        if self.wide {
-            sink.buf.push_static(" data-kxed-width=\"wide\"");
+        let page_class = ElementKind::SIMPLE_PAGE.default_classes();
+        let panel_class = ElementKind::SIMPLE_PAGE_PANEL.default_classes();
+        let width = self.wide.then_some("wide");
+        let brand_class = ElementKind::SIMPLE_PAGE_BRAND.default_classes();
+        let heading_class = ElementKind::SIMPLE_PAGE_HEADING.default_classes();
+        let subheading_class = ElementKind::SIMPLE_PAGE_SUBHEADING.default_classes();
+        let body_class = ElementKind::SIMPLE_PAGE_BODY.default_classes();
+        let footer_class = ElementKind::SIMPLE_PAGE_FOOTER.default_classes();
+        let heading = self.heading.as_ref().map(|h| h.get(ctx));
+        let heading_ref = heading.as_deref();
+        let subheading = self.subheading.as_ref().map(|s| s.get(ctx));
+        let subheading_ref = subheading.as_deref();
+        view! {
+            <main class={page_class}>
+                <div class={panel_class} data-kxed-width={width}>
+                    {Lazy::new(|s| {
+                        if let Some(r) = render_ctx {
+                            r.render_hook_to(PageHook::SimplePageStart, HookPayload::Page, s);
+                        }
+                    })}
+                    @if let Some(brand) = &self.brand {
+                        <div class={brand_class}>
+                            {Lazy::new(|s| brand.render(ctx, s))}
+                        </div>
+                    }
+                    @if let Some(heading) = heading_ref {
+                        <h1 class={heading_class}>{heading}</h1>
+                    }
+                    @if let Some(subheading) = subheading_ref {
+                        <p class={subheading_class}>{subheading}</p>
+                    }
+                    <div class={body_class}>
+                        {Lazy::new(|s| {
+                            self.schema.get(ctx).render(ctx, s);
+                            for child in &self.children {
+                                child.render(ctx, s);
+                            }
+                        })}
+                    </div>
+                    @if let Some(footer) = &self.footer {
+                        <div class={footer_class}>
+                            {Lazy::new(|s| footer.get(ctx).render(ctx, s))}
+                        </div>
+                    }
+                    {Lazy::new(|s| {
+                        if let Some(r) = render_ctx {
+                            r.render_hook_to(PageHook::SimplePageEnd, HookPayload::Page, s);
+                        }
+                    })}
+                </div>
+            </main>
         }
-        sink.buf.push_static(">");
-        if let Some(r) = render_ctx {
-            r.render_hook_to(PageHook::SimplePageStart, HookPayload::Page, sink);
-        }
-        if let Some(brand) = &self.brand {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::SIMPLE_PAGE_BRAND.default_classes());
-            sink.buf.push_static("\">");
-            brand.render(ctx, sink);
-            sink.buf.push_static("</div>");
-        }
-        if let Some(heading) = &self.heading {
-            sink.buf.push_static("<h1 class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::SIMPLE_PAGE_HEADING.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&heading.get(ctx));
-            sink.buf.push_static("</h1>");
-        }
-        if let Some(subheading) = &self.subheading {
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::SIMPLE_PAGE_SUBHEADING.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&subheading.get(ctx));
-            sink.buf.push_static("</p>");
-        }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::SIMPLE_PAGE_BODY.default_classes());
-        sink.buf.push_static("\">");
-        self.schema.get(ctx).render(ctx, sink);
-        for child in &self.children {
-            child.render(ctx, sink);
-        }
-        sink.buf.push_static("</div>");
-        if let Some(footer) = &self.footer {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::SIMPLE_PAGE_FOOTER.default_classes());
-            sink.buf.push_static("\">");
-            footer.get(ctx).render(ctx, sink);
-            sink.buf.push_static("</div>");
-        }
-        if let Some(r) = render_ctx {
-            r.render_hook_to(PageHook::SimplePageEnd, HookPayload::Page, sink);
-        }
-        sink.buf.push_static("</div></main>");
+        .render_to(sink);
     }
 }

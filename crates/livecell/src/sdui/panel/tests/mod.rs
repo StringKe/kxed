@@ -51,7 +51,7 @@ fn panel_renders_three_regions_and_pins_the_content_width() {
     assert!(html.contains("class=\"kxed-panel-content\""));
     assert!(html.contains("data-kxed-content=\"wide\""));
     assert!(html.contains("--kxed-content-max:96rem"));
-    assert!(html.contains("<h1 class=\"kxed-panel-heading\">Orders</h1>"));
+    assert!(html.contains("<h1 class=\"kxed-panel-heading\"><!--kx:t-->Orders<!--/kx:t--></h1>"));
     assert!(html.contains("A &amp; B"));
 }
 

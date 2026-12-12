@@ -6,7 +6,7 @@ use crate::sdui::account::assets::search_assets;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{push_assets, Assets, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_assets, view, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use std::time::Duration;
 
 /// 输入静默期。全局搜索每次回车都要跨进程取数，比表内搜索更值得多等一会儿。
@@ -104,22 +104,29 @@ impl GlobalSearch {
             .attr("x-on:click.outside", "open=false")
             .attr("x-on:keydown.meta.k.window", FOCUS_SHORTCUT)
             .attr("x-on:keydown.ctrl.k.window", FOCUS_SHORTCUT);
-        sink.buf.push_static("<div");
-        wrapper.write_to(sink.buf);
-        sink.buf.push_static(">");
-        render_decoration(
-            ElementKind::GLOBAL_SEARCH_ICON,
-            crate::sdui::icons::search(),
-            sink,
-        );
-        self.render_input(ctx, &panel_id, sink);
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes());
-        sink.buf
-            .push_static("\" aria-hidden=\"true\" x-text=\"shortcutLabel('⌘K', 'Ctrl K')\">⌘K</span>");
-        panel::render_to(self, ctx, &panel_id, sink);
-        sink.buf.push_static("</div>");
+        let shortcut_class = ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes();
+        let panel_id_ref = panel_id.as_str();
+        view! {
+            <div ..&wrapper>
+                {Lazy::new(|s| {
+                    render_decoration(
+                        ElementKind::GLOBAL_SEARCH_ICON,
+                        crate::sdui::icons::search(),
+                        s,
+                    );
+                    self.render_input(ctx, panel_id_ref, s);
+                })}
+                <span
+                    class={shortcut_class}
+                    aria-hidden="true"
+                    x-text="shortcutLabel('⌘K', 'Ctrl K')"
+                >
+                    "⌘K"
+                </span>
+                {Lazy::new(|s| panel::render_to(self, ctx, panel_id_ref, s))}
+            </div>
+        }
+        .render_to(sink);
     }
 
     /// 面板初始是否展开由服务端算：重挂之后带着搜索词回来，结果要立刻可见。候选数随重渲染变化，`kxedSearch` 每次按键都从面板里现数。
@@ -154,16 +161,17 @@ impl GlobalSearch {
             .attr("x-on:keydown.arrow-down.prevent", "next()")
             .attr("x-on:keydown.arrow-up.prevent", "previous()")
             .attr("x-on:keydown.enter.prevent", "activate()");
-        sink.buf.push_static("<input");
-        input.write_to(sink.buf);
-        sink.buf.push_static(">");
+        view! {
+            <input ..&input>
+        }
+        .render_to(sink);
     }
 }
 
 fn render_decoration(kind: ElementKind, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span class=\"");
-    sink.buf.push_attr_escaped(kind.default_classes());
-    sink.buf.push_static("\" aria-hidden=\"true\">");
-    content.render_to(sink);
-    sink.buf.push_static("</span>");
+    let class = kind.default_classes();
+    view! {
+        <span class={class} aria-hidden="true">{&content}</span>
+    }
+    .render_to(sink);
 }

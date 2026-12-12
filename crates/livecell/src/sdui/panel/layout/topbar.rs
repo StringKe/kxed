@@ -7,7 +7,7 @@ use crate::sdui::panel::navigation::render_top_navigation;
 use crate::sdui::panel::tabs_bar::TabsBar;
 use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PanelLayout {
     pub(super) fn render_topbar(
@@ -25,13 +25,18 @@ impl PanelLayout {
             let trailing = Lazy(|s: &mut RenderSink<'_>| {
                 // 窄屏侧栏收进抽屉，顶栏左端补一个只有 logo 的品牌位，桌面上由 CSS 隐藏。
                 if let Some(brand) = self.app.page.brand.as_ref().filter(|_| drawer) {
-                    s.buf.push_static("<div class=\"");
-                    s.buf
-                        .push_attr_escaped(ElementKind::PANEL_TOPBAR_BRAND.default_classes());
-                    s.buf.push_static("\">");
+                    let brand_class = ElementKind::PANEL_TOPBAR_BRAND.default_classes();
                     let hidden_brand = brand.clone().hidden_name();
-                    wrap_brand_in_topbar(ctx, s, |inner| hidden_brand.render_with_context(ctx, inner));
-                    s.buf.push_static("</div>");
+                    view! {
+                        <div class={brand_class}>
+                            {Lazy::new(|inner| {
+                                wrap_brand_in_topbar(ctx, inner, |b| {
+                                    hidden_brand.render_with_context(ctx, b)
+                                });
+                            })}
+                        </div>
+                    }
+                    .render_to(s);
                 }
                 self.breadcrumb.render_with_context(ctx, s);
             });
@@ -72,14 +77,15 @@ impl PanelLayout {
             .attr("x-ref", "toggle")
             .attr("x-bind:aria-expanded", "sidebar")
             .attr("x-on:click", "toggle()");
-        sink.buf.push_static("<button");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static("><span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::PANEL_TOGGLE_ICON.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\">");
-        crate::sdui::icons::menu().render_to(sink);
-        sink.buf.push_static("</span></button>");
+        let icon_class = ElementKind::PANEL_TOGGLE_ICON.default_classes();
+        view! {
+            <button ..&attrs>
+                <span class={icon_class} aria-hidden="true">
+                    {crate::sdui::icons::menu()}
+                </span>
+            </button>
+        }
+        .render_to(sink);
     }
 
     /// 标签标题依次取 `tab_title`、页头标题、面包屑末段与导航激活分支的末段，都没有时由浏览器用地址代替。

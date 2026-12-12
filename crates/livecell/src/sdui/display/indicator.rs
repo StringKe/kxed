@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr, RenderSsrExt};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorPosition {
@@ -98,11 +98,9 @@ impl RenderSsr for Indicator {
 
 impl SchemaComponent for Indicator {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<span class=\"kxed-indicator\">");
-        self.content.render(ctx, sink);
         let count = self.value.as_ref().map(|value| value.get(ctx));
         let visible = !matches!(count, Some(0)) || self.show_zero;
-        if visible {
+        let badge = visible.then(|| {
             let text = count.map(|count| {
                 if count > self.max {
                     format!("{}+", self.max)
@@ -111,25 +109,29 @@ impl SchemaComponent for Indicator {
                 }
             });
             let color = self.color.get(ctx);
-            sink.buf.push_static("<span class=\"kxed-indicator-badge ");
-            sink.buf.push_attr_escaped(color.class());
-            if text.is_none() {
-                sink.buf.push_static(" kxed-indicator-dot");
-            }
-            sink.buf.push_static("\" data-placement=\"");
-            sink.buf.push_static(self.position.token());
-            sink.buf.push_static("\" aria-hidden=\"true\">");
-            if let Some(text) = &text {
-                sink.buf.push_escaped(text);
-            }
-            sink.buf.push_static("</span>");
-            if let Some(label) = &self.label {
-                sink.buf.push_static("<span class=\"kxed-sr-only\">");
-                sink.buf.push_escaped(&label.get(ctx));
-                sink.buf.push_static("</span>");
-            }
+            let class = if text.is_none() {
+                format!("kxed-indicator-badge {} kxed-indicator-dot", color.class())
+            } else {
+                format!("kxed-indicator-badge {}", color.class())
+            };
+            let label = self.label.as_ref().map(|label| label.get(ctx));
+            (class, text, label)
+        });
+        let placement = self.position.token();
+        view! {
+            <span class="kxed-indicator">
+                {Lazy::new(|s| self.content.render(ctx, s))}
+                @if let Some((class, text, label)) = &badge {
+                    <span class={class} data-placement={placement} aria-hidden="true">
+                        {text}
+                    </span>
+                    @if let Some(label) = label {
+                        <span class="kxed-sr-only">{label}</span>
+                    }
+                }
+            </span>
         }
-        sink.buf.push_static("</span>");
+        .render_to(sink);
         push_style(sink, display_style());
     }
 }

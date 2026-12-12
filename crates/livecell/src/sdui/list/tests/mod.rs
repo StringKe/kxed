@@ -59,11 +59,11 @@ async fn ready_items_carry_avatar_title_description_extra_and_actions() {
     assert!(html.contains("data-list-state=\"ready\""));
     assert!(html.contains("<ul class=\"kxed-list\" aria-label=\"People\" data-density=\"middle\">"));
     assert!(html.contains("<li class=\"kxed-list-item\" data-livecell-key=\"1\">"));
-    assert!(html.contains("<div class=\"kxed-list-avatar\">1</div>"));
+    assert!(html.contains("<div class=\"kxed-list-avatar\"><!--kx:t-->1<!--/kx:t--></div>"));
     assert!(html.contains("href=\"/people/2\""));
-    assert!(html.contains(">User 2</a>"));
-    assert!(html.contains("<div class=\"kxed-list-description\">admin</div>"));
-    assert!(html.contains("<div class=\"kxed-list-extra\">extra</div>"));
+    assert!(html.contains("<!--kx:t-->User 2<!--/kx:t--></a>"));
+    assert!(html.contains("<div class=\"kxed-list-description\"><!--kx:t-->admin<!--/kx:t--></div>"));
+    assert!(html.contains("<div class=\"kxed-list-extra\"><!--kx:t-->extra<!--/kx:t--></div>"));
     assert_eq!(html.matches("class=\"kxed-list-actions\"").count(), 2);
     assert!(!html.contains("kxed-list-select"));
 }
@@ -145,7 +145,7 @@ async fn a_retryable_failure_is_an_alert_with_a_retry_link_to_the_same_address()
     assert!(html.contains("class=\"kxed-list-state kxed-list-error\" role=\"alert\""));
     assert!(html.contains("Service unavailable"));
     assert!(html.contains("href=\"/people?people_page=2\""));
-    assert!(html.contains(">Retry</a>"));
+    assert!(html.contains("<!--kx:t-->Retry<!--/kx:t--></a>"));
 
     let permanent = record_loader(|_query| async {
         Err::<RecordPage, _>(RecordError::permanent("Bad filter"))
@@ -153,7 +153,7 @@ async fn a_retryable_failure_is_an_alert_with_a_retry_link_to_the_same_address()
     let state = loaded(ListState::new("people", permanent), None).await;
     let html = people_list(&state).render_to_string();
     assert!(html.contains("Bad filter"));
-    assert!(!html.contains(">Retry</a>"));
+    assert!(!html.contains("Retry</a>") && !html.contains("<!--kx:t-->Retry<!--/kx:t--></a>"));
 }
 
 #[tokio::test]

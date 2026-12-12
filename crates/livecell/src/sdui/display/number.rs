@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, RenderSink, RenderSsr, RenderSsrExt};
 
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
@@ -162,9 +162,10 @@ impl SchemaComponent for NumberFormatter {
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(ctx));
         }
-        sink.buf.push_static("<span class=\"kxed-number\">");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</span>");
+        view! {
+            <span class="kxed-number">{&text}</span>
+        }
+        .render_to(sink);
         push_style(sink, display_style());
     }
 }

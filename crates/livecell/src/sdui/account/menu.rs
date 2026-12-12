@@ -5,7 +5,9 @@ use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
-use crate::sdui::{push_assets, Action, AttrBag, AttrBagExt, Lazy, Link, PostForm, RenderSink};
+use crate::sdui::{
+    push_assets, view, Action, AttrBag, AttrBagExt, Lazy, Link, PostForm, RenderSink, RenderSsr,
+};
 
 /// 变体载荷远大于分隔线，装箱后枚举本身只有一个指针宽，`Vec` 不必按最大变体对齐。
 enum UserMenuItem {
@@ -127,6 +129,8 @@ impl UserMenu {
             ElementKind::USER_MENU.default_classes(),
             key.as_deref().unwrap_or(&self.chrome.label_text(ctx)),
         );
+        let ids_ref = &ids;
+        let key_ref = key.as_deref();
         self.chrome.wrap_dropdown_tooltip(
             ctx,
             &ids.tooltip_key(),
@@ -134,15 +138,19 @@ impl UserMenu {
                 push_assets(s, &self.chrome.assets);
                 let mut wrapper =
                     dropdown::root(AttrBag::new().class(ElementKind::USER_MENU.default_classes()));
-                if let Some(key) = &key {
+                if let Some(key) = key_ref {
                     wrapper = wrapper.data("livecell-key", format!("user-menu:{key}"));
                 }
-                s.buf.push_static("<div");
-                wrapper.write_to(s.buf);
-                s.buf.push_static(">");
-                self.render_trigger(ctx, &ids, s);
-                self.render_panel(ctx, &ids, s);
-                s.buf.push_static("</div>");
+                let wrapper_ref = &wrapper;
+                view! {
+                    <div ..wrapper_ref>
+                        {Lazy::new(|s| {
+                            self.render_trigger(ctx, ids_ref, s);
+                            self.render_panel(ctx, ids_ref, s);
+                        })}
+                    </div>
+                }
+                .render_to(s);
             }),
             sink,
         );
@@ -154,14 +162,18 @@ impl UserMenu {
             attributes = attributes.aria("describedby", id);
         }
         let trigger = dropdown::trigger(attributes, ids);
-        sink.buf.push_static("<button");
-        trigger.write_to(sink.buf);
-        sink.buf.push_static(">");
-        self.render_avatar(ctx, sink);
-        if !self.chrome.hidden_label.get(ctx) {
-            self.render_name(ctx, sink);
+        let show_name = !self.chrome.hidden_label.get(ctx);
+        view! {
+            <button ..&trigger>
+                {Lazy::new(|s| {
+                    self.render_avatar(ctx, s);
+                    if show_name {
+                        self.render_name(ctx, s);
+                    }
+                })}
+            </button>
         }
-        sink.buf.push_static("</button>");
+        .render_to(sink);
     }
 
     /// 菜单头与条目容器都是 `role="none"`：`role="menu"` 的子树与 SDUI Menu 一样只剩 menuitem 与 separator。
@@ -179,56 +191,59 @@ impl UserMenu {
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }
-        sink.buf.push_static("<div");
-        panel.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if let Some(r) = ctx.render_ctx() {
-            r.render_hook_to(ShellHook::UserMenuProfileBefore, HookPayload::Shell, sink);
+        let items_class = ElementKind::USER_MENU_ITEMS.default_classes();
+        view! {
+            <div ..&panel>
+                {Lazy::new(|s| {
+                    if let Some(r) = ctx.render_ctx() {
+                        r.render_hook_to(ShellHook::UserMenuProfileBefore, HookPayload::Shell, s);
+                    }
+                    self.render_header(ctx, s);
+                    if let Some(r) = ctx.render_ctx() {
+                        r.render_hook_to(ShellHook::UserMenuProfileAfter, HookPayload::Shell, s);
+                    }
+                })}
+                <div class={items_class} role="none">
+                    {Lazy::new(|s| {
+                        for item in &self.items {
+                            item.render_to(ctx, s);
+                        }
+                    })}
+                </div>
+            </div>
         }
-        self.render_header(ctx, sink);
-        if let Some(r) = ctx.render_ctx() {
-            r.render_hook_to(ShellHook::UserMenuProfileAfter, HookPayload::Shell, sink);
-        }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::USER_MENU_ITEMS.default_classes());
-        sink.buf.push_static("\" role=\"none\">");
-        for item in &self.items {
-            item.render_to(ctx, sink);
-        }
-        sink.buf.push_static("</div></div>");
+        .render_to(sink);
     }
 
     fn render_header(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::USER_MENU_HEADER.default_classes());
-        sink.buf.push_static("\" role=\"none\">");
-        self.render_name(ctx, sink);
+        let header_class = ElementKind::USER_MENU_HEADER.default_classes();
+        let roles_class = ElementKind::USER_MENU_ROLES.default_classes();
         let subtitles = self
             .subtitles
             .iter()
             .map(|text| text.get(ctx))
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>();
-        if !subtitles.is_empty() {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::USER_MENU_ROLES.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&subtitles.join(", "));
-            sink.buf.push_static("</span>");
+        let joined = (!subtitles.is_empty()).then(|| subtitles.join(", "));
+        let joined_ref = joined.as_deref();
+        view! {
+            <div class={header_class} role="none">
+                {Lazy::new(|s| self.render_name(ctx, s))}
+                @if let Some(text) = joined_ref {
+                    <span class={roles_class}>{text}</span>
+                }
+            </div>
         }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 
     fn render_name(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::USER_MENU_NAME.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&self.chrome.label_text(ctx));
-        sink.buf.push_static("</span>");
+        let name_class = ElementKind::USER_MENU_NAME.default_classes();
+        let label = self.chrome.label_text(ctx);
+        view! {
+            <span class={name_class}>{&label}</span>
+        }
+        .render_to(sink);
     }
 
     /// 头像取 `Avatar` 的 sm 档几何：图片叠在首字母上，地址不安全、没配或加载失败时露出首字母，触发器的尺寸因此不随用户资料是否齐全而跳动，与顶栏里应用自己放的 sm 档 `Avatar` 同大。
@@ -255,10 +270,11 @@ impl UserMenuItem {
             Self::Link(link) => link.render_with_context(ctx, sink),
             Self::PostForm(form) => form.render_with_context(ctx, sink),
             Self::Divider => {
-                sink.buf.push_static("<hr class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::USER_MENU_DIVIDER.default_classes());
-                sink.buf.push_static("\" role=\"separator\">");
+                let divider_class = ElementKind::USER_MENU_DIVIDER.default_classes();
+                view! {
+                    <hr class={divider_class} role="separator">
+                }
+                .render_to(sink);
             }
         }
     }

@@ -2,7 +2,7 @@
 
 use super::TenantChoice;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{Link, RenderSink};
+use crate::sdui::{view, Link, RenderSink, RenderSsr};
 use std::sync::Arc;
 
 /// 路径模板里被租户标识替换的占位符。
@@ -98,42 +98,29 @@ impl TenantTarget {
 impl TenantSubmit {
     /// 表单只是条目的外壳，`role="none"` 让菜单的子树只剩 menuitem；提交走浏览器原生 POST，不经 Livecell 回传。
     fn render_form(&self, tenant: &TenantChoice, classes: &str, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<form method=\"post\" action=\"");
-        sink.buf.push_attr_escaped(&self.action);
-        sink.buf.push_static("\" class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TENANT_SWITCHER_FORM.default_classes());
-        sink.buf
-            .push_static("\" role=\"none\"><input type=\"hidden\" name=\"");
-        sink.buf.push_attr_escaped(&self.csrf_field);
-        sink.buf.push_static("\" value=\"");
-        sink.buf.push_attr_escaped(&self.csrf);
-        sink.buf
-            .push_static("\"><input type=\"hidden\" name=\"");
-        sink.buf.push_attr_escaped(&self.tenant_field);
-        sink.buf.push_static("\" value=\"");
-        sink.buf.push_attr_escaped(tenant.id());
-        sink.buf
-            .push_static("\"><button type=\"submit\" class=\"");
-        sink.buf.push_attr_escaped(classes);
-        sink.buf.push_static("\" role=\"menuitem\" tabindex=\"-1\"");
-        if tenant.is_current() {
-            sink.buf.push_static(" aria-current=\"true\"");
+        let form_class = ElementKind::TENANT_SWITCHER_FORM.default_classes();
+        let aria_current = tenant.is_current().then_some("true");
+        let name = tenant.name();
+        view! {
+            <form method="post" action={self.action.as_str()} class={form_class} role="none">
+                <input type="hidden" name={self.csrf_field.as_str()} value={self.csrf.as_str()}>
+                <input type="hidden" name={self.tenant_field.as_str()} value={tenant.id()}>
+                <button type="submit" class={classes} role="menuitem" tabindex="-1" aria-current={aria_current}>
+                    {name}
+                </button>
+            </form>
         }
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(tenant.name());
-        sink.buf.push_static("</button></form>");
+        .render_to(sink);
     }
 }
 
 /// 不可进入的租户仍是菜单项：读屏照样读出它和「不可用」，方向键漫游按 `aria-disabled` 跳过它。
 fn render_disabled(tenant: &TenantChoice, classes: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span class=\"");
-    sink.buf.push_attr_escaped(classes);
-    sink.buf
-        .push_static("\" role=\"menuitem\" tabindex=\"-1\" aria-disabled=\"true\">");
-    sink.buf.push_escaped(tenant.name());
-    sink.buf.push_static("</span>");
+    let name = tenant.name();
+    view! {
+        <span class={classes} role="menuitem" tabindex="-1" aria-disabled="true">{name}</span>
+    }
+    .render_to(sink);
 }
 
 fn item_classes(tenant: &TenantChoice) -> String {

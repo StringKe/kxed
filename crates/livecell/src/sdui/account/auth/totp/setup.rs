@@ -6,7 +6,8 @@ use super::{
 use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{
-    render_to_string, Action, Checkbox, Placeholder, PreEscaped, RenderSink, RenderSsr, TextInput,
+    render_to_string, view, Action, Checkbox, Lazy, Placeholder, PreEscaped, RenderSink, RenderSsr,
+    TextInput,
 };
 
 /// TOTP 启用表单。密钥与 URI 只读展示且不进提交面：服务端已经持有它们，让它们从浏览器回来等于开放一个由客户端指定密钥的写入口。
@@ -141,20 +142,22 @@ impl TotpSetupForm {
         if self.recovery_codes.is_empty() {
             return None;
         }
+        let list_class = ElementKind::RECOVERY_CODES.default_classes();
+        let item_class = ElementKind::RECOVERY_CODE.default_classes();
         let list = render_to_string(|sink| {
-            sink.buf.push_static("<ul class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::RECOVERY_CODES.default_classes());
-            sink.buf.push_static("\">");
-            for code in &self.recovery_codes {
-                sink.buf.push_static("<li class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::RECOVERY_CODE.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(code);
-                sink.buf.push_static("</li>");
+            view! {
+                <ul class={list_class}>
+                    {Lazy::new(|s| {
+                        for code in &self.recovery_codes {
+                            view! {
+                                <li class={item_class}>{code.as_str()}</li>
+                            }
+                            .render_to(s);
+                        }
+                    })}
+                </ul>
             }
-            sink.buf.push_static("</ul>");
+            .render_to(sink);
         });
         Some(
             Placeholder::make("recovery_codes")
@@ -181,11 +184,11 @@ struct QrSlot {
 
 impl crate::sdui::SchemaComponent for QrSlot {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TOTP_QR.default_classes());
-        sink.buf.push_static("\">");
-        self.qr.get(ctx).render_to(sink);
-        sink.buf.push_static("</div>");
+        let class = ElementKind::TOTP_QR.default_classes();
+        let qr = self.qr.get(ctx);
+        view! {
+            <div class={class}>{&qr}</div>
+        }
+        .render_to(sink);
     }
 }

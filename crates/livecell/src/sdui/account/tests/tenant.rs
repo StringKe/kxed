@@ -155,6 +155,6 @@ fn the_user_menu_holds_only_menu_items_and_separators() {
     }
     let divider = tags_with_class(&html, "kxed-user-menu-divider");
     assert!(divider[0].contains("role=\"separator\""), "{html}");
-    assert!(html.contains(">Admin, Acme</span>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Admin, Acme<!--/kx:t--></span>"), "{html}");
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
 }

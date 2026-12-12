@@ -3,7 +3,9 @@
 
 use super::navigation::ResolvedNavigation;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{escape_text_into, push_style, OverlayPlacement, RenderSink, Tooltip};
+use crate::sdui::{
+    push_style, render_to_string, view, Lazy, OverlayPlacement, RenderSink, RenderSsr, Tooltip,
+};
 
 /// 层级之间的分隔符。它是纯装饰，`aria-hidden` 让读屏跳过，列表结构本身已经表达了层级。
 const SEPARATOR: &str = "/";
@@ -108,25 +110,28 @@ impl Breadcrumb {
             .label
             .as_ref()
             .map_or_else(|| ctx.sdui("sdui-breadcrumb"), |label| label.get(ctx));
-        sink.buf.push_static("<nav aria-label=\"");
-        sink.buf.push_attr_escaped(&label);
-        sink.buf.push_static("\"><ol class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::BREADCRUMBS.default_classes());
-        sink.buf.push_static("\">");
-        if self.items.len() > MAX_VISIBLE {
-            let tail = self.items.len() - TAIL;
-            self.render_entry(&self.items[0], ctx, false, sink);
-            Self::render_ellipsis(&self.items[1..tail], ctx, sink);
-            for index in tail..=last {
-                self.render_entry(&self.items[index], ctx, index == last, sink);
-            }
-        } else {
-            for index in 0..=last {
-                self.render_entry(&self.items[index], ctx, index == last, sink);
-            }
+        let list_class = ElementKind::BREADCRUMBS.default_classes();
+        view! {
+            <nav aria-label={&label}>
+                <ol class={list_class}>
+                    {Lazy::new(|s| {
+                        if self.items.len() > MAX_VISIBLE {
+                            let tail = self.items.len() - TAIL;
+                            self.render_entry(&self.items[0], ctx, false, s);
+                            Self::render_ellipsis(&self.items[1..tail], ctx, s);
+                            for index in tail..=last {
+                                self.render_entry(&self.items[index], ctx, index == last, s);
+                            }
+                        } else {
+                            for index in 0..=last {
+                                self.render_entry(&self.items[index], ctx, index == last, s);
+                            }
+                        }
+                    })}
+                </ol>
+            </nav>
         }
-        sink.buf.push_static("</ol></nav>");
+        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/panel-page-nav.css"));
     }
 
@@ -137,21 +142,30 @@ impl Breadcrumb {
             .map(|item| item.label.get(ctx))
             .collect::<Vec<_>>()
             .join(&format!(" {SEPARATOR} "));
-        let mut mark = String::from(
-            "<span class=\"kxed-breadcrumb-ellipsis\"><span aria-hidden=\"true\">...</span><span class=\"kxed-sr-only\">",
-        );
-        escape_text_into(&mut mark, &names);
-        mark.push_str("</span></span>");
-        sink.buf.push_static("<li class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::BREADCRUMB_ITEM.default_classes());
-        sink.buf.push_static("\">");
-        // 悬停看全名与其他悬停提示同一种写法；面包屑贴着顶栏上沿，说明朝下展开。
-        Tooltip::raw_html(names, mark)
-            .placement(OverlayPlacement::Bottom)
-            .render_schema(ctx, sink);
-        render_separator(sink);
-        sink.buf.push_static("</li>");
+        let names_ref = names.as_str();
+        let mark = render_to_string(|s| {
+            view! {
+                <span class="kxed-breadcrumb-ellipsis">
+                    <span aria-hidden="true">"..."</span>
+                    <span class="kxed-sr-only">{names_ref}</span>
+                </span>
+            }
+            .render_to(s);
+        });
+        let item_class = ElementKind::BREADCRUMB_ITEM.default_classes();
+        let mark_ref = mark.as_str();
+        view! {
+            <li class={item_class}>
+                {Lazy::new(|s| {
+                    // 悬停看全名与其他悬停提示同一种写法；面包屑贴着顶栏上沿，说明朝下展开。
+                    Tooltip::raw_html(names_ref.to_owned(), mark_ref.to_owned())
+                        .placement(OverlayPlacement::Bottom)
+                        .render_schema(ctx, s);
+                    render_separator(s);
+                })}
+            </li>
+        }
+        .render_to(sink);
     }
 
     fn render_entry(
@@ -162,50 +176,35 @@ impl Breadcrumb {
         sink: &mut RenderSink<'_>,
     ) {
         let text = item.label.get(ctx);
-        sink.buf.push_static("<li class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::BREADCRUMB_ITEM.default_classes());
-        sink.buf.push_static("\">");
-        match (&item.url, current) {
-            (Some(url), false) if crate::sdui::url::is_safe_href(url) => {
-                sink.buf.push_static("<a class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::BREADCRUMB_LINK.default_classes());
-                sink.buf.push_static("\" href=\"");
-                sink.buf.push_attr_escaped(url);
-                sink.buf.push_static("\" data-livecell-navigate=\"\">");
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</a>");
-            }
-            (_, true) => {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::BREADCRUMB_CURRENT.default_classes());
-                sink.buf.push_static("\" aria-current=\"page\">");
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</span>");
-            }
-            _ => {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::BREADCRUMB_CURRENT.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</span>");
-            }
+        let text_ref = text.as_str();
+        let item_class = ElementKind::BREADCRUMB_ITEM.default_classes();
+        let link_class = ElementKind::BREADCRUMB_LINK.default_classes();
+        let current_class = ElementKind::BREADCRUMB_CURRENT.default_classes();
+        let safe_url = item
+            .url
+            .as_deref()
+            .filter(|url| !current && crate::sdui::url::is_safe_href(url));
+        let aria_current = current.then_some("page");
+        view! {
+            <li class={item_class}>
+                @if let Some(url) = safe_url {
+                    <a class={link_class} href={url} data-livecell-navigate="">{text_ref}</a>
+                } else {
+                    <span class={current_class} aria-current={aria_current}>{text_ref}</span>
+                }
+                @if !current {
+                    {Lazy::new(render_separator)}
+                }
+            </li>
         }
-        if !current {
-            render_separator(sink);
-        }
-        sink.buf.push_static("</li>");
+        .render_to(sink);
     }
 }
 
 fn render_separator(sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::BREADCRUMB_SEPARATOR.default_classes());
-    sink.buf.push_static("\" aria-hidden=\"true\">");
-    sink.buf.push_static(SEPARATOR);
-    sink.buf.push_static("</span>");
+    let sep_class = ElementKind::BREADCRUMB_SEPARATOR.default_classes();
+    view! {
+        <span class={sep_class} aria-hidden="true">{SEPARATOR}</span>
+    }
+    .render_to(sink);
 }

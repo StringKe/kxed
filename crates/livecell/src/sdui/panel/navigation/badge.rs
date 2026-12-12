@@ -3,7 +3,7 @@
 use crate::sdui::i18n::{MessageArg, PageLanguage};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{
-    render_to_string, AttrBag, AttrBagExt, PreEscaped, RenderSink, Tooltip,
+    render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, Tooltip,
 };
 
 /// 延迟 badge 的 morph target 前缀。浏览器按 `lc-<target>` 找元素，前缀让导航 badge 与页面里其他 morph 目标不会撞名。
@@ -126,15 +126,13 @@ pub fn navigation_badge_name_html(
     page: &impl PageLanguage,
 ) -> PreEscaped<String> {
     let target = navigation_badge_name_target(key);
+    let id = format!("lc-{target}");
     let text = badge_name(label, count, page);
     PreEscaped(render_to_string(|sink| {
-        sink.buf.push_static("<span id=\"lc-");
-        sink.buf.push_attr_escaped(&target);
-        sink.buf.push_static("\" data-livecell-id=\"");
-        sink.buf.push_attr_escaped(&target);
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</span>");
+        view! {
+            <span id={&id} data-livecell-id={&target}>{&text}</span>
+        }
+        .render_to(sink);
     }))
 }
 
@@ -183,13 +181,15 @@ fn render_badge_element(
     if text.is_empty() {
         attrs = attrs.aria("hidden", "true");
     }
-    sink.buf.push_static("<span");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if !text.is_empty() {
-        sink.buf.push_escaped(text);
+    let has_text = !text.is_empty();
+    view! {
+        <span ..&attrs>
+            @if has_text {
+                {text}
+            }
+        </span>
     }
-    sink.buf.push_static("</span>");
+    .render_to(sink);
 }
 
 /// morph target 要能进 `getElementById` 与 `querySelector`，因此只留下字母、数字、连字符与下划线，其余字符统一折成连字符。
@@ -311,10 +311,10 @@ mod tests {
         .0;
         assert_eq!(
             pushed,
-            format!("<span id=\"lc-{target}\" data-livecell-id=\"{target}\">Orders (12)</span>")
+            format!("<span id=\"lc-{target}\" data-livecell-id=\"{target}\"><!--kx:t-->Orders (12)<!--/kx:t--></span>")
         );
         let empty =
             navigation_badge_name_html("orders", "Orders", "", &ClosureCtx::empty()).0;
-        assert!(empty.ends_with(">Orders</span>"), "{empty}");
+        assert!(empty.ends_with("<!--kx:t-->Orders<!--/kx:t--></span>"), "{empty}");
     }
 }

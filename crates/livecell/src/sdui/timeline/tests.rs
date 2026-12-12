@@ -42,7 +42,7 @@ fn viewer_time_zone_labels_carry_the_runtime_marker_only_with_a_machine_value() 
         "{html}"
     );
     assert!(html.contains(">2026-09-27 09:00:00</time>"), "{html}");
-    assert!(html.contains("<time>Soon</time>"), "{html}");
+    assert!(html.contains("<time><!--kx:t-->Soon<!--/kx:t--></time>"), "{html}");
 }
 
 #[test]
@@ -53,11 +53,11 @@ fn items_render_as_an_ordered_list_with_time_labels_and_colored_dots() {
         html.starts_with("<ol class=\"kxed-timeline kxed-timeline-left\" aria-label=\"Deploys\">")
     );
     assert_eq!(html.matches("<li class=\"kxed-timeline-item").count(), 3);
-    assert!(html.contains("<time datetime=\"2026-09-27T09:00:00Z\">09:00</time>"));
-    assert!(html.contains("<time>09:05</time>"));
+    assert!(html.contains("<time datetime=\"2026-09-27T09:00:00Z\"><!--kx:t-->09:00<!--/kx:t--></time>"));
+    assert!(html.contains("<time><!--kx:t-->09:05<!--/kx:t--></time>"));
     assert!(html.contains("class=\"kxed-timeline-dot kxed-color-success\""));
     assert!(html.contains("class=\"kxed-timeline-dot kxed-color-danger kxed-timeline-dot-custom\""));
-    assert!(html.contains("<span class=\"kxed-timeline-title\">Build</span>"));
+    assert!(html.contains("<span class=\"kxed-timeline-title\"><!--kx:t-->Build<!--/kx:t--></span>"));
     assert!(html.contains("class=\"kxed-timeline-rail\" aria-hidden=\"true\""));
     assert!(html.contains("&lt;b&gt;alert&lt;/b&gt;"));
     assert!(!html.contains("<b>alert"));
@@ -96,7 +96,7 @@ fn pending_is_a_busy_status_item_that_moves_first_when_reversed() {
     let pending = html.find("kxed-timeline-pending").expect("pending item");
     assert!(pending > html.find("Rolled out").expect("second item"));
     assert!(html.contains("aria-busy=\"true\""));
-    assert!(html.contains("role=\"status\">Waiting for canary</div>"));
+    assert!(html.contains("role=\"status\"><!--kx:t-->Waiting for canary<!--/kx:t--></div>"));
     assert!(html.contains("kxed-timeline-spinner"));
 
     let reversed = deploys()

@@ -20,7 +20,7 @@ async fn page_mode_links_previous_and_next_and_keeps_foreign_keys() {
     assert!(html.contains("<a class=\"kxed-pagination-item\" aria-label=\"Previous\" data-livecell-navigate=\"\" href=\"/people?tab=a\" rel=\"prev\">"));
     assert!(html.contains("href=\"/people?tab=a&amp;people_page=3\" rel=\"next\""));
     assert!(html.contains(
-        "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\">2 / 4</span>"
+        "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\"><!--kx:t-->2 / 4<!--/kx:t--></span>"
     ));
 }
 
@@ -31,7 +31,7 @@ async fn the_last_page_disables_next_as_a_focusable_button() {
 
     assert_eq!(state.records().len(), 5);
     assert!(state.next_url().is_none());
-    assert!(html.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"));
+    assert!(html.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><!--kx:t--><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span><!--/kx:t--></button>"));
 }
 
 #[tokio::test]
@@ -59,7 +59,7 @@ async fn load_more_appends_pages_recorded_in_the_address() {
     assert_eq!(first.more_url().as_deref(), Some("/people?people_more=2"));
     let html = people_list(&first).render_to_string();
     assert!(html.contains("class=\"kxed-list-more\""));
-    assert!(html.contains(">Load more</a>"));
+    assert!(html.contains("<!--kx:t-->Load more<!--/kx:t--></a>"));
     assert!(!html.contains("kxed-list-pagination"));
 
     let second = loaded(paged().load_more(), Some("people_more=2")).await;

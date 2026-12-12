@@ -4,7 +4,7 @@
 use crate::document::DocumentHookMeta;
 use crate::hooks::{AccountHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent, SchemaNode};
-use crate::sdui::{RenderCtx, RenderSink, RenderSsr, SimplePage};
+use crate::sdui::{view, RenderCtx, RenderSink, RenderSsr, SimplePage};
 
 /// 供账户页与主表单消费的轻量 Hook 视图（Copy）。
 #[derive(Clone, Copy)]
@@ -94,18 +94,16 @@ pub(super) fn render_feedback(feedback: Option<&(String, bool)>, sink: &mut Rend
     let Some((message, error)) = feedback else {
         return;
     };
-    sink.buf.push_static("<p class=\"");
-    sink.buf.push_static(if *error {
+    let class = if *error {
         "kxed-account-error"
     } else {
         "kxed-account-notice"
-    });
-    sink.buf.push_static("\" role=\"");
-    sink.buf
-        .push_static(if *error { "alert" } else { "status" });
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(message);
-    sink.buf.push_static("</p>");
+    };
+    let role = if *error { "alert" } else { "status" };
+    view! {
+        <p class={class} role={role}>{message.as_str()}</p>
+    }
+    .render_to(sink);
 }
 
 pub(super) struct FeedbackNode {

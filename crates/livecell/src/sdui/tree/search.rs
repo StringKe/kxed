@@ -1,7 +1,7 @@
 //! 服务端搜索过滤与高亮。命中节点与它的祖先保留，祖先在渲染时自动展开；命中节点之下的子树仍按用户自己的展开状态显示，因此可以从命中处继续往下看。只在已取回的节点里搜。
 
 use super::index::TreeIndex;
-use crate::sdui::{ElementKind, HtmlBuffer};
+use crate::sdui::{view, AssetCollector, ElementKind, HtmlBuffer, RenderSink, RenderSsr};
 use std::collections::BTreeSet;
 
 pub(crate) struct TreeFilter {
@@ -68,11 +68,13 @@ impl TreeFilter {
                 buf.push_escaped(&prefix);
             }
             let hit: String = chars[start..end].iter().collect();
-            buf.push_static("<mark class=\"");
-            buf.push_attr_escaped(ElementKind::TREE_MARK.default_classes());
-            buf.push_static("\">");
-            buf.push_escaped(&hit);
-            buf.push_static("</mark>");
+            let mark_class = ElementKind::TREE_MARK.default_classes();
+            let mut assets = AssetCollector::new();
+            let mut sink = RenderSink::new(buf, &mut assets);
+            view! {
+                <mark class={mark_class}>{&hit}</mark>
+            }
+            .render_to(&mut sink);
             cursor = end;
         }
         if cursor < chars.len() {

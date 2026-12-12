@@ -125,9 +125,9 @@ fn danger_links_shortcuts_groups_and_dividers() {
     let group = &html[html.find("role=\"group\"").unwrap()..];
     let heading = attribute(group, "aria-labelledby").expect("group label");
     assert!(html.contains(&format!("id=\"{heading}\"")), "{html}");
-    assert!(html.contains(">Order</div>"));
+    assert!(html.contains("<!--kx:t-->Order<!--/kx:t--></div>"), "{html}");
     assert!(html.contains("aria-keyshortcuts=\"Control+D\""));
-    let shortcut = "<kbd class=\"kxed-menu-shortcut\" aria-hidden=\"true\">Control+D</kbd>";
+    let shortcut = "<kbd class=\"kxed-menu-shortcut\" aria-hidden=\"true\"><!--kx:t-->Control+D<!--/kx:t--></kbd>";
     assert!(html.contains(shortcut), "{html}");
     assert!(html.contains("data-shortcut"));
     let delete = &html[..html.find("data-livecell-click=\"delete\"").unwrap()];

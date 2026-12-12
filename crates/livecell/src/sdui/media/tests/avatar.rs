@@ -12,7 +12,7 @@ fn avatar_with_image_renders_fallback_and_image() {
     assert_eq!(attribute(&html, "aria-label"), Some("Ada Lovelace"));
     assert_eq!(attribute(&html, "data-kxed-size"), None);
     assert!(
-        html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\">AL</span>"),
+        html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\"><!--kx:t-->AL<!--/kx:t--></span>"),
         "{html}"
     );
     assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");
@@ -30,7 +30,7 @@ fn avatar_with_image_renders_fallback_and_image() {
 fn avatar_without_src_only_renders_initials() {
     let html = Avatar::make("Grace").render_to_string();
     assert!(!html.contains("<img"), "{html}");
-    assert!(html.contains(">G</span>"), "{html}");
+    assert!(html.contains("<!--kx:t-->G<!--/kx:t--></span>"), "{html}");
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn avatar_name_is_escaped_in_label_and_initials() {
 #[test]
 fn avatar_empty_name_falls_back_to_question_mark_and_gray() {
     let html = Avatar::make("").render_to_string();
-    assert!(html.contains(">?</span>"), "{html}");
+    assert!(html.contains("<!--kx:t-->?<!--/kx:t--></span>"), "{html}");
     assert!(html.contains("kxed-color-gray"), "{html}");
 }
 

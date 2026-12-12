@@ -9,7 +9,7 @@ use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, Link, RenderSink};
+use crate::sdui::{push_assets, view, AttrBag, AttrBagExt, Lazy, Link, RenderSink, RenderSsr};
 use std::sync::Arc;
 use target::TenantTarget;
 
@@ -173,6 +173,8 @@ impl TenantSwitcher {
             ElementKind::TENANT_SWITCHER.default_classes(),
             key.as_deref().unwrap_or(&self.chrome.label_text(ctx)),
         );
+        let ids_ref = &ids;
+        let key_ref = key.as_deref();
         self.chrome.wrap_dropdown_tooltip(
             ctx,
             &ids.tooltip_key(),
@@ -181,15 +183,19 @@ impl TenantSwitcher {
                 let mut wrapper = dropdown::root(
                     AttrBag::new().class(ElementKind::TENANT_SWITCHER.default_classes()),
                 );
-                if let Some(key) = &key {
+                if let Some(key) = key_ref {
                     wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));
                 }
-                s.buf.push_static("<div");
-                wrapper.write_to(s.buf);
-                s.buf.push_static(">");
-                self.render_trigger(ctx, &ids, s);
-                self.render_panel(ctx, &ids, s);
-                s.buf.push_static("</div>");
+                let wrapper_ref = &wrapper;
+                view! {
+                    <div ..wrapper_ref>
+                        {Lazy::new(|s| {
+                            self.render_trigger(ctx, ids_ref, s);
+                            self.render_panel(ctx, ids_ref, s);
+                        })}
+                    </div>
+                }
+                .render_to(s);
             }),
             sink,
         );
@@ -203,11 +209,12 @@ impl TenantSwitcher {
             attributes = attributes.aria("describedby", id);
         }
         let trigger = dropdown::trigger(attributes, ids);
-        sink.buf.push_static("<button");
-        trigger.write_to(sink.buf);
-        sink.buf.push_static(">");
-        self.chrome.content(ctx, sink);
-        sink.buf.push_static("</button>");
+        view! {
+            <button ..&trigger>
+                {Lazy::new(|s| self.chrome.content(ctx, s))}
+            </button>
+        }
+        .render_to(sink);
     }
 
     /// `role="menu"` 的子树只放 menuitem 与分组：标题按 SDUI Menu 的分组写法成为 `role="group"` 的名字，空态是 `role="none"`。
@@ -225,54 +232,50 @@ impl TenantSwitcher {
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }
-        sink.buf.push_static("<div");
-        panel.write_to(sink.buf);
-        sink.buf.push_static(">");
-
         let heading_id = format!("{}-heading", ids.panel);
+        let heading_id_ref = heading_id.as_str();
         let heading_text = self.heading.as_ref().map(|heading| heading.get(ctx));
-        let write_heading = |text: &str, sink: &mut RenderSink<'_>| {
-            sink.buf.push_static("<p id=\"");
-            sink.buf.push_attr_escaped(&heading_id);
-            sink.buf.push_static("\" class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TENANT_SWITCHER_HEADING.default_classes());
-            sink.buf.push_static("\" role=\"presentation\">");
-            sink.buf.push_escaped(text);
-            sink.buf.push_static("</p>");
-        };
+        let heading_text_ref = heading_text.as_deref();
+        let heading_class = ElementKind::TENANT_SWITCHER_HEADING.default_classes();
+        let empty_class = ElementKind::TENANT_SWITCHER_EMPTY.default_classes();
+        let group_class = ElementKind::TENANT_SWITCHER_GROUP.default_classes();
+        let empty_label = self.tenants.is_empty().then(|| self.empty_label.get(ctx));
+        let empty_label_ref = empty_label.as_deref().unwrap_or_default();
+        let is_empty = self.tenants.is_empty();
 
-        if self.tenants.is_empty() {
-            if let Some(text) = &heading_text {
-                write_heading(text, sink);
-            }
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TENANT_SWITCHER_EMPTY.default_classes());
-            sink.buf.push_static("\" role=\"none\">");
-            sink.buf.push_escaped(&self.empty_label.get(ctx));
-            sink.buf.push_static("</p>");
-        } else if let Some(text) = &heading_text {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TENANT_SWITCHER_GROUP.default_classes());
-            sink.buf.push_static("\" role=\"group\" aria-labelledby=\"");
-            sink.buf.push_attr_escaped(&heading_id);
-            sink.buf.push_static("\">");
-            write_heading(text, sink);
-            for tenant in &self.tenants {
-                self.target.render_item(ctx, tenant, self.external, sink);
-            }
-            sink.buf.push_static("</div>");
-        } else {
-            for tenant in &self.tenants {
-                self.target.render_item(ctx, tenant, self.external, sink);
-            }
+        view! {
+            <div ..&panel>
+                @if is_empty {
+                    @if let Some(text) = heading_text_ref {
+                        <p id={heading_id_ref} class={heading_class} role="presentation">{text}</p>
+                    }
+                    <p class={empty_class} role="none">{empty_label_ref}</p>
+                } else {
+                    @if let Some(text) = heading_text_ref {
+                        <div class={group_class} role="group" aria-labelledby={heading_id_ref}>
+                            <p id={heading_id_ref} class={heading_class} role="presentation">{text}</p>
+                            {Lazy::new(|s| {
+                                for tenant in &self.tenants {
+                                    self.target.render_item(ctx, tenant, self.external, s);
+                                }
+                            })}
+                        </div>
+                    } else {
+                        {Lazy::new(|s| {
+                            for tenant in &self.tenants {
+                                self.target.render_item(ctx, tenant, self.external, s);
+                            }
+                        })}
+                    }
+                }
+                {Lazy::new(|s| {
+                    if let Some(more) = &self.more {
+                        more.render_with_context(ctx, s);
+                    }
+                })}
+            </div>
         }
-        if let Some(more) = &self.more {
-            more.render_with_context(ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+        .render_to(sink);
     }
 }
 

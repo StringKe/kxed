@@ -2,7 +2,7 @@
 
 use super::{TIMELINE_CONTENT, TIMELINE_DOT, TIMELINE_ITEM, TIMELINE_LABEL, TIMELINE_RAIL};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{RenderSink, RenderSsr, TimeDisplay};
+use crate::sdui::{view, Lazy, RenderSink, RenderSsr, TimeDisplay};
 
 /// 内容落在时间轴的哪一侧。`End` 是内容在轴右侧（书写方向的结束侧）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,43 +125,43 @@ impl TimelineItem {
     }
 
     pub(super) fn render(&self, ctx: &ClosureCtx<'_>, side: TimelineSide, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<li class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_ITEM.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_static(side.class());
-        sink.buf.push_static("\">");
-        self.render_label(ctx, sink);
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_RAIL.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\"><span class=\"");
-        sink.buf.push_attr_escaped(TIMELINE_DOT.default_classes());
+        let item_class = format!("{} {}", TIMELINE_ITEM.default_classes(), side.class());
+        let rail_class = TIMELINE_RAIL.default_classes();
+        let mut dot_class = TIMELINE_DOT.default_classes().to_string();
         if let Some(color) = &self.color {
-            sink.buf.push_static(" ");
-            sink.buf.push_attr_escaped(color.get(ctx).class());
+            dot_class.push(' ');
+            dot_class.push_str(color.get(ctx).class());
         }
         if self.dot.is_some() {
-            sink.buf.push_static(" kxed-timeline-dot-custom");
+            dot_class.push_str(" kxed-timeline-dot-custom");
         }
-        sink.buf.push_static("\">");
-        if let Some(icon) = &self.dot {
-            icon.render(ctx, sink);
+        let content_class = TIMELINE_CONTENT.default_classes();
+        let title = self.title.as_ref().map(|t| t.get(ctx));
+        view! {
+            <li class={&item_class}>
+                {Lazy::new(|s| self.render_label(ctx, s))}
+                <div class={rail_class} aria-hidden="true">
+                    <span class={&dot_class}>
+                        {Lazy::new(|s| {
+                            if let Some(icon) = &self.dot {
+                                icon.render(ctx, s);
+                            }
+                        })}
+                    </span>
+                </div>
+                <div class={content_class}>
+                    @if let Some(title) = &title {
+                        <span class="kxed-timeline-title">{title.as_str()}</span>
+                    }
+                    {Lazy::new(|s| self.content.render(ctx, s))}
+                </div>
+            </li>
         }
-        sink.buf.push_static("</span></div><div class=\"");
-        sink.buf
-            .push_attr_escaped(TIMELINE_CONTENT.default_classes());
-        sink.buf.push_static("\">");
-        if let Some(title) = &self.title {
-            sink.buf.push_static("<span class=\"kxed-timeline-title\">");
-            sink.buf.push_escaped(&title.get(ctx));
-            sink.buf.push_static("</span>");
-        }
-        self.content.render(ctx, sink);
-        sink.buf.push_static("</div></li>");
+        .render_to(sink);
     }
 
     fn render_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let label_class = TIMELINE_LABEL.default_classes();
         let datetime = self
             .datetime
             .as_ref()
@@ -169,36 +169,34 @@ impl TimelineItem {
             .filter(|value| !value.is_empty());
         match (datetime, self.viewer_time_zone) {
             (Some(datetime), true) => {
-                sink.buf.push_static("<div class=\"");
-                sink.buf
-                    .push_attr_escaped(TIMELINE_LABEL.default_classes());
-                sink.buf.push_static("\">");
-                TimeDisplay::iso(datetime).render_to(sink);
-                sink.buf.push_static("</div>");
+                view! {
+                    <div class={label_class}>
+                        {TimeDisplay::iso(datetime.clone())}
+                    </div>
+                }
+                .render_to(sink);
             }
             (Some(datetime), false) => {
                 let Some(text) = self.time.as_ref().map(|t| t.get(ctx)) else {
                     return;
                 };
-                sink.buf.push_static("<div class=\"");
-                sink.buf
-                    .push_attr_escaped(TIMELINE_LABEL.default_classes());
-                sink.buf.push_static("\"><time datetime=\"");
-                sink.buf.push_attr_escaped(&datetime);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</time></div>");
+                view! {
+                    <div class={label_class}>
+                        <time datetime={&datetime}>{&text}</time>
+                    </div>
+                }
+                .render_to(sink);
             }
             (None, _) => {
                 let Some(text) = self.time.as_ref().map(|t| t.get(ctx)) else {
                     return;
                 };
-                sink.buf.push_static("<div class=\"");
-                sink.buf
-                    .push_attr_escaped(TIMELINE_LABEL.default_classes());
-                sink.buf.push_static("\"><time>");
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</time></div>");
+                view! {
+                    <div class={label_class}>
+                        <time>{&text}</time>
+                    </div>
+                }
+                .render_to(sink);
             }
         }
     }

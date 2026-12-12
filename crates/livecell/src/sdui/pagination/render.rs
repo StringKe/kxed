@@ -5,7 +5,7 @@ use super::markup::{self, Step};
 use super::range::{page_items, PageItem};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{push_assets, push_style, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_assets, push_style, view, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::json;
 
 pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -22,15 +22,18 @@ pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>, sink: &mut R
     if state.is_disabled() {
         nav = nav.data("disabled", "");
     }
-    sink.buf.push_static("<nav");
-    nav.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if pagination.total_count {
-        render_total(pagination, ctx, pages, sink);
+    view! {
+        <nav ..&nav>
+            {Lazy::new(|s| {
+                if pagination.total_count {
+                    render_total(pagination, ctx, pages, s);
+                }
+                render_list(pagination, ctx, pages, s);
+                render_size_changer(pagination, ctx, s);
+            })}
+        </nav>
     }
-    render_list(pagination, ctx, pages, sink);
-    render_size_changer(pagination, ctx, sink);
-    sink.buf.push_static("</nav>");
+    .render_to(sink);
     push_style(sink, markup::pagination_style());
     push_assets(sink, &pagination.assets);
 }
@@ -51,10 +54,10 @@ fn render_total(
         "pages": pages,
     });
     let text = pagination.texts.total.get(&ctx.for_record(&root));
-    sink.buf
-        .push_static("<span class=\"kxed-pagination-total\">");
-    sink.buf.push_escaped(&text);
-    sink.buf.push_static("</span>");
+    view! {
+        <span class="kxed-pagination-total">{&text}</span>
+    }
+    .render_to(sink);
 }
 
 fn render_list(
@@ -172,37 +175,30 @@ fn render_link(
             return;
         }
     }
-    sink.buf.push_static("<button class=\"");
-    sink.buf
-        .push_attr_escaped(super::PAGINATION_ITEM.default_classes());
-    sink.buf.push_static("\"");
-    if current {
-        sink.buf.push_static(" aria-current=\"page\"");
-    }
-    sink.buf.push_static(" aria-label=\"");
-    sink.buf.push_attr_escaped(label);
-    sink.buf.push_static("\"");
-    if current {
-        if state.is_disabled() {
-            sink.buf.push_static(" disabled");
-        }
+    let item_class = super::PAGINATION_ITEM.default_classes();
+    let aria_current = current.then_some("page");
+    let (click, params, disabled) = if current {
+        (None, None, state.is_disabled())
     } else {
         match reachable {
-            Some(page) => {
-                sink.buf.push_static(" data-livecell-click=\"");
-                sink.buf.push_attr_escaped(&state.page_action());
-                sink.buf.push_static("\" data-livecell-params=\"[");
-                sink.buf.push_u64(u64::from(page));
-                sink.buf.push_static("]\"");
-            }
-            None => {
-                sink.buf.push_static(" disabled");
-            }
+            Some(page) => (Some(state.page_action()), Some(format!("[{page}]")), false),
+            None => (None, None, true),
         }
+    };
+    view! {
+        <button
+            class={item_class}
+            aria-current={aria_current}
+            aria-label={label}
+            data-livecell-click={click.as_deref()}
+            data-livecell-params={params.as_deref()}
+            disabled={disabled}
+            type="button"
+        >
+            {&content}
+        </button>
     }
-    sink.buf.push_static(" type=\"button\">");
-    content.render_to(sink);
-    sink.buf.push_static("</button>");
+    .render_to(sink);
 }
 
 /// 条数下拉立即回传，不做静默；选项只来自状态声明的可选条数，服务端按同一份列表复核。

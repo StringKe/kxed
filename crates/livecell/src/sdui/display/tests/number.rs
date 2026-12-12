@@ -29,7 +29,7 @@ fn component_applies_prefix_suffix_and_escapes_them() {
         .render_to_string();
     assert_eq!(
         html,
-        "<span class=\"kxed-number\">&lt;b&gt;$&lt;/b&gt;-1,234.50 USD</span>"
+        "<span class=\"kxed-number\"><!--kx:t-->&lt;b&gt;$&lt;/b&gt;-1,234.50 USD<!--/kx:t--></span>"
     );
 }
 
@@ -49,7 +49,7 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
             .render_to_string();
         assert_eq!(
             html,
-            format!("<span class=\"kxed-number\">{expected}</span>")
+            format!("<span class=\"kxed-number\"><!--kx:t-->{expected}<!--/kx:t--></span>")
         );
     }
 }

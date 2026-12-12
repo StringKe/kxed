@@ -9,8 +9,8 @@ use crate::sdui::schema::{
     ClosureCtx, Dehydrator, ElementKind, IntoSchema, OptionsTrigger, Schema, Validator,
 };
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult, RenderCtx,
-    RenderOperation, RenderSink, SchemaRender,
+    view, ComponentEvent, ComponentOperation, EventCtx, FieldErrors, Lazy, LiveError, LiveResult,
+    RenderCtx, RenderOperation, RenderSink, RenderSsr, SchemaRender,
 };
 use crate::store::FieldView;
 use serde_json::{Map, Value};
@@ -324,23 +324,29 @@ fn render_form_shell(
         operation,
         is_dirty,
     };
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::RESOURCE_FORM.default_classes());
-    sink.buf
-        .push_static("\" data-livecell-validate-scope=\"true\">");
-    ctx.render_hook_to(FormHook::FieldsBefore, payload, sink);
-    ctx.render(fields, sink);
-    ctx.render_hook_to(FormHook::FieldsAfter, payload, sink);
-    ctx.render_hook_to(FormHook::ActionsBefore, payload, sink);
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::RESOURCE_FORM_ACTIONS.default_classes());
-    sink.buf.push_static("\">");
-    ctx.render_hook_to(FormHook::ActionsStart, payload, sink);
-    ctx.render(actions, sink);
-    ctx.render_hook_to(FormHook::ActionsEnd, payload, sink);
-    sink.buf.push_static("</div>");
-    ctx.render_hook_to(FormHook::ActionsAfter, payload, sink);
-    sink.buf.push_static("</div>");
+    let form_class = ElementKind::RESOURCE_FORM.default_classes();
+    let actions_class = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
+    let fields_ref = &fields;
+    let actions_ref = &actions;
+    view! {
+        <div class={form_class} data-livecell-validate-scope="true">
+            {Lazy::new(|s| {
+                ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
+                ctx.render_ref(fields_ref, s);
+                ctx.render_hook_to(FormHook::FieldsAfter, payload, s);
+                ctx.render_hook_to(FormHook::ActionsBefore, payload, s);
+            })}
+            <div class={actions_class}>
+                {Lazy::new(|s| {
+                    ctx.render_hook_to(FormHook::ActionsStart, payload, s);
+                    ctx.render_ref(actions_ref, s);
+                    ctx.render_hook_to(FormHook::ActionsEnd, payload, s);
+                })}
+            </div>
+            {Lazy::new(|s| {
+                ctx.render_hook_to(FormHook::ActionsAfter, payload, s);
+            })}
+        </div>
+    }
+    .render_to(sink);
 }

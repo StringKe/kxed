@@ -3,7 +3,7 @@
 use super::media_style;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode};
 use crate::sdui::widgets::css_length;
-use crate::sdui::{push_style, RenderSink, RenderSsr};
+use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
 
 const IMAGE: ElementKind = ElementKind::new("kxed-image");
 const IMAGE_IMG: ElementKind = ElementKind::new("kxed-image-img");
@@ -114,43 +114,42 @@ impl Image {
         let alt = self.alt.get(ctx);
         let source = self.src.get(ctx);
         let safe = !source.is_empty() && crate::sdui::url::is_safe_href(&source);
+        let image_class = IMAGE.default_classes();
+        let frame_style = self.frame_style();
+        let fallback_class = IMAGE_FALLBACK.default_classes();
+        let img_class = IMAGE_IMG.default_classes();
+        let img_style = format!("object-fit:{}", self.fit.css_value());
+        let width = self.width.map(|w| w.to_string());
+        let height = self.height.map(|h| h.to_string());
 
-        sink.buf.push_static("<span class=\"");
-        sink.buf.push_attr_escaped(IMAGE.default_classes());
-        sink.buf.push_static("\" style=\"");
-        sink.buf.push_attr_escaped(&self.frame_style());
-        sink.buf.push_static("\" role=\"img\" aria-label=\"");
-        sink.buf.push_attr_escaped(&alt);
-        sink.buf.push_static("\"><span class=\"");
-        sink.buf
-            .push_attr_escaped(IMAGE_FALLBACK.default_classes());
-        sink.buf.push_static("\" aria-hidden=\"true\">");
-        match &self.fallback {
-            Some(fallback) => fallback.render(ctx, sink),
-            None => crate::sdui::icons::image().render_to(sink),
+        let source_ref = source.as_str();
+        let img_style_ref = img_style.as_str();
+        let width_ref = width.as_deref();
+        let height_ref = height.as_deref();
+
+        view! {
+            <span class={image_class} style={&frame_style} role="img" aria-label={&alt}>
+                <span class={fallback_class} aria-hidden="true">
+                    {Lazy::new(|s| match &self.fallback {
+                        Some(fallback) => fallback.render(ctx, s),
+                        None => crate::sdui::icons::image().render_to(s),
+                    })}
+                </span>
+                @if safe {
+                    <img
+                        class={img_class}
+                        src={source_ref}
+                        alt=""
+                        loading="lazy"
+                        style={img_style_ref}
+                        data-livecell-hide-broken=""
+                        width={width_ref}
+                        height={height_ref}
+                    >
+                }
+            </span>
         }
-        sink.buf.push_static("</span>");
-        if safe {
-            sink.buf.push_static("<img class=\"");
-            sink.buf.push_attr_escaped(IMAGE_IMG.default_classes());
-            sink.buf.push_static("\" src=\"");
-            sink.buf.push_attr_escaped(&source);
-            sink.buf.push_static("\" alt=\"\" loading=\"lazy\" style=\"object-fit:");
-            sink.buf.push_static(self.fit.css_value());
-            sink.buf.push_static("\" data-livecell-hide-broken=\"\"");
-            if let Some(width) = self.width {
-                sink.buf.push_static(" width=\"");
-                sink.buf.push_u64(u64::from(width));
-                sink.buf.push_static("\"");
-            }
-            if let Some(height) = self.height {
-                sink.buf.push_static(" height=\"");
-                sink.buf.push_u64(u64::from(height));
-                sink.buf.push_static("\"");
-            }
-            sink.buf.push_static(">");
-        }
-        sink.buf.push_static("</span>");
+        .render_to(sink);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -159,15 +158,16 @@ impl Image {
             push_style(sink, media_style());
             return;
         };
-        sink.buf.push_static("<figure class=\"");
-        sink.buf.push_attr_escaped(IMAGE_FIGURE.default_classes());
-        sink.buf.push_static("\">");
-        self.render_frame(ctx, sink);
-        sink.buf.push_static("<figcaption class=\"");
-        sink.buf.push_attr_escaped(IMAGE_CAPTION.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&caption.get(ctx));
-        sink.buf.push_static("</figcaption></figure>");
+        let figure_class = IMAGE_FIGURE.default_classes();
+        let caption_class = IMAGE_CAPTION.default_classes();
+        let caption_text = caption.get(ctx);
+        view! {
+            <figure class={figure_class}>
+                {Lazy::new(|s| self.render_frame(ctx, s))}
+                <figcaption class={caption_class}>{&caption_text}</figcaption>
+            </figure>
+        }
+        .render_to(sink);
         push_style(sink, media_style());
     }
 }

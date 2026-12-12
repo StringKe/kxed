@@ -4,7 +4,7 @@ use super::display_style;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size,
 };
-use crate::sdui::{push_style, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr, RenderSsrExt};
 use serde_json::Value;
 
 pub struct Tag {
@@ -63,25 +63,24 @@ impl Tag {
     }
 
     fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<button type=\"button\" class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TAG_CLOSE.default_classes());
-        sink.buf.push_static("\" aria-label=\"");
-        sink.buf.push_attr_escaped(&self.close_label.get(ctx));
-        sink.buf.push_static("\" data-livecell-click=\"");
-        sink.buf.push_attr_escaped(action);
-        sink.buf.push_static("\"");
+        let classes = ElementKind::TAG_CLOSE.default_classes();
+        let label = self.close_label.get(ctx);
         let arguments = self.close_arguments.get(ctx);
-        if !arguments.is_empty() {
-            let params =
-                serde_json::to_string(&arguments).expect("tag close arguments serialize");
-            sink.buf.push_static(" data-livecell-params=\"");
-            sink.buf.push_attr_escaped(&params);
-            sink.buf.push_static("\"");
+        let params = (!arguments.is_empty()).then(|| {
+            serde_json::to_string(&arguments).expect("tag close arguments serialize")
+        });
+        view! {
+            <button
+                type="button"
+                class={classes}
+                aria-label={&label}
+                data-livecell-click={action}
+                data-livecell-params={params.as_deref()}
+            >
+                {crate::sdui::close_icon()}
+            </button>
         }
-        sink.buf.push_static(">");
-        crate::sdui::close_icon().render_to(sink);
-        sink.buf.push_static("</button>");
+        .render_to(sink);
     }
 }
 
@@ -94,23 +93,19 @@ impl RenderSsr for Tag {
 impl SchemaComponent for Tag {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let color = self.color.get(ctx);
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TAG.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_attr_escaped(color.class());
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size.get(ctx).data_value() {
-            sink.buf.push_static(" data-kxed-size=\"");
-            sink.buf.push_attr_escaped(size);
-            sink.buf.push_static("\"");
+        let class = format!("{} {}", ElementKind::TAG.default_classes(), color.class());
+        let size = self.size.get(ctx).data_value();
+        let content = self.content.get(ctx);
+        let action = self.close_action.as_ref().map(|a| a.get(ctx));
+        view! {
+            <span class={&class} data-kxed-size={size}>
+                {&content}
+                @if let Some(action) = &action {
+                    {Lazy::new(|s| self.close_button(action, ctx, s))}
+                }
+            </span>
         }
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(&self.content.get(ctx));
-        if let Some(action) = &self.close_action {
-            self.close_button(&action.get(ctx), ctx, sink);
-        }
-        sink.buf.push_static("</span>");
+        .render_to(sink);
         push_style(sink, display_style());
     }
 }

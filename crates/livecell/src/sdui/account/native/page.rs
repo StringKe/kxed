@@ -2,7 +2,7 @@ use super::hooks::{self, AccountHookNode, AccountHookView};
 use super::{workspace, AccountForm, FormBlockNode};
 use crate::hooks::AccountHook;
 use crate::sdui::schema::SchemaNode;
-use crate::sdui::{push_style, HeadTag, Lazy, RenderCtx, RenderSink, RenderSsr, Style};
+use crate::sdui::{push_style, view, HeadTag, Lazy, RenderCtx, RenderSink, RenderSsr, Style};
 use crate::{Layout, StaticDocumentOptions};
 
 const ACCOUNT_FORM_STYLE: Style = crate::style!(file: "assets/account-form.css");
@@ -315,28 +315,43 @@ impl AccountPage {
                 let feedback = self.feedback;
                 let blocks = self.blocks;
                 let after_cards = self.after_cards;
+                let wrapper_class_ref = wrapper_class.as_str();
+                let title_ref = title.as_str();
+                let subheading_ref = subheading.as_deref();
+                let brand_ref = brand.as_deref();
+                let brand_title_ref = brand_title.as_deref();
+                let nav_ref = nav.as_deref();
+                let back_href = back.0.as_str();
+                let back_label = back.1.as_str();
+                let feedback_ref = feedback.as_ref();
+                let blocks_ref = blocks.as_slice();
+                let after_cards_ref = after_cards.as_slice();
+                let lang_ref = lang.as_str();
                 let body = Lazy(|sink: &mut RenderSink<'_>| {
-                    sink.buf.push_static("<div class=\"");
-                    sink.buf.push_attr_escaped(&wrapper_class);
-                    sink.buf.push_static("\">");
-                    workspace::render(
-                        workspace::Parts {
-                            title: &title,
-                            subheading: subheading.as_deref(),
-                            brand: brand.as_deref(),
-                            brand_title: brand_title.as_deref(),
-                            nav: nav.as_deref(),
-                            back: (&back.0, &back.1),
-                            feedback: feedback.as_ref(),
-                        },
-                        &blocks,
-                        &after_cards,
-                        csrf,
-                        &lang,
-                        hook_view,
-                        sink,
-                    );
-                    sink.buf.push_static("</div>");
+                    view! {
+                        <div class={wrapper_class_ref}>
+                            {Lazy::new(|s| {
+                                workspace::render(
+                                    workspace::Parts {
+                                        title: title_ref,
+                                        subheading: subheading_ref,
+                                        brand: brand_ref,
+                                        brand_title: brand_title_ref,
+                                        nav: nav_ref,
+                                        back: (back_href, back_label),
+                                        feedback: feedback_ref,
+                                    },
+                                    blocks_ref,
+                                    after_cards_ref,
+                                    csrf,
+                                    lang_ref,
+                                    hook_view,
+                                    s,
+                                );
+                            })}
+                        </div>
+                    }
+                    .render_to(sink);
                 });
                 layout.static_document(options, body)
             }
@@ -377,12 +392,15 @@ impl AccountPage {
                         csrf: csrf.to_owned(),
                     });
                 }
+                let wrapper_class_ref = wrapper_class.as_str();
+                let page_ref = &page;
                 let body = Lazy(|sink: &mut RenderSink<'_>| {
-                    sink.buf.push_static("<div class=\"");
-                    sink.buf.push_attr_escaped(&wrapper_class);
-                    sink.buf.push_static("\">");
-                    hooks::render_single_page(&page, ctx, sink);
-                    sink.buf.push_static("</div>");
+                    view! {
+                        <div class={wrapper_class_ref}>
+                            {Lazy::new(|s| hooks::render_single_page(page_ref, ctx, s))}
+                        </div>
+                    }
+                    .render_to(sink);
                 });
                 layout.static_document(options, body)
             }
