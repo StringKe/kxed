@@ -158,9 +158,19 @@ pub(crate) fn viewer_for_request(
     viewer.with_auth_context(auth_ctx)
 }
 
-/// [`guard_viewer`] 加上请求的客户端地址，页面经 procedure 调用时匿名访问者按它限流。
+/// [`guard_viewer`] 加上客户端地址与统一安全上下文富化（强类型 `PrincipalUid`、`AuthContext`、`Authorizer`），
+/// 确保首屏、HTTP POST 命令、上传、导出与 `RequestViewer` 产出的 `Viewer` 身份完全一致。
 pub(crate) fn ctx_viewer(ctx: &kxed_core::AppCtx, guard: Option<&str>) -> Result<Viewer, AppErr> {
-    guard_viewer(ctx.request_context(), guard).map(|viewer| viewer.with_client_ip(ctx.client_ip()))
+    let viewer = guard_viewer(ctx.request_context(), guard)?.with_client_ip(ctx.client_ip());
+    let identity = ctx.request_context().and_then(|req| match guard {
+        Some(g) => req.identity_of(g),
+        None => req.identity(),
+    });
+    Ok(crate::livecell::viewer_grants::enrich_viewer_sync(
+        &ctx.app_state(),
+        viewer,
+        identity.as_deref(),
+    ))
 }
 
 /// 页面按 guard 取 viewer：给定 guard 时只看该 guard 的身份，未登录也记下 guard；没有 guard 时取请求的 primary 身份。

@@ -182,7 +182,140 @@ async fn fly_impersonate_and_enrich_viewer_respect_configured_employee_principal
         crate::livecell::viewer_grants::ctx_enriched_viewer(&ctx, Some("user"), &HeaderMap::new())
             .await
             .unwrap();
-    assert_eq!(page_viewer.principal(), Some(expected_principal));
+    assert_eq!(page_viewer.principal(), Some(expected_principal.clone()));
+    let cmd_viewer = crate::livecell::ctx_viewer(&ctx, Some("user")).unwrap();
+    assert_eq!(cmd_viewer.principal(), Some(expected_principal));
+    assert_eq!(
+        cmd_viewer, page_viewer,
+        "POST /_livecell ctx_viewer must match GET /admin ctx_enriched_viewer"
+    );
+
+    running.shutdown().await.unwrap();
+}
+
+fn html_attr<'a>(html: &'a str, name: &str) -> &'a str {
+    let needle = format!("{name}=\"");
+    let start = html
+        .find(&needle)
+        .unwrap_or_else(|| panic!("missing {name} attribute in html"))
+        + needle.len();
+    let end = html[start..].find('"').unwrap();
+    &html[start..start + end]
+}
+
+struct AdminHome;
+
+impl kxed_livecell::LiveComponent for AdminHome {
+    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
+        kxed_livecell::Html::text("home")
+    }
+}
+
+#[tokio::test]
+async fn fly_employee_principal_type_allows_post_livecell_after_get_admin() {
+    let accounts = Arc::new(
+        FlyAccounts::new("/account", "/admin", Roster::default())
+            .unwrap()
+            .with_principal_type("Employee"),
+    );
+    let auth_store = MemoryAuthStore::new(64).unwrap();
+    let livecell = LivecellPlugin::new();
+    let runtime = livecell.runtime();
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(auth_store, accounts.as_ref().clone())
+                .with_sessions(),
+        )
+        .plugin(
+            FlyAccountPlugin::new(accounts.clone()).with_panels_ctx(move |accounts, _ctx| {
+                kxed_livecell::fly::Panel::new("admin", "/admin", accounts)
+                    .page("", "Admin Home", || AdminHome)
+                    .register(&runtime)?;
+                Ok(())
+            }),
+        )
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+
+    let admin = accounts.admin().unwrap();
+    let _root_id = admin
+        .create_user(NewAccount {
+            username: "root",
+            password: PASSWORD,
+            display_name: "root",
+        })
+        .await
+        .unwrap();
+
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+    let login_page = browser.get("/account/login").await;
+    let signed_in = browser
+        .post(
+            "/account/login",
+            &login_page.csrf(),
+            &[("username", "root"), ("password", PASSWORD)],
+        )
+        .await;
+    assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
+
+    let admin_page = browser.get("/admin").await;
+    assert_eq!(
+        admin_page.status,
+        StatusCode::OK,
+        "GET /admin must return 200; html={}",
+        admin_page.html
+    );
+    let page = html_attr(&admin_page.html, "data-livecell-page");
+    let revision: u64 = html_attr(&admin_page.html, "data-livecell-revision")
+        .parse()
+        .unwrap();
+    let connection = html_attr(&admin_page.html, "data-livecell-connection");
+    let csrf = html_attr(&admin_page.html, "data-livecell-csrf");
+
+    let payload = serde_json::json!({
+        "version": kxed_livecell::PROTOCOL_VERSION,
+        "kind": "navigate",
+        "page": page,
+        "connection": connection,
+        "csrf": csrf,
+        "revision": revision,
+        "event_id": "nav-1",
+        "guard": "user",
+        "target": "/admin",
+        "payload": {}
+    });
+    let mut builder = axum::http::Request::builder()
+        .method("POST")
+        .uri("/_livecell")
+        .header("content-type", "application/json")
+        .header("host", "localhost")
+        .header("origin", "http://localhost");
+    if let Some(cookie) = &browser.cookie {
+        builder = builder.header("cookie", cookie.as_str());
+    }
+    let request = builder
+        .body(axum::body::Body::from(payload.to_string()))
+        .unwrap();
+    let response = tower::ServiceExt::oneshot(browser.router.clone(), request)
+        .await
+        .unwrap();
+    let post_status = response.status();
+    let post_body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let post_body = String::from_utf8_lossy(&post_body);
+    assert_eq!(
+        post_status,
+        StatusCode::OK,
+        "POST /_livecell after GET /admin must return 200, not 403; body={post_body}"
+    );
 
     running.shutdown().await.unwrap();
 }

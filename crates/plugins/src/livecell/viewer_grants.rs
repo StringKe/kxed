@@ -15,12 +15,7 @@ pub(crate) async fn ctx_enriched_viewer(
     guard: Option<&str>,
     headers: &HeaderMap,
 ) -> Result<Viewer, AppErr> {
-    let viewer = with_request_origin(super::ctx_viewer(ctx, guard)?, headers);
-    let identity = ctx.request_context().and_then(|req| match guard {
-        Some(g) => req.identity_of(g),
-        None => req.identity(),
-    });
-    Ok(enrich_viewer(&ctx.app_state(), viewer, identity.as_deref()).await)
+    Ok(with_request_origin(super::ctx_viewer(ctx, guard)?, headers))
 }
 
 /// 将当前 HTTP 请求的合法无端口 `Host` 与协议注入 `Viewer` 元信息（供多 Host `{host}` 链接展开）。
@@ -97,8 +92,8 @@ pub(crate) fn configured_principal_type(state: &AppState, guard: Option<&str>) -
     None
 }
 
-/// 为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。
-pub(crate) async fn enrich_viewer(
+/// 同步为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。
+pub(crate) fn enrich_viewer_sync(
     state: &AppState,
     viewer: Viewer,
     identity: Option<&Identity>,
@@ -109,6 +104,15 @@ pub(crate) async fn enrich_viewer(
         .or_else(|| viewer.guard());
     let principal_type = configured_principal_type(state, guard);
     enrich_viewer_with(viewer, identity, fallback, principal_type.as_deref())
+}
+
+/// 为已认证 `Viewer` 补齐 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`（不覆盖已有请求级覆写）。
+pub(crate) async fn enrich_viewer(
+    state: &AppState,
+    viewer: Viewer,
+    identity: Option<&Identity>,
+) -> Viewer {
+    enrich_viewer_sync(state, viewer, identity)
 }
 
 /// 统一的 `Viewer` 安全上下文富化入口（Livecell 页面、WS、转发入站与 `FlyAccounts` 共用）：
