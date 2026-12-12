@@ -236,7 +236,8 @@
   line-height: 1;
 }
 
-/* 只有图标的按钮（hidden_label 写出 aria-label）放不下并排的徽标：按钮取正方形，与其他图标按钮同宽，徽标以实心角标叠在图标右上角。 */
+/* 顶栏的图标按钮在徽标消失后也要保持原宽，避免挤出同一行的其他工具。 */
+.kxed-panel-topbar .kxed-button[aria-label]:has(> .kxed-action-icon:only-child),
 .kxed-button[aria-label]:has(> .kxed-action-icon + .kxed-action-badge) {
   position: relative;
   width: var(--kxed-button-height);

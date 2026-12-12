@@ -17,7 +17,7 @@ async function signIn(username, tenant = 'acme', viewport = DESKTOP) {
   await page.goto(`${BASE}/account/login`)
   await page.locator('input[name="username"]').fill(username)
   await page.locator('input[name="password"]').fill(PASSWORD)
-  await Promise.all([page.waitForURL(`**/t/${tenant}/**`), page.locator('form button[type="submit"]').click()])
+  await Promise.all([page.waitForURL(tenant ? `**/t/${tenant}/**` : '**/account/profile'), page.locator('form button[type="submit"]').click()])
   return { page, close: () => context.close() }
 }
 
@@ -155,7 +155,7 @@ describe('fly-tenant panel topbar', () => {
         for (const box of Object.values(boxes)) assert.equal(Math.round(box.height), Math.round(control), summary)
         // 两行控件、上下内边距、行距与 1px 底线。
         assert.ok(topbar.height <= 2 * control + 3 * space + 1, summary)
-        // 窄屏时搜索框与主题切换排在第二行，同一行的控件中线对齐。
+        // 单个租户不显示切换器，手机宽度仍能排在同一行。
         const middle = (box) => Math.round(box.y + box.height / 2)
         assert.equal(middle(boxes.toggle), middle(boxes.bell), summary)
         assert.equal(middle(boxes.bell), middle(boxes.user), summary)
@@ -187,6 +187,64 @@ describe('fly-tenant panel topbar', () => {
       } finally {
         await close()
       }
+    }
+  })
+
+  test('a tenant switcher leaves room for the logo, navigation and search on narrow screens', async () => {
+    // 单租户的种子用户没有切换器，单独创建一个有两个租户的用户，不改变其他用例的登录落点。
+    const username = `topbar-${Date.now()}`
+    const operator = await signIn('olivia', 'ops')
+    try {
+      const { page } = operator
+      await page.goto(`${BASE}/t/ops/users/create`)
+      await page.locator('#username').fill(username)
+      await page.locator('#password').fill(PASSWORD)
+      await page.locator('button[data-livecell-click="$resource.save"]').click()
+      await page.waitForURL((url) => url.pathname !== '/t/ops/users/create')
+      for (const suffix of ['Studio', 'Labs']) {
+        await page.goto(`${BASE}/t/ops/tenants/create`)
+        await page.locator('#id').fill(`${username}-${suffix.toLowerCase()}`)
+        await page.locator('#name').fill(`Orchid ${suffix}`)
+        await page.locator('#username').fill(username)
+        await page.getByRole('button', { name: 'Create', exact: true }).click()
+        await page.waitForURL((url) => url.pathname !== '/t/ops/tenants/create')
+      }
+    } finally {
+      await operator.close()
+    }
+
+    const { page, close } = await signIn(username, null, PHONE)
+    try {
+      await page.getByRole('button', { name: 'Switch to Orchid Studio' }).click()
+      await page.waitForURL(`**/t/${username}-studio/orders`)
+      const switcher = page.locator('.kxed-tenant-switcher-trigger')
+      await switcher.waitFor()
+      for (const width of [320, PHONE.width]) {
+        await page.setViewportSize({ ...PHONE, width })
+        const { topbar, boxes } = await topbarControls(page)
+        boxes.logo = await page.locator('.kxed-panel-topbar .kxed-brand-logo').boundingBox()
+        boxes.tenant = await switcher.boundingBox()
+        const padding = await tokenPx(page, '--kxed-space-3')
+        const summary = JSON.stringify({ width, topbar, padding, boxes })
+        assert.equal(boxes.bell.width, boxes.bell.height, summary)
+        for (const a of Object.values(boxes)) {
+          assert.ok(a.width > 0 && a.height > 0 && a.x >= padding && a.x + a.width <= width - padding, summary)
+          for (const b of Object.values(boxes)) {
+            if (a !== b) assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, summary)
+          }
+        }
+        const search = searchBox(page)
+        await search.click()
+        const expanded = await search.boundingBox()
+        assert.ok(expanded.width > width * 0.8 && expanded.y === boxes.search.y, summary)
+        await page.getByRole('heading', { name: 'Orders', exact: true }).click()
+        await switcher.click()
+        await page.locator('.kxed-tenant-switcher-panel').getByText('Orchid Labs').waitFor()
+        await page.keyboard.press('Escape')
+        assert.equal(await horizontalOverflow(page), 0, summary)
+      }
+    } finally {
+      await close()
     }
   })
 

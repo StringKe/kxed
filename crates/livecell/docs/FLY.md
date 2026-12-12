@@ -67,6 +67,8 @@ Resource 的记录级与动作级权限由 `ResourceContract::access` 和 `autho
 
 ### 顶栏账户菜单、租户切换与后台主题
 
+窄屏上，顶栏会为导航按钮和品牌标志留出位置。租户切换器和其他工具放不下时，工具区整体换行。未读数清零后，通知按钮宽度保持不变。
+
 当 `PanelAccess::account_links` 提供 `AccountLinks`（含与 `FlyAccounts` 路由同名的 `profile`、`logout`、`tenant` 地址）且当前 `Viewer` 已登录时，顶栏末端默认渲染 `UserMenu::from_profile`：
 
 - **资料读取**：Panel 在每次 `mount` 授权通过后调用一次 `PanelAccess::profile` 获取 `ViewerProfile`（菜单头按 `PanelAccess::role_label` 显示角色名，内层组件经 `ctx.viewer_profile()` 读取同一份数据）。`FlyAccounts` 经 `AccountService::tenants_capped` 最多读取 `MENU_TENANT_LIMIT + 1`（6）个租户填入 `ViewerProfile::menu_tenants`，`current_tenant()` 返回当前租户；资料读取失败仅记 warn 日志并降级为空资料，不阻断出页。

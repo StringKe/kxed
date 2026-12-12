@@ -94,10 +94,16 @@
     display: none;
   }
 
+  /* 搜索框展开时保留图标的位置，防止工具区跳回上一行。 */
+  .kxed-panel-topbar-end:has(> .kxed-global-search:focus-within)::before {
+    content: "";
+    flex: 0 0 var(--kxed-control-height-md);
+    height: var(--kxed-control-height-md);
+  }
+
   .kxed-panel-topbar .kxed-global-search:focus-within {
     position: absolute;
     inset-inline: var(--kxed-space-3);
-    top: calc((var(--kxed-topbar-height) - var(--kxed-control-height-md)) / 2);
     z-index: var(--kxed-z-dropdown);
     width: auto;
   }

@@ -269,10 +269,10 @@
   .kxed-panel[data-kxed-sidebar='collapsed'] { grid-template-columns: minmax(0, 1fr); }
   .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
 
-  /* 窄屏顶栏保持单行：左端放折叠键、logo 与可截断面包屑，右端只放图标按钮。 */
-  .kxed-panel-topbar { gap: var(--kxed-space-2); padding-inline: var(--kxed-space-3); }
-  .kxed-panel-topbar-start { flex: 1 1 0; gap: var(--kxed-space-2); }
-  .kxed-panel-topbar-end { gap: var(--kxed-space-1); }
+  /* 左侧至少留出折叠键和品牌位，租户切换器等工具放不下时整组换行。 */
+  .kxed-panel-topbar { flex-wrap: wrap; gap: var(--kxed-space-2); padding-inline: var(--kxed-space-3); }
+  .kxed-panel-topbar-start { flex: 1 1 min-content; gap: var(--kxed-space-2); }
+  .kxed-panel-topbar-end { margin-inline-start: auto; max-width: 100%; gap: var(--kxed-space-1); }
   .kxed-panel-sidebar {
     position: fixed;
     inset-block: 0;
