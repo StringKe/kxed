@@ -90,5 +90,5 @@ async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clear
 
     let profile_reply = fixture.browser.get("/account/profile?required=totp").await;
     assert_eq!(profile_reply.status, StatusCode::OK);
-    fixture.running.shutdown().await;
+    fixture.running.shutdown().await.unwrap();
 }
