@@ -4,7 +4,7 @@
 
 use super::support::{config_with, connect_ws, mount_page, next_push, start_app};
 use super::FanoutPage;
-use kxed::plugins::livecell::{Html, LivecellLimits, LivecellPlugin};
+use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin, PreEscaped};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lagging_session_channel_reaches_the_local_socket_as_topic_lagged() {
@@ -26,7 +26,7 @@ async fn a_lagging_session_channel_reaches_the_local_socket_as_topic_lagged() {
             .realtime(
                 "public:fanout",
                 "#clock",
-                Html::dangerously_from_raw(format!("<span>BURST-{index}</span>")),
+                PreEscaped(format!("<span>BURST-{index}</span>")),
             )
             .await
             .unwrap();

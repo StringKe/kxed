@@ -1,20 +1,22 @@
 //! 订单详情页：一个 Infolist 把一条记录写成只读 `<dl>`，一组 Widget 把同一条记录的汇总画成统计卡与 Apache ECharts 交互图表。页面不取数、不轮询，刷新由用户动作触发。
 
 mod dashboard;
-use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ColorEntry, ComponentEvent, EventCtx, Html, IconEntry, Infolist, ListEntry, LiveComponent,
-    LiveError, LiveResult, NumberEntry, RenderCtx, RepeatableEntry, SchemaRender, TextEntry,
+    ColorEntry, ComponentEvent, EventCtx, IconEntry, Infolist, Lazy, ListEntry, LiveComponent,
+    LiveError, LiveResult, NumberEntry, PreEscaped, RenderCtx, RenderSink, RenderSsr as _,
+    RepeatableEntry, SchemaRender, TextEntry,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 use std::sync::Arc;
 
 /// 自定义色画在图形上而不是文字上：单一色值无法在亮暗两套底色上都达到文字 4.5 的对比度。
-fn shipped_icon() -> Html {
-    Html::fragment([
-        kxed::plugins::livecell::sdui::icons::check(),
-        Html::dangerously_from_raw("<span class=\"kxed-sr-only\">shipped</span>"),
-    ])
+fn shipped_icon() -> PreEscaped<String> {
+    let icon = kxed::plugins::livecell::sdui::icons::check();
+    PreEscaped(format!(
+        "{}<span class=\"kxed-sr-only\">shipped</span>",
+        icon.0
+    ))
 }
 
 /// 订单金额按美元存储，详情条目与仪表盘统计卡都写成带千分位与两位小数的 `$1,200.00`。
@@ -85,7 +87,7 @@ impl DetailPage {
                 IconEntry::make("status")
                     .icon("shipped", shipped_icon())
                     .color("shipped", "#16a34a")
-                    .fallback(Html::text("pending"))
+                    .fallback(PreEscaped("pending".to_owned()))
                     .inline(),
             )
             .entry(TextEntry::make("customer.name").label("Customer"))
@@ -136,30 +138,26 @@ impl LiveComponent for DetailPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let footer = HtmlDiv::new()
-            .class("foundation-row")
-            .child(
-                HtmlButton::new()
-                    .class("kxed-button kxed-color-default")
-                    .data("kxed-size", "sm")
-                    .r#type("button")
-                    .data("livecell-click", "refresh")
-                    .child(Html::text("Refresh dashboard")),
-            )
-            .child(
-                HtmlA::new()
-                    .href("/users")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Users")),
-            )
-            .to_html();
-        HtmlSection::new()
-            .child(super::chrome::nav_bar("/detail"))
-            .child(HtmlH1::new().child(Html::text("Order detail")))
-            .child(ctx.render(self.infolist()))
-            .child(ctx.render(dashboard::widgets(&self.record)))
-            .child(footer)
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! {
+            <section>
+                {Lazy::new(|sink: &mut RenderSink<'_>| super::chrome::nav_bar("/detail", sink))}
+                <h1>"Order detail"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(self.infolist(), sink))}
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(dashboard::widgets(&self.record), sink))}
+                <div class="foundation-row">
+                    <button
+                        class="kxed-button kxed-color-default"
+                        data-kxed-size="sm"
+                        type="button"
+                        data-livecell-click="refresh"
+                    >
+                        "Refresh dashboard"
+                    </button>
+                    <a href="/users" data-livecell-navigate="">"Users"</a>
+                </div>
+            </section>
+        }
+        .render_to(sink);
     }
 }

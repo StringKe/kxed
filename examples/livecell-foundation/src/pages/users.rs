@@ -1,15 +1,15 @@
 //! 用户列表页：内存数据源，覆盖排序、分页、筛选面板、列显隐、分组、汇总行、行选择与批量归档。
 //! 页码、排序、筛选、分组与可见列均同步至 URL，换进程重挂后仍停在同一视图。
 
-use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, ActionOutcome, ActionSet, ComponentEvent, DateColumn, EventCtx, FilterOption, Html,
-    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, RecordSource,
-    RenderCtx, SchemaRender, SelectFilter, SharedRecordSource, Table, TableEvent, TableQuery,
-    TableState, TernaryFilter, TextColumn,
+    Action, ActionOutcome, ActionSet, ComponentEvent, DateColumn, EventCtx, FilterOption,
+    IconColumn, Lazy, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, PreEscaped,
+    RecordSource, RenderCtx, RenderSink, RenderSsr as _, SchemaRender, SelectFilter,
+    SharedRecordSource, Table, TableEvent, TableQuery, TableState, TernaryFilter, TextColumn,
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -121,7 +121,10 @@ fn users_table(state: &TableState) -> Table {
         .column(
             IconColumn::make("active")
                 .label("Active")
-                .boolean(Html::text("yes"), Html::text("no"))
+                .boolean(
+                    PreEscaped("yes".to_owned()),
+                    PreEscaped("no".to_owned()),
+                )
                 .align_center()
                 .width("6rem"),
         )
@@ -214,20 +217,18 @@ impl LiveComponent for UsersPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let table = users_table(&self.table)
             .bulk_actions(self.actions.bulk_actions())
             .row_actions(self.actions.row_actions());
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Users")).to_html())
-            .child(ctx.render(table))
-            .child(
-                HtmlA::new()
-                    .href("/a")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Page A")),
-            )
-            .to_html()
+        view! {
+            <section>
+                <h1>"Users"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(table, sink))}
+                <a href="/a" data-livecell-navigate="">"Page A"</a>
+            </section>
+        }
+        .render_to(sink);
     }
 }
 

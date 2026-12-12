@@ -3,8 +3,8 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime,
-    MountCtx, RenderCtx, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx,
+    RenderCtx, RenderSink, Viewer,
 };
 use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use std::sync::Arc;
@@ -33,8 +33,8 @@ impl LiveComponent for DirectPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("visits={}", self.visits))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(&format!("visits={}", self.visits));
     }
 }
 

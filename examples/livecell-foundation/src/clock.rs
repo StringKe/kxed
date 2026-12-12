@@ -1,8 +1,8 @@
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
 use kxed::plugins::livecell::sdui::LivecellRuntime;
-use kxed::plugins::livecell::{Effect, Html, LivecellPlugin};
+use kxed::plugins::livecell::{Effect, LivecellPlugin, RenderSsrExt as _};
 use kxed::tracing;
+use kxed::view::view;
 use std::time::Duration;
 
 const PERIOD: Duration = Duration::from_secs(2);
@@ -49,11 +49,9 @@ impl Plugin for ClockPlugin {
 fn clock(tick: u64) -> Effect {
     Effect::Morph {
         target: "clock".to_string(),
-        html: HtmlDiv::new()
-            .id("lc-clock")
-            .data("livecell-id", "clock")
-            .child(Html::text(&format!("Realtime {tick}")))
-            .to_html()
-            .into_string(),
+        html: view! {
+            <div id="lc-clock" data-livecell-id="clock">{format!("Realtime {tick}")}</div>
+        }
+        .render_to_string(),
     }
 }

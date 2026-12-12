@@ -1,10 +1,10 @@
 //! 交互组件页的组件声明与演示数据：`render` 与 `event` 复用同一纯函数声明，折叠面板的 `change` 按渲染时的面板集合解析事件。
 
-use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    search_loader, ClosureCtx, Collapse, CollapsePanel, GlobalSearchSource, Html, Schema,
-    SchemaComponent, SearchResult, Spoiler, Tab, Tabs,
+    search_loader, ClosureCtx, Collapse, CollapsePanel, GlobalSearchSource, RenderSink,
+    RenderSsr as _, Schema, SchemaComponent, SchemaNode, SearchResult, Spoiler, Tab, Tabs,
 };
+use kxed::view::view;
 
 pub const TABS: [(&str, &str); 3] = [
     ("overview", "Overview"),
@@ -53,17 +53,19 @@ pub fn tabs(open: &[(&'static str, &'static str)], path: &str, query: Option<&st
 }
 
 pub fn spoiler() -> Spoiler {
+    let lines = [
+        "Tables keep their query in the URL, so a reload returns to the same page.",
+        "Notifications pause while the pointer rests on them.",
+        "Tabs move focus with the arrow keys and switch on Enter.",
+        "Search results open with the keyboard without another request.",
+    ];
     Spoiler::make("release-notes")
         .max_height("3rem")
-        .content(Html::fragment(
-            [
-                "Tables keep their query in the URL, so a reload returns to the same page.",
-                "Notifications pause while the pointer rests on them.",
-                "Tabs move focus with the arrow keys and switch on Enter.",
-                "Search results open with the keyboard without another request.",
-            ]
-            .map(|line| HtmlP::new().child(Html::text(line)).to_html()),
-        ))
+        .content(SchemaNode::view(view! {
+            @for line in lines {
+                <p>{line}</p>
+            }
+        }))
 }
 
 pub fn collapse() -> Collapse {
@@ -80,7 +82,8 @@ pub fn collapse() -> Collapse {
 struct Paragraph(String);
 
 impl SchemaComponent for Paragraph {
-    fn render_schema(&self, _context: &ClosureCtx<'_>) -> Html {
-        HtmlP::new().child(Html::text(&self.0)).to_html()
+    fn render_schema(&self, _context: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let text = self.0.as_str();
+        view! { <p>{text}</p> }.render_to(sink);
     }
 }

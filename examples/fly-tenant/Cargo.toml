@@ -16,6 +16,7 @@ description = "Multi-tenant Fly administration example with authenticated accoun
 futures-util.workspace = true
 garde ={ workspace = true, default-features = true, features = ["regex"] }
 kxed = { workspace = true, features = ["inspect", "livecell-fly-seaorm", "notify", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security", "settings"] }
+kxed-view.workspace = true
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

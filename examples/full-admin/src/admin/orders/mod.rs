@@ -12,7 +12,8 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Html, Infolist,
+    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Infolist,
+    PreEscaped,
     Link, Modal, NumberColumn, NumberEntry, PageLanguage, RecordPage, RouteSkeleton, Schema,
     SearchQuery, Section, Select, SelectFilter, SelectOption, Surface, Table, TableQuery,
     TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
@@ -66,7 +67,7 @@ impl ResourceContract for Orders {
         "订单".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("receipt"))
     }
 

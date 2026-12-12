@@ -5,8 +5,8 @@ mod ws;
 use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    RenderCtx, PROTOCOL_VERSION,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
+    RenderSink, PROTOCOL_VERSION,
 };
 use kxed::serde_json::{self, json, Value};
 use kxed::App;
@@ -32,8 +32,8 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&counter_text(self.count))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(&counter_text(self.count));
     }
 }
 

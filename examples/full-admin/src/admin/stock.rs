@@ -7,7 +7,8 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    BadgeColumn, ClosureCtx, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Html,
+    BadgeColumn, ClosureCtx, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout,
+    PreEscaped,
     Infolist, MountReason, NumberColumn, NumberEntry, NumberInput, PageLanguage, Radio,
     RadioOption, RecordPage, Schema, Select, SelectFilter, SelectOption, Table, TableQuery,
     TableState, TextColumn, TextEntry, TextInput, Viewer,
@@ -71,7 +72,7 @@ impl ResourceContract for StockMoves {
         "库存流水".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("truck"))
     }
 

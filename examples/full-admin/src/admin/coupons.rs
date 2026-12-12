@@ -9,7 +9,8 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    Html, Infolist, ListEntry, MemoryRecords, NumberColumn, NumberEntry, NumberInput, PageLanguage,
+    Infolist, ListEntry, MemoryRecords, NumberColumn, NumberEntry, NumberInput, PageLanguage,
+    PreEscaped,
     RangePicker, RecordPage, RecordSource, Rule, Schema, Table, TableQuery, TableState, TextColumn,
     TextEntry, TextInput, Toggle, ToggleColumn, Transfer, TransferItem, Viewer,
 };
@@ -84,7 +85,7 @@ impl ResourceContract for Coupons {
         "优惠券".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("ticket"))
     }
 

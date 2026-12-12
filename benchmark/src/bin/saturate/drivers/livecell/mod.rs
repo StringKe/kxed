@@ -10,8 +10,8 @@ pub(super) use push::session_push;
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellLimits,
-    LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellLimits, LivecellPlugin,
+    RenderCtx, RenderSink,
 };
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,8 +34,8 @@ impl LiveComponent for Tick {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("tick {}", self.count))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(&format!("tick {}", self.count));
     }
 }
 

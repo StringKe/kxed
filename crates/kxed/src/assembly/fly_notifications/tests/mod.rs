@@ -3,8 +3,8 @@
 use super::{cursor_query, refresh, shown};
 use kxed_core::plugin::AppState;
 use kxed_core::Uid;
-use kxed_livecell::fly::sdui::{
-    Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, Text, Viewer,
+use kxed_livecell::{
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Text, Viewer,
 };
 use kxed_livecell::fly::ResourceErrorKind;
 use kxed_plugins::notify::DatabaseNotification;
@@ -78,8 +78,8 @@ impl LiveComponent for Bell {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("bell")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text("bell");
     }
 }
 

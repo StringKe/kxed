@@ -12,10 +12,10 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterOption, FiltersLayout, Html,
+    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FilterOption, FiltersLayout,
     IconColumn, IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry, ListEntry,
-    MountReason, NumberColumn, NumberEntry, PageLanguage, RecordPage, RepeatableEntry, Schema,
-    SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery, TableState,
+    MountReason, NumberColumn, NumberEntry, PageLanguage, PreEscaped, RecordPage, RepeatableEntry,
+    Schema, SearchQuery, Section, SelectFilter, Split, Surface, Table, TableQuery, TableState,
     TernaryFilter, TextColumn, TextEntry, Viewer,
 };
 use kxed::serde_json::Value;
@@ -51,7 +51,7 @@ impl ResourceContract for Products {
         "商品".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("box"))
     }
 
@@ -111,7 +111,7 @@ impl ResourceContract for Products {
             .column(
                 IconColumn::make("low")
                     .label("预警")
-                    .boolean(icons::svg("alert"), Html::default())
+                    .boolean(icons::svg("alert"), PreEscaped(String::new()))
                     .icon_label("true", |ctx: &ClosureCtx<'_>| {
                         cell_text(ctx.get("low_reason"))
                     })
@@ -181,7 +181,7 @@ impl ResourceContract for Products {
                 .entry(
                     IconEntry::make("low")
                         .label("预警")
-                        .boolean(icons::svg("alert"), Html::default())
+                        .boolean(icons::svg("alert"), PreEscaped(String::new()))
                         .boolean_labels("低于预警线", "")
                         .color("true", "var(--kxed-warning-text)"),
                 ),

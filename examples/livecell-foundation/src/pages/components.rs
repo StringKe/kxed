@@ -1,15 +1,15 @@
 //! 组件页：覆盖 Rating、PinInput、DatePicker 月历与 TreeSelect 三档尺寸及多选态、Chip 与 CheckboxList 字号、可折叠 Repeater 与 Builder。
 //! 同时覆盖禁用、只读与 lg 档字段（见 `locked` 模块）、非就绪态 widget 卡片（加载中、空数据、读取失败、无权、不存在、过期读数）及带总数的独立 Pagination。
 
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlLi, HtmlSection, HtmlUl, ToHtml};
 use kxed::plugins::livecell::sdui::{
     render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
-    ChipOption, ComponentEvent, DatePicker, EventCtx, Html, JsonView, LiveComponent, LiveError,
-    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, Repeater, RepeaterItem,
-    Schema, SchemaRender, Select, SelectOption, Size, Stat, StatWidget, TextInput, TreeNode,
-    TreeSelect, TreeState, ViewState, Widgets,
+    ChipOption, ComponentEvent, DatePicker, EventCtx, JsonView, Lazy, LiveComponent, LiveError,
+    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, RenderSink,
+    RenderSsr as _, Repeater, RepeaterItem, Schema, SchemaRender, Select, SelectOption, Size, Stat,
+    StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 四个 TreeSelect 的字段名、标签、档位与校验错误。
@@ -97,90 +97,91 @@ impl LiveComponent for ComponentsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Components")))
-            .child(heading("Rating"))
-            .child(ctx.render(Rating::make("score").label("Score").live()))
-            .child(
-                ctx.render(
-                    Rating::make("half")
-                        .label("Half stars")
-                        .allow_half()
-                        .allow_clear()
-                        .value("2.5")
-                        .live(),
-                ),
-            )
-            .child(
-                ctx.render(
-                    Rating::make("average")
-                        .label("Average rating")
-                        .value("4")
-                        .readonly(),
-                ),
-            )
-            .child(heading("Pin input"))
-            .child(ctx.render(PinInput::make("code").label("Verification code").length(6)))
-            .child(ctx.render(PinInput::make("voucher").label("Voucher").alphanumeric()))
-            .child(heading("Date picker sizes"))
-            .child(ctx.render(due("due_sm", "Due (small)", Size::Sm)))
-            .child(ctx.render(due("due_md", "Due (medium)", Size::Md)))
-            .child(ctx.render(due("due_lg", "Due (large)", Size::Lg)))
-            .child(heading("Tree select sizes"))
-            .children(
-                self.regions
-                    .iter()
-                    .enumerate()
-                    .map(|(index, state)| ctx.render(region(index, state))),
-            )
-            .children(
-                self.picked
-                    .iter()
-                    .enumerate()
-                    .map(|(index, state)| ctx.render(picked(index, state))),
-            )
-            .child(ctx.render(TextInput::make("city").label("City").error("Enter a city")))
-            .child(heading("Choice sizes"))
-            .child(ctx.render(choices()))
-            .child(heading("Searchable select"))
-            .child(ctx.render(plan()))
-            .child(heading("Collapsible repeater"))
-            .child(ctx.render(contacts()))
-            .child(heading("Collapsible builder"))
-            .child(ctx.render(sections()))
-            .child(heading("Locked and large fields"))
-            .child(ctx.render(super::locked::collections()))
-            .child(heading("Widget states"))
-            .child(ctx.render(states()))
-            .child(heading("Invoices"))
-            .child(invoices(&self.invoices))
-            .child(ctx.render(Pagination::make(&self.invoices).with_total_count()))
-            .child(heading("JSON view"))
-            .child(render_json(
-                &json!({"id": 42, "tags": ["new", "vip"]}),
-                &JsonView::make().label("Order payload"),
-            ))
-            .child(super::state_dump("component-state", &self.form))
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let payload = json!({"id": 42, "tags": ["new", "vip"]});
+        view! {
+            <section>
+                <h1>"Components"</h1>
+                <h2>"Rating"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(Rating::make("score").label("Score").live(), sink);
+                    ctx.render(
+                        Rating::make("half")
+                            .label("Half stars")
+                            .allow_half()
+                            .allow_clear()
+                            .value("2.5")
+                            .live(),
+                        sink,
+                    );
+                    ctx.render(
+                        Rating::make("average")
+                            .label("Average rating")
+                            .value("4")
+                            .readonly(),
+                        sink,
+                    );
+                })}
+                <h2>"Pin input"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(PinInput::make("code").label("Verification code").length(6), sink);
+                    ctx.render(PinInput::make("voucher").label("Voucher").alphanumeric(), sink);
+                })}
+                <h2>"Date picker sizes"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(due("due_sm", "Due (small)", Size::Sm), sink);
+                    ctx.render(due("due_md", "Due (medium)", Size::Md), sink);
+                    ctx.render(due("due_lg", "Due (large)", Size::Lg), sink);
+                })}
+                <h2>"Tree select sizes"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    for (index, state) in self.regions.iter().enumerate() {
+                        ctx.render(region(index, state), sink);
+                    }
+                    for (index, state) in self.picked.iter().enumerate() {
+                        ctx.render(picked(index, state), sink);
+                    }
+                    ctx.render(TextInput::make("city").label("City").error("Enter a city"), sink);
+                })}
+                <h2>"Choice sizes"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(choices(), sink))}
+                <h2>"Searchable select"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(plan(), sink))}
+                <h2>"Collapsible repeater"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(contacts(), sink))}
+                <h2>"Collapsible builder"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(sections(), sink))}
+                <h2>"Locked and large fields"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(super::locked::collections(), sink))}
+                <h2>"Widget states"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(states(), sink))}
+                <h2>"Invoices"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    invoices(&self.invoices, sink);
+                    ctx.render(Pagination::make(&self.invoices).with_total_count(), sink);
+                })}
+                <h2>"JSON view"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    render_json(&payload, &JsonView::make().label("Order payload"), sink);
+                })}
+                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("component-state", &self.form, sink))}
+            </section>
+        }
+        .render_to(sink);
     }
 }
 
-fn heading(text: &str) -> Html {
-    HtmlH2::new().child(Html::text(text)).to_html()
-}
-
 /// 当前页的发票编号，按分页状态的区间算出。
-fn invoices(pager: &PaginationState) -> Html {
+fn invoices(pager: &PaginationState, sink: &mut RenderSink<'_>) {
     let (start, end) = pager.range();
-    HtmlUl::new()
-        .id("invoice-list")
-        .children((start..=end).map(|number| {
-            HtmlLi::new()
-                .child(Html::text(&format!("Invoice {number:03}")))
-                .to_html()
-        }))
-        .to_html()
+    view! {
+        <ul id="invoice-list">
+            @for number in start..=end {
+                <li>{format!("Invoice {number:03}")}</li>
+            }
+        </ul>
+    }
+    .render_to(sink);
 }
 
 /// 服务端月历的三个档位：月历的标题、导航按钮与日期格子随字段档位取高度。

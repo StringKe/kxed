@@ -3,9 +3,9 @@
 use kxed::axum::http::header;
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::http::Router;
-use kxed::plugins::livecell::elements::{HtmlImg, HtmlSpan, ToHtml};
-use kxed::plugins::livecell::{HeadTag, Html};
+use kxed::plugins::livecell::{HeadTag, PreEscaped, RenderSsrExt as _};
 use kxed::prelude::*;
+use kxed::view::view;
 use std::collections::BTreeMap;
 
 const SVG: &str = "image/svg+xml; charset=utf-8";
@@ -64,15 +64,14 @@ const FILES: [(&str, &str, &[u8]); 9] = [
 pub const LOGO_MARK: &str = "/logo-mark.svg";
 
 /// 账户页顶栏与登录页面板上的品牌位：与导航品牌位同一张 logo 加店铺名。
-pub fn account_brand() -> Html {
-    Html::fragment([
-        HtmlImg::new()
-            .class("kxed-account-brand-logo")
-            .src(LOGO_MARK)
-            .alt("")
-            .to_html(),
-        HtmlSpan::new().child(Html::text(SHOP_NAME)).to_html(),
-    ])
+pub fn account_brand() -> PreEscaped<String> {
+    PreEscaped(
+        view! {
+            <img class="kxed-account-brand-logo" src={LOGO_MARK} alt="">
+            <span>{SHOP_NAME}</span>
+        }
+        .render_to_string(),
+    )
 }
 
 /// 店铺名是虚构的商家，不是 kxed；logo 属于 kxed 官方示例。

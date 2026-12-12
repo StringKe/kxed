@@ -6,10 +6,10 @@ use super::procedures::list_orders;
 use super::CURRENCY;
 use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::sdui::{
-    Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent, EventCtx, Html,
-    IconColumn, Language, LiveComponent, LiveError, LiveResult, MountCtx, NumberColumn,
-    ProcedureRecordsExt, RecordPage, RenderCtx, ResourcePage, SchemaRender, StreamItem, StreamSpec,
-    Style, Table, TableEvent, TableState, TextColumn,
+    escape_text_into, Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent,
+    EventCtx, IconColumn, Language, Lazy, LiveComponent, LiveError, LiveResult, MountCtx,
+    NumberColumn, PreEscaped, ProcedureRecordsExt, RecordPage, RenderCtx, RenderSink, ResourcePage,
+    SchemaRender, StreamItem, StreamSpec, Style, Table, TableEvent, TableState, TextColumn,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
@@ -76,8 +76,12 @@ fn actions(language: &Language) -> ActionSet {
         )
 }
 
-fn status(key: &'static str) -> impl Fn(&ClosureCtx<'_>) -> Html + Send + Sync + 'static {
-    move |ctx| Html::text(&MESSAGES.text(ctx, key))
+fn status(key: &'static str) -> impl Fn(&ClosureCtx<'_>) -> PreEscaped<String> + Send + Sync + 'static {
+    move |ctx| {
+        let mut out = String::new();
+        escape_text_into(&mut out, &MESSAGES.text(ctx, key));
+        PreEscaped(out)
+    }
 }
 
 fn table(state: &TableState) -> Table {
@@ -144,7 +148,7 @@ impl LiveComponent for Board {
         ResourcePage::styles()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let table = table(&self.orders)
             .bulk_actions(self.actions.bulk_actions())
             .row_actions(self.actions.row_actions());
@@ -152,6 +156,12 @@ impl LiveComponent for Board {
         ResourcePage::make(&heading)
             .title(&heading)
             .subheading(MESSAGES.text(&ctx, "order-board-description"))
-            .render(&ctx, ctx.render(table))
+            .render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(table, sink);
+                }),
+                sink,
+            );
     }
 }

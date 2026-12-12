@@ -1,6 +1,7 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
+    RenderSink,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -18,8 +19,8 @@ impl LiveComponent for Notifier {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("notifier")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text("notifier");
     }
 }
 

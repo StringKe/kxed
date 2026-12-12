@@ -10,7 +10,8 @@ use kxed::plugins::livecell::sdui::{
     Schema, SchemaRender, Section, Table, TableState, TextColumn,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    RenderSink,
 };
 use kxed::serde_json::Value;
 
@@ -136,10 +137,9 @@ impl LiveComponent for OrderDetail {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let status = Badge::make(text(&self.order, "status_label"))
-            .color(status_color(self.status()))
-            .render();
+            .color(status_color(self.status()));
         let lines = Table::make(&self.lines)
             .stacked_on_narrow()
             .column(TextColumn::make("product_name").label("商品"))
@@ -157,24 +157,27 @@ impl LiveComponent for OrderDetail {
                     .currency(CURRENCY)
                     .align_end(),
             );
-        let logistics =
-            Section::make("物流轨迹").child(self.timeline("logistics", "订单还没有发货"));
-        let operations =
-            Section::make("操作记录").child(self.timeline("operations", "还没有操作记录"));
-        let body = Html::fragment([
-            ctx.render(Section::make("订单进度").child(ctx.render(self.flow()))),
-            ctx.render(Section::make("订单信息").child(ctx.render(self.summary()))),
-            ctx.render(Section::make("商品明细").child(ctx.render(lines))),
-            Grid::make(1u8)
-                .columns_md(2u8)
-                .child(ctx.render(logistics))
-                .child(ctx.render(operations))
-                .render(),
-        ]);
-        let actions = self.actions().into_iter().fold(Schema::new(), Schema::html);
+        let logistics = Section::make("物流轨迹")
+            .schema(Schema::new().component(self.timeline("logistics", "订单还没有发货")));
+        let operations = Section::make("操作记录")
+            .schema(Schema::new().component(self.timeline("operations", "还没有操作记录")));
+        let body = Schema::new()
+            .component(Section::make("订单进度").schema(Schema::new().component(self.flow())))
+            .component(Section::make("订单信息").schema(Schema::new().component(self.summary())))
+            .component(Section::make("商品明细").schema(Schema::new().component(lines)))
+            .component(
+                Grid::make(1u8)
+                    .columns_md(2u8)
+                    .schema(Schema::new().component(logistics).component(operations)),
+            );
+        let actions = self.actions();
         ResourcePage::make(format!("订单 {}", text(&self.order, "number")))
             .status(status)
             .action(actions)
-            .render(&ctx, body)
+            .render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                sink,
+            );
     }
 }

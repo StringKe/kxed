@@ -1,6 +1,7 @@
 //! 可复现的热路径微基准：测量本地有序集合、进程内全文检索、SDUI 树形与内存并发争用在 release 下的真实耗时。
 
 mod round2;
+mod view;
 
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
@@ -23,12 +24,17 @@ fn main() {
 }
 
 async fn run() {
+    if std::env::args().any(|arg| arg == "--view") {
+        view::run();
+        return;
+    }
     if std::env::args().any(|arg| arg == "--round2") {
         round2::run().await;
         return;
     }
     bench_sorted_set().await;
     bench_memory_search().await;
+    view::run();
     round2::run().await;
 }
 

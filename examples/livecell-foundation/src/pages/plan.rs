@@ -1,13 +1,14 @@
 //! 发布计划页：树形任务表（展开子任务、父子联动勾选与半选）与可拖拽重排的发布清单。
 //! 清单顺序存在进程内共享集合里，重排在服务端应用后重新取数，`#plan-state` 写出服务端看到的顺序与选中集合。
 
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    record_loader, table::tree_records, ComponentEvent, EventCtx, Html, LiveComponent, LiveError,
+    record_loader, table::tree_records, ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError,
     LiveResult, MemoryRecords, MountCtx, RecordError, RecordPage, RecordSource, RenderCtx,
-    SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
+    RenderSink, RenderSsr as _, SchemaRender, Table, TableEvent, TableQuery, TableState,
+    TextColumn,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 use std::sync::{Arc, Mutex};
 
 const TASKS: [(&str, &str, &str, &str); 7] = [
@@ -147,17 +148,20 @@ impl LiveComponent for PlanPage {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let state = json!({
             "order": self.store.order(),
             "reorders": self.reorders,
             "selected": self.selected,
         });
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Release plan")))
-            .child(ctx.render(tasks_table(&self.tasks)))
-            .child(ctx.render(checklist_table(&self.checklist)))
-            .child(super::state_dump("plan-state", &state))
-            .to_html()
+        view! {
+            <section>
+                <h1>"Release plan"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(tasks_table(&self.tasks), sink))}
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(checklist_table(&self.checklist), sink))}
+                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("plan-state", &state, sink))}
+            </section>
+        }
+        .render_to(sink);
     }
 }

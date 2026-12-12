@@ -6,7 +6,8 @@ use futures_util::StreamExt;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
-    EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, TopicMessage,
+    EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSink,
+    TopicMessage,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -37,8 +38,8 @@ impl LiveComponent for Board {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("board saw {:?}", self.seen))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(&format!("board saw {:?}", self.seen));
     }
 }
 

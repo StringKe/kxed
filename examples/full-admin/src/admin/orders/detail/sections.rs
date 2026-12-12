@@ -3,9 +3,9 @@ use crate::admin::page::text;
 use crate::shop::orders::CARRIERS;
 use crate::shop::CURRENCY;
 use kxed::plugins::livecell::sdui::{
-    Action, Button, Color, Drawer, EmptyState, FlowStep, FlowSteps, Html, Infolist, Menu, MenuItem,
-    NumberEntry, Popconfirm, Schema, Select, SelectOption, StepStatus, Surface, TextEntry,
-    TextInput, Textarea, Timeline, TimelineItem,
+    Action, Button, Color, Drawer, EmptyState, FlowStep, FlowSteps, Infolist, Menu, MenuItem,
+    NumberEntry, Popconfirm, Schema, SchemaNode, Select, SelectOption, StepStatus, Surface,
+    TextEntry, TextInput, Textarea, Timeline, TimelineItem,
 };
 
 /// 正常流转的四步：订单状态、步骤名与记录里对应的时间字段。
@@ -97,10 +97,10 @@ impl OrderDetail {
         FlowSteps::make().label("订单进度").steps(steps)
     }
 
-    pub(super) fn timeline(&self, key: &str, empty: &str) -> Html {
+    pub(super) fn timeline(&self, key: &str, empty: &str) -> SchemaNode {
         let events = self.order[key].as_array().cloned().unwrap_or_default();
         if events.is_empty() {
-            return EmptyState::make().description(empty).render();
+            return SchemaNode::component(EmptyState::make().description(empty));
         }
         let items = events.iter().enumerate().map(|(index, event)| {
             let detail = format!("{} · {}", text(event, "detail"), text(event, "actor"));
@@ -114,12 +114,12 @@ impl OrderDetail {
                     Color::Gray
                 })
         });
-        Timeline::make().items(items).render()
+        SchemaNode::component(Timeline::make().items(items))
     }
 
-    pub(super) fn actions(&self) -> Vec<Html> {
+    pub(super) fn actions(&self) -> Schema {
         let status = self.status();
-        let mut actions = Vec::new();
+        let mut actions = Schema::new();
         if status == "paid" {
             let carriers = CARRIERS
                 .iter()
@@ -139,7 +139,7 @@ impl OrderDetail {
                         .component(TextInput::make("tracking_no").label("运单号").required()),
                 )
                 .footer(Schema::new().component(Button::make("确认发货").action(SHIP)));
-            actions.push(drawer.render());
+            actions = actions.component(drawer);
         }
         if status == "shipped" {
             let confirm = Popconfirm::make("complete")
@@ -147,7 +147,7 @@ impl OrderDetail {
                 .title("确认客户已收货？")
                 .description("订单将标记为已完成。")
                 .confirm_color(Color::Primary);
-            actions.push(confirm.render());
+            actions = actions.component(confirm);
         }
         if matches!(status, "pending" | "paid") {
             let cancel = Drawer::make(CANCEL)
@@ -167,8 +167,7 @@ impl OrderDetail {
                 );
             let menu = Menu::make("更多操作")
                 .item(MenuItem::action(Action::make("open_cancel").label("取消订单")).danger());
-            actions.push(menu.render());
-            actions.push(cancel.render());
+            actions = actions.component(menu).component(cancel);
         }
         actions
     }

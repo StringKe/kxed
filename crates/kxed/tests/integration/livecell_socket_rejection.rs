@@ -4,7 +4,7 @@ use super::support::{event, http, ws_send, Mounted};
 use futures_util::StreamExt;
 use kxed::app::Running;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSink,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -19,8 +19,8 @@ impl LiveComponent for Start {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("start")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text("start");
     }
 }
 

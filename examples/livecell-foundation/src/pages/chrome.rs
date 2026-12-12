@@ -1,7 +1,7 @@
 //! Foundation 体验站共用的顶部导航条：串联所有独立演示页面，保持各页面体验统一且不引入额外菜单面板干扰 E2E 回归。
 
-use kxed::plugins::livecell::elements::{HtmlA, HtmlDiv, HtmlImg, HtmlNav, HtmlSpan, ToHtml};
-use kxed::plugins::livecell::sdui::Html;
+use kxed::plugins::livecell::sdui::{RenderSink, RenderSsr as _};
+use kxed::view::view;
 
 const LINKS: [(&str, &str); 7] = [
     ("Form & Upload", "/"),
@@ -13,56 +13,27 @@ const LINKS: [(&str, &str); 7] = [
     ("Editors", "/editors"),
 ];
 
-pub fn nav_bar(current: &str) -> Html {
-    let brand = HtmlA::new()
-        .class("foundation-nav-brand")
-        .href("/")
-        .data("livecell-navigate", "")
-        .child(
-            HtmlImg::new()
-                .src(crate::brand::LOGO_MARK)
-                .alt("")
-                .aria("hidden", "true")
-                .to_html(),
-        )
-        .child(
-            HtmlSpan::new()
-                .child(Html::text("Livecell Foundation"))
-                .to_html(),
-        )
-        .to_html();
-    let links = LINKS.into_iter().map(|(label, href)| {
-        let mut a = HtmlA::new()
-            .class("foundation-nav-link")
-            .href(href)
-            .data("livecell-navigate", "")
-            .child(Html::text(label));
-        if href == current {
-            a = a.aria("current", "page");
-        }
-        a.to_html()
-    });
-    let gallery = HtmlA::new()
-        .class("foundation-nav-link")
-        .href("https://kxed.dev/components")
-        .attr("rel", "noopener")
-        .child(Html::text("Full Gallery ->"))
-        .to_html();
-    HtmlNav::new()
-        .class("foundation-nav")
-        .aria("label", "Foundation pages")
-        .child(brand)
-        .child(
-            HtmlDiv::new()
-                .class("foundation-nav-links")
-                .children(links)
-                .to_html(),
-        )
-        .child(
-            HtmlDiv::new()
-                .class("foundation-nav-end")
-                .child(gallery)
-                .to_html(),
-        )
-        .to_html()
+pub fn nav_bar(current: &str, sink: &mut RenderSink<'_>) {
+    let logo = crate::brand::LOGO_MARK;
+    view! {
+        <nav class="foundation-nav" aria-label="Foundation pages">
+            <a class="foundation-nav-brand" href="/" data-livecell-navigate="">
+                <img src={logo} alt="" aria-hidden="true">
+                <span>"Livecell Foundation"</span>
+            </a>
+            <div class="foundation-nav-links">
+                @for (label, href) in LINKS {
+                    @if href == current {
+                        <a class="foundation-nav-link" href={href} data-livecell-navigate="" aria-current="page">{label}</a>
+                    } else {
+                        <a class="foundation-nav-link" href={href} data-livecell-navigate="">{label}</a>
+                    }
+                }
+            </div>
+            <div class="foundation-nav-end">
+                <a class="foundation-nav-link" href="https://kxed.dev/components" rel="noopener">"Full Gallery ->"</a>
+            </div>
+        </nav>
+    }
+    .render_to(sink);
 }

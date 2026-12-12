@@ -10,7 +10,7 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    FilterOption, Html, Infolist, MemoryRecords, NumberColumn, NumberEntry, PageLanguage,
+    FilterOption, Infolist, MemoryRecords, NumberColumn, NumberEntry, PageLanguage, PreEscaped,
     ProgressColumn, RecordError, RecordPage, RecordSource, Schema, SelectOption,
     SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
 };
@@ -117,7 +117,7 @@ impl ResourceContract for Categories {
         "商品分类".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("layers"))
     }
 

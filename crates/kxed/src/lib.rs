@@ -59,6 +59,10 @@ pub use kxed_core::garde;
 pub use kxed_utils as utils;
 /// 64 位时间有序数字 ID（[`id::SnowflakeId`]）、零 `f64` 多币种整数金额体系（[`money::Money`]）与全协议链式 URL 工具（[`url::UrlBuilder`]），默认可用。
 pub use kxed_utils::{id, money, url};
+/// 统一编译期 HTML 视图引擎（`view!`、`HtmlBuffer`、`RenderSink`、`RenderSsr`、`AssetCollector`、响应式信号与块级 Patch）。
+#[cfg(feature = "view")]
+#[cfg_attr(docsrs, doc(cfg(feature = "view")))]
+pub use kxed_view as view;
 
 pub use api::{AppErr, Result};
 pub use app::builder::App;

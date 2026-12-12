@@ -92,15 +92,13 @@ async fn bench_sdui_table_tree_render() {
     for _ in 0..iters {
         let base_ctx = RenderCtx::new("bench", 0);
         let ctx = base_ctx.with_schema(&store, &viewer, RenderOperation::Direct);
-        let html = ctx
-            .render(
-                Schema::new().component(
-                    Table::make(&state)
-                        .column(TextColumn::make("name"))
-                        .selectable(),
-                ),
-            )
-            .into_string();
+        let html = ctx.render_to_string(
+            Schema::new().component(
+                Table::make(&state)
+                    .column(TextColumn::make("name"))
+                    .selectable(),
+            ),
+        );
         rendered_rows = html.matches("data-livecell-key=\"row:").count();
         black_box(html);
     }

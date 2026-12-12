@@ -7,7 +7,8 @@ use super::support::{
     ask_until_ready, attribute, config_with, peer_fabric, request, start_app, wait_convergence,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, PreEscaped, RenderCtx,
+    RenderSink,
 };
 use kxed_runtime::fabric::{FabricHandle, NodeId, KIND_PLUGIN_SESSION};
 use serde_json::{json, Value};
@@ -17,16 +18,14 @@ struct Streaming;
 impl LiveComponent for Streaming {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         for index in 0..3 {
-            ctx.append_html(
-                "log",
-                Html::dangerously_from_raw(format!("<li>{index}</li>")),
-            );
+            ctx.append_html("log", PreEscaped(format!("<li>{index}</li>")));
         }
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>");
     }
 }
 

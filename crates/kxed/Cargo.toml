@@ -77,7 +77,8 @@ inspect = ["dep:kxed-plugins", "kxed-plugins/inspect"]
 ledger = ["dep:kxed-ledger"]
 ledger-sql = ["ledger", "kxed-ledger/storage-sql"]
 cluster-backends = ["redis", "task-redis", "auth-redis", "session-redis", "cache-redis", "security-redis", "state-machine-redis", "reliable-push-redis", "batch-ingest-redis"]
-livecell = ["dep:kxed-plugins", "kxed-plugins/livecell", "i18n"]
+view = ["dep:kxed-view"]
+livecell = ["view", "dep:kxed-plugins", "kxed-plugins/livecell", "i18n"]
 livecell-sdui = ["livecell", "kxed-plugins/livecell-sdui"]
 livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell", "kxed-livecell/fly", "kxed-plugins/livecell-fly", "kxed-spreadsheet?/fly"]
 livecell-fly-seaorm = ["livecell-fly", "kxed-livecell/fly-seaorm", "kxed-plugins/livecell-fly-seaorm"]
@@ -171,6 +172,7 @@ kxed-web-site.workspace = true
 kxed-livecell = { workspace = true, optional = true }
 kxed-plugins = { workspace = true, optional = true }
 kxed-spreadsheet = { workspace = true, optional = true }
+kxed-view = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 glob = "0.3.4"
 http-body = { workspace = true, default-features = true }

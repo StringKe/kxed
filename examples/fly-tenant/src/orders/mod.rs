@@ -19,10 +19,10 @@ use kxed::plugins::livecell::fly::{
     ResourceErrorKind, ResourceProcedures,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, current_procedures, record_loader, ClosureCtx, Color, FiltersLayout, Html,
-    IconColumn, Infolist, Link, NumberColumn, NumberEntry, PageLanguage, ProcedureRecords,
-    RecordError, RecordSource, Schema, SharedRecordSource, Table, TableQuery, TableState,
-    TernaryFilter, TextColumn, TextEntry, Viewer,
+    cell_text, current_procedures, escape_text_into, record_loader, ClosureCtx, Color,
+    FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry, PageLanguage, PreEscaped,
+    ProcedureRecords, RecordError, RecordSource, Schema, SharedRecordSource, Table, TableQuery,
+    TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
 };
 use kxed::plugins::livecell::{FlyAccounts, Text};
 use kxed::serde_json::{json, Value};
@@ -100,7 +100,7 @@ impl ResourceContract for Orders {
         MESSAGES.text(page, "order-plural-label")
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::icons::svg("receipt"))
     }
 
@@ -142,8 +142,16 @@ impl ResourceContract for Orders {
                 IconColumn::make("shipped")
                     .label(MESSAGES.label("order-shipping"))
                     .boolean(
-                        |ctx: &ClosureCtx<'_>| Html::text(&MESSAGES.text(ctx, "order-shipped")),
-                        |ctx: &ClosureCtx<'_>| Html::text(&MESSAGES.text(ctx, "order-awaiting")),
+                        |ctx: &ClosureCtx<'_>| {
+                            let mut out = String::new();
+                            escape_text_into(&mut out, &MESSAGES.text(ctx, "order-shipped"));
+                            PreEscaped(out)
+                        },
+                        |ctx: &ClosureCtx<'_>| {
+                            let mut out = String::new();
+                            escape_text_into(&mut out, &MESSAGES.text(ctx, "order-awaiting"));
+                            PreEscaped(out)
+                        },
                     ),
             )
             .column(TextColumn::make("owner").label(MESSAGES.label("order-created-by")))

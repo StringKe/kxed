@@ -7,7 +7,7 @@ use kxed::plugins::livecell::sdui::{
     Infolist, Link, NumberEntry, ResourcePage, ResultView, RouteSkeleton, Schema, SchemaRender,
     TextEntry,
 };
-use kxed::plugins::livecell::{Html, LiveComponent, LiveResult, MountCtx, RenderCtx};
+use kxed::plugins::livecell::{Lazy, LiveComponent, LiveResult, MountCtx, RenderCtx, RenderSink};
 use kxed::serde_json::Value;
 
 pub const PLACED: &str = "/results/order-placed";
@@ -55,7 +55,7 @@ impl LiveComponent for Placed {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let again = Link::make("继续下单", self.ctx.url(place::PATH))
             .button()
             .outlined();
@@ -63,7 +63,12 @@ impl LiveComponent for Placed {
             let view = ResultView::not_found()
                 .title("没有找到这笔订单")
                 .extra(Schema::new().component(again));
-            return ResourcePage::make("下单结果").render(&ctx, ctx.render(view));
+            ResourcePage::make("下单结果").render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+                sink,
+            );
+            return;
         };
         let id = order["id"].as_i64().unwrap_or_default();
         let detail = Link::make("查看订单", self.ctx.url(&super::orders::detail_path(id)))
@@ -87,7 +92,11 @@ impl LiveComponent for Placed {
             ))
             .content(Schema::new().component(summary))
             .extra(Schema::new().component(detail).component(again));
-        ResourcePage::make("下单结果").render(&ctx, ctx.render(view))
+        ResourcePage::make("下单结果").render(
+            &ctx,
+            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+            sink,
+        );
     }
 }
 
@@ -124,7 +133,7 @@ impl LiveComponent for Failed {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let back = Link::make("返回修改", self.ctx.url(place::PATH)).button();
         let orders = Link::make("查看订单列表", self.ctx.url("/orders"))
             .skeleton(RouteSkeleton::List)
@@ -134,6 +143,10 @@ impl LiveComponent for Failed {
             .title("下单失败")
             .subtitle(self.reason)
             .extra(Schema::new().component(back).component(orders));
-        ResourcePage::make("下单结果").render(&ctx, ctx.render(view))
+        ResourcePage::make("下单结果").render(
+            &ctx,
+            Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(view, sink)),
+            sink,
+        );
     }
 }

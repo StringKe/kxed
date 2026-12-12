@@ -14,6 +14,7 @@ description = "E-commerce Fly admin on SQLite covering every admin layout, page 
 
 [dependencies]
 kxed = { workspace = true, features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }
+kxed-view.workspace = true
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

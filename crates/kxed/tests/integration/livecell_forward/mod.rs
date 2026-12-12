@@ -8,7 +8,8 @@ mod uploads;
 
 use kxed::audit::{current_actor, Actor};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
+    RenderSink,
 };
 use support::{
     ask_until_ready, config_with, event_body, get_metrics, metric_value, mount_page, peer_fabric,
@@ -30,8 +31,8 @@ impl LiveComponent for ForwardPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("forward-marker")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text("forward-marker");
     }
 }
 

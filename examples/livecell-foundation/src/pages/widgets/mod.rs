@@ -3,13 +3,13 @@
 
 mod parts;
 
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Action, Alert, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
-    GlobalSearchState, Html, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
-    Notification, RenderCtx, SchemaRender, Stat, StatWidget,
+    GlobalSearchState, Image, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
+    Notification, RenderCtx, RenderSink, RenderSsr as _, SchemaRender, Stat, StatWidget,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 倒计时从页面首次进入算起，几秒内归零，回归用例能等到 `countdown_finish` 发出的动作。
@@ -112,55 +112,65 @@ impl LiveComponent for WidgetsPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Interactive widgets")))
-            .child(heading("Notifications and shortcuts"))
-            .child(ctx.render(Action::make("notify").label("Save draft")))
-            .child(
-                ctx.render(
-                    Action::make("export")
-                        .label("Export report")
-                        .keybinding("mod+e"),
-                ),
-            )
-            .child(heading("Tabs"))
-            .child(ctx.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref())))
-            .child(heading("Release notes"))
-            .child(ctx.render(parts::spoiler()))
-            .child(heading("Export window"))
-            .child(
-                ctx.render(
-                    StatWidget::make().stat(
-                        Stat::countdown("Export closes in", self.deadline.unwrap_or(UNIX_EPOCH))
-                            .countdown_finish("countdown_done"),
-                    ),
-                ),
-            )
-            .child(heading("Search"))
-            .child(
-                ctx.render(
-                    GlobalSearch::make(&self.search)
-                        .label("Search pages")
-                        .placeholder("Search pages")
-                        .debounce(Duration::from_millis(100)),
-                ),
-            )
-            .child(heading("Frequently asked questions"))
-            .child(ctx.render(parts::collapse()))
-            .child(heading("Install command"))
-            .child(ctx.render(Code::block(parts::INSTALL).syntax("sh").copyable()))
-            .child(heading("Media"))
-            .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96)))
-            .child(ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))
-            .child(heading("Alerts"))
-            .child(ctx.render(Alert::info("Plain alert")))
-            .child(ctx.render(Alert::info("Closable alert").closable()))
-            .child(super::state_dump("widget-state", &self.log))
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! {
+            <section>
+                <h1>"Interactive widgets"</h1>
+                <h2>"Notifications and shortcuts"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(Action::make("notify").label("Save draft"), sink);
+                    ctx.render(
+                        Action::make("export")
+                            .label("Export report")
+                            .keybinding("mod+e"),
+                        sink,
+                    );
+                })}
+                <h2>"Tabs"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref()), sink);
+                })}
+                <h2>"Release notes"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(parts::spoiler(), sink))}
+                <h2>"Export window"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(
+                        StatWidget::make().stat(
+                            Stat::countdown("Export closes in", self.deadline.unwrap_or(UNIX_EPOCH))
+                                .countdown_finish("countdown_done"),
+                        ),
+                        sink,
+                    );
+                })}
+                <h2>"Search"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(
+                        GlobalSearch::make(&self.search)
+                            .label("Search pages")
+                            .placeholder("Search pages")
+                            .debounce(Duration::from_millis(100)),
+                        sink,
+                    );
+                })}
+                <h2>"Frequently asked questions"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(parts::collapse(), sink))}
+                <h2>"Install command"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(Code::block(parts::INSTALL).syntax("sh").copyable(), sink);
+                })}
+                <h2>"Media"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96), sink);
+                    ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE), sink);
+                })}
+                <h2>"Alerts"</h2>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(Alert::info("Plain alert"), sink);
+                    ctx.render(Alert::info("Closable alert").closable(), sink);
+                })}
+                {Lazy::new(|sink: &mut RenderSink<'_>| super::state_dump("widget-state", &self.log, sink))}
+            </section>
+        }
+        .render_to(sink);
     }
-}
-
-fn heading(text: &str) -> Html {
-    HtmlH2::new().child(Html::text(text)).to_html()
 }

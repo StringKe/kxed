@@ -6,17 +6,17 @@ use super::{icons, place, quick_edit, settings};
 use crate::shop::stats::Todo;
 use crate::shop::stock::LowStock;
 use crate::shop::CURRENCY;
-use kxed::plugins::livecell::elements::{HtmlDiv, HtmlP, ToHtml};
 use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{
-    sanitize_html as sanitize, ClosureCtx, Color, Grid, Html, Link, PageLanguage, Progress,
-    RouteSkeleton, Schema, SchemaComponent, Stat, Timeline, TimelineItem, Viewer, Widget,
-    WidgetChrome,
+    push_style, sanitize_html as sanitize, ClosureCtx, Color, Grid, Lazy, Link, PageLanguage,
+    PreEscaped, Progress, RenderSink, RenderSsr as _, RouteSkeleton, Schema, SchemaComponent,
+    SchemaNode, Stat, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
 };
 use kxed::plugins::livecell::style;
 use kxed::serde_json::Value;
+use kxed::view::view;
 
 pub struct Workbench {
     ctx: PageCtx,
@@ -33,7 +33,7 @@ impl DashboardContract for Workbench {
         "工作台".to_owned()
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(icons::svg("home"))
     }
 
@@ -56,15 +56,18 @@ impl DashboardContract for Workbench {
     }
 }
 
-/// 自己组装正文的卡片：正文在 `build` 里按已取回的数据渲染好。
+/// 自己组装正文的卡片：正文在 `build` 里按已取回的数据声明，渲染时直写共享 `RenderSink`。
 pub struct Block {
     chrome: WidgetChrome,
-    body: Html,
+    body: SchemaNode,
 }
 
 impl Block {
-    pub fn new(chrome: WidgetChrome, body: Html) -> Self {
-        Self { chrome, body }
+    pub fn new(chrome: WidgetChrome, body: impl SchemaComponent) -> Self {
+        Self {
+            chrome,
+            body: SchemaNode::component(body),
+        }
     }
 }
 
@@ -73,12 +76,12 @@ impl Widget for Block {
         &self.chrome
     }
 
-    fn body(&self, _ctx: &ClosureCtx<'_>) -> Html {
-        self.body.clone()
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.body.render(ctx, sink);
     }
 }
 
-fn titled(heading: &str, description: &str, body: Html) -> Block {
+fn titled(heading: &str, description: &str, body: impl SchemaComponent) -> Block {
     let mut chrome = WidgetChrome::new().heading(heading);
     if !description.is_empty() {
         chrome = chrome.description(description);
@@ -86,9 +89,9 @@ fn titled(heading: &str, description: &str, body: Html) -> Block {
     Block::new(chrome, body)
 }
 
-fn titled_with(heading: &str, description: &str, more: Link, body: Html) -> Block {
+fn titled_with(heading: &str, description: &str, more: Link, body: impl SchemaComponent) -> Block {
     let block = titled(heading, description, body);
-    Block::new(block.chrome.extra(more.render()), block.body)
+    Block::new(block.chrome.extra(more), block.body)
 }
 
 fn ready<T>(value: T) -> Result<WidgetData<T>, ResourceError> {
@@ -107,9 +110,7 @@ impl DashboardWidget for Notice {
     }
 
     fn build(&self, notice: Option<&String>) -> Block {
-        let text = notice
-            .map(|notice| Html::dangerously_from_raw(sanitize(notice)))
-            .unwrap_or_default();
+        let notice_html = notice.map(|notice| sanitize(notice)).unwrap_or_default();
         let links = [
             ("代客下单", place::PATH),
             ("新建商品", "/products/create"),
@@ -119,48 +120,48 @@ impl DashboardWidget for Notice {
         let schema = links.iter().fold(Schema::new(), |schema, (label, path)| {
             schema.component(Link::make(*label, self.0.url(path)).button().outlined())
         });
-        let shortcuts = HtmlDiv::new()
-            .class("kxed-widget-group")
-            .child(
-                HtmlP::new()
-                    .class("kxed-widget-group-label")
-                    .child(Html::text("常用入口")),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-widget-links")
-                    .child(schema.render(&ClosureCtx::empty())),
-            )
-            .to_html();
-        let notice = HtmlDiv::new()
-            .class("kxed-widget-group")
-            .class("board-notice")
-            .child(
-                HtmlP::new()
-                    .class("kxed-widget-group-label")
-                    .child(Html::text("公告")),
-            )
-            .child(text)
-            .to_html()
-            .style(style!(file: "assets/board.css"));
+        struct NoticeBody {
+            notice_html: String,
+            shortcuts: Schema,
+        }
+        impl SchemaComponent for NoticeBody {
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                let notice = PreEscaped(self.notice_html.as_str());
+                view! {
+                    <div class="kxed-widget-group board-notice">
+                        <p class="kxed-widget-group-label">"公告"</p>
+                        {notice}
+                    </div>
+                    <div class="kxed-widget-group">
+                        <p class="kxed-widget-group-label">"常用入口"</p>
+                        <div class="kxed-widget-links">
+                            {Lazy::new(|sink: &mut RenderSink<'_>| self.shortcuts.render(ctx, sink))}
+                        </div>
+                    </div>
+                }
+                .render_to(sink);
+                push_style(sink, style!(file: "assets/board.css"));
+            }
+        }
         let edit =
             Link::make("修改公告", self.0.url(settings::PATH)).skeleton(RouteSkeleton::TabbedForm);
         titled_with(
             "店铺公告与常用入口",
             "公告在店铺设置里维护",
             edit,
-            Html::fragment([notice, shortcuts]),
+            NoticeBody {
+                notice_html,
+                shortcuts: schema,
+            },
         )
     }
 }
 
-fn stat_grid(stats: Vec<Stat>, columns: u8) -> Html {
-    stats
+fn stat_grid(stats: Vec<Stat>, columns: u8) -> Grid {
+    let schema = stats
         .into_iter()
-        .fold(Grid::make(columns), |grid, stat| {
-            grid.child(stat.render(&ClosureCtx::empty()))
-        })
-        .render()
+        .fold(Schema::new(), |schema, stat| schema.component(stat));
+    Grid::make(columns).schema(schema)
 }
 
 struct Pending(PageCtx);
@@ -245,30 +246,47 @@ impl DashboardWidget for Alerts {
     }
 
     fn build(&self, rows: Option<&Vec<LowStock>>) -> Block {
-        let bars = rows.into_iter().flatten().take(3).map(|row| {
-            let percent = (row.stock as f64 * 100.0 / row.threshold.max(1) as f64).min(100.0);
-            let color = if row.stock == 0 {
-                Color::Danger
-            } else {
-                Color::Warning
-            };
-            let caption = format!(
-                "{} {}（{}）：库存 {} / 预警线 {}",
-                row.product, row.spec, row.code, row.stock, row.threshold
-            );
-            let bar = Progress::make(percent).label(caption.as_str()).color(color);
-            let link = Link::make("入库", self.0.url(&format!("/products/{}", row.product_id)))
-                .skeleton(RouteSkeleton::Detail);
-            let line = HtmlP::new()
-                .child(Html::text(&caption))
-                .child(Html::text(" "))
-                .child(link.render())
-                .to_html();
-            Html::fragment([line, bar.render_schema(&ClosureCtx::empty())])
-        });
+        struct AlertItem {
+            caption: String,
+            link: Link,
+            bar: Progress,
+        }
+        impl SchemaComponent for AlertItem {
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                let caption = self.caption.as_str();
+                view! {
+                    <p>
+                        {caption}
+                        " "
+                        {Lazy::new(|sink: &mut RenderSink<'_>| self.link.render_schema(ctx, sink))}
+                    </p>
+                }
+                .render_to(sink);
+                self.bar.render_schema(ctx, sink);
+            }
+        }
+        let body = rows
+            .into_iter()
+            .flatten()
+            .take(3)
+            .fold(Schema::new(), |schema, row| {
+                let percent = (row.stock as f64 * 100.0 / row.threshold.max(1) as f64).min(100.0);
+                let color = if row.stock == 0 {
+                    Color::Danger
+                } else {
+                    Color::Warning
+                };
+                let caption = format!(
+                    "{} {}（{}）：库存 {} / 预警线 {}",
+                    row.product, row.spec, row.code, row.stock, row.threshold
+                );
+                let bar = Progress::make(percent).label(caption.as_str()).color(color);
+                let link = Link::make("入库", self.0.url(&format!("/products/{}", row.product_id)))
+                    .skeleton(RouteSkeleton::Detail);
+                schema.component(AlertItem { caption, link, bar })
+            });
         let more = Link::make("全部预警商品", self.0.filtered("/products", "low", "true"))
             .skeleton(RouteSkeleton::List);
-        let body = Html::fragment(bars);
         titled_with(
             "库存预警",
             "库存低于预警线的规格，按库存从少到多",
@@ -316,7 +334,7 @@ impl DashboardWidget for Recent {
                 .color(status_color(order["status"].as_str().unwrap_or_default()))
         });
         let all = Link::make("全部订单", self.0.url("/orders")).skeleton(RouteSkeleton::List);
-        let timeline = Timeline::make().items(items).render();
+        let timeline = Timeline::make().items(items);
         let block = titled_with("最新订单", "", all, timeline);
         Block::new(block.chrome.column_span(2u8), block.body)
     }

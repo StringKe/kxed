@@ -3,9 +3,10 @@
 use futures_util::StreamExt;
 use kxed::plugins::livecell::sdui::TextInput;
 use kxed::plugins::livecell::{
-    ComponentEvent, Effect, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    MountCtx, QueryCtx, RenderCtx,
+    ComponentEvent, Effect, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin,
+    MountCtx, PreEscaped, QueryCtx, RenderCtx, RenderSink, RenderSsr as _,
 };
+use kxed::view::view;
 use kxed::App;
 use serde_json::{json, Value};
 
@@ -25,8 +26,8 @@ impl LiveComponent for LeakyPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("leaky")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text("leaky");
     }
 }
 
@@ -112,19 +113,24 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let input = TextInput::make("name")
-            .label("Name")
-            .value(&self.name)
-            .required()
-            .live()
-            .render();
-        Html::dangerously_from_raw(format!(
-            "<section data-livecell-id=\"{}\" x-data=\"{{open:true}}\"><button data-livecell-click=\"increment\">{}</button>{}</section>",
-            ctx.component_id(),
-            self.value,
-            input
-        ))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let input = PreEscaped(
+            TextInput::make("name")
+                .label("Name")
+                .value(&self.name)
+                .required()
+                .live()
+                .render_to_string(),
+        );
+        let id = ctx.component_id();
+        let value = self.value;
+        view! {
+            <section data-livecell-id={id} x-data="{open:true}">
+                <button data-livecell-click="increment">{value}</button>
+                {input}
+            </section>
+        }
+        .render_to(sink);
     }
 
     async fn query(&self, event: ComponentEvent, ctx: &mut QueryCtx<'_>) -> LiveResult {

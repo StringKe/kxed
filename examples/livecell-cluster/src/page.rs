@@ -1,9 +1,9 @@
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, ComponentEvent, EventCtx, FileUpload, Html, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, Repeater, Schema, SchemaRender, Select, SelectOption, Step, TextInput, TopicMessage,
-    UploadTokenKey, Wizard,
+    Action, ComponentEvent, EventCtx, FileUpload, LiveComponent, LiveResult, MountCtx, RenderCtx,
+    RenderSink, RenderSsr as _, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
+    TextInput, TopicMessage, UploadTokenKey, Wizard,
 };
+use kxed::view::view;
 use kxed::serde_json;
 
 /// `LivecellRuntime::publish` 发到这个 topic 的消息由订阅页各自的 `info` 处理。
@@ -106,13 +106,18 @@ impl LiveComponent for ClusterPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Livecell Cluster Demo")))
-            .child(render_cluster_form(ctx, &self.note, &self.token_key))
-            .child(HtmlP::new().child(Html::text(&format!("Note: {}", self.note))))
-            .child(HtmlP::new().child(Html::text(&format!("Announcement: {}", self.announcement))))
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let note = &self.note;
+        let announcement = &self.announcement;
+        sink.buf.push_raw("<section>");
+        view! { <h1>"Livecell Cluster Demo"</h1> }.render_ssr(sink);
+        render_cluster_form(ctx, note, &self.token_key, sink);
+        view! {
+            <p>{format!("Note: {note}")}</p>
+            <p>{format!("Announcement: {announcement}")}</p>
+        }
+        .render_to(sink);
+        sink.buf.push_raw("</section>");
     }
 }
 
@@ -124,38 +129,46 @@ fn stored_only(target: &str) -> bool {
     matches!(path.split('.').next(), Some("role" | "members"))
 }
 
-pub fn render_cluster_form(ctx: RenderCtx<'_>, note: &str, token_key: &UploadTokenKey) -> Html {
+pub fn render_cluster_form(
+    ctx: RenderCtx<'_>,
+    note: &str,
+    token_key: &UploadTokenKey,
+    sink: &mut RenderSink<'_>,
+) {
     // 字段值由浏览器写回，只认本集群为同一租户签发的上传 token
     let key = token_key.clone();
     let avatar = FileUpload::make("avatar")
         .label("Avatar")
         .accept("image/*")
         .verify_token(move |token, viewer| key.open(token, viewer).is_some());
-    Html::fragment([
-        ctx.render(Wizard::make("wizard").steps([
+    ctx.render(
+        Wizard::make("wizard").steps([
             Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
             Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
-        ])),
-        ctx.render(
-            Repeater::make("members")
-                .label("Members")
-                .schema(Schema::new().component(TextInput::make("email").live())),
-        ),
-        ctx.render(
-            Select::make("status")
-                .label("Status")
-                .options([
-                    SelectOption::new("open", "Open"),
-                    SelectOption::new("closed", "Closed"),
-                ])
-                .searchable()
-                .live(),
-        ),
-        // 非 live 字段仅在表单整批提交时传递
-        ctx.render(TextInput::make("note").label("Note").value(note)),
-        ctx.render(avatar),
-        ctx.render(Action::make("save").label("Save")),
-    ])
+        ]),
+        sink,
+    );
+    ctx.render(
+        Repeater::make("members")
+            .label("Members")
+            .schema(Schema::new().component(TextInput::make("email").live())),
+        sink,
+    );
+    ctx.render(
+        Select::make("status")
+            .label("Status")
+            .options([
+                SelectOption::new("open", "Open"),
+                SelectOption::new("closed", "Closed"),
+            ])
+            .searchable()
+            .live(),
+        sink,
+    );
+    // 非 live 字段仅在表单整批提交时传递
+    ctx.render(TextInput::make("note").label("Note").value(note), sink);
+    ctx.render(avatar, sink);
+    ctx.render(Action::make("save").label("Save"), sink);
 }
 
 #[cfg(test)]

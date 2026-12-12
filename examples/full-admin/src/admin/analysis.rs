@@ -5,17 +5,18 @@ use super::workbench::Block;
 use crate::shop::orders::status_label;
 use crate::shop::stats::{range_label, Analysis as Reading, Period, RANGES};
 use crate::shop::{yuan, CURRENCY};
-use kxed::plugins::livecell::elements::{HtmlDiv, HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid,
-    NumberColumn, Record, RecordPage, ResourcePage, RingProgress, RingSection, SchemaRender,
+    render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, Lazy,
+    NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr as _, ResourcePage,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaNode, SchemaRender,
     SegmentedControl, SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState,
     TextColumn, Widget, WidgetChrome, Widgets,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 
 pub const PATH: &str = "/analysis";
 const RANGE_FIELD: &str = "range";
@@ -186,27 +187,45 @@ impl Analysis {
             RingSection::new(count("cancelled") * 100.0 / total, Color::Gray, "已取消"),
         ])
         .label("支付转化")
-        .center(Html::text(&format!("{:.0}%", paid * 100.0 / total)));
-        let captioned = |caption: &str, figure: Html| {
-            HtmlDiv::new()
-                .class("kxed-widget-figure")
-                .child(
-                    HtmlP::new()
-                        .class("kxed-widget-group-label")
-                        .child(Html::text(caption)),
-                )
-                .child(figure)
-                .to_html()
-        };
-        let conversion = Grid::make(1u8)
-            .columns_sm(2u8)
-            .child(captioned("发货率", gauge.body(&ClosureCtx::empty())))
-            .child(captioned("支付转化", ring.render()));
+        .center(PreEscaped(format!("{:.0}%", paid * 100.0 / total)));
+        struct Captioned {
+            caption: &'static str,
+            body: SchemaNode,
+        }
+        impl SchemaComponent for Captioned {
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                let caption = self.caption;
+                view! {
+                    <div class="kxed-widget-figure">
+                        <p class="kxed-widget-group-label">{caption}</p>
+                        {Lazy::new(|sink: &mut RenderSink<'_>| self.body.render(ctx, sink))}
+                    </div>
+                }
+                .render_to(sink);
+            }
+        }
+        struct GaugeBody(GaugeChart);
+        impl SchemaComponent for GaugeBody {
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                self.0.body(ctx, sink);
+            }
+        }
+        let conversion = Grid::make(1u8).columns_sm(2u8).schema(
+            Schema::new()
+                .component(Captioned {
+                    caption: "发货率",
+                    body: SchemaNode::component(GaugeBody(gauge)),
+                })
+                .component(Captioned {
+                    caption: "支付转化",
+                    body: SchemaNode::component(ring),
+                }),
+        );
         let conversion = Block::new(
             WidgetChrome::new()
                 .heading("履约与支付")
                 .description("已付款订单中已发货的比例，与窗口内下单后完成付款的比例"),
-            conversion.render(),
+            conversion,
         );
         vec![
             Box::new(trend),
@@ -260,7 +279,7 @@ impl LiveComponent for Analysis {
         json!({ RANGE_FIELD: self.days.to_string() })
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let range = SegmentedControl::make(RANGE_FIELD)
             .label("统计范围")
             .hidden_label()
@@ -291,33 +310,39 @@ impl LiveComponent for Analysis {
             WidgetChrome::new()
                 .heading("热销商品")
                 .description("按销售额排序的前 5 名"),
-            ctx.render(top),
+            top,
         );
         let headline = Widgets::make().widget(self.stats().column_span(6u8));
         // 宽屏固定两列：同行卡片由栅格拉至等高，热销商品独占一行，间距统一取栅格间距。
-        let card = |widget: &dyn Widget| render_widget(widget, &ClosureCtx::empty());
-        let charts = self
+        struct WidgetCard(Box<dyn Widget>);
+        impl SchemaComponent for WidgetCard {
+            fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+                render_widget(&*self.0, ctx, sink);
+            }
+        }
+        let charts_schema = self
             .charts()
-            .iter()
-            .fold(Grid::make(1u8).columns_lg(2u8), |grid, chart| {
-                grid.child(card(&**chart))
+            .into_iter()
+            .fold(Schema::new(), |schema, chart| {
+                schema.component(WidgetCard(chart))
             })
-            .child(
+            .component(
                 Grid::make(1u8)
                     .column_span_lg(2u16)
-                    .child(card(&top))
-                    .render(),
+                    .schema(Schema::new().component(WidgetCard(Box::new(top)))),
             );
-        let body = Grid::make(1u8)
-            .child(headline.render())
-            .child(charts.render())
-            .render();
+        let charts = Grid::make(1u8).columns_lg(2u8).schema(charts_schema);
+        let body = Grid::make(1u8).schema(Schema::new().component(headline).component(charts));
         ResourcePage::make("分析页")
             .subheading(format!(
                 "{}，与前一个同长时段对比；只统计已付款及之后状态的订单，切换范围后指标、图表与排行一起重新计算",
                 range_label(self.days)
             ))
-            .action(kxed::plugins::livecell::sdui::Schema::new().component(range))
-            .render(&ctx, body)
+            .action(Schema::new().component(range))
+            .render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                sink,
+            );
     }
 }

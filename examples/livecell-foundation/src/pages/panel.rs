@@ -1,14 +1,14 @@
 //! Panel 骨架页：包含 sidebar、导航树与面包屑；可见性裁剪在 `mount` 中异步完成后存入组件，`render` 同步读取快照。
 
-use kxed::plugins::livecell::elements::{HtmlA, HtmlDiv, HtmlP, HtmlSpan, HtmlStrong, ToHtml};
 use kxed::plugins::livecell::sdui::{
     navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
     navigation_badge_target, Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth,
-    EventCtx, Html, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx,
-    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx,
-    ResolvedNavigation, SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher, UserMenu,
-    Viewer, Widgets,
+    EventCtx, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx, Navigation,
+    NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx, RenderSink,
+    ResolvedNavigation, SchemaNode, SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher,
+    UserMenu, Viewer, Widgets,
 };
+use kxed::view::view;
 
 /// Users 条目的延迟徽章 key 与补计数的动作：首屏只渲染空壳，点「Load user count」后推送端补上计数与折叠名称说明。
 const USERS_BADGE: &str = "users";
@@ -49,17 +49,16 @@ fn navigation() -> Navigation {
 }
 
 /// 顶栏的用户菜单，浏览器回归据此核对它与 Menu 相同的键盘行为。
-fn account_menu() -> Html {
+fn account_menu() -> UserMenu {
     UserMenu::make("Ada Lovelace")
         .subtitle("Admin")
         .link(Link::make("Users", "/users"))
         .link(Link::make("Notes", "/notes"))
         .align_end()
-        .render()
 }
 
 /// 导航式租户切换器：示例租户通过查询参数切换，选中后整页打开 `/panel?tenant=<id>`；带可信身份的宿主改用确认页或 `submit_to`。
-fn tenant_switcher(current: &str) -> Html {
+fn tenant_switcher(current: &str) -> TenantSwitcher {
     TenantSwitcher::make(
         TENANTS
             .into_iter()
@@ -69,7 +68,6 @@ fn tenant_switcher(current: &str) -> Html {
     .path_template("/panel?tenant={tenant}")
     .external()
     .align_end()
-    .render()
 }
 
 pub struct PanelPage {
@@ -125,7 +123,7 @@ impl LiveComponent for PanelPage {
         Some("Admin panel".to_string())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let stats = Widgets::make().widget(
             StatWidget::make()
                 .heading("Workspace overview")
@@ -136,7 +134,7 @@ impl LiveComponent for PanelPage {
                 .stat(Stat::number("Demo routes", 14_i64).color(Color::Success))
                 .stat(Stat::make("Tenant", self.tenant).color(Color::Info)),
         );
-        let tiles = [
+        let tiles: [(&'static str, &'static str, &'static str); 6] = [
             (
                 "/detail",
                 "Order detail",
@@ -167,34 +165,25 @@ impl LiveComponent for PanelPage {
                 "Fly Notes resource",
                 "CRUD table, create/edit forms & export",
             ),
-        ]
-        .into_iter()
-        .map(|(href, title, desc)| {
-            HtmlA::new()
-                .class("foundation-panel-tile")
-                .href(href)
-                .data("livecell-navigate", "")
-                .child(HtmlStrong::new().child(Html::text(title)).to_html())
-                .child(HtmlSpan::new().child(Html::text(desc)).to_html())
-                .to_html()
+        ];
+        let action_html = ctx.render_to_string(
+            Action::make(LOAD_USER_COUNT)
+                .label("Load user count")
+                .primary(),
+        );
+        let action_bar = SchemaNode::raw_html(format!(
+            "<div class=\"foundation-panel-actions\">{action_html}<p class=\"foundation-status\" data-panel-body=\"\">Panel content area</p></div>"
+        ));
+        let tiles_grid = SchemaNode::view(view! {
+            <div class="foundation-panel-grid">
+                @for (href, title, desc) in tiles {
+                    <a class="foundation-panel-tile" href={href} data-livecell-navigate="">
+                        <strong>{title}</strong>
+                        <span>{desc}</span>
+                    </a>
+                }
+            </div>
         });
-        let action_bar = HtmlDiv::new()
-            .class("foundation-panel-actions")
-            .child(
-                ctx.render(
-                    Action::make(LOAD_USER_COUNT)
-                        .label("Load user count")
-                        .primary(),
-                ),
-            )
-            .child(
-                HtmlP::new()
-                    .class("foundation-status")
-                    .data("panel-body", "")
-                    .child(Html::text("Panel content area"))
-                    .to_html(),
-            )
-            .to_html();
         ctx.render(
             PanelLayout::make()
                 .brand(
@@ -210,13 +199,9 @@ impl LiveComponent for PanelPage {
                 .subheading("Sidebar, navigation and breadcrumb")
                 .width(ContentWidth::Wide)
                 .child(action_bar)
-                .child(ctx.render(stats))
-                .child(
-                    HtmlDiv::new()
-                        .class("foundation-panel-grid")
-                        .children(tiles)
-                        .to_html(),
-                ),
-        )
+                .child(stats)
+                .child(tiles_grid),
+            sink,
+        );
     }
 }

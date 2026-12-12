@@ -70,6 +70,7 @@ futures-util = { workspace = true, default-features = true }
 fred = { workspace = true, features = ["i-scripts"] }
 kxed = { workspace = true, features = ["analytics-clickhouse", "auth-session", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
 kxed-runtime = { workspace = true, features = ["fabric", "event", "presence", "task", "testing"] }
+kxed-view.workspace = true
 moka = { workspace = true, default-features = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
 sha2 = "0.11"

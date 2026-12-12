@@ -62,6 +62,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
             params: vec![json!(other.to_string())],
             metadata: json!({"tenant": "foreign"}),
         }],
+        last_applied_seq: None,
     };
     let rejected = runtime.handle(request.clone(), viewer).await.unwrap();
     assert!(rejected.error.is_none());

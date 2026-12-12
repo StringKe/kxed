@@ -1,11 +1,11 @@
 //! 页面把自定义字段与内置字段放进同一个 `Schema`，证明扩展点不需要注册表。
 
 use crate::rating::Rating;
-use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, RenderCtx, Schema,
-    SchemaRender, Section, TextInput,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, RenderCtx, RenderSink,
+    RenderSsr as _, Schema, SchemaRender, Section, TextInput,
 };
+use kxed::view::view;
 
 #[derive(Default)]
 pub struct Feedback {
@@ -31,16 +31,14 @@ impl LiveComponent for Feedback {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Custom field")))
-            .child(ctx.render(self.form()))
-            .child(
-                HtmlP::new()
-                    .data("selected-rating", &self.rating)
-                    .child(Html::text(&format!("selected {}", self.rating))),
-            )
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let rating = &self.rating;
+        sink.buf.push_raw("<section>");
+        view! { <h1>"Custom field"</h1> }.render_to(sink);
+        ctx.render(self.form(), sink);
+        view! { <p data-selected-rating={rating.as_str()}>{format!("selected {rating}")}</p> }
+            .render_to(sink);
+        sink.buf.push_raw("</section>");
     }
 }
 

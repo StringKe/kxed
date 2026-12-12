@@ -5,16 +5,17 @@ use super::page::{int, list, number, text, PageCtx};
 use crate::shop::entity::setting;
 use crate::shop::orders::CARRIERS;
 use crate::shop::{cents, iso, yuan, CURRENCY};
-use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
 use kxed::plugins::livecell::sdui::{
     render_form, Anchor, AnchorLink, Button, CheckboxList, CheckboxOption, Color, Dehydrator,
     FormState, NumberInput, ResourcePage, RichText, Schema, SchemaRender, Section, Slider,
     TextInput, TimePicker, Toggle, Validator,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    RenderSink, RenderSsr as _,
 };
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 
 pub const PATH: &str = "/settings";
 
@@ -139,8 +140,9 @@ impl Settings {
             Schema::new(),
             |schema, (((key, heading), description), fields)| {
                 // Section 不输出 DOM id，锚点导航的跳转目标因此是紧贴在分组前的空标记。
+                let target_id = anchor_id(key);
                 schema
-                    .html(HtmlDiv::new().id(anchor_id(key)).to_html())
+                    .view(view! { <div id={target_id.clone()}></div> })
                     .component(
                         Section::make(*heading)
                             .key(*key)
@@ -229,24 +231,31 @@ impl LiveComponent for Settings {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let anchor = Anchor::make("设置分组").horizontal().links(
             GROUPS
                 .iter()
                 .map(|(key, heading)| AnchorLink::new(anchor_id(key), *heading)),
         );
-        let form = render_form(
-            &ctx,
-            Self::schema(),
-            Button::make("保存设置")
-                .action("save")
-                .color(Color::Primary),
-            None,
-        );
-        let body = HtmlDiv::new()
-            .child(ctx.render(anchor))
-            .child(form)
-            .to_html();
+        let body = Lazy::new(|sink: &mut RenderSink<'_>| {
+            view! {
+                <div>
+                    {Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(anchor, sink))}
+                    {Lazy::new(|sink: &mut RenderSink<'_>| {
+                        render_form(
+                            &ctx,
+                            Self::schema(),
+                            Button::make("保存设置")
+                                .action("save")
+                                .color(Color::Primary),
+                            None,
+                            sink,
+                        );
+                    })}
+                </div>
+            }
+            .render_to(sink);
+        });
         ResourcePage::make("店铺设置")
             .subheading(format!(
                 "最近保存：{}",
@@ -255,6 +264,6 @@ impl LiveComponent for Settings {
                     .unwrap_or_default()
                     .replace('T', " ")
             ))
-            .render(&ctx, body)
+            .render(&ctx, body, sink);
     }
 }

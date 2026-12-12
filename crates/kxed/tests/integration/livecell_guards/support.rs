@@ -5,7 +5,7 @@ use kxed::config::ConfigLoader;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink,
 };
 use kxed::plugins::session::Session;
 use serde_json::{json, Value};
@@ -29,8 +29,8 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text(self.1)
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(self.1);
     }
 }
 

@@ -38,6 +38,7 @@ pub(crate) async fn signed_in_at(runtime: &LivecellRuntime, path: &str) -> Conne
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     };
     match runtime.connect(connect, &viewer).await.unwrap() {
         ConnectOutcome::Attached(page) => page,

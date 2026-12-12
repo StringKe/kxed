@@ -2,7 +2,7 @@
 //! 真实的无权、找不到与服务出错由 Fly 与 host 自己渲染同一个 `ResultView`。
 
 use kxed::plugins::livecell::sdui::{Color, Link, ResultView, RouteSkeleton, Schema, SchemaRender};
-use kxed::plugins::livecell::{Html, LiveComponent, RenderCtx};
+use kxed::plugins::livecell::{LiveComponent, RenderCtx, RenderSink};
 
 pub const FORBIDDEN: &str = "/exceptions/403";
 pub const NOT_FOUND: &str = "/exceptions/404";
@@ -60,7 +60,7 @@ impl LiveComponent for Exception {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let back = Schema::new().component(
             Link::make("返回工作台", self.home)
                 .skeleton(RouteSkeleton::Dashboard)
@@ -77,6 +77,6 @@ impl LiveComponent for Exception {
                 ResultView::server_error().subtitle("服务暂时出错，已记录日志，请稍后重试。")
             }
         };
-        ctx.render(view.extra(back))
+        ctx.render(view.extra(back), sink);
     }
 }

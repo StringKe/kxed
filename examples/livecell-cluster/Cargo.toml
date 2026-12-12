@@ -17,6 +17,7 @@ object-store = ["kxed/livecell-object-store"]
 
 [dependencies]
 kxed = { workspace = true, features = ["livecell-sdui", "auth", "task-sqlite"] }
+kxed-view.workspace = true
 subtle = { workspace = true, default-features = true }
 
 [lints]

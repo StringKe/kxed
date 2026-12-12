@@ -1,7 +1,7 @@
 //! 订单仪表盘：同一条记录驱动统计卡（含行内 Sparkline）与 Apache ECharts 交互图表。
 
 use kxed::plugins::livecell::sdui::{
-    ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
+    ChartKind, ChartSeries, ChartWidget, Color, SchemaNode, Stat, StatWidget, Widgets,
 };
 use kxed::serde_json::Value;
 
@@ -31,7 +31,7 @@ pub fn widgets(record: &Value) -> Widgets {
                 )
                 .stat(Stat::number("Items", items).color(Color::Primary))
                 .stat(Stat::number("Average line", revenue / count).currency(super::CURRENCY))
-                .footer(Html::text("Amounts in USD")),
+                .footer(SchemaNode::view("Amounts in USD")),
         )
         .widget(
             ChartWidget::make(ChartKind::Bar)

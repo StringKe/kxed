@@ -15,27 +15,25 @@ pub(super) mod sizes;
 pub(super) mod users;
 pub(super) mod widgets;
 use crate::notes::ExportNotes;
-use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlPre, HtmlSection, ToHtml,
-};
 use kxed::plugins::livecell::sdui::FormState;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
-    RenderCtx,
+    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
+    RenderCtx, RenderSink, RenderSsr as _,
 };
 use kxed::prelude::*;
 use kxed::serde_json;
+use kxed::view::view;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);
 
 /// 服务端看到的页面状态，写成一行 JSON 供浏览器回归核对；折行后窄屏也不横向溢出。
-fn state_dump(id: &str, state: &serde_json::Value) -> Html {
-    HtmlPre::new()
-        .id(id)
-        .attr("style", "white-space:pre-wrap;overflow-wrap:anywhere")
-        .child(Html::text(&state.to_string()))
-        .to_html()
+fn state_dump(id: &str, state: &serde_json::Value, sink: &mut RenderSink<'_>) {
+    let text = state.to_string();
+    view! {
+        <pre id={id} style="white-space:pre-wrap;overflow-wrap:anywhere">{text}</pre>
+    }
+    .render_to(sink);
 }
 
 pub struct PageA {
@@ -107,88 +105,40 @@ impl LiveComponent for PageA {
         self.form.state()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let local_bar = HtmlDiv::new()
-            .class("foundation-row")
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .attr("x-on:click", "open=!open")
-                    .child(Html::text("Toggle local panel")),
-            )
-            .child(
-                HtmlP::new()
-                    .class("foundation-status")
-                    .attr("x-show", "open")
-                    .data("local-panel", "")
-                    .child(Html::text("Alpine local state")),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .data("livecell-click", "increment")
-                    .child(Html::text(&format!("Count {}", self.count))),
-            )
-            .child(
-                HtmlDiv::new()
-                    .id("lc-clock")
-                    .class("foundation-status")
-                    .data("livecell-id", "clock")
-                    .child(Html::text("Waiting for realtime")),
-            )
-            .to_html();
-        let links_bar = HtmlDiv::new()
-            .class("foundation-row")
-            .child(
-                HtmlA::new()
-                    .href("/b")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Page B")),
-            )
-            .child(
-                HtmlA::new()
-                    .href("/users")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Users")),
-            )
-            .child(
-                HtmlA::new()
-                    .href("/detail")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Order detail")),
-            )
-            .to_html();
-        HtmlSection::new()
-            .attr("x-data", "{open:true}")
-            .child(chrome::nav_bar("/"))
-            .child(HtmlH1::new().child(Html::text("Page A")))
-            .child(
-                HtmlP::new()
-                    .class("foundation-lead")
-                    .child(Html::text(
-                        "Livecell protocol & SDUI workbench: real-time server state, Alpine local state, direct object-store uploads, and DOM morph navigation.",
-                    ))
-                    .to_html(),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class("foundation-card")
-                    .child(local_bar)
-                    .child(form::page_a(ctx, &self.name))
-                    .child(
-                        HtmlP::new().class("foundation-status").child(Html::text(
-                            &self
-                                .avatar
-                                .as_ref()
-                                .and_then(|file| file["name"].as_str())
-                                .map(|name| format!("Uploaded {name}"))
-                                .unwrap_or_default(),
-                        )),
-                    )
-                    .child(links_bar)
-                    .to_html(),
-            )
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let count = self.count;
+        let name = self.name.as_str();
+        let uploaded = self
+            .avatar
+            .as_ref()
+            .and_then(|file| file["name"].as_str())
+            .map(|name| format!("Uploaded {name}"))
+            .unwrap_or_default();
+        view! {
+            <section x-data="{open:true}">
+                {Lazy::new(|sink: &mut RenderSink<'_>| chrome::nav_bar("/", sink))}
+                <h1>"Page A"</h1>
+                <p class="foundation-lead">
+                    "Livecell protocol & SDUI workbench: real-time server state, Alpine local state, direct object-store uploads, and DOM morph navigation."
+                </p>
+                <div class="foundation-card">
+                    <div class="foundation-row">
+                        <button type="button" x-on:click="open=!open">"Toggle local panel"</button>
+                        <p class="foundation-status" x-show="open" data-local-panel="">"Alpine local state"</p>
+                        <button type="button" data-livecell-click="increment">{format!("Count {count}")}</button>
+                        <div id="lc-clock" class="foundation-status" data-livecell-id="clock">"Waiting for realtime"</div>
+                    </div>
+                    {Lazy::new(|sink: &mut RenderSink<'_>| form::page_a(ctx, name, sink))}
+                    <p class="foundation-status">{uploaded}</p>
+                    <div class="foundation-row">
+                        <a href="/b" data-livecell-navigate="">"Page B"</a>
+                        <a href="/users" data-livecell-navigate="">"Users"</a>
+                        <a href="/detail" data-livecell-navigate="">"Order detail"</a>
+                    </div>
+                </div>
+            </section>
+        }
+        .render_to(sink);
     }
 }
 
@@ -218,49 +168,20 @@ impl LiveComponent for PageB {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .attr("x-data", "{open:true}")
-            .child(HtmlH1::new().child(Html::text("Page B")))
-            .child(
-                HtmlP::new()
-                    .data("save-count", SAVES.load(Ordering::Acquire).to_string())
-                    .child(Html::text(&format!(
-                        "saves {}",
-                        SAVES.load(Ordering::Acquire)
-                    ))),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .attr("x-on:click", "open=!open")
-                    .child(Html::text("Toggle local panel")),
-            )
-            .child(
-                HtmlP::new()
-                    .attr("x-show", "open")
-                    .data("local-panel", "")
-                    .child(Html::text("Alpine local state")),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .data("livecell-click", "ping")
-                    .child(Html::text("Ping")),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .data("livecell-click", "export")
-                    .child(Html::text("Export notes")),
-            )
-            .child(
-                HtmlA::new()
-                    .href("/a?tab=return")
-                    .data("livecell-navigate", "")
-                    .child(Html::text("Page A")),
-            )
-            .to_html()
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let saves = SAVES.load(Ordering::Acquire);
+        view! {
+            <section x-data="{open:true}">
+                <h1>"Page B"</h1>
+                <p data-save-count={saves.to_string()}>{format!("saves {saves}")}</p>
+                <button type="button" x-on:click="open=!open">"Toggle local panel"</button>
+                <p x-show="open" data-local-panel="">"Alpine local state"</p>
+                <button type="button" data-livecell-click="ping">"Ping"</button>
+                <button type="button" data-livecell-click="export">"Export notes"</button>
+                <a href="/a?tab=return" data-livecell-navigate="">"Page A"</a>
+            </section>
+        }
+        .render_to(sink);
     }
 }
 
@@ -280,7 +201,7 @@ impl LiveComponent for PagePrivate {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlH1::new().child(Html::text("Private")).to_html()
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! { <h1>"Private"</h1> }.render_to(sink);
     }
 }

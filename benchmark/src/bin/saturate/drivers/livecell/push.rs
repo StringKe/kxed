@@ -1,7 +1,7 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
-    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Html, LiveComponent, LiveResult,
-    LivecellRuntime, MountCtx, RenderCtx, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, LiveComponent, LiveResult,
+    LivecellRuntime, MountCtx, PreEscaped, RenderCtx, RenderSink, Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -21,8 +21,8 @@ impl LiveComponent for Feed {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::dangerously_from_raw("<div id=\"feed\"></div>")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw("<div id=\"feed\"></div>");
     }
 }
 
@@ -45,6 +45,7 @@ async fn connect(runtime: &LivecellRuntime, index: usize) -> Result<ConnectedPag
         payload: json!({}),
         updates: Vec::new(),
         calls: Vec::new(),
+        last_applied_seq: None,
     };
     match runtime.connect(message, &viewer).await {
         Ok(ConnectOutcome::Attached(page)) => Ok(page),
@@ -73,7 +74,7 @@ pub(in crate::drivers) async fn session_push(window: Duration) -> Result<Report,
         }
     }
     let stalled = Arc::new(Mutex::new(stalled));
-    let html = Html::dangerously_from_raw(format!("<div>{}</div>", "x".repeat(PUSH_BYTES)));
+    let html = PreEscaped(format!("<div>{}</div>", "x".repeat(PUSH_BYTES)));
     let load = {
         let runtime = runtime.clone();
         move || -> LoadFuture {
@@ -102,11 +103,7 @@ pub(in crate::drivers) async fn session_push(window: Duration) -> Result<Report,
                 while !matches!(page.receiver.try_recv(), Err(TryRecvError::Empty)) {}
             }
             runtime
-                .realtime(
-                    TOPIC,
-                    "feed",
-                    Html::dangerously_from_raw("<div>probe</div>"),
-                )
+                .realtime(TOPIC, "feed", PreEscaped("<div>probe</div>"))
                 .await
                 .map_err(|error| format!("probe push: {error:?}"))?;
             for page in &mut pages {

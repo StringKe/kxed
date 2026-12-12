@@ -2,29 +2,38 @@
 
 use crate::admin::page::PageCtx;
 use crate::shop::CURRENCY;
-use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Avatar, AvatarGroup, Badge, BooleanEntry, Card, CodeEntry, Collapse, CollapsePanel, Color,
-    ColorEntry, Divider, Grid, Highlight, HoverCard, IconEntry, Image, Indicator, Infolist,
-    JsonEntry, Kbd, NumberEntry, OfflineNotice, Popover, ResourcePage, Schema, SchemaRender,
+    Avatar, AvatarGroup, Badge, BooleanEntry, Card, ClosureCtx, CodeEntry, Collapse, CollapsePanel,
+    Color, ColorEntry, Divider, Grid, Highlight, HoverCard, IconEntry, Image, Indicator, Infolist,
+    JsonEntry, Kbd, Lazy, NumberEntry, OfflineNotice, Popover, PreEscaped, RenderSink,
+    RenderSsr as _, ResourcePage, Schema, SchemaComponent, SchemaNode, SchemaRender,
     SemiCircleLabelPosition, SemiCircleProgress, Skeleton, Spin, Split, Spoiler, StatusView, Tab,
     Tabs, Tag, TextEntry, Tooltip, UrlEntry, ViewState,
 };
-use kxed::plugins::livecell::{Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
+use kxed::plugins::livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
 use kxed::serde_json::{json, Value};
 
 pub const PATH: &str = "/components/display";
 
 /// 卡片正文是单列栅格，每个子元素各占一行；徽标、标签与高亮这类短语级组件收进一个段落才会同行排开。
 /// 头像组与浮层锚点是块级元素，放进段落会被浏览器拆成空段落，只能各占一行。
-fn row(items: impl IntoIterator<Item = Html>) -> Html {
-    let mut items = items.into_iter();
-    let first = items.next().unwrap_or_default();
-    HtmlP::new()
-        .child(items.fold(first, |line, item| {
-            Html::fragment([line, Html::text(" "), item])
-        }))
-        .to_html()
+struct InlineRow(Vec<SchemaNode>);
+
+impl SchemaComponent for InlineRow {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw("<p>");
+        for (index, item) in self.0.iter().enumerate() {
+            if index > 0 {
+                sink.buf.push_text(" ");
+            }
+            item.render(ctx, sink);
+        }
+        sink.buf.push_raw("</p>");
+    }
+}
+
+fn row(items: impl IntoIterator<Item = SchemaNode>) -> InlineRow {
+    InlineRow(items.into_iter().collect())
 }
 
 pub struct Display {
@@ -42,7 +51,7 @@ impl Display {
         }
     }
 
-    fn people(&self, ctx: &RenderCtx<'_>) -> Html {
+    fn people(&self) -> Card {
         let group = self.customers.iter().take(8).fold(
             AvatarGroup::make().max(5usize),
             |group, customer| {
@@ -54,23 +63,23 @@ impl Display {
             .iter()
             .filter(|customer| customer["level"] == "platinum")
             .count();
-        let platinum = Indicator::make(ctx.render(Avatar::make("铂金会员").color(Color::Primary)))
+        let platinum = Indicator::make(Avatar::make("铂金会员").color(Color::Primary))
             .value(vip as u64)
             .color(Color::Danger);
         let labels = row([
-            ctx.render(Badge::make("铂金会员").color(Color::Primary)),
-            ctx.render(Tag::make("复购").color(Color::Success)),
-            ctx.render(Tag::make("大客户").color(Color::Warning)),
+            SchemaNode::component(Badge::make("铂金会员").color(Color::Primary)),
+            SchemaNode::component(Tag::make("复购").color(Color::Success)),
+            SchemaNode::component(Tag::make("大客户").color(Color::Warning)),
         ]);
-        let card = Card::make()
-            .title("最近注册的客户")
-            .child(ctx.render(group))
-            .child(ctx.render(platinum))
-            .child(labels);
-        ctx.render(card)
+        Card::make().title("最近注册的客户").schema(
+            Schema::new()
+                .component(group)
+                .component(platinum)
+                .component(labels),
+        )
     }
 
-    fn product(&self, ctx: &RenderCtx<'_>) -> Html {
+    fn product(&self) -> Card {
         let product = &self.product;
         let name = product["name"].as_str().unwrap_or_default().to_owned();
         let image = Image::make(product["image"].as_str().unwrap_or_default(), name.as_str())
@@ -96,8 +105,8 @@ impl Display {
         .entry(
             BooleanEntry::make("on_sale")
                 .label("在售")
-                .true_icon(Html::text("在售"))
-                .false_icon(Html::text("已下架")),
+                .true_icon(PreEscaped("在售".to_owned()))
+                .false_icon(PreEscaped("已下架".to_owned())),
         )
         .entry(
             IconEntry::make("on_sale")
@@ -121,46 +130,46 @@ impl Display {
                 .column_span(2u16),
         );
         let split = Split::make().component(image).weighted(5, details);
-        ctx.render(Card::make().title("热销商品").child(ctx.render(split)))
+        Card::make()
+            .title("热销商品")
+            .schema(Schema::new().component(split))
     }
 
-    fn overlays(&self, ctx: &RenderCtx<'_>) -> Html {
+    fn overlays(&self) -> Card {
         let tip = Tooltip::make("把商品加入首页推荐位", Badge::make("推荐"));
         let pop = Popover::make("配送说明")
             .heading("配送说明")
-            .schema(Schema::new().html(Html::text("顺丰次日达覆盖江浙沪，其余地区 2 到 3 天。")));
-        let hover = HoverCard::make("buyer", Html::text("查看买家"))
-            .schema(Schema::new().html(Html::text("黄金会员，近 90 天下单 6 次。")));
+            .schema(Schema::new().view("顺丰次日达覆盖江浙沪，其余地区 2 到 3 天。"));
+        let hover = HoverCard::make("buyer", PreEscaped("查看买家".to_owned()))
+            .schema(Schema::new().view("黄金会员，近 90 天下单 6 次。"));
         let keys = Kbd::keys(["Ctrl", "K"]);
         let found = Highlight::make("磁吸透明手机壳 支持无线充电")
             .terms(vec!["磁吸".to_owned(), "无线充电".to_owned()]);
-        let card = Card::make()
-            .title("浮层与快捷键")
-            .child(ctx.render(tip))
-            .child(ctx.render(pop))
-            .child(ctx.render(hover))
-            .child(ctx.render(Divider::make().label("顶栏搜索")))
-            .child(row([
-                Html::text("按"),
-                ctx.render(keys),
-                Html::text("打开搜索，搜索结果里命中的词高亮："),
-            ]))
-            .child(row([ctx.render(found)]));
-        ctx.render(card)
+        Card::make().title("浮层与快捷键").schema(
+            Schema::new()
+                .component(tip)
+                .component(pop)
+                .component(hover)
+                .component(Divider::make().label("顶栏搜索"))
+                .component(row([
+                    SchemaNode::view("按"),
+                    SchemaNode::component(keys),
+                    SchemaNode::view("打开搜索，搜索结果里命中的词高亮："),
+                ]))
+                .component(row([SchemaNode::component(found)])),
+        )
     }
 
-    fn states(&self, ctx: &RenderCtx<'_>) -> Html {
+    fn states(&self) -> Card {
         let rate = SemiCircleProgress::make(72.0)
             .label("好评率")
             .text("72%")
             .label_position(SemiCircleLabelPosition::Center);
         let panels = Collapse::make("faq").panels([
-            CollapsePanel::make("return", "七天无理由退货").schema(Schema::new().html(Html::text(
-                "签收 7 天内、商品完好可申请退货，运费由买家承担。",
-            ))),
-            CollapsePanel::make("invoice", "如何开发票").schema(
-                Schema::new().html(Html::text("在订单详情申请电子发票，1 个工作日内开具。")),
-            ),
+            CollapsePanel::make("return", "七天无理由退货")
+                .schema(Schema::new().view("签收 7 天内、商品完好可申请退货，运费由买家承担。")),
+            CollapsePanel::make("invoice", "如何开发票")
+                .schema(Schema::new().view("在订单详情申请电子发票，1 个工作日内开具。")),
         ]);
         let tabs = Tabs::make("states").tabs([
             Tab::make("加载中").schema(
@@ -177,15 +186,17 @@ impl Display {
                 ),
             ),
         ]);
-        let spoiler = Spoiler::make("policy").max_height("3rem").content(Html::text("售后政策：签收后 7 天内无理由退货，15 天内质量问题换货，一年内免费保修。退换货请保留原包装与配件，赠品需一并退回。"));
-        let card = Card::make()
-            .title("状态与折叠")
-            .child(row([Html::text("好评率")]))
-            .child(ctx.render(rate))
-            .child(ctx.render(panels))
-            .child(ctx.render(tabs))
-            .child(ctx.render(spoiler));
-        ctx.render(card)
+        let spoiler = Spoiler::make("policy").max_height("3rem").content(SchemaNode::view(
+            "售后政策：签收后 7 天内无理由退货，15 天内质量问题换货，一年内免费保修。退换货请保留原包装与配件，赠品需一并退回。",
+        ));
+        Card::make().title("状态与折叠").schema(
+            Schema::new()
+                .component(row([SchemaNode::view("好评率")]))
+                .component(rate)
+                .component(panels)
+                .component(tabs)
+                .component(spoiler),
+        )
     }
 }
 
@@ -223,15 +234,20 @@ impl LiveComponent for Display {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let body = Grid::make(1u8)
-            .child(self.product(&ctx))
-            .child(self.people(&ctx))
-            .child(self.overlays(&ctx))
-            .child(self.states(&ctx))
-            .render();
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let body = Grid::make(1u8).schema(
+            Schema::new()
+                .component(self.product())
+                .component(self.people())
+                .component(self.overlays())
+                .component(self.states()),
+        );
         ResourcePage::make("展示组件")
             .subheading("业务页里没有位置的展示类组件，数据取自本店")
-            .render(&ctx, body)
+            .render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                sink,
+            );
     }
 }

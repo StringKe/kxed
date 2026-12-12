@@ -1,11 +1,12 @@
 //! 编辑器页：包含 Trix 富文本、Prism 代码编辑器与服务端 Markdown，vendor 资产由字段按需携带，Markdown 预览在服务端经 live 往返渲染。
 
-use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    CodeEditor, CodeSyntax, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult,
-    MarkdownEditor, RenderCtx, RichText, RichTextTool, Rule, SchemaRender, Validator,
+    CodeEditor, CodeSyntax, ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult,
+    MarkdownEditor, RenderCtx, RenderSink, RenderSsr as _, RichText, RichTextTool, Rule,
+    SchemaRender, Validator,
 };
 use kxed::serde_json;
+use kxed::view::view;
 
 const TOOLS: &[RichTextTool] = &[
     RichTextTool::Bold,
@@ -84,23 +85,20 @@ impl LiveComponent for EditorsPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Editors")))
-            .child(ctx.render(body()))
-            .child(ctx.render(snippet()))
-            .child(ctx.render(release_notes()))
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .data("livecell-click", "save")
-                    .child(Html::text("Save")),
-            )
-            .child(
-                HtmlP::new()
-                    .data("editor-saves", self.saves.to_string())
-                    .child(Html::text(&format!("saves {}", self.saves))),
-            )
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let saves = self.saves;
+        view! {
+            <section>
+                <h1>"Editors"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(body(), sink);
+                    ctx.render(snippet(), sink);
+                    ctx.render(release_notes(), sink);
+                })}
+                <button type="button" data-livecell-click="save">"Save"</button>
+                <p data-editor-saves={saves.to_string()}>{format!("saves {saves}")}</p>
+            </section>
+        }
+        .render_to(sink);
     }
 }

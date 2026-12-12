@@ -103,7 +103,7 @@ fn website() -> TextInput {
     TextInput::make("website")
         .label("Website")
         .placeholder("https://example.com")
-        .after_label(Html::text("optional"))
+        .after_label("optional")
         .live()
 }
 
@@ -113,7 +113,7 @@ fn slug() -> TextInput {
         .label("Slug")
         .trim()
         .transform(TextTransform::Lowercase)
-        .below_content(Html::text("Lowercased on submit"))
+        .below_content("Lowercased on submit")
         .live()
 }
 

@@ -24,7 +24,7 @@ impl DashboardContract for Home {
         MESSAGES.text(page, "order-home")
     }
 
-    fn icon() -> Option<kxed::plugins::livecell::sdui::Html> {
+    fn icon() -> Option<kxed::plugins::livecell::sdui::PreEscaped<String>> {
         Some(crate::icons::svg("home"))
     }
 

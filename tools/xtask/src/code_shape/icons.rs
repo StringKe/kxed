@@ -25,6 +25,14 @@ const BARE_SYMBOL_ICONS: &[&str] = &[
     "Html::text(\"›\")",
     "Html::text(\"‹\")",
     "Html::text(\"+\")",
+    "push_text(\"×\")",
+    "push_text(\"›\")",
+    "push_text(\"‹\")",
+    "push_text(\"+\")",
+    "push_escaped(\"×\")",
+    "push_escaped(\"›\")",
+    "push_escaped(\"‹\")",
+    "push_escaped(\"+\")",
 ];
 
 /// 禁止在白名单外手写 UI `<svg>`，并禁止在 Livecell 源码里用裸字符充当图标。

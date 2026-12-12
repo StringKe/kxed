@@ -8,7 +8,7 @@ use super::support::{
     peer_fabric_with, peer_tag, post_message, request, start_app, wait_convergence, ScriptedOwner,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSink,
 };
 
 /// 单条响应远超 `LC_INLINE_BYTES`（60 KiB），必须走流式分块回复。
@@ -21,8 +21,8 @@ impl LiveComponent for BigPage {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text(&"b".repeat(BIG_HTML_BYTES))
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_text(&"b".repeat(BIG_HTML_BYTES));
     }
 }
 /// 超过单帧上限（>64 KiB）的 owner 侧命令回复与 render 同路走流式分块传输，确保 handler 执行后的新 revision 完整送达浏览器。

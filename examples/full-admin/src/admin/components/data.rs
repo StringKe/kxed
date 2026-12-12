@@ -11,7 +11,8 @@ use kxed::plugins::livecell::sdui::{
     TableState, TextColumn, Tree, TreeEvent, TreeNode, TreeState,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    ComponentEvent, EventCtx, Lazy, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    RenderSink,
 };
 use kxed::plugins::seaorm::sea_orm::EntityTrait;
 use kxed::serde_json::{json, Value};
@@ -254,7 +255,7 @@ impl LiveComponent for Stocktake {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let counted = self
             .table
             .records()
@@ -269,7 +270,7 @@ impl LiveComponent for Stocktake {
         let bar = Affix::make(Schema::new().component(actions));
         let tree = Section::make("类目")
             .surface(Surface::Auto)
-            .child(ctx.render(Tree::make(&self.tree).label("商品类目").with_lines()));
+            .schema(Schema::new().component(Tree::make(&self.tree).label("商品类目").with_lines()));
         let table = LoadingOverlay::make()
             .while_loading([TABLE])
             .label("正在刷新盘点清单")
@@ -282,13 +283,16 @@ impl LiveComponent for Stocktake {
             .surface(Surface::Auto)
             .column_span(1u16)
             .column_span_md(3u16)
-            .child(ctx.render(bar))
-            .child(ctx.render(table));
+            .schema(Schema::new().component(bar).component(table));
         let body = Grid::make(1u8)
             .columns_md(4u8)
             .schema(Schema::new().component(tree).component(list));
         ResourcePage::make("盘点清单")
             .subheading("按类目挑出规格逐个勾选，勾选只保存在本页")
-            .render(&ctx, ctx.render(body))
+            .render(
+                &ctx,
+                Lazy::new(|sink: &mut RenderSink<'_>| ctx.render(body, sink)),
+                sink,
+            );
     }
 }

@@ -69,7 +69,7 @@ impl ResourceContract for Tenants {
         MESSAGES.text(page, "tenant-plural-label")
     }
 
-    fn icon() -> Option<kxed::plugins::livecell::sdui::Html> {
+    fn icon() -> Option<kxed::plugins::livecell::sdui::PreEscaped<String>> {
         Some(crate::icons::svg("building"))
     }
 

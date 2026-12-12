@@ -4,10 +4,11 @@ use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
-use kxed::plugins::livecell::elements::{HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
+    RenderSink, RenderSsr as _,
 };
+use kxed::view::view;
 use kxed::App;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
@@ -31,21 +32,15 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlDiv::new()
-            .child(
-                HtmlSpan::new()
-                    .id("bench-count")
-                    .child(Html::text(&format!("count={}.", self.count))),
-            )
-            .child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .id("bench-increment")
-                    .data("livecell-click", "increment")
-                    .child(Html::text("+")),
-            )
-            .to_html()
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let count = self.count;
+        view! {
+            <div>
+                <span id="bench-count">{format!("count={count}.")}</span>
+                <button type="button" id="bench-increment" data-livecell-click="increment">"+"</button>
+            </div>
+        }
+        .render_to(sink);
     }
 }
 

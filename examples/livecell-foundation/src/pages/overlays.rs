@@ -1,17 +1,17 @@
 //! 容器里的浮层：覆盖卡片底部动作菜单、卡片外观 Infolist 首行 Tooltip、区域滚动表格行内菜单、Drawer 内表格工具条与底部建议浮层，以及无标题删除确认与表单对话框。
 //! 浏览器回归逐个展开，核对浮层伸出容器后不被裁切，且 lg Drawer 内工具条控件与页面工具条同高。
 
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, ActionOutcome, ActionSet, Autocomplete, AutocompleteOption,
     Button, Card, Closure, ComponentEvent, DeleteAction, Drawer, EventCtx, FilterOption,
-    FiltersLayout, Html, Infolist, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx,
-    OverlayPlacement, OverlaySize, Popconfirm, RecordSource, RenderCtx, Schema, SchemaRender,
-    Select, SelectFilter, SelectOption, SharedRecordSource, Surface, Table, TableEvent, TableQuery,
-    TableState, TextColumn, TextEntry, TextInput,
+    FiltersLayout, Infolist, Lazy, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx,
+    OverlayPlacement, OverlaySize, Popconfirm, RecordSource, RenderCtx, RenderSink, RenderSsr as _,
+    Schema, SchemaRender, Select, SelectFilter, SelectOption, SharedRecordSource, Surface, Table,
+    TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use kxed::view::view;
 
 const CARRIERS: &[&str] = &["DHL", "FedEx", "UPS", "Royal Mail", "SF Express", "Aramex"];
 const SERVICES: &[(&str, &str)] = &[("express", "Express"), ("economy", "Economy")];
@@ -227,7 +227,7 @@ fn dispatch_actions() -> ActionSet {
 fn dispatch_card(actions: &ActionSet) -> Card {
     Card::make()
         .title("Dispatch")
-        .child(Html::text("Shipment SHP-2041 is ready to dispatch."))
+        .schema(Schema::new().view("Shipment SHP-2041 is ready to dispatch."))
         .footer(actions.page_actions())
 }
 
@@ -327,15 +327,20 @@ impl LiveComponent for OverlaysPage {
         }
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Overlays")))
-            .child(ctx.render(summary_card()))
-            .child(ctx.render(dispatch_card(&self.dispatch)))
-            .child(ctx.render(shipment_facts()))
-            .child(ctx.render(shipments_table(&self.table)))
-            .child(ctx.render(warehouses_table(&self.warehouses, &self.warehouse_actions)))
-            .child(ctx.render(shipment_drawer(&self.rates)))
-            .to_html()
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        view! {
+            <section>
+                <h1>"Overlays"</h1>
+                {Lazy::new(|sink: &mut RenderSink<'_>| {
+                    ctx.render(summary_card(), sink);
+                    ctx.render(dispatch_card(&self.dispatch), sink);
+                    ctx.render(shipment_facts(), sink);
+                    ctx.render(shipments_table(&self.table), sink);
+                    ctx.render(warehouses_table(&self.warehouses, &self.warehouse_actions), sink);
+                    ctx.render(shipment_drawer(&self.rates), sink);
+                })}
+            </section>
+        }
+        .render_to(sink);
     }
 }

@@ -3,12 +3,12 @@
 use super::VARIANTS;
 use kxed::plugins::livecell::fly::TopbarCtx;
 use kxed::plugins::livecell::sdui::{Color, Link, Menu, MenuItem, SchemaRender};
-use kxed::plugins::livecell::{Html, RenderCtx};
+use kxed::plugins::livecell::{RenderCtx, RenderSink};
 
 pub fn item(
     current: &'static str,
-) -> impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync + 'static {
-    move |ctx, topbar| {
+) -> impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static {
+    move |ctx, topbar, sink| {
         let rest = topbar.return_to().strip_prefix(current).unwrap_or_default();
         let items = VARIANTS.iter().map(|variant| {
             let label = if variant.base == current {
@@ -24,6 +24,7 @@ pub fn item(
                 .color(Color::Default)
                 .ghost()
                 .items(items),
-        )
+            sink,
+        );
     }
 }
