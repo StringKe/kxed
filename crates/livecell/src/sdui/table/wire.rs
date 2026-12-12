@@ -6,8 +6,8 @@ use super::records::Record;
 use super::state::{TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx};
+use fnv::FnvHashSet;
 use serde_json::Value;
-use std::collections::BTreeSet;
 
 const RELOAD_SEGMENT: &str = "$reload";
 
@@ -162,16 +162,44 @@ impl TableState {
         if self.is_selection_stale() {
             return Vec::new();
         }
-        let page: BTreeSet<&str> = self.loaded_records().into_iter().map(Record::key).collect();
-        let mut seen = BTreeSet::new();
         let keys = match self.selected_page() {
+            Some([]) => return Vec::new(),
             Some(keys) => keys.to_vec(),
-            None => stored_keys(stored),
+            None => {
+                let keys = stored_keys(stored);
+                if keys.is_empty() {
+                    return Vec::new();
+                }
+                keys
+            }
         };
-        keys.into_iter()
-            .filter(|key| page.contains(key.as_str()) && seen.insert(key.clone()))
-            .take(MAX_PER_PAGE as usize)
-            .collect()
+        let mut wanted: FnvHashSet<&str> = FnvHashSet::with_capacity_and_hasher(
+            keys.len().min(MAX_PER_PAGE as usize),
+            Default::default(),
+        );
+        for key in &keys {
+            wanted.insert(key.as_str());
+        }
+        let mut present: FnvHashSet<&str> =
+            FnvHashSet::with_capacity_and_hasher(wanted.len(), Default::default());
+        collect_present_keys(self.records(), &wanted, &mut present);
+        if present.is_empty() {
+            return Vec::new();
+        }
+        let mut seen: FnvHashSet<usize> =
+            FnvHashSet::with_capacity_and_hasher(present.len(), Default::default());
+        let mut result = Vec::with_capacity(present.len().min(MAX_PER_PAGE as usize));
+        for key in keys {
+            if let Some(&existing) = present.get(key.as_str()) {
+                if seen.insert(existing.as_ptr() as usize) {
+                    result.push(key);
+                    if result.len() >= MAX_PER_PAGE as usize {
+                        break;
+                    }
+                }
+            }
+        }
+        result
     }
 
     /// 把当前查询写回浏览器地址。产品在事件被本表接下之后调用它，排序、页码、筛选与列可见性因此进入 URL，浏览器回退与换进程重挂都能重建出同一页。
@@ -183,6 +211,28 @@ impl TableState {
 /// 从渲染上下文按路径读回选中集合。单值按一个元素处理，其余形状按空集合处理。
 pub fn selected_keys(ctx: &ClosureCtx<'_>, path: &str) -> Vec<String> {
     stored_keys(ctx.get(path))
+}
+
+fn collect_present_keys<'a>(
+    records: &'a [Record],
+    wanted: &FnvHashSet<&str>,
+    present: &mut FnvHashSet<&'a str>,
+) {
+    for record in records {
+        let key = record.key();
+        if wanted.contains(key) {
+            present.insert(key);
+            if present.len() == wanted.len() {
+                return;
+            }
+        }
+        if let Some(children) = record.children() {
+            collect_present_keys(children, wanted, present);
+            if present.len() == wanted.len() {
+                return;
+            }
+        }
+    }
 }
 
 fn stored_keys(stored: Option<&Value>) -> Vec<String> {

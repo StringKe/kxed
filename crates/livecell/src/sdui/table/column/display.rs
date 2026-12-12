@@ -77,6 +77,14 @@ impl TableColumn for TextColumn {
                 return;
             }
         }
+        if self.text.is_none() && !self.badge {
+            if let Some(serde_json::Value::String(text)) = cell.value() {
+                if !text.is_empty() && self.column.is_plain_text() {
+                    cell.decorated_str(text.as_str(), sink);
+                    return;
+                }
+            }
+        }
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
             None => cell.display_text(),

@@ -5,8 +5,9 @@
 use super::expansion::{key_text, SET_TOGGLE};
 use super::TableState;
 use crate::sdui::table::records::{tree, Record};
+use fnv::{FnvHashMap, FnvHashSet};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 /// 一个勾选框的三态。`Mixed` 表示自身未选而有后代被选，渲染成 indeterminate。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +15,15 @@ pub enum RowCheckState {
     Checked,
     Mixed,
     Unchecked,
+}
+
+/// 一次整树遍历产出的勾选与可见行统计，供表头全选、批量操作条与表体行渲染共用。
+pub(crate) struct SelectionSummary<'a> {
+    pub check_states: FnvHashMap<&'a str, RowCheckState>,
+    pub loaded_count: usize,
+    pub visible_rows: usize,
+    pub all_selected: bool,
+    pub any_selected: bool,
 }
 
 impl TableState {
@@ -65,18 +75,49 @@ impl TableState {
         }
     }
 
-    /// 一次自底向上遍历计算全部已取回行的勾选态，避免表体逐行渲染时重复扫描子树与选中集合。
-    pub(crate) fn check_states<'a>(
-        &'a self,
-        selected: &[String],
-    ) -> HashMap<&'a str, RowCheckState> {
-        let mut out = HashMap::new();
+    /// 一次自底向上遍历计算全部已取回行的勾选态、已加载总行数与当前展开可见行数。
+    pub(crate) fn selection_summary<'a>(&'a self, selected: &[String]) -> SelectionSummary<'a> {
+        let mut loaded_count = 0usize;
+        let mut visible_rows = 0usize;
         if selected.is_empty() {
-            return out;
+            count_tree_rows(self, self.records(), 0, true, &mut loaded_count, &mut visible_rows);
+            return SelectionSummary {
+                check_states: FnvHashMap::default(),
+                loaded_count,
+                visible_rows,
+                all_selected: false,
+                any_selected: false,
+            };
         }
-        let selected_set: HashSet<&str> = selected.iter().map(String::as_str).collect();
-        collect_check_states(self.records(), &selected_set, self.check_strictly, &mut out);
-        out
+        let mut selected_set =
+            FnvHashSet::with_capacity_and_hasher(selected.len(), Default::default());
+        for key in selected {
+            selected_set.insert(key.as_str());
+        }
+        let mut check_states = FnvHashMap::with_capacity_and_hasher(
+            selected.len().saturating_mul(2),
+            Default::default(),
+        );
+        let mut checked_count = 0usize;
+        collect_selection_summary(
+            self,
+            self.records(),
+            0,
+            true,
+            &selected_set,
+            self.check_strictly,
+            &mut check_states,
+            &mut loaded_count,
+            &mut visible_rows,
+            &mut checked_count,
+        );
+        SelectionSummary {
+            check_states,
+            loaded_count,
+            visible_rows,
+            all_selected: loaded_count > 0 && checked_count == loaded_count,
+            any_selected: checked_count > 0,
+        }
     }
 
     /// 已勾中的父行取回子行之后，子行一并勾上。
@@ -171,19 +212,71 @@ fn has_selected_descendant(record: &Record, is_selected: &impl Fn(&str) -> bool)
     })
 }
 
-fn collect_check_states<'a>(
+const MAX_TREE_DEPTH: usize = 32;
+
+fn count_tree_rows(
+    state: &TableState,
+    records: &[Record],
+    depth: usize,
+    visible: bool,
+    loaded_count: &mut usize,
+    visible_rows: &mut usize,
+) {
+    for record in records {
+        *loaded_count += 1;
+        if visible {
+            *visible_rows += 1;
+            if state.is_detail_open(record.key()) {
+                *visible_rows += 1;
+            }
+        }
+        if let Some(children) = record.children() {
+            let child_visible = visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
+            count_tree_rows(state, children, depth + 1, child_visible, loaded_count, visible_rows);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_selection_summary<'a>(
+    state: &TableState,
     records: &'a [Record],
-    selected: &HashSet<&str>,
+    depth: usize,
+    visible: bool,
+    selected: &FnvHashSet<&str>,
     strictly: bool,
-    out: &mut HashMap<&'a str, RowCheckState>,
+    out: &mut FnvHashMap<&'a str, RowCheckState>,
+    loaded_count: &mut usize,
+    visible_rows: &mut usize,
+    checked_count: &mut usize,
 ) -> bool {
     let mut any_selected = false;
     for record in records {
-        let child_selected = record
-            .children()
-            .is_some_and(|children| collect_check_states(children, selected, strictly, out));
+        *loaded_count += 1;
+        if visible {
+            *visible_rows += 1;
+            if state.is_detail_open(record.key()) {
+                *visible_rows += 1;
+            }
+        }
+        let child_selected = record.children().is_some_and(|children| {
+            let child_visible = visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
+            collect_selection_summary(
+                state,
+                children,
+                depth + 1,
+                child_visible,
+                selected,
+                strictly,
+                out,
+                loaded_count,
+                visible_rows,
+                checked_count,
+            )
+        });
         if selected.contains(record.key()) {
             out.insert(record.key(), RowCheckState::Checked);
+            *checked_count += 1;
             any_selected = true;
         } else if !strictly && child_selected {
             out.insert(record.key(), RowCheckState::Mixed);

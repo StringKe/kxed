@@ -7,6 +7,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::table::summary::SummaryRow;
 use serde_json::Value;
+use std::sync::LazyLock;
 
 pub(crate) struct TableRows {
     pub selectable: bool,
@@ -35,17 +36,37 @@ pub(crate) struct TableRows {
 
 impl TableRows {
     pub(super) fn new() -> Self {
+        static SELECT_ALL: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-select-all"));
+        static CLEAR_SELECTION: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-clear-selection"));
+        static SELECT_ROW: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-select-row"));
+        static ACTION_BAR_TEXTS: LazyLock<(Closure<String>, Closure<String>)> =
+            LazyLock::new(|| {
+                let d = ActionBarTexts::default();
+                (d.selected, d.label)
+            });
+        static ACTIONS: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-actions"));
+        static REORDER: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-reorder-row"));
+        static MOVE_UP: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-move-up"));
+        static MOVE_DOWN: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-move-down"));
+        let (selected_count_label, action_bar_label) = &*ACTION_BAR_TEXTS;
         Self {
             selectable: false,
-            select_all_label: crate::sdui::i18n::msg("sdui-select-all"),
-            clear_selection_label: crate::sdui::i18n::msg("sdui-clear-selection"),
-            select_row_label: crate::sdui::i18n::msg("sdui-table-select-row"),
-            selected_count_label: ActionBarTexts::default().selected,
-            action_bar_label: ActionBarTexts::default().label,
+            select_all_label: SELECT_ALL.clone(),
+            clear_selection_label: CLEAR_SELECTION.clone(),
+            select_row_label: SELECT_ROW.clone(),
+            selected_count_label: selected_count_label.clone(),
+            action_bar_label: action_bar_label.clone(),
             action_bar: ActionBarPosition::Bottom,
             bulk_actions: None,
             actions: None,
-            actions_label: crate::sdui::i18n::msg("sdui-actions"),
+            actions_label: ACTIONS.clone(),
             record_url: None,
             record_url_new_tab: false,
             record_skeleton: None,
@@ -53,9 +74,9 @@ impl TableRows {
             record_action: None,
             record_arguments: None,
             reorderable: Closure::value(false),
-            reorder_label: crate::sdui::i18n::msg("sdui-table-reorder-row"),
-            move_up_label: crate::sdui::i18n::msg("sdui-move-up"),
-            move_down_label: crate::sdui::i18n::msg("sdui-move-down"),
+            reorder_label: REORDER.clone(),
+            move_up_label: MOVE_UP.clone(),
+            move_down_label: MOVE_DOWN.clone(),
             added: None,
             summary_rows: Vec::new(),
         }

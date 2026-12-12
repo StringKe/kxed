@@ -3,8 +3,10 @@
 
 use super::TableState;
 use crate::sdui::table::records::{tree, Record};
+use fnv::FnvHashSet;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// 树形节点展开集合的 field 键。
 pub const KEY_EXPANDED: &str = "expanded";
@@ -21,11 +23,16 @@ pub const SET_ALL: &str = "$all";
 #[derive(Clone, Default)]
 pub(super) struct Expansion {
     tree: BTreeSet<String>,
+    tree_fast: FnvHashSet<String>,
     rows: BTreeSet<String>,
     details: BTreeMap<String, Value>,
 }
 
 impl Expansion {
+    pub(super) fn is_details_empty(&self) -> bool {
+        self.details.is_empty()
+    }
+
     pub(super) fn forget_details(&mut self) {
         self.details.clear();
     }
@@ -61,8 +68,15 @@ impl TableState {
                 .is_some_and(|record| record.children().is_some())
     }
 
+    /// 已有 `Record` 引用时的 $O(1)$ 展开判断，避免重复做整树查找与 BTree 指针跳转。
+    pub(crate) fn is_record_expanded(&self, record: &Record) -> bool {
+        record.children().is_some()
+            && !self.expansion.tree_fast.is_empty()
+            && self.expansion.tree_fast.contains(record.key())
+    }
+
     pub fn is_detail_open(&self, key: &str) -> bool {
-        self.expansion.rows.contains(key)
+        !self.expansion.rows.is_empty() && self.expansion.rows.contains(key)
     }
 
     /// 展开行预取的数据，`RecordSource::detail` 的结果。
@@ -100,7 +114,9 @@ impl TableState {
         if intent {
             self.write_back(self.expanded_path(), next.iter().cloned());
         }
-        self.expansion.tree = next;
+        let exp = Arc::make_mut(&mut self.expansion);
+        exp.tree_fast = next.iter().cloned().collect();
+        exp.tree = next;
     }
 
     pub(super) fn apply_details(&mut self, value: &Value) {
@@ -109,7 +125,7 @@ impl TableState {
         if intent {
             self.write_back(self.details_path(), next.iter().cloned());
         }
-        self.expansion.rows = next;
+        Arc::make_mut(&mut self.expansion).rows = next;
     }
 
     /// 取回展开节点的懒加载子行，再取展开行的数据。子行本身也可能在展开集合里（重挂回放），因此逐层循环到没有新节点可取。失败按 `load` 的规则处理：永久失败清掉快照。
@@ -146,7 +162,7 @@ impl TableState {
             let source = self.source.clone();
             match source.detail(&query, &key).await {
                 Ok(value) => {
-                    self.expansion.details.insert(key, value);
+                    Arc::make_mut(&mut self.expansion).details.insert(key, value);
                 }
                 Err(error) => return self.fail(error),
             }

@@ -5,6 +5,7 @@ use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, PreEscaped};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
+use std::sync::LazyLock;
 
 /// 行内编辑在 field store 里的命名段，完整路径形如 `$table.users.$edit.status:42`。
 /// 编辑值与记录分处不同顶层键：store 合并是顶层键覆盖，写回记录所在的键会把整份记录冲掉。
@@ -128,6 +129,8 @@ pub struct Column {
 impl Column {
     /// 外部唯一的构造入口：`kind` 决定单元格 `<td>` 的默认 class。
     pub fn new(name: impl Into<String>, kind: ElementKind) -> Self {
+        static COPY_LABEL: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-copy"));
         Self {
             name: name.into(),
             sort_key: None,
@@ -171,7 +174,7 @@ impl Column {
             weight: EntryWeight::Normal,
             color: None,
             copyable: Closure::value(false),
-            copy_label: crate::sdui::i18n::msg("sdui-copy"),
+            copy_label: COPY_LABEL.clone(),
             assets: Assets::default(),
         }
     }
@@ -247,7 +250,7 @@ impl Column {
     }
 
     /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，分开写入会互相覆盖：`AttrBag::attr` 对同名属性是覆盖式写入。
-    fn box_style(&self) -> Vec<String> {
+    pub(crate) fn box_style(&self) -> Vec<String> {
         let mut declarations: Vec<String> = Vec::new();
         if let Some(align) = self.align.style() {
             declarations.push(align.to_string());

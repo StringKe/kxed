@@ -7,6 +7,7 @@ use crate::sdui::{Language, PageLanguage};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 /// 一行记录。key 是行的稳定身份，morph 复用 DOM 与行选择都按它对齐。
 /// 树形表格里 key 在整棵树内唯一，`children` 为 None 且 `lazy` 为真表示子行尚未取回，展开时经 `RecordSource::children` 懒加载。
@@ -95,10 +96,10 @@ impl Record {
 
 /// 一次取数的结果。总数已知时分页控件渲染页码，未知时只渲染上一页与下一页。
 /// 渲染是同步的，汇总值与分组边界因此必须随记录一起返回，而不是渲染时再去算。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct RecordPage {
-    records: Vec<Record>,
+    records: Arc<Vec<Record>>,
     total: Option<u64>,
     has_more: bool,
     summaries: BTreeMap<String, Value>,
@@ -106,11 +107,35 @@ pub struct RecordPage {
     cursors: Option<PageCursors>,
 }
 
+fn empty_records() -> Arc<Vec<Record>> {
+    static EMPTY: OnceLock<Arc<Vec<Record>>> = OnceLock::new();
+    Arc::clone(EMPTY.get_or_init(|| Arc::new(Vec::new())))
+}
+
+impl Default for RecordPage {
+    fn default() -> Self {
+        Self {
+            records: empty_records(),
+            total: None,
+            has_more: false,
+            summaries: BTreeMap::new(),
+            groups: Vec::new(),
+            cursors: None,
+        }
+    }
+}
+
 impl RecordPage {
     /// 外部唯一的构造入口，其余状态用 `with_*` 追加。
     pub fn new(records: impl IntoIterator<Item = Record>) -> Self {
+        let records: Vec<Record> = records.into_iter().collect();
+        let records = if records.is_empty() {
+            empty_records()
+        } else {
+            Arc::new(records)
+        };
         Self {
-            records: records.into_iter().collect(),
+            records,
             total: None,
             has_more: false,
             summaries: BTreeMap::new(),
@@ -159,11 +184,11 @@ impl RecordPage {
     }
 
     pub fn records(&self) -> &[Record] {
-        &self.records
+        self.records.as_slice()
     }
 
     pub(crate) fn records_mut(&mut self) -> &mut Vec<Record> {
-        &mut self.records
+        Arc::make_mut(&mut self.records)
     }
 
     pub fn len(&self) -> usize {

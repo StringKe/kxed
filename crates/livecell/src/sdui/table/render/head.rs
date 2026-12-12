@@ -273,11 +273,8 @@ fn expand_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
 
 /// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。全选发意图 `{"$page": true}`，TableState 在应用时取那一刻已经取回的全部行（树形表格含子行）；清空发空数组。
 fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut RenderSink<'_>) {
-    let records = frame.state.loaded_records();
-    let all_selected = !records.is_empty()
-        && records
-            .iter()
-            .all(|record| frame.selected.iter().any(|key| key == record.key()));
+    let empty = frame.loaded_count == 0;
+    let all_selected = frame.all_selected;
     let next = if all_selected {
         json!([])
     } else {
@@ -288,10 +285,7 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
     } else {
         frame.table.rows.select_all_label.get(&frame.ctx)
     };
-    let partial = !all_selected
-        && records
-            .iter()
-            .any(|record| frame.selected.iter().any(|key| key == record.key()));
+    let partial = !all_selected && frame.any_selected;
     let state = if all_selected {
         "true"
     } else if partial {
@@ -305,10 +299,10 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
         .attr("role", "checkbox")
         .aria("checked", state)
         .aria("label", label.as_str())
-        .data("livecell-update", frame.state.selected_target())
+        .data("livecell-update", frame.selected_target.as_str())
         .data("livecell-update-value", next.to_string())
         .data("livecell-optimistic", "false");
-    if records.is_empty() {
+    if empty {
         control_attrs = control_attrs.boolean("disabled", true);
     }
     let control_html = render_to_string(|s| {

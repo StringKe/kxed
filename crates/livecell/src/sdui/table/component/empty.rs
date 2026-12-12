@@ -4,6 +4,7 @@ use super::Table;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::table::query::PaginationMode;
 use crate::sdui::PreEscaped;
+use std::sync::LazyLock;
 
 pub(crate) struct TableEmpty {
     pub message: Closure<String>,
@@ -16,8 +17,10 @@ pub(crate) struct TableEmpty {
 
 impl TableEmpty {
     pub(super) fn new() -> Self {
+        static NO_RECORDS: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-no-records"));
         Self {
-            message: crate::sdui::i18n::msg("sdui-no-records"),
+            message: NO_RECORDS.clone(),
             heading: None,
             description: None,
             icon: None,
@@ -36,10 +39,16 @@ pub(crate) struct TablePagination {
 
 impl TablePagination {
     pub(super) fn new() -> Self {
+        static PREVIOUS: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-previous"));
+        static NEXT: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-next"));
+        static PAGINATION: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-pagination"));
         Self {
-            previous_label: crate::sdui::i18n::msg("sdui-previous"),
-            next_label: crate::sdui::i18n::msg("sdui-next"),
-            label: crate::sdui::i18n::msg("sdui-pagination"),
+            previous_label: PREVIOUS.clone(),
+            next_label: NEXT.clone(),
+            label: PAGINATION.clone(),
             mode: PaginationMode::Standard,
         }
     }

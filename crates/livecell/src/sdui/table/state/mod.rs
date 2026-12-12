@@ -26,6 +26,7 @@ use super::url::{
 use expansion::Expansion;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 
 /// 表格状态在 field store 里的顶层命名空间。编辑值与表格控件共用一份 store，而 store 合并是顶层键覆盖，表格独占一个顶层键才不会把记录整份冲掉。
 pub const TABLE_FIELD_ROOT: &str = "$table";
@@ -58,7 +59,7 @@ pub struct TableState {
     /// 最近一次应用到选中路径上的集合，树形勾选意图以它为基准联动父子。
     selection_base: Vec<String>,
     check_strictly: bool,
-    expansion: Expansion,
+    expansion: Arc<Expansion>,
     pending_writes: Vec<(String, Value)>,
     drafts: BTreeMap<String, Value>,
     filters_open: bool,
@@ -82,7 +83,7 @@ impl TableState {
             selected_page: None,
             selection_base: Vec::new(),
             check_strictly: false,
-            expansion: Expansion::default(),
+            expansion: empty_expansion(),
             pending_writes: Vec::new(),
             drafts: BTreeMap::new(),
             filters_open: false,
@@ -115,7 +116,7 @@ impl TableState {
         self.snapshot = RecordPage::default();
         self.status = LoadStatus::Idle;
         self.selection_stale = true;
-        self.expansion.forget_details();
+        self.forget_details();
     }
 
     /// 查询的初始值，同时是 URL 与 wire 上筛选值的 JSON 形状来源：两条路径都只有字符串，回解成 bool、数字还是数组由这里的默认值决定。
@@ -308,7 +309,7 @@ impl TableState {
             Ok(page) => {
                 self.snapshot = page;
                 self.status = LoadStatus::Ready;
-                self.expansion.forget_details();
+                self.forget_details();
                 self.load_expansion().await;
             }
             Err(error) => self.fail(error),
@@ -325,9 +326,20 @@ impl TableState {
     fn fail(&mut self, error: RecordError) {
         if !error.is_retryable() {
             self.snapshot = RecordPage::default();
-            self.expansion.forget_details();
+            self.forget_details();
             self.clear_selection();
         }
         self.status = LoadStatus::Failed(error);
     }
+
+    fn forget_details(&mut self) {
+        if !self.expansion.is_details_empty() {
+            Arc::make_mut(&mut self.expansion).forget_details();
+        }
+    }
+}
+
+fn empty_expansion() -> Arc<Expansion> {
+    static EMPTY: OnceLock<Arc<Expansion>> = OnceLock::new();
+    Arc::clone(EMPTY.get_or_init(|| Arc::new(Expansion::default())))
 }

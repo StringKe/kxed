@@ -8,6 +8,7 @@ use crate::sdui::table::filter::{
 use crate::sdui::table::query::MAX_PER_PAGE;
 use crate::sdui::table::tab::{FilterTabs, TableTab};
 use crate::sdui::Size;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -35,9 +36,19 @@ pub(crate) struct TableToolbar {
 
 impl TableToolbar {
     pub(super) fn new() -> Self {
+        static SEARCH: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-search"));
+        static COLUMNS: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-columns"));
+        static PER_PAGE: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-per-page"));
+        static GROUP_BY: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-group-by"));
+        static NO_GROUPING: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-no-grouping"));
         Self {
             searchable: false,
-            search_placeholder: crate::sdui::i18n::msg("sdui-search"),
+            search_placeholder: SEARCH.clone(),
             search_debounce: SEARCH_DEBOUNCE,
             column_search_debounce: SEARCH_DEBOUNCE,
             size: Size::Md,
@@ -46,12 +57,12 @@ impl TableToolbar {
             filters_layout: FiltersLayout::Panel,
             visible_filter_count: DEFAULT_VISIBLE_FILTERS,
             filter_texts: FilterTexts::default(),
-            columns_label: crate::sdui::i18n::msg("sdui-table-columns"),
+            columns_label: COLUMNS.clone(),
             per_page_options: Vec::new(),
-            per_page_label: crate::sdui::i18n::msg("sdui-per-page"),
+            per_page_label: PER_PAGE.clone(),
             groups: Vec::new(),
-            group_label: crate::sdui::i18n::msg("sdui-table-group-by"),
-            group_none_label: crate::sdui::i18n::msg("sdui-table-no-grouping"),
+            group_label: GROUP_BY.clone(),
+            group_none_label: NO_GROUPING.clone(),
             tabs: FilterTabs::new(),
         }
     }

@@ -233,6 +233,11 @@ impl<'a> PreparedColumn<'a> {
         });
     }
 
+    pub(super) fn has_active_record_link(&self) -> bool {
+        self.record_link
+            .is_some_and(|link| self.column.record_link && !link.is_empty())
+    }
+
     fn record_linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
         match self.record_link {
             Some(link) if self.column.record_link => link.wrap(content, sink),

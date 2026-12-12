@@ -22,12 +22,13 @@ pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition, sink: &mut 
         select_all: rows.select_all_label.clone(),
     };
     // 选中集合最多 MAX_PER_PAGE 条，可选总数取同一上限，已选满时全选按钮才会隐藏。
-    let available = frame
-        .state
-        .loaded_records()
-        .len()
-        .min(MAX_PER_PAGE as usize);
-    let bar = ActionBar::make(frame.state.selected_target(), frame.selected.clone())
+    let available = frame.loaded_count.min(MAX_PER_PAGE as usize);
+    let target = if frame.selected_target.is_empty() {
+        frame.state.selected_target()
+    } else {
+        frame.selected_target.clone()
+    };
+    let bar = ActionBar::make(target, frame.selected.clone())
         .select_all(json!({ SELECT_PAGE: true }), available)
         .position(position)
         .texts(texts)

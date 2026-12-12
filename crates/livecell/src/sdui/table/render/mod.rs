@@ -19,12 +19,156 @@ use super::state::{RowCheckState, TableState};
 use crate::hooks::TableHook;
 use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_assets, push_style, AttrBag, AttrBagExt, RenderSink, Style};
-use std::collections::{HashMap, HashSet};
+use crate::sdui::{push_assets, push_style, AttrBag, AttrBagExt, HtmlBuffer, RenderSink, Style};
+use fnv::FnvHashMap;
+use std::collections::HashSet;
 
 /// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
 pub fn table_view_style() -> Style {
     crate::sdui::style!(file: "assets/table-view.css")
+}
+
+/// 每列在表级一次性预计算的 `<td>` 静态属性元数据，行渲染热循环直接借用。
+pub(super) struct ColumnRenderMeta {
+    pub td_open_prefix: String,
+    pub static_style_attr: String,
+    pub has_dynamic_attrs: bool,
+}
+
+impl ColumnRenderMeta {
+    fn compute(column: &Column, sticky: &fixed::Sticky) -> Self {
+        let mut static_class = String::from(column.cell_kind.default_classes());
+        if column.narrow_hidden {
+            if !static_class.is_empty() {
+                static_class.push(' ');
+            }
+            static_class.push_str("kxed-col-narrow-hidden");
+        }
+        for class in &sticky.classes {
+            if !class.is_empty() {
+                if !static_class.is_empty() {
+                    static_class.push(' ');
+                }
+                static_class.push_str(class);
+            }
+        }
+        let mut td_buf = HtmlBuffer::with_capacity(static_class.len() + 48);
+        td_buf.push_static("<td class=\"");
+        td_buf.push_attr_escaped(&static_class);
+        td_buf.push_static("\"");
+        if column.wrap {
+            td_buf.push_static(" data-wrap=\"true\"");
+        }
+        if let Some(pin) = sticky.pin {
+            td_buf.push_static(" data-pin=\"");
+            td_buf.push_static(pin.as_str());
+            td_buf.push_static("\"");
+        }
+        let mut declarations = column.box_style();
+        for decl in column.static_text_style() {
+            declarations.push(decl.to_string());
+        }
+        declarations.extend(sticky.style.iter().cloned());
+        let static_style_attr = if declarations.is_empty() {
+            String::new()
+        } else {
+            let joined = declarations.join(";");
+            let mut sb = HtmlBuffer::with_capacity(joined.len());
+            sb.push_attr_escaped(&joined);
+            sb.into_string()
+        };
+        Self {
+            td_open_prefix: td_buf.into_string(),
+            static_style_attr,
+            has_dynamic_attrs: !column.extra_classes.is_empty()
+                || column.color.is_some()
+                || !column.extra_attributes.is_empty(),
+        }
+    }
+}
+
+/// 预渲染的行级静态 HTML 前缀块，避免千行循环内重复转义固定属性。
+pub(super) struct RowTemplates {
+    pub select_unchecked: String,
+    pub select_checked: String,
+    pub select_mixed: String,
+    pub tree_toggle_open: String,
+    pub tree_toggle_closed: String,
+}
+
+impl RowTemplates {
+    fn build(
+        selectable: bool,
+        tree: bool,
+        row_labels: &fixed::RowLabels,
+        selected_target: &str,
+        expanded_target: &str,
+    ) -> Self {
+        let mut select_unchecked = String::new();
+        let mut select_checked = String::new();
+        let mut select_mixed = String::new();
+        if selectable {
+            let make_select = |checked: bool, mixed: bool| {
+                let mut b = HtmlBuffer::with_capacity(220);
+                b.push_static("<input class=\"");
+                b.push_raw(ElementKind::CHECKBOX.default_classes());
+                b.push_static("\"");
+                if tree && mixed {
+                    b.push_static(" aria-checked=\"mixed\"");
+                }
+                b.push_static(" aria-label=\"");
+                b.push_attr_escaped(&row_labels.select_row);
+                b.push_static("\"");
+                if checked {
+                    b.push_static(" checked");
+                }
+                if tree {
+                    if mixed {
+                        b.push_static(" data-livecell-indeterminate=\"\"");
+                    }
+                    b.push_static(" data-livecell-optimistic=\"false\" data-livecell-update=\"");
+                    b.push_attr_escaped(selected_target);
+                    b.push_static("\"");
+                } else {
+                    b.push_static(" data-livecell-events=\"change\" data-livecell-model=\"");
+                    b.push_attr_escaped(selected_target);
+                    b.push_static("\" data-livecell-value=\"array\"");
+                }
+                b.into_string()
+            };
+            select_unchecked = make_select(false, false);
+            select_checked = make_select(true, false);
+            if tree {
+                select_mixed = make_select(false, true);
+            }
+        }
+        let mut tree_toggle_open = String::new();
+        let mut tree_toggle_closed = String::new();
+        if tree {
+            let make_toggle = |open: bool, label: &str| {
+                let mut b = HtmlBuffer::with_capacity(200);
+                b.push_static("<button class=\"");
+                b.push_raw(ElementKind::TABLE_TREE_TOGGLE.default_classes());
+                b.push_static("\" type=\"button\" aria-expanded=\"");
+                b.push_static(if open { "true" } else { "false" });
+                b.push_static("\" aria-label=\"");
+                b.push_attr_escaped(label);
+                b.push_static("\" data-livecell-update=\"");
+                b.push_attr_escaped(expanded_target);
+                b.push_static("\"");
+                b.into_string()
+            };
+            tree_toggle_open = make_toggle(true, &row_labels.collapse);
+            tree_toggle_closed = make_toggle(false, &row_labels.expand);
+        }
+        Self {
+            select_unchecked,
+            select_checked,
+            select_mixed,
+            tree_toggle_open,
+            tree_toggle_closed,
+        }
+    }
 }
 
 /// 一次渲染共享的只读上下文。
@@ -33,18 +177,26 @@ pub(super) struct Frame<'a> {
     pub state: &'a TableState,
     pub ctx: ClosureCtx<'a>,
     pub columns: Vec<&'a dyn TableColumn>,
+    pub col_meta: Vec<ColumnRenderMeta>,
     pub selected: Vec<String>,
-    pub check_states: HashMap<&'a str, RowCheckState>,
+    pub check_states: FnvHashMap<&'a str, RowCheckState>,
+    pub loaded_count: usize,
+    pub all_selected: bool,
+    pub any_selected: bool,
     /// 刚新增、需要高亮一次的行 key。
     pub added: HashSet<String>,
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
+    pub selected_target: String,
+    pub details_target: String,
+    pub tree_indent: &'a str,
     pub tree: bool,
     pub reorderable: bool,
     pub(in crate::sdui::table::render) fixed: fixed::FixedLayout,
     pub stack_title: Option<usize>,
     pub header_labels: Vec<String>,
     pub(in crate::sdui::table::render) row_labels: fixed::RowLabels,
+    pub(in crate::sdui::table::render) row_templates: RowTemplates,
 }
 
 impl Frame<'_> {
@@ -93,14 +245,18 @@ impl Frame<'_> {
 
 pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let selected = table.state.selected(ctx);
-    let check_states = table.state.check_states(&selected);
+    let summary = table.state.selection_summary(&selected);
     let columns = visible_columns(table, ctx);
     let tree = table.state.is_tree();
     let reorderable = table.rows.reorderable.get(ctx);
-    let leading = u32::from(table.rows.selectable)
-        + u32::from(reorderable)
-        + u32::from(table.view.expand.is_some());
+    let expandable = table.view.expand.is_some();
+    let leading = u32::from(table.rows.selectable) + u32::from(reorderable) + u32::from(expandable);
     let fixed = fixed::FixedLayout::compute(table, &table.state, &columns, leading);
+    let col_meta = columns
+        .iter()
+        .enumerate()
+        .map(|(pos, col)| ColumnRenderMeta::compute(col.column(), &fixed.sticky_cols[pos]))
+        .collect();
     let stack_title = columns
         .iter()
         .position(|column| !column.column().narrow_hidden);
@@ -109,25 +265,61 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         .map(|column| column.column().header_label(ctx))
         .collect();
     let row_labels = fixed::RowLabels::compute(table, ctx, tree, reorderable);
+    let estimated_bytes = 2048
+        + summary
+            .visible_rows
+            .saturating_mul(440 + columns.len().saturating_mul(240));
+    sink.buf.reserve(estimated_bytes);
+    let selected_target = if table.rows.selectable {
+        table.state.selected_target()
+    } else {
+        String::new()
+    };
+    let expanded_target = if tree {
+        table.state.expanded_target()
+    } else {
+        String::new()
+    };
+    let details_target = if expandable {
+        table.state.details_target()
+    } else {
+        String::new()
+    };
+    let row_templates = RowTemplates::build(
+        table.rows.selectable,
+        tree,
+        &row_labels,
+        &selected_target,
+        &expanded_target,
+    );
+    let tree_indent = css_length(&table.view.tree_indent).unwrap_or("1.25rem");
     let frame = Frame {
         table,
         state: &table.state,
         ctx: *ctx,
         columns,
+        col_meta,
         selected,
-        check_states,
+        check_states: summary.check_states,
+        loaded_count: summary.loaded_count,
+        all_selected: summary.all_selected,
+        any_selected: summary.any_selected,
         added: table
             .rows
             .added
             .as_ref()
             .map_or_else(HashSet::new, |keys| keys.get(ctx).into_iter().collect()),
         field_root: table.state.field_root(),
+        selected_target,
+        details_target,
+        tree_indent,
         tree,
         reorderable,
         fixed,
         stack_title,
         header_labels,
         row_labels,
+        row_templates,
     };
 
     hooks::render(&frame, TableHook::WrapBefore, sink);
@@ -173,6 +365,11 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     });
 
     push_assets(sink, &table.assets);
+    if !table.state.records().is_empty() {
+        for column in &frame.columns {
+            push_assets(sink, &column.column().assets);
+        }
+    }
     push_style(sink, table_view_style());
     if table.view.stack_narrow {
         push_style(sink, crate::sdui::style!(file: "assets/table-stack.css"));

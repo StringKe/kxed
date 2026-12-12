@@ -26,11 +26,12 @@ fn push(
     depth: usize,
     sink: &mut RenderSink<'_>,
 ) {
-    row::render(frame, record, index, depth, sink);
+    let expanded = frame.tree && record.has_children() && frame.state.is_record_expanded(record);
+    row::render(frame, record, index, depth, expanded, sink);
     if frame.state.is_detail_open(record.key()) {
         detail_row(frame, record, sink);
     }
-    if depth >= MAX_DEPTH || !frame.state.is_expanded(record.key()) {
+    if depth >= MAX_DEPTH || !expanded {
         return;
     }
     for child in record.children().unwrap_or_default() {

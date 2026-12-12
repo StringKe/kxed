@@ -55,6 +55,22 @@ impl Column {
         (self.truncate_text(&full) != full).then_some(full)
     }
 
+    /// 无截断与前后缀时可直接借用记录字符串，避免每格分配临时 `String`。
+    pub(crate) const fn is_plain_text(&self) -> bool {
+        self.words.is_none()
+            && self.limit.is_none()
+            && self.prefix.is_none()
+            && self.suffix.is_none()
+    }
+
+    /// 与行无关的静态字号、字重声明，供表级 `Frame` 一次性预计算。
+    pub(crate) fn static_text_style(&self) -> Vec<&'static str> {
+        [text_size_style(self.text_size), self.weight.style()]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     /// 字号、字重与语义色的 inline 声明。取值来自 `Color` 常量，不经用户输入，因此拼进 style 属性不需要再过白名单。
     pub(crate) fn text_style(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let color = self
@@ -79,6 +95,20 @@ impl PreparedColumn<'_> {
     /// 对已经格式化过的文本套同一套装饰，`format_state_using` 这类自定义文本用它。
     pub fn decorated_text(&self, text: &str) -> String {
         self.column().decorate_text(text, self.ctx())
+    }
+
+    /// 纯借用文本的零分配装饰出口：当列无链接、无整行链接、无图标且不可复制时直写转义文本。
+    pub(crate) fn decorated_str(&self, text: &str, sink: &mut RenderSink<'_>) {
+        let column = self.column();
+        if column.url.is_none()
+            && !self.has_active_record_link()
+            && column.icon.is_none()
+            && !column.copyable.get(self.ctx())
+        {
+            sink.buf.push_escaped(text);
+            return;
+        }
+        self.decorated(text, sink);
     }
 
     /// 单元格内容的统一出口：先贴图标，再按列 URL 或整行行为包链接，最后挂复制按钮。

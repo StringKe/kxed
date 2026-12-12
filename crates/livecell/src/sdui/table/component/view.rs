@@ -6,7 +6,7 @@ use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::records::Record;
 use crate::sdui::RenderSink;
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// 展开行的渲染闭包。`detail` 是 `RecordSource::detail` 在 mount 或 event 里预取的数据，闭包是同步的，嵌套子表用 `TableState::preloaded` 建状态，详情用 `Infolist` 直接渲染。
 pub type ExpandRender = Arc<dyn Fn(&ExpandedRow<'_>, &mut RenderSink<'_>) + Send + Sync>;
@@ -45,36 +45,57 @@ pub(crate) struct TableView {
 
 impl TableView {
     pub(super) fn new() -> Self {
+        static EXPAND_ROW: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-expand-row"));
+        static COLLAPSE_ROW: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-collapse-row"));
+        static EXPAND_ALL: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-expand-all"));
+        static COLLAPSE_ALL: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-collapse-all"));
+        static DENSITY: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-density"));
+        static DENSITY_LARGE: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-density-large"));
+        static DENSITY_MIDDLE: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-density-middle"));
+        static DENSITY_SMALL: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-density-small"));
+        static MOVE_LEFT: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-move-left"));
+        static MOVE_RIGHT: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-move-right"));
+        static LOADING: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-loading"));
+        static FORBIDDEN: LazyLock<Closure<String>> =
+            LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-forbidden"));
         Self {
             expand: None,
-            expand_label: crate::sdui::i18n::msg("sdui-table-expand-row"),
-            collapse_label: crate::sdui::i18n::msg("sdui-table-collapse-row"),
-            expand_all_label: crate::sdui::i18n::msg("sdui-table-expand-all"),
-            collapse_all_label: crate::sdui::i18n::msg("sdui-table-collapse-all"),
+            expand_label: EXPAND_ROW.clone(),
+            collapse_label: COLLAPSE_ROW.clone(),
+            expand_all_label: EXPAND_ALL.clone(),
+            collapse_all_label: COLLAPSE_ALL.clone(),
             tree_indent: "1.25rem".to_string(),
             density: TableDensity::Middle,
             density_select: false,
-            density_label: crate::sdui::i18n::msg("sdui-table-density"),
+            density_label: DENSITY.clone(),
             density_labels: [
-                crate::sdui::i18n::msg("sdui-table-density-large"),
-                crate::sdui::i18n::msg("sdui-table-density-middle"),
-                crate::sdui::i18n::msg("sdui-table-density-small"),
+                DENSITY_LARGE.clone(),
+                DENSITY_MIDDLE.clone(),
+                DENSITY_SMALL.clone(),
             ],
             reorderable_columns: false,
             pinnable_columns: false,
             stack_narrow: false,
-            move_column_labels: (
-                crate::sdui::i18n::msg("sdui-table-move-left"),
-                crate::sdui::i18n::msg("sdui-table-move-right"),
-            ),
+            move_column_labels: (MOVE_LEFT.clone(), MOVE_RIGHT.clone()),
             max_height: None,
             scroll_x_enabled: true,
             min_width: None,
             sticky_actions: true,
             fixed_actions: None,
             skeleton_rows: 5,
-            loading_label: crate::sdui::i18n::msg("sdui-loading"),
-            forbidden_heading: crate::sdui::i18n::msg("sdui-table-forbidden"),
+            loading_label: LOADING.clone(),
+            forbidden_heading: FORBIDDEN.clone(),
         }
     }
 }
