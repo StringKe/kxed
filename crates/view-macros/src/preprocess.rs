@@ -7,6 +7,24 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
     let mut i = 0;
 
     while i < tokens.len() {
+        // Preserve `@let ...;` verbatim so `<` comparisons inside the initializer are not treated as HTML tags
+        if is_punct(&tokens[i], '@')
+            && matches!(tokens.get(i + 1), Some(TokenTree::Ident(id)) if id == "let")
+        {
+            out.push(tokens[i].clone());
+            out.push(tokens[i + 1].clone());
+            i += 2;
+            while i < tokens.len() {
+                let is_semi = is_punct(&tokens[i], ';');
+                out.push(tokens[i].clone());
+                i += 1;
+                if is_semi {
+                    break;
+                }
+            }
+            continue;
+        }
+
         if is_punct(&tokens[i], '<')
             && let Some(TokenTree::Ident(_)) = tokens.get(i + 1)
         {
@@ -101,6 +119,21 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                     let span = tokens[i].span();
                     out.push(TokenTree::Ident(Ident::new("__kx_colon__", span)));
                     out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
+                    i += 1;
+                    continue;
+                }
+
+                // Rewrite attribute name `as` -> `__kx_kw__:as` so `rstml` does not parse `<val> as` as `ExprCast`
+                if matches!(&tokens[i], TokenTree::Ident(id) if id == "as")
+                    && !matches!(
+                        out.last(),
+                        Some(TokenTree::Punct(p)) if matches!(p.as_char(), '-' | ':' | '.')
+                    )
+                {
+                    let span = tokens[i].span();
+                    out.push(TokenTree::Ident(Ident::new("__kx_kw__", span)));
+                    out.push(TokenTree::Punct(Punct::new(':', Spacing::Joint)));
+                    out.push(tokens[i].clone());
                     i += 1;
                     continue;
                 }
@@ -295,6 +328,8 @@ pub fn decode_prefixed_attr(raw: &str) -> (&'static str, String) {
         ("alpine-on", format!("@{rest}"))
     } else if let Some(rest) = raw.strip_prefix("__kx_colon__:") {
         ("alpine-bind", format!(":{rest}"))
+    } else if let Some(rest) = raw.strip_prefix("__kx_kw__:") {
+        ("normal", rest.to_string())
     } else {
         ("normal", raw.to_string())
     }

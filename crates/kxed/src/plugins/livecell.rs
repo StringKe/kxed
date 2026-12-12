@@ -33,13 +33,13 @@ pub use kxed_plugins::livecell::{
     PageChrome, PageLanguage, ProcedureInfo, ProcedureKind, ProcedureRunner, ProcedureUsage,
     Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RecoveryConfig, RemountReason,
     Remounted, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script,
-    ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StreamAt, StreamItem, StreamSpec,
-    Style, Text, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
-    UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant,
-    ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
-    FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
-    FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
-    RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StaticDocumentOptions, StreamAt,
+    StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadHandler,
+    UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer,
+    ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
+    FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
+    FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES,
+    PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]

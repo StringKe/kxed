@@ -24,13 +24,13 @@ pub use kxed_livecell::{
     ProcedureRunner, ProcedureUsage, Procedures, ProtocolError, PushReplay, PushTransport,
     QueryCtx, ReactiveLimits, RemountReason, Remounted, RenderCtx, RenderOperation, RenderSink,
     RenderSsr, RenderSsrExt, RuntimeError, ScopedRuntime, Script, ScriptOrder, ServerMessage,
-    Signal, Slot, SlotId, StreamAt, StreamItem, StreamSpec, Style, TopicMessage, UploadCredentials,
-    UploadHandler, UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile,
-    View, ViewAsset, Viewer, ViewerProfile, ViewerTenant, WireTemplateDef, WireTemplateId,
-    ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
-    FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
-    FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
-    THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    Signal, Slot, SlotId, StaticDocumentOptions, StreamAt, StreamItem, StreamSpec, Style,
+    TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
+    UploadReservation, UploadTokenKey, UploadedFile, View, ViewAsset, Viewer, ViewerProfile,
+    ViewerTenant, WireTemplateDef, WireTemplateId, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
+    FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
+    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES,
+    PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 pub use kxed_livecell::{hooks, i18n::negotiate, script, store, style, url};
 pub use kxed_livecell::{

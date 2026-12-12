@@ -12,6 +12,10 @@ readme = "README.md"
 keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
 categories = ["web-programming", "template-engine"]
 
+[features]
+default = []
+axum = ["kxed-view-core/axum"]
+
 [dependencies]
 kxed-view-core = { workspace = true }
 kxed-view-macros = { workspace = true }

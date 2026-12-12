@@ -1,4 +1,5 @@
 mod events;
+mod slot_body;
 mod slots;
 mod ssr;
 
@@ -8,8 +9,9 @@ use quote::quote;
 use syn::ExprPath;
 
 use crate::ir::{AttrCheck, IrTemplate};
-use events::{NestedEventStmts, collect_nested_event_stmts};
-use slots::{collect_child_slot_helpers, collect_render_ops, collect_slot_stmts, slot_fn_ident};
+use events::{NestedEventStmts, collect_event_stmts};
+use slot_body::nodes_have_let;
+use slots::{collect_child_slot_helpers, collect_render_ops, collect_slot_stmts};
 use ssr::{generate_ssr_stmts_coalesced, nodes_have_ssr_anchors};
 
 /// Resolves the path to `kxed_view_core` (works whether the caller depends on
@@ -147,15 +149,20 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
         quote! {}
     };
 
+    let inline_slots = nodes_have_let(&tpl.nodes);
     let mut render_ops = Vec::new();
     collect_render_ops(&tpl.nodes, core, &mut render_ops);
 
     let mut child_slot_helpers = Vec::new();
-    collect_child_slot_helpers(&tpl.nodes, core, &mut child_slot_helpers);
+    if !inline_slots {
+        collect_child_slot_helpers(&tpl.nodes, core, &mut child_slot_helpers);
+    }
 
     let ssr_body = if nodes_have_ssr_anchors(&tpl.nodes) {
-        let anchored_stmts = generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, true);
-        let clean_stmts = generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, false);
+        let anchored_stmts =
+            generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, true, inline_slots);
+        let clean_stmts =
+            generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, false, inline_slots);
         quote! {
             if __kx_sink.should_emit_anchors() {
                 #(#anchored_stmts)*
@@ -164,7 +171,8 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
             }
         }
     } else {
-        let clean_stmts = generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, false);
+        let clean_stmts =
+            generate_ssr_stmts_coalesced(&tpl.nodes, static_chunks, core, false, inline_slots);
         quote! {
             #(#clean_stmts)*
         }
@@ -172,77 +180,35 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
 
     let mut snap_stmts = Vec::new();
     let mut eval_slot_arms = Vec::new();
-    collect_slot_stmts(&tpl.nodes, core, &mut snap_stmts, &mut eval_slot_arms);
+    let mut active_lets = Vec::new();
+    collect_slot_stmts(
+        &tpl.nodes,
+        core,
+        inline_slots,
+        &mut active_lets,
+        &mut snap_stmts,
+        &mut eval_slot_arms,
+    );
 
-    let count_checks: Vec<TokenStream> = tpl
-        .events
-        .iter()
-        .map(|ev| {
-            let id = ev.handler_id;
-            quote! {
-                if __kx_scope.handler_id(#id) == __kx_handler_id {
-                    *__kx_matches = __kx_matches.saturating_add(1);
-                }
-            }
-        })
-        .collect();
-
-    let event_checks: Vec<TokenStream> = tpl
-        .events
-        .iter()
-        .map(|ev| {
-            let id = ev.handler_id;
-            let expr = &ev.expr;
-            quote! {
-                if !*__kx_dispatched && __kx_scope.handler_id(#id) == __kx_handler_id {
-                    *__kx_dispatched = true;
-                    #core::render::call_event_handler(&(#expr), __kx_event);
-                }
-            }
-        })
-        .collect();
-
-    let count_by_path_checks: Vec<TokenStream> = tpl
-        .events
-        .iter()
-        .map(|ev| {
-            let id = ev.handler_id;
-            quote! {
-                if __kx_depth == __kx_target_segments.len() && __kx_target_local_id == #id {
-                    *__kx_matches = __kx_matches.saturating_add(1);
-                }
-            }
-        })
-        .collect();
-
-    let path_checks: Vec<TokenStream> = tpl
-        .events
-        .iter()
-        .map(|ev| {
-            let id = ev.handler_id;
-            let expr = &ev.expr;
-            quote! {
-                if !*__kx_dispatched && __kx_depth == __kx_target_segments.len() && __kx_target_local_id == #id {
-                    *__kx_dispatched = true;
-                    #core::render::call_event_handler(&(#expr), __kx_event);
-                }
-            }
-        })
-        .collect();
-
-    let mut nested = NestedEventStmts {
+    let mut event_stmts = NestedEventStmts {
         count: Vec::new(),
         dispatch: Vec::new(),
         count_by_path: Vec::new(),
         path: Vec::new(),
     };
-    collect_nested_event_stmts(&tpl.nodes, core, &mut nested);
+    collect_event_stmts(
+        &tpl.nodes,
+        &tpl.events,
+        core,
+        inline_slots,
+        &mut event_stmts,
+    );
     let NestedEventStmts {
-        count: nested_count_stmts,
-        dispatch: nested_dispatch_stmts,
-        count_by_path: nested_count_by_path_stmts,
-        path: nested_path_stmts,
-    } = nested;
+        count: count_stmts,
+        dispatch: dispatch_stmts,
+        count_by_path: count_by_path_stmts,
+        path: path_stmts,
+    } = event_stmts;
 
     let closure_kw = if move_closure { quote!(move) } else { quote!() };
 
@@ -285,10 +251,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
                             supported: __kx_supported,
                         } => {
                             *__kx_supported = true;
-                            #(#count_checks)*
-                            if *__kx_matches <= 1 {
-                                #(#nested_count_stmts)*
-                            }
+                            #(#count_stmts)*
                         }
                         #core::render::EvalMode::DispatchEvent {
                             handler_id: __kx_handler_id,
@@ -296,10 +259,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
                             scope: __kx_scope,
                             dispatched: __kx_dispatched,
                         } => {
-                            #(#event_checks)*
-                            if !*__kx_dispatched {
-                                #(#nested_dispatch_stmts)*
-                            }
+                            #(#dispatch_stmts)*
                         }
                         #core::render::EvalMode::CountByPath {
                             target_segments: __kx_target_segments,
@@ -309,10 +269,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
                             supported: __kx_supported,
                         } => {
                             *__kx_supported = true;
-                            #(#count_by_path_checks)*
-                            if *__kx_matches <= 1 && __kx_depth < __kx_target_segments.len() {
-                                #(#nested_count_by_path_stmts)*
-                            }
+                            #(#count_by_path_stmts)*
                         }
                         #core::render::EvalMode::DispatchByPath {
                             target_segments: __kx_target_segments,
@@ -321,10 +278,7 @@ fn generate_template_expr(tpl: &IrTemplate, core: &TokenStream, move_closure: bo
                             event: __kx_event,
                             dispatched: __kx_dispatched,
                         } => {
-                            #(#path_checks)*
-                            if !*__kx_dispatched && __kx_depth < __kx_target_segments.len() {
-                                #(#nested_path_stmts)*
-                            }
+                            #(#path_stmts)*
                         }
                     }
                 },

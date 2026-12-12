@@ -4,7 +4,7 @@ use rstml::node::{CustomNode, Node};
 use rstml::recoverable::{ParseRecoverable, RecoverableContext};
 use rstml::{Parser, ParserConfig};
 use syn::parse::ParseStream;
-use syn::{Expr, Ident, Pat, Token, braced};
+use syn::{Expr, Ident, Pat, Token, Type, braced};
 
 use crate::elements_map::html_void_elements;
 use crate::preprocess::preprocess_tokens;
@@ -24,7 +24,7 @@ pub struct MatchArmNode {
     pub body_nodes: Vec<Node<ControlFlowNode>>,
 }
 
-/// First-class control flow nodes (`@if`, `@for ... key=...`, `@match`) parsed via `rstml::CustomNode`.
+/// First-class control flow and local binding nodes (`@if`, `@for`, `@match`, `@let`) parsed via `rstml::CustomNode`.
 #[derive(Clone, Debug)]
 pub enum ControlFlowNode {
     If {
@@ -35,12 +35,17 @@ pub enum ControlFlowNode {
     For {
         pat: Box<Pat>,
         iter: Box<Expr>,
-        key_expr: Box<Expr>,
+        key_expr: Option<Box<Expr>>,
         body_nodes: Vec<Node<ControlFlowNode>>,
     },
     Match {
         scrutinee: Expr,
         arms: Vec<MatchArmNode>,
+    },
+    Let {
+        pat: Box<Pat>,
+        ty: Option<Box<Type>>,
+        expr: Box<Expr>,
     },
 }
 
@@ -55,7 +60,10 @@ impl CustomNode for ControlFlowNode {
         }
         let fork = input.fork();
         let _ = fork.parse::<Token![@]>();
-        fork.peek(Token![if]) || fork.peek(Token![for]) || fork.peek(Token![match])
+        fork.peek(Token![if])
+            || fork.peek(Token![for])
+            || fork.peek(Token![match])
+            || fork.peek(Token![let])
     }
 }
 
@@ -166,28 +174,68 @@ impl ParseRecoverable for ControlFlowNode {
                     return None;
                 }
             };
-            let key_kw: Ident = parser.parse_simple(input)?;
-            if key_kw != "key" {
-                parser.push_diagnostic(syn::Error::new(
-                    key_kw.span(),
-                    "expected `key=<expr>` after iterator in `@for`",
-                ));
-                return None;
-            }
+            let key_expr = if input.peek(syn::token::Brace) {
+                None
+            } else {
+                let key_kw: Ident = parser.parse_simple(input)?;
+                if key_kw != "key" {
+                    parser.push_diagnostic(syn::Error::new(
+                        key_kw.span(),
+                        "expected `key=<expr>` or `{ ... }` after iterator in `@for`",
+                    ));
+                    return None;
+                }
+                let _eq = parser.parse_simple::<Token![=]>(input)?;
+                let expr = match Expr::parse_without_eager_brace(input) {
+                    Ok(e) => e,
+                    Err(err) => {
+                        parser.push_diagnostic(err);
+                        return None;
+                    }
+                };
+                Some(Box::new(expr))
+            };
+            let body_nodes = parse_braced_view(parser, input)?;
+            Some(ControlFlowNode::For {
+                pat: Box::new(pat),
+                iter: Box::new(iter),
+                key_expr,
+                body_nodes,
+            })
+        } else if input.peek(Token![let]) {
+            let _let = parser.parse_simple::<Token![let]>(input)?;
+            let pat = match Pat::parse_single(input) {
+                Ok(p) => p,
+                Err(err) => {
+                    parser.push_diagnostic(err);
+                    return None;
+                }
+            };
+            let ty = if input.peek(Token![:]) {
+                let _colon = parser.parse_simple::<Token![:]>(input)?;
+                match input.parse::<Type>() {
+                    Ok(t) => Some(Box::new(t)),
+                    Err(err) => {
+                        parser.push_diagnostic(err);
+                        return None;
+                    }
+                }
+            } else {
+                None
+            };
             let _eq = parser.parse_simple::<Token![=]>(input)?;
-            let key_expr = match Expr::parse_without_eager_brace(input) {
+            let expr = match input.parse::<Expr>() {
                 Ok(e) => e,
                 Err(err) => {
                     parser.push_diagnostic(err);
                     return None;
                 }
             };
-            let body_nodes = parse_braced_view(parser, input)?;
-            Some(ControlFlowNode::For {
+            let _semi = parser.parse_simple::<Token![;]>(input)?;
+            Some(ControlFlowNode::Let {
                 pat: Box::new(pat),
-                iter: Box::new(iter),
-                key_expr: Box::new(key_expr),
-                body_nodes,
+                ty,
+                expr: Box::new(expr),
             })
         } else if input.peek(Token![match]) {
             let _match = parser.parse_simple::<Token![match]>(input)?;

@@ -23,7 +23,8 @@ define_elements!(
         content,
         charset,
         http_equiv,
-        property
+        property,
+        media
     },
     Style { media, r#type },
     Body,

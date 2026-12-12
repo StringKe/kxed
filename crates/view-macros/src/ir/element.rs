@@ -7,7 +7,9 @@ use crate::elements_map::{
     is_escape_hatch_attr, is_rcdata_or_raw_text_element, is_safe_static_url, is_url_attr,
 };
 use crate::preprocess::decode_prefixed_attr;
-use rstml::node::{KVAttributeValue, KeyedAttributeValue, NodeAttribute, NodeBlock, NodeElement};
+use rstml::node::{
+    KVAttributeValue, KeyedAttributeValue, Node, NodeAttribute, NodeBlock, NodeElement,
+};
 use syn::spanned::Spanned;
 use syn::{Expr, Lit};
 
@@ -214,14 +216,31 @@ pub(super) fn lower_html_element(ctx: &mut LowerCtx<'_>, el: &NodeElement<Contro
         if enters_rcdata {
             ctx.in_raw_text = true;
         }
-        for child in &el.children {
-            lower_node(ctx, child);
+        if has_direct_let(&el.children) {
+            let saved_raw = std::mem::take(&mut ctx.raw);
+            for child in &el.children {
+                lower_node(ctx, child);
+            }
+            let child_raw = std::mem::replace(&mut ctx.raw, saved_raw);
+            ctx.raw.push(RawIrNode::Scope(child_raw));
+        } else {
+            for child in &el.children {
+                lower_node(ctx, child);
+            }
         }
         ctx.in_raw_text = prev_raw;
         ctx.push_static("</");
         ctx.push_static(&tag);
         ctx.push_static(">");
     }
+}
+
+fn has_direct_let(children: &[Node<ControlFlowNode>]) -> bool {
+    children.iter().any(|child| match child {
+        Node::Custom(ControlFlowNode::Let { .. }) => true,
+        Node::Fragment(f) => has_direct_let(&f.children),
+        _ => false,
+    })
 }
 
 fn push_attr_anchor(ctx: &mut LowerCtx<'_>, attr_slot_ids: &[u32]) {
@@ -261,7 +280,7 @@ fn collect_and_mark_rcdata_slots(nodes: &mut [RawIrNode], slot_ids: &mut Vec<u32
                 *rcdata_raw = true;
                 slot_ids.push(*slot_id);
             }
-            RawIrNode::RcdataScope(children) => {
+            RawIrNode::RcdataScope(children) | RawIrNode::Scope(children) => {
                 collect_and_mark_rcdata_slots(children, slot_ids);
             }
             RawIrNode::Conditional { slot_id, .. }

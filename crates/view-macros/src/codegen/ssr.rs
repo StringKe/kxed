@@ -1,4 +1,4 @@
-use super::slot_fn_ident;
+use super::slot_body::{generate_let_stmt, generate_slot_call};
 use crate::ir::IrNode;
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -11,7 +11,7 @@ pub(super) fn nodes_have_ssr_anchors(nodes: &[IrNode]) -> bool {
         | IrNode::Match { emit_anchors, .. }
         | IrNode::KeyedFor { emit_anchors, .. }
         | IrNode::Component { emit_anchors, .. } => *emit_anchors,
-        IrNode::RcdataScope(children) => nodes_have_ssr_anchors(children),
+        IrNode::RcdataScope(children) | IrNode::Scope(children) => nodes_have_ssr_anchors(children),
         _ => false,
     })
 }
@@ -73,6 +73,7 @@ pub(super) fn generate_ssr_stmts_coalesced(
     static_chunks: &[String],
     core: &TokenStream,
     anchored: bool,
+    inline_slots: bool,
 ) -> Vec<TokenStream> {
     let mut out = Vec::new();
     let mut pending = PendingStatic::Empty;
@@ -90,13 +91,37 @@ pub(super) fn generate_ssr_stmts_coalesced(
             }
             IrNode::RcdataScope(children) => {
                 pending.flush(&mut out);
-                let child_stmts =
-                    generate_ssr_stmts_coalesced(children, static_chunks, core, false);
+                let child_stmts = generate_ssr_stmts_coalesced(
+                    children,
+                    static_chunks,
+                    core,
+                    false,
+                    inline_slots,
+                );
                 out.push(quote! {
                     __kx_sink.with_rcdata(|__kx_sink| {
                         #(#child_stmts)*
                     });
                 });
+            }
+            IrNode::Scope(children) => {
+                pending.flush(&mut out);
+                let child_stmts = generate_ssr_stmts_coalesced(
+                    children,
+                    static_chunks,
+                    core,
+                    anchored,
+                    inline_slots,
+                );
+                out.push(quote! {
+                    {
+                        #(#child_stmts)*
+                    }
+                });
+            }
+            IrNode::Let { pat, ty, expr } => {
+                pending.flush(&mut out);
+                out.push(generate_let_stmt(pat, ty.as_deref(), expr));
             }
             IrNode::DynamicText {
                 slot_id,
@@ -174,10 +199,13 @@ pub(super) fn generate_ssr_stmts_coalesced(
                     pending.push_str(&format!("<!--kx:b:{slot_id}-->"), static_chunks);
                 }
                 pending.flush(&mut out);
-                let fn_ident = slot_fn_ident(*slot_id);
-                out.push(quote! {
-                    #fn_ident(#core::render::SlotOp::Ssr(__kx_sink));
-                });
+                out.push(generate_slot_call(
+                    node,
+                    *slot_id,
+                    quote!(#core::render::SlotOp::Ssr(__kx_sink)),
+                    inline_slots,
+                    core,
+                ));
                 if anchored && *emit_anchors {
                     pending.push_str(&format!("<!--/kx:b:{slot_id}-->"), static_chunks);
                 }

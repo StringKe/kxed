@@ -2,6 +2,7 @@ use super::element::lower_html_element;
 use super::finalize::{block_to_expr, escape_html_text};
 use super::{IrMatchArm, LowerCtx, RawIrNode, lower_nodes_with_raw};
 use crate::custom_nodes::ControlFlowNode;
+use crate::preprocess::decode_prefixed_attr;
 use proc_macro2::Ident;
 use rstml::node::{Node, NodeAttribute, NodeBlock, NodeElement, NodeName};
 use syn::Expr;
@@ -132,6 +133,13 @@ pub(super) fn lower_node(ctx: &mut LowerCtx<'_>, node: &Node<ControlFlowNode>) {
                     emit_anchors: !ctx.in_raw_text,
                 });
             }
+            ControlFlowNode::Let { pat, ty, expr } => {
+                ctx.raw.push(RawIrNode::Let {
+                    pat: pat.clone(),
+                    ty: ty.clone(),
+                    expr: expr.clone(),
+                });
+            }
         },
     }
 }
@@ -156,8 +164,13 @@ fn lower_component(ctx: &mut LowerCtx<'_>, el: &NodeElement<ControlFlowNode>) {
     for attr in &el.open_tag.attributes {
         match attr {
             NodeAttribute::Attribute(ka) => {
-                let key_str = ka.key.to_string();
-                let ident = Ident::new(&key_str, ka.key.span());
+                let raw_key = ka.key.to_string();
+                let (_, key_str) = decode_prefixed_attr(&raw_key);
+                let ident = if key_str == "as" {
+                    Ident::new_raw(&key_str, ka.key.span())
+                } else {
+                    Ident::new(&key_str, ka.key.span())
+                };
                 match ka.value() {
                     Some(expr) => props.push((ident, expr.clone())),
                     None => {

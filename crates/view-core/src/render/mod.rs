@@ -2,6 +2,8 @@
 
 mod attr_value;
 mod attrs;
+#[cfg(feature = "axum")]
+mod axum;
 mod event;
 mod event_scope;
 mod key;

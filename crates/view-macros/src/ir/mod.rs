@@ -4,7 +4,7 @@ mod lower;
 
 use proc_macro2::Ident;
 use rstml::node::Node;
-use syn::{Expr, ExprPath, Pat};
+use syn::{Expr, ExprPath, Pat, Type};
 
 use crate::custom_nodes::ControlFlowNode;
 use finalize::{Fnv1a32, finalize_raw_nodes};
@@ -97,12 +97,20 @@ pub enum IrNode {
         arms: Vec<IrMatchArm>,
         emit_anchors: bool,
     },
-    /// Keyed list `@for pat in iter key=expr { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    /// Lexical block scope created when an element body contains `@let` bindings.
+    Scope(Vec<IrNode>),
+    /// Local variable binding `@let pat [: Type] = expr;`.
+    Let {
+        pat: Box<Pat>,
+        ty: Option<Box<Type>>,
+        expr: Box<Expr>,
+    },
+    /// Keyed or unkeyed list `@for pat in iter [key=expr] { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
     KeyedFor {
         slot_id: u32,
         pat: Box<Pat>,
         iter: Box<Expr>,
-        key_expr: Box<Expr>,
+        key_expr: Option<Box<Expr>>,
         body_tpl: Box<IrTemplate>,
         emit_anchors: bool,
     },
@@ -163,11 +171,17 @@ pub(super) enum RawIrNode {
         arms: Vec<IrMatchArm>,
         emit_anchors: bool,
     },
+    Scope(Vec<RawIrNode>),
+    Let {
+        pat: Box<Pat>,
+        ty: Option<Box<Type>>,
+        expr: Box<Expr>,
+    },
     KeyedFor {
         slot_id: u32,
         pat: Box<Pat>,
         iter: Box<Expr>,
-        key_expr: Box<Expr>,
+        key_expr: Option<Box<Expr>>,
         body_tpl: Box<IrTemplate>,
         emit_anchors: bool,
     },

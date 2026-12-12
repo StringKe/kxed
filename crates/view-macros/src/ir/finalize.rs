@@ -23,6 +23,14 @@ pub(super) fn finalize_raw_nodes(
                 hasher.update(b"]");
                 ir_nodes.push(IrNode::RcdataScope(inner));
             }
+            RawIrNode::Scope(children) => {
+                let inner = finalize_raw_nodes(children, static_chunks, hasher);
+                ir_nodes.push(IrNode::Scope(inner));
+            }
+            RawIrNode::Let { pat, ty, expr } => {
+                hasher.update(b"L:");
+                ir_nodes.push(IrNode::Let { pat, ty, expr });
+            }
             RawIrNode::DynamicText {
                 slot_id,
                 expr,
@@ -148,7 +156,7 @@ pub(super) fn finalize_raw_nodes(
                 body_tpl,
                 emit_anchors,
             } => {
-                hasher.update(b"F:");
+                hasher.update(if key_expr.is_some() { b"F:" } else { b"U:" });
                 hasher.update(&slot_id.to_le_bytes());
                 hasher.update(&body_tpl.template_id.to_le_bytes());
                 ir_nodes.push(IrNode::KeyedFor {

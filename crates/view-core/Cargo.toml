@@ -12,7 +12,12 @@ readme = "README.md"
 keywords = ["html", "ssr", "reactive", "vdom", "liveview"]
 categories = ["web-programming", "template-engine"]
 
+[features]
+default = []
+axum = ["dep:axum"]
+
 [dependencies]
+axum = { workspace = true, optional = true }
 bitflags = { workspace = true, features = ["serde"] }
 itoa = { workspace = true }
 postcard = { workspace = true, features = ["use-std"] }

@@ -4455,6 +4455,7 @@ dependencies = [
 name = "kxed-view-core"
 version = "0.0.19-alpha"
 dependencies = [
+ "axum",
  "bitflags",
  "itoa",
  "postcard",
