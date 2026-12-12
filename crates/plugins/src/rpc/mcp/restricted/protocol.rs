@@ -42,6 +42,9 @@ pub(crate) async fn handle_request(
             .get::<kxed_core::SharedErrorFormatter>()
             .map(|f| (*f).clone())
     });
+    let fmt_err = |error: &AppErr| {
+        tool_app_error_with(error, formatter.as_ref(), Some(headers), Some(extensions))
+    };
     let outcome = match run_for(
         timeout,
         dispatch(
@@ -51,30 +54,17 @@ pub(crate) async fn handle_request(
     .await
     {
         Ok(outcome) => outcome,
-        Err(_) => {
-            return timeout_response(method, id, formatter.as_ref(), headers, extensions);
-        }
+        Err(_) => return timeout_response(method, id, &fmt_err),
     };
 
     match outcome {
         RestrictedOutcome::Http(response) => response,
         RestrictedOutcome::Success(value) => match id {
-            Some(id) => bounded_jsonrpc_response(
-                method,
-                id,
-                value,
-                max_bytes,
-                formatter.as_ref(),
-                headers,
-                extensions,
-            ),
+            Some(id) => bounded_jsonrpc_response(method, id, value, max_bytes, &fmt_err),
             None => StatusCode::ACCEPTED.into_response(),
         },
         RestrictedOutcome::ToolError(error) => match id {
-            Some(id) => jsonrpc_ok(
-                id,
-                tool_app_error_with(&error, formatter.as_ref(), Some(headers), Some(extensions)),
-            ),
+            Some(id) => jsonrpc_ok(id, fmt_err(&error)),
             None => StatusCode::ACCEPTED.into_response(),
         },
         RestrictedOutcome::ProtocolError(code, message) => match id {
@@ -241,9 +231,7 @@ fn is_dependency_or_auth_http_error(error: &AppErr) -> bool {
 fn timeout_response(
     method: &str,
     id: Option<Value>,
-    formatter: Option<&kxed_core::SharedErrorFormatter>,
-    headers: &HeaderMap,
-    extensions: &Extensions,
+    fmt_err: &impl Fn(&AppErr) -> Value,
 ) -> Response {
     let error = AppErr::new(
         StatusCode::GATEWAY_TIMEOUT,
@@ -251,10 +239,7 @@ fn timeout_response(
     )
     .with_code("rpc_timeout");
     match (method, id) {
-        ("tools/call", Some(id)) => jsonrpc_ok(
-            id,
-            tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
-        ),
+        ("tools/call", Some(id)) => jsonrpc_ok(id, fmt_err(&error)),
         _ => error.into_response(),
     }
 }
@@ -264,9 +249,7 @@ fn bounded_jsonrpc_response(
     id: Value,
     result: Value,
     max_bytes: usize,
-    formatter: Option<&kxed_core::SharedErrorFormatter>,
-    headers: &HeaderMap,
-    extensions: &Extensions,
+    fmt_err: &impl Fn(&AppErr) -> Value,
 ) -> Response {
     let envelope = json!({ "jsonrpc": "2.0", "id": id.clone(), "result": result });
     let bytes = match serde_json::to_vec(&envelope) {
@@ -278,10 +261,7 @@ fn bounded_jsonrpc_response(
             )
             .with_code("rpc_too_large");
             return if method == "tools/call" {
-                jsonrpc_ok(
-                    id,
-                    tool_app_error_with(&error, formatter, Some(headers), Some(extensions)),
-                )
+                jsonrpc_ok(id, fmt_err(&error))
             } else {
                 error.into_response()
             };

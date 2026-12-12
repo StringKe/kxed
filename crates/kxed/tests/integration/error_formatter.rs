@@ -1,7 +1,5 @@
 //! 统一 `ErrorFormatter` 跨出口端到端集成测试：
-//! 覆盖 HTTP REST（`Router::group("/api", ..).error_formatter(..)`，含 AppErr、404/405、422 字段、
-//! `Retry-After`、`OperationId` 与组外隔离）、JSON-RPC `error.data` + `jsonrpc_code`、
-//! MCP `structuredContent.error` 以及 OpenAPI `with_error_schema`。
+//! 覆盖 HTTP REST（含 404/405、422、Retry-After、OperationId 与组外隔离）及 OpenAPI `with_error_schema`。
 
 use kxed::axum::body::Body;
 use kxed::axum::http::{header, Request, StatusCode};
