@@ -82,16 +82,18 @@ impl InfolistEntry for BooleanEntry {
             (&self.false_icon, &self.false_color, &self.false_label)
         };
         let text = label.get(ctx);
-        sink.buf.push_static("<span class=\"kxed-badge ");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_BOOLEAN.default_classes());
-        sink.buf.push_static(" ");
-        sink.buf.push_attr_escaped(color.get(ctx).class());
-        sink.buf.push_static("\" data-variant=\"light\">");
-        sink.buf.push_raw(icon.get(ctx).as_str());
-        sink.buf.push_static("<span>");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</span></span>");
+        let icon_html = icon.get(ctx);
+        let class = format!(
+            "kxed-badge {} {}",
+            ElementKind::INFOLIST_BOOLEAN.default_classes(),
+            color.get(ctx).class()
+        );
+        sink.render(crate::view! {
+            <span class={&class} data-variant="light">
+                {&icon_html}
+                <span>{&text}</span>
+            </span>
+        });
         push_style(sink, display_style());
     }
 }

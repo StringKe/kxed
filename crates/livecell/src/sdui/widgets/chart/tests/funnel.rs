@@ -3,7 +3,7 @@ use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
 use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
 
 fn render(chart: ChartWidget) -> String {
-    chart.render_to_string()
+    crate::sdui::widgets::tests::strip_kx_anchors(&chart.render_to_string())
 }
 
 #[test]

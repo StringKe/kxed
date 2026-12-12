@@ -35,10 +35,12 @@ async fn located(query: Option<&str>) -> TableState {
 async fn sortable_headers_link_through_the_three_state_cycle_and_report_aria_sort() {
     let context = Render::empty();
     let table = |state: &TableState| {
-        Table::make(state)
-            .column(TextColumn::make("name").sortable())
-            .column(TextColumn::make("team").sortable_by("team.name"))
-            .render_schema_to_string(&context.ctx())
+        super::support::strip_kx_anchors(
+            &Table::make(state)
+                .column(TextColumn::make("name").sortable())
+                .column(TextColumn::make("team").sortable_by("team.name"))
+                .render_schema_to_string(&context.ctx()),
+        )
     };
 
     let unsorted = table(&located(None).await);
@@ -59,11 +61,13 @@ async fn sortable_headers_link_through_the_three_state_cycle_and_report_aria_sor
 async fn rows_carry_a_stable_key_and_cells_follow_the_declared_order() {
     let state = located(Some("users_page=2")).await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .caption("Users")
-        .column(TextColumn::make("name"))
-        .column(TextColumn::make("team.name").label("Team"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .caption("Users")
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("team.name").label("Team"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("<caption>Users</caption>"));
     assert!(html.contains("data-livecell-key=\"row:3\""));
@@ -82,9 +86,11 @@ async fn rows_carry_a_stable_key_and_cells_follow_the_declared_order() {
 async fn a_toggle_cell_writes_its_state_next_to_the_switch() {
     let state = located(None).await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .column(ToggleColumn::make("active"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .column(ToggleColumn::make("active"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("role=\"switch\""), "{html}");
     assert!(html.contains("kxed-toggle-on\">On</span>"), "{html}");
@@ -96,10 +102,12 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
     let context = Render::empty();
     let mut empty = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())));
     empty.load().await;
-    let html = Table::make(&empty)
-        .column(TextColumn::make("name"))
-        .empty_message("Nothing here")
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&empty)
+            .column(TextColumn::make("name"))
+            .empty_message("Nothing here")
+            .render_schema_to_string(&context.ctx()),
+    );
     assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
     assert!(html.contains("kxed-empty-icon"));
     assert!(html.contains("<p class=\"kxed-label\">Nothing here</p>"));
@@ -112,9 +120,11 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
     );
     flaky.load().await;
     flaky.load().await;
-    let html = Table::make(&flaky)
-        .column(TextColumn::make("name"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&flaky)
+            .column(TextColumn::make("name"))
+            .render_schema_to_string(&context.ctx()),
+    );
     assert!(html.contains(
         "<td class=\"kxed-table-error\" colspan=\"1\"><div role=\"alert\">upstream unavailable</div><div class=\"kxed-table-state-actions\">"
     ));
@@ -128,9 +138,11 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
 #[tokio::test]
 async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() {
     let context = Render::empty();
-    let first = Table::make(&located(None).await)
-        .column(TextColumn::make("name"))
-        .render_schema_to_string(&context.ctx());
+    let first = super::support::strip_kx_anchors(
+        &Table::make(&located(None).await)
+            .column(TextColumn::make("name"))
+            .render_schema_to_string(&context.ctx()),
+    );
     assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><span class=\"kxed-pagination-total\">1-2 of 7</span><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
     assert!(first.contains("<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" data-livecell-navigate=\"\" href=\"/users\">1</a>"), "{first}");
     assert!(first.contains("href=\"/users?users_page=2\""));

@@ -6,72 +6,71 @@ use crate::hooks::TableHook;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::{
     escape_attr_into, is_safe_url, render_with_assets, AttrBag, AttrBagExt, Button, RenderSink,
-    RenderSsr,
 };
 
 /// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案。
 pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool, sink: &mut RenderSink<'_>) {
+    let class = ElementKind::TABLE_ERROR.default_classes();
+    let colspan = frame.span().to_string();
+    let colspan_ref = colspan.as_str();
+    let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
     line("error", sink, |s| {
-        s.buf.push_static("<td class=\"");
-        s.buf
-            .push_attr_escaped(ElementKind::TABLE_ERROR.default_classes());
-        s.buf.push_static("\" colspan=\"");
-        s.buf.push_u64(u64::from(frame.span()));
-        s.buf.push_static("\"><div role=\"alert\">");
-        s.buf.push_escaped(message);
-        s.buf.push_static("</div>");
-        if retryable {
+        let retry_view = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
             let retry =
                 Button::make(frame.ctx.sdui("sdui-retry")).action(frame.state.reload_action());
-            s.buf.push_static("<div class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::TABLE_STATE_ACTIONS.default_classes());
-            s.buf.push_static("\">");
-            retry.render_with_context(&frame.ctx, s);
-            s.buf.push_static("</div>");
-        }
-        s.buf.push_static("</td>");
+            retry.render_with_context(&frame.ctx, inner);
+        });
+        let retry_ref = &retry_view;
+        s.render(crate::view! {
+            <td class={class} colspan={colspan_ref}>
+                <div role="alert">{message}</div>
+                @if retryable {
+                    <div class={actions_class}>{retry_ref}</div>
+                }
+            </td>
+        });
     });
 }
 
 /// 无权限与空态分开渲染：用户看到的是「无权查看」而不是「没有记录」，不出现空态动作，只有 `forbidden_actions` 给的出路。
 pub(super) fn forbidden(frame: &Frame<'_>, message: &str, sink: &mut RenderSink<'_>) {
+    let class = ElementKind::TABLE_FORBIDDEN.default_classes();
+    let colspan = frame.span().to_string();
+    let colspan_ref = colspan.as_str();
+    let label_class = ElementKind::LABEL.default_classes();
+    let desc_class = ElementKind::TABLE_DESCRIPTION.default_classes();
+    let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
+    let heading = frame.table.view.forbidden_heading.get(&frame.ctx);
+    let heading_ref = heading.as_str();
+    let has_msg = !message.is_empty();
+    let has_actions = frame.table.empty.forbidden_actions.is_some();
     line("forbidden", sink, |s| {
-        s.buf.push_static("<td class=\"");
-        s.buf
-            .push_attr_escaped(ElementKind::TABLE_FORBIDDEN.default_classes());
-        s.buf.push_static("\" colspan=\"");
-        s.buf.push_u64(u64::from(frame.span()));
-        s.buf.push_static("\"><p class=\"");
-        s.buf
-            .push_attr_escaped(ElementKind::LABEL.default_classes());
-        s.buf.push_static("\">");
-        s.buf
-            .push_escaped(&frame.table.view.forbidden_heading.get(&frame.ctx));
-        s.buf.push_static("</p>");
-        if !message.is_empty() {
-            s.buf.push_static("<p class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-            s.buf.push_static("\">");
-            s.buf.push_escaped(message);
-            s.buf.push_static("</p>");
-        }
-        if let Some(actions) = &frame.table.empty.forbidden_actions {
-            s.buf.push_static("<div class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::TABLE_STATE_ACTIONS.default_classes());
-            s.buf.push_static("\">");
-            actions.get(&frame.ctx).render(&frame.ctx, s);
-            s.buf.push_static("</div>");
-        }
-        s.buf.push_static("</td>");
+        let actions_view = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
+            if let Some(actions) = &frame.table.empty.forbidden_actions {
+                actions.get(&frame.ctx).render(&frame.ctx, inner);
+            }
+        });
+        let actions_ref = &actions_view;
+        s.render(crate::view! {
+            <td class={class} colspan={colspan_ref}>
+                <p class={label_class}>{heading_ref}</p>
+                @if has_msg {
+                    <p class={desc_class}>{message}</p>
+                }
+                @if has_actions {
+                    <div class={actions_class}>{actions_ref}</div>
+                }
+            </td>
+        });
     });
 }
 
 /// 首屏尚未取回数据时的骨架行。骨架对辅助技术隐藏，只在第一行留一句可读的加载提示。
 pub(super) fn skeleton(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let label = frame.table.view.loading_label.get(&frame.ctx);
+    let label_ref = label.as_str();
+    let cell_class = ElementKind::TABLE_CELL.default_classes();
+    let span = frame.span();
     for index in 0..frame.table.view.skeleton_rows {
         let mut tr_attrs = AttrBag::new()
             .class(ElementKind::TABLE_ROW.default_classes())
@@ -80,23 +79,18 @@ pub(super) fn skeleton(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         if index == 0 {
             tr_attrs = tr_attrs.aria("busy", "true");
         }
-        sink.buf.push_static("<tr");
-        tr_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        for column in 0..frame.span() {
-            sink.buf.push_static("<td class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TABLE_CELL.default_classes());
-            sink.buf.push_static("\">");
-            if index == 0 && column == 0 {
-                sink.buf
-                    .push_static("<span class=\"kxed-sr-only\" role=\"status\">");
-                sink.buf.push_escaped(&label);
-                sink.buf.push_static("</span>");
-            }
-            sink.buf.push_static("<span aria-hidden=\"true\"></span></td>");
-        }
-        sink.buf.push_static("</tr>");
+        sink.render(crate::view! {
+            <tr ..&tr_attrs>
+                @for column in 0..span key=column {
+                    <td class={cell_class}>
+                        @if index == 0 && column == 0 {
+                            <span class="kxed-sr-only" role="status">{label_ref}</span>
+                        }
+                        <span aria-hidden="true"></span>
+                    </td>
+                }
+            </tr>
+        });
     }
 }
 
@@ -106,13 +100,14 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .actions
         .as_ref()
         .map(|actions| render_with_assets(|s| actions.get(&frame.ctx).render(&frame.ctx, s)));
+    let td_class = ElementKind::TABLE_EMPTY.default_classes();
+    let colspan = frame.span().to_string();
+    let colspan_ref = colspan.as_str();
+    let label_class = ElementKind::LABEL.default_classes();
+    let desc_class = ElementKind::TABLE_DESCRIPTION.default_classes();
+    let actions_class = ElementKind::TABLE_STATE_ACTIONS.default_classes();
+
     line("empty", sink, |s| {
-        s.buf.push_static("<td class=\"");
-        s.buf
-            .push_attr_escaped(ElementKind::TABLE_EMPTY.default_classes());
-        s.buf.push_static("\" colspan=\"");
-        s.buf.push_u64(u64::from(frame.span()));
-        s.buf.push_static("\">");
         if hooks::has_active_filters(frame.state) {
             let reset_url = frame.state.clear_all_filters_url();
             let has_custom_reset = rendered_actions
@@ -124,24 +119,22 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
                     .class("kxed-color-default")
                     .attr("href", reset_url)
                     .data("livecell-navigate", "");
-                s.buf
-                    .push_static("<div class=\"kxed-empty-icon\" aria-hidden=\"true\">");
-                crate::sdui::icons::search().render_to(s);
-                s.buf.push_static("</div><p class=\"");
-                s.buf
-                    .push_attr_escaped(ElementKind::LABEL.default_classes());
-                s.buf.push_static("\">");
-                s.buf.push_escaped(&frame.ctx.sdui("sdui-no-matching-results"));
-                s.buf.push_static("</p>");
-                hooks::render(frame, TableHook::EmptyStateActionsBefore, s);
-                s.buf.push_static("<div class=\"");
-                s.buf
-                    .push_attr_escaped(ElementKind::TABLE_STATE_ACTIONS.default_classes());
-                s.buf.push_static("\"><a");
-                reset_attrs.write_to(s.buf);
-                s.buf.push_static(">");
-                s.buf.push_escaped(&frame.ctx.sdui("sdui-table-reset-filters"));
-                s.buf.push_static("</a></div></td>");
+                let search_icon = crate::sdui::icons::search();
+                let no_match = frame.ctx.sdui("sdui-no-matching-results");
+                let reset_text = frame.ctx.sdui("sdui-table-reset-filters");
+                let before_actions = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
+                    hooks::render(frame, TableHook::EmptyStateActionsBefore, inner);
+                });
+                s.render(crate::view! {
+                    <td class={td_class} colspan={colspan_ref}>
+                        <div class="kxed-empty-icon" aria-hidden="true">{&search_icon}</div>
+                        <p class={label_class}>{&no_match}</p>
+                        {&before_actions}
+                        <div class={actions_class}>
+                            <a ..&reset_attrs>{&reset_text}</a>
+                        </div>
+                    </td>
+                });
                 return;
             }
         }
@@ -151,39 +144,33 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             .map_or_else(crate::sdui::feedback::empty::tray, |icon| {
                 icon.get(&frame.ctx)
             });
-        s.buf
-            .push_static("<div class=\"kxed-empty-icon\" aria-hidden=\"true\">");
-        icon.render_to(s);
-        s.buf.push_static("</div>");
         let heading = match &empty.heading {
             Some(heading) => heading.get(&frame.ctx),
             None => empty.message.get(&frame.ctx),
         };
-        s.buf.push_static("<p class=\"");
-        s.buf
-            .push_attr_escaped(ElementKind::LABEL.default_classes());
-        s.buf.push_static("\">");
-        s.buf.push_escaped(&heading);
-        s.buf.push_static("</p>");
-        if let Some(description) = &empty.description {
-            s.buf.push_static("<p class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-            s.buf.push_static("\">");
-            s.buf.push_escaped(&description.get(&frame.ctx));
-            s.buf.push_static("</p>");
-        }
-        hooks::render(frame, TableHook::EmptyStateActionsBefore, s);
-        if let Some((actions_html, actions_assets)) = rendered_actions {
-            s.assets.extend_assets(&actions_assets);
-            s.buf.push_static("<div class=\"");
-            s.buf
-                .push_attr_escaped(ElementKind::TABLE_STATE_ACTIONS.default_classes());
-            s.buf.push_static("\">");
-            s.buf.push_raw(&actions_html);
-            s.buf.push_static("</div>");
-        }
-        s.buf.push_static("</td>");
+        let description = empty.description.as_ref().map(|d| d.get(&frame.ctx));
+        let desc_ref = description.as_deref();
+        let before_actions = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
+            hooks::render(frame, TableHook::EmptyStateActionsBefore, inner);
+        });
+        let actions_html = rendered_actions.as_ref().map(|(html, assets)| {
+            s.assets.extend_assets(assets);
+            crate::PreEscaped(html.as_str())
+        });
+        let actions_html_ref = actions_html.as_ref();
+        s.render(crate::view! {
+            <td class={td_class} colspan={colspan_ref}>
+                <div class="kxed-empty-icon" aria-hidden="true">{&icon}</div>
+                <p class={label_class}>{&heading}</p>
+                @if let Some(desc) = desc_ref {
+                    <p class={desc_class}>{desc}</p>
+                }
+                {&before_actions}
+                @if let Some(html) = actions_html_ref {
+                    <div class={actions_class}>{html}</div>
+                }
+            </td>
+        });
     });
 }
 
@@ -198,13 +185,12 @@ fn contains_reset_href(actions_html: &str, reset_url: &str) -> bool {
     actions_html.contains(&probe)
 }
 
-fn line(state: &str, sink: &mut RenderSink<'_>, body: impl FnOnce(&mut RenderSink<'_>)) {
+fn line(state: &str, sink: &mut RenderSink<'_>, body: impl Fn(&mut RenderSink<'_>)) {
     let tr_attrs = AttrBag::new()
         .class(ElementKind::TABLE_ROW.default_classes())
         .data("state", state);
-    sink.buf.push_static("<tr");
-    tr_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    body(sink);
-    sink.buf.push_static("</tr>");
+    let content = crate::Lazy::new(body);
+    sink.render(crate::view! {
+        <tr ..&tr_attrs>{&content}</tr>
+    });
 }

@@ -107,44 +107,34 @@ impl Split {
             .map(|column| column.weight)
             .sum::<u16>()
             .max(1);
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_SPLIT.default_classes());
-        sink.buf.push_static("\" style=\"");
-        if self.wrap {
-            sink.buf.push_static("--kxed-cols-md:");
-            sink.buf.push_u64(u64::from(total));
+        let class = ElementKind::INFOLIST_SPLIT.default_classes();
+        let style = if self.wrap {
+            format!("--kxed-cols-md:{total}")
         } else {
-            sink.buf.push_static("grid-template-columns:repeat(");
-            sink.buf.push_u64(u64::from(total));
-            sink.buf.push_static(",minmax(0,1fr))");
-        }
-        sink.buf.push_static("\">");
-        for column in &self.columns {
-            self.write_column(column, ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+            format!("grid-template-columns:repeat({total},minmax(0,1fr))")
+        };
+        sink.render(crate::view! {
+            <div class={class} style={&style}>
+                @for (idx, column) in self.columns.iter().enumerate() key=idx {
+                    <div style={self.column_style(column.weight)}>
+                        {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                            column.node.render_schema(ctx, s);
+                        })}
+                    </div>
+                }
+            </div>
+        });
         push_assets(sink, &self.assets);
         push_style(sink, crate::sdui::style!(file: "assets/split.css"));
     }
 
     /// 折行时权重只在 md 断点起生效，更窄时每列独占一行；不折行时直接写死跨格数，inline 声明盖过断点规则，列因此在任何宽度下都按权重排。
-    fn write_column(&self, column: &SplitColumn, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        match (self.wrap, column.weight) {
-            (true, 1) => sink.buf.push_static("<div>"),
-            (true, weight) => {
-                sink.buf.push_static("<div style=\"--kxed-span-md:");
-                sink.buf.push_u64(u64::from(weight));
-                sink.buf.push_static("\">");
-            }
-            (false, weight) => {
-                sink.buf.push_static("<div style=\"grid-column:span ");
-                sink.buf.push_u64(u64::from(weight));
-                sink.buf.push_static("\">");
-            }
+    fn column_style(&self, weight: u16) -> Option<String> {
+        match (self.wrap, weight) {
+            (true, 1) => None,
+            (true, weight) => Some(format!("--kxed-span-md:{weight}")),
+            (false, weight) => Some(format!("grid-column:span {weight}")),
         }
-        column.node.render_schema(ctx, sink);
-        sink.buf.push_static("</div>");
     }
 }
 
@@ -155,15 +145,13 @@ struct EntryColumn(Box<dyn InfolistEntry>);
 
 impl SchemaComponent for EntryColumn {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<dl class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST.default_classes());
-        sink.buf.push_static("\" data-");
-        sink.buf.push_raw(Surface::DATA);
-        sink.buf.push_static("=\"");
-        sink.buf.push_attr_escaped(Surface::Plain.name());
-        sink.buf.push_static("\">");
-        render_entry(self.0.as_ref(), ctx, sink);
-        sink.buf.push_static("</dl>");
+        let class = ElementKind::INFOLIST.default_classes();
+        let surface_name = Surface::Plain.name();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            render_entry(self.0.as_ref(), ctx, s);
+        });
+        sink.render(crate::view! {
+            <dl class={class} data-kxed-surface={surface_name}>{&body}</dl>
+        });
     }
 }

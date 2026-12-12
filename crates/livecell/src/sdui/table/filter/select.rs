@@ -254,7 +254,7 @@ impl SelectFilter {
             .aria("expanded", "false")
             .attr("x-bind:aria-expanded", "open")
             .attr("x-on:click", "open = !open");
-        let mut dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
+        let dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
             .into_iter()
             .fold(AttrBag::new(), |panel, (name, value)| {
                 panel.attr(name, value)
@@ -264,41 +264,40 @@ impl SelectFilter {
             .aria("label", &label)
             .attr("x-show", "open")
             .attr("x-cloak", "");
-        let _ = &mut dropdown_attrs;
 
-        sink.buf.push_static("<div");
-        root_attrs.write_to(sink.buf);
-        sink.buf.push_static("><button");
-        trigger_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(&summary);
-        sink.buf.push_static("</button><div");
-        dropdown_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
+        let label_class = CHECKLIST_OPTION.default_classes();
+        let items: Vec<(AttrBag, String)> = resolved
+            .into_iter()
+            .map(|(option_value, option_label)| {
+                let mut input_attrs = AttrBag::new()
+                    .class(ElementKind::CHECKBOX.default_classes())
+                    .attr("type", "checkbox")
+                    .attr("value", &option_value);
+                if contains_option(value, &option_value) {
+                    input_attrs = input_attrs.bool_attr("checked", true);
+                }
+                input_attrs = input_attrs
+                    .data("livecell-debounce", "0")
+                    .data("livecell-events", "change")
+                    .data("livecell-model", &target)
+                    .data("livecell-value", "array");
+                (input_attrs, option_label)
+            })
+            .collect();
 
-        let label_attrs = AttrBag::new().class(CHECKLIST_OPTION.default_classes());
-        for (option_value, option_label) in resolved {
-            let mut input_attrs = AttrBag::new()
-                .class(ElementKind::CHECKBOX.default_classes())
-                .attr("type", "checkbox")
-                .attr("value", &option_value);
-            if contains_option(value, &option_value) {
-                input_attrs = input_attrs.bool_attr("checked", true);
-            }
-            input_attrs = input_attrs
-                .data("livecell-debounce", "0")
-                .data("livecell-events", "change")
-                .data("livecell-model", &target)
-                .data("livecell-value", "array");
-            sink.buf.push_static("<label");
-            label_attrs.write_to(sink.buf);
-            sink.buf.push_static("><input");
-            input_attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-            sink.buf.push_escaped(&option_label);
-            sink.buf.push_static("</label>");
-        }
-        sink.buf.push_static("</div></div>");
+        sink.render(crate::view! {
+            <div ..&root_attrs>
+                <button ..&trigger_attrs>{&summary}</button>
+                <div ..&dropdown_attrs>
+                    @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
+                        <label class={label_class}>
+                            <input ..input_attrs>
+                            {option_label}
+                        </label>
+                    }
+                </div>
+            </div>
+        });
     }
 }
 

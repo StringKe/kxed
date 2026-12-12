@@ -13,17 +13,16 @@ fn cell_with_locale(column: &dyn TableColumn, value: Value, locale: &Locale) -> 
     let html = render_to_string(|sink| {
         push_assets(sink, &chrome.assets);
         let attrs = chrome.cell_attributes(&ctx);
-        sink.buf.push_static("<td");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        prepared.wrap_cell_tooltip(
-            Lazy(|s: &mut RenderSink<'_>| column.cell(&prepared, s)),
-            sink,
-        );
-        sink.buf.push_static("</td>");
+        let body = Lazy(|s: &mut RenderSink<'_>| {
+            prepared.wrap_cell_tooltip(
+                Lazy(|inner: &mut RenderSink<'_>| column.cell(&prepared, inner)),
+                s,
+            );
+        });
+        sink.render(crate::view! { <td ..&attrs>{&body}</td> });
     });
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    html
+    crate::sdui::table::tests::support::strip_kx_anchors(&html)
 }
 
 #[test]
@@ -253,7 +252,9 @@ fn table_widget_renders_booleans_as_badges_and_null_as_soft_dash() {
 
     let zh = Locale::parse("zh-CN").expect("zh-CN");
     let ctx_zh = ClosureCtx::empty().with_language(&zh, None);
-    let html_zh = render_to_string(|sink| widget.body(&ctx_zh, sink));
+    let html_zh = crate::sdui::table::tests::support::strip_kx_anchors(&render_to_string(|sink| {
+        widget.body(&ctx_zh, sink)
+    }));
     assert!(
         html_zh.contains(
             "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">是</span>"
@@ -275,7 +276,9 @@ fn table_widget_renders_booleans_as_badges_and_null_as_soft_dash() {
 
     let en = Locale::en();
     let ctx_en = ClosureCtx::empty().with_language(&en, None);
-    let html_en = render_to_string(|sink| widget.body(&ctx_en, sink));
+    let html_en = crate::sdui::table::tests::support::strip_kx_anchors(&render_to_string(|sink| {
+        widget.body(&ctx_en, sink)
+    }));
     assert!(html_en.contains(">Yes</span>"), "{html_en}");
     assert!(html_en.contains(">No</span>"), "{html_en}");
 }

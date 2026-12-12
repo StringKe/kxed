@@ -22,40 +22,40 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     if active_columns.is_empty() {
         return false;
     }
-    let details_attrs = AttrBag::new().class(ElementKind::TABLE_COLUMN_TOGGLE.default_classes());
-    sink.buf.push_static("<details");
-    details_attrs.write_to(sink.buf);
-    sink.buf.push_static("><summary>");
-    sink.buf
-        .push_escaped(&table.toolbar.columns_label.get(&frame.ctx));
-    sink.buf.push_static("</summary>");
+    let details_class = ElementKind::TABLE_COLUMN_TOGGLE.default_classes();
+    let columns_label = table.toolbar.columns_label.get(&frame.ctx);
     let body_attrs = AttrBag::new()
         .data("livecell-field", frame.state.columns_path())
         .data("placement", "bottom-end");
-    sink.buf.push_static("<div");
-    body_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for (position, column) in active_columns {
-        let label = column.header_label(&frame.ctx);
-        sink.buf
-            .push_static("<div class=\"kxed-table-column-setting\">");
-        if column.toggleable {
-            toggle_box(frame, &label, column, sink);
-        } else {
-            sink.buf.push_static("<span>");
-            sink.buf.push_escaped(&label);
-            sink.buf.push_static("</span>");
+    let rows = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        for &(position, column) in &active_columns {
+            let label = column.header_label(&frame.ctx);
+            let label_ref = label.as_str();
+            let inner = crate::Lazy::new(|inner_sink: &mut RenderSink<'_>| {
+                if column.toggleable {
+                    toggle_box(frame, label_ref, column, inner_sink);
+                } else {
+                    inner_sink.render(crate::view! { <span>{label_ref}</span> });
+                }
+                if reorder {
+                    move_button(frame, column, -1, position > 0, inner_sink);
+                    move_button(frame, column, 1, position < last, inner_sink);
+                }
+                if pinnable {
+                    super::columns::pin_controls(frame, column, inner_sink);
+                }
+            });
+            s.render(crate::view! {
+                <div class="kxed-table-column-setting">{&inner}</div>
+            });
         }
-        if reorder {
-            move_button(frame, column, -1, position > 0, sink);
-            move_button(frame, column, 1, position < last, sink);
-        }
-        if pinnable {
-            super::columns::pin_controls(frame, column, sink);
-        }
-        sink.buf.push_static("</div>");
-    }
-    sink.buf.push_static("</div></details>");
+    });
+    sink.render(crate::view! {
+        <details class={details_class}>
+            <summary>{&columns_label}</summary>
+            <div ..&body_attrs>{&rows}</div>
+        </details>
+    });
     true
 }
 
@@ -92,14 +92,13 @@ fn toggle_box(frame: &Frame<'_>, label: &str, column: &Column, sink: &mut Render
         .data("livecell-value", "array")
         .attr("type", "checkbox")
         .attr("value", &column.name);
-    let label_attrs = AttrBag::new().class(ElementKind::CHECKBOX_FIELD.default_classes());
-    sink.buf.push_static("<label");
-    label_attrs.write_to(sink.buf);
-    sink.buf.push_static("><input");
-    control.write_to(sink.buf);
-    sink.buf.push_static("><span>");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span></label>");
+    let label_class = ElementKind::CHECKBOX_FIELD.default_classes();
+    sink.render(crate::view! {
+        <label class={label_class}>
+            <input ..&control>
+            <span>{label}</span>
+        </label>
+    });
 }
 
 /// 上下移只发意图，服务端相对应用时的顺序挪一格，同一次渲染上连点两次挪两格。
@@ -131,9 +130,7 @@ fn move_button(
     } else {
         attrs = attrs.boolean("disabled", true);
     }
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{&label}</button>
+    });
 }

@@ -158,10 +158,12 @@ fn unit_and_label_are_escaped_and_gauge_works_inside_widgets_grid() {
     assert_eq!(attribute(&html, "aria-label"), Some("&lt;Speed&gt;"));
     assert!(!html.contains("<km/h>") && !html.contains("<Speed>"));
 
-    let grid = Widgets::make()
-        .widget(GaugeChart::make(40.0).heading("CPU"))
-        .widget(GaugeChart::make(40.0).heading("Hidden").visible(false))
-        .render_schema_to_string(&ClosureCtx::empty());
+    let grid = crate::sdui::widgets::tests::strip_kx_anchors(
+        &Widgets::make()
+            .widget(GaugeChart::make(40.0).heading("CPU"))
+            .widget(GaugeChart::make(40.0).heading("Hidden").visible(false))
+            .render_schema_to_string(&ClosureCtx::empty()),
+    );
     assert_eq!(grid.matches("<section class=\"kxed-widget\"").count(), 1);
     assert!(grid.contains("<h2 class=\"kxed-widget-heading\">CPU</h2>"));
     assert!(!grid.contains("Hidden"));

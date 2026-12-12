@@ -13,35 +13,35 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .class("kxed-table-tabs")
         .role("tablist")
         .aria("label", tabs.aria_label(&frame.ctx));
-    sink.buf.push_static("<div");
-    bar_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for tab in tabs.items() {
-        let is_active = active_key == Some(tab.key());
-        let label = tab.label(&frame.ctx);
-        let mut item_attrs = AttrBag::new()
-            .class("kxed-table-tab")
-            .role("tab")
-            .aria("selected", if is_active { "true" } else { "false" })
-            .attr("href", frame.state.tab_url(tab.key()))
-            .data("livecell-navigate", "")
-            .data("tab", tab.key());
-        if is_active {
-            item_attrs = item_attrs.data("kxed-active", "true");
-        }
-        sink.buf.push_static("<a");
-        item_attrs.write_to(sink.buf);
-        sink.buf
-            .push_static("><span class=\"kxed-table-tab-label\">");
-        sink.buf.push_escaped(&label);
-        sink.buf.push_static("</span>");
-        if let Some(badge) = tab.badge_text(&frame.ctx) {
-            sink.buf
-                .push_static("<span class=\"kxed-table-tab-badge\">");
-            sink.buf.push_escaped(&badge);
-            sink.buf.push_static("</span>");
-        }
-        sink.buf.push_static("</a>");
-    }
-    sink.buf.push_static("</div>");
+    let items: Vec<(AttrBag, String, Option<String>)> = tabs
+        .items()
+        .iter()
+        .map(|tab| {
+            let is_active = active_key == Some(tab.key());
+            let label = tab.label(&frame.ctx);
+            let mut item_attrs = AttrBag::new()
+                .class("kxed-table-tab")
+                .role("tab")
+                .aria("selected", if is_active { "true" } else { "false" })
+                .attr("href", frame.state.tab_url(tab.key()))
+                .data("livecell-navigate", "")
+                .data("tab", tab.key());
+            if is_active {
+                item_attrs = item_attrs.data("kxed-active", "true");
+            }
+            (item_attrs, label, tab.badge_text(&frame.ctx))
+        })
+        .collect();
+    sink.render(crate::view! {
+        <div ..&bar_attrs>
+            @for (idx, (item_attrs, label, badge)) in items.iter().enumerate() key=idx {
+                <a ..item_attrs>
+                    <span class="kxed-table-tab-label">{label}</span>
+                    @if let Some(badge) = badge {
+                        <span class="kxed-table-tab-badge">{badge}</span>
+                    }
+                </a>
+            }
+        </div>
+    });
 }

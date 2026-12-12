@@ -13,28 +13,30 @@ use crate::sdui::{render_to_string, AttrBag, AttrBagExt, OverlayPlacement, Rende
 use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<thead class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_HEAD.default_classes());
-    sink.buf.push_static("\">");
-    if !head_groups::grouped_rows(frame, sink) {
-        header_row(frame, sink);
-    }
-    search_row(frame, sink);
-    sink.buf.push_static("</thead>");
+    let class = ElementKind::TABLE_HEAD.default_classes();
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        if !head_groups::grouped_rows(frame, s) {
+            header_row(frame, s);
+        }
+        search_row(frame, s);
+    });
+    sink.render(crate::view! {
+        <thead class={class}>{&body}</thead>
+    });
 }
 
 fn header_row(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<tr class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-    sink.buf.push_static("\">");
-    leading_headers(frame, None, sink);
-    for (position, column) in frame.columns.iter().enumerate() {
-        header_cell(frame, position, column.column(), None, sink);
-    }
-    actions_header(frame, None, sink);
-    sink.buf.push_static("</tr>");
+    let class = ElementKind::TABLE_ROW.default_classes();
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        leading_headers(frame, None, s);
+        for (position, column) in frame.columns.iter().enumerate() {
+            header_cell(frame, position, column.column(), None, s);
+        }
+        actions_header(frame, None, s);
+    });
+    sink.render(crate::view! {
+        <tr class={class}>{&body}</tr>
+    });
 }
 
 pub(super) fn leading_headers(
@@ -78,11 +80,9 @@ pub(super) fn actions_header(
     if frame.has_content_sized_actions() {
         attrs = attrs.data("kxed-table-actions", "");
     }
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</th>");
+    sink.render(crate::view! {
+        <th ..&attrs>{&label}</th>
+    });
 }
 
 fn plain_header_attrs(sticky: &Sticky) -> AttrBag {
@@ -98,33 +98,42 @@ fn search_row(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     {
         return;
     }
-    sink.buf.push_static("<tr class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-    sink.buf.push_static("\">");
-    for index in 0..frame.leading() {
-        sink.buf.push_static("<th");
-        frame
-            .lead(index, ElementKind::TABLE_HEADER_CELL)
-            .write_to(sink.buf);
-        sink.buf.push_static("></th>");
-    }
-    for (position, column) in frame.columns.iter().enumerate() {
-        let chrome = column.column();
-        sink.buf.push_static("<th");
-        plain_header_attrs(frame.sticky(position)).write_to(sink.buf);
-        sink.buf.push_static(">");
-        if chrome.searchable {
-            search_input(frame, position, chrome, sink);
+    let row_class = ElementKind::TABLE_ROW.default_classes();
+    let leading_cells: Vec<AttrBag> = (0..frame.leading())
+        .map(|index| frame.lead(index, ElementKind::TABLE_HEADER_CELL))
+        .collect();
+    let actions_attrs = frame
+        .table
+        .rows
+        .actions
+        .is_some()
+        .then(|| plain_header_attrs(frame.actions_sticky()));
+    let actions_ref = actions_attrs.as_ref();
+    let col_cells = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        for (position, column) in frame.columns.iter().enumerate() {
+            let chrome = column.column();
+            let attrs = plain_header_attrs(frame.sticky(position));
+            let body = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
+                if chrome.searchable {
+                    search_input(frame, position, chrome, inner);
+                }
+            });
+            s.render(crate::view! {
+                <th ..&attrs>{&body}</th>
+            });
         }
-        sink.buf.push_static("</th>");
-    }
-    if frame.table.rows.actions.is_some() {
-        sink.buf.push_static("<th");
-        plain_header_attrs(frame.actions_sticky()).write_to(sink.buf);
-        sink.buf.push_static("></th>");
-    }
-    sink.buf.push_static("</tr>");
+    });
+    sink.render(crate::view! {
+        <tr class={row_class}>
+            @for (idx, attrs) in leading_cells.iter().enumerate() key=idx {
+                <th ..attrs></th>
+            }
+            {&col_cells}
+            @if let Some(attrs) = actions_ref {
+                <th ..attrs></th>
+            }
+        </tr>
+    });
 }
 
 fn search_input(frame: &Frame<'_>, position: usize, column: &Column, sink: &mut RenderSink<'_>) {
@@ -149,9 +158,9 @@ fn search_input(frame: &Frame<'_>, position: usize, column: &Column, sink: &mut 
                 .as_millis()
                 .to_string(),
         );
-    sink.buf.push_static("<input");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
+    sink.render(crate::view! {
+        <input ..&attrs>
+    });
 }
 
 pub(super) fn header_cell(
@@ -169,15 +178,17 @@ pub(super) fn header_cell(
     if let Some(span) = rowspan {
         attrs = attrs.attr("rowspan", span.to_string());
     }
+    let resizable = column.resizable;
+    let col_name = column.name.as_str();
     if !column.sortable {
-        sink.buf.push_static("<th");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if column.resizable {
-            resize_handle(&column.name, sink);
-        }
-        sink.buf.push_escaped(label);
-        sink.buf.push_static("</th>");
+        sink.render(crate::view! {
+            <th ..&attrs>
+                @if resizable {
+                    <span class="kxed-col-resize-handle" data-kxed-col-resize={col_name} aria-hidden="true"></span>
+                }
+                {label}
+            </th>
+        });
         return;
     }
     let key = column.sort_key();
@@ -186,45 +197,31 @@ pub(super) fn header_cell(
         .then(|| frame.state.query().sort_priority(key))
         .flatten();
     attrs = attrs.aria("sort", direction.map_or("none", SortDirection::aria_sort));
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if column.resizable {
-        resize_handle(&column.name, sink);
-    }
     // 排序走链接而不是按钮：单列点击切换主排序，Shift+点击走 data-kxed-multi-sort-url 组合排序。
     let link_attrs = AttrBag::new()
         .class(ElementKind::TABLE_SORT.default_classes())
         .data("kxed-multi-sort-url", frame.state.multi_sort_url(key))
         .data("livecell-navigate", "")
         .attr("href", frame.state.sort_url(key));
-    sink.buf.push_static("<a");
-    link_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    if let Some(rank) = priority {
-        sink.buf
-            .push_static("<span class=\"kxed-sort-index\" aria-hidden=\"true\">");
-        sink.buf.push_usize(rank);
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</a></th>");
-}
-
-fn resize_handle(name: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class("kxed-col-resize-handle")
-        .data("kxed-col-resize", name)
-        .aria("hidden", "true");
-    sink.buf.push_static("<span");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("></span>");
+    sink.render(crate::view! {
+        <th ..&attrs>
+            @if resizable {
+                <span class="kxed-col-resize-handle" data-kxed-col-resize={col_name} aria-hidden="true"></span>
+            }
+            <a ..&link_attrs>
+                {label}
+                @if let Some(rank) = priority {
+                    <span class="kxed-sort-index" aria-hidden="true">{rank}</span>
+                }
+            </a>
+        </th>
+    });
 }
 
 fn sr_only(label: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span class=\"kxed-sr-only\">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span>");
+    sink.render(crate::view! {
+        <span class="kxed-sr-only">{label}</span>
+    });
 }
 
 fn labelled_header(
@@ -240,11 +237,10 @@ fn labelled_header(
     if let Some(span) = rowspan {
         attrs = attrs.attr("rowspan", span.to_string());
     }
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sr_only(label, sink);
-    sink.buf.push_static("</th>");
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| sr_only(label, s));
+    sink.render(crate::view! {
+        <th ..&attrs>{&body}</th>
+    });
 }
 
 /// 全部展开发意图 `{"$all": true}`，在应用时取当时这一页全部行；全部收起发空数组。
@@ -266,11 +262,13 @@ fn expand_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
     if let Some(span) = rowspan {
         attrs = attrs.attr("rowspan", span.to_string());
     }
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    intent_button(&label.get(&frame.ctx), all_open, &target, &next, sink);
-    sink.buf.push_static("</th>");
+    let label_text = label.get(&frame.ctx);
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        intent_button(&label_text, all_open, &target, &next, s);
+    });
+    sink.render(crate::view! {
+        <th ..&attrs>{&body}</th>
+    });
 }
 
 /// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。全选发意图 `{"$page": true}`，TableState 在应用时取那一刻已经取回的全部行（树形表格含子行）；清空发空数组。
@@ -314,11 +312,10 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
         control_attrs = control_attrs.boolean("disabled", true);
     }
     let control_html = render_to_string(|s| {
-        s.buf.push_static("<button");
-        control_attrs.write_to(s.buf);
-        s.buf.push_static(">");
-        sr_only(&label, s);
-        s.buf.push_static("</button>");
+        let inner = crate::Lazy::new(|inner_sink: &mut RenderSink<'_>| sr_only(&label, inner_sink));
+        s.render(crate::view! {
+            <button ..&control_attrs>{&inner}</button>
+        });
     });
     let mut attrs = frame
         .lead(lead, ElementKind::TABLE_HEADER_CELL)
@@ -326,14 +323,15 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
     if let Some(span) = rowspan {
         attrs = attrs.attr("rowspan", span.to_string());
     }
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    Tooltip::raw_html(label, control_html)
-        .key(format!("select-all-{}", hashed_key(&frame.field_root)))
-        .placement(OverlayPlacement::End)
-        .render_schema(&frame.ctx, sink);
-    sink.buf.push_static("</th>");
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        Tooltip::raw_html(label.clone(), control_html.clone())
+            .key(format!("select-all-{}", hashed_key(&frame.field_root)))
+            .placement(OverlayPlacement::End)
+            .render_schema(&frame.ctx, s);
+    });
+    sink.render(crate::view! {
+        <th ..&attrs>{&body}</th>
+    });
 }
 
 /// 发一次字段意图的按钮。意图经 `data-livecell-update` 送到组件 event，由 TableState 在应用时解析。
@@ -349,9 +347,7 @@ pub(super) fn intent_button(
         .data("livecell-update", target)
         .data("livecell-update-value", value.to_string())
         .data("livecell-optimistic", "false");
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{label}</button>
+    });
 }

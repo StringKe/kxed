@@ -5,7 +5,7 @@ use super::{filter_layout_style, write_field, write_submit_button, FilterArea};
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::TableFilter;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 const PANEL_REF: &str = "kxedLightPanel";
 const TRIGGER_REF: &str = "kxedLightTrigger";
@@ -23,25 +23,25 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
             "livecell-key",
             format!("light-filter:{}", area.state.table()),
         );
-    sink.buf.push_static("<div");
-    bar_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    let mut active = false;
-    for (index, filter) in area.filters.iter().enumerate() {
-        active |= write_item(area, index, &**filter, sink);
-    }
-    if active {
-        let clear_attrs = AttrBag::new()
-            .class(ElementKind::LINK.default_classes())
-            .attr("href", area.state.clear_all_filters_url())
-            .data("livecell-navigate", "");
-        sink.buf.push_static("<a");
-        clear_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        sink.buf.push_escaped(&area.text(&area.texts.clear_all));
-        sink.buf.push_static("</a>");
-    }
-    sink.buf.push_static("</div>");
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        let mut active = false;
+        for (index, filter) in area.filters.iter().enumerate() {
+            active |= write_item(area, index, &**filter, s);
+        }
+        if active {
+            let clear_attrs = AttrBag::new()
+                .class(ElementKind::LINK.default_classes())
+                .attr("href", area.state.clear_all_filters_url())
+                .data("livecell-navigate", "");
+            let clear_all = area.text(&area.texts.clear_all);
+            s.render(crate::view! {
+                <a ..&clear_attrs>{&clear_all}</a>
+            });
+        }
+    });
+    sink.render(crate::view! {
+        <div ..&bar_attrs>{&body}</div>
+    });
     true
 }
 
@@ -67,9 +67,6 @@ fn write_item(
         .attr("x-on:click.outside", "close()")
         .attr("x-on:focusout", "focusOut($event)")
         .attr("x-on:keydown.escape", "escape($event)");
-    sink.buf.push_static("<div");
-    wrap_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
 
     let mut trigger_attrs = AttrBag::new()
         .class(ElementKind::LIGHT_FILTER_TRIGGER.default_classes())
@@ -83,32 +80,16 @@ fn write_item(
     if summary.is_some() {
         trigger_attrs = trigger_attrs.data("kxed-active", "true");
     }
-    sink.buf.push_static("<button");
-    trigger_attrs.write_to(sink.buf);
-    sink.buf
-        .push_static("><span class=\"kxed-light-filter-label\">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</span>");
-    if let Some(summary) = &summary {
-        sink.buf
-            .push_static("<span class=\"kxed-light-filter-value\">");
-        sink.buf.push_escaped(summary);
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</button>");
 
-    if summary.is_some() {
-        let clear_attrs = AttrBag::new()
+    let clear_attrs = summary.as_ref().map(|_| {
+        AttrBag::new()
             .class("kxed-light-filter-clear")
             .aria("label", format!("{clear} {label}"))
             .data("livecell-navigate", "")
-            .attr("href", applied.clear_url());
-        sink.buf.push_static("<a");
-        clear_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        crate::sdui::close_icon().render_to(sink);
-        sink.buf.push_static("</a>");
-    }
+            .attr("href", applied.clear_url())
+    });
+    let close_icon = crate::sdui::close_icon();
+    let close_icon_ref = &close_icon;
 
     let drafted = area.prepared(filter).drafting();
     let mut panel_attrs = AttrBag::new()
@@ -123,12 +104,30 @@ fn write_item(
     for (name, value) in DROPDOWN_TRANSITION {
         panel_attrs = panel_attrs.attr(name, value);
     }
-    sink.buf.push_static("<div");
-    panel_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    write_field(&label, false, |s| filter.control(&drafted, s), sink);
-    write_footer(area, &applied.clear_url(), &clear, sink);
-    sink.buf.push_static("</div></div>");
+
+    let summary_ref = summary.as_deref();
+    let clear_attrs_ref = clear_attrs.as_ref();
+    let clear_url = applied.clear_url();
+    let label_ref = label.as_str();
+    let panel_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        write_field(label_ref, false, |inner| filter.control(&drafted, inner), s);
+        write_footer(area, &clear_url, &clear, s);
+    });
+
+    sink.render(crate::view! {
+        <div ..&wrap_attrs>
+            <button ..&trigger_attrs>
+                <span class="kxed-light-filter-label">{label_ref}</span>
+                @if let Some(summary) = summary_ref {
+                    <span class="kxed-light-filter-value">{summary}</span>
+                }
+            </button>
+            @if let Some(clear_attrs) = clear_attrs_ref {
+                <a ..clear_attrs>{close_icon_ref}</a>
+            }
+            <div ..&panel_attrs>{&panel_body}</div>
+        </div>
+    });
     summary.is_some()
 }
 
@@ -137,12 +136,14 @@ fn write_footer(area: &FilterArea<'_>, clear_url: &str, clear: &str, sink: &mut 
         .class(ElementKind::LINK.default_classes())
         .attr("href", clear_url)
         .data("livecell-navigate", "");
-    sink.buf
-        .push_static("<div class=\"kxed-light-filter-footer\"><a");
-    link_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(clear);
-    sink.buf.push_static("</a>");
-    write_submit_button(area, &area.text(&area.texts.apply), sink);
-    sink.buf.push_static("</div>");
+    let apply_label = area.text(&area.texts.apply);
+    let submit = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        write_submit_button(area, &apply_label, s);
+    });
+    sink.render(crate::view! {
+        <div class="kxed-light-filter-footer">
+            <a ..&link_attrs>{clear}</a>
+            {&submit}
+        </div>
+    });
 }

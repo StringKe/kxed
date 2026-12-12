@@ -15,11 +15,9 @@ impl Stat {
             sink.buf.push_escaped(&label);
             return;
         };
-        sink.buf.push_static("<a class=\"kxed-stat-link\" href=\"");
-        sink.buf.push_attr_escaped(&url);
-        sink.buf.push_static("\" data-livecell-navigate=\"\">");
-        sink.buf.push_escaped(&label);
-        sink.buf.push_static("</a>");
+        sink.render(crate::view! {
+            <a class="kxed-stat-link" href={&url} data-livecell-navigate="">{&label}</a>
+        });
     }
 
     /// 带 `trend_label` 的趋势是一行可见的对比文字：三角加文字取趋势色，`trend_inverse` 照样对调。
@@ -30,46 +28,51 @@ impl Stat {
         sink: &mut RenderSink<'_>,
     ) {
         let color = trend.color(self.trend_inverse);
-        sink.buf
-            .push_static("<span class=\"kxed-stat-compare\" style=\"color:");
-        sink.buf.push_attr_escaped(color.text_var());
-        sink.buf.push_static("\"><span class=\"kxed-stat-trend ");
-        sink.buf.push_attr_escaped(trend.class());
-        sink.buf.push_static("\" aria-hidden=\"true\"></span>");
-        sink.buf.push_escaped(label);
-        sink.buf.push_static("</span>");
+        let style = format!("color:{}", color.text_var());
+        let trend_class = format!("kxed-stat-trend {}", trend.class());
+        sink.render(crate::view! {
+            <span class="kxed-stat-compare" style={&style}>
+                <span class={&trend_class} aria-hidden="true"></span>
+                {label}
+            </span>
+        });
         push_style(sink, display_style());
     }
 
     pub(super) fn write_skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::STAT_VALUE.default_classes());
-        sink.buf
-            .push_static(" kxed-stat-skeleton\" aria-hidden=\"true\"></span>");
-        sink.buf.push_static("<span class=\"kxed-sr-only\">");
-        sink.buf.push_escaped(&self.loading_label.get(ctx));
-        sink.buf.push_static("</span>");
+        let class = format!(
+            "{} kxed-stat-skeleton",
+            ElementKind::STAT_VALUE.default_classes()
+        );
+        let loading_label = self.loading_label.get(ctx);
+        sink.render(crate::view! {
+            <span class={&class} aria-hidden="true"></span>
+            <span class="kxed-sr-only">{&loading_label}</span>
+        });
         push_style(sink, display_style());
     }
 
     /// 迷你图与页脚收进同一个底栏：卡片按最高的一张等高，底栏贴着卡片底边，同一排的指标卡因此底部对齐；只有迷你图时不加分隔线，保持折线卡片外观。
     pub(super) fn write_foot(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let has_visual = self.visual.as_ref().is_some_and(sparkline::has_content);
+        let visual = self.visual.as_ref().filter(|v| sparkline::has_content(v));
         let footer = self.footer.as_ref().map(|footer| footer.get(ctx));
-        if !has_visual && footer.is_none() {
+        if visual.is_none() && footer.is_none() {
             return;
         }
-        sink.buf.push_static("<div class=\"kxed-stat-foot\">");
-        if let Some(visual) = self.visual.as_ref().filter(|v| sparkline::has_content(v)) {
-            sparkline::render(visual, sink.buf);
-        }
-        if let Some(footer) = footer {
-            sink.buf.push_static("<span class=\"kxed-stat-footer\">");
-            sink.buf.push_escaped(&footer);
-            sink.buf.push_static("</span>");
-        }
-        sink.buf.push_static("</div>");
+        let footer_ref = footer.as_deref();
+        let visual_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(visual) = visual {
+                sparkline::render(visual, s);
+            }
+        });
+        sink.render(crate::view! {
+            <div class="kxed-stat-foot">
+                {&visual_view}
+                @if let Some(footer) = footer_ref {
+                    <span class="kxed-stat-footer">{footer}</span>
+                }
+            </div>
+        });
         push_style(sink, display_style());
     }
 }

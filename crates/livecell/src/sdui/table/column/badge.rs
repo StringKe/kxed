@@ -7,7 +7,7 @@ use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
-use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 
 /// 药丸列。没有命中任何映射时药丸不带语义色 class，转而继承 `<td>` 上通用 `color` builder 写出的角色变量，因此「默认色加少数例外」只需要两行声明。
 pub struct BadgeColumn {
@@ -131,27 +131,28 @@ impl TableColumn for BadgeColumn {
             cell.decorated(text, sink);
             return;
         }
+        let text_ref = text.as_str();
         cell.decorated(
             Lazy(|sink: &mut RenderSink<'_>| {
                 let mut attrs = AttrBag::new().class(BADGE).data("variant", "light");
                 if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
                     attrs = attrs.class(color.class());
                 }
-                sink.buf.push_static("<span");
-                attrs.write_to(sink.buf);
-                sink.buf.push_static(">");
-                if let Some((_, icon)) = self.icons.iter().find(|(value, _)| value == &state) {
-                    let icon_attrs = AttrBag::new()
-                        .class(ElementKind::TABLE_CELL_ICON.default_classes())
-                        .aria("hidden", "true");
-                    sink.buf.push_static("<span");
-                    icon_attrs.write_to(sink.buf);
-                    sink.buf.push_static(">");
-                    icon.get(cell.ctx()).render_to(sink);
-                    sink.buf.push_static("</span>");
-                }
-                sink.buf.push_escaped(&text);
-                sink.buf.push_static("</span>");
+                let icon_html = self
+                    .icons
+                    .iter()
+                    .find(|(value, _)| value == &state)
+                    .map(|(_, icon)| icon.get(cell.ctx()));
+                let icon_ref = icon_html.as_ref();
+                let icon_class = ElementKind::TABLE_CELL_ICON.default_classes();
+                sink.render(crate::view! {
+                    <span ..&attrs>
+                        @if let Some(icon) = icon_ref {
+                            <span class={icon_class} aria-hidden="true">{icon}</span>
+                        }
+                        {text_ref}
+                    </span>
+                });
             }),
             sink,
         );

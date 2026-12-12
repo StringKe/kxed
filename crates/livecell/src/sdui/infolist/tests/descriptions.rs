@@ -13,7 +13,8 @@ fn descriptions(
     let infolist = build(Infolist::make(json!({"name": "kxed", "plan": "pro"})))
         .entry(TextEntry::make("name"))
         .entry(TextEntry::make("plan"));
-    render_with_assets(|sink| infolist.render(sink))
+    let (html, assets) = render_with_assets(|sink| infolist.render(sink));
+    (super::strip_kx_anchors(&html), assets)
 }
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, needle: &str) -> bool {
@@ -103,9 +104,11 @@ fn an_unsafe_label_width_is_dropped() {
 
 #[test]
 fn json_entries_render_a_read_only_tree_inside_the_list() {
-    let html = Infolist::make(json!({"meta": {"tags": ["a", "b"]}}))
-        .entry(JsonEntry::make("meta"))
-        .render_to_string();
+    let html = super::strip_kx_anchors(
+        &Infolist::make(json!({"meta": {"tags": ["a", "b"]}}))
+            .entry(JsonEntry::make("meta"))
+            .render_to_string(),
+    );
     assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Meta</dt>"));
     assert!(html.contains("class=\"kxed-json\" role=\"group\" aria-label=\"Meta\""));
     assert!(html.contains("data-json-path=\"$.tags[1]\""));

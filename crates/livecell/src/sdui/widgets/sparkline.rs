@@ -4,7 +4,7 @@ use super::geometry::{Bounds, Plot};
 use super::svg;
 use crate::sdui::feedback::clamp_percent;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::HtmlBuffer;
+use crate::sdui::RenderSink;
 
 /// 迷你图的 viewBox。CSS 已经固定它的显示高度与 100% 宽度，这里只需要一个够密的坐标网格，`preserveAspectRatio` 关掉等比后横向铺满卡片。
 const SPARK_WIDTH: f64 = 240.0;
@@ -31,16 +31,16 @@ pub(super) fn has_content(visual: &Visual) -> bool {
 }
 
 /// 没有任何有限取值时不产出图形，空图形只会在卡片里留一块无解释的空白。
-pub(super) fn render(visual: &Visual, buf: &mut HtmlBuffer) {
+pub(super) fn render(visual: &Visual, sink: &mut RenderSink<'_>) {
     match visual {
-        Visual::Line(points) => curve(points, false, buf),
-        Visual::Area(points) => curve(points, true, buf),
-        Visual::Bars(values) => bars(values, buf),
-        Visual::Meter(percent) => meter(*percent, buf),
+        Visual::Line(points) => curve(points, false, sink),
+        Visual::Area(points) => curve(points, true, sink),
+        Visual::Bars(values) => bars(values, sink),
+        Visual::Meter(percent) => meter(*percent, sink),
     }
 }
 
-fn curve(chart: &[f64], filled: bool, buf: &mut HtmlBuffer) {
+fn curve(chart: &[f64], filled: bool, sink: &mut RenderSink<'_>) {
     let Some(bounds) = Bounds::of(chart.iter().copied()).map(Bounds::padded) else {
         return;
     };
@@ -54,74 +54,123 @@ fn curve(chart: &[f64], filled: bool, buf: &mut HtmlBuffer) {
     if points.is_empty() {
         return;
     }
-    svg::write_root_open(
-        buf,
-        SPARK_WIDTH,
-        SPARK_HEIGHT,
-        "none",
-        ElementKind::STAT_CHART.default_classes(),
+    let view_box = format!(
+        "0 0 {} {}",
+        svg::svg_number(SPARK_WIDTH),
+        svg::svg_number(SPARK_HEIGHT)
     );
+    let class = ElementKind::STAT_CHART.default_classes();
     match points.as_slice() {
         [] => {}
-        [(x, y)] => svg::write_circle(buf, *x, *y, 2.5, "fill:currentcolor"),
+        [(x, y)] => {
+            let cx = svg::svg_number(*x);
+            let cy = svg::svg_number(*y);
+            let r = svg::svg_number(2.5);
+            sink.render(crate::view! {
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox={&view_box}
+                    preserveAspectRatio="none"
+                    class={class}
+                    aria-hidden="true"
+                >
+                    <circle cx={&cx} cy={&cy} r={&r} style="fill:currentcolor"></circle>
+                </svg>
+            });
+        }
         [(first, _), .., (last, _)] => {
-            if filled {
+            let area_commands = filled.then(|| {
                 let floor = plot.bottom();
                 let outline: String = points
                     .iter()
                     .map(|(x, y)| format!("L{} {}", svg::svg_number(*x), svg::svg_number(*y)))
                     .collect();
-                let commands = format!(
+                format!(
                     "M{} {}{outline}L{} {}Z",
                     svg::svg_number(*first),
                     svg::svg_number(floor),
                     svg::svg_number(*last),
                     svg::svg_number(floor),
-                );
-                svg::write_path(buf, &commands, "kxed-stat-area");
-            }
-            svg::write_polyline(buf, &points);
+                )
+            });
+            let pts = svg::points_attr(&points);
+            let area_ref = area_commands.as_deref();
+            sink.render(crate::view! {
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox={&view_box}
+                    preserveAspectRatio="none"
+                    class={class}
+                    aria-hidden="true"
+                >
+                    @if let Some(d) = area_ref {
+                        <path class="kxed-stat-area" d={d}></path>
+                    }
+                    <polyline
+                        points={&pts}
+                        fill="none"
+                        stroke="currentcolor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        vector-effect="non-scaling-stroke"
+                    ></polyline>
+                </svg>
+            });
         }
     }
-    buf.push_static("</svg>");
 }
 
-fn bars(values: &[f64], buf: &mut HtmlBuffer) {
+fn bars(values: &[f64], sink: &mut RenderSink<'_>) {
     let Some(bounds) = Bounds::of(values.iter().copied()).map(|b| b.including_zero().padded())
     else {
         return;
     };
     let plot = Plot::new(SPARK_WIDTH, SPARK_HEIGHT, bounds).with_insets(2.0, 4.0, 2.0, 2.0);
     let base = plot.baseline();
-    svg::write_root_open(
-        buf,
-        SPARK_WIDTH,
-        SPARK_HEIGHT,
-        "none",
-        ElementKind::STAT_CHART.default_classes(),
+    let view_box = format!(
+        "0 0 {} {}",
+        svg::svg_number(SPARK_WIDTH),
+        svg::svg_number(SPARK_HEIGHT)
     );
-    for (index, value) in values.iter().enumerate() {
-        if !value.is_finite() {
-            continue;
-        }
-        let (start, band) = plot.band(index, values.len());
-        let width = band * BAR_FILL;
-        let top = plot.y(*value).min(base);
-        let height = (plot.y(*value) - base).abs().max(1.0);
-        svg::write_rect(
-            buf,
-            start + (band - width) / 2.0,
-            top,
-            width,
-            height,
-            "kxed-stat-bar",
-        );
-    }
-    buf.push_static("</svg>");
+    let class = ElementKind::STAT_CHART.default_classes();
+    let rects: Vec<(String, String, String, String)> = values
+        .iter()
+        .enumerate()
+        .filter(|(_, value)| value.is_finite())
+        .map(|(index, value)| {
+            let (start, band) = plot.band(index, values.len());
+            let width = band * BAR_FILL;
+            let top = plot.y(*value).min(base);
+            let height = (plot.y(*value) - base).abs().max(1.0);
+            (
+                svg::svg_number(start + (band - width) / 2.0),
+                svg::svg_number(top),
+                svg::svg_number(width.max(0.0)),
+                svg::svg_number(height.max(0.0)),
+            )
+        })
+        .collect();
+    sink.render(crate::view! {
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={&view_box}
+            preserveAspectRatio="none"
+            class={class}
+            aria-hidden="true"
+        >
+            @for (idx, (x, y, width, height)) in rects.iter().enumerate() key=idx {
+                <rect x={x} y={y} width={width} height={height} class="kxed-stat-bar"></rect>
+            }
+        </svg>
+    });
 }
 
-fn meter(percent: f64, buf: &mut HtmlBuffer) {
-    buf.push_static("<div class=\"kxed-stat-meter\" aria-hidden=\"true\"><span style=\"inline-size:");
-    buf.push_attr_escaped(&format!("{:.1}%", clamp_percent(percent)));
-    buf.push_static("\"></span></div>");
+fn meter(percent: f64, sink: &mut RenderSink<'_>) {
+    let style = format!("inline-size:{:.1}%", clamp_percent(percent));
+    sink.render(crate::view! {
+        <div class="kxed-stat-meter" aria-hidden="true">
+            <span style={&style}></span>
+        </div>
+    });
 }

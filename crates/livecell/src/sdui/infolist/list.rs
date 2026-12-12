@@ -42,27 +42,20 @@ impl InfolistEntry for ListEntry {
             return;
         }
         let shown = self.limit.unwrap_or(items.len()).min(items.len());
-        sink.buf.push_static("<ul class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_LIST.default_classes());
-        sink.buf.push_static("\">");
-        for item in &items[..shown] {
-            write_badge(item, sink);
-        }
-        if shown < items.len() {
-            let folded = format!("+{}", items.len() - shown);
-            write_badge(&folded, sink);
-        }
-        sink.buf.push_static("</ul>");
+        let list_class = ElementKind::INFOLIST_LIST.default_classes();
+        let folded = (shown < items.len()).then(|| format!("+{}", items.len() - shown));
+        sink.render(crate::view! {
+            <ul class={list_class}>
+                @for (idx, item) in items[..shown].iter().enumerate() key=idx {
+                    <li class="kxed-badge" data-variant="light">{item}</li>
+                }
+                @if let Some(folded) = &folded {
+                    <li class="kxed-badge" data-variant="light">{folded}</li>
+                }
+            </ul>
+        });
         push_style(sink, crate::sdui::display::display_style());
     }
-}
-
-fn write_badge(text: &str, sink: &mut RenderSink<'_>) {
-    sink.buf
-        .push_static("<li class=\"kxed-badge\" data-variant=\"light\">");
-    sink.buf.push_escaped(text);
-    sink.buf.push_static("</li>");
 }
 
 /// 空项在展开时丢弃：数组里的 null 会文本化成空串，留着只会渲染出一个空药丸。
@@ -108,13 +101,17 @@ mod tests {
         let infolist = Infolist::make(record).entry(ListEntry::make("flags"));
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = crate::sdui::infolist::tests::strip_kx_anchors(
+            &infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
+        );
         assert!(zh_html.contains(">是</li>"), "{zh_html}");
         assert!(zh_html.contains(">否</li>"), "{zh_html}");
         assert!(!zh_html.contains(">true</li>"), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = crate::sdui::infolist::tests::strip_kx_anchors(
+            &infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None)),
+        );
         assert!(en_html.contains(">Yes</li>"), "{en_html}");
         assert!(en_html.contains(">No</li>"), "{en_html}");
     }

@@ -72,18 +72,19 @@ impl Infolist {
         }
         let attrs = AttrBag::new().class(ElementKind::INFOLIST.default_classes());
         let (attrs, styled) = self.descriptions.apply(attrs, ctx);
-        sink.buf.push_static("<dl");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if let Some(schema) = &self.derived_schema {
-            for entry in super::derived::build_entries(schema, &record_ctx) {
+        let body = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
+            if let Some(schema) = &self.derived_schema {
+                for entry in super::derived::build_entries(schema, &record_ctx) {
+                    render_entry(entry.as_ref(), &record_ctx, sink);
+                }
+            }
+            for entry in &self.entries {
                 render_entry(entry.as_ref(), &record_ctx, sink);
             }
-        }
-        for entry in &self.entries {
-            render_entry(entry.as_ref(), &record_ctx, sink);
-        }
-        sink.buf.push_static("</dl>");
+        });
+        sink.render(crate::view! {
+            <dl ..&attrs>{&body}</dl>
+        });
         // 带边框的格子留白读 table-view.css 里的密度变量，两张样式表一起挂。
         if styled {
             push_style(sink, crate::sdui::table::table_view_style());

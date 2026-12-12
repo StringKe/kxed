@@ -10,24 +10,29 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
     let tr_attrs = AttrBag::new()
         .class(ElementKind::TABLE_GROUP_HEADER.default_classes())
         .data("livecell-key", format!("group:{}", group.key()));
-    sink.buf.push_static("<tr");
-    tr_attrs.write_to(sink.buf);
-    sink.buf.push_static("><th colspan=\"");
-    sink.buf.push_u64(u64::from(frame.span()));
-    sink.buf.push_static("\" scope=\"colgroup\">");
+    let colspan = frame.span().to_string();
     let label = group.label().trim();
     if label.is_empty() {
-        sink.buf
-            .push_static("<span class=\"kxed-cell-empty\">—</span>");
+        sink.render(crate::view! {
+            <tr ..&tr_attrs>
+                <th colspan={&colspan} scope="colgroup">
+                    <span class="kxed-cell-empty">"—"</span>
+                </th>
+            </tr>
+        });
         push_style(sink, display_style());
     } else {
-        match label {
-            "true" => sink.buf.push_escaped(&frame.ctx.sdui("sdui-yes")),
-            "false" => sink.buf.push_escaped(&frame.ctx.sdui("sdui-no")),
-            _ => sink.buf.push_escaped(group.label()),
-        }
+        let text = match label {
+            "true" => frame.ctx.sdui("sdui-yes"),
+            "false" => frame.ctx.sdui("sdui-no"),
+            _ => group.label().to_string(),
+        };
+        sink.render(crate::view! {
+            <tr ..&tr_attrs>
+                <th colspan={&colspan} scope="colgroup">{&text}</th>
+            </tr>
+        });
     }
-    sink.buf.push_static("</th></tr>");
 }
 
 #[cfg(test)]
@@ -56,7 +61,9 @@ mod tests {
         let table = Table::make(&state).column(TextColumn::make("id"));
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = table.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = crate::sdui::table::tests::support::strip_kx_anchors(
+            &table.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
+        );
         assert!(
             zh_html.contains("<span class=\"kxed-cell-empty\">—</span>"),
             "{zh_html}"
@@ -65,7 +72,9 @@ mod tests {
         assert!(zh_html.contains("scope=\"colgroup\">否</th>"), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html = table.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = crate::sdui::table::tests::support::strip_kx_anchors(
+            &table.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None)),
+        );
         assert!(en_html.contains("scope=\"colgroup\">Yes</th>"), "{en_html}");
         assert!(en_html.contains("scope=\"colgroup\">No</th>"), "{en_html}");
     }

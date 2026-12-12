@@ -76,43 +76,47 @@ impl Spoiler {
         let hide = self.hide_label.get(ctx);
         let labels = serde_json::to_string(&[&show, &hide]).expect("labels serialize");
 
-        sink.buf
-            .push_static("<div class=\"kxed-spoiler\" style=\"--kxed-spoiler-max:");
-        sink.buf.push_attr_escaped(&self.max_height);
-        sink.buf.push_static("\" x-data=\"kxedSpoiler({open: ");
-        sink.buf.push_static(if open { "true" } else { "false" });
-        sink.buf.push_static("})\">");
+        let style = format!("--kxed-spoiler-max:{}", self.max_height);
+        let x_data = format!("kxedSpoiler({{open: {}}})", if open { "true" } else { "false" });
+        let body_class = if open {
+            "kxed-spoiler-body"
+        } else {
+            "kxed-spoiler-body kxed-spoiler-clipped"
+        };
+        let aria_expanded = if open { "true" } else { "false" };
+        let x_text = format!("open ? {labels}[1] : {labels}[0]");
+        let button_text = if open { hide.as_str() } else { show.as_str() };
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            self.schema.get(ctx).render(ctx, s);
+            if let Some(content) = &self.content {
+                content.render_schema(ctx, s);
+            }
+        });
 
-        sink.buf.push_static("<div id=\"");
-        sink.buf.push_attr_escaped(&body_id);
-        sink.buf.push_static("\" class=\"kxed-spoiler-body");
-        if !open {
-            sink.buf.push_static(" kxed-spoiler-clipped");
-        }
-        sink.buf.push_static(
-            "\" x-ref=\"body\" x-bind:class=\"{'kxed-spoiler-clipped': !open}\">",
-        );
-        self.schema.get(ctx).render(ctx, sink);
-        if let Some(content) = &self.content {
-            content.render_schema(ctx, sink);
-        }
-        sink.buf.push_static("</div>");
-
-        sink.buf.push_static(
-            "<button type=\"button\" class=\"kxed-spoiler-toggle\" aria-controls=\"",
-        );
-        sink.buf.push_attr_escaped(&body_id);
-        sink.buf.push_static("\" aria-expanded=\"");
-        sink.buf.push_static(if open { "true" } else { "false" });
-        sink.buf.push_static(
-            "\" x-show=\"overflow || open\" x-bind:aria-expanded=\"open ? 'true' : 'false'\" x-on:click=\"open = !open\" x-text=\"open ? ",
-        );
-        sink.buf.push_attr_escaped(&labels);
-        sink.buf.push_static("[1] : ");
-        sink.buf.push_attr_escaped(&labels);
-        sink.buf.push_static("[0]\">");
-        sink.buf.push_escaped(if open { &hide } else { &show });
-        sink.buf.push_static("</button></div>");
+        sink.render(crate::view! {
+            <div class="kxed-spoiler" style={&style} x-data={&x_data}>
+                <div
+                    id={&body_id}
+                    class={body_class}
+                    x-ref="body"
+                    x-bind:class="{'kxed-spoiler-clipped': !open}"
+                >
+                    {&body}
+                </div>
+                <button
+                    type="button"
+                    class="kxed-spoiler-toggle"
+                    aria-controls={&body_id}
+                    aria-expanded={aria_expanded}
+                    x-show="overflow || open"
+                    x-bind:aria-expanded="open ? 'true' : 'false'"
+                    x-on:click="open = !open"
+                    x-text={&x_text}
+                >
+                    {button_text}
+                </button>
+            </div>
+        });
         push_style(sink, display_style());
     }
 }

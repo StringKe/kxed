@@ -8,7 +8,7 @@ use super::TableColumn;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::value::css_color;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 
 /// 文本列。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则。
 /// 截断、前后缀、图标与复制按钮是所有列共用的装饰，由 `column_builders!` 提供。
@@ -83,25 +83,25 @@ impl TableColumn for TextColumn {
         };
         // 空值不装进胶囊：整列满是灰色「-」胶囊比一列空白更吵，淡色的占位符就够了。
         if self.badge && cell.state().trim().is_empty() {
+            let text_ref = text.as_str();
             cell.decorated(
                 Lazy(|sink: &mut RenderSink<'_>| {
                     push_style(sink, display_style());
-                    sink.buf.push_static("<span class=\"kxed-cell-empty\">");
-                    sink.buf.push_escaped(&text);
-                    sink.buf.push_static("</span>");
+                    sink.render(crate::view! {
+                        <span class="kxed-cell-empty">{text_ref}</span>
+                    });
                 }),
                 sink,
             );
         } else if self.badge {
+            let text_ref = text.as_str();
             cell.decorated(
                 Lazy(|sink: &mut RenderSink<'_>| {
                     push_style(sink, display_style());
                     let attrs = AttrBag::new().class(BADGE).data("variant", "light");
-                    sink.buf.push_static("<span");
-                    attrs.write_to(sink.buf);
-                    sink.buf.push_static(">");
-                    sink.buf.push_escaped(&text);
-                    sink.buf.push_static("</span>");
+                    sink.render(crate::view! {
+                        <span ..&attrs>{text_ref}</span>
+                    });
                 }),
                 sink,
             );
@@ -196,17 +196,16 @@ impl TableColumn for IconColumn {
             .map(|(_, label)| label.get(cell.ctx()));
         let value = custom.clone().unwrap_or_else(|| cell.text());
         let label = format!("{}: {value}", self.column.header_label(cell.ctx()));
+        let glyph_ref = &glyph;
         cell.decorated(
             Lazy(|sink: &mut RenderSink<'_>| {
                 let mut attrs = AttrBag::new().role("img").aria("label", &label);
                 if let Some(text) = &custom {
                     attrs = attrs.attr("title", text);
                 }
-                sink.buf.push_static("<span");
-                attrs.write_to(sink.buf);
-                sink.buf.push_static(">");
-                glyph.render_to(sink);
-                sink.buf.push_static("</span>");
+                sink.render(crate::view! {
+                    <span ..&attrs>{glyph_ref}</span>
+                });
             }),
             sink,
         );
@@ -285,9 +284,9 @@ impl TableColumn for ImageColumn {
                 if let Some(height) = self.height {
                     attrs = attrs.attr("height", height.to_string());
                 }
-                sink.buf.push_static("<img");
-                attrs.write_to(sink.buf);
-                sink.buf.push_static(">");
+                sink.render(crate::view! {
+                    <img ..&attrs>
+                });
             }),
             sink,
         );
@@ -342,13 +341,14 @@ impl TableColumn for ColorColumn {
             .attr("style", format!("background:{color}"))
             .role("img")
             .aria("label", color);
-        sink.buf.push_static("<span");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if self.show_value {
-            sink.buf.push_escaped(color);
-        }
-        sink.buf.push_static("</span>");
+        let show = self.show_value;
+        sink.render(crate::view! {
+            <span ..&attrs>
+                @if show {
+                    {color}
+                }
+            </span>
+        });
     }
 }
 

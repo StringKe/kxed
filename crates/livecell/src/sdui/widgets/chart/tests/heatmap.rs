@@ -4,7 +4,7 @@ use crate::sdui::{render_with_assets, ClosureCtx, Color, Locale, RenderCtx, Sche
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {
-    chart.render_to_string()
+    crate::sdui::widgets::tests::strip_kx_anchors(&chart.render_to_string())
 }
 
 #[test]

@@ -21,7 +21,7 @@ mod render;
 mod rows;
 mod state;
 mod summary_and_paging;
-mod support;
+pub(crate) mod support;
 mod tabs_and_groups;
 mod tree;
 mod url;

@@ -10,9 +10,9 @@ use crate::sdui::{render_to_string, RenderCtx, RenderSink, Schema, SchemaCompone
 use serde_json::json;
 
 fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span data-hook=\"");
-    sink.buf.push_attr_escaped(tag);
-    sink.buf.push_static("\"></span>");
+    sink.render(crate::view! {
+        <span data-hook={tag}></span>
+    });
 }
 
 #[test]

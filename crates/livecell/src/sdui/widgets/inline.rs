@@ -35,21 +35,22 @@ impl Kbd {
         let keys: Vec<String> = self.keys.iter().map(|key| key.get(ctx)).collect();
         match keys.as_slice() {
             [single] => {
-                sink.buf.push_static("<kbd class=\"kxed-kbd\">");
-                sink.buf.push_escaped(single);
-                sink.buf.push_static("</kbd>");
+                sink.render(crate::view! {
+                    <kbd class="kxed-kbd">{single}</kbd>
+                });
             }
             _ => {
-                sink.buf.push_static("<kbd class=\"kxed-kbd-combo\">");
-                for (index, key) in keys.iter().enumerate() {
-                    if index > 0 {
-                        sink.buf.push_escaped(&self.separator);
-                    }
-                    sink.buf.push_static("<kbd class=\"kxed-kbd\">");
-                    sink.buf.push_escaped(key);
-                    sink.buf.push_static("</kbd>");
-                }
-                sink.buf.push_static("</kbd>");
+                let sep = self.separator.as_str();
+                sink.render(crate::view! {
+                    <kbd class="kxed-kbd-combo">
+                        @for (index, key) in keys.iter().enumerate() key=index {
+                            @if index > 0 {
+                                {sep}
+                            }
+                            <kbd class="kxed-kbd">{key}</kbd>
+                        }
+                    </kbd>
+                });
             }
         }
         push_style(sink, display_style());
@@ -116,9 +117,9 @@ pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S], sink: &mut RenderSink<'
             plain.clear();
         }
         let segment: String = characters[index..index + length].iter().collect();
-        sink.buf.push_static("<mark class=\"kxed-highlight\">");
-        sink.buf.push_escaped(&segment);
-        sink.buf.push_static("</mark>");
+        sink.render(crate::view! {
+            <mark class="kxed-highlight">{&segment}</mark>
+        });
         index += length;
         matched = true;
     }

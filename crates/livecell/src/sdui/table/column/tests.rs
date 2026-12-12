@@ -20,18 +20,21 @@ fn render(column: &dyn TableColumn, value: Value) -> (String, kxed_view::Assets)
     let ctx = base.for_record(record.value());
     let chrome = column.column();
     let prepared = PreparedColumn::new(chrome, ctx, &record, "$table.demo");
-    render_with_assets(|sink| {
+    let (html, assets) = render_with_assets(|sink| {
         push_assets(sink, &chrome.assets);
         let attrs = chrome.cell_attributes(&ctx);
-        sink.buf.push_static("<td");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        prepared.wrap_cell_tooltip(
-            Lazy(|s: &mut RenderSink<'_>| column.cell(&prepared, s)),
-            sink,
-        );
-        sink.buf.push_static("</td>");
-    })
+        let body = Lazy(|s: &mut RenderSink<'_>| {
+            prepared.wrap_cell_tooltip(
+                Lazy(|inner: &mut RenderSink<'_>| column.cell(&prepared, inner)),
+                s,
+            );
+        });
+        sink.render(crate::view! { <td ..&attrs>{&body}</td> });
+    });
+    (
+        crate::sdui::table::tests::support::strip_kx_anchors(&html),
+        assets,
+    )
 }
 
 pub(super) fn cell(column: &dyn TableColumn, value: Value) -> String {
@@ -260,9 +263,8 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     let ctx = base.for_record(record.value());
 
     let cell = render_to_string(|sink| {
-        sink.buf.push_static("<td");
-        chrome.cell_attributes(&ctx).write_to(sink.buf);
-        sink.buf.push_static("></td>");
+        let attrs = chrome.cell_attributes(&ctx);
+        sink.render(crate::view! { <td ..&attrs></td> });
     });
     assert!(
         cell.contains(
@@ -273,9 +275,8 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     assert_eq!(cell.matches("style=").count(), 1, "{cell}");
 
     let header = render_to_string(|sink| {
-        sink.buf.push_static("<th");
-        chrome.header_attributes(&ctx).write_to(sink.buf);
-        sink.buf.push_static("></th>");
+        let attrs = chrome.header_attributes(&ctx);
+        sink.render(crate::view! { <th ..&attrs></th> });
     });
     assert!(
         header.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
@@ -284,9 +285,8 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     assert!(!header.contains("--kxed-danger"), "{header}");
 
     let summary = render_to_string(|sink| {
-        sink.buf.push_static("<td");
-        chrome.summary_attributes(&ctx).write_to(sink.buf);
-        sink.buf.push_static("></td>");
+        let attrs = chrome.summary_attributes(&ctx);
+        sink.render(crate::view! { <td ..&attrs></td> });
     });
     assert!(
         summary.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
@@ -330,5 +330,5 @@ async fn table_html(column: impl TableColumn) -> String {
         .column(column)
         .render_schema_to_string(&ClosureCtx::empty());
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    html
+    crate::sdui::table::tests::support::strip_kx_anchors(&html)
 }

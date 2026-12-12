@@ -51,14 +51,15 @@ impl Widgets {
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::WIDGETS.default_classes());
-        sink.buf.push_static("\">");
-        for widget in &self.widgets {
-            render_widget(&**widget, ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+        let class = ElementKind::WIDGETS.default_classes();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            for widget in &self.widgets {
+                render_widget(&**widget, ctx, s);
+            }
+        });
+        sink.render(crate::view! {
+            <div class={class}>{&body}</div>
+        });
         push_assets(sink, &self.assets);
     }
 }

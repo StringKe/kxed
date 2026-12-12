@@ -38,10 +38,12 @@ async fn grouped() -> TableState {
 async fn summaries_land_in_a_footer_row_and_after_every_group() {
     let state = grouped().await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .column(TextColumn::make("cost").summarize().summary_label("Total"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("cost").summarize().summary_label("Total"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("<tfoot><tr class=\"kxed-table-summary\">"));
     assert!(html.contains("<td class=\"kxed-table-summary-cell\"><span class=\"kxed-table-description\">Total</span>60</td>"));
@@ -53,10 +55,12 @@ async fn summaries_land_in_a_footer_row_and_after_every_group() {
 async fn group_headers_span_the_table_and_carry_a_stable_key() {
     let state = grouped().await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .column(TextColumn::make("team"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("team"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains(
         "<tr class=\"kxed-table-group-header\" data-livecell-key=\"group:core\"><th colspan=\"2\" scope=\"colgroup\">core</th></tr>"
@@ -95,7 +99,7 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
     state.read_location("/users", Some("users_f_team=core"));
     state.load().await;
     let context = Render::empty();
-    let html = table(&state).render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(&table(&state).render_schema_to_string(&context.ctx()));
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("class=\"kxed-table-filter-panel\""));
@@ -115,10 +119,12 @@ async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
     state.read_location("/users", None);
     state.load().await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .reorderable()
-        .column(TextColumn::make("name"))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .reorderable()
+            .column(TextColumn::make("name"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("data-livecell-reorder=\"$table.users.$reorder\""));
     assert!(html.contains("data-livecell-click=\"$table.users.$reorder\""));
@@ -137,12 +143,14 @@ async fn an_empty_table_can_carry_a_heading_description_and_action() {
     let mut state = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())));
     state.load().await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .empty_heading("Nothing yet")
-        .empty_description("Add the first record to get started")
-        .empty_icon(PreEscaped("[]".to_string()))
-        .render_schema_to_string(&context.ctx());
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .column(TextColumn::make("name"))
+            .empty_heading("Nothing yet")
+            .empty_description("Add the first record to get started")
+            .empty_icon(PreEscaped("[]".to_string()))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
     assert!(html.contains("<p class=\"kxed-label\">Nothing yet</p>"));

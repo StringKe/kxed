@@ -123,37 +123,28 @@ impl Widget for JsIsland {
 
     fn body(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let hash = self.payload_hash();
-        sink.buf.push_static("<div class=\"");
-        sink.buf.push_attr_escaped(ISLAND.default_classes());
-        sink.buf.push_static("\" data-livecell-key=\"island:");
-        sink.buf.push_attr_escaped(&self.id);
-        sink.buf.push_static("\" data-livecell-island-id=\"");
-        sink.buf.push_attr_escaped(&self.id);
-        sink.buf.push_static("\" data-livecell-island-kind=\"");
-        sink.buf.push_attr_escaped(&self.kind);
-        sink.buf.push_static("\" data-livecell-island-hash=\"");
-        sink.buf.push_attr_escaped(&hash);
-        sink.buf.push_static("\"");
-        if !self.events.is_empty() {
-            let events_json =
-                serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".to_string());
-            sink.buf.push_static(" data-livecell-island-events=\"");
-            sink.buf.push_attr_escaped(&events_json);
-            sink.buf.push_static("\"");
-        }
-        if let Some(style) = self.size_style() {
-            sink.buf.push_static(" style=\"");
-            sink.buf.push_attr_escaped(&style);
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static("><script data-livecell-island-payload=\"\" type=\"application/json\">");
-        sink.buf.push_raw(&self.payload);
-        sink.buf.push_static("</script><div class=\"");
-        sink.buf.push_attr_escaped(ISLAND_MOUNT.default_classes());
-        sink.buf
-            .push_static("\" data-livecell-ignore=\"\" data-livecell-key=\"island-mount:");
-        sink.buf.push_attr_escaped(&self.id);
-        sink.buf.push_static("\"></div></div>");
+        let class = ISLAND.default_classes();
+        let mount_class = ISLAND_MOUNT.default_classes();
+        let key = format!("island:{}", self.id);
+        let mount_key = format!("island-mount:{}", self.id);
+        let events_json = (!self.events.is_empty())
+            .then(|| serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".to_string()));
+        let style = self.size_style();
+        let payload = crate::PreEscaped(self.payload.as_str());
+        sink.render(crate::view! {
+            <div
+                class={class}
+                data-livecell-key={&key}
+                data-livecell-island-id={&self.id}
+                data-livecell-island-kind={&self.kind}
+                data-livecell-island-hash={&hash}
+                data-livecell-island-events={events_json.as_deref()}
+                style={style.as_deref()}
+            >
+                <script data-livecell-island-payload="" type="application/json">{payload}</script>
+                <div class={mount_class} data-livecell-ignore="" data-livecell-key={&mount_key}></div>
+            </div>
+        });
         push_style(sink, crate::sdui::style!(file: "assets/island.css"));
         push_assets(sink, &self.assets);
     }

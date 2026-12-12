@@ -9,22 +9,43 @@ mod state;
 use crate::sdui::widgets::{ChartKind, ChartWidget, Stat, StatWidget, Widget, Widgets};
 use crate::sdui::{ClosureCtx, RenderSink, SchemaComponentExt, SchemaNode};
 
+pub(crate) fn strip_kx_anchors(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        out.push_str("<!--");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 #[test]
 fn grid_wraps_every_visible_card_and_writes_the_column_span() {
-    let markup = Widgets::make()
-        .widget(
-            StatWidget::make()
-                .heading("Revenue")
-                .description("Last 7 days")
-                .column_span(3u8)
-                .stat(Stat::make("Total", "42")),
-        )
-        .widget(
-            ChartWidget::make(ChartKind::Line)
-                .heading("Hidden")
-                .visible(false),
-        )
-        .render_to_string();
+    let markup = strip_kx_anchors(
+        &Widgets::make()
+            .widget(
+                StatWidget::make()
+                    .heading("Revenue")
+                    .description("Last 7 days")
+                    .column_span(3u8)
+                    .stat(Stat::make("Total", "42")),
+            )
+            .widget(
+                ChartWidget::make(ChartKind::Line)
+                    .heading("Hidden")
+                    .visible(false),
+            )
+            .render_to_string(),
+    );
 
     assert!(markup.contains("class=\"kxed-widgets\""));
     assert!(markup.contains("<section class=\"kxed-widget\""));
@@ -37,10 +58,12 @@ fn grid_wraps_every_visible_card_and_writes_the_column_span() {
 
 #[test]
 fn a_single_column_card_carries_no_span_style_and_renders_its_footer() {
-    let markup = StatWidget::make()
-        .stat(Stat::make("Total", "1"))
-        .footer(SchemaNode::view("updated just now"))
-        .render_to_string();
+    let markup = strip_kx_anchors(
+        &StatWidget::make()
+            .stat(Stat::make("Total", "1"))
+            .footer(SchemaNode::view("updated just now"))
+            .render_to_string(),
+    );
 
     assert!(!markup.contains("grid-column"));
     assert!(markup.contains("<div class=\"kxed-widget-footer\">updated just now</div>"));
@@ -48,13 +71,17 @@ fn a_single_column_card_carries_no_span_style_and_renders_its_footer() {
 
 #[test]
 fn the_extra_slot_sits_in_the_header_after_the_title_block() {
-    let markup = ChartWidget::make(ChartKind::Line)
-        .heading("Revenue")
-        .extra(SchemaNode::view("View details"))
-        .render_to_string();
-    let bare = ChartWidget::make(ChartKind::Line)
-        .extra(SchemaNode::view("Drill down"))
-        .render_to_string();
+    let markup = strip_kx_anchors(
+        &ChartWidget::make(ChartKind::Line)
+            .heading("Revenue")
+            .extra(SchemaNode::view("View details"))
+            .render_to_string(),
+    );
+    let bare = strip_kx_anchors(
+        &ChartWidget::make(ChartKind::Line)
+            .extra(SchemaNode::view("Drill down"))
+            .render_to_string(),
+    );
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Revenue</h2><div class=\"kxed-widget-extra\">View details</div></div>"));
     assert!(bare.contains(
@@ -107,11 +134,13 @@ fn a_third_party_widget_reuses_the_same_card_shell() {
         }
     }
 
-    let markup = Widgets::make()
-        .widget(Panel(
-            crate::sdui::widgets::WidgetChrome::new().heading("Panel"),
-        ))
-        .render_to_string();
+    let markup = strip_kx_anchors(
+        &Widgets::make()
+            .widget(Panel(
+                crate::sdui::widgets::WidgetChrome::new().heading("Panel"),
+            ))
+            .render_to_string(),
+    );
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Panel</h2>"));
     assert!(markup.contains("<div class=\"kxed-widget-body\">panel body</div>"));

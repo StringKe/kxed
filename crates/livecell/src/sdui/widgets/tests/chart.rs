@@ -7,7 +7,7 @@ use crate::sdui::{render_with_assets, Color, ViewAsset};
 use serde_json::{json, Value};
 
 fn render(chart: ChartWidget) -> String {
-    chart.render_to_string()
+    super::strip_kx_anchors(&chart.render_to_string())
 }
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {
@@ -111,6 +111,7 @@ fn empty_data_renders_message_without_mounting_echarts_island() {
         (hollow, "No data"),
     ] {
         let (markup, assets) = render_with_assets(|sink| chart.render(sink));
+        let markup = super::strip_kx_anchors(&markup);
         assert!(!has_asset(&assets, "vendor/echarts.min.js"));
         assert!(markup.contains(&format!("<p class=\"kxed-chart-empty\">{expected}</p>")));
         assert!(!markup.contains("data-livecell-island-kind=\"kxed.echarts\""));

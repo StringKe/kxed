@@ -63,23 +63,16 @@ impl InfolistEntry for UrlEntry {
             sink.buf.push_escaped(&text);
             return;
         }
-        sink.buf.push_static("<a class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_URL.default_classes());
-        sink.buf.push_static("\"");
-        if entry.open_in_new_tab {
-            sink.buf.push_static(" href=\"");
-            sink.buf.push_attr_escaped(&href);
-            sink.buf
-                .push_static("\" rel=\"noopener noreferrer\" target=\"_blank\">");
-        } else {
-            sink.buf
-                .push_static(" data-livecell-navigate=\"\" href=\"");
-            sink.buf.push_attr_escaped(&href);
-            sink.buf.push_static("\">");
-        }
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</a>");
+        let class = ElementKind::INFOLIST_URL.default_classes();
+        sink.render(crate::view! {
+            <a
+                class={class}
+                data-livecell-navigate={(!entry.open_in_new_tab).then_some("")}
+                href={&href}
+                rel={entry.open_in_new_tab.then_some("noopener noreferrer")}
+                target={entry.open_in_new_tab.then_some("_blank")}
+            >{&text}</a>
+        });
     }
 }
 

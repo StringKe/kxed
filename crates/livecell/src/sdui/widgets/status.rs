@@ -78,15 +78,9 @@ fn write_line(state: &ViewState, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>
         ViewState::Forbidden => (ctx.sdui("sdui-status-forbidden"), None),
         ViewState::NotFound => (ctx.sdui("sdui-status-not-found"), None),
     };
-    sink.buf.push_static("<p class=\"kxed-widget-status\"");
-    if let Some(role) = role {
-        sink.buf.push_static(" role=\"");
-        sink.buf.push_attr_escaped(role);
-        sink.buf.push_static("\"");
-    }
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&text);
-    sink.buf.push_static("</p>");
+    sink.render(crate::view! {
+        <p class="kxed-widget-status" role={role}>{&text}</p>
+    });
 }
 
 pub(super) fn has_freshness(updated: Option<SystemTime>, stale: bool) -> bool {
@@ -106,13 +100,16 @@ pub(super) fn write_freshness(
         (true, Some(time)) => ("sdui-widget-stale-since", Some(time)),
         (true, None) => ("sdui-widget-stale", None),
     };
-    sink.buf.push_static("<span class=\"kxed-widget-updated\">");
-    sink.buf.push_escaped(&ctx.sdui(key));
-    if let Some(time) = time {
-        sink.buf.push_static(" ");
-        TimeDisplay::system_time(time)
-            .minute_precision()
-            .render_to(sink);
-    }
-    sink.buf.push_static("</span>");
+    let label = ctx.sdui(key);
+    let time_view = time.map(|t| TimeDisplay::system_time(t).minute_precision());
+    let time_ref = time_view.as_ref();
+    sink.render(crate::view! {
+        <span class="kxed-widget-updated">
+            {&label}
+            @if let Some(tv) = time_ref {
+                " "
+                {crate::Lazy::new(move |s: &mut RenderSink<'_>| tv.render_to(s))}
+            }
+        </span>
+    });
 }

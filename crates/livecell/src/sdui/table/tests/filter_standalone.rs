@@ -110,9 +110,11 @@ fn events_for_another_name_are_ignored() {
 #[test]
 fn a_standalone_light_filter_shows_the_applied_value() {
     let (state, _) = feed(Some("feed_f_status=closed"));
-    let html = LightFilter::make(&state)
-        .filter(status())
-        .render_to_string();
+    let html = super::support::strip_kx_anchors(
+        &LightFilter::make(&state)
+            .filter(status())
+            .render_to_string(),
+    );
 
     assert!(html.contains("data-livecell-key=\"light-filter:feed\""));
     assert!(html.contains("<span class=\"kxed-light-filter-value\">Closed</span>"));

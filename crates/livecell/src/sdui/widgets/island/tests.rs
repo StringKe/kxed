@@ -60,10 +60,12 @@ fn island_escapes_script_closing_tags_and_xss_sequences_in_payload() {
         "html": "</script><img src=x onerror=alert(1)>",
         "comment": "<!-- --> & \u{2028}\u{2029}"
     });
-    let markup = JsIsland::make("xss-guard", "echarts")
-        .try_payload(&hostile)
-        .expect("serializable JSON payload")
-        .render_to_string();
+    let markup = crate::sdui::widgets::tests::strip_kx_anchors(
+        &JsIsland::make("xss-guard", "echarts")
+            .try_payload(&hostile)
+            .expect("serializable JSON payload")
+            .render_to_string(),
+    );
 
     assert!(!markup.contains("</script><img"));
     assert!(!markup.contains("<!--"));
@@ -140,18 +142,20 @@ fn island_rejects_unsafe_css_lengths_and_deduplicates_attached_assets() {
 
 #[test]
 fn island_works_as_a_widget_card_with_visibility_and_events_batch() {
-    let markup = Widgets::make()
-        .widget(
-            JsIsland::make("visible-chart", "echarts")
-                .heading("Traffic")
-                .on_events(["hover", "click"]),
-        )
-        .widget(
-            JsIsland::make("hidden-chart", "echarts")
-                .heading("Hidden")
-                .hidden(),
-        )
-        .render_to_string();
+    let markup = crate::sdui::widgets::tests::strip_kx_anchors(
+        &Widgets::make()
+            .widget(
+                JsIsland::make("visible-chart", "echarts")
+                    .heading("Traffic")
+                    .on_events(["hover", "click"]),
+            )
+            .widget(
+                JsIsland::make("hidden-chart", "echarts")
+                    .heading("Hidden")
+                    .hidden(),
+            )
+            .render_to_string(),
+    );
 
     assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Traffic</h2>"));
     assert!(markup.contains("data-livecell-island-id=\"visible-chart\""));

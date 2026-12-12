@@ -11,12 +11,11 @@ use crate::sdui::table::state::LoadStatus;
 use crate::sdui::RenderSink;
 
 pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<tbody class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_BODY.default_classes());
-    sink.buf.push_static("\">");
-    render_rows(frame, sink);
-    sink.buf.push_static("</tbody>");
+    let class = ElementKind::TABLE_BODY.default_classes();
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| render_rows(frame, s));
+    sink.render(crate::view! {
+        <tbody class={class}>{&body}</tbody>
+    });
 }
 
 fn render_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {

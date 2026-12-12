@@ -64,11 +64,10 @@ impl RecordLink {
                     .data("livecell-navigate", "")
                     .attr("href", url)
             };
-            sink.buf.push_static("<a");
-            attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-            content.render_to(sink);
-            sink.buf.push_static("</a>");
+            let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+            sink.render(crate::view! {
+                <a ..&attrs>{&body}</a>
+            });
             return;
         }
         let Some(action) = &self.action else {
@@ -78,11 +77,10 @@ impl RecordLink {
         let attrs = inline_button_attrs()
             .data("livecell-click", action)
             .data("livecell-params", self.params.clone().unwrap_or_default());
-        sink.buf.push_static("<button");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        content.render_to(sink);
-        sink.buf.push_static("</button>");
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+        sink.render(crate::view! {
+            <button ..&attrs>{&body}</button>
+        });
     }
 }
 
@@ -229,11 +227,10 @@ impl<'a> PreparedColumn<'a> {
                 .data("livecell-navigate", "")
                 .attr("href", url)
         };
-        sink.buf.push_static("<a");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        content.render_to(sink);
-        sink.buf.push_static("</a>");
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| content.render_to(s));
+        sink.render(crate::view! {
+            <a ..&attrs>{&body}</a>
+        });
     }
 
     fn record_linked(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {

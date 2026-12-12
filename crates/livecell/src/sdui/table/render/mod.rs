@@ -147,29 +147,30 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     }
     wrap_attrs = toolbar::query_wrap_attrs(&frame, wrap_attrs);
 
-    sink.buf.push_static("<div");
-    wrap_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    toolbar::write_query_wrap_state(&frame, sink);
-    hooks::render(&frame, TableHook::TabsBefore, sink);
-    tabs::render(&frame, sink);
-    hooks::render(&frame, TableHook::TabsAfter, sink);
-    toolbar::query_form(&frame, sink);
-    toolbar::render(&frame, sink);
-    hooks::render(&frame, TableHook::FilterIndicatorsBefore, sink);
-    toolbar::indicators(&frame, sink);
-    hooks::render(&frame, TableHook::FilterIndicatorsAfter, sink);
-    action_bar::render(&frame, ActionBarPosition::Top, sink);
-    hooks::render(&frame, TableHook::ContentBefore, sink);
-    scroll_region(&frame, sink);
-    hooks::render(&frame, TableHook::ContentAfter, sink);
-    action_bar::render(&frame, ActionBarPosition::Bottom, sink);
-    if frame.table.rows.selectable {
-        selection_stats(sink);
-    }
-    hooks::render(&frame, TableHook::PaginationBefore, sink);
-    pagination::render(&frame, sink);
-    sink.buf.push_static("</div>");
+    let wrap_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        toolbar::write_query_wrap_state(&frame, s);
+        hooks::render(&frame, TableHook::TabsBefore, s);
+        tabs::render(&frame, s);
+        hooks::render(&frame, TableHook::TabsAfter, s);
+        toolbar::query_form(&frame, s);
+        toolbar::render(&frame, s);
+        hooks::render(&frame, TableHook::FilterIndicatorsBefore, s);
+        toolbar::indicators(&frame, s);
+        hooks::render(&frame, TableHook::FilterIndicatorsAfter, s);
+        action_bar::render(&frame, ActionBarPosition::Top, s);
+        hooks::render(&frame, TableHook::ContentBefore, s);
+        scroll_region(&frame, s);
+        hooks::render(&frame, TableHook::ContentAfter, s);
+        action_bar::render(&frame, ActionBarPosition::Bottom, s);
+        if frame.table.rows.selectable {
+            selection_stats(s);
+        }
+        hooks::render(&frame, TableHook::PaginationBefore, s);
+        pagination::render(&frame, s);
+    });
+    sink.render(crate::view! {
+        <div ..&wrap_attrs>{&wrap_body}</div>
+    });
 
     push_assets(sink, &table.assets);
     push_style(sink, table_view_style());
@@ -213,11 +214,12 @@ fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             region = region.attr("x-bind:style", "actions");
         }
     }
-    sink.buf.push_static("<div");
-    region.write_to(sink.buf);
-    sink.buf.push_static(">");
-    table_element(frame, sink);
-    sink.buf.push_static("</div>");
+    let content = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        table_element(frame, s);
+    });
+    sink.render(crate::view! {
+        <div ..&region>{&content}</div>
+    });
 }
 
 /// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关，最后按列设置的顺序排列，起始侧固定列排到最前、末尾侧固定列排到最后。`visible` 的求值上下文是表级而不是行级。
@@ -274,9 +276,9 @@ pub(super) fn visible_columns<'a>(
 }
 
 fn selection_stats(sink: &mut RenderSink<'_>) {
-    sink.buf.push_static(
-        "<div class=\"kxed-selection-stats\" aria-live=\"polite\" data-kxed-selection-stats=\"\"></div>",
-    );
+    sink.render(crate::view! {
+        <div class="kxed-selection-stats" aria-live="polite" data-kxed-selection-stats=""></div>
+    });
 }
 
 pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
@@ -300,16 +302,19 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if let Some(width) = frame.table.view.min_width.as_deref().and_then(css_length) {
         attrs = attrs.attr("style", format!("min-width:{width}"));
     }
-    sink.buf.push_static("<table");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if let Some(caption) = &frame.table.caption {
-        sink.buf.push_static("<caption>");
-        sink.buf.push_escaped(&caption.get(&frame.ctx));
-        sink.buf.push_static("</caption>");
-    }
-    head::render(frame, sink);
-    body::render(frame, sink);
-    summary::footer(frame, sink);
-    sink.buf.push_static("</table>");
+    let caption_text = frame.table.caption.as_ref().map(|c| c.get(&frame.ctx));
+    let caption_ref = caption_text.as_deref();
+    let sections = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        head::render(frame, s);
+        body::render(frame, s);
+        summary::footer(frame, s);
+    });
+    sink.render(crate::view! {
+        <table ..&attrs>
+            @if let Some(caption) = caption_ref {
+                <caption>{caption}</caption>
+            }
+            {&sections}
+        </table>
+    });
 }

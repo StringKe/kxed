@@ -14,9 +14,9 @@ use serde_json::json;
 use std::sync::Arc;
 
 fn write_marker(sink: &mut RenderSink<'_>, tag: &'static str) {
-    sink.buf.push_static("<span data-hook=\"");
-    sink.buf.push_attr_escaped(tag);
-    sink.buf.push_static("\"></span>");
+    sink.render(crate::view! {
+        <span data-hook={tag}></span>
+    });
 }
 
 fn register_marker(registry: &mut RenderHookRegistry, slot: TableHook, tag: &'static str) {

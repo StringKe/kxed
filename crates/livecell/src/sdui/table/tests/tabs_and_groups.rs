@@ -56,13 +56,15 @@ async fn filter_tabs_sync_url_preserve_filters_and_apply_extra_filters_and_colum
     assert_eq!(state.records().len(), 1);
     assert_eq!(state.records()[0].value()["name"], json!("Alpha"));
 
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .column(TextColumn::make("region"))
-        .column(TextColumn::make("status"))
-        .filter(SelectFilter::make("region").options([FilterOption::plain("us")]))
-        .filter_tabs(tabs)
-        .render_to_string();
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("region"))
+            .column(TextColumn::make("status"))
+            .filter(SelectFilter::make("region").options([FilterOption::plain("us")]))
+            .filter_tabs(tabs)
+            .render_to_string(),
+    );
 
     assert!(html.contains("class=\"kxed-table-tabs\""), "{html}");
     assert!(html.contains("role=\"tablist\""), "{html}");
@@ -126,7 +128,7 @@ async fn column_group_renders_two_level_thead_with_fixed_and_sortable_columns() 
         state.query().sort_direction("cost"),
         Some(SortDirection::Descending)
     );
-    let html = build(&state).render_to_string();
+    let html = super::support::strip_kx_anchors(&build(&state).render_to_string());
 
     assert!(html.contains("data-header-level=\"group\""), "{html}");
     assert!(html.contains("data-header-level=\"leaf\""), "{html}");

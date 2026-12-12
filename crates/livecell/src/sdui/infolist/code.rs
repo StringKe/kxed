@@ -38,21 +38,15 @@ impl InfolistEntry for CodeEntry {
             prepared.placeholder(sink);
             return;
         }
-        sink.buf.push_static("<pre class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_CODE.default_classes());
-        sink.buf.push_static("\"");
-        if let Some(syntax) = &self.syntax {
-            let syntax = syntax.get(prepared.ctx());
-            if !syntax.is_empty() {
-                sink.buf.push_static(" data-language=\"");
-                sink.buf.push_attr_escaped(&syntax);
-                sink.buf.push_static("\"");
-            }
-        }
-        sink.buf.push_static("><code>");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</code></pre>");
+        let class = ElementKind::INFOLIST_CODE.default_classes();
+        let syntax = self
+            .syntax
+            .as_ref()
+            .map(|syntax| syntax.get(prepared.ctx()))
+            .filter(|syntax| !syntax.is_empty());
+        sink.render(crate::view! {
+            <pre class={class} data-language={syntax.as_deref()}><code>{&text}</code></pre>
+        });
     }
 }
 

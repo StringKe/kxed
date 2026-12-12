@@ -93,40 +93,25 @@ impl InfolistEntry for IconEntry {
             return;
         };
         let label = matched(&self.labels, &state).map(|label| label.get(prepared.ctx()));
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_ICON.default_classes());
-        sink.buf.push_static("\"");
-        if label.is_none() {
-            sink.buf.push_static(" role=\"img\" aria-label=\"");
-            sink.buf.push_attr_escaped(&state);
-            sink.buf.push_static("\"");
-        }
-        if let Some(mapped) = matched(&self.colors, &state).map(|color| color.get(prepared.ctx())) {
-            if let Some(color) = css_color(&mapped) {
-                sink.buf.push_static(" style=\"color:");
-                sink.buf.push_attr_escaped(color);
-                sink.buf.push_static("\"");
-            }
-        }
-        sink.buf.push_static(">");
+        let class = ElementKind::INFOLIST_ICON.default_classes();
+        let role = label.is_none().then_some("img");
+        let aria_label = label.is_none().then_some(state.as_str());
+        let style = matched(&self.colors, &state)
+            .map(|color| color.get(prepared.ctx()))
+            .and_then(|mapped| css_color(&mapped).map(|color| format!("color:{color}")));
         let icon = icon.get(prepared.ctx());
-        match label {
-            // 文字是可见内容，图标退成装饰，整段由文字读出。
-            Some(label) => {
-                sink.buf.push_static("<span aria-hidden=\"true\">");
-                sink.buf.push_raw(icon.as_str());
-                sink.buf.push_static("</span><span class=\"");
-                sink.buf.push_attr_escaped(ICON_LABEL.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&label);
-                sink.buf.push_static("</span>");
-            }
-            None => {
-                sink.buf.push_raw(icon.as_str());
-            }
-        }
-        sink.buf.push_static("</span>");
+        let icon_ref = &icon;
+        let label_class = ICON_LABEL.default_classes();
+        sink.render(crate::view! {
+            <span class={class} role={role} aria-label={aria_label} style={style.as_deref()}>
+                @if let Some(label) = &label {
+                    <span aria-hidden="true">{icon_ref}</span>
+                    <span class={label_class}>{label}</span>
+                } else {
+                    {icon_ref}
+                }
+            </span>
+        });
     }
 }
 
@@ -199,29 +184,25 @@ impl InfolistEntry for ImageEntry {
             Some(alt) => alt.get(prepared.ctx()),
             None => prepared.entry().label_text(prepared.ctx()),
         };
-        sink.buf.push_static("<img class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_IMAGE.default_classes());
-        if self.circular {
-            sink.buf.push_static(" kxed-infolist-image-circle");
-        }
-        sink.buf.push_static("\" alt=\"");
-        sink.buf.push_attr_escaped(&alt);
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size {
-            sink.buf.push_static(" height=\"");
-            sink.buf.push_u64(u64::from(size));
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static(" loading=\"lazy\" src=\"");
-        sink.buf.push_attr_escaped(&source);
-        sink.buf.push_static("\"");
-        if let Some(size) = self.size {
-            sink.buf.push_static(" width=\"");
-            sink.buf.push_u64(u64::from(size));
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static(">");
+        let class = if self.circular {
+            format!(
+                "{} kxed-infolist-image-circle",
+                ElementKind::INFOLIST_IMAGE.default_classes()
+            )
+        } else {
+            ElementKind::INFOLIST_IMAGE.default_classes().to_string()
+        };
+        let size_attr = self.size.map(|size| size.to_string());
+        sink.render(crate::view! {
+            <img
+                class={&class}
+                alt={&alt}
+                height={size_attr.as_deref()}
+                loading="lazy"
+                src={&source}
+                width={size_attr.as_deref()}
+            >
+        });
     }
 }
 
@@ -259,15 +240,13 @@ impl InfolistEntry for ColorEntry {
             prepared.text_or_placeholder(&raw, sink);
             return;
         };
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_COLOR.default_classes());
-        sink.buf.push_static("\" role=\"img\" aria-label=\"");
-        sink.buf.push_attr_escaped(color);
-        sink.buf.push_static("\" style=\"background:");
-        sink.buf.push_attr_escaped(color);
-        sink.buf.push_static("\"></span> ");
-        sink.buf.push_escaped(color);
+        let class = ElementKind::INFOLIST_COLOR.default_classes();
+        let style = format!("background:{color}");
+        sink.render(crate::view! {
+            <span class={class} role="img" aria-label={color} style={&style}></span>
+            " "
+            {color}
+        });
     }
 }
 

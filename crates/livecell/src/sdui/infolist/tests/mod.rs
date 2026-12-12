@@ -15,8 +15,27 @@ use crate::sdui::{ClosureCtx, RenderOperation, RenderSink, SchemaComponentExt, V
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+pub(crate) fn strip_kx_anchors(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest.find("<!--") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 4..];
+        if after.starts_with("kx:") || after.starts_with("/kx:") {
+            if let Some(end) = after.find("-->") {
+                rest = &after[end + 3..];
+                continue;
+            }
+        }
+        out.push_str("<!--");
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn render(record: Value, build: impl FnOnce(Infolist) -> Infolist) -> String {
-    build(Infolist::make(record)).render_to_string()
+    strip_kx_anchors(&build(Infolist::make(record)).render_to_string())
 }
 
 /// 渲染上下文的持有者：field store 快照是求值根，记录来源闭包从这里读回整条记录。
@@ -131,10 +150,12 @@ fn extra_classes_and_attributes_land_on_the_entry_wrapper() {
 #[test]
 fn the_record_source_is_evaluated_against_the_surrounding_context() {
     let context = Render::new(json!({"user": {"email": "a@b.c", "roles": ["admin"]}}));
-    let html = Infolist::make(|ctx: &ClosureCtx| ctx.get("user").cloned().unwrap_or_default())
-        .entry(TextEntry::make("email"))
-        .entry(ListEntry::make("roles"))
-        .render_schema_to_string(&context.ctx());
+    let html = strip_kx_anchors(
+        &Infolist::make(|ctx: &ClosureCtx| ctx.get("user").cloned().unwrap_or_default())
+            .entry(TextEntry::make("email"))
+            .entry(ListEntry::make("roles"))
+            .render_schema_to_string(&context.ctx()),
+    );
 
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">a@b.c</dd>"));
     assert!(html.contains("<li class=\"kxed-badge\" data-variant=\"light\">admin</li>"));

@@ -4,7 +4,7 @@ use crate::sdui::widgets::{Stat, StatWidget};
 use crate::sdui::{Color, PreEscaped};
 
 fn markup(stat: Stat) -> String {
-    StatWidget::make().stat(stat).render_to_string()
+    super::strip_kx_anchors(&StatWidget::make().stat(stat).render_to_string())
 }
 
 #[test]

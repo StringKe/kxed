@@ -16,26 +16,22 @@ impl Countdown {
         let remaining = deadline_ms
             .saturating_sub(unix_ms(SystemTime::now()))
             .max(0);
-        sink.buf.push_static("<time class=\"");
-        sink.buf.push_attr_escaped(class);
-        sink.buf
-            .push_static(" kxed-stat-countdown\" role=\"timer\" datetime=\"");
-        sink.buf.push_attr_escaped(&iso_utc(self.deadline));
-        sink.buf.push_static("\" data-kxed-deadline=\"");
-        sink.buf.push_i64(deadline_ms);
-        sink.buf.push_static("\" data-kxed-format=\"");
-        sink.buf.push_attr_escaped(&self.format);
-        sink.buf
-            .push_static("\" x-data=\"kxedCountdown()\" x-text=\"text\"");
-        if let Some(action) = &self.finish_action {
-            sink.buf.push_static(" data-kxed-finish=\"");
-            sink.buf.push_attr_escaped(action);
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static(">");
-        sink.buf
-            .push_escaped(&format_remaining(remaining, &self.format));
-        sink.buf.push_static("</time>");
+        let class_attr = format!("{class} kxed-stat-countdown");
+        let datetime = iso_utc(self.deadline);
+        let deadline_str = deadline_ms.to_string();
+        let text = format_remaining(remaining, &self.format);
+        sink.render(crate::view! {
+            <time
+                class={&class_attr}
+                role="timer"
+                datetime={&datetime}
+                data-kxed-deadline={&deadline_str}
+                data-kxed-format={&self.format}
+                x-data="kxedCountdown()"
+                x-text="text"
+                data-kxed-finish={self.finish_action.as_deref()}
+            >{&text}</time>
+        });
     }
 }
 

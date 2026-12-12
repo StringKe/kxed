@@ -9,7 +9,7 @@ use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{Color, ElementKind, Variant};
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::value::boolean_state;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
@@ -49,13 +49,14 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     push_style(sink, filter_layout_style());
     if area.trigger {
         let attrs = scope_attrs(area, AttrBag::new().class("kxed-query-filter-scope"));
-        sink.buf.push_static("<div");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        write_scope_state(area, sink);
-        trigger(area, sink);
-        write_sheet(area, sink);
-        sink.buf.push_static("</div>");
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            write_scope_state(area, s);
+            trigger(area, s);
+            write_sheet(area, s);
+        });
+        sink.render(crate::view! {
+            <div ..&attrs>{&body}</div>
+        });
     } else {
         write_sheet(area, sink);
     }
@@ -82,32 +83,35 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         "livecell-key",
         format!("query-filter:{}", area.state.table()),
     );
-    sink.buf.push_static("<div");
-    form_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    write_head(area, sink);
-    for (index, filter) in area.filters.iter().enumerate() {
-        let prepared = area.prepared(&**filter).drafting();
-        let folded = collapsible && !open && index >= area.visible;
-        let label = filter.label(&area.ctx);
-        write_field(&label, folded, |s| filter.control(&prepared, s), sink);
-    }
-    let actions_attrs = AttrBag::new().class(ElementKind::QUERY_FILTER_ACTIONS.default_classes());
-    sink.buf.push_static("<div");
-    actions_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    write_action_button(
-        area,
-        &area.text(&area.texts.reset),
-        FILTER_RESET,
-        false,
-        sink,
-    );
-    write_submit_button(area, &area.text(&area.texts.submit), sink);
-    if collapsible {
-        write_toggle(area, &id, open, sink);
-    }
-    sink.buf.push_static("</div></div>");
+    let actions_class = ElementKind::QUERY_FILTER_ACTIONS.default_classes();
+    let form_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        write_head(area, s);
+        for (index, filter) in area.filters.iter().enumerate() {
+            let prepared = area.prepared(&**filter).drafting();
+            let folded = collapsible && !open && index >= area.visible;
+            let label = filter.label(&area.ctx);
+            write_field(&label, folded, |inner| filter.control(&prepared, inner), s);
+        }
+    });
+    let actions_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        write_action_button(
+            area,
+            &area.text(&area.texts.reset),
+            FILTER_RESET,
+            false,
+            s,
+        );
+        write_submit_button(area, &area.text(&area.texts.submit), s);
+        if collapsible {
+            write_toggle(area, &id, open, s);
+        }
+    });
+    sink.render(crate::view! {
+        <div ..&form_attrs>
+            {&form_body}
+            <div class={actions_class}>{&actions_body}</div>
+        </div>
+    });
 }
 
 /// 窄屏抽屉的开合作用域属性。作用域元素同时包住工具条里的「筛选」按钮与抽屉本身：表格把它写在表格外壳上，独立筛选区另包一层 `display: contents` 的容器。
@@ -136,9 +140,9 @@ pub(crate) fn write_scope_state(area: &FilterArea<'_>, sink: &mut RenderSink<'_>
         .attr("x-ref", STATE_REF)
         .data("livecell-model", format!("field:{path}"))
         .data("livecell-debounce", "0");
-    sink.buf.push_static("<input");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
+    sink.render(crate::view! {
+        <input ..&attrs>
+    });
 }
 
 /// 窄屏工具条里的「筛选」入口，按钮上的数字是已经生效的筛选条数。宽屏下 CSS 把它收起。
@@ -160,17 +164,15 @@ pub(crate) fn trigger(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         .attr("x-ref", TRIGGER_REF)
         .attr("x-on:click", "kxedSet(true)")
         .attr("x-bind:aria-expanded", OPEN_ATTRIBUTE);
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&area.text(&area.texts.label));
-    if active > 0 {
-        sink.buf
-            .push_static("<span class=\"kxed-query-filter-count\">");
-        sink.buf.push_usize(active);
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</button>");
+    let label = area.text(&area.texts.label);
+    sink.render(crate::view! {
+        <button ..&attrs>
+            {&label}
+            @if active > 0 {
+                <span class="kxed-query-filter-count">{active}</span>
+            }
+        </button>
+    });
 }
 
 /// 抽屉标题行与关闭按钮，宽屏下 CSS 把它收起。
@@ -181,14 +183,14 @@ fn write_head(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         .attr("type", "button")
         .aria("label", area.text(&area.texts.close))
         .attr("x-on:click", "kxedSet(false)");
-    sink.buf
-        .push_static("<div class=\"kxed-query-filter-head\"><span class=\"kxed-query-filter-title\">");
-    sink.buf.push_escaped(&area.text(&area.texts.label));
-    sink.buf.push_static("</span><button");
-    close_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    crate::sdui::close_icon().render_to(sink);
-    sink.buf.push_static("</button></div>");
+    let title = area.text(&area.texts.label);
+    let icon = crate::sdui::close_icon();
+    sink.render(crate::view! {
+        <div class="kxed-query-filter-head">
+            <span class="kxed-query-filter-title">{&title}</span>
+            <button ..&close_attrs>{&icon}</button>
+        </div>
+    });
 }
 
 /// 抽屉打开时盖住页面的遮罩，点它收起抽屉。
@@ -196,9 +198,9 @@ fn write_backdrop(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     let attrs = shown(AttrBag::new(), sheet_open(area))
         .class("kxed-query-filter-backdrop")
         .attr("x-on:click", "kxedSet(false)");
-    sink.buf.push_static("<div");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("></div>");
+    sink.render(crate::view! {
+        <div ..&attrs></div>
+    });
 }
 
 /// 展开按钮写绝对的布尔值而不是切换意图，重挂回放与连点都落在同一个结论上。
@@ -217,9 +219,7 @@ fn write_toggle(area: &FilterArea<'_>, controls: &str, open: bool, sink: &mut Re
         .aria("controls", controls)
         .data("livecell-update", area.state.filters_open_target())
         .data("livecell-update-value", (!open).to_string());
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{&label}</button>
+    });
 }

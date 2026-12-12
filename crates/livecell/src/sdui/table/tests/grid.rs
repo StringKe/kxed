@@ -39,7 +39,7 @@ async fn make_state(query: Option<&str>, capabilities: TableCapabilities) -> Tab
 }
 
 fn render_html(table: Table) -> String {
-    table.render_schema_to_string(&Render::empty().ctx())
+    super::support::strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()))
 }
 
 #[tokio::test]

@@ -12,9 +12,10 @@ const DEFAULT_CHART_HEIGHT: &str = "280px";
 
 pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let Some(built) = option::build(chart, ctx) else {
-        sink.buf.push_static("<p class=\"kxed-chart-empty\">");
-        sink.buf.push_escaped(&chart.empty_message.get(ctx));
-        sink.buf.push_static("</p>");
+        let msg = chart.empty_message.get(ctx);
+        sink.render(crate::view! {
+            <p class="kxed-chart-empty">{&msg}</p>
+        });
         push_style(sink, crate::sdui::style!(file: "assets/chart.css"));
         return;
     };
@@ -69,20 +70,16 @@ pub(super) fn render_echarts_island(
     if let Some(min_h) = min_height {
         island = island.min_height(min_h);
     }
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::CHART.default_classes());
-    sink.buf.push_static("\"");
+    let mut attrs = crate::AttrBag::new().attr("class", ElementKind::CHART.default_classes());
     for &(name, value) in wrapper_attrs {
-        sink.buf.push_static(" ");
-        sink.buf.push_raw(name);
-        sink.buf.push_static("=\"");
-        sink.buf.push_attr_escaped(value);
-        sink.buf.push_static("\"");
+        attrs = attrs.attr(name, value);
     }
-    sink.buf.push_static(">");
-    island.body(&ClosureCtx::empty(), sink);
-    sink.buf.push_static("</div>");
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        island.body(&ClosureCtx::empty(), s);
+    });
+    sink.render(crate::view! {
+        <div ..&attrs>{&body}</div>
+    });
     push_style(sink, crate::sdui::style!(file: "assets/chart.css"));
 }
 

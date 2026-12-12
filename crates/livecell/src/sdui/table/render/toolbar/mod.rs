@@ -44,22 +44,19 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if let Some(size) = table.toolbar.size.data_value() {
         bar_attrs = bar_attrs.data(Size::DATA, size);
     }
-    sink.buf.push_static("<div");
-    bar_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if !search_html.is_empty() {
-        sink.buf
-            .push_static("<div class=\"kxed-table-toolbar-search\">");
-        sink.buf.push_raw(&search_html);
-        sink.buf.push_static("</div>");
-    }
-    if !options_html.is_empty() {
-        sink.buf
-            .push_static("<div class=\"kxed-table-toolbar-options\">");
-        sink.buf.push_raw(&options_html);
-        sink.buf.push_static("</div>");
-    }
-    sink.buf.push_static("</div>");
+    let search_raw = (!search_html.is_empty()).then_some(crate::PreEscaped(search_html.as_str()));
+    let options_raw =
+        (!options_html.is_empty()).then_some(crate::PreEscaped(options_html.as_str()));
+    sink.render(crate::view! {
+        <div ..&bar_attrs>
+            @if let Some(html) = search_raw {
+                <div class="kxed-table-toolbar-search">{html}</div>
+            }
+            @if let Some(html) = options_raw {
+                <div class="kxed-table-toolbar-options">{html}</div>
+            }
+        </div>
+    });
 }
 
 pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
@@ -93,9 +90,9 @@ fn search(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             "livecell-debounce",
             frame.table.toolbar.search_debounce.as_millis().to_string(),
         );
-    sink.buf.push_static("<input");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
+    sink.render(crate::view! {
+        <input ..&attrs>
+    });
 }
 
 /// 工具条里的下拉都是「一个可见 label 加一个自定义下拉」。字段外壳会把控件档位重置为 md，所以工具条的档位要再写到外壳上。
@@ -109,16 +106,19 @@ pub(super) fn labelled_select(
     if let Some(size) = frame.table.toolbar.size.data_value() {
         attrs = attrs.data(Size::DATA, size);
     }
-    sink.buf.push_static("<div");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("><span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::LABEL.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span>");
-    control(sink);
-    sink.buf.push_static("</div>");
+    let label_class = ElementKind::LABEL.default_classes();
+    let control = std::cell::Cell::new(Some(control));
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        if let Some(render) = control.take() {
+            render(s);
+        }
+    });
+    sink.render(crate::view! {
+        <div ..&attrs>
+            <span class={label_class}>{label}</span>
+            {&body}
+        </div>
+    });
 }
 
 /// 工具条下拉的通用配置：立即回传，不做静默，并按紧凑模式渲染避免撑宽工具条。

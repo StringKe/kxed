@@ -170,8 +170,9 @@ async fn zero_active_filters_never_renders_zero_badge() {
 
     state.read_location("/items", Some("items_f_name=C1"));
     state.load().await;
-    let panel_active = build(&state, FiltersLayout::Panel)
-        .render_to_string();
+    let panel_active = super::support::strip_kx_anchors(
+        &build(&state, FiltersLayout::Panel).render_to_string(),
+    );
     assert!(
         panel_active.contains("<span class=\"kxed-table-filter-count\">1</span>"),
         "{panel_active}"

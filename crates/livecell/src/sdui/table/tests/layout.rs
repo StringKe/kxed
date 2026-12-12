@@ -29,7 +29,7 @@ async fn located(query: Option<&str>) -> TableState {
 }
 
 fn html(table: Table) -> String {
-    table.render_schema_to_string(&Render::empty().ctx())
+    super::support::strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()))
 }
 
 /// 表头里直接写文字的单元格，按渲染顺序；前导列的表头只有控件，不计入。

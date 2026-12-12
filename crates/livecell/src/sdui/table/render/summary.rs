@@ -11,30 +11,40 @@ use std::collections::BTreeMap;
 pub(super) fn footer(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let has_table_summary = frame.has_summary() && frame.state.snapshot().has_summaries();
     let has_data = !frame.state.records().is_empty() || frame.state.snapshot().has_summaries();
-    let mut opened = false;
-    if has_table_summary {
-        sink.buf.push_static("<tfoot>");
-        opened = true;
-        let values = frame.state.snapshot().summaries_value();
-        row(frame, &values, sink);
+    let custom_rows: Vec<(BTreeMap<String, SummaryCell>, Option<String>)> = if has_data {
+        frame
+            .table
+            .rows
+            .summary_rows
+            .iter()
+            .filter_map(|custom| {
+                let resolved = custom.resolve(frame.state.records(), frame.state.snapshot());
+                let row_label = custom.row_label(&frame.ctx);
+                if resolved.is_empty() && row_label.is_none() {
+                    None
+                } else {
+                    Some((resolved, row_label))
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if !has_table_summary && custom_rows.is_empty() {
+        return;
     }
-    if has_data {
-        for custom in &frame.table.rows.summary_rows {
-            let resolved = custom.resolve(frame.state.records(), frame.state.snapshot());
-            let row_label = custom.row_label(&frame.ctx);
-            if resolved.is_empty() && row_label.is_none() {
-                continue;
-            }
-            if !opened {
-                sink.buf.push_static("<tfoot>");
-                opened = true;
-            }
-            write_custom_row(frame, &resolved, row_label.as_deref(), sink);
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        if has_table_summary {
+            let values = frame.state.snapshot().summaries_value();
+            row(frame, &values, s);
         }
-    }
-    if opened {
-        sink.buf.push_static("</tfoot>");
-    }
+        for (resolved, row_label) in &custom_rows {
+            write_custom_row(frame, resolved, row_label.as_deref(), s);
+        }
+    });
+    sink.render(crate::view! {
+        <tfoot>{&body}</tfoot>
+    });
 }
 
 fn write_custom_row(
@@ -48,60 +58,57 @@ fn write_custom_row(
     let tr_attrs = AttrBag::new()
         .class(ElementKind::TABLE_SUMMARY.default_classes())
         .data("summary-kind", "custom");
-    sink.buf.push_static("<tr");
-    tr_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for index in 0..frame.leading() {
-        sink.buf.push_static("<td");
+    let leading_cells: Vec<AttrBag> = (0..frame.leading())
+        .map(|index| frame.lead(index, ElementKind::TABLE_SUMMARY_CELL))
+        .collect();
+    let desc_class = ElementKind::TABLE_DESCRIPTION.default_classes();
+    let data_cells: Vec<(AttrBag, Option<String>, Option<String>)> = frame
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(position, column)| {
+            let chrome = column.column();
+            let sticky = frame.sticky(position);
+            let mut attrs = sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style));
+            let item = resolved.get(&chrome.name);
+            if let Some(item) = item {
+                if let Some(align) = item.alignment() {
+                    attrs = attrs.class(align_class(align));
+                }
+                (attrs, item.label_text(&ctx), Some(item.value_text(&ctx)))
+            } else if position == 0 {
+                (attrs, row_label.map(str::to_string), None)
+            } else {
+                (attrs, None, None)
+            }
+        })
+        .collect();
+    let actions_attrs = frame.table.rows.actions.is_some().then(|| {
         frame
-            .lead(index, ElementKind::TABLE_SUMMARY_CELL)
-            .write_to(sink.buf);
-        sink.buf.push_static("></td>");
-    }
-    for (position, column) in frame.columns.iter().enumerate() {
-        let chrome = column.column();
-        let sticky = frame.sticky(position);
-        let mut attrs = sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style));
-        let item = resolved.get(&chrome.name);
-        if let Some(item) = item {
-            if let Some(align) = item.alignment() {
-                attrs = attrs.class(align_class(align));
-            }
-        }
-        sink.buf.push_static("<td");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if let Some(item) = item {
-            if let Some(label) = item.label_text(&ctx) {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&label);
-                sink.buf.push_static("</span>");
-            }
-            sink.buf.push_escaped(&item.value_text(&ctx));
-        } else if position == 0 {
-            if let Some(label) = row_label {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(label);
-                sink.buf.push_static("</span>");
-            }
-        }
-        sink.buf.push_static("</td>");
-    }
-    if frame.table.rows.actions.is_some() {
-        let attributes = frame
             .actions_sticky()
-            .styled(AttrBag::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes()));
-        sink.buf.push_static("<td");
-        attributes.write_to(sink.buf);
-        sink.buf.push_static("></td>");
-    }
-    sink.buf.push_static("</tr>");
+            .styled(AttrBag::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes()))
+    });
+    let actions_ref = actions_attrs.as_ref();
+    sink.render(crate::view! {
+        <tr ..&tr_attrs>
+            @for (idx, attrs) in leading_cells.iter().enumerate() key=idx {
+                <td ..attrs></td>
+            }
+            @for (idx, (attrs, label, value)) in data_cells.iter().enumerate() key=idx {
+                <td ..attrs>
+                    @if let Some(label) = label {
+                        <span class={desc_class}>{label}</span>
+                    }
+                    @if let Some(value) = value {
+                        {value}
+                    }
+                </td>
+            }
+            @if let Some(attrs) = actions_ref {
+                <td ..attrs></td>
+            }
+        </tr>
+    });
 }
 
 const fn align_class(align: ColumnAlign) -> &'static str {
@@ -120,43 +127,50 @@ pub(in crate::sdui::table::render) fn row(
 ) {
     let ctx = frame.ctx.for_record(values);
     let tr_attrs = AttrBag::new().class(ElementKind::TABLE_SUMMARY.default_classes());
-    sink.buf.push_static("<tr");
-    tr_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for index in 0..frame.leading() {
-        sink.buf.push_static("<td");
-        frame
-            .lead(index, ElementKind::TABLE_SUMMARY_CELL)
-            .write_to(sink.buf);
-        sink.buf.push_static("></td>");
-    }
-    for (position, column) in frame.columns.iter().enumerate() {
-        let chrome = column.column();
-        let sticky = frame.sticky(position);
-        let attrs = sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style));
-        sink.buf.push_static("<td");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        if let Some(summary) = &chrome.summary {
-            if let Some(label) = &chrome.summary_label {
-                sink.buf.push_static("<span class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&label.get(&ctx));
-                sink.buf.push_static("</span>");
+    let leading_cells: Vec<AttrBag> = (0..frame.leading())
+        .map(|index| frame.lead(index, ElementKind::TABLE_SUMMARY_CELL))
+        .collect();
+    let desc_class = ElementKind::TABLE_DESCRIPTION.default_classes();
+    let data_cells: Vec<(AttrBag, Option<String>, Option<String>)> = frame
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(position, column)| {
+            let chrome = column.column();
+            let sticky = frame.sticky(position);
+            let attrs = sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style));
+            if let Some(summary) = &chrome.summary {
+                let label = chrome.summary_label.as_ref().map(|l| l.get(&ctx));
+                (attrs, label, Some(summary.get(&ctx)))
+            } else {
+                (attrs, None, None)
             }
-            sink.buf.push_escaped(&summary.get(&ctx));
-        }
-        sink.buf.push_static("</td>");
-    }
-    if frame.table.rows.actions.is_some() {
-        let attributes = frame
+        })
+        .collect();
+    let actions_attrs = frame.table.rows.actions.is_some().then(|| {
+        frame
             .actions_sticky()
-            .styled(AttrBag::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes()));
-        sink.buf.push_static("<td");
-        attributes.write_to(sink.buf);
-        sink.buf.push_static("></td>");
-    }
-    sink.buf.push_static("</tr>");
+            .styled(AttrBag::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes()))
+    });
+    let actions_ref = actions_attrs.as_ref();
+    sink.render(crate::view! {
+        <tr ..&tr_attrs>
+            @for (idx, attrs) in leading_cells.iter().enumerate() key=idx {
+                <td ..attrs></td>
+            }
+            @for (idx, (attrs, label, value)) in data_cells.iter().enumerate() key=idx {
+                <td ..attrs>
+                    @if let Some(label) = label {
+                        <span class={desc_class}>{label}</span>
+                    }
+                    @if let Some(value) = value {
+                        {value}
+                    }
+                </td>
+            }
+            @if let Some(attrs) = actions_ref {
+                <td ..attrs></td>
+            }
+        </tr>
+    });
 }

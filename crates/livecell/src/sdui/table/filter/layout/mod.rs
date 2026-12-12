@@ -107,23 +107,21 @@ impl<'a> FilterArea<'a> {
 fn write_field(
     label: &str,
     hidden: bool,
-    write_control: impl FnOnce(&mut RenderSink<'_>),
+    write_control: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
     let mut attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
     if hidden {
         attrs = attrs.bool_attr("hidden", true);
     }
-    let label_attrs = AttrBag::new().class(ElementKind::LABEL.default_classes());
-    sink.buf.push_static("<div");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("><span");
-    label_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span>");
-    write_control(sink);
-    sink.buf.push_static("</div>");
+    let label_class = ElementKind::LABEL.default_classes();
+    let control = crate::Lazy::new(write_control);
+    sink.render(crate::view! {
+        <div ..&attrs>
+            <span class={label_class}>{label}</span>
+            {&control}
+        </div>
+    });
 }
 
 /// 发一次提交或重置动作的按钮。动作走 delegated click，浏览器在发出之前先把还在静默期的草稿送出。
@@ -146,11 +144,9 @@ fn write_action_button(
         .attr("type", "button")
         .data("livecell-click", area.state.filters_action())
         .data("livecell-params", serde_json::json!([param]).to_string());
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{label}</button>
+    });
 }
 
 fn write_submit_button(area: &FilterArea<'_>, label: &str, sink: &mut RenderSink<'_>) {

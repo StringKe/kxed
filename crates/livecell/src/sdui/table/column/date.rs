@@ -237,15 +237,16 @@ mod tz_tests {
                     .format_state_using(|_: &ClosureCtx| "刚刚"),
                 record,
             );
-            sink.buf.push_static("<div data-case=\"viewer\">");
-            sink.buf.push_raw(&viewer);
-            sink.buf.push_static("</div><div data-case=\"biz\">");
-            sink.buf.push_raw(&biz);
-            sink.buf.push_static("</div><div data-case=\"plain\">");
-            sink.buf.push_raw(&plain);
-            sink.buf.push_static("</div><div data-case=\"custom\">");
-            sink.buf.push_raw(&custom);
-            sink.buf.push_static("</div>");
+            let viewer = crate::PreEscaped(viewer);
+            let biz = crate::PreEscaped(biz);
+            let plain = crate::PreEscaped(plain);
+            let custom = crate::PreEscaped(custom);
+            sink.render(crate::view! {
+                <div data-case="viewer">{&viewer}</div>
+                <div data-case="biz">{&biz}</div>
+                <div data-case="plain">{&plain}</div>
+                <div data-case="custom">{&custom}</div>
+            });
         }
     }
 

@@ -104,61 +104,53 @@ impl RepeatableEntry {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        sink.buf.push_static("<div class=\"kxed-table-scroll\"><table class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE.default_classes());
-        sink.buf.push_static(
-            " kxed-infolist-compact-table\" data-density=\"compact\" data-kxed-compact-table=\"true\" data-stack=\"narrow\"><thead class=\"",
+        let table_class = format!(
+            "{} kxed-infolist-compact-table",
+            ElementKind::TABLE.default_classes()
         );
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE_HEAD.default_classes());
-        sink.buf.push_static("\"><tr class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-        sink.buf.push_static("\">");
-        for column in &self.compact_columns {
-            sink.buf.push_static("<th class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TABLE_HEADER_CELL.default_classes());
-            sink.buf.push_static("\" scope=\"col\"");
-            if let Some(style) = column.header_style() {
-                sink.buf.push_static(" style=\"");
-                sink.buf.push_attr_escaped(&style);
-                sink.buf.push_static("\"");
-            }
-            sink.buf.push_static(">");
-            sink.buf.push_escaped(&column.label_text(ctx));
-            sink.buf.push_static("</th>");
-        }
-        sink.buf.push_static("</tr></thead><tbody>");
-        for item in items {
-            let item_ctx = ctx.for_record(item);
-            sink.buf.push_static("<tr class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-            sink.buf.push_static("\">");
-            for (index, column) in self.compact_columns.iter().enumerate() {
-                sink.buf.push_static("<td class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TABLE_CELL.default_classes());
-                sink.buf.push_static("\" data-label=\"");
-                sink.buf.push_attr_escaped(&column.label_text(ctx));
-                sink.buf.push_static("\"");
-                if let Some(style) = column.align.style() {
-                    sink.buf.push_static(" style=\"");
-                    sink.buf.push_attr_escaped(style);
-                    sink.buf.push_static("\"");
-                }
-                if index == 0 {
-                    sink.buf.push_static(" data-stack-title=\"\"");
-                }
-                sink.buf.push_static(">");
-                entry_content(column.entry.as_ref(), &item_ctx, sink);
-                sink.buf.push_static("</td>");
-            }
-            sink.buf.push_static("</tr>");
-        }
-        sink.buf.push_static("</tbody></table></div>");
+        let head_class = ElementKind::TABLE_HEAD.default_classes();
+        let row_class = ElementKind::TABLE_ROW.default_classes();
+        let th_class = ElementKind::TABLE_HEADER_CELL.default_classes();
+        let td_class = ElementKind::TABLE_CELL.default_classes();
+        sink.render(crate::view! {
+            <div class="kxed-table-scroll">
+                <table
+                    class={&table_class}
+                    data-density="compact"
+                    data-kxed-compact-table="true"
+                    data-stack="narrow"
+                >
+                    <thead class={head_class}>
+                        <tr class={row_class}>
+                            @for (idx, column) in self.compact_columns.iter().enumerate() key=idx {
+                                <th class={th_class} scope="col" style={column.header_style()}>
+                                    {column.label_text(ctx)}
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (row_idx, item) in items.iter().enumerate() key=row_idx {
+                            <tr class={row_class}>
+                                @for (index, column) in self.compact_columns.iter().enumerate() key=index {
+                                    <td
+                                        class={td_class}
+                                        data-label={column.label_text(ctx)}
+                                        style={column.align.style()}
+                                        data-stack-title={if index == 0 { Some("") } else { None }}
+                                    >
+                                        {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                                            let item_ctx = ctx.for_record(item);
+                                            entry_content(column.entry.as_ref(), &item_ctx, s);
+                                        })}
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        });
         push_style(
             sink,
             crate::sdui::style!(file: "assets/repeatable-table.css"),
@@ -167,49 +159,42 @@ impl RepeatableEntry {
     }
 
     fn render_table(&self, items: &[Value], ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div class=\"kxed-table-scroll\"><table class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE.default_classes());
-        sink.buf
-            .push_static("\" data-density=\"compact\" data-stack=\"narrow\"><thead class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE_HEAD.default_classes());
-        sink.buf.push_static("\"><tr class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-        sink.buf.push_static("\">");
-        for entry in &self.entries {
-            sink.buf.push_static("<th class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TABLE_HEADER_CELL.default_classes());
-            sink.buf.push_static("\" scope=\"col\">");
-            sink.buf.push_escaped(&entry.entry().label_text(ctx));
-            sink.buf.push_static("</th>");
-        }
-        sink.buf.push_static("</tr></thead><tbody>");
-        for item in items {
-            let item_ctx = ctx.for_record(item);
-            sink.buf.push_static("<tr class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::TABLE_ROW.default_classes());
-            sink.buf.push_static("\">");
-            for (index, entry) in self.entries.iter().enumerate() {
-                sink.buf.push_static("<td class=\"");
-                sink.buf
-                    .push_attr_escaped(ElementKind::TABLE_CELL.default_classes());
-                sink.buf.push_static("\" data-label=\"");
-                sink.buf.push_attr_escaped(&entry.entry().label_text(ctx));
-                sink.buf.push_static("\"");
-                if index == 0 {
-                    sink.buf.push_static(" data-stack-title=\"\"");
-                }
-                sink.buf.push_static(">");
-                entry_content(entry.as_ref(), &item_ctx, sink);
-                sink.buf.push_static("</td>");
-            }
-            sink.buf.push_static("</tr>");
-        }
-        sink.buf.push_static("</tbody></table></div>");
+        let table_class = ElementKind::TABLE.default_classes();
+        let head_class = ElementKind::TABLE_HEAD.default_classes();
+        let row_class = ElementKind::TABLE_ROW.default_classes();
+        let th_class = ElementKind::TABLE_HEADER_CELL.default_classes();
+        let td_class = ElementKind::TABLE_CELL.default_classes();
+        sink.render(crate::view! {
+            <div class="kxed-table-scroll">
+                <table class={table_class} data-density="compact" data-stack="narrow">
+                    <thead class={head_class}>
+                        <tr class={row_class}>
+                            @for (idx, entry) in self.entries.iter().enumerate() key=idx {
+                                <th class={th_class} scope="col">{entry.entry().label_text(ctx)}</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (row_idx, item) in items.iter().enumerate() key=row_idx {
+                            <tr class={row_class}>
+                                @for (index, entry) in self.entries.iter().enumerate() key=index {
+                                    <td
+                                        class={td_class}
+                                        data-label={entry.entry().label_text(ctx)}
+                                        data-stack-title={if index == 0 { Some("") } else { None }}
+                                    >
+                                        {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                                            let item_ctx = ctx.for_record(item);
+                                            entry_content(entry.as_ref(), &item_ctx, s);
+                                        })}
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        });
         push_style(
             sink,
             crate::sdui::style!(file: "assets/repeatable-table.css"),
@@ -259,29 +244,27 @@ impl InfolistEntry for RepeatableEntry {
             self.render_table(items, prepared.ctx(), sink);
             return;
         }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_REPEATABLE.default_classes());
-        sink.buf.push_static("\">");
-        for item in items {
-            let item_ctx = prepared.ctx().for_record(item);
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::INFOLIST_REPEATABLE_ITEM.default_classes());
-            sink.buf.push_static("\"><dl class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::INFOLIST.default_classes());
-            sink.buf.push_static("\" data-");
-            sink.buf.push_raw(Surface::DATA);
-            sink.buf.push_static("=\"");
-            sink.buf.push_attr_escaped(Surface::Plain.name());
-            sink.buf.push_static("\">");
-            for entry in &self.entries {
-                render_entry(entry.as_ref(), &item_ctx, sink);
-            }
-            sink.buf.push_static("</dl></div>");
-        }
-        sink.buf.push_static("</div>");
+        let wrapper_class = ElementKind::INFOLIST_REPEATABLE.default_classes();
+        let item_class = ElementKind::INFOLIST_REPEATABLE_ITEM.default_classes();
+        let infolist_class = ElementKind::INFOLIST.default_classes();
+        let surface_name = Surface::Plain.name();
+        let ctx = prepared.ctx();
+        sink.render(crate::view! {
+            <div class={wrapper_class}>
+                @for (idx, item) in items.iter().enumerate() key=idx {
+                    <div class={item_class}>
+                        <dl class={infolist_class} data-kxed-surface={surface_name}>
+                            {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                                let item_ctx = ctx.for_record(item);
+                                for entry in &self.entries {
+                                    render_entry(entry.as_ref(), &item_ctx, s);
+                                }
+                            })}
+                        </dl>
+                    </div>
+                }
+            </div>
+        });
     }
 }
 

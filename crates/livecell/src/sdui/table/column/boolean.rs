@@ -9,7 +9,7 @@ use super::TableColumn;
 use crate::i18n::Locale;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 const EMPTY_DASH: &str = "—";
@@ -201,9 +201,9 @@ pub(crate) fn render_bool_badge(flag: bool, locale: &Locale, sink: &mut RenderSi
 /// 渲染柔和空值占位符 `—`。
 pub(crate) fn render_empty_cell(sink: &mut RenderSink<'_>) {
     push_style(sink, display_style());
-    sink.buf.push_static("<span class=\"kxed-cell-empty\">");
-    sink.buf.push_escaped(EMPTY_DASH);
-    sink.buf.push_static("</span>");
+    sink.render(crate::view! {
+        <span class="kxed-cell-empty">{EMPTY_DASH}</span>
+    });
 }
 
 fn render_colored_badge(color: Color, label: &str, sink: &mut RenderSink<'_>) {
@@ -212,11 +212,9 @@ fn render_colored_badge(color: Color, label: &str, sink: &mut RenderSink<'_>) {
         .class(BADGE)
         .class(color.class())
         .data("variant", "light");
-    sink.buf.push_static("<span");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</span>");
+    sink.render(crate::view! {
+        <span ..&attrs>{label}</span>
+    });
 }
 
 fn render_bool_icon(flag: bool, color: Color, label: &str, sink: &mut RenderSink<'_>) {
@@ -232,11 +230,9 @@ fn render_bool_icon(flag: bool, color: Color, label: &str, sink: &mut RenderSink
         .role("img")
         .aria("label", label)
         .attr("title", label);
-    sink.buf.push_static("<span");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    icon.render_to(sink);
-    sink.buf.push_static("</span>");
+    sink.render(crate::view! {
+        <span ..&attrs>{&icon}</span>
+    });
 }
 
 column_builders!(BooleanColumn);

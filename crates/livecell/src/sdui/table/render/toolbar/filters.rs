@@ -80,38 +80,42 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             render_with_assets(|s| filter.control(&prepared, s));
         controls.push((label, control_html, control_assets));
     }
-    let details_attrs = AttrBag::new().class(ElementKind::TABLE_FILTER_PANEL.default_classes());
-    sink.buf.push_static("<details");
-    details_attrs.write_to(sink.buf);
-    sink.buf.push_static("><summary>");
-    sink.buf
-        .push_escaped(&frame.table.toolbar.filter_texts.label.get(&frame.ctx));
-    if active > 0 {
-        sink.buf
-            .push_static("<span class=\"kxed-table-filter-count\">");
-        sink.buf.push_usize(active);
-        sink.buf.push_static("</span>");
+    let details_class = ElementKind::TABLE_FILTER_PANEL.default_classes();
+    let summary_label = frame.table.toolbar.filter_texts.label.get(&frame.ctx);
+    let field_class = ElementKind::FIELD.default_classes();
+    let label_class = ElementKind::LABEL.default_classes();
+    for (_, _, control_assets) in &controls {
+        sink.assets.extend_assets(control_assets);
     }
-    sink.buf.push_static("</summary><div>");
-    for (label, control_html, control_assets) in controls {
-        sink.assets.extend_assets(&control_assets);
-        if has_matching_inner_label(&control_html, &label) {
-            sink.buf.push_raw(&control_html);
-        } else {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::FIELD.default_classes());
-            sink.buf.push_static("\"><span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::LABEL.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&label);
-            sink.buf.push_static("</span>");
-            sink.buf.push_raw(&control_html);
-            sink.buf.push_static("</div>");
-        }
-    }
-    sink.buf.push_static("</div></details>");
+    let items: Vec<(bool, String, crate::PreEscaped<String>)> = controls
+        .into_iter()
+        .map(|(label, control_html, _)| {
+            let matched = has_matching_inner_label(&control_html, &label);
+            (matched, label, crate::PreEscaped(control_html))
+        })
+        .collect();
+    sink.render(crate::view! {
+        <details class={details_class}>
+            <summary>
+                {&summary_label}
+                @if active > 0 {
+                    <span class="kxed-table-filter-count">{active}</span>
+                }
+            </summary>
+            <div>
+                @for (idx, (matched, label, html)) in items.iter().enumerate() key=idx {
+                    @if *matched {
+                        {html}
+                    } else {
+                        <div class={field_class}>
+                            <span class={label_class}>{label}</span>
+                            {html}
+                        </div>
+                    }
+                }
+            </div>
+        </details>
+    });
     true
 }
 
@@ -130,35 +134,21 @@ pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if tags.is_empty() {
         return;
     }
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_FILTER_INDICATOR.default_classes());
-    sink.buf.push_static("\">");
-    for (text, clear_url) in tags {
-        tag(&text, &clear_url, sink);
-    }
+    let indicator_class = ElementKind::TABLE_FILTER_INDICATOR.default_classes();
+    let tag_class = ElementKind::TAG.default_classes();
     let clear_attrs = AttrBag::new()
         .class(ElementKind::LINK.default_classes())
         .attr("href", frame.state.clear_all_filters_url())
         .data("livecell-navigate", "");
-    sink.buf.push_static("<a");
-    clear_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf
-        .push_escaped(&frame.table.toolbar.filter_texts.clear_all.get(&frame.ctx));
-    sink.buf.push_static("</a></div>");
-}
-
-fn tag(text: &str, clear_url: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::TAG.default_classes())
-        .data("livecell-navigate", "")
-        .attr("href", clear_url);
-    sink.buf.push_static("<a");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(text);
-    sink.buf.push_static("</a>");
+    let clear_all = frame.table.toolbar.filter_texts.clear_all.get(&frame.ctx);
+    sink.render(crate::view! {
+        <div class={indicator_class}>
+            @for (idx, (text, clear_url)) in tags.iter().enumerate() key=idx {
+                <a class={tag_class} data-livecell-navigate="" href={clear_url}>{text}</a>
+            }
+            <a ..&clear_attrs>{&clear_all}</a>
+        </div>
+    });
 }
 
 fn has_matching_inner_label(control_html: &str, label: &str) -> bool {

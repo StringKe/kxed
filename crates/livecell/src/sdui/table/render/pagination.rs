@@ -32,40 +32,41 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if simple {
         nav_attrs = nav_attrs.data("pagination-mode", "simple");
     }
-    sink.buf.push_static("<nav");
-    nav_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if !simple {
-        total_text(frame, sink);
-    }
-    markup::render_list(sink, |s| {
-        step(
-            &texts.previous_label.get(&frame.ctx),
-            previous.as_deref(),
-            Step::Previous,
-            s,
-        );
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         if !simple {
-            if let Some(total) = frame.state.total_pages() {
-                for item in page_items(current, total, AROUND, EDGE) {
-                    match item {
-                        PageItem::Page(page) => page_link(frame, page, page == current, s),
-                        PageItem::Gap => markup::render_gap(s),
+            total_text(frame, s);
+        }
+        markup::render_list(s, |inner| {
+            step(
+                &texts.previous_label.get(&frame.ctx),
+                previous.as_deref(),
+                Step::Previous,
+                inner,
+            );
+            if !simple {
+                if let Some(total) = frame.state.total_pages() {
+                    for item in page_items(current, total, AROUND, EDGE) {
+                        match item {
+                            PageItem::Page(page) => page_link(frame, page, page == current, inner),
+                            PageItem::Gap => markup::render_gap(inner),
+                        }
                     }
                 }
             }
+            step(
+                &texts.next_label.get(&frame.ctx),
+                next.as_deref(),
+                Step::Next,
+                inner,
+            );
+        });
+        if has_size {
+            per_page_select(frame, s);
         }
-        step(
-            &texts.next_label.get(&frame.ctx),
-            next.as_deref(),
-            Step::Next,
-            s,
-        );
     });
-    if has_size {
-        per_page_select(frame, sink);
-    }
-    sink.buf.push_static("</nav>");
+    sink.render(crate::view! {
+        <nav ..&nav_attrs>{&body}</nav>
+    });
     push_style(sink, markup::pagination_style());
 }
 
@@ -92,9 +93,9 @@ fn total_text(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             ("total", number(total)),
         ],
     );
-    sink.buf.push_static("<span class=\"kxed-pagination-total\">");
-    sink.buf.push_escaped(&text);
-    sink.buf.push_static("</span>");
+    sink.render(crate::view! {
+        <span class="kxed-pagination-total">{&text}</span>
+    });
 }
 
 fn step(label: &str, url: Option<&str>, kind: Step, sink: &mut RenderSink<'_>) {

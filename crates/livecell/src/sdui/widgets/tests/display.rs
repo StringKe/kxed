@@ -8,7 +8,7 @@ use crate::sdui::{render_to_string, Color, SchemaNode};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn markup(stat: Stat) -> String {
-    StatWidget::make().stat(stat).render_to_string()
+    super::strip_kx_anchors(&StatWidget::make().stat(stat).render_to_string())
 }
 
 #[test]
@@ -53,13 +53,17 @@ fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
     let yuan = markup(Stat::number("Refund", -345.0).currency("¥"));
     assert!(yuan.contains(">-¥345.00</span>"), "{yuan}");
 
-    let entry = crate::sdui::Infolist::make(serde_json::json!({"amount": -12.5}))
-        .entry(crate::sdui::NumberEntry::make("amount").currency("USD "))
-        .render_to_string();
+    let entry = super::strip_kx_anchors(
+        &crate::sdui::Infolist::make(serde_json::json!({"amount": -12.5}))
+            .entry(crate::sdui::NumberEntry::make("amount").currency("USD "))
+            .render_to_string(),
+    );
     assert!(entry.contains(">-USD 12.50<"), "{entry}");
-    let formatter = crate::sdui::NumberFormatter::make(-12.5)
-        .currency("USD ")
-        .render_to_string();
+    let formatter = super::strip_kx_anchors(
+        &crate::sdui::NumberFormatter::make(-12.5)
+            .currency("USD ")
+            .render_to_string(),
+    );
     assert!(formatter.contains(">-USD 12.50<"), "{formatter}");
 }
 
@@ -160,47 +164,59 @@ fn remaining_time_and_deadlines_format_without_a_clock_dependency() {
 #[test]
 fn kbd_nests_keys_of_a_combination() {
     assert_eq!(
-        Kbd::make("Esc").render_to_string(),
+        super::strip_kx_anchors(&Kbd::make("Esc").render_to_string()),
         "<kbd class=\"kxed-kbd\">Esc</kbd>"
     );
-    let combo = Kbd::keys(["Ctrl", "<K>"]).render_to_string();
+    let combo = super::strip_kx_anchors(&Kbd::keys(["Ctrl", "<K>"]).render_to_string());
     assert_eq!(combo, "<kbd class=\"kxed-kbd-combo\"><kbd class=\"kxed-kbd\">Ctrl</kbd>+<kbd class=\"kxed-kbd\">&lt;K&gt;</kbd></kbd>");
 }
 
 #[test]
 fn highlight_marks_case_insensitive_matches_and_escapes_everything() {
-    let html = render_to_string(|sink| highlight("Kxed <b>kxed</b> Rust", &["KXED", "rust", ""], sink));
+    let html = super::strip_kx_anchors(&render_to_string(|sink| {
+        highlight("Kxed <b>kxed</b> Rust", &["KXED", "rust", ""], sink)
+    }));
     assert_eq!(
         html,
         "<mark class=\"kxed-highlight\">Kxed</mark> &lt;b&gt;<mark class=\"kxed-highlight\">kxed</mark>&lt;/b&gt; <mark class=\"kxed-highlight\">Rust</mark>"
     );
     assert_eq!(
-        render_to_string(|sink| highlight("nothing", &["zzz"], sink)),
+        super::strip_kx_anchors(&render_to_string(|sink| highlight(
+            "nothing",
+            &["zzz"],
+            sink
+        ))),
         "nothing"
     );
 
-    let longest = Highlight::make("abcd")
-        .terms(vec!["ab".to_string(), "abc".to_string()])
-        .render_to_string();
+    let longest = super::strip_kx_anchors(
+        &Highlight::make("abcd")
+            .terms(vec!["ab".to_string(), "abc".to_string()])
+            .render_to_string(),
+    );
     assert_eq!(longest, "<mark class=\"kxed-highlight\">abc</mark>d");
 }
 
 #[test]
 fn spoiler_clips_long_content_behind_an_accessible_toggle() {
-    let html = Spoiler::make("bio")
-        .max_height("8rem")
-        .content(SchemaNode::view("long text"))
-        .render_to_string();
+    let html = super::strip_kx_anchors(
+        &Spoiler::make("bio")
+            .max_height("8rem")
+            .content(SchemaNode::view("long text"))
+            .render_to_string(),
+    );
     assert!(html.contains("style=\"--kxed-spoiler-max:8rem\""));
     assert!(html.contains("id=\"bio-spoiler\" class=\"kxed-spoiler-body kxed-spoiler-clipped\""));
     assert!(html.contains("aria-controls=\"bio-spoiler\""));
     assert!(html.contains("aria-expanded=\"false\""));
     assert!(html.contains(">Show more</button>"));
 
-    let open = Spoiler::make("bio")
-        .expanded(true)
-        .max_height("1rem;position:fixed")
-        .render_to_string();
+    let open = super::strip_kx_anchors(
+        &Spoiler::make("bio")
+            .expanded(true)
+            .max_height("1rem;position:fixed")
+            .render_to_string(),
+    );
     assert!(open.contains("--kxed-spoiler-max:6rem"));
     assert!(!open.contains("position:fixed"));
     assert!(open.contains("aria-expanded=\"true\""));

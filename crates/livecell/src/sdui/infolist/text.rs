@@ -187,11 +187,10 @@ impl InfolistEntry for TextEntry {
                 } else {
                     Color::Gray
                 });
-                sink.buf.push_static("<span class=\"kxed-badge ");
-                sink.buf.push_attr_escaped(color.class());
-                sink.buf.push_static("\" data-variant=\"light\">");
-                sink.buf.push_escaped(&label);
-                sink.buf.push_static("</span>");
+                let class = format!("kxed-badge {}", color.class());
+                sink.render(crate::view! {
+                    <span class={&class} data-variant="light">{&label}</span>
+                });
                 push_style(sink, display_style());
                 return;
             }
@@ -242,11 +241,10 @@ impl InfolistEntry for TextEntry {
             text.push_str(&suffix.get(prepared.ctx()));
         }
         if let Some(color) = mapped_color {
-            sink.buf.push_static("<span class=\"kxed-badge ");
-            sink.buf.push_attr_escaped(color.class());
-            sink.buf.push_static("\" data-variant=\"light\">");
-            sink.buf.push_escaped(&text);
-            sink.buf.push_static("</span>");
+            let class = format!("kxed-badge {}", color.class());
+            sink.render(crate::view! {
+                <span class={&class} data-variant="light">{&text}</span>
+            });
             push_style(sink, display_style());
             return;
         }

@@ -92,23 +92,18 @@ impl TableColumn for ProgressColumn {
                             number_text(ratio(value, self.minimum, self.maximum) * 100.0)
                         ),
                     );
-                let bar_attrs =
-                    AttrBag::new().class(ElementKind::TABLE_PROGRESS_BAR.default_classes());
-                sink.buf.push_static("<span");
-                track_attrs.write_to(sink.buf);
-                sink.buf.push_static("><span");
-                bar_attrs.write_to(sink.buf);
-                sink.buf.push_static("></span></span>");
-                if self.show_value {
-                    let reading_attrs = AttrBag::new()
-                        .class(ElementKind::TABLE_PROGRESS_VALUE.default_classes())
-                        .aria("hidden", "true");
-                    sink.buf.push_static("<span");
-                    reading_attrs.write_to(sink.buf);
-                    sink.buf.push_static(">");
-                    sink.buf.push_escaped(&text);
-                    sink.buf.push_static("</span>");
-                }
+                let bar_class = ElementKind::TABLE_PROGRESS_BAR.default_classes();
+                let reading_class = ElementKind::TABLE_PROGRESS_VALUE.default_classes();
+                let show_value = self.show_value;
+                let text_ref = text.as_str();
+                sink.render(crate::view! {
+                    <span ..&track_attrs>
+                        <span class={bar_class}></span>
+                    </span>
+                    @if show_value {
+                        <span class={reading_class} aria-hidden="true">{text_ref}</span>
+                    }
+                });
             }),
             sink,
         );
@@ -153,20 +148,15 @@ impl TableColumn for RatingColumn {
                     .class(ElementKind::TABLE_RATING.default_classes())
                     .role("img")
                     .aria("label", format!("{} / {}", number_text(value), self.stars));
-                sink.buf.push_static("<span");
-                attrs.write_to(sink.buf);
-                sink.buf.push_static(">");
-                for index in 1..=self.stars {
-                    let mut star =
-                        AttrBag::new().class(ElementKind::TABLE_RATING_STAR.default_classes());
-                    if index <= filled {
-                        star = star.data("filled", "");
-                    }
-                    sink.buf.push_static("<span");
-                    star.write_to(sink.buf);
-                    sink.buf.push_static("></span>");
-                }
-                sink.buf.push_static("</span>");
+                let star_class = ElementKind::TABLE_RATING_STAR.default_classes();
+                let stars = self.stars;
+                sink.render(crate::view! {
+                    <span ..&attrs>
+                        @for index in 1..=stars key=index {
+                            <span class={star_class} data-filled={(index <= filled).then_some("")}></span>
+                        }
+                    </span>
+                });
             }),
             sink,
         );

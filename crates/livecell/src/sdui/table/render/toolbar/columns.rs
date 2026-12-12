@@ -12,26 +12,28 @@ pub(super) fn pin_controls(frame: &Frame<'_>, column: &Column, sink: &mut Render
     let pin_start = frame.ctx.sdui("sdui-table-pin-left");
     let pin_end = frame.ctx.sdui("sdui-table-pin-right");
     let unpin = frame.ctx.sdui("sdui-table-unpin");
-    sink.buf
-        .push_static("<div class=\"kxed-table-column-pin\">");
-    pin_button(
-        frame,
-        column,
-        &pin_start,
-        "start",
-        current == Some(ColumnFixed::Start),
-        sink,
-    );
-    pin_button(
-        frame,
-        column,
-        &pin_end,
-        "end",
-        current == Some(ColumnFixed::End),
-        sink,
-    );
-    pin_button(frame, column, &unpin, "none", current.is_none(), sink);
-    sink.buf.push_static("</div>");
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        pin_button(
+            frame,
+            column,
+            &pin_start,
+            "start",
+            current == Some(ColumnFixed::Start),
+            s,
+        );
+        pin_button(
+            frame,
+            column,
+            &pin_end,
+            "end",
+            current == Some(ColumnFixed::End),
+            s,
+        );
+        pin_button(frame, column, &unpin, "none", current.is_none(), s);
+    });
+    sink.render(crate::view! {
+        <div class="kxed-table-column-pin">{&body}</div>
+    });
 }
 
 fn pin_button(
@@ -57,9 +59,7 @@ fn pin_button(
         )
         .data("livecell-click", frame.state.pin_column_action())
         .data("livecell-params", params.to_string());
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{label}</button>
+    });
 }

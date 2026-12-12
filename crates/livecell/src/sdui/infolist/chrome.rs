@@ -140,12 +140,10 @@ impl<'a> PreparedEntry<'a> {
         if text.is_empty() {
             return;
         }
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_PLACEHOLDER.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_escaped(&text);
-        sink.buf.push_static("</span>");
+        let class = ElementKind::INFOLIST_PLACEHOLDER.default_classes();
+        sink.render(crate::view! {
+            <span class={class}>{&text}</span>
+        });
     }
 
     /// 展示文本的统一出口：空串走 placeholder，非空一律经 `push_escaped` 转义。

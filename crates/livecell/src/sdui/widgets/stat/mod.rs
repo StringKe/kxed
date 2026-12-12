@@ -235,59 +235,49 @@ impl Stat {
             (None, Some(trend)) => Some(trend.color(self.trend_inverse)),
             (None, None) => None,
         };
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::STAT.default_classes());
-        sink.buf.push_static("\"");
-        if let Some(color) = color {
-            // 颜色写在卡片上，数字与 sparkline 走 currentcolor 继承，标签与描述在 CSS 里已固定为 muted。
-            sink.buf.push_static(" style=\"color:");
-            sink.buf.push_attr_escaped(color.text_var());
-            sink.buf.push_static("\"");
-        }
-        if loading {
-            sink.buf.push_static(" aria-busy=\"true\"");
-        }
-        sink.buf.push_static(">");
+        let stat_class = ElementKind::STAT.default_classes();
+        let label_class = ElementKind::STAT_LABEL.default_classes();
+        let desc_class = ElementKind::STAT_DESCRIPTION.default_classes();
+        let icon_class = ElementKind::STAT_ICON.default_classes();
+        // 颜色写在卡片上，数字与 sparkline 走 currentcolor 继承，标签与描述在 CSS 里已固定为 muted。
+        let style = color.map(|color| format!("color:{}", color.text_var()));
+        let aria_busy = loading.then_some("true");
+        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let desc_ref = description.as_deref();
+        let icon = self.icon.as_ref().map(|i| i.get(ctx));
+        let icon_ref = icon.as_ref();
 
-        sink.buf.push_static("<span class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::STAT_LABEL.default_classes());
-        sink.buf.push_static("\">");
-        self.write_label(ctx, sink);
-        sink.buf.push_static("</span>");
+        let label_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            self.write_label(ctx, s);
+        });
+        let main_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            if loading {
+                self.write_skeleton(ctx, s);
+            } else {
+                self.write_value_row(ctx, trend.filter(|_| !compare), s);
+            }
+            if let (Some(trend), Some(label), false) =
+                (trend.filter(|_| compare), &self.trend_label, loading)
+            {
+                self.write_compare(trend, &label.get(ctx), s);
+            }
+            if !loading {
+                self.write_foot(ctx, s);
+            }
+        });
 
-        if loading {
-            self.write_skeleton(ctx, sink);
-        } else {
-            self.write_value_row(ctx, trend.filter(|_| !compare), sink);
-        }
-
-        if let (Some(trend), Some(label), false) =
-            (trend.filter(|_| compare), &self.trend_label, loading)
-        {
-            self.write_compare(trend, &label.get(ctx), sink);
-        }
-        if !loading {
-            self.write_foot(ctx, sink);
-        }
-        if let Some(description) = &self.description {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::STAT_DESCRIPTION.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&description.get(ctx));
-            sink.buf.push_static("</span>");
-        }
-        if let Some(icon) = &self.icon {
-            sink.buf.push_static("<span class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::STAT_ICON.default_classes());
-            sink.buf.push_static("\" aria-hidden=\"true\">");
-            sink.buf.push_raw(icon.get(ctx).as_str());
-            sink.buf.push_static("</span>");
-        }
-        sink.buf.push_static("</div>");
+        sink.render(crate::view! {
+            <div class={stat_class} style={style.as_deref()} aria-busy={aria_busy}>
+                <span class={label_class}>{&label_body}</span>
+                {&main_body}
+                @if let Some(description) = desc_ref {
+                    <span class={desc_class}>{description}</span>
+                }
+                @if let Some(icon) = icon_ref {
+                    <span class={icon_class} aria-hidden="true">{icon}</span>
+                }
+            </div>
+        });
         push_style(sink, super::chrome_style());
     }
 
@@ -300,54 +290,58 @@ impl Stat {
     ) {
         let class = ElementKind::STAT_VALUE.default_classes();
         let has_wrapper = self.prefix.is_some() || self.suffix.is_some() || trend.is_some();
-        if has_wrapper {
-            sink.buf.push_static("<div class=\"kxed-stat-value-row\">");
-            if let Some(trend) = trend {
-                let label = match &self.trend_label {
-                    Some(label) => label.get(ctx),
-                    None => trend.default_label(ctx),
-                };
-                sink.buf.push_static("<span class=\"kxed-stat-trend ");
-                sink.buf.push_attr_escaped(trend.class());
-                sink.buf.push_static("\"><span class=\"kxed-sr-only\">");
-                sink.buf.push_escaped(&label);
-                sink.buf.push_static("</span></span>");
-            }
-            if let Some(prefix) = &self.prefix {
-                sink.buf.push_static("<span class=\"kxed-stat-prefix\">");
-                sink.buf.push_escaped(&prefix.get(ctx));
-                sink.buf.push_static("</span>");
-            }
-        }
-        match &self.value {
+        let write_value = |s: &mut RenderSink<'_>| match &self.value {
             StatValue::Text(text) => {
-                sink.buf.push_static("<span class=\"");
-                sink.buf.push_attr_escaped(class);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&text.get(ctx));
-                sink.buf.push_static("</span>");
+                let text = text.get(ctx);
+                s.render(crate::view! {
+                    <span class={class}>{&text}</span>
+                });
             }
             StatValue::Number(number) => {
-                sink.buf.push_static("<span class=\"");
-                sink.buf.push_attr_escaped(class);
-                sink.buf.push_static("\">");
-                sink.buf.push_escaped(&self.format.format(*number, ctx));
-                sink.buf.push_static("</span>");
+                let formatted = self.format.format(*number, ctx);
+                s.render(crate::view! {
+                    <span class={class}>{&formatted}</span>
+                });
             }
             StatValue::Countdown(countdown) => {
-                countdown.render(class, sink);
-                push_style(sink, display_style());
+                countdown.render(class, s);
+                push_style(s, display_style());
             }
+        };
+        if !has_wrapper {
+            write_value(sink);
+            return;
         }
-        if has_wrapper {
-            if let Some(suffix) = &self.suffix {
-                sink.buf.push_static("<span class=\"kxed-stat-suffix\">");
-                sink.buf.push_escaped(&suffix.get(ctx));
-                sink.buf.push_static("</span>");
-            }
-            sink.buf.push_static("</div>");
-            push_style(sink, display_style());
-        }
+        let trend_info = trend.map(|trend| {
+            let label = match &self.trend_label {
+                Some(label) => label.get(ctx),
+                None => trend.default_label(ctx),
+            };
+            (format!("kxed-stat-trend {}", trend.class()), label)
+        });
+        let trend_ref = trend_info.as_ref();
+        let prefix = self.prefix.as_ref().map(|p| p.get(ctx));
+        let prefix_ref = prefix.as_deref();
+        let suffix = self.suffix.as_ref().map(|s| s.get(ctx));
+        let suffix_ref = suffix.as_deref();
+        let value_view = crate::Lazy::new(write_value);
+        sink.render(crate::view! {
+            <div class="kxed-stat-value-row">
+                @if let Some((trend_class, trend_label)) = trend_ref {
+                    <span class={trend_class}>
+                        <span class="kxed-sr-only">{trend_label}</span>
+                    </span>
+                }
+                @if let Some(prefix) = prefix_ref {
+                    <span class="kxed-stat-prefix">{prefix}</span>
+                }
+                {&value_view}
+                @if let Some(suffix) = suffix_ref {
+                    <span class="kxed-stat-suffix">{suffix}</span>
+                }
+            </div>
+        });
+        push_style(sink, display_style());
     }
 }
 

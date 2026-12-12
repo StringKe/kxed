@@ -116,14 +116,11 @@ impl PreparedColumn<'_> {
             return;
         };
         let write_icon = |sink: &mut RenderSink<'_>| {
-            let attrs = AttrBag::new()
-                .class(ElementKind::TABLE_CELL_ICON.default_classes())
-                .aria("hidden", "true");
-            sink.buf.push_static("<span");
-            attrs.write_to(sink.buf);
-            sink.buf.push_static(">");
-            icon.get(self.ctx()).render_to(sink);
-            sink.buf.push_static("</span>");
+            let class = ElementKind::TABLE_CELL_ICON.default_classes();
+            let icon_html = icon.get(self.ctx());
+            sink.render(crate::view! {
+                <span class={class} aria-hidden="true">{&icon_html}</span>
+            });
         };
         match self.column().icon_position {
             IconPosition::Before => {
@@ -150,12 +147,10 @@ impl PreparedColumn<'_> {
             .attr("type", "button")
             .class(ElementKind::COPY_BUTTON.default_classes())
             .data("livecell-copy", text);
-        sink.buf.push_static("<button");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        sink.buf
-            .push_escaped(&self.column().copy_label.get(self.ctx()));
-        sink.buf.push_static("</button>");
+        let copy_label = self.column().copy_label.get(self.ctx());
+        sink.render(crate::view! {
+            <button ..&attrs>{&copy_label}</button>
+        });
     }
 }
 

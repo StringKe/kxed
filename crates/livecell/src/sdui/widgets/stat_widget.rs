@@ -42,28 +42,30 @@ impl Widget for StatWidget {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::STAT_GRID.default_classes());
-        sink.buf.push_static("\">");
-        for stat in &self.stats {
-            stat.render(ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+        let class = ElementKind::STAT_GRID.default_classes();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            for stat in &self.stats {
+                stat.render(ctx, s);
+            }
+        });
+        sink.render(crate::view! {
+            <div class={class}>{&body}</div>
+        });
     }
 
     fn skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
         if self.stats.is_empty() {
             return false;
         }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::STAT_GRID.default_classes());
-        sink.buf.push_static("\" role=\"status\">");
-        for stat in &self.stats {
-            stat.render_loading(ctx, sink);
-        }
-        sink.buf.push_static("</div>");
+        let class = ElementKind::STAT_GRID.default_classes();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            for stat in &self.stats {
+                stat.render_loading(ctx, s);
+            }
+        });
+        sink.render(crate::view! {
+            <div class={class} role="status">{&body}</div>
+        });
         true
     }
 }

@@ -37,50 +37,43 @@ impl InfolistEntry for KeyValuesEntry {
             return;
         }
         let ctx = prepared.ctx();
-        sink.buf.push_static("<dl class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::INFOLIST_KEY_VALUES.default_classes());
-        sink.buf.push_static("\">");
-        for (key, value) in pairs {
-            write_key(key, sink);
-            write_value(value, ctx, sink);
-        }
-        sink.buf.push_static("</dl>");
+        let class = ElementKind::INFOLIST_KEY_VALUES.default_classes();
+        let rows = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
+            for (key, value) in pairs {
+                write_key(key, sink);
+                write_value(value, ctx, sink);
+            }
+        });
+        sink.render(crate::view! {
+            <dl class={class}>{&rows}</dl>
+        });
     }
 }
 
 /// dt 与 dd 直接挂在键值 `<dl>` 下：主题按两列栅格排它们，中间多一层 wrapper 会让键列失去自适应宽度。
 fn write_key(key: &str, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<dt>");
-    sink.buf.push_escaped(key);
-    sink.buf.push_static("</dt>");
+    sink.render(crate::view! { <dt>{key}</dt> });
 }
 
 fn write_value(value: &Value, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<dd>");
-    match value {
-        Value::Null => write_muted_placeholder(sink),
-        Value::Bool(flag) => {
-            sink.buf
-                .push_escaped(&ctx.sdui(if *flag { "sdui-yes" } else { "sdui-no" }));
-        }
+    let placeholder_class = ElementKind::INFOLIST_PLACEHOLDER.default_classes();
+    let text = match value {
+        Value::Null => None,
+        Value::Bool(flag) => Some(ctx.sdui(if *flag { "sdui-yes" } else { "sdui-no" })),
         other => {
             let text = cell_text(Some(other));
-            if text.is_empty() {
-                write_muted_placeholder(sink);
-            } else {
-                sink.buf.push_escaped(&text);
-            }
+            (!text.is_empty()).then_some(text)
         }
-    }
-    sink.buf.push_static("</dd>");
-}
-
-fn write_muted_placeholder(sink: &mut RenderSink<'_>) {
-    sink.buf.push_static("<span class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::INFOLIST_PLACEHOLDER.default_classes());
-    sink.buf.push_static("\">—</span>");
+    };
+    sink.render(crate::view! {
+        <dd>
+            @if let Some(text) = &text {
+                {text}
+            } else {
+                <span class={placeholder_class}>"—"</span>
+            }
+        </dd>
+    });
 }
 
 entry_builders!(KeyValuesEntry);
@@ -100,7 +93,9 @@ mod tests {
         let infolist = Infolist::make(record).entry(KeyValuesEntry::make("meta"));
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = crate::sdui::infolist::tests::strip_kx_anchors(
+            &infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
+        );
         assert!(zh_html.contains("<dt>enabled</dt><dd>是</dd>"), "{zh_html}");
         assert!(
             zh_html.contains("<dt>archived</dt><dd>否</dd>"),
@@ -114,7 +109,9 @@ mod tests {
         );
 
         let en = Locale::parse("en").unwrap();
-        let en_html = infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = crate::sdui::infolist::tests::strip_kx_anchors(
+            &infolist.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None)),
+        );
         assert!(
             en_html.contains("<dt>enabled</dt><dd>Yes</dd>"),
             "{en_html}"

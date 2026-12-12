@@ -24,48 +24,49 @@ pub(super) fn grouped_rows(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool
     let top_attrs = AttrBag::new()
         .class(ElementKind::TABLE_ROW.default_classes())
         .data("header-level", "group");
-    sink.buf.push_static("<tr");
-    top_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    leading_headers(frame, Some(2), sink);
+    let top_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        leading_headers(frame, Some(2), s);
 
-    let mut idx = 0;
-    while idx < frame.columns.len() {
-        match memberships[idx] {
-            None => {
-                header_cell(frame, idx, frame.columns[idx].column(), Some(2), sink);
-                idx += 1;
-            }
-            Some(group_id) => {
-                let fixed = frame.effective_pin(frame.columns[idx].column());
-                let mut end = idx + 1;
-                while end < frame.columns.len()
-                    && memberships[end] == Some(group_id)
-                    && frame.effective_pin(frame.columns[end].column()) == fixed
-                {
-                    end += 1;
+        let mut idx = 0;
+        while idx < frame.columns.len() {
+            match memberships[idx] {
+                None => {
+                    header_cell(frame, idx, frame.columns[idx].column(), Some(2), s);
+                    idx += 1;
                 }
-                let span = (end - idx) as u32;
-                group_cell(frame, group_id, idx, end, span, fixed, sink);
-                idx = end;
+                Some(group_id) => {
+                    let fixed = frame.effective_pin(frame.columns[idx].column());
+                    let mut end = idx + 1;
+                    while end < frame.columns.len()
+                        && memberships[end] == Some(group_id)
+                        && frame.effective_pin(frame.columns[end].column()) == fixed
+                    {
+                        end += 1;
+                    }
+                    let span = (end - idx) as u32;
+                    group_cell(frame, group_id, idx, end, span, fixed, s);
+                    idx = end;
+                }
             }
         }
-    }
-    actions_header(frame, Some(2), sink);
-    sink.buf.push_static("</tr>");
+        actions_header(frame, Some(2), s);
+    });
 
     let leaf_attrs = AttrBag::new()
         .class(ElementKind::TABLE_ROW.default_classes())
         .data("header-level", "leaf");
-    sink.buf.push_static("<tr");
-    leaf_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for (pos, membership) in memberships.iter().enumerate() {
-        if membership.is_some() {
-            header_cell(frame, pos, frame.columns[pos].column(), None, sink);
+    let leaf_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        for (pos, membership) in memberships.iter().enumerate() {
+            if membership.is_some() {
+                header_cell(frame, pos, frame.columns[pos].column(), None, s);
+            }
         }
-    }
-    sink.buf.push_static("</tr>");
+    });
+
+    sink.render(crate::view! {
+        <tr ..&top_attrs>{&top_body}</tr>
+        <tr ..&leaf_attrs>{&leaf_body}</tr>
+    });
     true
 }
 
@@ -100,11 +101,9 @@ fn group_cell(
         .styled(attrs)
         .attr("scope", "colgroup")
         .attr("colspan", span.to_string());
-    sink.buf.push_static("<th");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(&label);
-    sink.buf.push_static("</th>");
+    sink.render(crate::view! {
+        <th ..&attrs>{&label}</th>
+    });
 }
 
 /// 组头在固定列上的 sticky 偏移与边缘阴影：Start 取组内首列偏移、末列边缘；End 取组内末列偏移、首列边缘。

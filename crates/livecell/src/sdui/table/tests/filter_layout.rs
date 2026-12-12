@@ -59,7 +59,7 @@ fn call(target: &str, param: &str) -> ComponentEvent {
 
 fn html(state: &TableState, layout: FiltersLayout) -> String {
     let context = Render::empty();
-    table(state, layout).render_schema_to_string(&context.ctx())
+    super::support::strip_kx_anchors(&table(state, layout).render_schema_to_string(&context.ctx()))
 }
 
 #[tokio::test]

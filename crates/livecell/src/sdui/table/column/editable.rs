@@ -212,31 +212,24 @@ fn checkbox(
         attrs = attrs.bool_attr("disabled", true);
     }
     if !switch {
-        sink.buf.push_static("<input");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
+        sink.render(crate::view! {
+            <input ..&attrs>
+        });
         return;
     }
     // 轨道与滑块只靠颜色表意，旁边写出「开」或「关」；两段文案都输出，由 `:checked` 兄弟选择器留下当前一段，勾选后服务端回渲染之前文字也不会落后于滑块。
-    let wrap_attrs = AttrBag::new().class(TOGGLE_CELL.default_classes());
-    sink.buf.push_static("<span");
-    wrap_attrs.write_to(sink.buf);
-    sink.buf.push_static("><input");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    for (state_kind, key) in [
-        (ElementKind::TOGGLE_ON, "sdui-toggle-on"),
-        (ElementKind::TOGGLE_OFF, "sdui-toggle-off"),
-    ] {
-        let state_attrs = AttrBag::new().class(state_kind.default_classes());
-        sink.buf.push_static("<span");
-        state_attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
-        sink.buf
-            .push_escaped(&crate::sdui::i18n::msg(key).get(cell.ctx()));
-        sink.buf.push_static("</span>");
-    }
-    sink.buf.push_static("</span>");
+    let wrap_class = TOGGLE_CELL.default_classes();
+    let on_class = ElementKind::TOGGLE_ON.default_classes();
+    let off_class = ElementKind::TOGGLE_OFF.default_classes();
+    let on_text = crate::sdui::i18n::msg("sdui-toggle-on").get(cell.ctx());
+    let off_text = crate::sdui::i18n::msg("sdui-toggle-off").get(cell.ctx());
+    sink.render(crate::view! {
+        <span class={wrap_class}>
+            <input ..&attrs>
+            <span class={on_class}>{&on_text}</span>
+            <span class={off_class}>{&off_text}</span>
+        </span>
+    });
 }
 
 /// 文本输入列。默认 500ms 静默后回传，逐字输入不会每敲一下就发一次。
@@ -279,9 +272,9 @@ impl TableColumn for TextInputColumn {
         if self.edit.is_disabled(cell.ctx()) {
             attrs = attrs.bool_attr("disabled", true);
         }
-        sink.buf.push_static("<input");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static(">");
+        sink.render(crate::view! {
+            <input ..&attrs>
+        });
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {

@@ -189,34 +189,14 @@ impl WidgetChrome {
             stale,
             ..
         } = shown;
-        sink.buf.push_static("<section class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::WIDGET.default_classes());
-        sink.buf.push_static("\"");
-        if span > 1 {
-            sink.buf.push_static(" style=\"--kxed-widget-span:");
-            sink.buf.push_u64(u64::from(span));
-            sink.buf.push_static("\"");
-        }
-        if let Some(name) = status::state_name(&state) {
-            sink.buf.push_static(" data-state=\"");
-            sink.buf.push_attr_escaped(name);
-            sink.buf.push_static("\"");
-        }
-        if state == ViewState::Loading {
-            sink.buf.push_static(" aria-busy=\"true\"");
-        }
-        if stale {
-            sink.buf.push_static(" data-kxed-stale=\"true\"");
-        }
-        if let Some(push) = self.push_transport {
-            sink.buf.push_static(" data-livecell-push=\"");
-            sink.buf.push_attr_escaped(push.as_str());
-            sink.buf.push_static("\"");
-        }
-        sink.buf.push_static(">");
-
-        self.write_header(ctx, updated, stale, sink);
+        let widget_class = ElementKind::WIDGET.default_classes();
+        let body_class = ElementKind::WIDGET_BODY.default_classes();
+        let footer_class = ElementKind::WIDGET_FOOTER.default_classes();
+        let span_style = (span > 1).then(|| format!("--kxed-widget-span:{span}"));
+        let state_attr = status::state_name(&state);
+        let aria_busy = (state == ViewState::Loading).then_some("true");
+        let stale_attr = stale.then_some("true");
+        let push_attr = self.push_transport.map(|push| push.as_str());
 
         let hook_ctx = ctx.render_ctx().map(|render_ctx| {
             match (self.id.as_deref(), render_ctx.hook_runtime()) {
@@ -229,28 +209,44 @@ impl WidgetChrome {
         let payload = HookPayload::Widget {
             kind: self.kind.unwrap_or("widget"),
         };
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::WIDGET_BODY.default_classes());
-        sink.buf.push_static("\">");
-        if let Some(rc) = hook_ctx.as_ref() {
-            rc.render_hook_to(DashboardHook::WidgetBodyBefore, payload, sink);
-        }
-        body.render_to(sink);
-        sink.buf.push_static("</div>");
 
-        if let Some(content) = &self.footer {
-            sink.buf.push_static("<div class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::WIDGET_FOOTER.default_classes());
-            sink.buf.push_static("\">");
-            content.render_schema(ctx, sink);
-            sink.buf.push_static("</div>");
-        }
-        if let Some(rc) = hook_ctx.as_ref() {
-            rc.render_hook_to(DashboardHook::WidgetFooterAfter, payload, sink);
-        }
-        sink.buf.push_static("</section>");
+        let header = Lazy::new(|s: &mut RenderSink<'_>| {
+            self.write_header(ctx, updated, stale, s);
+        });
+        let body_content = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(rc) = hook_ctx.as_ref() {
+                rc.render_hook_to(DashboardHook::WidgetBodyBefore, payload, s);
+            }
+            body.render_to(s);
+        });
+        let footer_content = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(content) = &self.footer {
+                let inner = Lazy::new(|inner_sink: &mut RenderSink<'_>| {
+                    content.render_schema(ctx, inner_sink);
+                });
+                s.render(crate::view! {
+                    <div class={footer_class}>{&inner}</div>
+                });
+            }
+            if let Some(rc) = hook_ctx.as_ref() {
+                rc.render_hook_to(DashboardHook::WidgetFooterAfter, payload, s);
+            }
+        });
+
+        sink.render(crate::view! {
+            <section
+                class={widget_class}
+                style={span_style.as_deref()}
+                data-state={state_attr}
+                aria-busy={aria_busy}
+                data-kxed-stale={stale_attr}
+                data-livecell-push={push_attr}
+            >
+                {&header}
+                <div class={body_class}>{&body_content}</div>
+                {&footer_content}
+            </section>
+        });
         push_style(sink, super::chrome_style());
     }
 
@@ -272,37 +268,33 @@ impl WidgetChrome {
         if heading.is_none() && description.is_none() && !has_extra {
             return;
         }
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::WIDGET_HEADER.default_classes());
-        sink.buf.push_static("\">");
-        if let Some(heading) = heading {
-            sink.buf.push_static("<h2 class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::WIDGET_HEADING.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&heading);
-            sink.buf.push_static("</h2>");
-        }
-        if let Some(description) = description {
-            sink.buf.push_static("<p class=\"");
-            sink.buf
-                .push_attr_escaped(ElementKind::WIDGET_DESCRIPTION.default_classes());
-            sink.buf.push_static("\">");
-            sink.buf.push_escaped(&description);
-            sink.buf.push_static("</p>");
-        }
-        if has_extra {
-            sink.buf.push_static("<div class=\"kxed-widget-extra\">");
+        let header_class = ElementKind::WIDGET_HEADER.default_classes();
+        let heading_class = ElementKind::WIDGET_HEADING.default_classes();
+        let desc_class = ElementKind::WIDGET_DESCRIPTION.default_classes();
+        let heading_ref = heading.as_deref();
+        let desc_ref = description.as_deref();
+        let extra_content = Lazy::new(|s: &mut RenderSink<'_>| {
             if has_note {
-                status::write_freshness(ctx, updated, stale, sink);
+                status::write_freshness(ctx, updated, stale, s);
             }
             if let Some(extra) = &self.extra {
-                extra.render_schema(ctx, sink);
+                extra.render_schema(ctx, s);
             }
-            sink.buf.push_static("</div>");
-        }
-        sink.buf.push_static("</div>");
+        });
+        let extra_ref = &extra_content;
+        sink.render(crate::view! {
+            <div class={header_class}>
+                @if let Some(heading) = heading_ref {
+                    <h2 class={heading_class}>{heading}</h2>
+                }
+                @if let Some(description) = desc_ref {
+                    <p class={desc_class}>{description}</p>
+                }
+                @if has_extra {
+                    <div class="kxed-widget-extra">{extra_ref}</div>
+                }
+            </div>
+        });
     }
 }
 

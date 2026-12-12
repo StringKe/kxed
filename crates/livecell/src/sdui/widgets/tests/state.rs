@@ -68,6 +68,7 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
                 .state(ViewState::Error("Refunds are unavailable".into())),
         )
         .render_to_string();
+    let markup = super::strip_kx_anchors(&markup);
 
     let ready = card(&markup, "Revenue");
     assert!(ready.contains("$ 0.00"), "{ready}");
@@ -104,7 +105,7 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
 
 #[test]
 fn the_header_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
-    let fresh = revenue().updated_at(reading_time()).render_to_string();
+    let fresh = super::strip_kx_anchors(&revenue().updated_at(reading_time()).render_to_string());
     assert!(
         fresh.contains("<div class=\"kxed-widget-extra\"><span class=\"kxed-widget-updated\">"),
         "{fresh}"
@@ -113,19 +114,21 @@ fn the_header_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
     assert_local_time(&fresh, "Updated");
     assert!(!fresh.contains("data-kxed-stale"), "{fresh}");
 
-    let stale = revenue()
-        .updated_at(reading_time())
-        .stale(true)
-        .render_to_string();
+    let stale = super::strip_kx_anchors(
+        &revenue()
+            .updated_at(reading_time())
+            .stale(true)
+            .render_to_string(),
+    );
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
     assert_local_time(&stale, "May be out of date; updated");
     assert!(stale.contains("$ 0.00"), "{stale}");
 
-    let unknown = revenue().stale(true).render_to_string();
+    let unknown = super::strip_kx_anchors(&revenue().stale(true).render_to_string());
     assert!(unknown.contains(">May be out of date</span>"), "{unknown}");
     assert!(!unknown.contains("<time"), "{unknown}");
 
-    let plain = revenue().render_to_string();
+    let plain = super::strip_kx_anchors(&revenue().render_to_string());
     assert!(!plain.contains("kxed-widget-footer"), "{plain}");
 }
 
@@ -149,9 +152,9 @@ impl Widget for Hosted {
 #[test]
 fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
     let render = |status| {
-        render_to_string(|sink| {
+        super::strip_kx_anchors(&render_to_string(|sink| {
             render_widget(&Hosted(revenue(), status), &ClosureCtx::empty(), sink)
-        })
+        }))
     };
     let denied = render(WidgetStatus::new(ViewState::Forbidden));
     assert!(denied.contains("data-state=\"forbidden\""), "{denied}");
@@ -171,9 +174,9 @@ fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
 #[test]
 fn a_failed_card_with_a_retry_action_offers_a_button_that_reloads_only_itself() {
     let render = |status| {
-        render_to_string(|sink| {
+        super::strip_kx_anchors(&render_to_string(|sink| {
             render_widget(&Hosted(revenue(), status), &ClosureCtx::empty(), sink)
-        })
+        }))
     };
     let failed = render(
         WidgetStatus::new(ViewState::Error(String::new()))

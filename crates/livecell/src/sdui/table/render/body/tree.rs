@@ -49,21 +49,21 @@ fn detail_row(frame: &Frame<'_>, record: &Record, sink: &mut RenderSink<'_>) {
         .class(ElementKind::TABLE_ROW.default_classes())
         .class(ElementKind::TABLE_EXPANDED_ROW.default_classes())
         .data("livecell-key", format!("detail:{}", record.key()));
-    sink.buf.push_static("<tr");
-    tr_attrs.write_to(sink.buf);
-    sink.buf.push_static("><td class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_EXPANDED_CELL.default_classes());
-    sink.buf.push_static("\" colspan=\"");
-    sink.buf.push_u64(u64::from(frame.span()));
-    sink.buf.push_static("\">");
-    render(
-        &ExpandedRow {
-            ctx,
-            record,
-            detail,
-        },
-        sink,
-    );
-    sink.buf.push_static("</td></tr>");
+    let cell_class = ElementKind::TABLE_EXPANDED_CELL.default_classes();
+    let colspan = frame.span().to_string();
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        render(
+            &ExpandedRow {
+                ctx,
+                record,
+                detail,
+            },
+            s,
+        );
+    });
+    sink.render(crate::view! {
+        <tr ..&tr_attrs>
+            <td class={cell_class} colspan={&colspan}>{&body}</td>
+        </tr>
+    });
 }

@@ -5,7 +5,9 @@ use crate::sdui::{RouteSkeleton, SchemaComponentExt};
 async fn render(build: impl FnOnce(Table) -> Table) -> String {
     let state = users(2).await;
     let context = Render::empty();
-    build(Table::make(&state)).render_schema_to_string(&context.ctx())
+    super::support::strip_kx_anchors(
+        &build(Table::make(&state)).render_schema_to_string(&context.ctx()),
+    )
 }
 
 #[tokio::test]

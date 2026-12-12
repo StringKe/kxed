@@ -42,58 +42,57 @@ pub(super) fn render(
             row_attrs = draggable(row_attrs, index, record.key());
         }
     }
-    sink.buf.push_static("<tr");
-    row_attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    let mut lead = 0;
-    if frame.reorderable {
-        match index {
-            Some(index) => reorder_cell(frame, lead, index, record.key(), sink),
-            None => {
-                sink.buf.push_static("<td");
-                frame
-                    .lead(lead, ElementKind::TABLE_REORDER_HANDLE)
-                    .write_to(sink.buf);
-                sink.buf.push_static("></td>");
+    let row_body = Lazy::new(|s: &mut RenderSink<'_>| {
+        let mut lead = 0;
+        if frame.reorderable {
+            match index {
+                Some(index) => reorder_cell(frame, lead, index, record.key(), s),
+                None => {
+                    let attrs = frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE);
+                    s.render(crate::view! { <td ..&attrs></td> });
+                }
             }
+            lead += 1;
         }
-        lead += 1;
-    }
-    if frame.is_expandable() {
-        expand_cell(frame, lead, record, sink);
-        lead += 1;
-    }
-    if frame.table.rows.selectable {
-        select_cell(frame, lead, record, check, sink);
-    }
-    // 整行点击行为只落在标题列上：其余列是正文色的纯文本，不是一整行蓝色链接。
-    let title = frame.stack_title();
-    let plain = RecordLink::default();
-    for (position, column) in frame.columns.iter().enumerate() {
-        let tree = (frame.tree && position == 0).then_some(depth);
-        let link = if Some(position) == title {
-            &link
-        } else {
-            &plain
-        };
-        cell(frame, position, *column, &row_ctx, record, link, tree, sink);
-    }
-    if let Some(source) = &frame.table.rows.actions {
-        let actions_name = format!("{}.{}", frame.field_root, record.key());
-        let actions_ctx = row_ctx.for_field(&actions_name, row_ctx.state());
-        let attributes = frame
-            .actions_sticky()
-            .styled(AttrBag::new().class(ElementKind::TABLE_CELL.default_classes()));
-        sink.buf.push_static("<td");
-        attributes.write_to(sink.buf);
-        sink.buf.push_static("><div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::TABLE_ROW_ACTIONS.default_classes());
-        sink.buf.push_static("\">");
-        source.get(&actions_ctx).render(&actions_ctx, sink);
-        sink.buf.push_static("</div></td>");
-    }
-    sink.buf.push_static("</tr>");
+        if frame.is_expandable() {
+            expand_cell(frame, lead, record, s);
+            lead += 1;
+        }
+        if frame.table.rows.selectable {
+            select_cell(frame, lead, record, check, s);
+        }
+        // 整行点击行为只落在标题列上：其余列是正文色的纯文本，不是一整行蓝色链接。
+        let title = frame.stack_title();
+        let plain = RecordLink::default();
+        for (position, column) in frame.columns.iter().enumerate() {
+            let tree = (frame.tree && position == 0).then_some(depth);
+            let link = if Some(position) == title {
+                &link
+            } else {
+                &plain
+            };
+            cell(frame, position, *column, &row_ctx, record, link, tree, s);
+        }
+        if let Some(source) = &frame.table.rows.actions {
+            let actions_name = format!("{}.{}", frame.field_root, record.key());
+            let actions_ctx = row_ctx.for_field(&actions_name, row_ctx.state());
+            let attributes = frame
+                .actions_sticky()
+                .styled(AttrBag::new().class(ElementKind::TABLE_CELL.default_classes()));
+            let actions_class = ElementKind::TABLE_ROW_ACTIONS.default_classes();
+            let actions_body = Lazy::new(|inner: &mut RenderSink<'_>| {
+                source.get(&actions_ctx).render(&actions_ctx, inner);
+            });
+            s.render(crate::view! {
+                <td ..&attributes>
+                    <div class={actions_class}>{&actions_body}</div>
+                </td>
+            });
+        }
+    });
+    sink.render(crate::view! {
+        <tr ..&row_attrs>{&row_body}</tr>
+    });
 }
 
 /// `tree` 是首列在树里的深度：首列按深度缩进，并在内容前放展开按钮或等宽占位。
@@ -140,25 +139,29 @@ fn cell(
     } else {
         None
     };
-    sink.buf.push_static("<td");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    if tree.is_some() {
-        tree_toggle(frame, record, sink);
-    }
-    if let Some(text) = &chrome.description_above {
-        write_description(&text.get(ctx), sink);
-    }
-    if let Some((html, assets)) = buffered_content {
-        sink.assets.extend_assets(&assets);
-        sink.buf.push_raw(&html);
-    } else {
-        prepared.wrap_cell_tooltip(Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)), sink);
-    }
-    if let Some(text) = &chrome.description_below {
-        write_description(&text.get(ctx), sink);
-    }
-    sink.buf.push_static("</td>");
+    let cell_body = Lazy::new(|s: &mut RenderSink<'_>| {
+        if tree.is_some() {
+            tree_toggle(frame, record, s);
+        }
+        if let Some(text) = &chrome.description_above {
+            write_description(&text.get(ctx), s);
+        }
+        if let Some((html, assets)) = &buffered_content {
+            s.assets.extend_assets(assets);
+            s.buf.push_raw(html);
+        } else {
+            prepared.wrap_cell_tooltip(
+                Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)),
+                s,
+            );
+        }
+        if let Some(text) = &chrome.description_below {
+            write_description(&text.get(ctx), s);
+        }
+    });
+    sink.render(crate::view! {
+        <td ..&attrs>{&cell_body}</td>
+    });
     push_assets(sink, &chrome.assets);
 }
 
@@ -166,12 +169,10 @@ fn write_description(text: &str, sink: &mut RenderSink<'_>) {
     if text.is_empty() {
         return;
     }
-    sink.buf.push_static("<div class=\"");
-    sink.buf
-        .push_attr_escaped(ElementKind::TABLE_DESCRIPTION.default_classes());
-    sink.buf.push_static("\">");
-    sink.buf.push_escaped(text);
-    sink.buf.push_static("</div>");
+    let class = ElementKind::TABLE_DESCRIPTION.default_classes();
+    sink.render(crate::view! {
+        <div class={class}>{text}</div>
+    });
 }
 
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
@@ -198,19 +199,17 @@ fn toggle_button(
             json!({ SET_TOGGLE: key }).to_string(),
         )
         .data("livecell-optimistic", "false");
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static("></button>");
+    sink.render(crate::view! {
+        <button ..&attrs></button>
+    });
 }
 
 fn tree_toggle(frame: &Frame<'_>, record: &Record, sink: &mut RenderSink<'_>) {
     if !record.has_children() {
-        let attrs = AttrBag::new()
-            .class(ElementKind::TABLE_TREE_TOGGLE.default_classes())
-            .aria("hidden", "true");
-        sink.buf.push_static("<span");
-        attrs.write_to(sink.buf);
-        sink.buf.push_static("></span>");
+        let class = ElementKind::TABLE_TREE_TOGGLE.default_classes();
+        sink.render(crate::view! {
+            <span class={class} aria-hidden="true"></span>
+        });
         return;
     }
     let open = frame.state.is_expanded(record.key());
@@ -225,11 +224,13 @@ fn tree_toggle(frame: &Frame<'_>, record: &Record, sink: &mut RenderSink<'_>) {
 
 fn expand_cell(frame: &Frame<'_>, lead: u32, record: &Record, sink: &mut RenderSink<'_>) {
     let open = frame.state.is_detail_open(record.key());
-    sink.buf.push_static("<td");
-    frame.lead(lead, ElementKind::TABLE_CELL).write_to(sink.buf);
-    sink.buf.push_static(">");
-    toggle_button(frame, frame.state.details_target(), record.key(), open, sink);
-    sink.buf.push_static("</td>");
+    let attrs = frame.lead(lead, ElementKind::TABLE_CELL);
+    let body = Lazy::new(|s: &mut RenderSink<'_>| {
+        toggle_button(frame, frame.state.details_target(), record.key(), open, s);
+    });
+    sink.render(crate::view! {
+        <td ..&attrs>{&body}</td>
+    });
 }
 
 /// 整行点击行为：URL 优先于动作，能写成地址的行为要保持可分享、可回退。
@@ -278,20 +279,20 @@ fn reorder_cell(
     let up = &frame.row_labels.move_up;
     let down = &frame.row_labels.move_down;
     let moves = |to: usize| json!([index, to, key]);
-    sink.buf.push_static("<td");
-    frame
-        .lead(lead, ElementKind::TABLE_REORDER_HANDLE)
-        .write_to(sink.buf);
-    sink.buf.push_static(">");
-    step(frame, up, moves(index.saturating_sub(1)), index > 0, sink);
-    step(
-        frame,
-        down,
-        moves(index.saturating_add(1)),
-        index < last,
-        sink,
-    );
-    sink.buf.push_static("</td>");
+    let attrs = frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE);
+    let body = Lazy::new(|s: &mut RenderSink<'_>| {
+        step(frame, up, moves(index.saturating_sub(1)), index > 0, s);
+        step(
+            frame,
+            down,
+            moves(index.saturating_add(1)),
+            index < last,
+            s,
+        );
+    });
+    sink.render(crate::view! {
+        <td ..&attrs>{&body}</td>
+    });
 }
 
 fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool, sink: &mut RenderSink<'_>) {
@@ -308,11 +309,9 @@ fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool, sink: &mut
             .boolean("disabled", true)
             .attr("type", "button")
     };
-    sink.buf.push_static("<button");
-    attrs.write_to(sink.buf);
-    sink.buf.push_static(">");
-    sink.buf.push_escaped(label);
-    sink.buf.push_static("</button>");
+    sink.render(crate::view! {
+        <button ..&attrs>{label}</button>
+    });
 }
 
 /// 普通表格的选择框按 array 形状回传：浏览器在 `data-livecell-field` 范围内收集同一条 model 上全部勾中的 value。树形表格改发切换意图，父子联动由服务端按应用时的树计算，半选渲染成 indeterminate。
@@ -349,9 +348,10 @@ fn select_cell(
             .data("livecell-value", "array");
     }
     control = control.attr("type", "checkbox").attr("value", record.key());
-    sink.buf.push_static("<td");
-    frame.lead(lead, ElementKind::TABLE_CELL).write_to(sink.buf);
-    sink.buf.push_static("><input");
-    control.write_to(sink.buf);
-    sink.buf.push_static("></td>");
+    let td_attrs = frame.lead(lead, ElementKind::TABLE_CELL);
+    sink.render(crate::view! {
+        <td ..&td_attrs>
+            <input ..&control>
+        </td>
+    });
 }
