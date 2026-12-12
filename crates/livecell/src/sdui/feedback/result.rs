@@ -2,7 +2,7 @@
 
 use super::{feedback_style, illustration};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {
@@ -176,27 +176,31 @@ impl ResultView {
     }
 
     fn render_figure(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let attrs = AttrBag::new()
-            .class("kxed-result-icon")
-            .aria("hidden", "true");
         let code = self.status_code.as_deref().or_else(|| self.status.code());
-        write_el(sink, "div", &attrs, |s| match (&self.icon, code) {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| match (&self.icon, code) {
             (Some(icon), _) => {
                 let html = icon.get(ctx);
                 s.buf.push_raw(&html.0);
             }
             (None, Some(code)) => {
-                if let Some(art) = illustration::art(self.status) {
-                    s.buf.push_raw(&art.0);
+                let art = illustration::art(self.status);
+                crate::view! {
+                    @if let Some(ref art) = art {
+                        {PreEscaped(art.0.as_str())}
+                    }
+                    <span class="kxed-result-code">{code}</span>
                 }
-                let code_attrs = AttrBag::new().class("kxed-result-code");
-                write_el(s, "span", &code_attrs, |s2| s2.buf.push_escaped(code));
+                .render_to(s);
             }
             (None, None) => {
                 let icon = glyph(self.status);
                 s.buf.push_raw(&icon.0);
             }
         });
+        crate::view! {
+            <div class="kxed-result-icon" aria-hidden="true">{body}</div>
+        }
+        .render_to(sink);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -212,31 +216,39 @@ impl ResultView {
         if self.full_page {
             attrs = attrs.data("full-page", "true");
         }
-        write_el(sink, "section", &attrs, |s| {
-            self.render_figure(ctx, s);
-            let title_attrs = AttrBag::new().class("kxed-result-title");
-            let heading_tag = if self.page_heading { "h1" } else { "h2" };
-            write_el(s, heading_tag, &title_attrs, |s2| {
-                s2.buf.push_escaped(&title);
-            });
-            if let Some(subtitle) = &self.subtitle {
-                let sub_attrs = AttrBag::new().class("kxed-result-subtitle");
-                let text = subtitle.get(ctx);
-                write_el(s, "p", &sub_attrs, |s2| s2.buf.push_escaped(&text));
-            }
-            if let Some(extra) = &self.extra {
-                let extra_attrs = AttrBag::new().class("kxed-result-extra");
-                write_el(s, "div", &extra_attrs, |s2| {
-                    extra.get(ctx).render(ctx, s2);
-                });
-            }
-            if let Some(content) = &self.content {
-                let content_attrs = AttrBag::new().class("kxed-result-content");
-                write_el(s, "div", &content_attrs, |s2| {
-                    content.get(ctx).render(ctx, s2);
-                });
-            }
+        let subtitle = self.subtitle.as_ref().map(|s| s.get(ctx));
+        let figure = Lazy::new(|s: &mut RenderSink<'_>| self.render_figure(ctx, s));
+        let extra_view = self.extra.as_ref().map(|extra| {
+            Lazy::new(|s: &mut RenderSink<'_>| {
+                extra.get(ctx).render(ctx, s);
+            })
         });
+        let content_view = self.content.as_ref().map(|content| {
+            Lazy::new(|s: &mut RenderSink<'_>| {
+                content.get(ctx).render(ctx, s);
+            })
+        });
+        let title_ref = title.as_str();
+        crate::view! {
+            <section ..attrs>
+                {figure}
+                @if self.page_heading {
+                    <h1 class="kxed-result-title">{title_ref}</h1>
+                } else {
+                    <h2 class="kxed-result-title">{title_ref}</h2>
+                }
+                @if let Some(ref text) = subtitle {
+                    <p class="kxed-result-subtitle">{text}</p>
+                }
+                @if let Some(ref extra_view) = extra_view {
+                    <div class="kxed-result-extra">{extra_view}</div>
+                }
+                @if let Some(ref content_view) = content_view {
+                    <div class="kxed-result-content">{content_view}</div>
+                }
+            </section>
+        }
+        .render_to(sink);
         push_style(sink, feedback_style());
     }
 }

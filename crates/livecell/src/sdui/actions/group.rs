@@ -5,7 +5,7 @@ use super::chrome::ActionChrome;
 use super::Action;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, HtmlBuffer, RenderSink};
+use crate::sdui::{push_assets, HtmlBuffer, Lazy, RenderSink, RenderSsr};
 
 /// 菜单面板相对触发按钮的对齐方向。分组按它选 `MenuPlacement`；账户菜单与租户切换的面板仍用 `style` 给出的 inline 定位，`End` 是它们的默认定位，因此不写样式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,12 +115,15 @@ impl ActionGroup {
             self.render_overflow(ctx, 0, sink);
             return;
         }
-        let attrs = AttrBag::new().class(ElementKind::ACTION_GROUP.default_classes());
-        write_el(sink, "div", &attrs, |sink| {
+        let items = Lazy::new(|sink: &mut RenderSink<'_>| {
             for action in &self.actions {
                 action.render_with_context(ctx, sink);
             }
         });
+        crate::view! {
+            <div class={ElementKind::ACTION_GROUP.default_classes()}>{items}</div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.chrome.assets);
     }
 
@@ -142,24 +145,33 @@ impl ActionGroup {
                 folded.push(MenuItem::action(action.clone()));
             }
         }
-        let mut attrs = AttrBag::new().class(ElementKind::ACTION_GROUP.default_classes());
-        if let Some(key) = &self.key {
-            attrs = attrs.data("livecell-key", format!("action-group:{}", key.get(ctx)));
-        }
-        write_el(sink, "div", &attrs, |sink| {
+        let livecell_key = self
+            .key
+            .as_ref()
+            .map(|key| format!("action-group:{}", key.get(ctx)));
+        let menu = (!folded.is_empty()).then(|| {
+            let mut menu = Menu::from_chrome(self.chrome.clone())
+                .items(folded)
+                .placement(self.alignment.menu_placement());
+            if let Some(key) = &self.key {
+                menu = menu.key(format!("action-group-{}", key.get(ctx)));
+            }
+            menu
+        });
+        let body = Lazy::new(|sink: &mut RenderSink<'_>| {
             for item in &inline {
                 sink.buf.push_raw(item);
             }
-            if !folded.is_empty() {
-                let mut menu = Menu::from_chrome(self.chrome.clone())
-                    .items(folded)
-                    .placement(self.alignment.menu_placement());
-                if let Some(key) = &self.key {
-                    menu = menu.key(format!("action-group-{}", key.get(ctx)));
-                }
+            if let Some(menu) = &menu {
                 menu.render_with_context(ctx, sink);
             }
         });
+        crate::view! {
+            <div class={ElementKind::ACTION_GROUP.default_classes()} data-livecell-key=livecell_key>
+                {body}
+            </div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.chrome.assets);
     }
 }

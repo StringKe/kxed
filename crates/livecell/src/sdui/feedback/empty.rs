@@ -2,7 +2,7 @@
 
 use super::feedback_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{push_style, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 pub struct EmptyState {
     title: Option<Closure<String>>,
@@ -59,35 +59,39 @@ impl EmptyState {
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let mut attrs = AttrBag::new().class("kxed-empty");
-        if self.simple {
-            attrs = attrs.class("kxed-empty-simple");
-        }
-        write_el(sink, "div", &attrs, |s| {
-            let icon = self.icon.as_ref().map_or_else(tray, |icon| icon.get(ctx));
-            let icon_attrs = AttrBag::new()
-                .class("kxed-empty-icon")
-                .aria("hidden", "true");
-            write_el(s, "div", &icon_attrs, |s2| s2.buf.push_raw(&icon.0));
-            if !self.simple {
-                if let Some(title) = &self.title {
-                    let title_attrs = AttrBag::new().class("kxed-empty-title");
-                    let title = title.get(ctx);
-                    write_el(s, "p", &title_attrs, |s2| s2.buf.push_escaped(&title));
-                }
-            }
-            let description = self.description.get(ctx);
-            if !description.is_empty() {
-                let desc_attrs = AttrBag::new().class("kxed-empty-description");
-                write_el(s, "p", &desc_attrs, |s2| s2.buf.push_escaped(&description));
-            }
-            if let Some(actions) = &self.actions {
-                let actions_attrs = AttrBag::new().class("kxed-empty-actions");
-                write_el(s, "div", &actions_attrs, |s2| {
-                    actions.get(ctx).render(ctx, s2);
-                });
-            }
+        let class = if self.simple {
+            "kxed-empty kxed-empty-simple"
+        } else {
+            "kxed-empty"
+        };
+        let icon = self.icon.as_ref().map_or_else(tray, |icon| icon.get(ctx));
+        let title = if !self.simple {
+            self.title.as_ref().map(|title| title.get(ctx))
+        } else {
+            None
+        };
+        let description = self.description.get(ctx);
+        let actions_view = self.actions.as_ref().map(|actions| {
+            Lazy::new(|s: &mut RenderSink<'_>| {
+                actions.get(ctx).render(ctx, s);
+            })
         });
+        let description_ref = description.as_str();
+        crate::view! {
+            <div class={class}>
+                <div class="kxed-empty-icon" aria-hidden="true">{icon}</div>
+                @if let Some(ref title) = title {
+                    <p class="kxed-empty-title">{title}</p>
+                }
+                @if !description_ref.is_empty() {
+                    <p class="kxed-empty-description">{description_ref}</p>
+                }
+                @if let Some(ref actions_view) = actions_view {
+                    <div class="kxed-empty-actions">{actions_view}</div>
+                }
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, feedback_style());
     }
 }

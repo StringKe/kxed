@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaSource,
 };
-use crate::sdui::{push_assets, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_assets, Assets, Lazy, RenderSink, RenderSsr};
 
 pub struct Group {
     schema: SchemaSource,
@@ -51,13 +51,14 @@ impl Group {
         if !self.visible.get(ctx) {
             return;
         }
-        let mut attrs = AttrBag::new().class(ElementKind::GROUP.default_classes());
-        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            attrs = attrs.attr("style", style);
-        }
-        write_el(sink, "div", &attrs, |s| {
+        let style = style_attribute(span_declarations(&self.span, ctx));
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
         });
+        crate::view! {
+            <div class={ElementKind::GROUP.default_classes()} style=style>{body}</div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.assets);
     }
 }

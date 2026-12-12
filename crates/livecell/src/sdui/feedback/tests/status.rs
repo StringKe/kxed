@@ -91,7 +91,7 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
         .find("data-livecell-click=\"reloadOrders\"")
         .expect("retry call");
     assert!(extra < call, "{html}");
-    assert!(html.contains(">Try again</button>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Try again<!--/kx:t--></button>"), "{html}");
     assert!(
         !view(ViewState::Error("Network unavailable".to_string())).contains("kxed-result-extra")
     );

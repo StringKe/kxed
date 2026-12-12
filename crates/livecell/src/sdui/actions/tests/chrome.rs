@@ -46,12 +46,17 @@ fn chrome_decorations_reach_button_and_link_alike() {
         .render_to_string();
     assert!(!button.contains(" title="), "{button}");
     assert!(button.contains("role=\"tooltip\""), "{button}");
-    assert!(button.contains(">Remove the record</span>"), "{button}");
-    assert!(button.contains("kxed-action-tooltip"), "{button}");
     assert!(
-        button.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>")
+        button.contains("<!--kx:t-->Remove the record<!--/kx:t-->"),
+        "{button}"
     );
-    assert!(button.contains("<span class=\"kxed-action-badge kxed-color-danger\">3</span>"));
+    assert!(button.contains("kxed-action-tooltip"), "{button}");
+    assert!(button.contains(
+        "<span class=\"kxed-action-icon\" aria-hidden=\"true\"><!--kx:t--><svg></svg><!--/kx:t--></span>"
+    ));
+    assert!(button.contains(
+        "<span class=\"kxed-action-badge kxed-color-danger\"><!--kx:t-->3<!--/kx:t--></span>"
+    ));
     assert!(button.contains("data-analytics=\"delete\""));
 
     let link = Link::make("Docs", "/docs")

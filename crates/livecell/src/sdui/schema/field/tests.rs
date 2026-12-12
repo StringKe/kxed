@@ -51,7 +51,9 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
         ("below-content", "UC"),
     ] {
         assert!(
-            html.contains(&format!("<div class=\"kxed-slot-{kind}\">{text}</div>")),
+            html.contains(&format!(
+                "<div class=\"kxed-slot-{kind}\"><!--kx:t-->{text}<!--/kx:t--></div>"
+            )),
             "{kind} 槽位没有渲染成扁平兄弟节点\n{html}"
         );
     }
@@ -69,12 +71,12 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
 #[test]
 fn an_unlabelled_control_still_gets_a_label_derived_from_its_name() {
     let derived = render_with(json!({}), |_| TextInput::make("first_name"));
-    let hidden = "<label id=\"first_name-label\" class=\"kxed-label kxed-sr-only\" for=\"first_name\">First name</label>";
+    let hidden = "<label id=\"first_name-label\" class=\"kxed-label kxed-sr-only\" for=\"first_name\"><!--kx:t-->First name<!--/kx:t-->";
     assert!(derived.contains(hidden), "{derived}");
     assert!(derived.contains("id=\"first_name\""), "{derived}");
 
     let visible = render(|field| field.label("Motto"));
-    let label = "<label id=\"motto-label\" class=\"kxed-label\" for=\"motto\">Motto</label>";
+    let label = "<label id=\"motto-label\" class=\"kxed-label\" for=\"motto\"><!--kx:t-->Motto<!--/kx:t-->";
     assert!(visible.contains(label), "{visible}");
 
     let opted_out = render(|field| field.label(""));
@@ -125,7 +127,10 @@ fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
         html.contains("role=\"tooltip\" data-placement=\"end\""),
         "{html}"
     );
-    assert!(html.contains(">Shown on the profile card</span>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Shown on the profile card<!--/kx:t-->"),
+        "{html}"
+    );
     assert!(html.contains("class=\"kxed-field-tooltip\""), "{html}");
     assert!(html.contains("aria-label=\"More information\""), "{html}");
 
@@ -151,7 +156,10 @@ fn copyable_fields_expose_the_rendered_value_and_stay_silent_when_empty() {
         "复制按钮缺失\n{html}"
     );
     assert!(html.contains("data-livecell-copy=\"ship it\""), "{html}");
-    assert!(html.contains(">Copy motto</button>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Copy motto<!--/kx:t--></button>"),
+        "{html}"
+    );
 
     let empty = render(|field| field.copyable());
     assert!(!empty.contains("kxed-field-copy"), "{empty}");

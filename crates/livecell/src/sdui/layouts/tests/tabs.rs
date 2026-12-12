@@ -119,7 +119,7 @@ fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
     let list_end = html
         .find("<div id=\"account_tabs-panel-0\"")
         .expect("first panel");
-    let ink = html.find("<span class=\"kxed-tab-ink\" aria-hidden=\"true\"></span></div>");
+    let ink = html.find("<span class=\"kxed-tab-ink\" aria-hidden=\"true\"></span><!--/kx:b:2--></div>");
     assert!(ink.is_some_and(|at| at < list_end), "{html}");
     let persisted = account_tabs()
         .persist_tab()
@@ -153,8 +153,10 @@ fn card_tabs_and_the_extra_area_sit_outside_the_tablist() {
         .extra(PreEscaped("Help".to_owned()))
         .render_to_string();
     assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card\""));
-    assert!(html.contains("<div class=\"kxed-tab-bar\"><div class=\"kxed-tab-list\""));
-    assert!(html.contains("</div><div class=\"kxed-tab-extra\">Help</div></div>"));
+    assert!(html.contains("<div class=\"kxed-tab-bar\"><!--kx:t--><div class=\"kxed-tab-list\""));
+    assert!(html.contains(
+        "</div><!--/kx:t--><!--kx:b:1--><!--/kx:b:1--><!--kx:b:2--><div class=\"kxed-tab-extra\"><!--kx:t-->Help<!--/kx:t--></div><!--/kx:b:2--></div>"
+    ));
     assert!(!html.contains("kxed-tab-close"));
     assert!(!html.contains("kxed-tabs-editable"));
 }
@@ -174,8 +176,9 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
 
     assert!(html.starts_with("<div class=\"kxed-tabs kxed-tabs-card kxed-tabs-editable\""));
     assert_eq!(html.matches("class=\"kxed-tab-close\"").count(), 1);
-    assert!(html
-        .contains("<span class=\"kxed-tab-item\" role=\"presentation\"><button id=\"docs-tab-1\""));
+    assert!(html.contains(
+        "<span class=\"kxed-tab-item\" role=\"presentation\"><!--kx:t--><button id=\"docs-tab-1\""
+    ));
     assert!(html.contains("aria-hidden=\"true\" aria-label=\"Close tab Notes\""));
     assert!(html.contains(
         "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""

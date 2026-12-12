@@ -14,7 +14,9 @@ fn line_progress_is_a_labelled_progressbar_with_matching_aria_values() {
     assert_eq!(attribute(&html, "data-kind"), Some("line"));
     assert_eq!(attribute(&html, "data-status"), Some("normal"));
     assert!(html.contains("style=\"--kxed-progress:42.5%\""));
-    assert!(html.contains("<span class=\"kxed-progress-info\" aria-hidden=\"true\">42.5%</span>"));
+    assert!(html.contains(
+        "<span class=\"kxed-progress-info\" aria-hidden=\"true\"><!--kx:t-->42.5%<!--/kx:t--></span>"
+    ));
 }
 
 #[test]
@@ -119,11 +121,14 @@ fn ring_progress_writes_its_total_in_the_center_unless_told_otherwise() {
         ])
     };
     let html = ring().render_to_string();
-    assert!(html.contains(">60%</div>"), "{html}");
+    assert!(html.contains("<!--kx:t-->60%<!--/kx:t-->"), "{html}");
     let custom = ring()
         .center(crate::sdui::PreEscaped("Full".to_owned()))
         .render_to_string();
-    assert!(custom.contains(">Full</div>") && !custom.contains("60%"));
+    assert!(
+        custom.contains("<!--kx:t-->Full<!--/kx:t-->") && !custom.contains("60%"),
+        "{custom}"
+    );
     let empty = RingProgress::make([]).render_to_string();
     assert!(!empty.contains('%'), "{empty}");
 }

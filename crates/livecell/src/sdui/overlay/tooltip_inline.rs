@@ -2,7 +2,7 @@
 //! 内联面板模式向目标根元素写 `aria-describedby`。
 
 use super::OverlayPlacement;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{PreEscaped, RenderSink, RenderSsr};
 use std::time::Duration;
 
 /// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，否则一个包着按钮的容器会在 Tab 序列里多出一站。
@@ -53,24 +53,21 @@ pub(super) fn attach_inline_tooltip(
         sink.buf.push_raw(&markup[end..]);
         return;
     }
-    let mut attrs = AttrBag::new()
-        .class("kxed-tooltip-target")
-        .data("kxed-tooltip-text", text);
-    if placement != OverlayPlacement::Top {
-        attrs = attrs.data("kxed-tooltip-placement", placement.token());
+    let placement_attr = (placement != OverlayPlacement::Top).then(|| placement.token());
+    let open_delay_attr = open_delay.map(|d| d.as_millis().to_string());
+    let close_delay_attr = close_delay.map(|d| d.as_millis().to_string());
+    let tabindex = focusable.then_some("0");
+    crate::view! {
+        <span
+            class="kxed-tooltip-target"
+            data-kxed-tooltip-text={text}
+            data-kxed-tooltip-placement=placement_attr
+            data-kxed-open-delay=open_delay_attr
+            data-kxed-close-delay=close_delay_attr
+            tabindex=tabindex
+        >{PreEscaped(markup)}</span>
     }
-    if let Some(delay) = open_delay {
-        attrs = attrs.data("kxed-open-delay", delay.as_millis().to_string());
-    }
-    if let Some(delay) = close_delay {
-        attrs = attrs.data("kxed-close-delay", delay.as_millis().to_string());
-    }
-    if focusable {
-        attrs = attrs.tabindex(0);
-    }
-    write_el(sink, "span", &attrs, |sink| {
-        sink.buf.push_raw(markup);
-    });
+    .render_to(sink);
 }
 
 /// 在目标根元素的开始标签里补 `aria-describedby`。目标是服务端渲染出的受信 HTML，第一个字符就是根元素的 `<`；不是元素（纯文本或空）时包一层 span 承载关联。
@@ -87,15 +84,13 @@ pub(super) fn describe(markup: &str, id: &str, focusable: bool, sink: &mut Rende
         .map(|end| &markup[1..end])
         .filter(|tag| !tag.is_empty() && tag.bytes().all(|byte| byte.is_ascii_alphanumeric()));
     let (Some(end), Some(tag)) = (tag_end, tag) else {
-        let mut attrs = AttrBag::new()
-            .class("kxed-tooltip-target")
-            .aria("describedby", id);
-        if focusable {
-            attrs = attrs.tabindex(0);
+        let tabindex = focusable.then_some("0");
+        crate::view! {
+            <span class="kxed-tooltip-target" aria-describedby={id} tabindex=tabindex>
+                {PreEscaped(markup)}
+            </span>
         }
-        write_el(sink, "span", &attrs, |sink| {
-            sink.buf.push_raw(markup);
-        });
+        .render_to(sink);
         return;
     };
     let needs_tabindex = focusable && !FOCUSABLE_TAGS.iter().any(|t| tag.eq_ignore_ascii_case(t));

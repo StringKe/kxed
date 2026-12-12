@@ -4,10 +4,7 @@ use super::status::{finish_icon, StatusLabels, StepStatus};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{
-    push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink, RenderSsr,
-    TimeDisplay,
-};
+use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr, TimeDisplay};
 
 const FLOW_STEPS: ElementKind = ElementKind::new("kxed-flow-steps");
 
@@ -87,22 +84,27 @@ impl FlowSteps {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let root_attrs = AttrBag::new()
-            .class(ElementKind::WIZARD.default_classes())
-            .class(FLOW_STEPS.default_classes());
-        write_el(sink, "div", &root_attrs, |s| {
-            let mut list_attrs = AttrBag::new()
-                .class(ElementKind::WIZARD_LIST.default_classes())
-                .role("list");
-            if let Some(label) = &self.label {
-                list_attrs = list_attrs.aria("label", label.get(ctx));
+        let root_class = format!(
+            "{} {}",
+            ElementKind::WIZARD.default_classes(),
+            FLOW_STEPS.default_classes()
+        );
+        let aria_label = self.label.as_ref().map(|label| label.get(ctx));
+        let steps = Lazy::new(|s: &mut RenderSink<'_>| {
+            for (index, step) in self.steps.iter().enumerate() {
+                self.render_step(ctx, index, step, s);
             }
-            write_el(s, "div", &list_attrs, |s2| {
-                for (index, step) in self.steps.iter().enumerate() {
-                    self.render_step(ctx, index, step, s2);
-                }
-            });
         });
+        crate::view! {
+            <div class={root_class.as_str()}>
+                <div
+                    class={ElementKind::WIZARD_LIST.default_classes()}
+                    role="list"
+                    aria-label=aria_label
+                >{steps}</div>
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/wizard.css"));
         push_assets(sink, &self.assets);
     }
@@ -115,37 +117,36 @@ impl FlowSteps {
         sink: &mut RenderSink<'_>,
     ) {
         let status = step.status.get(ctx);
-        let mut item_attrs = AttrBag::new()
-            .class(ElementKind::WIZARD_STEP.default_classes())
-            .class(status.class())
-            .role("listitem");
-        if status == StepStatus::Process {
-            item_attrs = item_attrs.aria("current", "step");
-        }
-        write_el(sink, "div", &item_attrs, |s| {
-            let icon_attrs = AttrBag::new()
-                .class(ElementKind::WIZARD_STEP_ICON.default_classes())
-                .aria("hidden", "true");
-            write_el(s, "span", &icon_attrs, |s2| {
-                if status == StepStatus::Finish {
-                    let icon = finish_icon();
-                    s2.buf.push_raw(&icon.0);
-                } else {
-                    s2.buf.push_escaped(&(index + 1).to_string());
-                }
-            });
-            let text_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_TEXT.default_classes());
-            write_el(s, "span", &text_attrs, |s2| {
-                let label_attrs =
-                    AttrBag::new().class(ElementKind::WIZARD_STEP_LABEL.default_classes());
-                let label = step.label.get(ctx);
-                write_el(s2, "span", &label_attrs, |s3| s3.buf.push_escaped(&label));
-                self.render_description(ctx, step, s2);
-                let sr_attrs = AttrBag::new().class("kxed-sr-only");
-                let state = self.status_labels.get(status, ctx);
-                write_el(s2, "span", &sr_attrs, |s3| s3.buf.push_escaped(&state));
-            });
+        let item_class = format!(
+            "{} {}",
+            ElementKind::WIZARD_STEP.default_classes(),
+            status.class()
+        );
+        let aria_current = (status == StepStatus::Process).then_some("step");
+        let finish = (status == StepStatus::Finish).then(finish_icon);
+        let step_num = index + 1;
+        let label = step.label.get(ctx);
+        let state = self.status_labels.get(status, ctx);
+        let description = Lazy::new(|s: &mut RenderSink<'_>| {
+            self.render_description(ctx, step, s);
         });
+        crate::view! {
+            <div class={item_class.as_str()} role="listitem" aria-current=aria_current>
+                <span class={ElementKind::WIZARD_STEP_ICON.default_classes()} aria-hidden="true">
+                    @if let Some(ref icon) = finish {
+                        {crate::PreEscaped(icon.0.as_str())}
+                    } else {
+                        {step_num}
+                    }
+                </span>
+                <span class={ElementKind::WIZARD_STEP_TEXT.default_classes()}>
+                    <span class={ElementKind::WIZARD_STEP_LABEL.default_classes()}>{label}</span>
+                    {description}
+                    <span class="kxed-sr-only">{state}</span>
+                </span>
+            </div>
+        }
+        .render_to(sink);
     }
 
     fn render_description(&self, ctx: &ClosureCtx<'_>, step: &FlowStep, sink: &mut RenderSink<'_>) {
@@ -154,17 +155,21 @@ impl FlowSteps {
             .as_ref()
             .map(|at| at.get(ctx))
             .filter(|at| !at.is_empty());
-        let desc_attrs =
-            AttrBag::new().class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes());
+        let desc_class = ElementKind::WIZARD_STEP_DESCRIPTION.default_classes();
         match (at, &step.description) {
             (Some(at), _) => {
-                write_el(sink, "span", &desc_attrs, |s| {
-                    TimeDisplay::iso(at).render_to(s);
-                });
+                let time = TimeDisplay::iso(at);
+                crate::view! {
+                    <span class={desc_class}>{time}</span>
+                }
+                .render_to(sink);
             }
             (None, Some(description)) => {
                 let text = description.get(ctx);
-                write_el(sink, "span", &desc_attrs, |s| s.buf.push_escaped(&text));
+                crate::view! {
+                    <span class={desc_class}>{text}</span>
+                }
+                .render_to(sink);
             }
             (None, None) => {}
         }

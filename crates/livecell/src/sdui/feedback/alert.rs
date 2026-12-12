@@ -2,7 +2,7 @@
 
 use super::feedback_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertKind {
@@ -132,16 +132,19 @@ impl Alert {
     }
 
     fn render_close_button(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let mut attrs = AttrBag::new()
-            .attr("type", "button")
-            .class("kxed-alert-close")
-            .aria("label", self.close_label.get(ctx))
-            .attr("x-on:click", "shown=false");
-        if let Some(action) = &self.close_action {
-            attrs = attrs.data("livecell-click", action.get(ctx));
-        }
+        let close_label = self.close_label.get(ctx);
+        let close_action = self.close_action.as_ref().map(|a| a.get(ctx));
         let icon = crate::sdui::icons::x();
-        write_el(sink, "button", &attrs, |s| s.buf.push_raw(&icon.0));
+        crate::view! {
+            <button
+                type="button"
+                class="kxed-alert-close"
+                aria-label={close_label.as_str()}
+                x-on:click="shown=false"
+                data-livecell-click=close_action
+            >{icon}</button>
+        }
+        .render_to(sink);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -161,38 +164,45 @@ impl Alert {
                 .attr("x-transition:leave", "kxed-alert-leave")
                 .attr("x-transition:leave-end", "kxed-alert-hidden");
         }
-        write_el(sink, "div", &attrs, |s| {
-            if self.show_icon {
-                let icon = self
-                    .icon
+        let icon = if self.show_icon {
+            Some(
+                self.icon
                     .as_ref()
-                    .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx));
-                let icon_attrs = AttrBag::new()
-                    .class("kxed-alert-icon")
-                    .aria("hidden", "true");
-                write_el(s, "div", &icon_attrs, |s2| s2.buf.push_raw(&icon.0));
-            }
-            let body_attrs = AttrBag::new().class("kxed-alert-body");
-            write_el(s, "div", &body_attrs, |s2| {
-                let title_attrs = AttrBag::new().class("kxed-alert-title");
-                let title = self.title.get(ctx);
-                write_el(s2, "p", &title_attrs, |s3| s3.buf.push_escaped(&title));
-                if let Some(description) = &self.description {
-                    let desc_attrs = AttrBag::new().class("kxed-alert-description");
-                    let desc = description.get(ctx);
-                    write_el(s2, "p", &desc_attrs, |s3| s3.buf.push_escaped(&desc));
-                }
-            });
-            if let Some(actions) = &self.actions {
-                let actions_attrs = AttrBag::new().class("kxed-alert-actions");
-                write_el(s, "div", &actions_attrs, |s2| {
-                    actions.get(ctx).render(ctx, s2);
-                });
-            }
+                    .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx)),
+            )
+        } else {
+            None
+        };
+        let title = self.title.get(ctx);
+        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let actions_view = self.actions.as_ref().map(|actions| {
+            Lazy::new(|s: &mut RenderSink<'_>| {
+                actions.get(ctx).render(ctx, s);
+            })
+        });
+        let close_view = Lazy::new(|s: &mut RenderSink<'_>| {
             if self.closable {
                 self.render_close_button(ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>
+                @if let Some(ref icon) = icon {
+                    <div class="kxed-alert-icon" aria-hidden="true">{PreEscaped(icon.0.as_str())}</div>
+                }
+                <div class="kxed-alert-body">
+                    <p class="kxed-alert-title">{title}</p>
+                    @if let Some(ref desc) = description {
+                        <p class="kxed-alert-description">{desc}</p>
+                    }
+                </div>
+                @if let Some(ref actions_view) = actions_view {
+                    <div class="kxed-alert-actions">{actions_view}</div>
+                }
+                {close_view}
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, feedback_style());
     }
 }

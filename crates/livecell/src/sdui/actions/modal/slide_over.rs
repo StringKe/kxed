@@ -5,7 +5,7 @@ use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
 use crate::sdui::schema::{ClosureCtx, Color, Schema};
 use crate::sdui::{
-    push_assets, write_el, AttrBag, AttrBagExt, Button, Drawer, HtmlBuffer, RenderSink,
+    push_assets, Button, Drawer, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
@@ -33,19 +33,19 @@ pub(super) fn render(
     let form_html = form_buf.into_string();
     let backdrop_close = modal.resolve_backdrop_close(ctx, &form_html);
 
+    let error = ctx.validation_error(&scope_name);
     let mut body_buf = HtmlBuffer::new();
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
-        let body_attrs = AttrBag::new().class("kxed-modal-body");
-        write_el(&mut body_sink, "div", &body_attrs, |sink| {
-            if let Some(error) = ctx.validation_error(&scope_name) {
-                let err_attrs = AttrBag::new().class("kxed-modal-error").role("alert");
-                write_el(sink, "p", &err_attrs, |sink| {
-                    sink.buf.push_escaped(error);
-                });
-            }
-            sink.buf.push_raw(&form_html);
-        });
+        crate::view! {
+            <div class="kxed-modal-body">
+                @if let Some(error) = error {
+                    <p class="kxed-modal-error" role="alert">{error}</p>
+                }
+                {PreEscaped(form_html.as_str())}
+            </div>
+        }
+        .render_to(&mut body_sink);
     }
     let body_html = body_buf.into_string();
 
@@ -93,19 +93,21 @@ pub(super) fn render(
         drawer = drawer.without_close_button();
     }
 
-    let wrapper_attrs = AttrBag::new()
-        .class("kxed-action-slide-over")
-        .data("kxed-slide-over", "true")
-        .data("livecell-validate-scope", "")
-        .data(
-            "kxed-backdrop-close",
-            if backdrop_close { "true" } else { "false" },
-        );
+    let backdrop_token = if backdrop_close { "true" } else { "false" };
 
     let write_wrapper = |sink: &mut RenderSink<'_>| {
-        write_el(sink, "div", &wrapper_attrs, |sink| {
+        let content = Lazy::new(|sink: &mut RenderSink<'_>| {
             drawer.render_with_context(ctx, sink);
         });
+        crate::view! {
+            <div
+                class="kxed-action-slide-over"
+                data-kxed-slide-over="true"
+                data-livecell-validate-scope=""
+                data-kxed-backdrop-close={backdrop_token}
+            >{content}</div>
+        }
+        .render_to(sink);
         push_assets(sink, &modal.assets);
     };
 

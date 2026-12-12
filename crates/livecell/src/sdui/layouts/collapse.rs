@@ -7,8 +7,8 @@ use crate::sdui::schema::{
     Schema, SchemaSource, Size, Surface,
 };
 use crate::sdui::{
-    push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, ComponentEvent,
-    ComponentOperation, PreEscaped, RenderSink,
+    push_assets, push_style, Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy,
+    PreEscaped, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
@@ -228,11 +228,15 @@ impl Collapse {
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let panels = Lazy::new(|s: &mut RenderSink<'_>| {
             for panel in self.panels.iter().filter(|panel| panel.visible.get(ctx)) {
                 self.render_panel(panel, open.contains(&panel.key), ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>{panels}</div>
+        }
+        .render_to(sink);
         push_style(sink, layouts_style());
         push_style(sink, crate::sdui::style!(file: "assets/collapse.css"));
         push_assets(sink, &self.assets);
@@ -247,68 +251,66 @@ impl Collapse {
     ) {
         let disabled = panel.disabled.get(ctx);
         let size = self.size.get(ctx).data_value();
-        let mut item_attrs = AttrBag::new().class("kxed-collapse-item");
-        if panel.extra.is_some() {
-            item_attrs = item_attrs.class("kxed-collapse-has-extra");
+        let item_class = if panel.extra.is_some() {
+            "kxed-collapse-item kxed-collapse-has-extra"
+        } else {
+            "kxed-collapse-item"
+        };
+        let mut details_attrs = AttrBag::new().class("kxed-collapse-panel").data(
+            "livecell-key",
+            format!("collapse:{}:{}", self.name, panel.key),
+        );
+        if self.accordion {
+            details_attrs = details_attrs.attr("name", format!("kxed-collapse-{}", self.name));
         }
-        write_el(sink, "div", &item_attrs, |s| {
-            let mut details_attrs = AttrBag::new().class("kxed-collapse-panel").data(
-                "livecell-key",
-                format!("collapse:{}:{}", self.name, panel.key),
-            );
-            if self.accordion {
-                details_attrs = details_attrs.attr("name", format!("kxed-collapse-{}", self.name));
-            }
-            if open {
-                details_attrs = details_attrs.boolean("open", true);
-            }
-            if disabled {
-                details_attrs = details_attrs.class("kxed-collapse-disabled");
-            } else {
-                details_attrs = details_attrs
-                    .attr("x-data", "{}")
-                    .attr("x-on:toggle", self.toggle_script(&panel.key));
-            }
-            write_el(s, "details", &details_attrs, |s2| {
-                let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
-                if let Some(size) = size {
-                    summary_attrs = summary_attrs.data(Size::DATA, size);
-                }
-                if disabled {
-                    // summary 的激活行为无法用 disabled 关掉：拦下 click（键盘的 Enter 与 Space 也经由 click），同时移出 Tab 顺序并声明 aria-disabled。
-                    summary_attrs = summary_attrs
-                        .aria("disabled", "true")
-                        .tabindex(-1)
-                        .attr("x-data", "{}")
-                        .attr("x-on:click", "$event.preventDefault()");
-                }
-                let header = panel.header.get(ctx);
-                write_el(s2, "summary", &summary_attrs, |s3| {
-                    let icon_attrs = AttrBag::new()
-                        .class("kxed-collapse-icon")
-                        .aria("hidden", "true");
-                    write_el(s3, "span", &icon_attrs, |_| {});
-                    let title_attrs = AttrBag::new().class("kxed-collapse-title");
-                    write_el(s3, "span", &title_attrs, |s4| s4.buf.push_escaped(&header));
-                });
-                let body_attrs = AttrBag::new().class("kxed-collapse-body");
-                write_el(s2, "div", &body_attrs, |s3| {
-                    panel.schema.get(ctx).render(ctx, s3);
-                    if let Some(content) = &panel.content {
-                        let html = content.get(ctx);
-                        s3.buf.push_raw(&html.0);
-                    }
-                });
-            });
-            if let Some(extra) = &panel.extra {
-                let mut area_attrs = AttrBag::new().class("kxed-collapse-extra");
-                if let Some(size) = size {
-                    area_attrs = area_attrs.data(Size::DATA, size);
-                }
-                let html = extra.get(ctx);
-                write_el(s, "div", &area_attrs, |s2| s2.buf.push_raw(&html.0));
+        if open {
+            details_attrs = details_attrs.boolean("open", true);
+        }
+        if disabled {
+            details_attrs = details_attrs.class("kxed-collapse-disabled");
+        } else {
+            details_attrs = details_attrs
+                .attr("x-data", "{}")
+                .attr("x-on:toggle", self.toggle_script(&panel.key));
+        }
+        let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
+        if let Some(size) = size {
+            summary_attrs = summary_attrs.data(Size::DATA, size);
+        }
+        if disabled {
+            // summary 的激活行为无法用 disabled 关掉：拦下 click（键盘的 Enter 与 Space 也经由 click），同时移出 Tab 顺序并声明 aria-disabled。
+            summary_attrs = summary_attrs
+                .aria("disabled", "true")
+                .tabindex(-1)
+                .attr("x-data", "{}")
+                .attr("x-on:click", "$event.preventDefault()");
+        }
+        let header = panel.header.get(ctx);
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            panel.schema.get(ctx).render(ctx, s);
+            if let Some(content) = &panel.content {
+                let html = content.get(ctx);
+                s.buf.push_raw(&html.0);
             }
         });
+        let extra = panel.extra.as_ref().map(|extra| extra.get(ctx));
+        crate::view! {
+            <div class={item_class}>
+                <details ..details_attrs>
+                    <summary ..summary_attrs>
+                        <span class="kxed-collapse-icon" aria-hidden="true"></span>
+                        <span class="kxed-collapse-title">{header}</span>
+                    </summary>
+                    <div class="kxed-collapse-body">{body}</div>
+                </details>
+                @if let Some(ref html) = extra {
+                    <div class="kxed-collapse-extra" data-kxed-size=size>
+                        {PreEscaped(html.0.as_str())}
+                    </div>
+                }
+            </div>
+        }
+        .render_to(sink);
     }
 
     /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。手风琴的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。

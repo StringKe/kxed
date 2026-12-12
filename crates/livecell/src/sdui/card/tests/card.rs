@@ -16,11 +16,13 @@ fn card_renders_header_body_and_footer() {
     );
     assert!(html.contains("<div class=\"kxed-card-header\">"), "{html}");
     assert!(
-        html.contains("<h2 class=\"kxed-card-title\" title=\"Order #42\">Order #42</h2>"),
+        html.contains(
+            "<h2 class=\"kxed-card-title\" title=\"Order #42\"><!--kx:t-->Order #42<!--/kx:t--></h2>"
+        ),
         "{html}"
     );
     assert!(
-        html.contains("<div class=\"kxed-card-extra\">View all</div>"),
+        html.contains("<div class=\"kxed-card-extra\"><!--kx:t-->View all<!--/kx:t--></div>"),
         "{html}"
     );
     assert!(html.contains("name=\"note\""), "{html}");

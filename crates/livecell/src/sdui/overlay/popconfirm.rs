@@ -5,7 +5,7 @@ use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::ProcedureCall;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::{
-    push_assets, push_style, write_el, AttrBag, AttrBagExt, Button, Lazy, RenderSink,
+    push_assets, push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
@@ -198,25 +198,22 @@ impl Popconfirm {
             .arguments(self.arguments.get(ctx))
             .metadata(self.metadata.get(ctx));
 
-        write_el(sink, "div", &panel_attrs, |sink| {
-            let title_attrs = AttrBag::new().id(&title_id).class("kxed-popconfirm-title");
-            write_el(sink, "p", &title_attrs, |sink| {
-                sink.buf.push_escaped(&self.title.get(ctx));
-            });
-            if let Some(description) = &description {
-                let desc_attrs = AttrBag::new()
-                    .id(&description_id)
-                    .class("kxed-popconfirm-description");
-                write_el(sink, "p", &desc_attrs, |sink| {
-                    sink.buf.push_escaped(description);
-                });
-            }
-            let actions_attrs = AttrBag::new().class("kxed-popconfirm-actions");
-            write_el(sink, "div", &actions_attrs, |sink| {
-                cancel.render_with_context(ctx, sink);
-                confirm.render_with_context(ctx, sink);
-            });
+        let title = self.title.get(ctx);
+        let actions = Lazy::new(|sink: &mut RenderSink<'_>| {
+            cancel.render_with_context(ctx, sink);
+            confirm.render_with_context(ctx, sink);
         });
+        let description_id_ref = description_id.as_str();
+        crate::view! {
+            <div ..panel_attrs>
+                <p id={title_id.as_str()} class="kxed-popconfirm-title">{title}</p>
+                @if let Some(ref description) = description {
+                    <p id={description_id_ref} class="kxed-popconfirm-description">{description}</p>
+                }
+                <div class="kxed-popconfirm-actions">{actions}</div>
+            </div>
+        }
+        .render_to(sink);
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -257,10 +254,15 @@ impl Popconfirm {
             ctx,
             &tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
-                write_el(sink, "div", &popconfirm_attrs, |sink| {
+                let content = Lazy::new(|sink: &mut RenderSink<'_>| {
                     trigger.render_control(ctx, sink);
                     self.write_panel(ctx, &token, &action, sink);
                 });
+                let attrs_ref = &popconfirm_attrs;
+                crate::view! {
+                    <div ..attrs_ref>{content}</div>
+                }
+                .render_to(sink);
                 push_style(sink, overlay_style());
                 push_assets(sink, &self.chrome.assets);
             }),

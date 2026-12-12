@@ -21,7 +21,9 @@ fn skeleton_announces_loading_and_hides_its_placeholder_blocks() {
     );
     assert_eq!(attribute(&html, "aria-busy"), Some("true"));
     assert_eq!(attribute(&html, "aria-live"), Some("polite"));
-    assert!(html.contains("<span class=\"kxed-sr-only\">Loading orders</span>"));
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Loading orders<!--/kx:t--></span>")
+    );
     assert!(html.contains("<div class=\"kxed-skeleton-body\" aria-hidden=\"true\">"));
     assert!(html.contains("kxed-skeleton-avatar kxed-skeleton-circle"));
     assert_eq!(
@@ -67,11 +69,15 @@ fn empty_state_renders_title_description_and_actions_or_a_compact_form() {
         .description("Orders appear here after checkout")
         .actions(Schema::new().component(Button::make("Create order").action("create")))
         .render_to_string();
-    assert!(html.contains("<p class=\"kxed-empty-title\">No orders yet</p>"));
     assert!(
-        html.contains("<p class=\"kxed-empty-description\">Orders appear here after checkout</p>")
+        html.contains("<p class=\"kxed-empty-title\"><!--kx:t-->No orders yet<!--/kx:t--></p>")
     );
-    assert!(html.contains("<div class=\"kxed-empty-icon\" aria-hidden=\"true\"><svg"));
+    assert!(html.contains(
+        "<p class=\"kxed-empty-description\"><!--kx:t-->Orders appear here after checkout<!--/kx:t--></p>"
+    ));
+    assert!(
+        html.contains("<div class=\"kxed-empty-icon\" aria-hidden=\"true\"><!--kx:t--><svg")
+    );
     assert!(html.contains("data-livecell-click=\"create\""));
     let simple = EmptyState::make()
         .title("ignored")
@@ -79,23 +85,23 @@ fn empty_state_renders_title_description_and_actions_or_a_compact_form() {
         .render_to_string();
     assert!(simple.contains("kxed-empty kxed-empty-simple"));
     assert!(!simple.contains("ignored"));
-    assert!(simple.contains(">No data</p>"));
+    assert!(simple.contains("<!--kx:t-->No data<!--/kx:t--></p>"));
 }
 
 #[test]
 fn spin_follows_server_state_or_the_runtime_in_flight_state() {
     let spinning = Spin::make().tip("Saving").render_to_string();
     assert_eq!(attribute(&spinning, "role"), Some("status"));
-    assert!(spinning.contains("<span class=\"kxed-spin-tip\">Saving</span>"));
+    assert!(spinning.contains("<span class=\"kxed-spin-tip\"><!--kx:t-->Saving<!--/kx:t--></span>"));
     assert!(Spin::make().spinning(false).render_to_string().is_empty());
     let bare = Spin::make().render_to_string();
     assert!(
-        bare.contains("<span class=\"kxed-spin-tip\">Loading</span>"),
+        bare.contains("<span class=\"kxed-spin-tip\"><!--kx:t-->Loading<!--/kx:t--></span>"),
         "a lone spinner says what it waits for: {bare}"
     );
     let silent = Spin::make().silent().render_to_string();
     assert!(
-        silent.contains("<span class=\"kxed-sr-only\">Loading</span>")
+        silent.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Loading<!--/kx:t--></span>")
             && !silent.contains("kxed-spin-tip"),
         "{silent}"
     );
@@ -115,7 +121,7 @@ fn spin_follows_server_state_or_the_runtime_in_flight_state() {
         .render_to_string();
     assert!(wrapped.contains("aria-busy=\"true\""));
     assert!(wrapped.contains("data-spinning"));
-    assert!(wrapped.contains("<div class=\"kxed-spin-content\">table</div>"));
+    assert!(wrapped.contains("<div class=\"kxed-spin-content\"><!--kx:t-->table<!--/kx:t--></div>"));
     let idle = Spin::make()
         .spinning(false)
         .content(Schema::new().raw_html("table"))
@@ -131,11 +137,15 @@ fn loading_overlay_covers_its_content_and_can_follow_in_flight_commands() {
         .content(Schema::new().raw_html("chart"))
         .render_to_string();
     assert!(
-        html.starts_with("<div class=\"kxed-loading-container\" aria-busy=\"true\">chart"),
+        html.starts_with(
+            "<div class=\"kxed-loading-container\" aria-busy=\"true\"><!--kx:t-->chart<!--/kx:t-->"
+        ),
         "{html}"
     );
     assert!(html.contains("kxed-loading-overlay-backdrop"));
-    assert!(html.contains("<span class=\"kxed-sr-only\">Refreshing</span>"));
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Refreshing<!--/kx:t--></span>")
+    );
     let runtime = LoadingOverlay::make()
         .while_loading(["reload"])
         .render_to_string();
@@ -186,7 +196,9 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("aria-label=\"Dismiss\""));
     assert!(html.contains("data-livecell-click=\"dismissNotice\""));
-    assert!(html.contains("<p class=\"kxed-alert-description\">Retry in a minute</p>"));
+    assert!(html.contains(
+        "<p class=\"kxed-alert-description\"><!--kx:t-->Retry in a minute<!--/kx:t--></p>"
+    ));
     let bare = Alert::info("Note").without_icon().render_to_string();
     assert!(!bare.contains("kxed-alert-icon"));
 }

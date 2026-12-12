@@ -139,7 +139,10 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "{inline}"
     );
     assert!(inline.contains("data-kxed-tooltip=\"\""), "{inline}");
-    assert!(inline.contains(">Field help</span>"), "{inline}");
+    assert!(
+        inline.contains("<!--kx:t-->Field help<!--/kx:t-->"),
+        "{inline}"
+    );
 }
 
 #[test]
@@ -159,7 +162,7 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
         .render_to_string();
     assert!(
         text.contains(
-            "<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\">plain</span>"
+            "<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Hint\"><!--kx:t-->plain<!--/kx:t--></span>"
         ),
         "{text}"
     );

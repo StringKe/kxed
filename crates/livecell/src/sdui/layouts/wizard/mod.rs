@@ -20,7 +20,9 @@ use crate::sdui::schema::{
     Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{
+    push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 use status::StatusLabels;
 
 pub struct Wizard {
@@ -149,7 +151,7 @@ impl Wizard {
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_step_list(ctx, &name, &dom, &progress, s);
             self.render_panels(ctx, &name, &dom, &progress, s);
             if !progress.messages.is_empty() {
@@ -157,6 +159,10 @@ impl Wizard {
             }
             self.render_actions(ctx, &name, &dom, &progress, s);
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/wizard.css"));
         push_assets(sink, &self.assets);
     }

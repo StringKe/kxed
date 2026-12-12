@@ -1,6 +1,6 @@
 //! 连接态属性：把 browser runtime 已实现的 `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline`、`data-livecell-target` 与 `data-livecell-class` 行为暴露成服务端可声明的 builder，字段、动作与列共用同一份属性名与取值格式。
 
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, RenderSink, RenderSsr};
 
 /// 载体属性名。取值格式必须与 `engine/browser/dom/ui-state.ts` 完全一致，任何一侧改名都会让声明与行为静默脱节。
 pub const LOADING_ATTRIBUTE: &str = "data-livecell-loading";
@@ -119,11 +119,11 @@ impl StateAttrs {
 
     /// 渲染一个独立的状态指示器。首帧前先按隐藏渲染，让 runtime 的第一次 UI frame 决定可见性，避免加载指示器在挂载瞬间闪一下。
     pub fn indicator(&self, content: impl RenderSsr, sink: &mut RenderSink<'_>) {
-        let attrs = self
-            .apply(AttrBag::new())
-            .boolean("hidden", true)
-            .aria("hidden", "true");
-        write_el(sink, "span", &attrs, |s| content.render_to(s));
+        let attrs = self.apply(AttrBag::new());
+        crate::view! {
+            <span hidden aria-hidden="true" ..attrs>{content}</span>
+        }
+        .render_to(sink);
     }
 }
 

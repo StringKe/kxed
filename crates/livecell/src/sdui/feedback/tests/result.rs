@@ -46,7 +46,7 @@ fn every_status_renders_its_token_role_color_and_default_title() {
         assert!(html.contains(color), "{token}: {html}");
         assert!(
             html.contains(&format!(
-                ">{}</h2>",
+                "<!--kx:t-->{}<!--/kx:t--></h2>",
                 status.default_title(&crate::sdui::ClosureCtx::empty())
             )),
             "{html}"
@@ -67,7 +67,9 @@ fn http_statuses_draw_an_illustration_with_their_code_and_semantic_statuses_draw
     ] {
         let html = ResultView::make(status).render_to_string();
         assert!(
-            html.contains(&format!("<span class=\"kxed-result-code\">{code}</span>")),
+            html.contains(&format!(
+                "<span class=\"kxed-result-code\"><!--kx:t-->{code}<!--/kx:t--></span>"
+            )),
             "{html}"
         );
         assert!(html.contains("<svg class=\"kxed-result-art\""), "{html}");

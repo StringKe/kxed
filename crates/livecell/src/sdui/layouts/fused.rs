@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
 
 pub struct FusedGroup {
     label: Option<Closure<String>>,
@@ -72,24 +72,27 @@ impl FusedGroup {
         if !self.visible.get(ctx) {
             return;
         }
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::FUSED_GROUP.default_classes())
-            .role("group");
-        if let Some(label) = &self.label {
-            let text = label.get(ctx);
-            if !text.is_empty() {
-                attrs = attrs.aria("label", text);
-            }
-        }
-        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            attrs = attrs.attr("style", style);
-        }
-        write_el(sink, "div", &attrs, |s| {
+        let aria_label = self
+            .label
+            .as_ref()
+            .map(|label| label.get(ctx))
+            .filter(|text| !text.is_empty());
+        let style = style_attribute(span_declarations(&self.span, ctx));
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
             for child in &self.children {
                 child.render(ctx, s);
             }
         });
+        crate::view! {
+            <div
+                class={ElementKind::FUSED_GROUP.default_classes()}
+                role="group"
+                aria-label=aria_label
+                style=style
+            >{body}</div>
+        }
+        .render_to(sink);
         push_style(sink, layouts_style());
         push_assets(sink, &self.assets);
     }

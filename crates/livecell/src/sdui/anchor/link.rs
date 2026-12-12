@@ -1,7 +1,7 @@
 //! 目录项。`href` 是百分号编码后的片段，无 JS 时浏览器按普通锚点跳转；原始 id 另写进 `data-kxed-anchor-target`，browser 扩展据此 `getElementById`，无需解码 URL。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{Lazy, RenderSink, RenderSsr};
 use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
 
 const FRAGMENT: &AsciiSet = &CONTROLS
@@ -44,26 +44,29 @@ impl AnchorLink {
         if !valid_id(&id) {
             return;
         }
-        let mut link_attrs = AttrBag::new()
-            .class("kxed-anchor-link")
-            .attr("href", fragment(&id))
-            .data("kxed-anchor-target", id.as_str());
-        if level.active == Some(id.as_str()) {
-            link_attrs = link_attrs.aria("current", "location");
-        }
+        let aria_current = (level.active == Some(id.as_str())).then_some("location");
         let title = self.title.get(ctx);
-        let item_attrs = AttrBag::new()
-            .class("kxed-anchor-item")
-            .data("depth", level.depth.to_string())
-            .attr("style", format!("--kxed-anchor-depth: {}", level.depth));
-        write_el(sink, "li", &item_attrs, |s| {
-            write_el(s, "a", &link_attrs, |s2| {
-                s2.buf.push_escaped(&title);
-            });
-            if level.nested && has_valid_links(&self.children, ctx) {
+        let href = fragment(&id);
+        let depth_str = level.depth.to_string();
+        let style = format!("--kxed-anchor-depth: {}", level.depth);
+        let show_children = level.nested && has_valid_links(&self.children, ctx);
+        let children = Lazy::new(|s: &mut RenderSink<'_>| {
+            if show_children {
                 render_list(&self.children, ctx, &level.deeper(), s);
             }
         });
+        crate::view! {
+            <li class="kxed-anchor-item" data-depth={depth_str.as_str()} style={style.as_str()}>
+                <a
+                    class="kxed-anchor-link"
+                    href={href.as_str()}
+                    data-kxed-anchor-target={id.as_str()}
+                    aria-current=aria_current
+                >{title}</a>
+                {children}
+            </li>
+        }
+        .render_to(sink);
     }
 }
 
@@ -95,12 +98,15 @@ pub(super) fn render_list(
     sink: &mut RenderSink<'_>,
 ) {
     // `list-style: none` 会让 Safari 丢掉列表语义，显式 role 把它补回来。
-    let attrs = AttrBag::new().class("kxed-anchor-list").role("list");
-    write_el(sink, "ul", &attrs, |s| {
+    let items = Lazy::new(|s: &mut RenderSink<'_>| {
         for link in links {
             link.render(ctx, level, s);
         }
     });
+    crate::view! {
+        <ul class="kxed-anchor-list" role="list">{items}</ul>
+    }
+    .render_to(sink);
 }
 
 /// HTML 规范要求 id 非空且不含 ASCII 空白；控制字符同样无法作为可读片段。

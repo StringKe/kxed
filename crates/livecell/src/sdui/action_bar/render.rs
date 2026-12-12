@@ -2,7 +2,9 @@
 
 use super::{action_bar_style, ActionBar, ACTION_BAR, ACTION_BAR_ACTIONS, ACTION_BAR_COUNT};
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Variant};
-use crate::sdui::{push_assets, push_style, write_el, AttrBag, AttrBagExt, Color, RenderSink};
+use crate::sdui::{
+    push_assets, push_style, AttrBag, AttrBagExt, Color, Lazy, RenderSink, RenderSsr,
+};
 use serde_json::{json, Value};
 
 pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -25,15 +27,8 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
         .aria("label", bar.texts.label.get(rctx))
         .data("livecell-key", format!("action-bar:{}", bar.target));
 
-    let count_attrs = AttrBag::new()
-        .class(ACTION_BAR_COUNT.default_classes())
-        .aria("live", "polite")
-        .aria("atomic", "true");
-
-    write_el(sink, "div", &attrs, |sink| {
-        write_el(sink, "span", &count_attrs, |sink| {
-            sink.buf.push_escaped(&bar.texts.selected.get(rctx));
-        });
+    let selected_text = bar.texts.selected.get(rctx);
+    let body = Lazy::new(|sink: &mut RenderSink<'_>| {
         if let Some((value, available)) = &bar.select_all {
             if count < *available {
                 let label = bar.texts.select_all.get(rctx);
@@ -43,12 +38,25 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
         let clear = bar.texts.clear.get(rctx);
         write_intent_button(&bar.target, &Value::Array(Vec::new()), &clear, sink);
         if let Some(actions) = &bar.actions {
-            let actions_attrs = AttrBag::new().class(ACTION_BAR_ACTIONS.default_classes());
-            write_el(sink, "div", &actions_attrs, |sink| {
-                actions.get(rctx).render(rctx, sink);
+            let actions_body = Lazy::new(|s: &mut RenderSink<'_>| {
+                actions.get(rctx).render(rctx, s);
             });
+            crate::view! {
+                <div class={ACTION_BAR_ACTIONS.default_classes()}>{actions_body}</div>
+            }
+            .render_to(sink);
         }
     });
+
+    crate::view! {
+        <div ..attrs>
+            <span class={ACTION_BAR_COUNT.default_classes()} aria-live="polite" aria-atomic="true">
+                {selected_text}
+            </span>
+            {body}
+        </div>
+    }
+    .render_to(sink);
 
     push_style(sink, action_bar_style());
     push_assets(sink, &bar.assets);
@@ -66,7 +74,8 @@ fn write_intent_button(target: &str, value: &Value, label: &str, sink: &mut Rend
     if let Some(variant) = Variant::Ghost.class() {
         attrs = attrs.class(variant);
     }
-    write_el(sink, "button", &attrs, |sink| {
-        sink.buf.push_escaped(label);
-    });
+    crate::view! {
+        <button ..attrs>{label}</button>
+    }
+    .render_to(sink);
 }

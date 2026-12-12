@@ -7,9 +7,9 @@ use std::time::Duration;
 const ID: &str = "a1b2c3d4";
 /// 空 live region 的收尾片段：区域自身还在，只是没有子节点。
 const EMPTY_ALERT: &str =
-    "aria-live=\"assertive\" data-livecell-key=\"notifications:alert\"></section>";
+    "aria-live=\"assertive\" data-livecell-key=\"notifications:alert\"><!--kx:t--><!--/kx:t--></section>";
 const EMPTY_STATUS: &str =
-    "aria-live=\"polite\" data-livecell-key=\"notifications:status\"></section>";
+    "aria-live=\"polite\" data-livecell-key=\"notifications:status\"><!--kx:t--><!--/kx:t--></section>";
 
 fn delivered(notification: &Notification) -> NotificationRecord {
     NotificationRecord {
@@ -48,10 +48,12 @@ fn a_success_notification_carries_title_body_level_and_semantic_color() {
     );
     assert!(html.contains("data-level=\"success\""));
     assert!(html.contains("kxed-color-success"));
-    assert!(html.contains("<p class=\"kxed-notification-title\">Saved</p>"));
-    assert!(html.contains("<p class=\"kxed-notification-body\">The profile is up to date.</p>"));
+    assert!(html.contains("<p class=\"kxed-notification-title\"><!--kx:t-->Saved<!--/kx:t--></p>"));
     assert!(html.contains(
-        "<span class=\"kxed-notification-icon\" aria-hidden=\"true\"><svg></svg></span>"
+        "<p class=\"kxed-notification-body\"><!--kx:t-->The profile is up to date.<!--/kx:t--></p>"
+    ));
+    assert!(html.contains(
+        "<span class=\"kxed-notification-icon\" aria-hidden=\"true\"><!--kx:t--><svg></svg><!--/kx:t--></span>"
     ));
 }
 
@@ -174,8 +176,8 @@ fn actions_render_into_the_notification_with_their_wire_target() {
     );
     assert!(html.contains("<div class=\"kxed-notification-actions\">"));
     assert!(html.contains("data-livecell-click=\"undo\""));
-    assert!(html.contains(">Undo</button>"));
-    assert!(html.contains(">Dismiss</button>"));
+    assert!(html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"));
+    assert!(html.contains("<!--kx:t-->Dismiss<!--/kx:t--></button>"));
 }
 
 #[test]
@@ -196,7 +198,9 @@ fn a_plain_text_message_still_renders_as_a_title() {
         message: "Deploy queued".to_string(),
         read: false,
     }]);
-    assert!(html.contains("<p class=\"kxed-notification-title\">Deploy queued</p>"));
+    assert!(
+        html.contains("<p class=\"kxed-notification-title\"><!--kx:t-->Deploy queued<!--/kx:t--></p>")
+    );
     assert!(html.contains("data-level=\"info\""));
     assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
 }
@@ -307,9 +311,11 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
     assert!(html.contains("kxed-color-danger"), "{html}");
     assert!(!html.contains(" title="), "{html}");
     assert!(html.contains("role=\"tooltip\""), "{html}");
-    assert!(html.contains(">撤销归档</span>"), "{html}");
+    assert!(html.contains("<!--kx:t-->撤销归档<!--/kx:t-->"), "{html}");
     assert!(
-        html.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>"),
+        html.contains(
+            "<span class=\"kxed-action-icon\" aria-hidden=\"true\"><!--kx:t--><svg></svg><!--/kx:t--></span>"
+        ),
         "{html}"
     );
 }

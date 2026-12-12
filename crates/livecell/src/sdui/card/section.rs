@@ -4,7 +4,7 @@ use super::card_style;
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
 const CARD_SECTION_DIVIDED: ElementKind = ElementKind::new("kxed-card-section-divided");
@@ -68,12 +68,16 @@ impl CardSection {
         if self.inherit_padding {
             attrs = attrs.class(CARD_SECTION_INSET.default_classes());
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
             for child in &self.children {
                 child.render(ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
         push_style(sink, card_style());
     }
 }

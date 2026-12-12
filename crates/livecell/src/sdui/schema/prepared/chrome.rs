@@ -5,8 +5,8 @@ use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::field::{humanize, FieldChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    render_to_string, write_el, AttrBag, AttrBagExt, OverlayPlacement, RenderSink, RenderSsr,
-    Tooltip,
+    render_to_string, AttrBag, AttrBagExt, Lazy, OverlayPlacement, PreEscaped, RenderSink,
+    RenderSsr, Tooltip,
 };
 
 const FIELD_COPY: ElementKind = ElementKind::new("kxed-field-copy");
@@ -23,8 +23,7 @@ impl PreparedField<'_> {
             control.render_to(sink);
             return;
         }
-        let attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if let Some(prefix) = &self.field.prefix {
                 render_affix(&prefix.get(ctx), s);
             }
@@ -33,6 +32,10 @@ impl PreparedField<'_> {
                 render_affix(&suffix.get(ctx), s);
             }
         });
+        crate::view! {
+            <div class={ElementKind::INPUT_WRAP.default_classes()}>{body}</div>
+        }
+        .render_to(sink);
     }
 
     pub(super) fn render_body(
@@ -129,29 +132,38 @@ impl PreparedField<'_> {
             self.render_titled_label(ctx, sink);
             return;
         }
-        let header_attrs = AttrBag::new().class(ElementKind::FIELD_HEADER.default_classes());
-        let hint_attrs = AttrBag::new().class(ElementKind::HINT.default_classes());
-        write_el(sink, "div", &header_attrs, |s| {
+        let header_class = ElementKind::FIELD_HEADER.default_classes();
+        let hint_class = ElementKind::HINT.default_classes();
+        let label_view = Lazy::new(|s: &mut RenderSink<'_>| {
             if has_label {
                 self.render_titled_label(ctx, s);
             }
-            match (&hint, action) {
-                (Some(hint), None) => {
-                    write_el(s, "span", &hint_attrs, |s2| s2.buf.push_escaped(hint));
-                }
-                (None, Some(action)) => {
-                    action.render_to(s);
-                }
-                (Some(hint), Some(action)) => {
-                    let wrap = AttrBag::new().class("kxed-field-header-actions");
-                    write_el(s, "div", &wrap, |s2| {
-                        write_el(s2, "span", &hint_attrs, |s3| s3.buf.push_escaped(hint));
-                        action.render_to(s2);
-                    });
-                }
-                (None, None) => {}
-            }
         });
+        let trailing_view = Lazy::new(|s: &mut RenderSink<'_>| match (&hint, action) {
+            (Some(hint), None) => {
+                crate::view! { <span class={hint_class}>{hint}</span> }.render_to(s);
+            }
+            (None, Some(action)) => {
+                action.render_to(s);
+            }
+            (Some(hint), Some(action)) => {
+                crate::view! {
+                    <div class="kxed-field-header-actions">
+                        <span class={hint_class}>{hint}</span>
+                        {action}
+                    </div>
+                }
+                .render_to(s);
+            }
+            (None, None) => {}
+        });
+        crate::view! {
+            <div class={header_class}>
+                {label_view}
+                {trailing_view}
+            </div>
+        }
+        .render_to(sink);
     }
 
     /// label 文字与是否只对辅助技术可见。未声明 label 时按字段名推导一个视觉隐藏的称呼，控件因此总有可访问名称；显式写空串表示作者不要 label。
@@ -191,46 +203,53 @@ impl PreparedField<'_> {
         let Some((label, hidden)) = self.label_text(ctx) else {
             return;
         };
-        let mut attrs = AttrBag::new()
-            .id(format!("{}-label", self.name))
-            .class(ElementKind::LABEL.default_classes());
-        if hidden {
-            attrs = attrs.class("kxed-sr-only");
-        }
-        attrs = attrs.attr("for", &self.name);
+        let id = format!("{}-label", self.name);
+        let class = if hidden {
+            format!("{} kxed-sr-only", ElementKind::LABEL.default_classes())
+        } else {
+            ElementKind::LABEL.default_classes().to_owned()
+        };
         let required = self.field.is_marked_required(ctx);
-        write_el(sink, "label", &attrs, |s| {
-            s.buf.push_escaped(&label);
-            if required {
-                let req = AttrBag::new()
-                    .class(ElementKind::REQUIRED.default_classes())
-                    .aria("hidden", "true");
-                write_el(s, "span", &req, |s2| s2.buf.push_static(" *"));
-            }
-        });
+        let req_class = ElementKind::REQUIRED.default_classes();
+        crate::view! {
+            <label id={id.as_str()} class={class.as_str()} for={self.name.as_str()}>
+                {label}
+                @if required {
+                    <span class={req_class} aria-hidden="true">" *"</span>
+                }
+            </label>
+        }
+        .render_to(sink);
     }
 
     fn render_helper(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(helper) = resolved(&self.field.helper_text, ctx) else {
             return;
         };
-        let attrs = AttrBag::new()
-            .id(format!("{}-helper", self.name))
-            .class(ElementKind::HELPER.default_classes());
-        write_el(sink, "p", &attrs, |s| s.buf.push_escaped(&helper));
+        let id = format!("{}-helper", self.name);
+        crate::view! {
+            <p id={id.as_str()} class={ElementKind::HELPER.default_classes()}>{helper}</p>
+        }
+        .render_to(sink);
     }
 
     /// 错误位总是渲染：浏览器先行校验直接往里写文字，服务端错误回来时只是原位换文字，结构不变。
     fn render_error(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let error = resolved(&self.field.error, ctx);
-        let attrs = AttrBag::new()
-            .id(format!("{}-error", self.name))
-            .class(ElementKind::ERROR.default_classes())
-            .data("livecell-error-for", self.base.item_path(&self.name))
-            .role("alert")
-            .boolean("hidden", error.is_none());
+        let id = format!("{}-error", self.name);
+        let error_for = self.base.item_path(&self.name);
+        let is_hidden = error.is_none();
         let text = error.unwrap_or_default();
-        write_el(sink, "p", &attrs, |s| s.buf.push_escaped(&text));
+        crate::view! {
+            <p
+                id={id.as_str()}
+                class={ElementKind::ERROR.default_classes()}
+                data-livecell-error-for={error_for.as_str()}
+                role="alert"
+                hidden={is_hidden}
+            >{text}</p>
+        }
+        .render_to(sink);
     }
 
     /// 声明了 `tooltip` 时 label 后面跟一个问号标记，说明由包住它的 SDUI Tooltip 在悬停或聚焦时给出。说明出在问号的行尾一侧：Tooltip 不做视口碰撞检测，居中在上方时贴着容器起始边的字段会被视口裁掉一截。
@@ -239,24 +258,31 @@ impl PreparedField<'_> {
             self.render_label(ctx, sink);
             return;
         };
-        let btn_attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(ElementKind::FIELD_TOOLTIP.default_classes())
-            .aria("label", ctx.sdui("sdui-field-tooltip"));
+        let aria_label = ctx.sdui("sdui-field-tooltip");
         let mark_html = render_to_string(|s| {
-            write_el(s, "button", &btn_attrs, |s2| {
-                s2.buf.push_static("<span aria-hidden=\"true\">?</span>");
-            });
+            crate::view! {
+                <button
+                    type="button"
+                    class={ElementKind::FIELD_TOOLTIP.default_classes()}
+                    aria-label={aria_label.as_str()}
+                >
+                    <span aria-hidden="true">"?"</span>
+                </button>
+            }
+            .render_to(s);
         });
         let tooltip_node = Tooltip::raw_html(tooltip, mark_html)
             .key(self.tooltip_key())
             .placement(OverlayPlacement::End)
             .inline_panel();
-        let title_attrs = AttrBag::new().class(ElementKind::FIELD_TITLE.default_classes());
-        write_el(sink, "span", &title_attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_label(ctx, s);
             tooltip_node.render_schema(ctx, s);
         });
+        crate::view! {
+            <span class={ElementKind::FIELD_TITLE.default_classes()}>{body}</span>
+        }
+        .render_to(sink);
     }
 
     fn tooltip_key(&self) -> String {
@@ -274,17 +300,22 @@ impl PreparedField<'_> {
             return;
         }
         let label = self.field.copy_label.get(ctx);
-        let attrs = AttrBag::new()
-            .attr("type", "button")
-            .class(FIELD_COPY.default_classes())
-            .data("livecell-copy", text);
-        write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+        crate::view! {
+            <button
+                type="button"
+                class={FIELD_COPY.default_classes()}
+                data-livecell-copy={text.as_str()}
+            >{label}</button>
+        }
+        .render_to(sink);
     }
 }
 
 fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    write_el(sink, "span", &attrs, |s| s.buf.push_raw(content));
+    crate::view! {
+        <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(content)}</span>
+    }
+    .render_to(sink);
 }
 
 fn render_slot(
@@ -296,7 +327,9 @@ fn render_slot(
     let Some(slot) = slot else {
         return;
     };
-    let attrs = AttrBag::new().class(kind.default_classes());
     let content = slot.get(ctx);
-    write_el(sink, "div", &attrs, |s| s.buf.push_raw(&content));
+    crate::view! {
+        <div class={kind.default_classes()}>{PreEscaped(content.as_str())}</div>
+    }
+    .render_to(sink);
 }

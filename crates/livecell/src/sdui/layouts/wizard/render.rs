@@ -4,7 +4,7 @@ use super::status::finish_icon;
 use super::{Progress, StepStatus, StepsVariant, Wizard};
 use crate::sdui::schema::nested::collecting;
 use crate::sdui::schema::{Color, ElementKind, Variant};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, ClosureCtx, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl Wizard {
     pub(super) fn render_step_list(
@@ -26,7 +26,7 @@ impl Wizard {
             attrs = attrs.data(crate::sdui::Size::DATA, size);
         }
         let target = ctx.item_path(name);
-        write_el(sink, "div", &attrs, |s| {
+        let steps = Lazy::new(|s: &mut RenderSink<'_>| {
             for (index, step) in self.steps.iter().enumerate() {
                 let selected = index == progress.active;
                 let status = step
@@ -52,12 +52,20 @@ impl Wizard {
                     )
                     .data("livecell-optimistic", "false");
                 let status_label = self.status_labels.get(status, ctx);
-                write_el(s, "button", &btn_attrs, |s2| {
+                let btn_body = Lazy::new(|s2: &mut RenderSink<'_>| {
                     self.render_indicator(ctx, index, status, s2);
                     self.render_step_text(ctx, index, &status_label, s2);
                 });
+                crate::view! {
+                    <button ..btn_attrs>{btn_body}</button>
+                }
+                .render_to(s);
             }
         });
+        crate::view! {
+            <div ..attrs>{steps}</div>
+        }
+        .render_to(sink);
     }
 
     /// 点状外观只画圆点；否则用声明的图标，没有图标时已完成步骤画对勾，其余用步骤序号。
@@ -69,28 +77,28 @@ impl Wizard {
         sink: &mut RenderSink<'_>,
     ) {
         if self.variant == StepsVariant::Dot {
-            let dot_attrs = AttrBag::new()
-                .class("kxed-wizard-step-dot")
-                .aria("hidden", "true");
-            write_el(sink, "span", &dot_attrs, |_| {});
+            crate::view! {
+                <span class="kxed-wizard-step-dot" aria-hidden="true"></span>
+            }
+            .render_to(sink);
             return;
         }
-        let icon_attrs = AttrBag::new()
-            .class(ElementKind::WIZARD_STEP_ICON.default_classes())
-            .aria("hidden", "true");
-        write_el(sink, "span", &icon_attrs, |s| match &self.steps[index].icon {
-            Some(icon) => {
-                let html = icon.get(ctx);
-                s.buf.push_raw(&html.0);
-            }
-            None if status == StepStatus::Finish => {
-                let icon = finish_icon();
-                s.buf.push_raw(&icon.0);
-            }
-            None => {
-                s.buf.push_escaped(&(index + 1).to_string());
-            }
-        });
+        let icon_html = match &self.steps[index].icon {
+            Some(icon) => Some(icon.get(ctx)),
+            None if status == StepStatus::Finish => Some(finish_icon()),
+            None => None,
+        };
+        let step_num = index + 1;
+        crate::view! {
+            <span class={ElementKind::WIZARD_STEP_ICON.default_classes()} aria-hidden="true">
+                @if let Some(ref html) = icon_html {
+                    {PreEscaped(html.0.as_str())}
+                } else {
+                    {step_num}
+                }
+            </span>
+        }
+        .render_to(sink);
     }
 
     fn render_step_text(
@@ -101,20 +109,18 @@ impl Wizard {
         sink: &mut RenderSink<'_>,
     ) {
         let step = &self.steps[index];
-        let text_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_TEXT.default_classes());
-        write_el(sink, "span", &text_attrs, |s| {
-            let label_attrs = AttrBag::new().class(ElementKind::WIZARD_STEP_LABEL.default_classes());
-            let label = step.label.get(ctx);
-            write_el(s, "span", &label_attrs, |s2| s2.buf.push_escaped(&label));
-            if let Some(description) = &step.description {
-                let desc_attrs =
-                    AttrBag::new().class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes());
-                let desc = description.get(ctx);
-                write_el(s, "span", &desc_attrs, |s2| s2.buf.push_escaped(&desc));
-            }
-            let sr_attrs = AttrBag::new().class("kxed-sr-only");
-            write_el(s, "span", &sr_attrs, |s2| s2.buf.push_escaped(status_label));
-        });
+        let label = step.label.get(ctx);
+        let desc = step.description.as_ref().map(|d| d.get(ctx));
+        crate::view! {
+            <span class={ElementKind::WIZARD_STEP_TEXT.default_classes()}>
+                <span class={ElementKind::WIZARD_STEP_LABEL.default_classes()}>{label}</span>
+                @if let Some(ref desc) = desc {
+                    <span class={ElementKind::WIZARD_STEP_DESCRIPTION.default_classes()}>{desc}</span>
+                }
+                <span class="kxed-sr-only">{status_label}</span>
+            </span>
+        }
+        .render_to(sink);
     }
 
     /// 只渲染当前步的 schema，其余步的字段不进 DOM，因此也不会被浏览器脏值回传灌进 store；收集渲染要取回全部步骤的字段供派生校验与提交面使用，输出本就丢弃，因此逐步渲染。
@@ -134,29 +140,41 @@ impl Wizard {
         }
         let index = progress.active;
         if let Some(step) = self.steps.get(index) {
-            let attrs = AttrBag::new()
-                .id(format!("{dom}-panel-{index}"))
-                .class(ElementKind::WIZARD_PANEL.default_classes())
-                .role("tabpanel")
-                .aria("labelledby", format!("{dom}-step-{index}"))
-                .data("livecell-key", format!("wizard:{name}:{index}"));
-            write_el(sink, "div", &attrs, |s| {
+            let panel_id = format!("{dom}-panel-{index}");
+            let labelledby = format!("{dom}-step-{index}");
+            let livecell_key = format!("wizard:{name}:{index}");
+            let body = Lazy::new(|s: &mut RenderSink<'_>| {
                 step.schema.get(ctx).render(ctx, s);
             });
+            crate::view! {
+                <div
+                    id={panel_id.as_str()}
+                    class={ElementKind::WIZARD_PANEL.default_classes()}
+                    role="tabpanel"
+                    aria-labelledby={labelledby.as_str()}
+                    data-livecell-key={livecell_key.as_str()}
+                >{body}</div>
+            }
+            .render_to(sink);
         }
     }
 
     pub(super) fn render_errors(&self, dom: &str, progress: &Progress, sink: &mut RenderSink<'_>) {
-        let attrs = AttrBag::new()
-            .id(errors_id(dom))
-            .class(ElementKind::WIZARD_ERRORS.default_classes())
-            .role("alert");
-        let err_attrs = AttrBag::new().class(ElementKind::ERROR.default_classes());
-        write_el(sink, "div", &attrs, |s| {
+        let id = errors_id(dom);
+        let items = Lazy::new(|s: &mut RenderSink<'_>| {
             for message in &progress.messages {
-                write_el(s, "p", &err_attrs, |s2| s2.buf.push_escaped(message));
+                crate::view! {
+                    <p class={ElementKind::ERROR.default_classes()}>{message}</p>
+                }
+                .render_to(s);
             }
         });
+        crate::view! {
+            <div id={id.as_str()} class={ElementKind::WIZARD_ERRORS.default_classes()} role="alert">
+                {items}
+            </div>
+        }
+        .render_to(sink);
     }
 
     pub(super) fn render_actions(
@@ -167,28 +185,34 @@ impl Wizard {
         progress: &Progress,
         sink: &mut RenderSink<'_>,
     ) {
-        let attrs = AttrBag::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
         let step = params(&[ctx.item_path(name).into()]);
-        write_el(sink, "div", &attrs, |s| {
-            if progress.active > 0 {
-                let prev_attrs = step_button_attrs(Variant::Outlined, Color::Default)
-                    .data("livecell-click", crate::sdui::FIELD_PREV)
-                    .data("livecell-params", &step);
-                let label = self.previous_label.get(ctx);
-                write_el(s, "button", &prev_attrs, |s2| s2.buf.push_escaped(&label));
-            }
-            if progress.active < progress.last {
-                let mut next_attrs = step_button_attrs(Variant::Filled, Color::Primary)
-                    .data("livecell-click", crate::sdui::FIELD_NEXT)
-                    .data("livecell-params", &step)
-                    .data("livecell-validate", "");
-                if !progress.messages.is_empty() {
-                    next_attrs = next_attrs.aria("describedby", errors_id(dom));
-                }
-                let label = self.next_label.get(ctx);
-                write_el(s, "button", &next_attrs, |s2| s2.buf.push_escaped(&label));
-            }
+        let prev = (progress.active > 0).then(|| {
+            let attrs = step_button_attrs(Variant::Outlined, Color::Default)
+                .data("livecell-click", crate::sdui::FIELD_PREV)
+                .data("livecell-params", &step);
+            (attrs, self.previous_label.get(ctx))
         });
+        let next = (progress.active < progress.last).then(|| {
+            let mut attrs = step_button_attrs(Variant::Filled, Color::Primary)
+                .data("livecell-click", crate::sdui::FIELD_NEXT)
+                .data("livecell-params", &step)
+                .data("livecell-validate", "");
+            if !progress.messages.is_empty() {
+                attrs = attrs.aria("describedby", errors_id(dom));
+            }
+            (attrs, self.next_label.get(ctx))
+        });
+        crate::view! {
+            <div class={ElementKind::WIZARD_ACTIONS.default_classes()}>
+                @if let Some((ref prev_attrs, ref label)) = prev {
+                    <button ..prev_attrs>{label}</button>
+                }
+                @if let Some((ref next_attrs, ref label)) = next {
+                    <button ..next_attrs>{label}</button>
+                }
+            </div>
+        }
+        .render_to(sink);
     }
 }
 

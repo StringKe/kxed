@@ -2,7 +2,7 @@
 //! 传输严格用 UTC（`datetime="...Z"`），正文按当前业务时区无偏移输出，悬停 `title` 为 `YYYY-MM-DD HH:mm:ss UTC±HH:MM`。
 
 use crate::sdui::value::standard_date_time;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{RenderSink, RenderSsr};
 use jiff::tz::{Offset, TimeZone};
 use jiff::Timestamp;
 use std::time::SystemTime;
@@ -147,44 +147,42 @@ impl TimeDisplay {
         let display_text = self.resolve_display_text(&effective_tz);
         let show_title = self.tooltip.unwrap_or(localized);
 
-        let mut attrs = AttrBag::new();
-        if !self.machine.is_empty() {
-            attrs = attrs.attr("datetime", self.machine.clone());
+        let datetime = (!self.machine.is_empty()).then_some(self.machine.as_str());
+        let title = if show_title {
+            self.timestamp
+                .map(|ts| format_title_text(ts, &effective_tz))
+        } else {
+            None
+        };
+        let local_time = localized.then(|| self.style.local_time_attr());
+        let tz = if localized { tz_attr } else { None };
+        crate::view! {
+            <time
+                datetime=datetime
+                title=title
+                data-livecell-local-time=local_time
+                data-livecell-tz=tz
+            >{display_text}</time>
         }
-        if show_title {
-            if let Some(ts) = self.timestamp {
-                attrs = attrs.title(format_title_text(ts, &effective_tz));
-            }
-        }
-        if localized {
-            attrs = attrs.data("livecell-local-time", self.style.local_time_attr());
-            if let Some(iana) = tz_attr {
-                attrs = attrs.data("livecell-tz", iana);
-            }
-        }
-        write_el(sink, "time", &attrs, |s| {
-            s.buf.push_escaped(&display_text);
-        });
+        .render_to(sink);
         localized
     }
 
     fn render_calendar_date(&self, sink: &mut RenderSink<'_>) {
-        let mut attrs = AttrBag::new();
-        if !self.machine.is_empty() {
-            attrs = attrs.attr("datetime", self.machine.clone());
-        }
-        if self.calendar_business_tz {
-            if let Some((iana, _)) = current_viewer_tz() {
-                attrs = attrs.data("kxed-business-tz", iana);
-            }
-        }
+        let datetime = (!self.machine.is_empty()).then_some(self.machine.as_str());
+        let business_tz = if self.calendar_business_tz {
+            current_viewer_tz().map(|(iana, _)| iana)
+        } else {
+            None
+        };
         let text = self
             .custom_text
             .clone()
             .unwrap_or_else(|| split_date(&self.machine).to_owned());
-        write_el(sink, "time", &attrs, |s| {
-            s.buf.push_escaped(&text);
-        });
+        crate::view! {
+            <time datetime=datetime data-kxed-business-tz=business_tz>{text}</time>
+        }
+        .render_to(sink);
     }
 
     fn resolve_display_text(&self, effective_tz: &TimeZone) -> String {

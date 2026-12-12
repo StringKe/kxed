@@ -36,12 +36,12 @@ impl RenderSsr for MarkdownBody {
             return;
         }
         push_style(sink, crate::sdui::style!(file: "assets/markdown.css"));
-        sink.buf.push_static("<div class=\"");
-        sink.buf
-            .push_attr_escaped(ElementKind::MARKDOWN_BODY.default_classes());
-        sink.buf.push_static("\">");
-        sink.buf.push_raw(&self.html);
-        sink.buf.push_static("</div>");
+        crate::view! {
+            <div class={ElementKind::MARKDOWN_BODY.default_classes()}>
+                {crate::PreEscaped(&self.html)}
+            </div>
+        }
+        .render_to(sink);
     }
 }
 

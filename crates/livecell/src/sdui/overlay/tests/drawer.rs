@@ -67,7 +67,7 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
         Some("kxed-drawer-edit-heading")
     );
     assert!(html.contains(
-        "<h2 id=\"kxed-drawer-edit-heading\" class=\"kxed-drawer-heading\">Edit order</h2>"
+        "<h2 id=\"kxed-drawer-edit-heading\" class=\"kxed-drawer-heading\"><!--kx:t-->Edit order<!--/kx:t--></h2>"
     ));
     assert_eq!(
         attribute(&html, "aria-describedby"),

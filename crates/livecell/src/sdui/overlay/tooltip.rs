@@ -5,7 +5,7 @@
 use super::tooltip_inline::{attach_inline_tooltip, describe};
 use super::{overlay_style, state_key, OverlayPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, HtmlBuffer, RenderSink, RenderSsr};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, HtmlBuffer, Lazy, RenderSink, RenderSsr};
 use std::time::Duration;
 
 pub struct Tooltip {
@@ -165,24 +165,27 @@ impl Tooltip {
         if let Some(class) = self.class {
             anchor_attrs = anchor_attrs.class(class);
         }
-        write_el(sink, "div", &anchor_attrs, |sink| {
+        let target = Lazy::new(|sink: &mut RenderSink<'_>| {
             if self.describes_root {
                 describe(&target_html, &id, self.focusable, sink);
             } else {
                 sink.buf.push_raw(&target_html);
             }
-            write_el(sink, "span", &panel_attrs, |sink| match &self.text_target {
-                Some(morph) => {
-                    let morph_attrs = AttrBag::new()
-                        .id(format!("lc-{morph}"))
-                        .data("livecell-id", morph);
-                    write_el(sink, "span", &morph_attrs, |sink| {
-                        sink.buf.push_escaped(&text);
-                    });
-                }
-                None => sink.buf.push_escaped(&text),
-            });
         });
+        let text_ref = text.as_str();
+        crate::view! {
+            <div ..anchor_attrs>
+                {target}
+                <span ..panel_attrs>
+                    @if let Some(ref morph) = self.text_target {
+                        <span id={format!("lc-{morph}")} data-livecell-id={morph.as_str()}>{text_ref}</span>
+                    } else {
+                        {text_ref}
+                    }
+                </span>
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, overlay_style());
     }
 }

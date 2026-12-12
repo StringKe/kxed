@@ -8,7 +8,7 @@ pub use link::AnchorLink;
 
 use crate::sdui::overlay::state_key;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
 use link::{has_valid_links, render_list, Level};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -143,24 +143,27 @@ impl Anchor {
             .key
             .as_ref()
             .map_or_else(|| label.clone(), |key| key.get(ctx));
-        let mut attrs = AttrBag::new()
-            .class("kxed-anchor")
-            .data("livecell-anchor", "")
-            .data(
-                "livecell-key",
-                format!("anchor:{}", state_key(&key, "anchor")),
-            )
-            .aria("label", label)
-            .data("direction", self.direction.token())
-            .data("variant", self.variant.token())
-            .data("offset", self.offset.to_string())
-            .attr("style", format!("--kxed-anchor-offset: {}px", self.offset));
-        if self.sticky {
-            attrs = attrs.data("sticky", "");
-        }
-        write_el(sink, "nav", &attrs, |s| {
+        let livecell_key = format!("anchor:{}", state_key(&key, "anchor"));
+        let offset_str = self.offset.to_string();
+        let style = format!("--kxed-anchor-offset: {}px", self.offset);
+        let sticky = self.sticky.then_some("");
+        let list = Lazy::new(|s: &mut RenderSink<'_>| {
             render_list(&self.links, ctx, &level, s);
         });
+        crate::view! {
+            <nav
+                class="kxed-anchor"
+                data-livecell-anchor=""
+                data-livecell-key={livecell_key.as_str()}
+                aria-label={label.as_str()}
+                data-direction={self.direction.token()}
+                data-variant={self.variant.token()}
+                data-offset={offset_str.as_str()}
+                style={style.as_str()}
+                data-sticky=sticky
+            >{list}</nav>
+        }
+        .render_to(sink);
         push_style(sink, anchor_style());
     }
 }

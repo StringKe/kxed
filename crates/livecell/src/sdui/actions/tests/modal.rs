@@ -244,10 +244,14 @@ fn a_form_modal_without_a_heading_is_titled_by_the_action_label() {
             .split("class=\"kxed-modal-heading\"")
             .nth(1)
             .unwrap_or_default();
-        title[title.find('>').map_or(0, |at| at + 1)..]
+        let inner = title[title.find('>').map_or(0, |at| at + 1)..]
             .split("</h2>")
             .next()
-            .unwrap_or_default()
+            .unwrap_or_default();
+        inner
+            .strip_prefix("<!--kx:t-->")
+            .and_then(|s| s.strip_suffix("<!--/kx:t-->"))
+            .unwrap_or(inner)
             .to_owned()
     };
     let export = || Action::make("export").label("导出");

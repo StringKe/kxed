@@ -42,7 +42,9 @@ fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
     assert!(html.starts_with(
         "<section class=\"kxed-section kxed-section-compact\" data-kxed-surface=\"auto\""
     ));
-    assert!(html.contains("<p class=\"kxed-section-description\">Account</p>"));
+    assert!(html.contains(
+        "<p class=\"kxed-section-description\"><!--kx:t-->Account<!--/kx:t--></p>"
+    ));
     assert!(!html.contains("<details"));
 }
 
@@ -58,7 +60,9 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
     assert!(closed.contains("data-livecell-key=\"section:Billing_details\""));
     assert!(closed.contains("x-on:toggle=\"$set(&#39;$section.Billing_details&#39;, $el.open)\""));
     assert!(closed.contains("<summary class=\"kxed-section-header kxed-section-toggle\""));
-    assert!(closed.contains("<span class=\"kxed-section-description\">Cards</span>"));
+    assert!(closed.contains(
+        "<span class=\"kxed-section-description\"><!--kx:t-->Cards<!--/kx:t--></span>"
+    ));
     assert!(closed.contains(" open "));
 
     let errors = BTreeMap::new();

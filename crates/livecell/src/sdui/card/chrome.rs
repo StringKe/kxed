@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
     SchemaSource, Size, Surface,
 };
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 const CARD: ElementKind = ElementKind::new("kxed-card");
 const CARD_HOVERABLE: ElementKind = ElementKind::new("kxed-card-hoverable");
@@ -122,51 +122,55 @@ impl Card {
         if self.hoverable {
             attrs = attrs.class(CARD_HOVERABLE.default_classes());
         }
-        write_el(sink, "div", &attrs, |s| {
+        let content = Lazy::new(|s: &mut RenderSink<'_>| {
             if let Some(cover) = &self.cover {
-                let cover_attrs = AttrBag::new().class(CARD_COVER.default_classes());
                 let html = cover.get(ctx);
-                write_el(s, "div", &cover_attrs, |s2| s2.buf.push_raw(&html.0));
+                crate::view! {
+                    <div class={CARD_COVER.default_classes()}>{html}</div>
+                }
+                .render_to(s);
             }
             if self.title.is_some() || self.extra.is_some() {
                 self.render_header(ctx, s);
             }
             self.render_body(ctx, s);
             if let Some(footer) = &self.footer {
-                let footer_attrs = AttrBag::new().class(CARD_FOOTER.default_classes());
-                write_el(s, "div", &footer_attrs, |s2| {
+                let footer_body = Lazy::new(|s2: &mut RenderSink<'_>| {
                     footer.get(ctx).render(ctx, s2);
                 });
+                crate::view! {
+                    <div class={CARD_FOOTER.default_classes()}>{footer_body}</div>
+                }
+                .render_to(s);
             }
         });
+        crate::view! {
+            <div ..attrs>{content}</div>
+        }
+        .render_to(sink);
         push_style(sink, card_style());
     }
 
     fn render_header(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let header_attrs = AttrBag::new().class(CARD_HEADER.default_classes());
-        write_el(sink, "div", &header_attrs, |s| {
-            if let Some(title) = &self.title {
-                let title = title.get(ctx);
-                let title_attrs = AttrBag::new()
-                    .class(CARD_TITLE.default_classes())
-                    .title(&title);
-                write_el(s, "h2", &title_attrs, |s2| s2.buf.push_escaped(&title));
-            }
-            if let Some(extra) = &self.extra {
-                let extra_attrs = AttrBag::new().class(CARD_EXTRA.default_classes());
-                let html = extra.get(ctx);
-                write_el(s, "div", &extra_attrs, |s2| s2.buf.push_raw(&html.0));
-            }
-        });
+        let title = self.title.as_ref().map(|t| t.get(ctx));
+        let extra = self.extra.as_ref().map(|e| e.get(ctx));
+        crate::view! {
+            <div class={CARD_HEADER.default_classes()}>
+                @if let Some(ref title) = title {
+                    <h2 class={CARD_TITLE.default_classes()} title={title.as_str()}>{title}</h2>
+                }
+                @if let Some(ref extra) = extra {
+                    <div class={CARD_EXTRA.default_classes()}>{PreEscaped(extra.0.as_str())}</div>
+                }
+            </div>
+        }
+        .render_to(sink);
     }
 
     fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let mut body_attrs = AttrBag::new().class(CARD_BODY.default_classes());
         let loading = self.loading.get(ctx);
-        if loading {
-            body_attrs = body_attrs.aria("busy", "true");
-        }
-        write_el(sink, "div", &body_attrs, |s| {
+        let aria_busy = loading.then_some("true");
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if loading {
                 crate::sdui::Skeleton::make().rows(3).render(s);
             } else {
@@ -176,6 +180,10 @@ impl Card {
                 }
             }
         });
+        crate::view! {
+            <div class={CARD_BODY.default_classes()} aria-busy=aria_busy>{body}</div>
+        }
+        .render_to(sink);
     }
 }
 

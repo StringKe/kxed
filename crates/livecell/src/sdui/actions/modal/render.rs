@@ -4,13 +4,12 @@ use super::{Modal, CLOSE_EXPRESSION};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::schema::{ClosureCtx, Color, ElementKind};
 use crate::sdui::{
-    push_assets, write_el, AttrBag, AttrBagExt, Button, HtmlBuffer, RenderSink, RenderSsr,
+    push_assets, AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
 use serde_json::Value;
 
 /// 面板在 Alpine 作用域里的 `x-ref` 名字，打开时聚焦与焦点陷阱都靠它取到面板。
 const PANEL_REF: &str = "kxedModalPanel";
-const CLOSE_ICON_SVG: &str = "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></span>";
 
 /// 根整体淡入淡出、面板同时缩放，actions.css 按根上的阶段 class 取起止态。
 const TRANSITION: [(&str, &str); 4] = [
@@ -91,37 +90,44 @@ pub(super) fn render(
         panel_attrs = panel_attrs.aria("describedby", &description_id);
     }
 
-    write_el(sink, "div", &root_attrs, |sink| {
-        write_el(sink, "div", &backdrop_attrs, |_| {});
-        write_el(sink, "div", &panel_attrs, |sink| {
-            write_header(modal, ctx, &heading_id, heading, sink);
-            if let Some(error) = ctx.validation_error(&scope) {
-                let err_attrs = AttrBag::new().class("kxed-modal-error").role("alert");
-                write_el(sink, "p", &err_attrs, |sink| {
-                    sink.buf.push_escaped(error);
-                });
-            }
-            if let Some(description) = &description {
-                let desc_attrs = AttrBag::new()
-                    .id(&description_id)
-                    .class("kxed-modal-description");
-                write_el(sink, "p", &desc_attrs, |sink| {
-                    sink.buf.push_escaped(description);
-                });
-            }
-            write_body(ctx, key, &body_html, sink);
-            write_footer(
-                modal,
-                ctx,
-                trigger_color,
-                key,
-                action,
-                arguments,
-                metadata,
-                sink,
-            );
-        });
+    let error = ctx.validation_error(&scope);
+    let header_view = Lazy::new(|sink: &mut RenderSink<'_>| {
+        write_header(modal, ctx, &heading_id, heading, sink);
     });
+    let body_view = Lazy::new(|sink: &mut RenderSink<'_>| {
+        write_body(ctx, key, &body_html, sink);
+    });
+    let footer_view = Lazy::new(|sink: &mut RenderSink<'_>| {
+        write_footer(
+            modal,
+            ctx,
+            trigger_color,
+            key,
+            action,
+            arguments.clone(),
+            metadata.clone(),
+            sink,
+        );
+    });
+
+    let description_id_ref = description_id.as_str();
+    crate::view! {
+        <div ..root_attrs>
+            <div ..backdrop_attrs></div>
+            <div ..panel_attrs>
+                {header_view}
+                @if let Some(error) = error {
+                    <p class="kxed-modal-error" role="alert">{error}</p>
+                }
+                @if let Some(ref description) = description {
+                    <p id={description_id_ref} class="kxed-modal-description">{description}</p>
+                }
+                {body_view}
+                {footer_view}
+            </div>
+        </div>
+    }
+    .render_to(sink);
     push_assets(sink, &modal.assets);
 }
 
@@ -132,31 +138,39 @@ fn write_header(
     heading: &str,
     sink: &mut RenderSink<'_>,
 ) {
-    let header_attrs = AttrBag::new().class(ElementKind::MODAL_HEADER.default_classes());
-    write_el(sink, "div", &header_attrs, |sink| {
-        if let Some(icon) = &modal.icon {
-            let icon_attrs = AttrBag::new()
-                .class(ElementKind::ACTION_ICON.default_classes())
-                .aria("hidden", "true");
-            write_el(sink, "span", &icon_attrs, |sink| {
-                icon.get(ctx).render_to(sink);
-            });
-        }
-        let heading_attrs = AttrBag::new().id(heading_id).class("kxed-modal-heading");
-        write_el(sink, "h2", &heading_attrs, |sink| {
-            sink.buf.push_escaped(heading);
-        });
-        if modal.closable.get(ctx) {
-            let close_attrs = AttrBag::new()
-                .attr("type", "button")
-                .class(ElementKind::MODAL_CLOSE.default_classes())
-                .aria("label", modal.close_label.get(ctx))
-                .attr("x-on:click", CLOSE_EXPRESSION);
-            write_el(sink, "button", &close_attrs, |sink| {
-                sink.buf.push_static(CLOSE_ICON_SVG);
-            });
-        }
-    });
+    let icon = modal.icon.as_ref().map(|icon| icon.get(ctx));
+    let closable = modal.closable.get(ctx);
+    let close_label = if closable {
+        Some(modal.close_label.get(ctx))
+    } else {
+        None
+    };
+    crate::view! {
+        <div class={ElementKind::MODAL_HEADER.default_classes()}>
+            @if let Some(ref icon) = icon {
+                <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">
+                    {PreEscaped(icon.0.as_str())}
+                </span>
+            }
+            <h2 id={heading_id} class="kxed-modal-heading">{heading}</h2>
+            @if let Some(ref label) = close_label {
+                <button
+                    type="button"
+                    class={ElementKind::MODAL_CLOSE.default_classes()}
+                    aria-label={label.as_str()}
+                    x-on:click={CLOSE_EXPRESSION}
+                >
+                    <span class="kxed-close-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 6 6 18"></path>
+                            <path d="m6 6 12 12"></path>
+                        </svg>
+                    </span>
+                </button>
+            }
+        </div>
+    }
+    .render_to(sink);
 }
 
 /// 表单节点在 modal 自己的作用域下渲染：字段名前缀是 `$modal:<key>`，两个 modal 同时声明 `reason` 也各写各的 store 键。
@@ -165,8 +179,7 @@ fn write_body(ctx: &ClosureCtx<'_>, key: &str, body_html: &str, sink: &mut Rende
         id: Some(key),
         kind: "modal",
     };
-    let body_attrs = AttrBag::new().class("kxed-modal-body");
-    write_el(sink, "div", &body_attrs, |sink| {
+    let content = Lazy::new(|sink: &mut RenderSink<'_>| {
         if let Some(rc) = ctx.render_ctx() {
             rc.render_hook_to(OverlayHook::ModalBodyBefore, payload, sink);
         }
@@ -175,6 +188,10 @@ fn write_body(ctx: &ClosureCtx<'_>, key: &str, body_html: &str, sink: &mut Rende
             rc.render_hook_to(OverlayHook::ModalBodyAfter, payload, sink);
         }
     });
+    crate::view! {
+        <div class="kxed-modal-body">{content}</div>
+    }
+    .render_to(sink);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -202,8 +219,7 @@ fn write_footer(
         id: Some(key),
         kind: "modal",
     };
-    let footer_attrs = AttrBag::new().class(ElementKind::MODAL_FOOTER.default_classes());
-    write_el(sink, "div", &footer_attrs, |sink| {
+    let content = Lazy::new(|sink: &mut RenderSink<'_>| {
         if let Some(rc) = ctx.render_ctx() {
             rc.render_hook_to(OverlayHook::ModalFooterBefore, payload, sink);
         }
@@ -213,4 +229,8 @@ fn write_footer(
             rc.render_hook_to(OverlayHook::ModalFooterAfter, payload, sink);
         }
     });
+    crate::view! {
+        <div class={ElementKind::MODAL_FOOTER.default_classes()}>{content}</div>
+    }
+    .render_to(sink);
 }

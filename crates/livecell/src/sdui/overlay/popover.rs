@@ -4,7 +4,7 @@ use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::sdui::{
-    push_assets, push_style, write_el, AttrBag, AttrBagExt, Button, Lazy, RenderSink,
+    push_assets, push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr,
 };
 
 const PANEL_REF: &str = "kxedPopoverPanel";
@@ -111,23 +111,27 @@ impl Popover {
             ctx,
             &tooltip_key,
             Lazy(|sink: &mut RenderSink<'_>| {
-                write_el(sink, "div", &popover_attrs, |sink| {
+                let trigger_view = Lazy::new(|sink: &mut RenderSink<'_>| {
                     trigger.render_control(ctx, sink);
-                    write_el(sink, "div", &panel_attrs, |sink| {
-                        if let Some((heading_id, text)) = &heading {
-                            let heading_attrs = AttrBag::new()
-                                .id(heading_id)
-                                .class("kxed-popover-heading");
-                            write_el(sink, "p", &heading_attrs, |sink| {
-                                sink.buf.push_escaped(text);
-                            });
-                        }
-                        let body_attrs = AttrBag::new().class("kxed-popover-body");
-                        write_el(sink, "div", &body_attrs, |sink| {
-                            self.schema.get(ctx).render(ctx, sink);
-                        });
-                    });
                 });
+                let body_view = Lazy::new(|sink: &mut RenderSink<'_>| {
+                    self.schema.get(ctx).render(ctx, sink);
+                });
+                let popover_attrs_ref = &popover_attrs;
+                let panel_attrs_ref = &panel_attrs;
+                let heading_ref = heading.as_ref().map(|(id, text)| (id.as_str(), text.as_str()));
+                crate::view! {
+                    <div ..popover_attrs_ref>
+                        {trigger_view}
+                        <div ..panel_attrs_ref>
+                            @if let Some((heading_id, text)) = heading_ref {
+                                <p id={heading_id} class="kxed-popover-heading">{text}</p>
+                            }
+                            <div class="kxed-popover-body">{body_view}</div>
+                        </div>
+                    </div>
+                }
+                .render_to(sink);
                 push_style(sink, overlay_style());
                 push_assets(sink, &self.chrome.assets);
             }),

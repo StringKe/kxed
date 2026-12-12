@@ -5,7 +5,9 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
-use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{
+    push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 
 pub struct Fieldset {
     legend: Closure<String>,
@@ -85,17 +87,19 @@ impl Fieldset {
                 .attr("style", style);
         }
         let legend = self.legend.get(ctx);
-        write_el(sink, "fieldset", &attrs, |s| {
-            write_el(s, "legend", &AttrBag::new(), |s2| {
-                s2.buf.push_escaped(&legend);
-            });
-            write_el(s, "div", &body_attrs, |s2| {
-                self.schema.get(ctx).render(ctx, s2);
-                for child in &self.children {
-                    child.render(ctx, s2);
-                }
-            });
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            self.schema.get(ctx).render(ctx, s);
+            for child in &self.children {
+                child.render(ctx, s);
+            }
         });
+        crate::view! {
+            <fieldset ..attrs>
+                <legend>{legend}</legend>
+                <div ..body_attrs>{body}</div>
+            </fieldset>
+        }
+        .render_to(sink);
         if compact {
             push_style(sink, layouts_style());
         }
@@ -151,12 +155,16 @@ impl Grid {
         if let Some(style) = style_attribute(declarations) {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
             for child in &self.children {
                 child.render(ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
         push_assets(sink, &self.assets);
     }
 }

@@ -3,7 +3,7 @@
 use super::builders::{action_chrome_builders, action_control_builders};
 use super::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use serde_json::Value;
 
 pub struct Button {
@@ -76,9 +76,13 @@ impl Button {
             attrs = attrs.data("livecell-click", action);
             attrs = self.call_data(attrs, ctx);
         }
-        write_el(sink, "button", &attrs, |sink| {
+        let content = Lazy::new(|sink: &mut RenderSink<'_>| {
             self.chrome.content(ctx, sink);
         });
+        crate::view! {
+            <button ..attrs>{content}</button>
+        }
+        .render_to(sink);
         push_assets(sink, &self.chrome.assets);
     }
 

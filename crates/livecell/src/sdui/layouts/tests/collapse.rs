@@ -52,8 +52,12 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
     assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
     assert!(html.contains("$collapse.faq._2024"));
     assert!(html.contains("<summary class=\"kxed-collapse-header\">"));
-    assert!(html.contains("<span class=\"kxed-collapse-title\">Billing</span>"));
-    assert!(html.contains("</details><div class=\"kxed-collapse-extra\">Edit</div>"));
+    assert!(html.contains("<span class=\"kxed-collapse-title\"><!--kx:t-->Billing<!--/kx:t--></span>"));
+    let details_end = html.find("</details>").expect("closing details");
+    let extra_at = html
+        .find("<div class=\"kxed-collapse-extra\"><!--kx:t-->Edit<!--/kx:t--></div>")
+        .expect("collapse extra");
+    assert!(details_end < extra_at, "{html}");
     assert_eq!(
         html.matches(" open ").count() + html.matches(" open>").count(),
         1
@@ -66,7 +70,9 @@ fn collapse_size_marks_headers_and_extra_areas_only() {
     let html = faq().size(crate::sdui::Size::Sm).render_to_string();
     assert_eq!(html.matches("data-kxed-size=\"sm\"").count(), 4, "{html}");
     assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"sm\">"));
-    assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\">Edit</div>"));
+    assert!(html.contains(
+        "<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\"><!--kx:t-->Edit<!--/kx:t--></div>"
+    ));
     assert!(html.contains("<div class=\"kxed-collapse-body\">"));
     let md = faq().size(crate::sdui::Size::Md).render_to_string();
     assert!(!md.contains("data-kxed-size"), "{md}");

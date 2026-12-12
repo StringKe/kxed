@@ -9,7 +9,7 @@ pub use attributes::ChoiceControlKind;
 
 use super::field::{Field, FieldChrome};
 use super::{Closure, ClosureCtx, ElementKind, Size};
-use crate::sdui::{push_assets, write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
 pub struct PreparedField<'a> {
@@ -134,9 +134,13 @@ impl<'a> PreparedField<'a> {
             attrs = attrs.data(Size::DATA, size);
         }
         push_assets(sink, &self.field.assets);
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_body(&control, chrome, &ctx, header_action.as_ref(), s);
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
     }
 
     fn wrapper_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {

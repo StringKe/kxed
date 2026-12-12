@@ -4,7 +4,7 @@ use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRA
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 use std::time::Duration;
 
 pub struct HoverCard {
@@ -117,16 +117,19 @@ impl HoverCard {
             .attr("x-on:focusin", "focusIn()")
             .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.escape", "escape($event)");
-        let target_attrs = AttrBag::new().class("kxed-hover-card-target");
-
-        write_el(sink, "div", &anchor_attrs, |sink| {
-            write_el(sink, "span", &target_attrs, |sink| {
-                self.target.render(ctx, sink);
-            });
-            write_el(sink, "div", &card_attrs, |sink| {
-                self.schema.get(ctx).render(ctx, sink);
-            });
+        let target = Lazy::new(|sink: &mut RenderSink<'_>| {
+            self.target.render(ctx, sink);
         });
+        let body = Lazy::new(|sink: &mut RenderSink<'_>| {
+            self.schema.get(ctx).render(ctx, sink);
+        });
+        crate::view! {
+            <div ..anchor_attrs>
+                <span class="kxed-hover-card-target">{target}</span>
+                <div ..card_attrs>{body}</div>
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, overlay_style());
     }
 }

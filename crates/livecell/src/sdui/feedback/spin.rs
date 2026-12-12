@@ -2,7 +2,7 @@
 
 use super::{progress_style, write_screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink, StateAttrs};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, StateAttrs};
 
 /// 指示器何时可见。
 #[derive(Clone)]
@@ -44,20 +44,19 @@ fn render_indicator(
     if let Some(size) = size.data_value() {
         attrs = attrs.data(Size::DATA, size);
     }
-    attrs = attrs.role("status").aria("live", "polite");
-    write_el(sink, "span", &attrs, |s| {
-        let dot_attrs = AttrBag::new()
-            .class("kxed-spin-dot")
-            .aria("hidden", "true");
-        write_el(s, "span", &dot_attrs, |_| {});
-        match tip {
-            Some(tip) => {
-                let tip_attrs = AttrBag::new().class("kxed-spin-tip");
-                write_el(s, "span", &tip_attrs, |s2| s2.buf.push_escaped(tip));
+    let sr = Lazy::new(|s: &mut RenderSink<'_>| write_screen_reader_text(label, s));
+    let sr_ref = &sr;
+    crate::view! {
+        <span role="status" aria-live="polite" ..attrs>
+            <span class="kxed-spin-dot" aria-hidden="true"></span>
+            @if let Some(tip) = tip {
+                <span class="kxed-spin-tip">{tip}</span>
+            } else {
+                {sr_ref}
             }
-            None => write_screen_reader_text(label, s),
-        }
-    });
+        </span>
+    }
+    .render_to(sink);
 }
 
 pub struct Spin {
@@ -143,7 +142,11 @@ impl Spin {
             let Some(host_attrs) = self.visibility.attributes(ctx, "kxed-spin-host") else {
                 return;
             };
-            write_el(sink, "span", &host_attrs, |s| self.render_spinner(ctx, s));
+            let spinner = Lazy::new(|s: &mut RenderSink<'_>| self.render_spinner(ctx, s));
+            crate::view! {
+                <span ..host_attrs>{spinner}</span>
+            }
+            .render_to(sink);
             push_style(sink, progress_style());
             return;
         };
@@ -152,15 +155,28 @@ impl Spin {
         if overlay_attrs.is_some() && self.visibility.is_server() {
             container_attrs = container_attrs.aria("busy", "true").data("spinning", "");
         }
-        write_el(sink, "div", &container_attrs, |s| {
-            let content_attrs = AttrBag::new().class("kxed-spin-content");
-            write_el(s, "div", &content_attrs, |s2| {
-                content.get(ctx).render(ctx, s2);
-            });
-            if let Some(overlay_attrs) = overlay_attrs {
-                write_el(s, "div", &overlay_attrs, |s2| self.render_spinner(ctx, s2));
-            }
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            content.get(ctx).render(ctx, s);
         });
+        let overlay = overlay_attrs.map(|overlay_attrs| {
+            Lazy::new(move |s: &mut RenderSink<'_>| {
+                let spinner = Lazy::new(|s2: &mut RenderSink<'_>| self.render_spinner(ctx, s2));
+                let attrs_ref = &overlay_attrs;
+                crate::view! {
+                    <div ..attrs_ref>{spinner}</div>
+                }
+                .render_to(s);
+            })
+        });
+        crate::view! {
+            <div ..container_attrs>
+                <div class="kxed-spin-content">{body}</div>
+                @if let Some(ref overlay) = overlay {
+                    {overlay}
+                }
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, progress_style());
     }
 }
@@ -227,11 +243,16 @@ impl LoadingOverlay {
                 return;
             };
             let label = self.label.get(ctx);
-            write_el(sink, "div", &overlay_attrs, |s| {
-                let backdrop = AttrBag::new().class("kxed-loading-overlay-backdrop");
-                write_el(s, "div", &backdrop, |_| {});
+            let indicator = Lazy::new(|s: &mut RenderSink<'_>| {
                 render_indicator(Size::Lg, &label, None, s);
             });
+            crate::view! {
+                <div ..overlay_attrs>
+                    <div class="kxed-loading-overlay-backdrop"></div>
+                    {indicator}
+                </div>
+            }
+            .render_to(sink);
             push_style(sink, progress_style());
             return;
         };
@@ -239,17 +260,34 @@ impl LoadingOverlay {
         if overlay_attrs.is_some() && self.visibility.is_server() {
             container_attrs = container_attrs.aria("busy", "true");
         }
-        write_el(sink, "div", &container_attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             content.get(ctx).render(ctx, s);
-            if let Some(overlay_attrs) = overlay_attrs {
-                let label = self.label.get(ctx);
-                write_el(s, "div", &overlay_attrs, |s2| {
-                    let backdrop = AttrBag::new().class("kxed-loading-overlay-backdrop");
-                    write_el(s2, "div", &backdrop, |_| {});
+        });
+        let overlay = overlay_attrs.map(|overlay_attrs| {
+            let label = self.label.get(ctx);
+            Lazy::new(move |s: &mut RenderSink<'_>| {
+                let indicator = Lazy::new(|s2: &mut RenderSink<'_>| {
                     render_indicator(Size::Lg, &label, None, s2);
                 });
-            }
+                let attrs_ref = &overlay_attrs;
+                crate::view! {
+                    <div ..attrs_ref>
+                        <div class="kxed-loading-overlay-backdrop"></div>
+                        {indicator}
+                    </div>
+                }
+                .render_to(s);
+            })
         });
+        crate::view! {
+            <div ..container_attrs>
+                {body}
+                @if let Some(ref overlay) = overlay {
+                    {overlay}
+                }
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, progress_style());
     }
 }

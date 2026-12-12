@@ -4,7 +4,9 @@ use super::{Tab, Tabs, TabsType};
 use crate::sdui::layouts::query;
 use crate::sdui::layouts::span::{span_declarations, style_attribute, token};
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Surface};
-use crate::sdui::{push_assets, push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{
+    push_assets, push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+};
 
 impl Tabs {
     /// 方向键、Home/End 与 Delete 由 runtime 的 `data-livecell-tabs` 处理：只移动焦点不切换页签，Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致；同一扩展把 ink 移到选中页签下。
@@ -33,12 +35,16 @@ impl Tabs {
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_bar(active, &ids, ctx, s);
             for (index, tab) in self.tabs.iter().enumerate() {
                 self.render_panel(tab, index, active, &ids[index], ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
         push_assets(sink, &self.assets);
     }
@@ -60,18 +66,22 @@ impl Tabs {
         if let Some(size) = self.size.get(ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let items = Lazy::new(|s: &mut RenderSink<'_>| {
             for (index, tab) in self.tabs.iter().enumerate() {
                 self.render_tab_item(tab, index, active, &ids[index], ctx, s);
             }
-            // 卡片形态靠外框标出选中项，只有下划线形态带滑动的 ink。
-            if self.kind == TabsType::Line {
-                let ink_attrs = AttrBag::new()
-                    .class("kxed-tab-ink")
-                    .aria("hidden", "true");
-                write_el(s, "span", &ink_attrs, |_| {});
-            }
         });
+        // 卡片形态靠外框标出选中项，只有下划线形态带滑动的 ink。
+        let show_ink = self.kind == TabsType::Line;
+        crate::view! {
+            <div ..attrs>
+                {items}
+                @if show_ink {
+                    <span class="kxed-tab-ink" aria-hidden="true"></span>
+                }
+            </div>
+        }
+        .render_to(sink);
     }
 
     /// 没有额外区与新增按钮时页签条就是 tablist 本身；否则包一层横排容器，额外区与新增按钮放在 tablist 之外，tablist 里因此只有页签。
@@ -90,28 +100,34 @@ impl Tabs {
             self.render_list(active, ids, ctx, sink);
             return;
         }
-        let bar_attrs = AttrBag::new().class("kxed-tab-bar");
-        write_el(sink, "div", &bar_attrs, |s| {
-            self.render_list(active, ids, ctx, s);
-            if let Some(action) = add {
-                let label = self.add_label.get(ctx);
-                let btn_attrs = AttrBag::new()
-                    .class("kxed-tab-add")
-                    .aria("label", &label)
-                    .data("livecell-click", action)
-                    .attr("type", "button");
-                let icon = crate::sdui::icons::plus();
-                write_el(s, "button", &btn_attrs, |s2| {
-                    let span_attrs = AttrBag::new().aria("hidden", "true");
-                    write_el(s2, "span", &span_attrs, |s3| s3.buf.push_raw(&icon.0));
-                });
-            }
-            if let Some(extra) = &self.extra {
-                let extra_attrs = AttrBag::new().class("kxed-tab-extra");
-                let html = extra.get(ctx);
-                write_el(s, "div", &extra_attrs, |s2| s2.buf.push_raw(&html.0));
-            }
-        });
+        let list = Lazy::new(|s: &mut RenderSink<'_>| self.render_list(active, ids, ctx, s));
+        let add_btn = add.map(|action| (action.as_str(), self.add_label.get(ctx)));
+        let plus_icon = add_btn.as_ref().map(|_| crate::sdui::icons::plus());
+        let extra = self.extra.as_ref().map(|extra| extra.get(ctx));
+        let plus_icon_ref = plus_icon.as_ref().map(|i| i.0.as_str());
+        crate::view! {
+            <div class="kxed-tab-bar">
+                {list}
+                @if let Some((action, ref label)) = add_btn {
+                    <button
+                        class="kxed-tab-add"
+                        aria-label={label.as_str()}
+                        data-livecell-click={action}
+                        type="button"
+                    >
+                        <span aria-hidden="true">
+                            @if let Some(icon) = plus_icon_ref {
+                                {PreEscaped(icon)}
+                            }
+                        </span>
+                    </button>
+                }
+                @if let Some(ref html) = extra {
+                    <div class="kxed-tab-extra">{PreEscaped(html.0.as_str())}</div>
+                }
+            </div>
+        }
+        .render_to(sink);
     }
 
     fn resolve_active(&self, ctx: &ClosureCtx<'_>) -> usize {
@@ -156,25 +172,28 @@ impl Tabs {
         let label = tab.label.get(ctx);
         let params =
             serde_json::to_string(&[tab.slug_value(index, ctx)]).expect("tab params serialize");
-        let item_attrs = AttrBag::new()
-            .class("kxed-tab-item")
-            .role("presentation");
-        write_el(sink, "span", &item_attrs, |s| {
+        let close_aria_label = format!("{} {label}", self.close_label.get(ctx));
+        let icon = crate::sdui::icons::x();
+        let trigger = Lazy::new(|s: &mut RenderSink<'_>| {
             self.render_trigger(tab, index, active, ids, ctx, true, s);
-            let close_attrs = AttrBag::new()
-                .class("kxed-tab-close")
-                .attr("type", "button")
-                .tabindex(-1)
-                .aria("hidden", "true")
-                .aria("label", format!("{} {label}", self.close_label.get(ctx)))
-                .data("livecell-click", action)
-                .data("livecell-params", params);
-            let icon = crate::sdui::icons::x();
-            write_el(s, "button", &close_attrs, |s2| {
-                let span_attrs = AttrBag::new().aria("hidden", "true");
-                write_el(s2, "span", &span_attrs, |s3| s3.buf.push_raw(&icon.0));
-            });
         });
+        crate::view! {
+            <span class="kxed-tab-item" role="presentation">
+                {trigger}
+                <button
+                    class="kxed-tab-close"
+                    type="button"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    aria-label={close_aria_label.as_str()}
+                    data-livecell-click={action.as_str()}
+                    data-livecell-params={params.as_str()}
+                >
+                    <span aria-hidden="true">{icon}</span>
+                </button>
+            </span>
+        }
+        .render_to(sink);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -210,7 +229,7 @@ impl Tabs {
             if closable {
                 attrs = attrs.aria("keyshortcuts", "Delete");
             }
-            write_el(sink, "a", &attrs, |s| s.buf.push_escaped(&label));
+            crate::view! { <a ..attrs>{label}</a> }.render_to(sink);
             return;
         }
         let mut attrs = AttrBag::new()
@@ -223,7 +242,7 @@ impl Tabs {
             .tabindex(if selected { 0 } else { -1 });
         if tab.disabled.get(ctx) {
             attrs = attrs.boolean("disabled", true);
-            write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+            crate::view! { <button ..attrs>{label}</button> }.render_to(sink);
             return;
         }
         if !self.persist {
@@ -235,7 +254,7 @@ impl Tabs {
         if closable {
             attrs = attrs.aria("keyshortcuts", "Delete");
         }
-        write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+        crate::view! { <button ..attrs>{label}</button> }.render_to(sink);
     }
 
     fn render_panel(
@@ -259,9 +278,13 @@ impl Tabs {
                 .attr("x-cloak", "")
                 .attr("x-show", format!("active === {index}"));
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             tab.schema.get(ctx).render(ctx, s);
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
     }
 }
 

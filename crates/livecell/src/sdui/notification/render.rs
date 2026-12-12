@@ -4,7 +4,9 @@ use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
 use crate::hooks::{HookAmbient, HookPayload, OverlayHook, RenderHookRegistry, RenderHookRuntime};
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{push_style, render_to_string, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{
+    push_style, render_to_string, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+};
 use crate::{Language, NotificationRecord, NotificationRenderer, PageLanguage, RenderCtx};
 use serde_json::json;
 use std::sync::Arc;
@@ -12,7 +14,6 @@ use std::sync::Arc;
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
 const CLOSE_KEY: &str = "sdui-notification-close";
-const CLOSE_ICON_SVG: &str = "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></span>";
 
 /// 同时显示的通知条数。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
@@ -127,28 +128,30 @@ impl NotificationTheme {
             .map(|record| (record, decode(&record.message)))
             .collect();
 
-        let list_attrs = AttrBag::new()
-            .class(ElementKind::NOTIFICATION_LIST.default_classes())
-            .data("livecell-key", "notifications");
+        let alert_items = Lazy::new(|sink: &mut RenderSink<'_>| {
+            for (record, payload) in &decoded {
+                if payload.assertive {
+                    write_item(record, payload, &close_label, hook_ctx, sink);
+                }
+            }
+        });
+        let status_items = Lazy::new(|sink: &mut RenderSink<'_>| {
+            for (record, payload) in &decoded {
+                if !payload.assertive {
+                    write_item(record, payload, &close_label, hook_ctx, sink);
+                }
+            }
+        });
         let alert_attrs = region_attrs("alert", "assertive");
         let status_attrs = region_attrs("status", "polite");
 
-        write_el(sink, "div", &list_attrs, |sink| {
-            write_el(sink, "section", &alert_attrs, |sink| {
-                for (record, payload) in &decoded {
-                    if payload.assertive {
-                        write_item(record, payload, &close_label, hook_ctx, sink);
-                    }
-                }
-            });
-            write_el(sink, "section", &status_attrs, |sink| {
-                for (record, payload) in &decoded {
-                    if !payload.assertive {
-                        write_item(record, payload, &close_label, hook_ctx, sink);
-                    }
-                }
-            });
-        });
+        crate::view! {
+            <div class={ElementKind::NOTIFICATION_LIST.default_classes()} data-livecell-key="notifications">
+                <section ..alert_attrs>{alert_items}</section>
+                <section ..status_attrs>{status_items}</section>
+            </div>
+        }
+        .render_to(sink);
 
         push_style(sink, NOTIFICATION_STYLE);
         // 动作按钮以封存的 HTML 字符串进载荷，带不上自己的资产；它们的 Tooltip 样式由通知列表带上。
@@ -186,7 +189,7 @@ fn write_item(
     }
     attrs = with_timer(attrs, &id, payload);
 
-    write_el(sink, "div", &attrs, |sink| {
+    let body = Lazy::new(|sink: &mut RenderSink<'_>| {
         write_content(payload, sink);
         if let Some(rc) = hook_ctx {
             rc.render_hook_to(
@@ -202,6 +205,10 @@ fn write_item(
             write_close_button(&id, close_label, sink);
         }
     });
+    crate::view! {
+        <div ..attrs>{body}</div>
+    }
+    .render_to(sink);
 }
 
 fn has_notification_hooks(registry: &RenderHookRegistry) -> bool {
@@ -217,12 +224,19 @@ fn write_close_button(id: &str, label: &str, sink: &mut RenderSink<'_>) {
         .aria("label", label)
         .data("livecell-click", "$notifications.close")
         .data("livecell-params", json!([{ "id": id }]).to_string());
-    let span_attrs = AttrBag::new().aria("hidden", "true");
-    write_el(sink, "button", &attrs, |sink| {
-        write_el(sink, "span", &span_attrs, |sink| {
-            sink.buf.push_static(CLOSE_ICON_SVG);
-        });
-    });
+    crate::view! {
+        <button ..attrs>
+            <span aria-hidden="true">
+                <span class="kxed-close-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18"></path>
+                        <path d="m6 6 12 12"></path>
+                    </svg>
+                </span>
+            </span>
+        </button>
+    }
+    .render_to(sink);
 }
 
 impl Default for NotificationTheme {
@@ -261,42 +275,37 @@ fn with_timer(attrs: AttrBag, id: &str, payload: &NotificationPayload) -> AttrBa
 
 /// 图标与动作是服务端自己渲染好的 HTML，转义在产出时已经做过，这里按可信内容原样输出。
 fn write_content(payload: &NotificationPayload, sink: &mut RenderSink<'_>) {
-    let main_attrs = AttrBag::new().class(ElementKind::NOTIFICATION_MAIN.default_classes());
-    write_el(sink, "div", &main_attrs, |sink| {
-        if let Some(icon) = &payload.icon {
-            let icon_attrs = AttrBag::new()
-                .class(ElementKind::NOTIFICATION_ICON.default_classes())
-                .aria("hidden", "true");
-            write_el(sink, "span", &icon_attrs, |sink| {
-                sink.buf.push_raw(icon);
-            });
+    let actions = Lazy::new(|sink: &mut RenderSink<'_>| {
+        for action in &payload.actions {
+            sink.buf.push_raw(action);
         }
-        let text_attrs = AttrBag::new().class(ElementKind::NOTIFICATION_CONTENT.default_classes());
-        write_el(sink, "div", &text_attrs, |sink| {
-            if !payload.title.is_empty() {
-                write_paragraph(ElementKind::NOTIFICATION_TITLE, &payload.title, sink);
-            }
-            if let Some(body) = &payload.body {
-                write_paragraph(ElementKind::NOTIFICATION_BODY, body, sink);
-            }
-            if !payload.actions.is_empty() {
-                let actions_attrs =
-                    AttrBag::new().class(ElementKind::NOTIFICATION_ACTIONS.default_classes());
-                write_el(sink, "div", &actions_attrs, |sink| {
-                    for action in &payload.actions {
-                        sink.buf.push_raw(action);
-                    }
-                });
-            }
-        });
     });
-}
-
-fn write_paragraph(kind: ElementKind, value: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(kind.default_classes());
-    write_el(sink, "p", &attrs, |sink| {
-        sink.buf.push_escaped(value);
-    });
+    let actions_ref = &actions;
+    let icon = payload.icon.as_deref();
+    let title = payload.title.as_str();
+    let body = payload.body.as_deref();
+    let has_actions = !payload.actions.is_empty();
+    crate::view! {
+        <div class={ElementKind::NOTIFICATION_MAIN.default_classes()}>
+            @if let Some(icon) = icon {
+                <span class={ElementKind::NOTIFICATION_ICON.default_classes()} aria-hidden="true">
+                    {PreEscaped(icon)}
+                </span>
+            }
+            <div class={ElementKind::NOTIFICATION_CONTENT.default_classes()}>
+                @if !title.is_empty() {
+                    <p class={ElementKind::NOTIFICATION_TITLE.default_classes()}>{title}</p>
+                }
+                @if let Some(body) = body {
+                    <p class={ElementKind::NOTIFICATION_BODY.default_classes()}>{body}</p>
+                }
+                @if has_actions {
+                    <div class={ElementKind::NOTIFICATION_ACTIONS.default_classes()}>{actions_ref}</div>
+                }
+            </div>
+        </div>
+    }
+    .render_to(sink);
 }
 
 /// id 进 key 与参数前收敛到字母数字。runtime 产出的 id 本来就是十六进制串，写死字符集后 morph key 与关闭参数都不会混进别的字符。

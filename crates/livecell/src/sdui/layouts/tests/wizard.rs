@@ -76,8 +76,11 @@ fn flow_steps_are_read_only_and_mark_only_the_current_step() {
         html.contains("title=\"2026-11-02 08:30:00 UTC+00:00\""),
         "{html}"
     );
-    assert!(html.contains(">2026-11-02 08:30:00</time>"), "{html}");
-    assert!(html.contains(">Not yet</span>"));
+    assert!(
+        html.contains("<!--kx:t-->2026-11-02 08:30:00<!--/kx:t--></time>"),
+        "{html}"
+    );
+    assert!(html.contains("<!--kx:t-->Not yet<!--/kx:t--></span>"));
     assert!(!html.contains("<button") && !html.contains("data-livecell-click"));
 }
 
@@ -86,7 +89,9 @@ fn step_chrome_carries_icon_description_and_the_current_step_marker() {
     let html = onboarding().render_to_string();
     assert!(html.contains("class=\"kxed-wizard-step-icon\""));
     assert!(html.contains("class=\"kxed-wizard-step-label\""));
-    assert!(html.contains("<span class=\"kxed-wizard-step-description\">Who you are</span>"));
+    assert!(html.contains(
+        "<span class=\"kxed-wizard-step-description\"><!--kx:t-->Who you are<!--/kx:t--></span>"
+    ));
     assert!(html.contains("aria-current=\"step\""));
     assert!(html.contains("class=\"kxed-wizard-actions\""));
 }
@@ -177,16 +182,18 @@ fn step_status_follows_progress_and_marks_a_blocked_step_as_error() {
     let html = three()
         .render_schema_to_string(&render_ctx(&errors, &passed, &viewer));
     assert_eq!(step_classes(&html), vec!["finish", "process", "wait"]);
-    assert!(html.contains("<span class=\"kxed-sr-only\">Completed</span>"));
-    assert!(html.contains("<span class=\"kxed-sr-only\">In progress</span>"));
-    assert!(html.contains("<span class=\"kxed-sr-only\">Waiting</span>"));
+    assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Completed<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->In progress<!--/kx:t--></span>"));
+    assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Waiting<!--/kx:t--></span>"));
 
     let blocked = json!({"onboarding": 2});
     let html = three()
         .status_label(StepStatus::Error, "Needs attention")
         .render_schema_to_string(&render_ctx(&errors, &blocked, &viewer));
     assert_eq!(step_classes(&html), vec!["error", "wait", "wait"]);
-    assert!(html.contains("<span class=\"kxed-sr-only\">Needs attention</span>"));
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Needs attention<!--/kx:t--></span>")
+    );
 }
 
 #[test]
@@ -205,7 +212,9 @@ fn steps_number_themselves_and_expose_layout_variants() {
     let plain = Wizard::make("setup")
         .steps([Step::make("One"), Step::make("Two")])
         .render_to_string();
-    assert!(plain.contains("<span class=\"kxed-wizard-step-icon\" aria-hidden=\"true\">2</span>"));
+    assert!(plain.contains(
+        "<span class=\"kxed-wizard-step-icon\" aria-hidden=\"true\"><!--kx:b:1--><!--kx:t-->2<!--/kx:t--><!--/kx:b:1--></span>"
+    ));
     assert!(!plain.contains("aria-orientation"));
 
     let styled = Wizard::make("setup")

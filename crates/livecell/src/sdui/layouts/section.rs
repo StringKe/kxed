@@ -5,7 +5,9 @@ use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource, Surface,
 };
-use crate::sdui::{push_assets, push_style, write_el, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{
+    push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+};
 
 /// 分节折叠态在 field store 里的顶层命名空间。展开态是可回退的 UI 状态而不是字段值，独占一个顶层键才不会与产品字段撞名，也不会被字段的 dehydrate 带进提交面。
 pub const SECTION_FIELD_ROOT: &str = "$section";
@@ -158,12 +160,16 @@ impl Section {
                 .class(ElementKind::GRID.default_classes())
                 .attr("style", style);
         }
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
             for child in &self.children {
                 child.render(ctx, s);
             }
         });
+        crate::view! {
+            <div ..attrs>{body}</div>
+        }
+        .render_to(sink);
     }
 
     fn render_static_shell(
@@ -182,20 +188,21 @@ impl Section {
         if let Some(style) = style {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "section", &attrs, |s| {
-            let header_attrs = AttrBag::new().class(ElementKind::SECTION_HEADER.default_classes());
-            let heading = self.heading.get(ctx);
-            write_el(s, "div", &header_attrs, |s2| {
-                write_el(s2, "h2", &AttrBag::new(), |s3| s3.buf.push_escaped(&heading));
-                if let Some(description) = &self.description {
-                    let desc_attrs =
-                        AttrBag::new().class(ElementKind::SECTION_DESCRIPTION.default_classes());
-                    let text = description.get(ctx);
-                    write_el(s2, "p", &desc_attrs, |s3| s3.buf.push_escaped(&text));
-                }
-            });
-            self.render_body(ctx, s);
-        });
+        let heading = self.heading.get(ctx);
+        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
+        crate::view! {
+            <section ..attrs>
+                <div class={ElementKind::SECTION_HEADER.default_classes()}>
+                    <h2>{heading}</h2>
+                    @if let Some(ref text) = description {
+                        <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>
+                    }
+                </div>
+                {body}
+            </section>
+        }
+        .render_to(sink);
     }
 
     fn render_disclosure(
@@ -228,26 +235,34 @@ impl Section {
         if let Some(style) = style {
             attrs = attrs.attr("style", style);
         }
-        write_el(sink, "details", &attrs, |s| {
-            self.render_summary(ctx, s);
-            self.render_body(ctx, s);
-        });
+        let summary = Lazy::new(|s: &mut RenderSink<'_>| self.render_summary(ctx, s));
+        let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, s));
+        crate::view! {
+            <details ..attrs>
+                {summary}
+                {body}
+            </details>
+        }
+        .render_to(sink);
     }
 
     /// `<summary>` 只收 phrasing content 与 heading content，说明因此用 `<span>` 而不是 `<p>`。
     fn render_summary(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let attrs = AttrBag::new()
-            .class(ElementKind::SECTION_HEADER.default_classes())
-            .class(ElementKind::SECTION_TOGGLE.default_classes());
+        let class = format!(
+            "{} {}",
+            ElementKind::SECTION_HEADER.default_classes(),
+            ElementKind::SECTION_TOGGLE.default_classes()
+        );
         let heading = self.heading.get(ctx);
-        write_el(sink, "summary", &attrs, |s| {
-            write_el(s, "h2", &AttrBag::new(), |s2| s2.buf.push_escaped(&heading));
-            if let Some(description) = &self.description {
-                let desc_attrs =
-                    AttrBag::new().class(ElementKind::SECTION_DESCRIPTION.default_classes());
-                let text = description.get(ctx);
-                write_el(s, "span", &desc_attrs, |s2| s2.buf.push_escaped(&text));
-            }
-        });
+        let description = self.description.as_ref().map(|d| d.get(ctx));
+        crate::view! {
+            <summary class={class.as_str()}>
+                <h2>{heading}</h2>
+                @if let Some(ref text) = description {
+                    <span class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</span>
+                }
+            </summary>
+        }
+        .render_to(sink);
     }
 }

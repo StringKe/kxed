@@ -38,7 +38,7 @@ fn action_is_only_bound_to_the_confirm_button_inside_the_panel() {
         Some("[42]")
     );
     let confirm = &html[call..];
-    assert!(confirm.contains(">Delete</button>"));
+    assert!(confirm.contains("<!--kx:t-->Delete<!--/kx:t--></button>"));
     assert!(html.contains("kxed-color-danger"));
 }
 
@@ -59,7 +59,9 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
         attribute(&html, "aria-labelledby"),
         Some("kxed-popconfirm-delete-7-title")
     );
-    assert!(html.contains("<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\">Delete this order?</p>"));
+    assert!(html.contains(
+        "<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\"><!--kx:t-->Delete this order?<!--/kx:t--></p>"
+    ));
     assert_eq!(
         attribute(&html, "aria-describedby"),
         Some("kxed-popconfirm-delete-7-description")
@@ -71,7 +73,7 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     assert!(html.contains("x-on:click=\"toggle(&#39;kxedPopconfirmCancel&#39;)\""));
     assert!(html.contains("x-ref=\"kxedPopconfirmCancel\""));
-    assert!(html.contains(">Keep</button>"));
+    assert!(html.contains("<!--kx:t-->Keep<!--/kx:t--></button>"));
     let cancel = html
         .find("x-ref=\"kxedPopconfirmCancel\"")
         .expect("cancel button");
@@ -112,7 +114,7 @@ fn authorization_hides_the_whole_popconfirm_and_primary_confirmation_is_supporte
         .confirm_color(Color::Primary)
         .render_to_string();
     assert!(
-        html.contains(">publish</button>"),
+        html.contains("<!--kx:t-->publish<!--/kx:t--></button>"),
         "trigger label defaults to the action name: {html}"
     );
     assert!(html.contains("data-livecell-key=\"popconfirm:publish\""));

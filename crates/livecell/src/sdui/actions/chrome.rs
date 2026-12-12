@@ -6,8 +6,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, Size, Variant,
 };
 use crate::sdui::{
-    write_el, Assets, AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Tooltip,
-    Viewer,
+    Assets, AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Tooltip, Viewer,
 };
 
 /// action 的通用 chrome 载体，本身不是 action。自定义 action 把它作为名为 `chrome` 的成员，再用 `action_chrome_builders!` 或 `action_builders!` 生成链式 builder。
@@ -195,12 +194,11 @@ impl ActionChrome {
         let Some(icon) = &self.icon else {
             return;
         };
-        let attrs = AttrBag::new()
-            .class(ElementKind::ACTION_ICON.default_classes())
-            .aria("hidden", "true");
-        write_el(sink, "span", &attrs, |sink| {
-            icon.get(ctx).render_to(sink);
-        });
+        let icon = icon.get(ctx);
+        crate::view! {
+            <span class={ElementKind::ACTION_ICON.default_classes()} aria-hidden="true">{icon}</span>
+        }
+        .render_to(sink);
     }
 
     fn write_badge(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -215,9 +213,10 @@ impl ActionChrome {
         if let Some(color) = &self.badge_color {
             attrs = attrs.class(color.get(ctx).class());
         }
-        write_el(sink, "span", &attrs, |sink| {
-            sink.buf.push_escaped(&text);
-        });
+        crate::view! {
+            <span ..attrs>{text}</span>
+        }
+        .render_to(sink);
     }
 }
 

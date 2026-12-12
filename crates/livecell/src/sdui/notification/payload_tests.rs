@@ -79,11 +79,11 @@ fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
         assert!(!html.contains("<svg onload"), "{html}");
         assert!(!html.contains("kxed-notification-icon"), "{html}");
         assert!(!html.contains("kxed-notification-actions"), "{html}");
-        assert!(html.contains(">Saved</p>"), "{html}");
+        assert!(html.contains("<!--kx:t-->Saved<!--/kx:t--></p>"), "{html}");
     }
     let genuine = render(rich());
     assert!(genuine.contains(ICON));
-    assert!(genuine.contains(">Undo</button>"));
+    assert!(genuine.contains("<!--kx:t-->Undo<!--/kx:t--></button>"));
 }
 
 #[test]
@@ -91,14 +91,18 @@ fn a_rich_notification_keeps_icon_and_actions_across_processes() {
     let wire = from_another_process(&strip_unsealed_html(&rich()));
     let unsealed = render(wire.clone());
     assert!(!unsealed.contains(ICON), "{unsealed}");
-    assert!(!unsealed.contains(">Undo</button>"), "{unsealed}");
+    assert!(!unsealed.contains("Undo</button>"), "{unsealed}");
+    assert!(
+        !unsealed.contains("<!--kx:t-->Undo<!--/kx:t--></button>"),
+        "{unsealed}"
+    );
 
     let (resealed, refused) = reseal_peer_html(&wire, admit_all);
     assert_eq!(refused, 0);
     let html = render(resealed);
     assert!(html.contains(ICON), "{html}");
-    assert!(html.contains(">Undo</button>"), "{html}");
-    assert!(html.contains(">Order 42</p>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Order 42<!--/kx:t--></p>"), "{html}");
     assert!(html.contains("kxed-color-success"), "{html}");
     assert!(
         !html.contains("x-data="),
@@ -116,7 +120,7 @@ fn the_sender_strips_html_it_cannot_vouch_for() {
     assert!(!html.contains("<svg></svg>"), "{html}");
     assert!(!html.contains("kxed-notification-icon"), "{html}");
     assert!(!html.contains("kxed-notification-actions"), "{html}");
-    assert!(html.contains(">Saved</p>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Saved<!--/kx:t--></p>"), "{html}");
 }
 
 #[test]
@@ -130,7 +134,7 @@ fn the_receiver_drops_fragments_its_check_refuses() {
     assert_eq!(refused, 1);
     let html = render(resealed);
     assert!(!html.contains("onerror"), "{html}");
-    assert!(html.contains(">Undo</button>"), "{html}");
+    assert!(html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"), "{html}");
 }
 
 #[test]

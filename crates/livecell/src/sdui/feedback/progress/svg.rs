@@ -1,7 +1,7 @@
 //! 环形进度的 inline SVG。圆弧用 `stroke-dasharray` 截一段周长画出，坐标与长度全部经 `svg_number` 写成有限小数；viewBox 固定 100×100，尺寸交给 CSS。
 
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use std::f64::consts::PI;
 
 pub(super) const VIEWBOX: f64 = 100.0;
@@ -43,27 +43,30 @@ impl Ring {
     ) {
         let from = self.visible * start / 100.0;
         let span = self.visible * length / 100.0;
-        let attrs = AttrBag::new()
-            .class(class)
-            .attr("cx", svg_number(CENTER))
-            .attr("cy", svg_number(CENTER))
-            .attr("r", svg_number(self.radius))
-            .attr("fill", "none")
-            .attr(
-                "stroke-dasharray",
-                format!("{} {}", svg_number(span), svg_number(self.circumference)),
-            )
-            .attr("stroke-dashoffset", svg_number(-from))
-            .attr(
-                "transform",
-                format!(
-                    "rotate({} {} {})",
-                    svg_number(self.rotation),
-                    svg_number(CENTER),
-                    svg_number(CENTER)
-                ),
-            );
-        write_el(sink, "circle", &attrs, |_| {});
+        let cx = svg_number(CENTER);
+        let cy = svg_number(CENTER);
+        let r = svg_number(self.radius);
+        let dasharray = format!("{} {}", svg_number(span), svg_number(self.circumference));
+        let dashoffset = svg_number(-from);
+        let transform = format!(
+            "rotate({} {} {})",
+            svg_number(self.rotation),
+            svg_number(CENTER),
+            svg_number(CENTER)
+        );
+        crate::view! {
+            <circle
+                class={class}
+                cx={cx.as_str()}
+                cy={cy.as_str()}
+                r={r.as_str()}
+                fill="none"
+                stroke-dasharray={dasharray.as_str()}
+                stroke-dashoffset={dashoffset.as_str()}
+                transform={transform.as_str()}
+            ></circle>
+        }
+        .render_to(sink);
     }
 }
 
@@ -84,10 +87,14 @@ pub(super) fn render_dial(dashboard: bool, percent: f64, sink: &mut RenderSink<'
     let attrs = root_attrs()
         .class("kxed-progress-dial")
         .attr("stroke-width", svg_number(DIAL_STROKE));
-    write_el(sink, "svg", &attrs, |s| {
+    let arcs = Lazy::new(|s: &mut RenderSink<'_>| {
         ring.render_arc(0.0, 100.0, "kxed-progress-rail", s);
         if percent > 0.0 {
             ring.render_arc(0.0, percent, "kxed-progress-arc", s);
         }
     });
+    crate::view! {
+        <svg ..attrs>{arcs}</svg>
+    }
+    .render_to(sink);
 }

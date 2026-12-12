@@ -3,7 +3,7 @@
 use crate::sdui::feedback::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
 use std::f64::consts::PI;
 
 const WIDTH: f64 = 100.0;
@@ -173,47 +173,50 @@ impl SemiCircleProgress {
     }
 
     fn render_figure(&self, percent: f64, text: Option<&str>, sink: &mut RenderSink<'_>) {
-        let svg_attrs = AttrBag::new()
-            .class("kxed-semi-circle-progress-svg")
-            .attr("xmlns", "http://www.w3.org/2000/svg")
-            .attr(
-                "viewBox",
-                format!("0 0 {} {}", svg_number(WIDTH), svg_number(HEIGHT)),
-            )
-            .attr("style", "display:block;width:100%;height:auto")
-            .attr("stroke-width", svg_number(f64::from(self.thickness)))
-            .aria("hidden", "true")
-            .attr("focusable", "false");
-        write_el(sink, "svg", &svg_attrs, |s| {
-            let mut rail_attrs = AttrBag::new()
-                .class("kxed-progress-rail")
-                .attr("d", self.path(1.0))
-                .attr("fill", "none");
-            if let Some(empty) = self.empty {
-                rail_attrs = rail_attrs
-                    .class(empty.class())
-                    .attr("style", format!("stroke:{}", empty.css_var()));
-            }
-            write_el(s, "path", &rail_attrs, |_| {});
-            if percent > 0.0 {
-                let arc_attrs = AttrBag::new()
-                    .class("kxed-progress-arc")
-                    .class(self.fill.class())
-                    .attr("d", self.path(percent / 100.0))
-                    .attr("fill", "none");
-                write_el(s, "path", &arc_attrs, |_| {});
-            }
-            if let Some(text) = text {
-                let text_attrs = AttrBag::new()
-                    .class("kxed-semi-circle-progress-label")
-                    .attr("x", svg_number(CENTER))
-                    .attr("y", svg_number(self.label_y()))
-                    .attr("text-anchor", "middle")
-                    .attr("font-size", svg_number(FONT_SIZE))
-                    .attr("fill", "currentcolor");
-                write_el(s, "text", &text_attrs, |s2| s2.buf.push_escaped(text));
-            }
-        });
+        let view_box = format!("0 0 {} {}", svg_number(WIDTH), svg_number(HEIGHT));
+        let stroke_width = svg_number(f64::from(self.thickness));
+        let rail_d = self.path(1.0);
+        let rail_class = match self.empty {
+            Some(empty) => format!("kxed-progress-rail {}", empty.class()),
+            None => "kxed-progress-rail".to_owned(),
+        };
+        let rail_style = self.empty.map(|empty| format!("stroke:{}", empty.css_var()));
+        let arc_d = (percent > 0.0).then(|| self.path(percent / 100.0));
+        let arc_class = format!("kxed-progress-arc {}", self.fill.class());
+        let text_x = svg_number(CENTER);
+        let text_y = svg_number(self.label_y());
+        let font_size = svg_number(FONT_SIZE);
+        let arc_class_ref = arc_class.as_str();
+        let text_x_ref = text_x.as_str();
+        let text_y_ref = text_y.as_str();
+        let font_size_ref = font_size.as_str();
+        crate::view! {
+            <svg
+                class="kxed-semi-circle-progress-svg"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox={view_box.as_str()}
+                style="display:block;width:100%;height:auto"
+                stroke-width={stroke_width.as_str()}
+                aria-hidden="true"
+                focusable="false"
+            >
+                <path class={rail_class.as_str()} d={rail_d.as_str()} fill="none" style=rail_style></path>
+                @if let Some(ref arc_d) = arc_d {
+                    <path class={arc_class_ref} d={arc_d.as_str()} fill="none"></path>
+                }
+                @if let Some(text) = text {
+                    <text
+                        class="kxed-semi-circle-progress-label"
+                        x={text_x_ref}
+                        y={text_y_ref}
+                        text-anchor="middle"
+                        font-size={font_size_ref}
+                        fill="currentcolor"
+                    >{text}</text>
+                }
+            </svg>
+        }
+        .render_to(sink);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -222,22 +225,28 @@ impl SemiCircleProgress {
         let value_text = text
             .clone()
             .unwrap_or_else(|| format!("{}%", svg_number(percent)));
-        let attrs = AttrBag::new()
-            .class("kxed-semi-circle-progress")
-            .data("orientation", if self.up() { "up" } else { "down" })
-            .attr(
-                "style",
-                format!("display:inline-block;max-width:100%;width:{}px", self.size),
-            )
-            .role("progressbar")
-            .aria("label", self.label.get(ctx))
-            .aria("valuemin", "0")
-            .aria("valuemax", "100")
-            .aria("valuenow", svg_number(percent))
-            .aria("valuetext", value_text.clone());
-        write_el(sink, "div", &attrs, |s| {
-            self.render_figure(percent, Some(&value_text), s);
+        let orientation = if self.up() { "up" } else { "down" };
+        let style = format!("display:inline-block;max-width:100%;width:{}px", self.size);
+        let label = self.label.get(ctx);
+        let valuenow = svg_number(percent);
+        let value_text_ref = value_text.as_str();
+        let figure = Lazy::new(|s: &mut RenderSink<'_>| {
+            self.render_figure(percent, Some(value_text_ref), s);
         });
+        crate::view! {
+            <div
+                class="kxed-semi-circle-progress"
+                data-orientation={orientation}
+                style={style.as_str()}
+                role="progressbar"
+                aria-label={label.as_str()}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={valuenow.as_str()}
+                aria-valuetext={value_text_ref}
+            >{figure}</div>
+        }
+        .render_to(sink);
         push_style(sink, progress_style());
     }
 }

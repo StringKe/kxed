@@ -11,7 +11,8 @@ fn two_actions() -> [Action; 2] {
 /// 从菜单根起的片段：分组外壳之外的部分与单独渲染的 Menu 逐字相同。
 fn menu_part(html: &str) -> &str {
     let at = html.find("<div class=\"kxed-menu\"").expect("menu root");
-    &html[at..html.len() - "</div>".len()]
+    let tail = html[at..].strip_suffix("</div>").unwrap_or(&html[at..]);
+    tail.strip_suffix("<!--/kx:t-->").unwrap_or(tail)
 }
 
 #[test]

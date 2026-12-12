@@ -2,7 +2,7 @@
 
 use super::{feedback_style, write_screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 /// 段落最多行数。骨架只示意版式，行数再多也不会更像真实内容，反而拉长首屏。
 const MAX_ROWS: u8 = 12;
@@ -40,11 +40,12 @@ impl SkeletonBlock {
             Self::Input => ("kxed-skeleton-input", None),
             Self::Image => ("kxed-skeleton-image", None),
         };
-        let mut attrs = AttrBag::new().class("kxed-skeleton-block").class(class);
-        if let Some(width) = width {
-            attrs = attrs.attr("style", format!("--kxed-skeleton-width:{width}%"));
+        let full_class = format!("kxed-skeleton-block {class}");
+        let style = width.map(|w| format!("--kxed-skeleton-width:{w}%"));
+        crate::view! {
+            <span class={full_class.as_str()} style=style></span>
         }
-        write_el(sink, "span", &attrs, |_| {});
+        .render_to(sink);
     }
 }
 
@@ -171,8 +172,7 @@ impl Skeleton {
         if !self.title && self.rows == 0 {
             return;
         }
-        let attrs = AttrBag::new().class("kxed-skeleton-paragraph");
-        write_el(sink, "div", &attrs, |s| {
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if self.title {
                 SkeletonBlock::Title.render(s);
             }
@@ -185,6 +185,10 @@ impl Skeleton {
                 SkeletonBlock::Line { width }.render(s);
             }
         });
+        crate::view! {
+            <div class="kxed-skeleton-paragraph">{body}</div>
+        }
+        .render_to(sink);
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -209,21 +213,23 @@ impl Skeleton {
             attrs = attrs.data("kxed-size", size);
         }
         let label = self.label.get(ctx);
-        write_el(sink, "div", &attrs, |s| {
-            write_screen_reader_text(&label, s);
-            let body_attrs = AttrBag::new()
-                .class("kxed-skeleton-body")
-                .aria("hidden", "true");
-            write_el(s, "div", &body_attrs, |s2| {
-                if let Some(circle) = self.avatar {
-                    SkeletonBlock::Avatar { circle }.render(s2);
-                }
-                self.render_paragraph(s2);
-                for block in &self.blocks {
-                    block.render(s2);
-                }
-            });
+        let sr = Lazy::new(|s: &mut RenderSink<'_>| write_screen_reader_text(&label, s));
+        let body = Lazy::new(|s2: &mut RenderSink<'_>| {
+            if let Some(circle) = self.avatar {
+                SkeletonBlock::Avatar { circle }.render(s2);
+            }
+            self.render_paragraph(s2);
+            for block in &self.blocks {
+                block.render(s2);
+            }
         });
+        crate::view! {
+            <div ..attrs>
+                {sr}
+                <div class="kxed-skeleton-body" aria-hidden="true">{body}</div>
+            </div>
+        }
+        .render_to(sink);
         push_style(sink, feedback_style());
     }
 }

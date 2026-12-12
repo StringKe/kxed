@@ -2,7 +2,7 @@
 
 use super::overlay_style;
 use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, SchemaSource};
-use crate::sdui::{push_style, write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
 
 /// 钉住的方式。偏移量以 px 计，写进 `--kxed-affix-offset`，只含数字，不会把外部内容带进 style。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,13 +47,14 @@ impl Affix {
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (mode, offset) = self.position.parts();
-        let attrs = AttrBag::new()
-            .class("kxed-affix-container")
-            .data("affix", mode)
-            .attr("style", format!("--kxed-affix-offset:{offset}px"));
-        write_el(sink, "div", &attrs, |sink| {
+        let style = format!("--kxed-affix-offset:{offset}px");
+        let body = Lazy::new(|sink: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, sink);
         });
+        crate::view! {
+            <div class="kxed-affix-container" data-affix={mode} style={style.as_str()}>{body}</div>
+        }
+        .render_to(sink);
         push_style(sink, overlay_style());
     }
 }

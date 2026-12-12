@@ -32,7 +32,7 @@ fn half_way_ends_the_arc_at_the_top_of_the_semicircle() {
     assert!(html.contains("d=\"M 4 50 A 46 46 0 0 1 50 4\""));
     assert!(html.contains("width:200px"));
     assert!(
-        html.contains(">50%</text>"),
+        html.contains("<!--kx:t-->50%<!--/kx:t--></text>"),
         "the arc shows its percentage unless another text is given: {html}"
     );
 }
@@ -145,7 +145,7 @@ fn the_visible_label_is_escaped_positioned_and_reused_as_value_text() {
             .orientation(SemiCircleOrientation::Down),
     );
 
-    assert!(bottom.contains(">&lt;b&gt;60%&lt;/b&gt;</text>"));
+    assert!(bottom.contains("<!--kx:t-->&lt;b&gt;60%&lt;/b&gt;<!--/kx:t--></text>"));
     assert!(!bottom.contains("<b>"));
     assert_eq!(
         attribute(&bottom, "aria-valuetext"),
