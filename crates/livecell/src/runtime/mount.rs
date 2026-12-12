@@ -1,7 +1,7 @@
 use super::retiring::Requeue;
 use super::{
     budget, opaque_token, render_page, unwind, LivecellRuntime, MountError, MountedPage, PageCell,
-    PageState, RuntimeError, RuntimeInner, Snapshot,
+    PageState, RuntimeInner, Snapshot,
 };
 use crate::{MountCtx, MountReason, RenderCtx, RenderOperation, Viewer};
 use std::collections::{BTreeSet, HashMap};
@@ -199,44 +199,56 @@ impl LivecellRuntime {
             written_failure: None,
             loads: Default::default(),
         });
-        let registration = {
-            let mut pages = self.inner.pages.write().unwrap_or_else(|e| e.into_inner());
-            if !self.inner.accepting.load(Ordering::Acquire) {
-                Err(MountError::Draining)
-            } else if at_capacity(&pages, self.inner.config.max_pages, replacing_page) {
-                Err(self.inner.reject_capacity())
-            } else if pages.contains_key(&page) {
-                Err(MountError::TokenCollision)
-            } else {
-                match self.inner.register_page(
-                    session,
-                    &page,
-                    &viewer,
-                    &turn.locale,
-                    replacing_page,
-                ) {
-                    Ok((session, queued_commands)) => {
-                        let mut page_state = state.take().expect("unregistered page state");
-                        page_state.session = session.clone();
-                        self.start_page_work(&page, &mut page_state, loads);
-                        let route = (path.to_string(), query.map(str::to_string));
-                        let cell = PageCell::new(page_state, route, queued_commands);
-                        pages.insert(page.clone(), Arc::new(cell));
-                        self.inner
-                            .topics
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .insert(&page, &session, &topics);
-                        Ok(session)
+        let mut loads = Some(loads);
+        let mut evicted = false;
+        let registration = loop {
+            let attempt = {
+                let mut pages = self.inner.pages.write().unwrap_or_else(|e| e.into_inner());
+                if !self.inner.accepting.load(Ordering::Acquire) {
+                    Err(MountError::Draining)
+                } else if at_capacity(&pages, self.inner.config.max_pages, replacing_page) {
+                    Err(self.inner.reject_capacity())
+                } else if pages.contains_key(&page) {
+                    Err(MountError::TokenCollision)
+                } else {
+                    match self.inner.register_page(
+                        session,
+                        &page,
+                        &viewer,
+                        &turn.locale,
+                        replacing_page,
+                    ) {
+                        Ok((session, queued_commands)) => {
+                            let mut page_state = state.take().expect("unregistered page state");
+                            page_state.session = session.clone();
+                            self.start_page_work(&page, &mut page_state, loads.take().unwrap());
+                            let route = (path.to_string(), query.map(str::to_string));
+                            let cell = PageCell::new(page_state, route, queued_commands);
+                            pages.insert(page.clone(), Arc::new(cell));
+                            self.inner
+                                .topics
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(&page, &session, &topics);
+                            Ok(session)
+                        }
+                        Err(error) => Err(RuntimeInner::map_register_error(error)),
                     }
-                    Err(RuntimeError::Unauthorized) => Err(MountError::SessionUnauthorized),
-                    Err(RuntimeError::Addressing) => Err(MountError::Addressing),
-                    Err(RuntimeError::ResourceLimit { resource, limit }) => {
-                        Err(MountError::ResourceLimit { resource, limit })
-                    }
-                    Err(_) => Err(MountError::SessionUnavailable),
+                }
+            };
+            if let (Err(err), Some(sid)) = (&attempt, session) {
+                if !evicted
+                    && RuntimeInner::should_evict_for_session_limit(err)
+                    && self.evict_session_idle_page(sid)
+                {
+                    evicted = true;
+                    continue;
+                }
+                if evicted {
+                    self.inner.prune_empty_session(sid);
                 }
             }
+            break attempt;
         };
         drop(slot);
         let session = match registration {

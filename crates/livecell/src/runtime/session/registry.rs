@@ -8,6 +8,8 @@ use std::time::Instant;
 use super::super::{LivecellRuntime, RuntimeError, RuntimeInner};
 use super::lease::PageLease;
 
+pub(in super::super) const SESSION_PAGE_LIMIT_RESOURCE: &str = "recoverable pages per session";
+
 /// 在 sessions 锁外调用：遵守 lane 先于 sessions 的锁序。
 pub(in super::super) fn forget_visible_page(lane: &NotificationLane, page: &str) {
     let mut committed = lane.lock().unwrap_or_else(|e| e.into_inner());
@@ -37,7 +39,7 @@ impl RuntimeInner {
                 && !replacing_page.is_some_and(|old| state.pages.contains_key(old))
             {
                 return Err(RuntimeError::ResourceLimit {
-                    resource: "recoverable pages per session",
+                    resource: SESSION_PAGE_LIMIT_RESOURCE,
                     limit: self.config.max_pages_per_session,
                 });
             }
@@ -52,7 +54,7 @@ impl RuntimeInner {
         }
         if self.config.max_pages_per_session == 0 {
             return Err(RuntimeError::ResourceLimit {
-                resource: "recoverable pages per session",
+                resource: SESSION_PAGE_LIMIT_RESOURCE,
                 limit: 0,
             });
         }
@@ -94,6 +96,37 @@ impl RuntimeInner {
             Arc::clone(&state.mailbox)
         };
         forget_visible_page(&lane, page);
+    }
+
+    pub(in super::super) fn prune_empty_session(&self, session: &str) {
+        let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+        if sessions
+            .get(session)
+            .is_some_and(|state| state.pages.is_empty())
+        {
+            sessions.remove(session);
+        }
+    }
+
+    pub(in super::super) fn should_evict_for_session_limit(
+        error: &super::super::MountError,
+    ) -> bool {
+        matches!(
+            error,
+            super::super::MountError::ResourceLimit { resource, .. }
+                if *resource == SESSION_PAGE_LIMIT_RESOURCE
+        )
+    }
+
+    pub(in super::super) fn map_register_error(error: RuntimeError) -> super::super::MountError {
+        match error {
+            RuntimeError::Unauthorized => super::super::MountError::SessionUnauthorized,
+            RuntimeError::Addressing => super::super::MountError::Addressing,
+            RuntimeError::ResourceLimit { resource, limit } => {
+                super::super::MountError::ResourceLimit { resource, limit }
+            }
+            _ => super::super::MountError::SessionUnavailable,
+        }
     }
 
     /// 调用方都已核对本页 connection 与 CSRF：HTTP-only 页面据此得到与 WS 连接相同的恢复窗口，不按 `unconnected_idle_timeout` 过期。

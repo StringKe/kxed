@@ -97,10 +97,19 @@ impl FirstScreen<'_> {
         body: bytes::Bytes,
         session: Option<&str>,
     ) -> Response {
-        if !self.wants_html() {
-            return crate::livecell::http::status_with_cookie(http_status, body, session);
-        }
         let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
+        let retryable = matches!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+        );
+        if !self.wants_html() {
+            let mut response =
+                crate::livecell::http::status_with_cookie(http_status, body, session);
+            if retryable {
+                retry_after_header(&mut response);
+            }
+            return response;
+        }
         let parsed = serde_json::from_slice::<serde_json::Value>(&body).ok();
         let shown = parsed
             .as_ref()
@@ -108,6 +117,9 @@ impl FirstScreen<'_> {
             .and_then(|body| body.get("error"))
             .and_then(serde_json::Value::as_str);
         let mut response = self.page(status, shown);
+        if retryable {
+            retry_after_header(&mut response);
+        }
         if let Some(session) = session {
             crate::livecell::session_cookie::apply(&mut response, session);
         }
@@ -133,9 +145,13 @@ impl FirstScreen<'_> {
                 "livecell-failure-not-found",
                 "livecell-failure-not-found-detail",
             ),
-            StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS => (
+            StatusCode::SERVICE_UNAVAILABLE => (
                 "livecell-failure-unavailable",
                 "livecell-failure-unavailable-detail",
+            ),
+            StatusCode::TOO_MANY_REQUESTS => (
+                "livecell-failure-rate-limited",
+                "livecell-failure-rate-limited-detail",
             ),
             _ => ("livecell-failure", "livecell-failure-detail"),
         };

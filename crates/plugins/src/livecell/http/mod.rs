@@ -22,6 +22,8 @@ mod host;
 #[cfg(test)]
 mod host_tests;
 mod page;
+#[cfg(test)]
+mod page_tests;
 mod reply;
 pub(crate) mod slash;
 pub(crate) mod upload;

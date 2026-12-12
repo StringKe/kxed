@@ -99,6 +99,59 @@ impl RuntimeInner {
         }
         dropped
     }
+
+    fn session_eviction_candidates(&self, session: &str, now: Instant) -> Vec<String> {
+        let mut candidates: Vec<(u8, Instant, String)> = self
+            .sessions
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(session)
+            .map(|state| {
+                state
+                    .pages
+                    .iter()
+                    .filter(|(_, lease)| {
+                        !lease.is_connection_active(now, self.config.connection_idle_timeout)
+                    })
+                    .map(|(page, lease)| {
+                        let tier = if !lease.is_live(
+                            now,
+                            self.config.resume_idle_timeout,
+                            self.config.connection_idle_timeout,
+                        ) {
+                            0
+                        } else if !lease.is_claimed() {
+                            1
+                        } else {
+                            2
+                        };
+                        (tier, lease.last_seen(), page.clone())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        candidates.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        candidates.into_iter().map(|(_, _, page)| page).collect()
+    }
+
+    fn evict_idle_membership(&self, session: &str, page: &str, now: Instant) -> bool {
+        let lane = {
+            let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+            let Some(state) = sessions.get_mut(session) else {
+                return false;
+            };
+            let evictable = state.pages.get(page).is_some_and(|lease| {
+                !lease.is_connection_active(now, self.config.connection_idle_timeout)
+            });
+            if !evictable {
+                return false;
+            }
+            state.pages.remove(page);
+            std::sync::Arc::clone(&state.mailbox)
+        };
+        forget_visible_page(&lane, page);
+        true
+    }
 }
 
 impl LivecellRuntime {
@@ -114,6 +167,41 @@ impl LivecellRuntime {
         let now = Instant::now();
         let candidates = self.inner.expired_page_candidates(now);
         self.inner.expire_candidates(candidates, now)
+    }
+
+    /// 同一 session 达到 `max_pages_per_session` 时，按「已过期 -> 未连接未认领最老 -> 已断开最老」顺序淘汰一页空闲 page；
+    /// 正在活跃连接中的 page 绝不淘汰。调用时不得持有 `pages` 或 `sessions` 锁。
+    pub(in crate::runtime) fn evict_session_idle_page(&self, session: &str) -> bool {
+        let now = Instant::now();
+        for page in self.inner.session_eviction_candidates(session, now) {
+            let cell = self
+                .inner
+                .pages
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&page)
+                .cloned();
+            let Some(cell) = cell else {
+                if self.inner.evict_idle_membership(session, &page, now) {
+                    return true;
+                }
+                continue;
+            };
+            let Ok(mut state) = cell.try_lock() else {
+                continue;
+            };
+            if state.retired || !self.inner.evict_idle_membership(session, &page, now) {
+                continue;
+            }
+            if self.inner.forget_page(&page) {
+                state.retired = true;
+                state.loads.abort();
+                let component = std::mem::replace(&mut state.component, Tombstone::boxed());
+                self.inner.queue_retiring(page, component);
+            }
+            return true;
+        }
+        false
     }
 
     pub(in crate::runtime) fn expire_page_if_stale(&self, page: &str) {

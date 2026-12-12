@@ -55,10 +55,17 @@ pub(crate) fn runtime_live_error(error: &RuntimeError) -> Option<&LiveError> {
     }
 }
 
-/// 满载、drain、归址不可用与后端暂不可用都是暂时状态：带 Retry-After 的 503 让浏览器按退避重发，不当成终局失败；`UploadUnavailable` 是部署缺 handler，重试不会好转。
+const SESSION_PAGE_LIMIT_RESOURCE: &str = "recoverable pages per session";
+
+fn is_session_page_limit(resource: &str) -> bool {
+    resource == SESSION_PAGE_LIMIT_RESOURCE
+}
+
+/// 满载、drain、归址不可用、每会话页面并发超限与后端暂不可用都是暂时状态：带 Retry-After 让浏览器按退避重发，不当成终局失败；`UploadUnavailable` 是部署缺 handler，重试不会好转。
 fn runtime_retryable(error: &RuntimeError) -> bool {
     match error {
         RuntimeError::Busy { .. } | RuntimeError::Addressing => true,
+        RuntimeError::ResourceLimit { resource, .. } if is_session_page_limit(resource) => true,
         RuntimeError::Navigation(mount) => mount_retryable(mount),
         RuntimeError::Component(live) | RuntimeError::Upload(live) => live.kind().is_retryable(),
         _ => false,
@@ -71,6 +78,7 @@ fn mount_retryable(error: &MountError) -> bool {
         | MountError::Draining
         | MountError::Addressing
         | MountError::Timeout => true,
+        MountError::ResourceLimit { resource, .. } if is_session_page_limit(resource) => true,
         MountError::Component(live) => live.kind().is_retryable(),
         _ => false,
     }
@@ -217,6 +225,9 @@ pub(super) fn mount_status(error: &MountError) -> StatusCode {
         MountError::Capacity | MountError::Draining | MountError::Timeout => {
             StatusCode::SERVICE_UNAVAILABLE
         }
+        MountError::ResourceLimit { resource, .. } if is_session_page_limit(resource) => {
+            StatusCode::TOO_MANY_REQUESTS
+        }
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         MountError::Component(live) => live_status(live),
         MountError::SessionUnauthorized => StatusCode::FORBIDDEN,
@@ -265,7 +276,15 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
             | MountError::Addressing
             | MountError::Timeout,
         ) => StatusCode::SERVICE_UNAVAILABLE,
+        RuntimeError::Navigation(MountError::ResourceLimit { resource, .. })
+            if is_session_page_limit(resource) =>
+        {
+            StatusCode::TOO_MANY_REQUESTS
+        }
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        RuntimeError::ResourceLimit { resource, .. } if is_session_page_limit(resource) => {
+            StatusCode::TOO_MANY_REQUESTS
+        }
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         RuntimeError::ConnectRequired => StatusCode::BAD_REQUEST,
         RuntimeError::UnsupportedKind => StatusCode::UNPROCESSABLE_ENTITY,

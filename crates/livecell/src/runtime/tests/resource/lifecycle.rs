@@ -26,16 +26,30 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
     runtime.page("/assets", || AssetHeavy).unwrap();
     let viewer = Viewer::anonymous();
     let first = runtime.mount("/small", None, viewer.clone()).await.unwrap();
+    // 未连接的旧页达到每会话上限时优先淘汰，新页保留原 session 成功挂载。
+    let second = runtime
+        .mount_in_session("/small", None, viewer.clone(), Some(&first.session))
+        .await
+        .unwrap();
+    assert_eq!(second.session, first.session);
+    runtime.sweep_expired().await;
+    assert_eq!(drops.load(Ordering::Acquire), 1);
+
+    // 当唯一槽位已有活跃连接时，不可淘汰，再次挂载才触发 per-session 上限且不泄漏被拒组件。
+    let mut connect = message(&second, "unused", 0, "connect-active");
+    connect.kind = ClientKind::Connect;
+    connect.calls.clear();
+    let _attached = runtime.connect(connect, &viewer).await.unwrap();
     assert!(matches!(
         runtime
-            .mount_in_session("/small", None, viewer.clone(), Some(&first.session))
+            .mount_in_session("/small", None, viewer.clone(), Some(&second.session))
             .await,
         Err(MountError::ResourceLimit {
             resource: "recoverable pages per session",
             limit: 1
         })
     ));
-    assert_eq!(drops.load(Ordering::Acquire), 1);
+    assert_eq!(drops.load(Ordering::Acquire), 2);
     assert!(matches!(
         runtime.mount("/large", None, viewer.clone()).await,
         Err(MountError::ResourceLimit {
@@ -50,6 +64,68 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
             ..
         })
     ));
+}
+
+#[tokio::test]
+async fn session_eviction_prefers_unconnected_and_idle_pages_over_active_connections() {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
+        max_pages_per_session: 2,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime
+        .page("/p", || SizedPage {
+            body: "small".to_string(),
+            dropped: Arc::new(AtomicUsize::new(0)),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let p1 = runtime.mount("/p", None, viewer.clone()).await.unwrap();
+    let session = p1.session.clone();
+    let mut c1 = message(&p1, "unused", 0, "c1");
+    c1.kind = ClientKind::Connect;
+    c1.calls.clear();
+    let _attached1 = runtime.connect(c1, &viewer).await.unwrap();
+
+    // 第二页未连接；再挂第三页时应淘汰未连接的 p2，保住活跃连接中的 p1。
+    let p2 = runtime
+        .mount_in_session("/p", None, viewer.clone(), Some(&session))
+        .await
+        .unwrap();
+    let p3 = runtime
+        .mount_in_session("/p", None, viewer.clone(), Some(&session))
+        .await
+        .unwrap();
+    assert_eq!(p3.session, session);
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&p1.page));
+    assert!(!runtime.inner.pages.read().unwrap().contains_key(&p2.page));
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&p3.page));
+
+    // p3 也建立活跃连接后，两个槽位均活跃，第四页必须拒绝。
+    let mut c3 = message(&p3, "unused", 0, "c3");
+    c3.kind = ClientKind::Connect;
+    c3.calls.clear();
+    let _attached3 = runtime.connect(c3, &viewer).await.unwrap();
+    assert!(matches!(
+        runtime
+            .mount_in_session("/p", None, viewer.clone(), Some(&session))
+            .await,
+        Err(MountError::ResourceLimit {
+            resource: "recoverable pages per session",
+            limit: 2
+        })
+    ));
+
+    // 断开 p1 后变为已认领空闲，再次挂载应淘汰空闲的 p1 并保住活跃的 p3。
+    runtime.disconnect(&session, &p1.page);
+    let p4 = runtime
+        .mount_in_session("/p", None, viewer, Some(&session))
+        .await
+        .unwrap();
+    assert_eq!(p4.session, session);
+    assert!(!runtime.inner.pages.read().unwrap().contains_key(&p1.page));
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&p3.page));
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&p4.page));
 }
 
 #[tokio::test]

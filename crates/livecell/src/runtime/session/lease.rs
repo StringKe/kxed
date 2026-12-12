@@ -55,7 +55,6 @@ impl PageLease {
             .store(self.offset_ns(now), Ordering::Release);
     }
 
-    #[cfg(test)]
     pub(in crate::runtime) fn last_seen(&self) -> Instant {
         let offset = self.last_seen_ns.load(Ordering::Acquire);
         if offset >= 0 {
@@ -65,12 +64,31 @@ impl PageLease {
         }
     }
 
+    pub(in crate::runtime) fn is_connection_active(
+        &self,
+        now: Instant,
+        connection_idle_timeout: Duration,
+    ) -> bool {
+        if self.active_connections == 0 {
+            return false;
+        }
+        let now_ns = self.offset_ns(now);
+        let conn_ns = i64::try_from(connection_idle_timeout.as_nanos()).unwrap_or(i64::MAX);
+        let conn_age = now_ns
+            .saturating_sub(self.connection_seen_ns.load(Ordering::Acquire))
+            .max(0);
+        conn_age < conn_ns
+    }
+
     pub(in crate::runtime) fn is_live(
         &self,
         now: Instant,
         ttl: Duration,
         connection_idle_timeout: Duration,
     ) -> bool {
+        if self.is_connection_active(now, connection_idle_timeout) {
+            return true;
+        }
         let now_ns = self.offset_ns(now);
         let ttl = if self.claimed.load(Ordering::Acquire) {
             ttl
@@ -78,14 +96,10 @@ impl PageLease {
             ttl.min(self.unconnected_idle_timeout)
         };
         let ttl_ns = i64::try_from(ttl.as_nanos()).unwrap_or(i64::MAX);
-        let conn_ns = i64::try_from(connection_idle_timeout.as_nanos()).unwrap_or(i64::MAX);
-        let conn_age = now_ns
-            .saturating_sub(self.connection_seen_ns.load(Ordering::Acquire))
-            .max(0);
         let page_age = now_ns
             .saturating_sub(self.last_seen_ns.load(Ordering::Acquire))
             .max(0);
-        (self.active_connections > 0 && conn_age < conn_ns) || page_age < ttl_ns
+        page_age < ttl_ns
     }
 
     fn offset_ns(&self, instant: Instant) -> i64 {

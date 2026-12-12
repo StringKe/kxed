@@ -281,5 +281,75 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         .expect("busy body");
     let busy_html = String::from_utf8(busy_bytes.to_vec()).expect("utf8");
     assert!(busy_html.contains("429"), "{busy_html}");
+    assert!(busy_html.contains("Too many requests"), "{busy_html}");
     assert!(busy_html.contains("Refresh page"), "{busy_html}");
+}
+
+#[tokio::test]
+async fn session_page_limit_returns_429_with_retry_after_while_payload_limits_stay_413() {
+    let limit = |resource| MountError::ResourceLimit {
+        resource,
+        limit: 32,
+    };
+    for response in [
+        mount_error_response(limit(SESSION_PAGE_LIMIT_RESOURCE)),
+        runtime_error_response(RuntimeError::ResourceLimit {
+            resource: SESSION_PAGE_LIMIT_RESOURCE,
+            limit: 32,
+        }),
+        runtime_error_response(RuntimeError::Navigation(limit(SESSION_PAGE_LIMIT_RESOURCE))),
+    ] {
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(response.headers().contains_key(RETRY_AFTER));
+    }
+    for response in [
+        mount_error_response(limit("html bytes")),
+        runtime_error_response(RuntimeError::ResourceLimit {
+            resource: "upload_bytes",
+            limit: 256,
+        }),
+    ] {
+        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(!response.headers().contains_key(RETRY_AFTER));
+    }
+
+    let runtime = kxed_livecell::LivecellRuntime::default();
+    let en = kxed_livecell::Locale::en();
+    let zh = kxed_livecell::Locale::parse("zh-CN").unwrap();
+    let catalog = kxed_livecell::Catalog::builder()
+        .add_ftl("en", "k = e")
+        .and_then(|b| b.add_ftl("zh-CN", "k = z"))
+        .unwrap()
+        .build();
+    runtime.i18n(catalog, en.clone(), vec![en, zh]).unwrap();
+    let (viewer, exits) = (kxed_livecell::Viewer::anonymous(), Exits::default());
+    let headers = axum::http::HeaderMap::from_iter([
+        (axum::http::header::ACCEPT, "text/html".parse().unwrap()),
+        (
+            axum::http::header::ACCEPT_LANGUAGE,
+            "zh-CN".parse().unwrap(),
+        ),
+    ]);
+    let screen = FirstScreen {
+        runtime: &runtime,
+        headers: &headers,
+        viewer: &viewer,
+        exits: &exits,
+        layout: None,
+        retry_href: "/admin",
+    };
+    let page = screen.mount_failure(limit(SESSION_PAGE_LIMIT_RESOURCE));
+    assert_eq!(page.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(page.headers().contains_key(RETRY_AFTER));
+    let raw = axum::body::to_bytes(page.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = String::from_utf8(raw.to_vec()).unwrap();
+    assert!(
+        html.contains("429") && html.contains("请求过于频繁") && !html.contains("页面无法打开"),
+        "{html}"
+    );
+    let forwarded = screen.forwarded_failure(429, bytes::Bytes::from_static(b"{}"), None);
+    assert_eq!(forwarded.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(forwarded.headers().contains_key(RETRY_AFTER));
 }
