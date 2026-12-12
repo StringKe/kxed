@@ -92,6 +92,8 @@ Resource 的记录级与动作级权限由 `ResourceContract::access` 和 `autho
 
 ### 通知中心
 
+选择「全部已读」后，焦点留在原按钮上。按 Escape 可关闭抽屉，焦点回到铃铛。若页面更新时用户已经将焦点移到别处，抽屉不会抢回焦点。
+
 调用 `Panel::database_notifications(source)` 在顶栏全局搜索右侧挂载站内信铃铛与右侧抽屉（Drawer），支持未读徽标（超 99 显示 `99+`，无未读或读取失败隐藏数字）、分页加载、单条已读、全部已读与实时刷新。
 
 数据源实现 `PanelNotificationSource` trait（四个方法均接收可信 `Viewer`：`unread_count`、带游标 `next` 的 `page(viewer, after, limit)`、`mark_read(viewer, id)`、`mark_all_read`），条目类型为 `PanelNotification`（`id`、`title`、可选 `body` 与 `url`、`read_at`、`created_at`）。当同时开启 `livecell-fly` 与 `notify` feature 时，kxed 自动以 `Uid::of(viewer.guard, viewer.subject)` 为收件人注册默认实现，可在 `with_panels` 回调中通过 `FlyPanels::notifications()` 直接取出：
@@ -398,6 +400,8 @@ pass show app/alice | ./app fly user create alice
 | `database.url` 为进程内 SQLite 内存库 | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
 
 ### 内置成员页与用户管理页
+
+多租户模式下，账户页只在已经选中唯一租户时隐藏它的切换入口。若会话还没有选中租户，例如刚开始模拟登录，用户仍可进入唯一可用的租户。单组织模式始终隐藏切换入口。
 
 Fly 开箱提供三张账户管理 Resource：面向组织/租户管理员的成员页 `MembersResource<R>`、面向平台运维的全站用户管理页 `UsersResource<R>`，以及仅在 `Tenancy::Multi` 多租户模式下生效的租户管理页 `TenantsResource<R>`。框架默认 `Tenancy::Single`（单组织无租户感），多租户通过 `.with_tenancy(Tenancy::Multi)` 或 `[fly.accounts] tenancy = "multi"` 显式开启。
 

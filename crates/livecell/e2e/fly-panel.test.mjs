@@ -131,6 +131,7 @@ describe('fly-tenant panel topbar', () => {
       assert.equal(await readAll.getAttribute('data-kxed-disabled'), '')
       assert.equal(await readAll.getAttribute('data-livecell-click'), null)
       assert.equal(await drawer.getByText('Unread', { exact: true }).count(), 0)
+      assert.ok(await readAll.evaluate((button) => document.activeElement === button))
       await page.keyboard.press('Escape')
       await drawer.waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Notifications')
@@ -238,6 +239,7 @@ describe('fly-tenant panel topbar', () => {
     for (const viewport of [DESKTOP, PHONE]) {
       const { page, close } = await signIn('alice', 'acme', viewport)
       try {
+        if (viewport === DESKTOP) await createOrder(page, `OVERLAY-${Date.now()}`)
         await page.goto(`${BASE}/t/acme/orders`)
         // 手机宽度的表格改成卡片堆叠，操作列不再固定；宽屏的操作列才是粘在行尾的固定列。
         const actionCell = page.locator('tbody .kxed-table-fixed-end').first()
@@ -253,11 +255,15 @@ describe('fly-tenant panel topbar', () => {
         await drawer.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
         const hits = await covered(drawer)
         assert.ok(hits.length > 0 && hits.every((hit) => hit.inside), JSON.stringify({ viewport, hits }))
+        assert.ok(await drawer.evaluate((panel) => panel.contains(document.activeElement)))
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
+        assert.ok(await page.getByRole('button', { name: /^Notifications/ }).evaluate((bell) => document.activeElement === bell))
         await page.locator('.kxed-user-menu-trigger').click()
         await page.getByRole('menuitem', { name: 'Sign out', exact: true }).waitFor()
-        const menu = await covered(page.locator('.kxed-user-menu [role="menu"]'))
+        const menuPanel = page.locator('.kxed-user-menu [role="menu"]')
+        await menuPanel.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+        const menu = await covered(menuPanel)
         assert.ok(menu.length > 0 && menu.every((hit) => hit.inside), JSON.stringify({ viewport, menu }))
       } finally {
         await close()

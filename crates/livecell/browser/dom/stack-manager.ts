@@ -86,6 +86,8 @@ function portalIn(entry: StackEntry) {
 function portalOut(entry: StackEntry) {
   const placeholder = entry.placeholder
   if (!placeholder) return
+  const host = entry.element.parentNode
+  const focus = document.activeElement as HTMLElement | null
   entry.placeholder = null
   mutateDom(() => {
     const parent = placeholder.parentNode
@@ -98,6 +100,12 @@ function portalOut(entry: StackEntry) {
       entry.borrowedStack = false
     }
   })
+  // patch 和 Alpine 重建组件都会把浮层临时移回原位。只在同一节点回到原 Portal、焦点落到 body 时还原。
+  if (focus && entry.element.contains(focus)) {
+    queueMicrotask(() => {
+      if (entry.element.parentNode === host && focus.isConnected && entry.element.contains(focus) && document.activeElement === document.body) focus.focus({ preventScroll: true })
+    })
+  }
 }
 
 function runningAnimations(element: HTMLElement): Animation[] {

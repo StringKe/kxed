@@ -21,6 +21,30 @@ async fn fly_accounts_point_the_panel_account_menu_at_their_own_routes() {
     fixture.running.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn a_sole_remaining_tenant_is_selectable_until_the_session_selects_it() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    fixture.directory.leave_second_tenant();
+    assert_eq!(fixture.viewer().await.tenant(), None);
+    for url in ["/account/profile", "/account/profile?search=alpha"] {
+        let profile = fixture.browser.get(url).await;
+        assert_eq!(profile.status, StatusCode::OK);
+        assert!(profile.html.contains("Switch to Alpha team"), "{url}");
+        assert!(profile.html.contains("action=\"/account/tenant\""));
+    }
+    let form = fixture.browser.get("/account/profile").await;
+    let switched = fixture
+        .browser
+        .post("/account/tenant", &form.csrf(), &[("tenant", "alpha")])
+        .await;
+    assert_eq!(switched.location.as_deref(), Some("/t/alpha/work"));
+    assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));
+    let profile = fixture.browser.get("/account/profile").await;
+    assert!(!profile.html.contains("Switch to Alpha team"));
+    fixture.running.shutdown().await.unwrap();
+}
+
 /// 确认页本身不改身份；确认表单的 POST 才轮换 session 并进入所选租户。
 #[tokio::test]
 async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {

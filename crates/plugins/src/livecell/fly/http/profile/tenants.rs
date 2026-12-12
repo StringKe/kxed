@@ -32,13 +32,18 @@ pub(super) async fn tenant_group(
         .as_deref()
         .map(str::trim)
         .filter(|search| !search.is_empty());
-    if search.is_some() && service.tenants_capped(viewer, None, 2).await?.len() <= 1 {
+    let hide_switcher = |memberships: &[AccountTenant]| match memberships {
+        [] => true,
+        [only] => viewer.tenant() == Some(only.id.as_str()),
+        _ => false,
+    };
+    if search.is_some() && hide_switcher(&service.tenants_capped(viewer, None, 2).await?) {
         return Ok(page.form(logout()));
     }
     let mut tenants = service
         .tenants_capped(viewer, search, ACCOUNT_TENANT_LIMIT + 1)
         .await?;
-    if search.is_none() && tenants.len() <= 1 {
+    if search.is_none() && hide_switcher(&tenants) {
         return Ok(page.form(logout()));
     }
     let capped = tenants.len() > ACCOUNT_TENANT_LIMIT;

@@ -71,17 +71,10 @@ class MiniNode {
   }
 }
 
-test('ModalStack portals overlays to body, preserves Alpine scope, manages inert and morph round-trip', () => {
+function setupPage() {
   const body = new MiniNode('BODY')
   const page = new MiniNode('MAIN')
   page.setAttribute('data-livecell-page', 'p1')
-  const topbar = new MiniNode('HEADER')
-  topbar._x_dataStack = [{ kxedOpen: () => true }]
-  const drawer = new MiniNode('DIV')
-  const modal = new MiniNode('DIV')
-  topbar.append(drawer)
-  page.append(topbar)
-  page.append(modal)
   body.append(page)
 
   globalThis.document = {
@@ -91,7 +84,18 @@ test('ModalStack portals overlays to body, preserves Alpine scope, manages inert
     createComment: (text) => new MiniNode(`#comment:${text}`),
     querySelector: (selector) => (selector === '[data-livecell-page]' ? page : null),
   }
+  return { body, page }
+}
 
+test('ModalStack portals overlays to body, preserves Alpine scope, manages inert and morph round-trip', () => {
+  const { body, page } = setupPage()
+  const topbar = new MiniNode('HEADER')
+  topbar._x_dataStack = [{ kxedOpen: () => true }]
+  const drawer = new MiniNode('DIV')
+  const modal = new MiniNode('DIV')
+  topbar.append(drawer)
+  page.append(topbar)
+  page.append(modal)
   const stack = new ModalStack()
   const first = stack.push({ element: drawer, modal: true, portal: true })
   const portal = body.querySelector(':scope > [data-kxed-portal]')
@@ -123,6 +127,44 @@ test('ModalStack portals overlays to body, preserves Alpine scope, manages inert
   stack.remove(first)
   assert.equal(drawer.parentNode, topbar)
   assert.equal(page.getAttribute('inert'), null, 'page inert clears when stack empties')
+})
+
+test('a portaled control regains lost focus without scrolling, unless focus moved or the control left the overlay', async () => {
+  const { body, page } = setupPage()
+  const drawer = page.appendChild(new MiniNode('DIV'))
+  const button = drawer.appendChild(new MiniNode('BUTTON'))
+  button.focus = (options) => {
+    assert.equal(options.preventScroll, true)
+    document.activeElement = button
+  }
+  const stack = new ModalStack()
+  const entry = stack.push({ element: drawer, modal: true, portal: true })
+  document.activeElement = button
+  stack.suspendPortals()
+  document.activeElement = body
+  stack.resumePortals()
+  await Promise.resolve()
+  assert.equal(document.activeElement, button)
+
+  stack.remove(entry)
+  document.activeElement = body
+  stack.push({ element: drawer, modal: true, portal: true })
+  await Promise.resolve()
+  assert.equal(document.activeElement, button)
+
+  stack.suspendPortals()
+  document.activeElement = drawer
+  stack.resumePortals()
+  await Promise.resolve()
+  assert.equal(document.activeElement, drawer)
+
+  document.activeElement = button
+  stack.suspendPortals()
+  page.append(button)
+  document.activeElement = body
+  stack.resumePortals()
+  await Promise.resolve()
+  assert.equal(document.activeElement, body)
 })
 
 test('KxedAssetRegistry seeds data-kxed-bundle keys and loads missing styles in parallel', async () => {

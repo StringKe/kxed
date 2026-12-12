@@ -285,27 +285,27 @@
 }
 
 /* 通知 Drawer 时间叠在标题上方，内容独占圆点右侧整列，首个动作按钮与正文左缘对齐。 */
-.kxed-fly .kxed-fly-inbox .kxed-timeline-item {
+.kxed-fly-inbox .kxed-timeline-item {
   grid-template-areas: "rail label" "rail content";
   grid-template-columns: var(--kxed-timeline-bullet) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
 }
 
-.kxed-fly .kxed-fly-inbox .kxed-timeline-rail {
+.kxed-fly-inbox .kxed-timeline-rail {
   grid-row: 1 / -1;
 }
 
-.kxed-fly .kxed-fly-inbox-entry {
+.kxed-fly-inbox .kxed-fly-inbox-entry {
   display: grid;
   justify-items: start;
   gap: var(--kxed-space-2);
 }
 
-.kxed-fly .kxed-fly-inbox-entry > p {
+.kxed-fly-inbox .kxed-fly-inbox-entry > p {
   margin: 0;
 }
 
-.kxed-fly .kxed-fly-inbox-actions {
+.kxed-fly-inbox .kxed-fly-inbox-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
