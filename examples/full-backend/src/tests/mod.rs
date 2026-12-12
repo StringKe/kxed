@@ -74,6 +74,8 @@ fn local_loader() -> ConfigLoader {
         .unwrap()
         .with_override("server.udp.listeners.main.bind", "127.0.0.1:0")
         .unwrap()
+        .with_override("server.http.handler_timeout", "120s")
+        .unwrap()
 }
 
 fn loader(environment: &str) -> ConfigLoader {

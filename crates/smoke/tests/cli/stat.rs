@@ -122,9 +122,19 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
     let (a, b) = (management(0), management(1));
     let work = Workdir::create();
 
-    let both = cli(&work, &["stat", "--remote", &a, "--remote", &b, "--json"]);
-    both.expect_code(0);
-    let both = both.json();
+    // TestCluster 启动后重启过 node 0：旧 incarnation 在 gossip 失效前可能短暂使 live_nodes=3，等待双节点视图收敛到 [2]。
+    let deadline = kxed::tokio::time::Instant::now() + EVENT_LIMIT;
+    let both = loop {
+        let out = cli(&work, &["stat", "--remote", &a, "--remote", &b, "--json"]);
+        out.expect_code(0);
+        let value = out.json();
+        if value["total"]["fabric_live_nodes"] == kxed::serde_json::json!([2])
+            || kxed::tokio::time::Instant::now() >= deadline
+        {
+            break value;
+        }
+        kxed::tokio::time::sleep(EVENT_LIMIT / 200).await;
+    };
     assert_eq!(node_pids(&both), pids, "{both}");
     for stat in stats(&both) {
         assert_eq!(count(&stat["fabric"]["live_nodes"]), 2, "{both}");
