@@ -6,7 +6,7 @@ use crate::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
 };
 use crate::sdui::{
-    cell_text, Html, Infolist, PageLanguage, Record, RecordPage, Schema, Table, TableQuery,
+    cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
     TableState, Viewer,
 };
 use serde_json::Value;
@@ -35,7 +35,7 @@ impl ResourceContract for TenantsResource {
         text(page, "fly-tenants-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::tenants())
     }
 

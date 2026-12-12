@@ -5,7 +5,7 @@ use crate::fly::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes
 use crate::sdui::table::{
     record_loader, MemoryRecords, RecordSource, SharedRecordSource, TableQuery,
 };
-use crate::sdui::{Html, LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
+use crate::sdui::{LiveErrorKind, LivecellRuntime, MountError, PreEscaped, Schema, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Arc;
@@ -33,9 +33,9 @@ async fn a_denied_resource_hides_its_entry_without_failing_other_pages() {
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    assert!(page.html.__rendered().contains("Protected workbench"));
-    assert!(page.html.__rendered().contains("href=\"/admin/work\""));
-    assert!(!page.html.__rendered().contains("href=\"/admin/notes\""));
+    assert!(page.html.contains("Protected workbench"));
+    assert!(page.html.contains("href=\"/admin/work\""));
+    assert!(!page.html.contains("href=\"/admin/notes\""));
 }
 
 #[tokio::test]
@@ -72,7 +72,7 @@ async fn a_failed_panel_access_query_is_a_retryable_unavailable_mount() {
     ));
     assert_eq!(runtime.metrics_snapshot().pages, 0);
     let page = runtime.mount("/admin/work", None, viewer).await.unwrap();
-    assert!(page.html.__rendered().contains("Protected workbench"));
+    assert!(page.html.contains("Protected workbench"));
 }
 
 #[tokio::test]
@@ -84,7 +84,7 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
         .mount("/admin/notes", None, alice.clone())
         .await
         .unwrap();
-    let list = list.html.__rendered();
+    let list = list.html.as_str();
     assert!(!list.contains("class=\"kxed-breadcrumbs\""), "{list}");
     for (path, current) in [
         ("/admin/notes/1", "First note"),
@@ -92,7 +92,7 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
         ("/admin/notes/create", "New Note"),
     ] {
         let page = runtime.mount(path, None, alice.clone()).await.unwrap();
-        let html = page.html.__rendered();
+        let html = page.html.as_str();
         let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
         let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
         let owner = trail.find("href=\"/admin/notes\"").expect("list link");
@@ -135,8 +135,8 @@ impl ResourceContract for Widgets {
         "Widget".to_string()
     }
 
-    fn icon() -> Option<Html> {
-        Some(Html::text("W"))
+    fn icon() -> Option<PreEscaped<String>> {
+        Some(PreEscaped::new("W".to_owned()))
     }
 
     fn form() -> Schema {
@@ -190,7 +190,7 @@ async fn a_missing_record_names_the_breadcrumb_tail_and_the_tab_title_record_not
         .mount("/admin/widgets/99", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
     let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
     assert_eq!(trail.matches(">Widget<").count(), 1, "{trail}");
@@ -219,7 +219,7 @@ async fn a_resource_icon_reaches_its_sidebar_entry() {
         .mount("/admin/widgets", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     assert!(
         html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\">W</span>"),
         "{html}"

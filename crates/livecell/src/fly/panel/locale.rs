@@ -1,9 +1,10 @@
 //! 顶栏语言切换器配置：在 Panel 顶栏提供简洁的语言下拉菜单，点击切换后经 Livecell 写入 `<slug>_locale` Cookie 并刷新页面上下文。
 
+use super::hook_runtime::RenderedFragment;
 use crate::fly::i18n;
 use crate::i18n::LOCALE_COOKIE;
 use crate::sdui::panel::{LocaleChoice, LocaleSwitch};
-use crate::sdui::{Html, MessageArg, RenderCtx, SchemaRender};
+use crate::sdui::{MessageArg, RenderCtx, SchemaNode, SchemaRender};
 
 /// Panel 顶栏语言切换器配置。
 #[derive(Clone, Debug)]
@@ -80,9 +81,9 @@ impl LocaleSwitcher {
         &self.cookie_name
     }
 
-    pub(in crate::fly::panel) fn render(&self, ctx: &RenderCtx<'_>) -> Html {
+    pub(in crate::fly::panel) fn render(&self, ctx: &RenderCtx<'_>) -> Option<SchemaNode> {
         if self.options.is_empty() {
-            return Html::default();
+            return None;
         }
         let current = ctx.locale().as_str();
         let display = self
@@ -98,7 +99,7 @@ impl LocaleSwitcher {
         let switch = LocaleSwitch::make(current, self.options.clone())
             .cookie_name(&self.cookie_name)
             .aria_label(aria);
-        ctx.render(switch)
+        Some(RenderedFragment::capture(|sink| ctx.render(switch, sink)).into_node())
     }
 }
 

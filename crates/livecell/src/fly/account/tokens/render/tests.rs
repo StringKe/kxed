@@ -3,7 +3,7 @@ use crate::fly::account::tokens::{
     AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest,
     SharedApiTokenService,
 };
-use crate::sdui::Viewer;
+use crate::sdui::{render_to_string, Viewer};
 use std::sync::Arc;
 
 struct StubTokenService;
@@ -48,7 +48,7 @@ fn issue_form_uses_inline_fields_with_and_without_abilities_and_table_wrap_is_fo
             last_used_at: None,
             expires_at: 1_700_604_800,
         });
-        let html = page(&page_state, &ctx).into_string();
+        let html = render_to_string(|sink| page(&page_state, &ctx, sink));
         let inline_pos = html
             .find("class=\"kxed-fly-pat-inline-fields\"")
             .expect("inline fields wrapper");
@@ -124,7 +124,7 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
             last_used_at: None,
             expires_at: 1_700_604_800,
         });
-        let html = page(&page_state, &ctx).into_string();
+        let html = render_to_string(|sink| page(&page_state, &ctx, sink));
         assert!(html.contains("API token issuance is paused"), "{html}");
         assert!(html.contains("MCP tools are under rollout"), "{html}");
         assert!(!html.contains("kxed-fly-pat-form"), "{html}");
@@ -143,7 +143,7 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
         blank_reason_page.token_issuance_paused_reason(),
         Some("   ")
     );
-    let blank_html = page(&blank_reason_page, &ctx).into_string();
+    let blank_html = render_to_string(|sink| page(&blank_reason_page, &ctx, sink));
     assert!(
         blank_html.contains("API token issuance is paused"),
         "{blank_html}"

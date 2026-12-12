@@ -1,6 +1,6 @@
 use crate::i18n::Locale;
 use crate::sdui::table::column::{render_bool_badge, render_empty_cell};
-use crate::sdui::Html;
+use crate::sdui::RenderSink;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -24,8 +24,8 @@ impl TableWidgetAlign {
 }
 
 type TextFormatter = Arc<dyn Fn(&Value) -> String + Send + Sync>;
-type HtmlFormatter = Arc<dyn Fn(&Value) -> Html + Send + Sync>;
-type RowHtmlRenderer = Arc<dyn Fn(&Value, &Locale) -> Html + Send + Sync>;
+type HtmlFormatter = Arc<dyn Fn(&Value, &mut RenderSink<'_>) + Send + Sync>;
+type RowHtmlRenderer = Arc<dyn Fn(&Value, &Locale, &mut RenderSink<'_>) + Send + Sync>;
 
 #[derive(Clone)]
 enum CellRenderer {
@@ -34,7 +34,7 @@ enum CellRenderer {
     RowHtml(RowHtmlRenderer),
 }
 
-/// `TableWidget` 的一列声明，支持纯文本格式化及安全 `Html` 富文本单元格渲染。
+/// `TableWidget` 的一列声明，支持纯文本格式化及安全富文本单元格直写 `RenderSink`。
 #[derive(Clone)]
 pub struct TableWidgetColumn {
     pub(super) key: String,
@@ -71,37 +71,46 @@ impl TableWidgetColumn {
         self
     }
 
-    /// 按当前单元格值渲染安全 `Html`（如 Badge、Link、图标组合）。
+    /// 按当前单元格值向 `RenderSink` 渲染富文本（如 Badge、Link、图标组合）。
     pub fn format_html(
         mut self,
-        renderer: impl Fn(&Value) -> Html + Send + Sync + 'static,
+        renderer: impl Fn(&Value, &mut RenderSink<'_>) + Send + Sync + 'static,
     ) -> Self {
         self.renderer = Some(CellRenderer::Html(Arc::new(renderer)));
         self
     }
 
-    /// 按整行记录与当前 `Locale` 渲染安全 `Html`（适合跨列拼接链接、状态徽章或操作入口）。
+    /// 按整行记录与当前 `Locale` 向 `RenderSink` 渲染富文本（适合跨列拼接链接、状态徽章或操作入口）。
     pub fn render_row_html(
         mut self,
-        renderer: impl Fn(&Value, &Locale) -> Html + Send + Sync + 'static,
+        renderer: impl Fn(&Value, &Locale, &mut RenderSink<'_>) + Send + Sync + 'static,
     ) -> Self {
         self.renderer = Some(CellRenderer::RowHtml(Arc::new(renderer)));
         self
     }
 
-    pub(super) fn render_cell(&self, row: &Value, locale: &Locale) -> Html {
+    pub(super) fn render_cell(&self, row: &Value, locale: &Locale, sink: &mut RenderSink<'_>) {
         let cell = row.get(&self.key).unwrap_or(&Value::Null);
         match &self.renderer {
-            Some(CellRenderer::Text(formatter)) => return Html::text(&formatter(cell)),
-            Some(CellRenderer::Html(renderer)) => return renderer(cell),
-            Some(CellRenderer::RowHtml(renderer)) => return renderer(row, locale),
+            Some(CellRenderer::Text(formatter)) => {
+                sink.buf.push_escaped(&formatter(cell));
+                return;
+            }
+            Some(CellRenderer::Html(renderer)) => {
+                renderer(cell, sink);
+                return;
+            }
+            Some(CellRenderer::RowHtml(renderer)) => {
+                renderer(row, locale, sink);
+                return;
+            }
             None => {}
         }
         match cell {
-            Value::Bool(flag) => render_bool_badge(*flag, locale),
-            Value::Null => render_empty_cell(),
-            Value::String(s) => Html::text(s),
-            other => Html::text(&other.to_string()),
+            Value::Bool(flag) => render_bool_badge(*flag, locale, sink),
+            Value::Null => render_empty_cell(sink),
+            Value::String(s) => sink.buf.push_escaped(s),
+            other => sink.buf.push_escaped(&other.to_string()),
         }
     }
 }

@@ -8,8 +8,8 @@ use crate::fly::{
     ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, Html, Infolist, NumberColumn,
-    NumberEntry, PageLanguage, Schema, Table, TableQuery, TableState, Text, TextColumn, TextEntry,
+    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
+    PageLanguage, PreEscaped, Schema, Table, TableQuery, TableState, Text, TextColumn, TextEntry,
     Viewer,
 };
 use serde_json::Value;
@@ -106,7 +106,7 @@ impl ResourceContract for QueuesResource {
         text(page, "fly-queues-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::queues())
     }
 

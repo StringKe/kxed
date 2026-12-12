@@ -8,7 +8,7 @@ use crate::fly::{
     ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Html, Infolist, Link, PageLanguage, RecordPage, Schema, Table, TableQuery,
+    cell_text, Infolist, Link, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
     TableState, Viewer,
 };
 use serde_json::Value;
@@ -33,7 +33,7 @@ impl ResourceContract for UsersResource {
         text(page, "fly-users-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::users())
     }
 

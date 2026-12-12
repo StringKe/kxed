@@ -2,7 +2,8 @@
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::{
-    Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, Viewer, ViewerProfile,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Viewer,
+    ViewerProfile,
 };
 use std::sync::{Arc, Mutex};
 
@@ -40,8 +41,9 @@ impl LiveComponent for Greeter {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        Html::text(&format!("page:{}", shown(ctx.viewer_profile())))
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf
+            .push_escaped(&format!("page:{}", shown(ctx.viewer_profile())));
     }
 }
 
@@ -50,9 +52,10 @@ async fn open(available: bool) -> (String, Option<String>) {
     let runtime = LivecellRuntime::default();
     let seen = mounted.clone();
     Panel::new("admin", "/admin", Arc::new(Profiles { available }))
-        .topbar_item(|_, topbar| {
+        .topbar_item(|_, topbar, sink| {
             let profile = topbar.profile();
-            Html::text(&format!("topbar:{}", shown(profile)))
+            sink.buf
+                .push_escaped(&format!("topbar:{}", shown(profile)));
         })
         .page("work", "Workbench", move || Greeter {
             mounted: seen.clone(),
@@ -63,7 +66,7 @@ async fn open(available: bool) -> (String, Option<String>) {
         .mount("/admin/work", None, Viewer::authenticated("ada"))
         .await
         .unwrap();
-    let html = page.html.__rendered().to_string();
+    let html = page.html;
     let mounted = mounted.lock().unwrap().clone();
     (html, mounted)
 }

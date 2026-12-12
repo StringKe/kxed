@@ -4,8 +4,8 @@ use super::hooks;
 use super::{DashboardContract, DashboardLoadCtx, ErasedWidget, Reading, WidgetData};
 use crate::fly::{i18n, ResourceError};
 use crate::sdui::{
-    Action, ComponentEvent, Dashboard, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, MountReason, RenderCtx, ResourcePage, Schema, Style, TopicMessage,
+    Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveError, LiveResult,
+    MountCtx, MountReason, RenderCtx, RenderSink, ResourcePage, Schema, Style, TopicMessage,
     ViewState, Viewer, WarnWindow, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
@@ -311,7 +311,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         D::description(&self.language)
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let label = D::localized_label(&ctx);
         let mut page = ResourcePage::make(label.clone()).title(label);
         if let Some(description) = D::description(&ctx) {
@@ -337,7 +337,8 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
             self.filters_schema.as_ref(),
             &self.filters,
             ctx,
-        )
+            sink,
+        );
     }
 
     fn styles(&self) -> Vec<Style> {

@@ -16,8 +16,8 @@ use crate::fly::{
     ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Html, Infolist, PageLanguage, RecordPage, Schema, Table, TableQuery, TableState,
-    Viewer,
+    cell_text, Infolist, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
+    TableState, Viewer,
 };
 use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
@@ -150,7 +150,7 @@ impl ResourceContract for MembersResource {
         text(page, "fly-members-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::members())
     }
 

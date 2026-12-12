@@ -6,7 +6,7 @@ use super::{routes, IntoLabel, Label, Panel, Shared, Visibility};
 use crate::fly::dashboard::DashboardContract;
 use crate::fly::{ResourceContract, ResourceRoutes};
 use crate::sdui::panel::{NavigationItem, SubNavigation, SubNavigationPosition};
-use crate::sdui::{Closure, Html, Language, LiveComponent, Viewer};
+use crate::sdui::{IntoIcon, Language, LiveComponent, Viewer};
 use std::future::Future;
 use std::sync::Arc;
 use tokio::time::{timeout_at, Instant};
@@ -53,8 +53,8 @@ impl Cluster {
         }
     }
 
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.label.icon = Some(Closure::value(icon));
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.label.icon = Some(icon.into_icon());
         self
     }
 

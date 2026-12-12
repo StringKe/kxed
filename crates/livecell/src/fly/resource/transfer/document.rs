@@ -6,11 +6,38 @@ use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::account::AccountPage;
-use crate::sdui::elements::{
-    HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlLi, HtmlP, HtmlUl, ToHtml,
+use crate::sdui::{
+    render_with_assets, Color, Language, Lazy, Link, RenderSink, RenderSsr, ResultStatus,
+    ResultView, Schema,
 };
-use crate::sdui::{Color, Html, Language, Link, ResultStatus, ResultView, Schema};
 use crate::{Layout, StaticDocumentOptions};
+
+/// 预渲染的导入导出页面内容块（保留 HTML 与上浮资产）。
+pub(super) struct RenderedBlock {
+    html: String,
+    assets: kxed_view::Assets,
+}
+
+impl RenderedBlock {
+    fn from_sink(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
+        let (html, assets) = render_with_assets(f);
+        Self { html, assets }
+    }
+
+    #[cfg(test)]
+    pub(super) fn text(value: &str) -> Self {
+        Self::from_sink(|sink| sink.buf.push_escaped(value))
+    }
+}
+
+impl RenderSsr for RenderedBlock {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        if !self.html.is_empty() {
+            sink.buf.push_raw(&self.html);
+        }
+        sink.assets.extend_assets(&self.assets);
+    }
+}
 
 /// 一个出口：主操作在前，其余是 default 按钮。
 pub(crate) struct Exit {
@@ -32,7 +59,7 @@ pub(super) fn page(
     title: &str,
     frame: Option<&PanelFrame>,
     head: &Head,
-    blocks: Vec<Html>,
+    blocks: Vec<RenderedBlock>,
 ) -> String {
     match frame {
         Some(frame) => framed(language, title, frame, head, blocks),
@@ -47,13 +74,19 @@ fn framed(
     title: &str,
     frame: &PanelFrame,
     head: &Head,
-    blocks: Vec<Html>,
+    blocks: Vec<RenderedBlock>,
 ) -> String {
-    let content = HtmlDiv::new()
-        .class("kxed-fly-transfer")
-        .children(blocks)
-        .to_html();
-    let shell = frame.render(language, title, content);
+    let shell = frame.render(
+        language,
+        title,
+        Lazy(|sink| {
+            sink.buf.push_static("<div class=\"kxed-fly-transfer\">");
+            for block in &blocks {
+                block.render_to(sink);
+            }
+            sink.buf.push_static("</div>");
+        }),
+    );
     let extra_styles = [crate::fly::ADMIN_STYLE];
     let lang = language.locale().as_str();
     let dir = language.locale().direction().as_str();
@@ -89,7 +122,7 @@ fn framed(
     }
 }
 
-fn single(language: &Language, title: &str, head: &Head, blocks: Vec<Html>) -> String {
+fn single(language: &Language, title: &str, head: &Head, blocks: Vec<RenderedBlock>) -> String {
     let mut page = AccountPage::new(title)
         .lang(language.locale().to_string())
         .dir(language.locale().direction().as_str())
@@ -113,7 +146,7 @@ pub(super) fn result(
     title: String,
     detail: Option<String>,
     exits: &[Exit],
-) -> Html {
+) -> RenderedBlock {
     let actions = exits
         .iter()
         .enumerate()
@@ -128,18 +161,19 @@ pub(super) fn result(
     if let Some(detail) = detail {
         view = view.subtitle(detail);
     }
-    view.render()
+    RenderedBlock::from_sink(|sink| view.render(sink))
 }
 
-pub(super) fn bullet_list(items: impl IntoIterator<Item = String>) -> Html {
-    HtmlUl::new()
-        .class("kxed-account-note")
-        .children(
-            items
-                .into_iter()
-                .map(|item| HtmlLi::new().child(Html::text(&item)).to_html()),
-        )
-        .to_html()
+pub(super) fn bullet_list(items: impl IntoIterator<Item = String>) -> RenderedBlock {
+    RenderedBlock::from_sink(|sink| {
+        sink.buf.push_static("<ul class=\"kxed-account-note\">");
+        for item in items {
+            sink.buf.push_static("<li>");
+            sink.buf.push_escaped(&item);
+            sink.buf.push_static("</li>");
+        }
+        sink.buf.push_static("</ul>");
+    })
 }
 
 /// 原生 multipart 表单：`csrf` 排在文件之前，host 读到文件前就能核对它；`accept` 只是浏览器提示，类型与大小由服务端判定。
@@ -151,62 +185,50 @@ pub(super) fn upload_form(
     cancel: &str,
     accept: &str,
     template_links: &[Exit],
-) -> Html {
+) -> RenderedBlock {
     let t = |key: &str| i18n::text(language, key, &[]);
-    let token = HtmlInput::new()
-        .attr("type", "hidden")
-        .attr("name", "csrf")
-        .attr("value", csrf);
-    let input = HtmlInput::new()
-        .class("kxed-input")
-        .attr("type", "file")
-        .attr("name", "file")
-        .attr("id", "kxed-import-file")
-        .attr("accept", accept)
-        .attr("required", "")
-        .attr("aria-required", "true");
-    let field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .attr("for", "kxed-import-file")
-                .class("kxed-label")
-                .child(Html::text(&t("fly-import-file"))),
-        )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(input));
-    let submit = HtmlButton::new()
-        .attr("type", "submit")
-        .class("kxed-button kxed-color-primary")
-        .child(Html::text(&t("fly-import-submit")));
-    let cancel = Link::make(t("fly-cancel"), cancel.to_string())
-        .button()
-        .render();
-    let mut actions = HtmlDiv::new()
-        .class("kxed-account-actions")
-        .child(submit)
-        .child(cancel);
-    for link in template_links {
-        actions = actions.child(
+    let submit_label = t("fly-import-submit");
+    let file_label = t("fly-import-file");
+    let cancel_label = t("fly-cancel");
+    RenderedBlock::from_sink(|sink| {
+        sink.buf
+            .push_static("<form class=\"kxed-account-form\" method=\"post\" enctype=\"multipart/form-data\" action=\"");
+        sink.buf.push_attr_escaped(action);
+        sink.buf.push_static("\" aria-label=\"");
+        sink.buf.push_attr_escaped(&submit_label);
+        sink.buf.push_static("\">");
+
+        sink.buf
+            .push_static("<input type=\"hidden\" name=\"csrf\" value=\"");
+        sink.buf.push_attr_escaped(csrf);
+        sink.buf.push_static("\">");
+
+        sink.buf.push_static("<p class=\"kxed-account-note\">");
+        sink.buf.push_escaped(note);
+        sink.buf.push_static("</p>");
+
+        sink.buf.push_static("<div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-import-file\">");
+        sink.buf.push_escaped(&file_label);
+        sink.buf.push_static("</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"file\" name=\"file\" id=\"kxed-import-file\" accept=\"");
+        sink.buf.push_attr_escaped(accept);
+        sink.buf
+            .push_static("\" required=\"\" aria-required=\"true\"></div></div>");
+
+        sink.buf.push_static("<div class=\"kxed-account-actions\"><button class=\"kxed-button kxed-color-primary\" type=\"submit\">");
+        sink.buf.push_escaped(&submit_label);
+        sink.buf.push_static("</button>");
+
+        Link::make(cancel_label, cancel.to_string())
+            .button()
+            .render(sink);
+        for link in template_links {
             Link::make(link.label.clone(), link.href.clone())
                 .button()
-                .render(),
-        );
-    }
-    HtmlForm::new()
-        .attr("method", "post")
-        .attr("enctype", "multipart/form-data")
-        .attr("action", action)
-        .attr("aria-label", t("fly-import-submit"))
-        .class("kxed-account-form")
-        .child(token)
-        .child(
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Html::text(note)),
-        )
-        .child(field)
-        .child(actions)
-        .to_html()
+                .render(sink);
+        }
+
+        sink.buf.push_static("</div></form>");
+    })
 }
 
 /// 失败行错误回执下载表单：通过 session CSRF 保护，按已注册格式实时编码回传。
@@ -215,34 +237,34 @@ pub(super) fn error_receipt_form(
     action: &str,
     payload: &str,
     formats: &[(&'static str, String)],
-) -> Html {
-    let token = HtmlInput::new()
-        .attr("type", "hidden")
-        .attr("name", "csrf")
-        .attr("value", csrf);
-    let data = HtmlInput::new()
-        .attr("type", "hidden")
-        .attr("name", "receipt")
-        .attr("value", payload);
-    let mut buttons = HtmlDiv::new().class("kxed-account-actions");
-    for (id, label) in formats {
-        buttons = buttons.child(
-            HtmlButton::new()
-                .attr("type", "submit")
-                .attr("name", "format")
-                .attr("value", *id)
-                .class("kxed-button")
-                .child(Html::text(label)),
-        );
-    }
-    HtmlForm::new()
-        .attr("method", "post")
-        .attr("action", action)
-        .class("kxed-account-form")
-        .child(token)
-        .child(data)
-        .child(buttons)
-        .to_html()
+) -> RenderedBlock {
+    RenderedBlock::from_sink(|sink| {
+        sink.buf
+            .push_static("<form class=\"kxed-account-form\" method=\"post\" action=\"");
+        sink.buf.push_attr_escaped(action);
+        sink.buf.push_static("\">");
+
+        sink.buf
+            .push_static("<input type=\"hidden\" name=\"csrf\" value=\"");
+        sink.buf.push_attr_escaped(csrf);
+        sink.buf.push_static("\">");
+
+        sink.buf
+            .push_static("<input type=\"hidden\" name=\"receipt\" value=\"");
+        sink.buf.push_attr_escaped(payload);
+        sink.buf.push_static("\">");
+
+        sink.buf.push_static("<div class=\"kxed-account-actions\">");
+        for (id, label) in formats {
+            sink.buf
+                .push_static("<button class=\"kxed-button\" type=\"submit\" name=\"format\" value=\"");
+            sink.buf.push_attr_escaped(id);
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(label);
+            sink.buf.push_static("</button>");
+        }
+        sink.buf.push_static("</div></form>");
+    })
 }
 
 /// 失败按种类给状态码与结果页：无权 403、找不到 404、输入问题 422、冲突 409、可重试 503，其余 500。

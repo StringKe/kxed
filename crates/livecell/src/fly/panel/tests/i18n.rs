@@ -90,7 +90,7 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
         .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    let html = create.html.__rendered();
+    let html = create.html.as_str();
     assert!(html.contains(">创建<"), "{html}");
     assert!(html.contains(">取消<"), "{html}");
     assert!(!html.contains(">Cancel<"), "{html}");
@@ -99,7 +99,7 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
         .mount_localized("/admin/notes/create", None, viewer, None, Locale::en())
         .await
         .unwrap();
-    let html = english.html.__rendered();
+    let html = english.html.as_str();
     assert!(html.contains(">Create<"), "{html}");
     assert!(html.contains(">Cancel<"), "{html}");
 }
@@ -116,7 +116,7 @@ async fn the_panel_shell_carries_the_offline_banner_and_no_failure_copy() {
             .mount_localized("/admin/notes/create", None, viewer.clone(), None, locale)
             .await
             .unwrap();
-        let html = page.html.__rendered();
+        let html = page.html.as_str();
         let class = html
             .find("\"kxed-offline-notice\"")
             .expect("offline banner");
@@ -137,7 +137,7 @@ async fn resource_labels_follow_the_negotiated_locale() {
         .mount_localized("/admin/notes", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    let html = list.html.__rendered();
+    let html = list.html.as_str();
     assert!(html.contains(">便签<"), "{html}");
     assert!(html.contains("新建便签"), "{html}");
     assert!(!html.contains(">Notes<"), "{html}");
@@ -151,7 +151,7 @@ async fn resource_labels_follow_the_negotiated_locale() {
         .mount_localized("/admin/notes", None, viewer, None, Locale::en())
         .await
         .unwrap();
-    let html = english.html.__rendered();
+    let html = english.html.as_str();
     assert!(html.contains(">Notes<"), "{html}");
     assert!(html.contains("New Note"), "{html}");
 }
@@ -242,7 +242,7 @@ async fn built_in_access_denials_render_in_the_negotiated_locale() {
         .mount_localized("/admin/notes/1", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     assert!(html.contains("你没有查看或修改这类记录的权限"), "{html}");
     assert!(
         !html.contains("permission to view or change these records"),
@@ -254,7 +254,6 @@ async fn built_in_access_denials_render_in_the_negotiated_locale() {
         .unwrap();
     assert!(english
         .html
-        .__rendered()
         .contains("permission to view or change these records"));
 }
 
@@ -294,7 +293,7 @@ async fn panel_locale_switcher_renders_current_short_label_and_cookie_metadata()
         .mount_localized("/admin/notes", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    let zh_html = zh_page.html.__rendered();
+    let zh_html = zh_page.html.as_str();
     assert!(zh_html.contains("kxed-locale-switch-trigger"), "{zh_html}");
     assert!(zh_html.contains(">中文<"), "{zh_html}");
     assert!(zh_html.contains("语言：简体中文"), "{zh_html}");
@@ -307,7 +306,7 @@ async fn panel_locale_switcher_renders_current_short_label_and_cookie_metadata()
         .mount_localized("/admin/notes", None, viewer, None, Locale::en())
         .await
         .unwrap();
-    let en_html = en_page.html.__rendered();
+    let en_html = en_page.html.as_str();
     assert!(en_html.contains(">EN<"), "{en_html}");
     assert!(en_html.contains("Language: English"), "{en_html}");
 }

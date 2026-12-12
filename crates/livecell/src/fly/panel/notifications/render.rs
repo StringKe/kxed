@@ -3,29 +3,19 @@
 
 use super::inbox::{Inbox, List, ACTION_MORE, ACTION_READ, ACTION_READ_ALL, ACTION_RETRY, DRAWER};
 use super::PanelNotification;
-use crate::sdui::elements::{HtmlDiv, HtmlP, ToHtml};
+use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::widgets::iso_utc;
 use crate::sdui::{
-    ActionChrome, Badge, Button, Closure, ClosureCtx, Color, Drawer, EmptyState, Html, Link,
-    MessageArg, RenderCtx, Schema, SchemaComponent, SchemaRender, Size, StatusView, Timeline,
-    TimelineItem, Variant, ViewState,
+    ActionChrome, Badge, Button, Closure, Color, Drawer, EmptyState, Link, MessageArg, RenderCtx,
+    Schema, SchemaNode, SchemaRender, Size, StatusView, Timeline, TimelineItem, Variant, ViewState,
 };
 use serde_json::json;
 
 /// 徽标最多写到 99，更多写 `99+`，与 SDUI `Indicator` 的缺省上限一致。
 const BADGE_MAX: u64 = 99;
 
-/// 已经渲染好的一段 HTML 放进 schema。
-struct Markup(Html);
-
-impl SchemaComponent for Markup {
-    fn render_schema(&self, _: &ClosureCtx<'_>) -> Html {
-        self.0.clone()
-    }
-}
-
 impl Inbox {
-    pub(in crate::fly::panel) fn render(&self, ctx: &RenderCtx<'_>) -> Html {
+    pub(in crate::fly::panel) fn render(&self, ctx: &RenderCtx<'_>) -> SchemaNode {
         let title = crate::fly::i18n::text(ctx, "fly-notifications-title", &[]);
         let unread = self.unread.filter(|count| *count > 0);
         let label = match unread {
@@ -53,7 +43,7 @@ impl Inbox {
             .heading(title)
             .live()
             .trigger_chrome(trigger)
-            .schema(Schema::new().component(Markup(self.body(ctx))));
+            .schema(Schema::new().component(self.body(ctx)));
         let listed = matches!(&self.list, List::Ready { items, .. } if !items.is_empty());
         if unread.is_some() || listed {
             let read_all = crate::fly::i18n::text(ctx, "fly-notifications-read-all", &[]);
@@ -67,10 +57,10 @@ impl Inbox {
             };
             drawer = drawer.footer(Schema::new().component(button));
         }
-        ctx.render(drawer)
+        RenderedFragment::capture(|sink| ctx.render(drawer, sink)).into_node()
     }
 
-    fn body(&self, ctx: &RenderCtx<'_>) -> Html {
+    fn body(&self, ctx: &RenderCtx<'_>) -> SchemaNode {
         let state = match &self.list {
             List::Idle => ViewState::Loading,
             List::Failed => {
@@ -79,19 +69,21 @@ impl Inbox {
             List::Ready { items, .. } if items.is_empty() => ViewState::Empty,
             List::Ready { .. } => ViewState::Ready,
         };
-        let mut content = Html::default();
-        if let List::Ready { items, next } = &self.list {
+        let content = if let List::Ready { items, next } = &self.list {
             let timeline = Timeline::make().items(items.iter().map(|item| entry(ctx, item)));
-            let mut list = HtmlDiv::new()
-                .class("kxed-fly-inbox")
-                .child(ctx.render(timeline));
-            if next.is_some() {
-                let more = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
-                let more = Button::make(more).action(ACTION_MORE.to_owned());
-                list = list.child(ctx.render(more));
-            }
-            content = list.to_html();
-        }
+            RenderedFragment::capture(|sink| {
+                sink.buf.push_static("<div class=\"kxed-fly-inbox\">");
+                ctx.render(timeline, sink);
+                if next.is_some() {
+                    let more = crate::fly::i18n::text(ctx, "fly-notifications-more", &[]);
+                    let more = Button::make(more).action(ACTION_MORE.to_owned());
+                    ctx.render(more, sink);
+                }
+                sink.buf.push_static("</div>");
+            })
+        } else {
+            RenderedFragment::default()
+        };
         let empty = EmptyState::make()
             .title(crate::fly::i18n::text(ctx, "fly-notifications-empty", &[]))
             .description(crate::fly::i18n::text(
@@ -99,12 +91,16 @@ impl Inbox {
                 "fly-notifications-empty-detail",
                 &[],
             ));
-        ctx.render(
-            StatusView::make(state)
-                .content(Schema::new().component(Markup(content)))
-                .empty(empty)
-                .retry(ACTION_RETRY.to_owned()),
-        )
+        RenderedFragment::capture(|sink| {
+            ctx.render(
+                StatusView::make(state)
+                    .content(Schema::new().component(content))
+                    .empty(empty)
+                    .retry(ACTION_RETRY.to_owned()),
+                sink,
+            );
+        })
+        .into_node()
     }
 }
 
@@ -112,48 +108,50 @@ impl Inbox {
 /// 「查看」与「标为已读」是同一行的行内操作，与表格行操作同为 sm 档主色 ghost 按钮。
 fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
     let unread = item.read_at.is_none();
-    let mut parts = HtmlDiv::new().class("kxed-fly-inbox-entry");
-    if unread {
-        let badge = Badge::make(crate::fly::i18n::text(
-            ctx,
-            "fly-notifications-unread-badge",
-            &[],
-        ))
-        .color(Color::Primary);
-        parts = parts.child(ctx.render(badge));
-    }
-    if let Some(body) = &item.body {
-        let body = crate::fly::i18n::label(ctx, body);
-        parts = parts.child(HtmlP::new().child(Html::text(&body)));
-    }
-    let mut actions = Vec::new();
-    if let Some(url) = &item.url {
-        let open = crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
-        let open = Link::make(open, url.clone())
-            .ghost()
-            .size(Size::Sm)
+    let content = RenderedFragment::capture(|sink| {
+        sink.buf.push_static("<div class=\"kxed-fly-inbox-entry\">");
+        if unread {
+            let badge = Badge::make(crate::fly::i18n::text(
+                ctx,
+                "fly-notifications-unread-badge",
+                &[],
+            ))
             .color(Color::Primary);
-        actions.push(ctx.render(open));
-    }
-    if unread {
-        let label = crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
-        let read = Button::make(label)
-            .ghost()
-            .size(Size::Sm)
-            .color(Color::Primary)
-            .action(ACTION_READ.to_owned())
-            .arguments(vec![json!(item.id)]);
-        actions.push(ctx.render(read));
-    }
-    if !actions.is_empty() {
-        parts = parts.child(
-            HtmlDiv::new()
-                .class("kxed-fly-inbox-actions")
-                .children(actions),
-        );
-    }
+            ctx.render(badge, sink);
+        }
+        if let Some(body) = &item.body {
+            let body = crate::fly::i18n::label(ctx, body);
+            sink.buf.push_static("<p>");
+            sink.buf.push_escaped(&body);
+            sink.buf.push_static("</p>");
+        }
+        if item.url.is_some() || unread {
+            sink.buf
+                .push_static("<div class=\"kxed-fly-inbox-actions\">");
+            if let Some(url) = &item.url {
+                let open = crate::fly::i18n::text(ctx, "fly-notifications-open", &[]);
+                let open = Link::make(open, url.clone())
+                    .ghost()
+                    .size(Size::Sm)
+                    .color(Color::Primary);
+                ctx.render(open, sink);
+            }
+            if unread {
+                let label = crate::fly::i18n::text(ctx, "fly-notifications-read", &[]);
+                let read = Button::make(label)
+                    .ghost()
+                    .size(Size::Sm)
+                    .color(Color::Primary)
+                    .action(ACTION_READ.to_owned())
+                    .arguments(vec![json!(item.id)]);
+                ctx.render(read, sink);
+            }
+            sink.buf.push_static("</div>");
+        }
+        sink.buf.push_static("</div>");
+    });
     let datetime = iso_utc(item.created_at);
-    TimelineItem::content(parts.to_html())
+    TimelineItem::content(content)
         .title(crate::fly::i18n::label(ctx, &item.title))
         .datetime(datetime)
         .viewer_time_zone()

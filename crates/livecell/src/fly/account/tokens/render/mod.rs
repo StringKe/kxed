@@ -5,10 +5,9 @@ mod tests;
 
 use super::page::{ApiTokensPage, ACTION_DISMISS_TOKEN};
 use super::IssuedApiToken;
-use crate::sdui::elements::{HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml};
-use crate::sdui::{Alert, Button, Code, Html, RenderCtx, SchemaRender, Size};
+use crate::sdui::{Alert, Button, Code, RenderCtx, RenderSink, SchemaRender, Size};
 
-pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
+pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
     let paused_reason = page.token_issuance_paused_reason();
     let subheading_key = if paused_reason.is_some() {
@@ -16,47 +15,44 @@ pub(super) fn page(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
     } else {
         "fly-api-tokens-subheading"
     };
-    let mut root = HtmlDiv::new().class("kxed-fly-pat").child(
-        HtmlDiv::new()
-            .class("kxed-fly-pat-header")
-            .child(
-                HtmlH1::new()
-                    .class("kxed-fly-pat-heading")
-                    .child(Html::text(&t("fly-api-tokens-title"))),
-            )
-            .child(
-                HtmlP::new()
-                    .class("kxed-fly-pat-subheading")
-                    .child(Html::text(&t(subheading_key))),
-            ),
-    );
+    sink.buf
+        .push_static("<div class=\"kxed-fly-pat\"><div class=\"kxed-fly-pat-header\"><h1 class=\"kxed-fly-pat-heading\">");
+    sink.buf.push_escaped(&t("fly-api-tokens-title"));
+    sink.buf
+        .push_static("</h1><p class=\"kxed-fly-pat-subheading\">");
+    sink.buf.push_escaped(&t(subheading_key));
+    sink.buf.push_static("</p></div>");
     if let Some(raw_reason) = paused_reason {
         let description = if raw_reason.trim().is_empty() {
             t("fly-api-tokens-issuance-paused")
         } else {
             raw_reason.trim().to_owned()
         };
-        root = root.child(
-            ctx.render(Alert::warning(t("fly-api-tokens-paused-title")).description(description)),
+        ctx.render(
+            Alert::warning(t("fly-api-tokens-paused-title")).description(description),
+            sink,
         );
     }
     if page.impersonating {
-        root = root.child(ctx.render(Alert::warning(t("fly-api-tokens-impersonation-forbidden"))));
+        ctx.render(
+            Alert::warning(t("fly-api-tokens-impersonation-forbidden")),
+            sink,
+        );
     }
     if let Some(issued) = &page.newly_issued {
-        root = root.child(reveal_card(ctx, issued));
+        reveal_card(ctx, issued, sink);
     }
     if let Some(error) = page.form_error {
-        root = root.child(ctx.render(Alert::error(t(error.message_key()))));
+        ctx.render(Alert::error(t(error.message_key())), sink);
     }
     if paused_reason.is_none() {
-        root = root.child(issue::issue_card(page, ctx));
+        issue::issue_card(page, ctx, sink);
     }
-    root = root.child(list::list_card(page, ctx));
-    root.to_html()
+    list::list_card(page, ctx, sink);
+    sink.buf.push_static("</div>");
 }
 
-fn reveal_card(ctx: &RenderCtx<'_>, issued: &IssuedApiToken) -> Html {
+fn reveal_card(ctx: &RenderCtx<'_>, issued: &IssuedApiToken, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
     let warning = Alert::warning(t("fly-api-tokens-reveal-title"))
         .description(t("fly-api-tokens-reveal-warning"));
@@ -66,15 +62,12 @@ fn reveal_card(ctx: &RenderCtx<'_>, issued: &IssuedApiToken) -> Html {
     let dismiss = Button::make(t("fly-api-tokens-dismiss"))
         .size(Size::Sm)
         .action(ACTION_DISMISS_TOKEN.to_owned());
-    HtmlSection::new()
-        .class("kxed-fly-pat-reveal")
-        .attr("role", "status")
-        .child(ctx.render(warning))
-        .child(ctx.render(code))
-        .child(
-            HtmlDiv::new()
-                .class("kxed-fly-pat-reveal-actions")
-                .child(ctx.render(dismiss)),
-        )
-        .to_html()
+    sink.buf
+        .push_static("<section class=\"kxed-fly-pat-reveal\" role=\"status\">");
+    ctx.render(warning, sink);
+    ctx.render(code, sink);
+    sink.buf
+        .push_static("<div class=\"kxed-fly-pat-reveal-actions\">");
+    ctx.render(dismiss, sink);
+    sink.buf.push_static("</div></section>");
 }

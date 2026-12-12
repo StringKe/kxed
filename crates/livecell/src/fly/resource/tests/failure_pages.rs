@@ -5,8 +5,8 @@ use super::support::Notes;
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::{RelationPages, ResourceAccess, ResourceError, ResourceErrorKind, ResourceRoutes};
 use crate::sdui::{
-    ComponentEvent, Effect, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, Locale,
-    MountCtx, RenderCtx, SchemaRender, ServerMessage, Viewer,
+    ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
+    RenderCtx, RenderSink, SchemaRender, ServerMessage, Viewer,
 };
 
 const RELOAD: &str = "$table.notes.$reload";
@@ -38,7 +38,7 @@ async fn a_denied_or_missing_list_offers_the_way_up_one_level() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
     assert!(html.contains("data-status=\"403\""), "{html}");
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(
@@ -73,9 +73,7 @@ async fn record_failures_show_the_status_only_in_the_result() {
             .mount(path, None, Viewer::anonymous())
             .await
             .unwrap()
-            .html
-            .__rendered()
-            .to_string();
+            .html;
         assert!(
             !html.contains("kxed-resource-page-heading"),
             "{path}: {html}"
@@ -103,9 +101,7 @@ async fn a_malformed_owner_offers_the_owner_list() {
         .mount("/projects/no-number/notes", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(
         extra.contains("href=\"/projects\"") && extra.contains("Up one level"),
@@ -132,9 +128,9 @@ impl LiveComponent for InvalidProbe {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let error = ResourceError::operation(ResourceErrorKind::Invalid);
-        ctx.render(failure_view(&error, None, "/invalid".to_string()))
+        ctx.render(failure_view(&error, None, "/invalid".to_string()), sink);
     }
 }
 
@@ -168,7 +164,7 @@ async fn an_invalid_request_titles_the_result_with_a_short_status() {
             )
             .await
             .unwrap();
-        let html = mounted.html.__rendered();
+        let html = mounted.html.as_str();
         assert_eq!(
             text_of(html, "kxed-result-title"),
             title,
@@ -198,9 +194,7 @@ async fn a_denied_related_list_goes_up_to_the_owner_record() {
         .mount("/projects/10/notes", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(extra.contains("href=\"/projects/10\""), "{html}");
 }
@@ -226,7 +220,7 @@ async fn denied_pages_return_403_while_not_found_returns_404_and_failed_stays_20
             .await
             .unwrap();
         assert_eq!(mounted.chrome.status, Some(403), "{path}");
-        assert!(mounted.html.__rendered().contains("data-status=\"403\""));
+        assert!(mounted.html.contains("data-status=\"403\""));
     }
 
     // 记录不存在（含他租户隔离） -> 首屏 HTTP 404，互不替代
@@ -237,7 +231,7 @@ async fn denied_pages_return_403_while_not_found_returns_404_and_failed_stays_20
             .await
             .unwrap();
         assert_eq!(mounted.chrome.status, Some(404), "{path}");
-        assert!(mounted.html.__rendered().contains("Record not found"));
+        assert!(mounted.html.contains("Record not found"));
     }
 
     assert_eq!(

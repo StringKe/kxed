@@ -1,12 +1,11 @@
 //! 详情页内嵌多 Tab 关联子表管理器：支持 `?relation=` URL 同步、懒加载当前激活 Tab、角标计数与子表内直接操作，与独立路由 `RelationPages` 共存。
 
-use crate::elements::{HtmlA, HtmlDiv, HtmlSpan, ToHtml};
 use crate::fly::i18n;
 use crate::fly::resource::hook_bridge::{self, RelationsHooks};
 use crate::fly::resource::{ListPage, ResourceContract, ResourceRoutes};
 use crate::sdui::{
-    ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx, Html, Language,
-    LiveResult, MountCtx, RenderCtx, Style, Text, Viewer,
+    push_style, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx,
+    Language, LiveResult, MountCtx, RenderCtx, RenderSink, Style, Text, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -199,62 +198,61 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         &self,
         ctx: RenderCtx<'_>,
         owner_id: Option<&str>,
-        hooks: RelationsHooks,
-    ) -> Option<Html> {
+        hooks: &RelationsHooks,
+        sink: &mut RenderSink<'_>,
+    ) -> bool {
         if self.tabs.is_empty() || self.owner.is_none() {
-            return None;
+            return false;
         }
-        let mut list = HtmlDiv::new()
-            .class("kxed-tab-list")
-            .role("tablist")
-            .data("livecell-tabs", "")
-            .children(hooks.tabs_start);
+        hooks.before.write_to(sink);
+        push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
+        sink.buf.push_static(
+            "<div class=\"kxed-tabs kxed-embedded-relations\" data-kxed-embedded-relations=\"true\">",
+        );
+        sink.buf.push_static(
+            "<div class=\"kxed-tab-list\" role=\"tablist\" data-livecell-tabs=\"\">",
+        );
+        hooks.tabs_start.write_to(sink);
         for (index, tab) in self.tabs.iter().enumerate() {
             let (url, _) = with_relation_query(&self.path, self.query.as_deref(), &tab.slug);
             let label = i18n::label(&self.language, &tab.label);
-            let mut item = HtmlA::new()
-                .href(url)
-                .class("kxed-tab")
-                .role("tab")
-                .aria(
-                    "selected",
-                    if index == self.active {
-                        "true"
-                    } else {
-                        "false"
-                    },
-                )
-                .data("livecell-navigate", "true")
-                .data("kxed-relation", tab.slug.clone())
-                .child(HtmlSpan::new().child(Html::text(&label)).to_html());
+            sink.buf.push_static("<a href=\"");
+            sink.buf.push_attr_escaped(&url);
+            sink.buf.push_static("\" class=\"kxed-tab\" role=\"tab\" aria-selected=\"");
+            sink.buf
+                .push_static(if index == self.active { "true" } else { "false" });
+            sink.buf
+                .push_static("\" data-livecell-navigate=\"true\" data-kxed-relation=\"");
+            sink.buf.push_attr_escaped(&tab.slug);
+            sink.buf.push_static("\"><span>");
+            sink.buf.push_escaped(&label);
+            sink.buf.push_static("</span>");
             if let Some(count) = self.badges.get(index).copied().flatten() {
-                item = item.child(
-                    HtmlSpan::new()
-                        .class("kxed-badge")
-                        .data("variant", "light")
-                        .data("kxed-relation-badge", tab.slug.clone())
-                        .child(Html::text(&count.to_string()))
-                        .to_html(),
+                sink.buf.push_static(
+                    "<span class=\"kxed-badge\" data-variant=\"light\" data-kxed-relation-badge=\"",
                 );
+                sink.buf.push_attr_escaped(&tab.slug);
+                sink.buf.push_static("\">");
+                sink.buf.push_usize(count);
+                sink.buf.push_static("</span>");
             }
-            list = list.child(item.to_html());
+            sink.buf.push_static("</a>");
         }
-        list = list.children(hooks.tabs_end);
-        let active_slug = self.active_slug().unwrap_or_default().to_string();
+        hooks.tabs_end.write_to(sink);
+        sink.buf.push_static("</div>");
+        let active_slug = self.active_slug().unwrap_or_default();
         let child_ctx = hook_bridge::with_parent_id(ctx, owner_id);
-        let panel_body = self
-            .mounted
-            .get(self.active)
-            .and_then(Option::as_ref)
-            .map(|child| child.render(child_ctx))
-            .unwrap_or_default();
-        Some(hook_bridge::wrap_relations_shell(
-            list,
-            active_slug,
-            panel_body,
-            hooks.before,
-            hooks.after,
-        ))
+        sink.buf.push_static(
+            "<div class=\"kxed-tab-panel\" role=\"tabpanel\" data-kxed-relation-panel=\"",
+        );
+        sink.buf.push_attr_escaped(active_slug);
+        sink.buf.push_static("\">");
+        if let Some(child) = self.mounted.get(self.active).and_then(Option::as_ref) {
+            child.render(child_ctx, sink);
+        }
+        sink.buf.push_static("</div></div>");
+        hooks.after.write_to(sink);
+        true
     }
 
     pub(crate) fn styles(&self) -> Vec<Style> {

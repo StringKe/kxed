@@ -23,8 +23,8 @@ async fn denied_panel_and_wrong_tenant_never_construct_the_page() {
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let page = runtime.mount("/t/alpha/work", None, viewer).await.unwrap();
-    assert!(page.html.__rendered().contains("Protected workbench"));
-    assert!(page.html.__rendered().contains("kxed-fly"));
+    assert!(page.html.contains("Protected workbench"));
+    assert!(page.html.contains("kxed-fly"));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 

@@ -1,7 +1,6 @@
 use super::filters::{self, DashboardFilters};
 use crate::hooks::{DashboardHook, HookPayload};
-use crate::sdui::elements::{HtmlDiv, ToHtml};
-use crate::sdui::{Dashboard, Html, LiveComponent, RenderCtx, ResourcePage, Schema};
+use crate::sdui::{Dashboard, Lazy, LiveComponent, RenderCtx, RenderSink, ResourcePage, Schema};
 
 pub(super) fn render_dashboard_page(
     page: &ResourcePage,
@@ -9,42 +8,73 @@ pub(super) fn render_dashboard_page(
     filters_schema: Option<&Schema>,
     current_filters: &DashboardFilters,
     ctx: RenderCtx<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let payload = HookPayload::Dashboard {
         id: (!ctx.component_id().is_empty()).then_some(ctx.component_id()),
     };
-    let filters_before = ctx.render_hook_html(DashboardHook::FiltersBefore, payload);
-    let filters_after = ctx.render_hook_html(DashboardHook::FiltersAfter, payload);
+    let (filters_before, before_assets) =
+        ctx.render_hook_string(DashboardHook::FiltersBefore, payload);
+    let (filters_after, after_assets) =
+        ctx.render_hook_string(DashboardHook::FiltersAfter, payload);
 
     if let Some(schema) = filters_schema {
-        let filter_bar = filters::render_bar(schema, current_filters, &ctx);
         let empty = serde_json::Value::Null;
         let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
-        let mut container = HtmlDiv::new().class("kxed-dashboard-with-filters");
-        if let Some(before) = filters_before {
-            container = container.child(before);
-        }
-        container = container.child(filter_bar);
-        if let Some(after) = filters_after {
-            container = container.child(after);
-        }
-        container = container.child(dashboard.render_widgets(&closure));
-        return page.render(&ctx, container.to_html());
+        page.render(
+            &ctx,
+            Lazy(|sink| {
+                sink.buf
+                    .push_static("<div class=\"kxed-dashboard-with-filters\">");
+                if !filters_before.is_empty() {
+                    sink.buf.push_raw(&filters_before);
+                }
+                for asset in before_assets.as_slice() {
+                    sink.push_asset(asset.clone());
+                }
+                filters::render_bar(schema, current_filters, &ctx, sink);
+                if !filters_after.is_empty() {
+                    sink.buf.push_raw(&filters_after);
+                }
+                for asset in after_assets.as_slice() {
+                    sink.push_asset(asset.clone());
+                }
+                dashboard.render_widgets(&closure, sink);
+                sink.buf.push_static("</div>");
+            }),
+            sink,
+        );
+        return;
     }
 
-    if filters_before.is_some() || filters_after.is_some() {
+    if !filters_before.is_empty()
+        || !filters_after.is_empty()
+        || !before_assets.is_empty()
+        || !after_assets.is_empty()
+    {
         let empty = serde_json::Value::Null;
         let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
-        let mut parts = Vec::with_capacity(3);
-        if let Some(before) = filters_before {
-            parts.push(before);
-        }
-        if let Some(after) = filters_after {
-            parts.push(after);
-        }
-        parts.push(dashboard.render_widgets(&closure));
-        return page.render(&ctx, Html::fragment(parts));
+        page.render(
+            &ctx,
+            Lazy(|sink| {
+                if !filters_before.is_empty() {
+                    sink.buf.push_raw(&filters_before);
+                }
+                for asset in before_assets.as_slice() {
+                    sink.push_asset(asset.clone());
+                }
+                if !filters_after.is_empty() {
+                    sink.buf.push_raw(&filters_after);
+                }
+                for asset in after_assets.as_slice() {
+                    sink.push_asset(asset.clone());
+                }
+                dashboard.render_widgets(&closure, sink);
+            }),
+            sink,
+        );
+        return;
     }
 
-    LiveComponent::render(dashboard, ctx)
+    LiveComponent::render(dashboard, ctx, sink);
 }

@@ -23,8 +23,8 @@ impl crate::sdui::LiveComponent for InspectEdit {
         self.0.event(event, ctx).await
     }
 
-    fn render(&self, ctx: crate::sdui::RenderCtx<'_>) -> crate::sdui::Html {
-        self.0.render(ctx)
+    fn render(&self, ctx: crate::sdui::RenderCtx<'_>, sink: &mut crate::sdui::RenderSink<'_>) {
+        self.0.render(ctx, sink);
     }
 }
 
@@ -42,11 +42,8 @@ async fn action_permission_failure_clears_a_loaded_record_and_form_state() {
         .mount("/notes/1/edit", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(mounted
-        .html
-        .__rendered()
-        .contains("Action permissions unavailable"));
-    assert!(!mounted.html.__rendered().contains("First note"));
+    assert!(mounted.html.contains("Action permissions unavailable"));
+    assert!(!mounted.html.contains("First note"));
 }
 
 #[tokio::test]

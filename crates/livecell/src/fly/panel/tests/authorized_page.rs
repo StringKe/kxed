@@ -33,7 +33,7 @@ async fn work_page(runtime: &LivecellRuntime) -> Result<String, MountError> {
     let page = runtime
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await?;
-    Ok(page.html.__rendered().to_string())
+    Ok(page.html)
 }
 
 #[tokio::test]

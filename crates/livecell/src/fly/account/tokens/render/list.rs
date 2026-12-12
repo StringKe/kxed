@@ -2,88 +2,100 @@ use super::super::page::{
     ApiTokensPage, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_RETRY,
 };
 use super::super::ApiTokenSummary;
-use crate::sdui::elements::{
-    HtmlDiv, HtmlH2, HtmlP, HtmlSection, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead,
-    HtmlTr, ToHtml,
-};
 use crate::sdui::{
-    render_timestamp, Alert, Badge, Button, Color, EmptyState, Html, RenderCtx, SchemaRender, Size,
+    render_timestamp, Alert, Badge, Button, Color, EmptyState, RenderCtx, RenderSink, RenderSsr,
+    SchemaRender, Size,
 };
 use serde_json::json;
 
-pub(super) fn list_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
+pub(super) fn list_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
-    let body = if let Some(error) = page.load_error {
+    sink.buf
+        .push_static("<section class=\"kxed-fly-pat-card\"><h2>");
+    sink.buf.push_escaped(&t("fly-api-tokens-list-heading"));
+    sink.buf.push_static("</h2>");
+    if let Some(error) = page.load_error {
         let retry = Button::make(t("fly-try-again")).action(ACTION_RETRY.to_owned());
-        HtmlDiv::new()
-            .class("kxed-fly-pat-revoke-confirm")
-            .child(ctx.render(Alert::error(t(error.message_key()))))
-            .child(ctx.render(retry))
-            .to_html()
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-revoke-confirm\">");
+        ctx.render(Alert::error(t(error.message_key())), sink);
+        ctx.render(retry, sink);
+        sink.buf.push_static("</div>");
     } else if page.tokens.is_empty() {
         ctx.render(
             EmptyState::make()
                 .title(t("fly-api-tokens-empty"))
                 .description(t("fly-api-tokens-empty-description")),
-        )
+            sink,
+        );
     } else {
-        token_table(page, ctx)
-    };
-    HtmlSection::new()
-        .class("kxed-fly-pat-card")
-        .child(HtmlH2::new().child(Html::text(&t("fly-api-tokens-list-heading"))))
-        .child(body)
-        .to_html()
+        token_table(page, ctx, sink);
+    }
+    sink.buf.push_static("</section>");
 }
 
-fn token_table(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
+fn token_table(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
-    let head = HtmlThead::new().child(
-        HtmlTr::new()
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-name"))))
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-abilities"))))
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-created-at"))))
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-last-used-at"))))
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-expires-at"))))
-            .child(HtmlTh::new().child(Html::text(&t("fly-api-tokens-actions")))),
-    );
-    let rows = page.tokens.iter().map(|token| token_row(page, ctx, token));
-    HtmlDiv::new()
-        .class("kxed-fly-pat-table-wrap")
-        .attr("tabindex", "0")
-        .child(
-            HtmlTable::new()
-                .class("kxed-fly-pat-table")
-                .child(head)
-                .child(HtmlTbody::new().children(rows)),
-        )
-        .to_html()
+    sink.buf
+        .push_static("<div class=\"kxed-fly-pat-table-wrap\" tabindex=\"0\"><table class=\"kxed-fly-pat-table\"><thead><tr>");
+    for key in [
+        "fly-api-tokens-name",
+        "fly-api-tokens-abilities",
+        "fly-api-tokens-created-at",
+        "fly-api-tokens-last-used-at",
+        "fly-api-tokens-expires-at",
+        "fly-api-tokens-actions",
+    ] {
+        sink.buf.push_static("<th>");
+        sink.buf.push_escaped(&t(key));
+        sink.buf.push_static("</th>");
+    }
+    sink.buf.push_static("</tr></thead><tbody>");
+    for token in &page.tokens {
+        token_row(page, ctx, token, sink);
+    }
+    sink.buf.push_static("</tbody></table></div>");
 }
 
-fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary) -> Html {
+fn token_row(
+    page: &ApiTokensPage,
+    ctx: &RenderCtx<'_>,
+    token: &ApiTokenSummary,
+    sink: &mut RenderSink<'_>,
+) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
-    let badges = HtmlDiv::new()
-        .class("kxed-fly-pat-badges")
-        .children(token.abilities.iter().map(|code| {
-            let (label, color) = if code == "*" {
-                (t("fly-api-tokens-full-access"), Color::Primary)
-            } else {
-                let label = page
-                    .abilities
-                    .iter()
-                    .find(|item| item.code == *code)
-                    .map_or_else(|| code.clone(), |item| item.label.clone());
-                (label, Color::Default)
-            };
-            ctx.render(Badge::make(label).color(color))
-        }));
-    let last_used = match token.last_used_at {
-        Some(ts) => render_timestamp(ts),
-        None => HtmlSpan::new()
-            .child(Html::text(&t("fly-api-tokens-never-used")))
-            .to_html(),
-    };
-    let action_cell = if page.confirm_revoke.as_deref() == Some(token.id.as_str()) {
+    sink.buf.push_static("<tr><td>");
+    sink.buf.push_escaped(&token.name);
+    sink.buf
+        .push_static("</td><td><div class=\"kxed-fly-pat-badges\">");
+    for code in &token.abilities {
+        let (label, color) = if code == "*" {
+            (t("fly-api-tokens-full-access"), Color::Primary)
+        } else {
+            let label = page
+                .abilities
+                .iter()
+                .find(|item| item.code == *code)
+                .map_or_else(|| code.clone(), |item| item.label.clone());
+            (label, Color::Default)
+        };
+        ctx.render(Badge::make(label).color(color), sink);
+    }
+    sink.buf.push_static("</div></td><td>");
+    render_timestamp(token.created_at).render_to(sink);
+    sink.buf.push_static("</td><td>");
+    match token.last_used_at {
+        Some(ts) => render_timestamp(ts).render_to(sink),
+        None => {
+            sink.buf.push_static("<span>");
+            sink.buf.push_escaped(&t("fly-api-tokens-never-used"));
+            sink.buf.push_static("</span>");
+        }
+    }
+    sink.buf.push_static("</td><td>");
+    render_timestamp(token.expires_at).render_to(sink);
+    sink.buf.push_static("</td><td>");
+    if page.confirm_revoke.as_deref() == Some(token.id.as_str()) {
         let confirm = Button::make(t("fly-api-tokens-revoke-confirm-action"))
             .color(Color::Danger)
             .size(Size::Sm)
@@ -92,16 +104,14 @@ fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary)
         let cancel = Button::make(t("fly-cancel"))
             .size(Size::Sm)
             .action(ACTION_CANCEL_REVOKE.to_owned());
-        HtmlDiv::new()
-            .class("kxed-fly-pat-revoke-confirm")
-            .child(HtmlP::new().child(Html::text(&t("fly-api-tokens-revoke-confirm"))))
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-fly-pat-revoke-actions")
-                    .child(ctx.render(confirm))
-                    .child(ctx.render(cancel)),
-            )
-            .to_html()
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-revoke-confirm\"><p>");
+        sink.buf.push_escaped(&t("fly-api-tokens-revoke-confirm"));
+        sink.buf
+            .push_static("</p><div class=\"kxed-fly-pat-revoke-actions\">");
+        ctx.render(confirm, sink);
+        ctx.render(cancel, sink);
+        sink.buf.push_static("</div></div>");
     } else {
         ctx.render(
             Button::make(t("fly-api-tokens-revoke"))
@@ -110,14 +120,8 @@ fn token_row(page: &ApiTokensPage, ctx: &RenderCtx<'_>, token: &ApiTokenSummary)
                 .size(Size::Sm)
                 .action(ACTION_ASK_REVOKE.to_owned())
                 .arguments(vec![json!(token.id)]),
-        )
-    };
-    HtmlTr::new()
-        .child(HtmlTd::new().child(Html::text(&token.name)))
-        .child(HtmlTd::new().child(badges))
-        .child(HtmlTd::new().child(render_timestamp(token.created_at)))
-        .child(HtmlTd::new().child(last_used))
-        .child(HtmlTd::new().child(render_timestamp(token.expires_at)))
-        .child(HtmlTd::new().child(action_cell))
-        .to_html()
+            sink,
+        );
+    }
+    sink.buf.push_static("</td></tr>");
 }

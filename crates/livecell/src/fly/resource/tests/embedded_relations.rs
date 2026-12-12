@@ -31,7 +31,7 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .mount("/notes/1", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     assert!(html.contains("data-kxed-copy=\"First note\""), "{html}");
     assert!(html.contains("data-livecell-copy=\"First note\""), "{html}");
     assert!(html.contains("aria-label=\"Copy First note\""), "{html}");
@@ -43,10 +43,9 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
     assert!(
         custom
             .html
-            .__rendered()
             .contains("aria-label=\"Copy note title\""),
         "{}",
-        custom.html.__rendered()
+        custom.html
     );
 
     // 404 错误页不渲染复制按钮。
@@ -55,9 +54,9 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .await
         .unwrap();
     assert!(
-        !missing.html.__rendered().contains("data-kxed-copy"),
+        !missing.html.contains("data-kxed-copy"),
         "{}",
-        missing.html.__rendered()
+        missing.html
     );
 }
 
@@ -163,10 +162,9 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
     assert!(
         direct
             .html
-            .__rendered()
             .contains("data-kxed-relation-panel=\"audit\""),
         "{}",
-        direct.html.__rendered()
+        direct.html
     );
 
     // 独立路由 RelationPages 依然正常工作。
@@ -174,5 +172,5 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
         .mount("/projects/1/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(standalone.html.__rendered().contains("Second note"));
+    assert!(standalone.html.contains("Second note"));
 }

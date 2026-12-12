@@ -15,13 +15,13 @@ use super::runner_of;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
-    actions::ActionState, prepend_secret_reveal, records::ScopedRecords, OneTimeSecret,
+    actions::ActionState, records::ScopedRecords, render_secret_reveal, OneTimeSecret,
     ResourceAccess, ResourceContract, ResourceError, ResourcePage, ResourceRoutes,
 };
 use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
 use crate::sdui::{
-    ComponentEvent, EventCtx, Html, Language, LiveComponent, LiveResult, MountCtx, RenderCtx,
-    SchemaRender, Style,
+    ComponentEvent, EventCtx, Language, Lazy, LiveComponent, LiveResult, MountCtx, RenderCtx,
+    RenderSink, SchemaRender, Style,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -254,26 +254,41 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         result
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         use crate::fly::resource::hook_bridge;
         use crate::hooks::HookResourcePageKind;
         let slug = hook_bridge::resource_slug::<R>();
         if let Some(error) = &self.error {
             let ctx =
                 hook_bridge::error_ctx(ctx, &slug, HookResourcePageKind::List, error.page_status());
-            let body = hook_bridge::wrap_error_body(&ctx, ctx.render(self.body()));
-            return self.chrome().render(&ctx, body);
+            self.chrome().render(
+                &ctx,
+                Lazy(|s| {
+                    hook_bridge::wrap_error_body(
+                        &ctx,
+                        Lazy(|inner| ctx.render(self.body(), inner)),
+                        s,
+                    );
+                }),
+                sink,
+            );
+            return;
         }
         let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::List, None);
-        let widgets = self.render_header_widgets(ctx);
-        let body = hook_bridge::render_list_body(
-            self.resource.as_ref(),
+        self.chrome().render(
             &ctx,
-            widgets,
-            ctx.render(self.body()),
+            Lazy(|s| {
+                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                hook_bridge::render_list_body(
+                    self.resource.as_ref(),
+                    &ctx,
+                    Lazy(|w| self.render_header_widgets(ctx, w)),
+                    Lazy(|b| ctx.render(self.body(), b)),
+                    s,
+                );
+            }),
+            sink,
         );
-        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
-        self.chrome().render(&ctx, body)
     }
 
     fn schema_state(&self) -> serde_json::Value {

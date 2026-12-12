@@ -1,7 +1,6 @@
 //! `/account/tokens` 可选的「AI / MCP 接入指南与提示词」配置与渲染器。
 
-use crate::sdui::elements::{HtmlCode, HtmlDiv, HtmlH2, HtmlH3, HtmlP, HtmlSpan, ToHtml};
-use crate::sdui::{Code, Html};
+use crate::sdui::{render_to_string, Code, RenderSink};
 use serde_json::{Map, Value};
 
 /// 单个业务应用的 MCP 接入端点描述。
@@ -40,7 +39,7 @@ pub struct McpGuideConfig {
     pub description: Option<String>,
     pub endpoints: Vec<McpEndpoint>,
     pub prompt_template: Option<String>,
-    pub extra_html: Option<Html>,
+    pub extra_html: Option<String>,
 }
 
 impl McpGuideConfig {
@@ -88,8 +87,8 @@ impl McpGuideConfig {
         self
     }
 
-    pub fn extra_html(mut self, html: Html) -> Self {
-        self.extra_html = Some(html);
+    pub fn extra_html(mut self, html: impl Into<String>) -> Self {
+        self.extra_html = Some(html.into());
         self
     }
 
@@ -107,21 +106,24 @@ impl McpGuideConfig {
 }
 
 /// 将 [`McpGuideConfig`] 渲染为自包含的账户卡片正文（含端点清单、一键复制 JSON 配置与提示词模板）。
-pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
+pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> String {
+    render_to_string(|sink| render_mcp_guide_to(guide, lang, sink))
+}
+
+/// 将 [`McpGuideConfig`] 直接渲染到共享 [`RenderSink`]，保留代码块资产上浮。
+pub fn render_mcp_guide_to(guide: &McpGuideConfig, lang: &str, sink: &mut RenderSink<'_>) {
     let zh = is_zh(lang);
     let title = guide.resolved_title(lang);
     let copy_label = if zh { "复制" } else { "Copy" };
 
-    let mut root = HtmlDiv::new()
-        .class("kxed-fly-pat-mcp")
-        .child(HtmlH2::new().child(Html::text(&title)));
+    sink.buf.push_static("<div class=\"kxed-fly-pat-mcp\"><h2>");
+    sink.buf.push_escaped(&title);
+    sink.buf.push_static("</h2>");
 
     if let Some(desc) = &guide.description {
-        root = root.child(
-            HtmlP::new()
-                .class("kxed-account-note")
-                .child(Html::text(desc)),
-        );
+        sink.buf.push_static("<p class=\"kxed-account-note\">");
+        sink.buf.push_escaped(desc);
+        sink.buf.push_static("</p>");
     }
 
     if !guide.endpoints.is_empty() {
@@ -130,49 +132,29 @@ pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
         } else {
             "MCP Endpoints"
         };
-        let items = guide.endpoints.iter().map(|ep| {
-            let mut info = HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-endpoint-info")
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-fly-pat-mcp-endpoint-name")
-                        .child(Html::text(&ep.name)),
-                );
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
+        sink.buf.push_escaped(endpoints_heading);
+        sink.buf
+            .push_static("</h3><div class=\"kxed-fly-pat-mcp-endpoints\">");
+        for ep in &guide.endpoints {
+            sink.buf
+                .push_static("<div class=\"kxed-fly-pat-mcp-endpoint\"><div class=\"kxed-fly-pat-mcp-endpoint-info\"><span class=\"kxed-fly-pat-mcp-endpoint-name\">");
+            sink.buf.push_escaped(&ep.name);
+            sink.buf.push_static("</span>");
             if let Some(desc) = &ep.description {
-                info = info.child(
-                    HtmlP::new()
-                        .class("kxed-fly-pat-ability-desc")
-                        .child(Html::text(desc)),
-                );
+                sink.buf
+                    .push_static("<p class=\"kxed-fly-pat-ability-desc\">");
+                sink.buf.push_escaped(desc);
+                sink.buf.push_static("</p>");
             }
-            let url_code = HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-endpoint-url")
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-fly-pat-ability-code")
-                        .child(Html::text("POST")),
-                )
-                .child(
-                    HtmlCode::new()
-                        .class("kxed-code")
-                        .child(Html::text(&ep.url)),
-                );
-            HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-endpoint")
-                .child(info)
-                .child(url_code)
-                .to_html()
-        });
-        root = root.child(
-            HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-section")
-                .child(HtmlH3::new().child(Html::text(endpoints_heading)))
-                .child(
-                    HtmlDiv::new()
-                        .class("kxed-fly-pat-mcp-endpoints")
-                        .children(items),
-                ),
-        );
+            sink.buf.push_static(
+                "</div><div class=\"kxed-fly-pat-mcp-endpoint-url\"><span class=\"kxed-fly-pat-ability-code\">POST</span><code class=\"kxed-code\">",
+            );
+            sink.buf.push_escaped(&ep.url);
+            sink.buf.push_static("</code></div></div>");
+        }
+        sink.buf.push_static("</div></div>");
 
         let config_heading = if zh {
             "Claude Code / Cursor / Codex 配置（JSON）"
@@ -185,18 +167,18 @@ pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
             "Replace <YOUR_API_TOKEN> with a personal API token issued above."
         };
         let json = build_mcp_json(&guide.endpoints);
-        let code = Code::block(json).copyable().copy_label(copy_label).render();
-        root = root.child(
-            HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-section")
-                .child(HtmlH3::new().child(Html::text(config_heading)))
-                .child(
-                    HtmlP::new()
-                        .class("kxed-fly-pat-ability-desc")
-                        .child(Html::text(config_hint)),
-                )
-                .child(code),
-        );
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
+        sink.buf.push_escaped(config_heading);
+        sink.buf
+            .push_static("</h3><p class=\"kxed-fly-pat-ability-desc\">");
+        sink.buf.push_escaped(config_hint);
+        sink.buf.push_static("</p>");
+        Code::block(json)
+            .copyable()
+            .copy_label(copy_label)
+            .render(sink);
+        sink.buf.push_static("</div>");
     }
 
     if let Some(prompt) = &guide.prompt_template {
@@ -205,23 +187,22 @@ pub fn render_mcp_guide(guide: &McpGuideConfig, lang: &str) -> Html {
         } else {
             "AI Prompt Template"
         };
-        let code = Code::block(prompt.clone())
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-mcp-section\"><h3>");
+        sink.buf.push_escaped(prompt_heading);
+        sink.buf.push_static("</h3>");
+        Code::block(prompt.clone())
             .copyable()
             .copy_label(copy_label)
-            .render();
-        root = root.child(
-            HtmlDiv::new()
-                .class("kxed-fly-pat-mcp-section")
-                .child(HtmlH3::new().child(Html::text(prompt_heading)))
-                .child(code),
-        );
+            .render(sink);
+        sink.buf.push_static("</div>");
     }
 
     if let Some(extra) = &guide.extra_html {
-        root = root.child(extra.clone());
+        sink.buf.push_raw(extra);
     }
 
-    root.to_html()
+    sink.buf.push_static("</div>");
 }
 
 fn build_mcp_json(endpoints: &[McpEndpoint]) -> String {
@@ -263,7 +244,7 @@ mod tests {
             .endpoint(McpEndpoint::new("gw-attr", "https://attr.example.com/mcp"))
             .prompt_template("你是平台运维助手，请通过 MCP 工具查询状态。");
 
-        let html = render_mcp_guide(&guide, "zh-CN").into_string();
+        let html = render_mcp_guide(&guide, "zh-CN");
         assert!(html.contains("AI / MCP 接入指南"));
         assert!(html.contains("https://hub.example.com/mcp"));
         assert!(html.contains("https://attr.example.com/mcp"));

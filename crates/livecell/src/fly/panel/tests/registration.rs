@@ -24,7 +24,7 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
         .mount("/t/alpha/notes", None, viewer.clone())
         .await
         .unwrap();
-    assert!(list.html.__rendered().contains("/t/alpha/notes/1/edit"));
+    assert!(list.html.contains("/t/alpha/notes/1/edit"));
     let mut create = runtime
         .test("/t/alpha/notes/create", viewer.clone())
         .await
@@ -37,8 +37,8 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
     assert_eq!(notes.titles(), ["First note", "Second note", "Scoped note"]);
     notes.set_access(ResourceAccess::none());
     let denied = runtime.mount("/t/alpha/notes", None, viewer).await.unwrap();
-    assert!(!denied.html.__rendered().contains("Scoped note"));
-    assert!(!denied.html.__rendered().contains("href=\"/t/alpha/notes\""));
+    assert!(!denied.html.contains("Scoped note"));
+    assert!(!denied.html.contains("href=\"/t/alpha/notes\""));
 }
 
 #[test]

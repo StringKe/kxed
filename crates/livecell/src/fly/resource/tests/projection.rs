@@ -95,7 +95,7 @@ async fn the_default_table_lists_the_form_fields() {
         table.capabilities(),
         TableCapabilities::new().columns(["name", "profile.city"])
     );
-    let html = table.render().into_string();
+    let html = table.render_to_string();
     assert!(html.contains(">City<") && html.contains(">Oslo<"), "{html}");
     assert!(
         !html.contains("argon2id") && !html.contains("t-1"),
@@ -171,7 +171,7 @@ async fn view_page_uses_async_view_record_value_hook() {
         .mount("/accounts/7", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
     assert!(html.contains("Resolved Owner"), "{html}");
     assert!(html.contains("555"), "{html}");
     assert!(!html.contains("argon2id"), "{html}");

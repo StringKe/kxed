@@ -223,9 +223,7 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
         .mount("/reviews", Some("tab=rejected"), Viewer::anonymous())
         .await
         .expect("mount empty tab")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(
         empty_tab.contains("class=\"kxed-table-tabs\""),
         "{empty_tab}"
@@ -249,9 +247,7 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
         )
         .await
         .expect("mount filtered empty")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(
         filtered_empty.contains("No matching records"),
         "{filtered_empty}"

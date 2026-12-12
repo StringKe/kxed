@@ -1,9 +1,9 @@
 //! 仪表盘全局筛选栏：`DashboardFilters` 承载日期范围、租户与业务维度，变更时统一下发给全部 `DashboardWidget` 并发刷新。
 
-use crate::sdui::elements::{HtmlDiv, HtmlSection, ToHtml};
 use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::{
-    Action, Color, ComponentEvent, ComponentOperation, EventCtx, Html, RenderCtx, SchemaRender,
+    push_style, Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSink,
+    SchemaRender,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -161,35 +161,33 @@ pub(super) fn closure_ctx<'a>(ctx: &'a RenderCtx<'a>, state: &'a Value) -> Closu
 }
 
 /// 渲染仪表盘全局筛选栏（包含 Schema 表单与筛选/重置按钮）。
-pub(super) fn render_bar(schema: &Schema, filters: &DashboardFilters, ctx: &RenderCtx<'_>) -> Html {
+pub(super) fn render_bar(
+    schema: &Schema,
+    filters: &DashboardFilters,
+    ctx: &RenderCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let state = serde_json::json!({ FILTER_FIELD_ROOT: filters.to_value() });
     let closure_ctx = closure_ctx(ctx, &state);
-    let fields = schema.render(&closure_ctx);
-    let apply = ctx.render(
+    push_style(sink, crate::sdui::style!(file: "assets/widget.css"));
+    sink.buf.push_static(
+        "<section class=\"kxed-dashboard-filters\" data-kxed-dashboard-filters=\"true\"><div class=\"kxed-dashboard-filters-fields\">",
+    );
+    schema.render(&closure_ctx, sink);
+    sink.buf
+        .push_static("</div><div class=\"kxed-dashboard-filters-actions\">");
+    ctx.render(
         Action::make(ACTION_FILTER_APPLY)
             .label(crate::sdui::i18n::msg("sdui-filters-apply"))
             .color(Color::Primary),
+        sink,
     );
-    let reset = ctx.render(
+    ctx.render(
         Action::make(ACTION_FILTER_RESET)
             .label(crate::sdui::i18n::msg("sdui-filters-reset"))
             .color(Color::Default)
             .outlined(),
+        sink,
     );
-    HtmlSection::new()
-        .class("kxed-dashboard-filters")
-        .data("kxed-dashboard-filters", "true")
-        .child(
-            HtmlDiv::new()
-                .class("kxed-dashboard-filters-fields")
-                .child(fields),
-        )
-        .child(
-            HtmlDiv::new()
-                .class("kxed-dashboard-filters-actions")
-                .child(apply)
-                .child(reset),
-        )
-        .to_html()
-        .style(crate::sdui::style!(file: "assets/widget.css"))
+    sink.buf.push_static("</div></section>");
 }

@@ -6,7 +6,8 @@ use crate::hooks::{
 };
 use crate::page::Layout as DocumentLayout;
 use crate::sdui::{
-    Html, Language, LiveComponent, LivecellRuntime, RenderCtx, Viewer, ViewerProfile, ViewerTenant,
+    Language, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Viewer, ViewerProfile,
+    ViewerTenant,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -44,18 +45,19 @@ impl PanelAccess for MenuAccess {
 struct InspectRuntimePage;
 
 impl LiveComponent for InspectRuntimePage {
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(rt) = ctx.hook_runtime() else {
-            return Html::text("NO_RUNTIME");
+            sink.buf.push_static("NO_RUNTIME");
+            return;
         };
         let ambient = rt.ambient();
-        Html::text(&format!(
+        sink.buf.push_escaped(&format!(
             "RUNTIME_OK:{}:{:?}:{}:{}",
             ambient.panel_id.unwrap_or(""),
             ambient.layout,
             ambient.route_path,
             ambient.has_inner_page
-        ))
+        ));
     }
 }
 
@@ -66,45 +68,54 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         .with_global_search()
         .resource(Notes::seed())
         .page("inspect", "Inspect", || InspectRuntimePage)
-        .with_render_hook(ShellHook::TopbarEndStart, |_| {
-            Some(Html::text("T_END_START"))
+        .with_render_hook(ShellHook::TopbarEndStart, |_, sink| {
+            sink.buf.push_static("T_END_START");
         })
-        .with_render_hook(ShellHook::GlobalSearchBefore, |_| {
-            Some(Html::text("T_SEARCH_BEFORE"))
+        .with_render_hook(ShellHook::GlobalSearchBefore, |_, sink| {
+            sink.buf.push_static("T_SEARCH_BEFORE");
         })
-        .with_render_hook(ShellHook::GlobalSearchAfter, |_| {
-            Some(Html::text("T_SEARCH_AFTER"))
+        .with_render_hook(ShellHook::GlobalSearchAfter, |_, sink| {
+            sink.buf.push_static("T_SEARCH_AFTER");
         })
-        .with_render_hook(ShellHook::TenantMenuBefore, |_| {
-            Some(Html::text("T_TENANT_BEFORE"))
+        .with_render_hook(ShellHook::TenantMenuBefore, |_, sink| {
+            sink.buf.push_static("T_TENANT_BEFORE");
         })
-        .with_render_hook(ShellHook::TenantMenuAfter, |_| {
-            Some(Html::text("T_TENANT_AFTER"))
+        .with_render_hook(ShellHook::TenantMenuAfter, |_, sink| {
+            sink.buf.push_static("T_TENANT_AFTER");
         })
-        .with_render_hook(ShellHook::UserMenuBefore, |_| {
-            Some(Html::text("T_USER_BEFORE"))
+        .with_render_hook(ShellHook::UserMenuBefore, |_, sink| {
+            sink.buf.push_static("T_USER_BEFORE");
         })
-        .with_render_hook(ShellHook::UserMenuAfter, |_| {
-            Some(Html::text("T_USER_AFTER"))
+        .with_render_hook(ShellHook::UserMenuAfter, |_, sink| {
+            sink.buf.push_static("T_USER_AFTER");
         })
-        .with_render_hook(ShellHook::TopbarEnd, |_| Some(Html::text("T_END_TRUE")))
-        .with_render_hook(ShellHook::Footer, |_| Some(Html::text("T_PANEL_FOOTER")))
-        .with_render_hook(PageHook::PageStart, |_| Some(Html::text("T_PAGE_START")))
-        .with_render_hook(PageHook::PageEnd, |_| Some(Html::text("T_PAGE_END")))
+        .with_render_hook(ShellHook::TopbarEnd, |_, sink| {
+            sink.buf.push_static("T_END_TRUE");
+        })
+        .with_render_hook(ShellHook::Footer, |_, sink| {
+            sink.buf.push_static("T_PANEL_FOOTER");
+        })
+        .with_render_hook(PageHook::PageStart, |_, sink| {
+            sink.buf.push_static("T_PAGE_START");
+        })
+        .with_render_hook(PageHook::PageEnd, |_, sink| {
+            sink.buf.push_static("T_PAGE_END");
+        })
         .with_render_hook_registration(
-            RenderHookRegistration::html(PageHook::ErrorPageBefore, |_| {
-                Html::text("T_ERROR_BEFORE")
+            RenderHookRegistration::new(PageHook::ErrorPageBefore, |_, sink| {
+                sink.buf.push_static("T_ERROR_BEFORE");
             })
             .scope(HookScope::StatusError),
         )
         .with_render_hook_registration(
-            RenderHookRegistration::html(PageHook::ErrorPageAfter, |_| Html::text("T_ERROR_AFTER"))
-                .scope(HookScope::StatusError),
+            RenderHookRegistration::new(PageHook::ErrorPageAfter, |_, sink| {
+                sink.buf.push_static("T_ERROR_AFTER");
+            })
+            .scope(HookScope::StatusError),
         )
-        .with_render_hook(DocumentHook::HeadEnd, |_| {
-            Some(Html::dangerously_from_raw(
-                "<meta name=\"x-panel-hook\" content=\"ok\">",
-            ))
+        .with_render_hook(DocumentHook::HeadEnd, |_, sink| {
+            sink.buf
+                .push_static("<meta name=\"x-panel-hook\" content=\"ok\">");
         });
 
     let doc_layout = DocumentLayout::new().with_render_hooks(panel.render_hooks());
@@ -114,7 +125,7 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         .mount("/admin/inspect", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = mounted.html.__rendered().to_string();
+    let html = mounted.html.clone();
 
     assert!(
         html.contains("RUNTIME_OK:admin:PanelSide:/admin/inspect:false"),
@@ -163,7 +174,7 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         .mount("/admin/notes", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let resource_html = resource_page.html.__rendered().to_string();
+    let resource_html = resource_page.html;
     assert_eq!(
         resource_html.matches("T_PAGE_START").count(),
         1,
@@ -184,7 +195,7 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         )
         .await
         .unwrap();
-    let missing_html = missing.html.__rendered().to_string();
+    let missing_html = missing.html;
     let err_before = missing_html.find("T_ERROR_BEFORE").expect("error before");
     let err_after = missing_html.find("T_ERROR_AFTER").expect("error after");
     assert!(err_before < err_after, "{missing_html}");
@@ -200,16 +211,17 @@ async fn panel_frame_render_and_render_app_page_inject_render_hook_runtime() {
                 drops: Arc::default(),
             })
             .with_render_hook_registration(
-                RenderHookRegistration::html(ShellHook::Footer, |ctx| {
-                    Html::text(&format!("FRAME_FOOTER:{:?}", ctx.ambient().layout))
+                RenderHookRegistration::new(ShellHook::Footer, |ctx, sink| {
+                    sink.buf
+                        .push_escaped(&format!("FRAME_FOOTER:{:?}", ctx.ambient().layout));
                 })
                 .scope(HookScope::panel("admin")),
             )
-            .with_render_hook(ShellHook::TopbarEnd, |_| {
-                Some(Html::text("FRAME_TOPBAR_END"))
+            .with_render_hook(ShellHook::TopbarEnd, |_, sink| {
+                sink.buf.push_static("FRAME_TOPBAR_END");
             })
-            .with_render_hook(PageHook::ContentBefore, |_| {
-                Some(Html::text("FRAME_CONTENT_BEFORE"))
+            .with_render_hook(PageHook::ContentBefore, |_, sink| {
+                sink.buf.push_static("FRAME_CONTENT_BEFORE");
             })
             .register(&runtime)
     });
@@ -229,7 +241,7 @@ async fn panel_frame_render_and_render_app_page_inject_render_hook_runtime() {
     .expect("allowed frame");
 
     let static_panel_html = frame
-        .render(&Language::default(), "Import", Html::text("STATIC_BODY"))
+        .render(&Language::default(), "Import", "STATIC_BODY")
         .into_string();
     assert!(
         static_panel_html.contains("FRAME_TOPBAR_END"),
@@ -258,7 +270,7 @@ async fn panel_frame_render_and_render_app_page_inject_render_hook_runtime() {
             None,
             Some(("Back", "/admin")),
             None,
-            Html::text("ACCOUNT_BODY"),
+            "ACCOUNT_BODY",
         )
         .into_string();
     assert!(

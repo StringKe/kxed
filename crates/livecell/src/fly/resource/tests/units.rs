@@ -5,7 +5,7 @@ use crate::fly::{
 };
 use crate::sdui::table::RecordError;
 use crate::sdui::{
-    ComponentEvent, Dashboard, EventCtx, Html, LiveComponent, LiveError, LiveErrorKind, LiveResult,
+    ComponentEvent, Dashboard, EventCtx, LiveComponent, LiveError, LiveErrorKind, LiveResult,
     LivecellRuntime, MountCtx, RenderCtx, Text, Viewer,
 };
 
@@ -167,12 +167,12 @@ impl LiveComponent for RouteProbe {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text(&format!(
+    fn render(&self, _: RenderCtx<'_>, sink: &mut crate::sdui::RenderSink<'_>) {
+        sink.buf.push_escaped(&format!(
             "{}:{}",
             self.page,
             self.id.as_deref().unwrap_or("-")
-        ))
+        ));
     }
 }
 
@@ -195,9 +195,9 @@ async fn a_record_named_like_the_create_segment_opens_its_view_page() {
         .await
         .unwrap();
     assert!(
-        mounted.html.__rendered().contains("view:create"),
+        mounted.html.contains("view:create"),
         "{}",
-        mounted.html.__rendered()
+        mounted.html
     );
 }
 
@@ -251,7 +251,7 @@ async fn page_headings_take_catalog_keys() {
         })
         .expect("list route");
     let mounted = runtime.mount("/notes", None, Viewer::anonymous()).await;
-    let html = mounted.expect("mount list").html.__rendered().to_string();
+    let html = mounted.expect("mount list").html;
     assert!(html.contains("No matching records"), "{html}");
     assert!(html.contains("Pinned first"), "{html}");
     assert!(!html.contains("fly-list-no-match"), "{html}");

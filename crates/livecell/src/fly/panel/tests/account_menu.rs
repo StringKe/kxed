@@ -2,7 +2,8 @@
 
 use crate::fly::panel::{AccountLinks, Panel, PanelAccess};
 use crate::sdui::{
-    Html, LiveComponent, LivecellRuntime, RenderCtx, Text, Viewer, ViewerProfile, ViewerTenant,
+    LiveComponent, LivecellRuntime, RenderCtx, RenderSink, Text, Viewer, ViewerProfile,
+    ViewerTenant,
 };
 use std::sync::Arc;
 
@@ -59,8 +60,8 @@ impl PanelAccess for Accounts {
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("Workbench");
     }
 }
 
@@ -78,7 +79,7 @@ async fn open(tenants: usize, panel: impl FnOnce(Panel) -> Panel, viewer: Viewer
         .mount("/admin/work", Some("page=2"), viewer)
         .await
         .unwrap();
-    page.html.__rendered().to_string()
+    page.html
 }
 
 /// 带这个 `href` 的开始标签；属性值里的 `&` 按 HTML 转义写出。
@@ -143,7 +144,12 @@ async fn the_account_menu_can_be_turned_off() {
 async fn topbar_items_sit_before_the_account_menu_and_can_rebuild_it_with_the_return_address() {
     let added = open(
         2,
-        |panel| panel.topbar_item(|_, topbar| Html::text(&format!("Help {}", topbar.return_to()))),
+        |panel| {
+            panel.topbar_item(|_, topbar, sink| {
+                sink.buf.push_static("Help ");
+                sink.buf.push_escaped(topbar.return_to());
+            })
+        },
         Viewer::authenticated("ada"),
     )
     .await;
@@ -154,11 +160,12 @@ async fn topbar_items_sit_before_the_account_menu_and_can_rebuild_it_with_the_re
     let composed = open(
         2,
         |panel| {
-            panel.without_account_menu().topbar_item(|ctx, topbar| {
-                let mut slots = vec![Html::text("Inbox")];
-                slots.extend(topbar.account_menu(ctx));
-                Html::fragment(slots)
-            })
+            panel
+                .without_account_menu()
+                .topbar_item(|ctx, topbar, sink| {
+                    sink.buf.push_static("Inbox");
+                    topbar.render_account_menu(ctx, sink);
+                })
         },
         Viewer::authenticated("ada"),
     )

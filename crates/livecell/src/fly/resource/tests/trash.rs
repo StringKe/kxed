@@ -141,7 +141,7 @@ async fn open(bin: &Bin, query: Option<&str>) -> (LivecellRuntime, MountedPage, 
         .mount("/items", query, Viewer::anonymous())
         .await
         .expect("mount list");
-    let html = page.html.__rendered().to_string();
+    let html = page.html.clone();
     (runtime, page, html)
 }
 

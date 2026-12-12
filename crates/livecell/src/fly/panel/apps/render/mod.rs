@@ -3,11 +3,11 @@ mod items;
 use super::tree::build_tree;
 use super::{resolve_mode, AppLink, AppSwitcherMode, ResolvedMode};
 use crate::fly::i18n;
+use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::account::dropdown::DropdownIds;
-use crate::sdui::elements::{HtmlA, HtmlButton, HtmlDiv, HtmlInput, HtmlP, HtmlSpan, ToHtml};
 use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
-use crate::sdui::{Assets, Html, RenderCtx};
+use crate::sdui::{push_style, RenderCtx, RenderSink, RenderSsr, SchemaNode};
 use items::{render_category, render_entries, render_leading};
 
 pub(super) fn render(
@@ -15,7 +15,7 @@ pub(super) fn render(
     apps: &[AppLink],
     mode: AppSwitcherMode,
     launcher_url: Option<&str>,
-) -> Option<Html> {
+) -> Option<SchemaNode> {
     if apps.len() <= 1 {
         return None;
     }
@@ -26,191 +26,158 @@ pub(super) fn render(
 
     let ids = DropdownIds::new("kxed-fly-app-switcher", "fly-apps");
     let switch_label = i18n::text(ctx, "fly-apps-switch", &[]);
-    let leading = render_leading(current);
     let popup_role = if is_flat_menu { "menu" } else { "dialog" };
-
-    let trigger = HtmlButton::new()
-        .r#type("button")
-        .id(&ids.trigger)
-        .class("kxed-fly-app-switcher-trigger")
-        .aria("haspopup", popup_role)
-        .aria("controls", &ids.panel)
-        .aria("expanded", "false")
-        .aria("label", format!("{switch_label}: {}", current.name()))
-        .attr("x-ref", "trigger")
-        .attr("x-bind:aria-expanded", "openAttr")
-        .attr("x-on:click", "toggle()")
-        .attr("x-on:keydown.arrow-down.prevent", "openAt(false)")
-        .attr("x-on:keydown.arrow-up.prevent", "openAt(true)")
-        .child(leading)
-        .child(
-            HtmlSpan::new()
-                .class("kxed-fly-app-switcher-label")
-                .child(Html::text(current.name())),
-        )
-        .to_html();
-
     let heading_id = format!("{}-heading", ids.panel);
-    let heading = HtmlP::new()
-        .id(&heading_id)
-        .class("kxed-fly-app-switcher-heading")
-        .role("presentation")
-        .child(Html::text(&i18n::text(ctx, "fly-apps-heading", &[])));
+    let heading_text = i18n::text(ctx, "fly-apps-heading", &[]);
 
-    let mut panel = HtmlDiv::new()
-        .id(&ids.panel)
-        .class("kxed-fly-app-switcher-panel")
-        .role(popup_role)
-        .aria("labelledby", &heading_id)
-        .tabindex(-1)
-        .attr("x-ref", "panel")
-        .attr("x-show", "open")
-        .attr("x-cloak", "")
-        .attr("x-on:keydown", "panelKey($event)");
-    for (name, value) in DROPDOWN_TRANSITION {
-        panel = panel.attr(name, value);
-    }
+    let fragment = RenderedFragment::capture(|sink| {
+        push_style(sink, crate::sdui::style!(file: "assets/account-menus.css"));
+        push_style(sink, crate::sdui::style!(file: "assets/app-switcher.css"));
 
-    if resolved.searchable() {
-        panel = panel.child(render_search(ctx));
-    }
-
-    let body = if tree.has_categories {
-        HtmlDiv::new()
-            .class("kxed-fly-app-switcher-body")
-            .child(heading)
-            .children(
-                tree.categories
-                    .iter()
-                    .map(|s| render_category(ctx, s, is_flat_menu)),
-            )
-            .to_html()
-    } else {
-        let entries = tree
-            .categories
-            .first()
-            .map(|cat| render_entries(&cat.entries, is_flat_menu))
-            .unwrap_or_default();
-        HtmlDiv::new()
-            .class("kxed-fly-app-switcher-body")
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-fly-app-switcher-group")
-                    .role("group")
-                    .aria("labelledby", &heading_id)
-                    .child(heading)
-                    .child(entries),
-            )
-            .to_html()
-    };
-    panel = panel.child(body);
-
-    if resolved.searchable() {
-        panel = panel.child(
-            HtmlP::new()
-                .class("kxed-fly-app-switcher-empty")
-                .role("status")
-                .attr("x-show", "empty")
-                .attr("x-cloak", "")
-                .child(Html::text(&i18n::text(ctx, "fly-apps-no-match", &[]))),
+        sink.buf.push_static(
+            "<div class=\"kxed-fly-app-switcher\" data-livecell-key=\"fly-app-switcher\" data-kxed-switcher-mode=\"",
         );
-    }
+        sink.buf.push_static(resolved.as_str());
+        sink.buf.push_static(
+            "\" data-kxed-switcher-open=\"false\" x-data=\"kxedAppSwitcher()\" x-bind:data-kxed-switcher-open=\"openAttr\" x-on:click.outside=\"close()\" x-on:keydown.escape=\"escape($event)\">",
+        );
 
-    if let Some(footer) = render_launcher_footer(ctx, launcher_url) {
-        panel = panel.child(footer);
-    }
+        // Trigger button
+        sink.buf.push_static("<button type=\"button\" id=\"");
+        sink.buf.push_attr_escaped(&ids.trigger);
+        sink.buf.push_static("\" class=\"kxed-fly-app-switcher-trigger\" aria-haspopup=\"");
+        sink.buf.push_static(popup_role);
+        sink.buf.push_static("\" aria-controls=\"");
+        sink.buf.push_attr_escaped(&ids.panel);
+        sink.buf.push_static("\" aria-expanded=\"false\" aria-label=\"");
+        sink.buf.push_attr_escaped(&format!("{switch_label}: {}", current.name()));
+        sink.buf.push_static(
+            "\" x-ref=\"trigger\" x-bind:aria-expanded=\"openAttr\" x-on:click=\"toggle()\" x-on:keydown.arrow-down.prevent=\"openAt(false)\" x-on:keydown.arrow-up.prevent=\"openAt(true)\">",
+        );
+        render_leading(current, sink);
+        sink.buf
+            .push_static("<span class=\"kxed-fly-app-switcher-label\">");
+        sink.buf.push_escaped(current.name());
+        sink.buf.push_static("</span></button>");
 
-    let assets = Assets::default().styles([
-        crate::sdui::style!(file: "assets/account-menus.css"),
-        crate::sdui::style!(file: "assets/app-switcher.css"),
-    ]);
+        // Panel
+        sink.buf.push_static("<div id=\"");
+        sink.buf.push_attr_escaped(&ids.panel);
+        sink.buf.push_static("\" class=\"kxed-fly-app-switcher-panel\" role=\"");
+        sink.buf.push_static(popup_role);
+        sink.buf.push_static("\" aria-labelledby=\"");
+        sink.buf.push_attr_escaped(&heading_id);
+        sink.buf.push_static(
+            "\" tabindex=\"-1\" x-ref=\"panel\" x-show=\"open\" x-cloak=\"\" x-on:keydown=\"panelKey($event)\"",
+        );
+        for (name, value) in DROPDOWN_TRANSITION {
+            sink.buf.push_static(" ");
+            sink.buf.push_raw(name);
+            sink.buf.push_static("=\"");
+            sink.buf.push_attr_escaped(value);
+            sink.buf.push_static("\"");
+        }
+        sink.buf.push_static(">");
 
-    Some(
-        HtmlDiv::new()
-            .class("kxed-fly-app-switcher")
-            .data("livecell-key", "fly-app-switcher")
-            .data("kxed-switcher-mode", resolved.as_str())
-            .data("kxed-switcher-open", "false")
-            .attr("x-data", "kxedAppSwitcher()")
-            .attr("x-bind:data-kxed-switcher-open", "openAttr")
-            .attr("x-on:click.outside", "close()")
-            .attr("x-on:keydown.escape", "escape($event)")
-            .child(trigger)
-            .child(panel)
-            .to_html()
-            .with_assets(&assets),
-    )
+        if resolved.searchable() {
+            render_search(ctx, sink);
+        }
+
+        sink.buf
+            .push_static("<div class=\"kxed-fly-app-switcher-body\">");
+        if tree.has_categories {
+            render_heading(&heading_id, &heading_text, sink);
+            for section in &tree.categories {
+                render_category(ctx, section, is_flat_menu, sink);
+            }
+        } else {
+            sink.buf.push_static(
+                "<div class=\"kxed-fly-app-switcher-group\" role=\"group\" aria-labelledby=\"",
+            );
+            sink.buf.push_attr_escaped(&heading_id);
+            sink.buf.push_static("\">");
+            render_heading(&heading_id, &heading_text, sink);
+            if let Some(cat) = tree.categories.first() {
+                render_entries(&cat.entries, is_flat_menu, sink);
+            }
+            sink.buf.push_static("</div>");
+        }
+        sink.buf.push_static("</div>");
+
+        if resolved.searchable() {
+            let empty_text = i18n::text(ctx, "fly-apps-no-match", &[]);
+            sink.buf.push_static(
+                "<p class=\"kxed-fly-app-switcher-empty\" role=\"status\" x-show=\"empty\" x-cloak=\"\">",
+            );
+            sink.buf.push_escaped(&empty_text);
+            sink.buf.push_static("</p>");
+        }
+
+        render_launcher_footer(ctx, launcher_url, sink);
+
+        sink.buf.push_static("</div></div>");
+    });
+
+    Some(fragment.into_node())
 }
 
-fn render_search(ctx: &RenderCtx<'_>) -> Html {
+fn render_heading(heading_id: &str, heading_text: &str, sink: &mut RenderSink<'_>) {
+    sink.buf.push_static("<p id=\"");
+    sink.buf.push_attr_escaped(heading_id);
+    sink.buf
+        .push_static("\" class=\"kxed-fly-app-switcher-heading\" role=\"presentation\">");
+    sink.buf.push_escaped(heading_text);
+    sink.buf.push_static("</p>");
+}
+
+fn render_search(ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let placeholder = i18n::text(ctx, "fly-apps-search-placeholder", &[]);
     let label = i18n::text(ctx, "fly-apps-search-label", &[]);
     let clear = i18n::text(ctx, "fly-apps-search-clear", &[]);
-    HtmlDiv::new()
-        .class("kxed-fly-app-switcher-search")
-        .child(
-            HtmlSpan::new()
-                .class("kxed-fly-app-switcher-search-icon")
-                .aria("hidden", "true")
-                .child(icons::search()),
-        )
-        .child(
-            HtmlInput::new()
-                .r#type("search")
-                .class("kxed-fly-app-switcher-search-input")
-                .placeholder(&placeholder)
-                .aria("label", &label)
-                .autocomplete("off")
-                .attr("spellcheck", "false")
-                .attr("x-ref", "search")
-                .attr("x-model", "query")
-                .attr("x-on:input", "onSearch()"),
-        )
-        .child(
-            HtmlButton::new()
-                .r#type("button")
-                .class("kxed-fly-app-switcher-search-clear")
-                .aria("label", &clear)
-                .attr("x-show", "hasQuery")
-                .attr("x-cloak", "")
-                .attr("x-on:click", "clearSearch()")
-                .child(icons::x()),
-        )
-        .to_html()
+
+    sink.buf.push_static(
+        "<div class=\"kxed-fly-app-switcher-search\"><span class=\"kxed-fly-app-switcher-search-icon\" aria-hidden=\"true\">",
+    );
+    icons::search().render_to(sink);
+    sink.buf.push_static(
+        "</span><input type=\"search\" class=\"kxed-fly-app-switcher-search-input\" placeholder=\"",
+    );
+    sink.buf.push_attr_escaped(&placeholder);
+    sink.buf.push_static("\" aria-label=\"");
+    sink.buf.push_attr_escaped(&label);
+    sink.buf.push_static(
+        "\" autocomplete=\"off\" spellcheck=\"false\" x-ref=\"search\" x-model=\"query\" x-on:input=\"onSearch()\"><button type=\"button\" class=\"kxed-fly-app-switcher-search-clear\" aria-label=\"",
+    );
+    sink.buf.push_attr_escaped(&clear);
+    sink.buf
+        .push_static("\" x-show=\"hasQuery\" x-cloak=\"\" x-on:click=\"clearSearch()\">");
+    icons::x().render_to(sink);
+    sink.buf.push_static("</button></div>");
 }
 
-fn render_launcher_footer(ctx: &RenderCtx<'_>, launcher_url: Option<&str>) -> Option<Html> {
-    let url = launcher_url?.trim();
+fn render_launcher_footer(
+    ctx: &RenderCtx<'_>,
+    launcher_url: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
+    let Some(url) = launcher_url.map(str::trim) else {
+        return;
+    };
     if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
-        return None;
+        return;
     }
     let label = i18n::text(ctx, "fly-app-launcher-open", &[]);
-    Some(
-        HtmlDiv::new()
-            .class("kxed-fly-app-switcher-footer")
-            .child(
-                HtmlA::new()
-                    .href(url)
-                    .class("kxed-fly-app-switcher-launcher")
-                    .data("livecell-external", "true")
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-fly-app-switcher-launcher-icon")
-                            .aria("hidden", "true")
-                            .child(icons::app_launcher()),
-                    )
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-fly-app-switcher-launcher-label")
-                            .child(Html::text(&label)),
-                    )
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-fly-app-switcher-launcher-arrow")
-                            .aria("hidden", "true")
-                            .child(Html::text("→")),
-                    ),
-            )
-            .to_html(),
-    )
+    sink.buf
+        .push_static("<div class=\"kxed-fly-app-switcher-footer\"><a href=\"");
+    sink.buf.push_attr_escaped(url);
+    sink.buf.push_static(
+        "\" class=\"kxed-fly-app-switcher-launcher\" data-livecell-external=\"true\"><span class=\"kxed-fly-app-switcher-launcher-icon\" aria-hidden=\"true\">",
+    );
+    icons::app_launcher().render_to(sink);
+    sink.buf
+        .push_static("</span><span class=\"kxed-fly-app-switcher-launcher-label\">");
+    sink.buf.push_escaped(&label);
+    sink.buf.push_static(
+        "</span><span class=\"kxed-fly-app-switcher-launcher-arrow\" aria-hidden=\"true\">→</span></a></div>",
+    );
 }

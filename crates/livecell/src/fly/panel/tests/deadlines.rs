@@ -93,7 +93,7 @@ async fn a_stalled_resource_visibility_check_hides_only_its_entry() {
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     assert!(html.contains("Protected workbench"), "{html}");
     assert!(html.contains("href=\"/admin/work\""), "{html}");
     assert!(!html.contains("href=\"/admin/stalled\""), "{html}");
@@ -186,7 +186,7 @@ async fn shows_slow_entry(panel: Panel, runtime: &LivecellRuntime) -> bool {
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    page.html.__rendered().contains("href=\"/admin/stalled\"")
+    page.html.contains("href=\"/admin/stalled\"")
 }
 
 /// 两秒才裁决完的 Resource 在缺省期限内照常显示，Panel 把期限覆盖成一秒后按到期隐藏。

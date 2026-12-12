@@ -123,8 +123,6 @@ async fn mount_tickets<const ADJUSTABLE: bool>() -> String {
     mounted
         .expect("mount tickets")
         .html
-        .__rendered()
-        .to_string()
 }
 
 /// 登记了筛选器的默认筛选是用户可调的初始值：结果为空时保留表格、工具条与清除筛选，不是首次使用。
@@ -200,9 +198,7 @@ async fn an_empty_list_uses_the_heading_and_description_its_resource_names() {
         .mount("/dead", None, Viewer::anonymous())
         .await
         .expect("mount dead letters")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let empty = from_marker(&html, "class=\"kxed-empty\"");
     assert!(empty.contains("No dead letters"), "{html}");
     assert!(
@@ -231,8 +227,6 @@ async fn mount_root(notes: &Notes, account: Option<&str>) -> String {
         .await
         .expect("mount root list")
         .html
-        .__rendered()
-        .to_string()
 }
 
 fn from_marker<'a>(html: &'a str, marker: &str) -> &'a str {

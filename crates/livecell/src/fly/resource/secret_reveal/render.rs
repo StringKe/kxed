@@ -2,8 +2,7 @@
 
 use super::{OneTimeSecret, ACTION_DISMISS_SECRET};
 use crate::fly::i18n;
-use crate::sdui::elements::{HtmlDiv, HtmlP, HtmlSection, ToHtml};
-use crate::sdui::{Alert, Button, Code, Html, RenderCtx, SchemaRender, Size};
+use crate::sdui::{push_style, Alert, Button, Code, RenderCtx, RenderSink, SchemaRender, Size};
 
 /// 一次性密文回显视图组件；复用 Livecell `data-livecell-copy` 一键复制能力，零内联复杂表达式。
 pub struct SecretReveal<'a> {
@@ -26,7 +25,7 @@ impl<'a> SecretReveal<'a> {
     }
 
     /// 渲染一次性密文回显卡片；不写入 `schema_state()`，明文仅出现在当次响应 DOM 中。
-    pub fn render(&self, ctx: &RenderCtx<'_>) -> Html {
+    pub fn render(&self, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let title = self
             .secret
             .title_text()
@@ -48,26 +47,23 @@ impl<'a> SecretReveal<'a> {
             .copyable()
             .copy_label(copy_label);
 
-        let mut section = HtmlSection::new()
-            .class("kxed-secret-reveal")
-            .attr("role", "status")
-            .attr("aria-live", "polite")
-            .data("kxed-secret-reveal", "once")
-            .child(ctx.render(alert));
+        push_style(sink, crate::sdui::style!(file: "assets/resource.css"));
+        sink.buf.push_static(
+            "<section class=\"kxed-secret-reveal\" role=\"status\" aria-live=\"polite\" data-kxed-secret-reveal=\"once\">",
+        );
+        ctx.render(alert, sink);
 
         if let Some(label) = self.secret.label_text().filter(|value| !value.is_empty()) {
-            section = section.child(
-                HtmlP::new()
-                    .class("kxed-secret-reveal-label")
-                    .child(Html::text(label)),
-            );
+            sink.buf
+                .push_static("<p class=\"kxed-secret-reveal-label\">");
+            sink.buf.push_escaped(label);
+            sink.buf.push_static("</p>");
         }
 
-        section = section.child(
-            HtmlDiv::new()
-                .class("kxed-secret-reveal-value")
-                .child(ctx.render(code)),
-        );
+        sink.buf
+            .push_static("<div class=\"kxed-secret-reveal-value\">");
+        ctx.render(code, sink);
+        sink.buf.push_static("</div>");
 
         if let Some(action) = &self.dismiss_action {
             let dismiss_label = self
@@ -78,30 +74,26 @@ impl<'a> SecretReveal<'a> {
             let dismiss = Button::make(dismiss_label)
                 .size(Size::Sm)
                 .action(action.clone());
-            section = section.child(
-                HtmlDiv::new()
-                    .class("kxed-secret-reveal-actions")
-                    .child(ctx.render(dismiss)),
-            );
+            sink.buf
+                .push_static("<div class=\"kxed-secret-reveal-actions\">");
+            ctx.render(dismiss, sink);
+            sink.buf.push_static("</div>");
         }
 
-        section
-            .to_html()
-            .style(crate::sdui::style!(file: "assets/resource.css"))
+        sink.buf.push_static("</section>");
     }
 }
 
-/// 在 Fly Resource 页面主体顶部插入一次性密文回显卡片；没有待回显密文时原样返回 `body`。
-pub(crate) fn prepend_secret_reveal(
+/// 在 Fly Resource 页面主体顶部插入一次性密文回显卡片；没有待回显密文时什么也不写。
+pub(crate) fn render_secret_reveal(
     ctx: &RenderCtx<'_>,
     secret: Option<&OneTimeSecret>,
-    body: Html,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let Some(secret) = secret else {
-        return body;
+        return;
     };
-    let card = SecretReveal::new(secret)
+    SecretReveal::new(secret)
         .dismiss_action(ACTION_DISMISS_SECRET)
-        .render(ctx);
-    Html::fragment([card, body])
+        .render(ctx, sink);
 }

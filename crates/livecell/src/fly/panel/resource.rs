@@ -8,8 +8,8 @@ use crate::fly::{
 };
 use crate::sdui::table::{MemoryRecords, TableState};
 use crate::sdui::{
-    Closure, ComponentBox, LiveError, LivecellRuntime, MountCtx, MountError, ProcedureUsage,
-    RouteSkeleton, Viewer,
+    ComponentBox, LiveError, LivecellRuntime, MountCtx, MountError, ProcedureUsage, RouteSkeleton,
+    Viewer,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -70,7 +70,7 @@ impl Panel {
             })
         });
         let mut label = super::Label::new(|page| R::localized_plural_label(page));
-        label.icon = R::icon().map(Closure::value);
+        label.icon = R::icon();
         let account = self
             .shared
             .account_links

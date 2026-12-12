@@ -9,11 +9,10 @@ use super::page::{
 use super::resource::tenant_admits;
 use super::{navigation, AppLink, PanelTheme, Shared, TopbarCtx};
 use crate::hooks::{HookLayoutKind, RenderHookRegistry};
-use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::{AppLayout, SubNavigation};
 use crate::sdui::{
-    Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, ResolvedNavigation, SchemaRender,
-    Viewer, ViewerProfile,
+    render_with_assets, Brand, Breadcrumb, ComponentFuture, HeadTag, Language, RenderSink,
+    RenderSsr, ResolvedNavigation, SchemaRender, Viewer, ViewerProfile,
 };
 use crate::LivecellRuntime;
 use std::cell::RefCell;
@@ -111,6 +110,40 @@ pub struct FrameVisit {
     pub return_to: String,
 }
 
+/// `PanelFrame` 渲染产出的外壳视图：携带 HTML 字符串与全部去重 CSS/JS 资产，实现 [`RenderSsr`] 以便直通 `Layout::static_document` 且零资产丢失。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PanelFrameView {
+    html: String,
+    assets: kxed_view::Assets,
+}
+
+impl PanelFrameView {
+    pub fn new(html: String, assets: kxed_view::Assets) -> Self {
+        Self { html, assets }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.html
+    }
+
+    pub fn into_string(self) -> String {
+        self.html
+    }
+
+    pub fn assets(&self) -> &kxed_view::Assets {
+        &self.assets
+    }
+}
+
+impl RenderSsr for PanelFrameView {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&self.html);
+        for asset in self.assets.items() {
+            sink.push_asset(asset.clone());
+        }
+    }
+}
+
 pub struct PanelFrame {
     shared: Arc<Shared>,
     viewer: Viewer,
@@ -197,8 +230,24 @@ impl PanelFrame {
     }
 
     /// 面包屑是所属列表加本页标题，标题同时是页头。
-    pub fn render(&self, language: &Language, heading: &str, content: Html) -> Html {
+    pub fn render(
+        &self,
+        language: &Language,
+        heading: &str,
+        content: impl RenderSsr,
+    ) -> PanelFrameView {
         self.render_with_sub_navigation(language, Some(heading), None, content)
+    }
+
+    /// 直接把带外壳的页面写入 `sink`。
+    pub fn render_to(
+        &self,
+        language: &Language,
+        heading: &str,
+        content: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
+        self.render_with_sub_navigation_to(language, Some(heading), None, content, sink);
     }
 
     /// 支持传入 `SubNavigation` 的静态外壳渲染（供登录后 `/account/*` 子页与导入页共用同一 `PanelLayout`）。
@@ -207,8 +256,23 @@ impl PanelFrame {
         language: &Language,
         heading: Option<&str>,
         sub_navigation: Option<&SubNavigation>,
-        content: Html,
-    ) -> Html {
+        content: impl RenderSsr,
+    ) -> PanelFrameView {
+        let (html, assets) = render_with_assets(|sink| {
+            self.render_with_sub_navigation_to(language, heading, sub_navigation, content, sink);
+        });
+        PanelFrameView::new(html, assets)
+    }
+
+    /// 支持传入 `SubNavigation` 的静态外壳直写渲染。
+    pub fn render_with_sub_navigation_to(
+        &self,
+        language: &Language,
+        heading: Option<&str>,
+        sub_navigation: Option<&SubNavigation>,
+        content: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
         let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
             .unwrap_or_else(|_| super::ViewerTimezone::utc());
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
@@ -242,9 +306,9 @@ impl PanelFrame {
                     tracked: true,
                     live: None,
                 }
-                .render(ctx, content)
+                .render(ctx, content, sink);
             },
-        )
+        );
     }
 
     /// 以 `AppLayout` 渲染无左侧业务侧栏的应用页（供 `/account/*` 个人账号中心等独立页使用）：
@@ -256,8 +320,34 @@ impl PanelFrame {
         sub_navigation: Option<&SubNavigation>,
         back: Option<(&str, &str)>,
         requested_timezone: Option<&str>,
-        content: Html,
-    ) -> Html {
+        content: impl RenderSsr,
+    ) -> PanelFrameView {
+        let (html, assets) = render_with_assets(|sink| {
+            self.render_app_page_to(
+                language,
+                heading,
+                sub_navigation,
+                back,
+                requested_timezone,
+                content,
+                sink,
+            );
+        });
+        PanelFrameView::new(html, assets)
+    }
+
+    /// 以 `AppLayout` 直写无左侧业务侧栏的应用页到 `sink`。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_app_page_to(
+        &self,
+        language: &Language,
+        heading: Option<&str>,
+        sub_navigation: Option<&SubNavigation>,
+        back: Option<(&str, &str)>,
+        requested_timezone: Option<&str>,
+        content: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
         let timezone = requested_timezone
             .and_then(|tz| super::ViewerTimezone::new(tz).ok())
             .or_else(|| super::ViewerTimezone::new(self.shared.defaults.current_timezone()).ok())
@@ -320,11 +410,10 @@ impl PanelFrame {
                 for item in host_topbar_end_items(&self.shared, ctx, &topbar, true) {
                     layout = layout.topbar_end(item);
                 }
-                HtmlDiv::new()
-                    .class("kxed-fly")
-                    .child(ctx.render(layout))
-                    .to_html()
+                sink.buf.push_static("<div class=\"kxed-fly\">");
+                ctx.render(layout, sink);
+                sink.buf.push_static("</div>");
             },
-        )
+        );
     }
 }

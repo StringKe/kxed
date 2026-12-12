@@ -3,9 +3,9 @@
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Html, Infolist, NumberColumn,
-    NumberEntry, PageLanguage, RepeatableEntry, Schema, Section, Surface, Table, TableQuery,
-    TableState, TextColumn, TextEntry,
+    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Infolist, NumberColumn,
+    NumberEntry, PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table,
+    TableQuery, TableState, TextColumn, TextEntry,
 };
 use serde_json::Value;
 
@@ -40,7 +40,7 @@ impl ResourceContract for RequestsResource {
         text(page, "fly-requests-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::requests())
     }
 

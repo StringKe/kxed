@@ -1,6 +1,6 @@
 use super::{routes, Deadlines, Entry, IntoLabel, Label, Panel};
 use crate::fly::dashboard::{DashboardContract, DashboardPage, PageSchema};
-use crate::sdui::{Closure, ComponentBox, RouteSkeleton};
+use crate::sdui::{ComponentBox, RouteSkeleton};
 use std::sync::Arc;
 
 impl Panel {
@@ -12,7 +12,7 @@ impl Panel {
         F: Fn() -> D + Send + Sync + 'static,
     {
         let mut label = Label::new(|page| D::localized_label(page));
-        label.icon = D::icon().map(Closure::value);
+        label.icon = D::icon();
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(label),

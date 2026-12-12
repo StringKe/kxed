@@ -1,4 +1,4 @@
-use crate::sdui::{Closure, Html, IntoClosure, Language};
+use crate::sdui::{IntoIcon, Language, PreEscaped};
 use std::sync::Arc;
 
 /// 导航条目的名字与图标。`page`、`dashboard` 与 `resource` 三个入口都落成这一种值：
@@ -6,7 +6,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Label {
     text: Arc<dyn Fn(&Language) -> String + Send + Sync>,
-    pub(super) icon: Option<Closure<Html>>,
+    pub(super) icon: Option<PreEscaped<String>>,
 }
 
 impl Label {
@@ -19,9 +19,9 @@ impl Label {
     }
 
     /// 侧栏条目的图标，与 `ResourceContract::icon`、`DashboardContract::icon` 是同一个槽位；
-    /// 缺省没有，桌面折叠后显示名字首字。与 SDUI `NavigationItem::icon` 同收 `impl IntoClosure<Html>`，渲染时求值。
-    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
-        self.icon = Some(icon.into_closure());
+    /// 缺省没有，桌面折叠后显示名字首字。
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.icon = Some(icon.into_icon());
         self
     }
 

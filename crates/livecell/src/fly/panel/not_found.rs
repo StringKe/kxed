@@ -6,7 +6,7 @@ use super::{Entry, Factory, Shared};
 use crate::fly::i18n::{builtin, msg, text};
 use crate::fly::ResourceRoutes;
 use crate::sdui::{
-    Closure, Color, ComponentBox, Html, Link, LiveComponent, LiveError, MountCtx, RenderCtx,
+    Closure, Color, ComponentBox, Link, LiveComponent, LiveError, MountCtx, RenderCtx, RenderSink,
     ResolvedItem, ResultView, RouteSkeleton, Schema, SchemaRender,
 };
 use std::sync::Arc;
@@ -107,7 +107,7 @@ impl LiveComponent for Missing {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let back = Schema::new().component(
             Link::make(self.back.clone(), self.url.clone())
                 .button()
@@ -116,13 +116,17 @@ impl LiveComponent for Missing {
         );
         wrap_error_page(
             &ctx,
-            ctx.render(
-                ResultView::not_found()
-                    .title(self.title.clone())
-                    .subtitle(self.message.clone())
-                    .extra(back),
-            ),
-        )
+            |s| {
+                ctx.render(
+                    ResultView::not_found()
+                        .title(self.title.clone())
+                        .subtitle(self.message.clone())
+                        .extra(back),
+                    s,
+                );
+            },
+            sink,
+        );
     }
 }
 
@@ -140,7 +144,7 @@ impl LiveComponent for NotFound {
         self.title()
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let back = Schema::new().component(
             Link::make(msg("fly-back-home"), self.home.clone())
                 .button()
@@ -149,11 +153,15 @@ impl LiveComponent for NotFound {
         // 结果页自己就是页面主体，不再叠一层页面标题。
         wrap_error_page(
             &ctx,
-            ctx.render(
-                ResultView::not_found()
-                    .subtitle(msg("fly-page-not-found-description"))
-                    .extra(back),
-            ),
-        )
+            |s| {
+                ctx.render(
+                    ResultView::not_found()
+                        .subtitle(msg("fly-page-not-found-description"))
+                        .extra(back),
+                    s,
+                );
+            },
+            sink,
+        );
     }
 }

@@ -6,8 +6,8 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::{
-    Dashboard, Html, LiveComponent, PageLanguage, RenderCtx, Schema, Stat, StatWidget, TextInput,
-    Viewer,
+    render_to_string, Dashboard, LiveComponent, PageLanguage, RenderCtx, Schema, SchemaNode, Stat,
+    StatWidget, TextInput, Viewer,
 };
 
 struct IdWidget {
@@ -27,7 +27,7 @@ impl DashboardWidget for IdWidget {
         let card = StatWidget::make()
             .widget_id(self.id)
             .heading(self.heading)
-            .footer(Html::text("widget-footer-content"));
+            .footer(SchemaNode::view("widget-footer-content"));
         match value {
             Some(v) => card.stat(Stat::make("Metric", *v)),
             None => card.stat(Stat::make("Metric", "0")),
@@ -77,25 +77,25 @@ impl DashboardContract for PlainBoard {
 #[test]
 fn dashboard_page_renders_filters_before_and_after_hooks() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FiltersBefore,
         |ctx| {
             let id = match ctx.payload() {
                 HookPayload::Dashboard { id } => id.unwrap_or("none"),
                 _ => "wrong",
             };
-            Html::text(&format!("[filters-before:{id}]"))
+            format!("[filters-before:{id}]")
         },
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FiltersAfter,
-        |_| Html::text("[filters-after]"),
+        |_| "[filters-after]",
     ));
 
     let page = DashboardPage::make(FilteredBoard);
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("analytics-dash", 1).with_hook_runtime(runtime);
-    let html = page.render(ctx).into_string();
+    let html = render_to_string(|sink| page.render(ctx, sink));
 
     let before_at = html
         .find("[filters-before:analytics-dash]")
@@ -119,19 +119,19 @@ fn dashboard_page_renders_filters_before_and_after_hooks() {
 #[test]
 fn dashboard_page_without_filters_schema_still_renders_filter_hooks_when_registered() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FiltersBefore,
-        |_| Html::text("[plain-filters-before]"),
+        |_| "[plain-filters-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FiltersAfter,
-        |_| Html::text("[plain-filters-after]"),
+        |_| "[plain-filters-after]",
     ));
 
     let page = DashboardPage::make(PlainBoard);
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("plain-dash", 1).with_hook_runtime(runtime);
-    let html = page.render(ctx).into_string();
+    let html = render_to_string(|sink| page.render(ctx, sink));
 
     let before_at = html
         .find("[plain-filters-before]")
@@ -148,27 +148,27 @@ fn dashboard_page_without_filters_schema_still_renders_filter_hooks_when_registe
 #[test]
 fn dashboard_renders_header_and_footer_widget_hooks_in_exact_positions() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::HeaderWidgetsBefore,
         |ctx| {
             let id = match ctx.payload() {
                 HookPayload::Dashboard { id } => id.unwrap_or("none"),
                 _ => "wrong",
             };
-            Html::text(&format!("[hdr-before:{id}]"))
+            format!("[hdr-before:{id}]")
         },
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::HeaderWidgetsAfter,
-        |_| Html::text("[hdr-after]"),
+        |_| "[hdr-after]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FooterWidgetsBefore,
-        |_| Html::text("[ftr-before]"),
+        |_| "[ftr-before]",
     ));
-    registry.add(RenderHookRegistration::html(
+    registry.add(RenderHookRegistration::view(
         DashboardHook::FooterWidgetsAfter,
-        |_| Html::text("[ftr-after]"),
+        |_| "[ftr-after]",
     ));
 
     let dashboard = Dashboard::make("Overview")
@@ -191,7 +191,7 @@ fn dashboard_renders_header_and_footer_widget_hooks_in_exact_positions() {
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("dashboard", 1).with_hook_runtime(runtime);
-    let html = dashboard.render(ctx).into_string();
+    let html = render_to_string(|sink| dashboard.render(ctx, sink));
 
     let hdr_before = html
         .find("[hdr-before:exec-board]")
@@ -218,24 +218,24 @@ fn dashboard_renders_header_and_footer_widget_hooks_in_exact_positions() {
 fn widget_chrome_hooks_respect_widget_scope_and_exact_dom_placement() {
     let mut registry = RenderHookRegistry::new();
     registry.add(
-        RenderHookRegistration::html(DashboardHook::WidgetBodyBefore, |ctx| {
+        RenderHookRegistration::view(DashboardHook::WidgetBodyBefore, |ctx| {
             let kind = match ctx.payload() {
                 HookPayload::Widget { kind } => kind,
                 _ => "wrong",
             };
-            Html::text(&format!(
+            format!(
                 "[body-before:{}:{kind}]",
                 ctx.ambient().widget_id.unwrap_or("none")
-            ))
+            )
         })
         .scope(HookScope::widget("revenue")),
     );
     registry.add(
-        RenderHookRegistration::html(DashboardHook::WidgetFooterAfter, |ctx| {
-            Html::text(&format!(
+        RenderHookRegistration::view(DashboardHook::WidgetFooterAfter, |ctx| {
+            format!(
                 "[footer-after:{}]",
                 ctx.ambient().widget_id.unwrap_or("none")
-            ))
+            )
         })
         .scope(HookScope::widget("orders")),
     );
@@ -245,20 +245,20 @@ fn widget_chrome_hooks_respect_widget_scope_and_exact_dom_placement() {
             StatWidget::make()
                 .widget_id("revenue")
                 .heading("Revenue")
-                .footer(Html::text("rev-footer"))
+                .footer(SchemaNode::view("rev-footer"))
                 .stat(Stat::make("MRR", "$100")),
         )
         .widget(
             StatWidget::make()
                 .widget_id("orders")
                 .heading("Orders")
-                .footer(Html::text("ord-footer"))
+                .footer(SchemaNode::view("ord-footer"))
                 .stat(Stat::make("Count", "25")),
         );
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
     let ctx = RenderCtx::new("dashboard", 1).with_hook_runtime(runtime);
-    let html = dashboard.render(ctx).into_string();
+    let html = render_to_string(|sink| dashboard.render(ctx, sink));
 
     // Scoped WidgetBodyBefore hits only "revenue", inside .kxed-widget-body before stat content.
     assert_eq!(
@@ -290,8 +290,8 @@ fn dashboard_and_widget_produce_identical_dom_with_no_hooks() {
     let hook_ctx = RenderCtx::new("analytics", 1).with_hook_runtime(empty_rt);
 
     assert_eq!(
-        page.render(plain_ctx).into_string(),
-        page.render(hook_ctx).into_string()
+        render_to_string(|sink| page.render(plain_ctx, sink)),
+        render_to_string(|sink| page.render(hook_ctx, sink))
     );
 
     let dashboard = Dashboard::make("Overview")
@@ -315,7 +315,7 @@ fn dashboard_and_widget_produce_identical_dom_with_no_hooks() {
         );
 
     assert_eq!(
-        dashboard.render(plain_ctx).into_string(),
-        dashboard.render(hook_ctx).into_string()
+        render_to_string(|sink| dashboard.render(plain_ctx, sink)),
+        render_to_string(|sink| dashboard.render(hook_ctx, sink))
     );
 }

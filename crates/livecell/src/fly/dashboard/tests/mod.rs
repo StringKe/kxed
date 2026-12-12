@@ -11,8 +11,8 @@ use super::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::ResourceError;
 use crate::sdui::{
-    ConnectOutcome, ConnectedPage, Effect, Html, LiveComponent, LiveTest, LivecellRuntime,
-    PageLanguage, RenderCtx, ServerMessage, Stat, StatWidget, Viewer,
+    ConnectOutcome, ConnectedPage, Effect, LiveComponent, LiveTest, LivecellRuntime, PageLanguage,
+    PreEscaped, RenderCtx, RenderSink, ServerMessage, Stat, StatWidget, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -77,8 +77,8 @@ impl DashboardContract for Board {
         "Overview".to_string()
     }
 
-    fn icon() -> Option<Html> {
-        Some(Html::text("overview-icon"))
+    fn icon() -> Option<PreEscaped<String>> {
+        Some(PreEscaped("overview-icon".to_owned()))
     }
 
     fn refresh_label(_page: &impl PageLanguage) -> Option<String> {
@@ -104,8 +104,8 @@ impl PanelAccess for Open {
 struct Work;
 
 impl LiveComponent for Work {
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::text("Work queue")
+    fn render(&self, _ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("Work queue");
     }
 }
 
@@ -221,12 +221,12 @@ async fn the_panel_home_dashboard_is_current_only_on_its_own_address() {
     let viewer = Viewer::authenticated("alice");
 
     let home = runtime.mount("/admin", None, viewer.clone()).await.unwrap();
-    let html = home.html.__rendered();
+    let html = home.html.as_str();
     assert_eq!(html.matches("aria-current=\"page\"").count(), 1, "{html}");
     assert!(current_link(html).contains("href=\"/admin\""), "{html}");
 
     let work = runtime.mount("/admin/work", None, viewer).await.unwrap();
-    let html = work.html.__rendered();
+    let html = work.html.as_str();
     assert_eq!(html.matches("aria-current=\"page\"").count(), 1, "{html}");
     assert!(
         current_link(html).contains("href=\"/admin/work\""),
@@ -243,6 +243,6 @@ async fn the_dashboard_entry_carries_its_icon() {
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = work.html.__rendered();
+    let html = work.html.as_str();
     assert!(html.contains(">overview-icon<"), "{html}");
 }

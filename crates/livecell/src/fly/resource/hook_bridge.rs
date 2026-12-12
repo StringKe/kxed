@@ -6,7 +6,7 @@ use crate::hooks::{
     HookPayload, HookResourcePageKind, PageHook, PreRenderedHook, RenderHookCtx, RenderHookSlot,
     ResourceHook,
 };
-use crate::sdui::{Html, RenderCtx};
+use crate::sdui::{render_with_assets, Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender};
 use serde_json::Value;
 
 /// 计算资源用于 `HookScope::Resource` 匹配的稳定 slug（与默认路由 `routes::slug(&R::plural_label())` 一致）。
@@ -14,13 +14,29 @@ pub(crate) fn resource_slug<R: ResourceContract>() -> String {
     super::routes::slug(&R::plural_label())
 }
 
+/// 单个预渲染钩子槽位（保留 HTML 与上浮资产）。
+#[derive(Default)]
+pub(crate) struct RenderedSlot {
+    pub(crate) html: String,
+    pub(crate) assets: kxed_view::Assets,
+}
+
+impl RenderedSlot {
+    pub(crate) fn write_to(&self, sink: &mut RenderSink<'_>) {
+        if !self.html.is_empty() {
+            sink.buf.push_raw(&self.html);
+        }
+        sink.assets.extend_assets(&self.assets);
+    }
+}
+
 /// 关联子表区域的 4 个槽位渲染结果（仅在存在内嵌子表时求值）。
 #[derive(Default)]
 pub(crate) struct RelationsHooks {
-    pub(crate) before: Vec<Html>,
-    pub(crate) tabs_start: Vec<Html>,
-    pub(crate) tabs_end: Vec<Html>,
-    pub(crate) after: Vec<Html>,
+    pub(crate) before: RenderedSlot,
+    pub(crate) tabs_start: RenderedSlot,
+    pub(crate) tabs_end: RenderedSlot,
+    pub(crate) after: RenderedSlot,
 }
 
 /// 派生当前资源页的 `RenderCtx`，写入 `resource_slug` / `resource_page_kind` / `has_inner_page = true`，
@@ -78,69 +94,85 @@ pub(crate) fn render_slot<R: ResourceContract>(
     ctx: &RenderCtx<'_>,
     hook: ResourceHook,
     record: Option<&Value>,
-) -> Vec<Html> {
+    sink: &mut RenderSink<'_>,
+) -> bool {
     let payload = HookPayload::Resource { record };
     let ambient = ctx
         .hook_runtime()
         .map(|rt| rt.ambient())
         .unwrap_or_default();
     let hook_ctx = RenderHookCtx::new(ctx, ambient, payload);
-    let contract_html = resource.render_hook(hook, &hook_ctx);
     let Some(runtime) = ctx.hook_runtime() else {
-        return contract_html.into_iter().collect();
+        let start_len = sink.buf.len();
+        resource.render_hook(hook, &hook_ctx, sink);
+        return sink.buf.len() > start_len;
     };
+    let (contract_html, contract_assets) =
+        render_with_assets(|s| resource.render_hook(hook, &hook_ctx, s));
     let slot: RenderHookSlot = hook.into();
-    match contract_html {
-        None => runtime.render_slot(ctx, slot, payload),
-        Some(html) => {
-            let mut pre = runtime.pre_rendered().to_vec();
-            pre.push(PreRenderedHook::new(slot.clone(), 0, u64::MAX, html));
-            runtime.registry().render_slot(&slot, &hook_ctx, &pre)
-        }
+    if contract_html.is_empty() && contract_assets.is_empty() {
+        runtime.render_slot_to(ctx, slot, payload, sink)
+    } else {
+        let mut pre = runtime.pre_rendered().to_vec();
+        pre.push(PreRenderedHook::new(slot.clone(), 0, u64::MAX, contract_html).with_assets(contract_assets));
+        runtime.registry().render_slot_to(&slot, &hook_ctx, &pre, sink)
     }
 }
 
+fn capture_slot<R: ResourceContract>(
+    resource: &R,
+    ctx: &RenderCtx<'_>,
+    hook: ResourceHook,
+    record: Option<&Value>,
+) -> RenderedSlot {
+    let (html, assets) = render_with_assets(|sink| {
+        render_slot(resource, ctx, hook, record, sink);
+    });
+    RenderedSlot { html, assets }
+}
+
 /// 列表页错误态正文：跳过全部 `ResourceHook`，仅触发 `PageHook::ErrorPageBefore/After`。
-pub(crate) fn wrap_error_body(ctx: &RenderCtx<'_>, body: Html) -> Html {
-    let before = ctx.render_hook(PageHook::ErrorPageBefore, HookPayload::Page);
-    let after = ctx.render_hook(PageHook::ErrorPageAfter, HookPayload::Page);
-    combine_parts(before, body, after)
+pub(crate) fn wrap_error_body(
+    ctx: &RenderCtx<'_>,
+    body: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    ctx.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, sink);
+    body.render_to(sink);
+    ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
 }
 
 /// 列表页正常态正文：`ListBefore` -> `header_widgets` -> `ListHeaderWidgetsAfter` -> `body` -> `ListAfter`。
 pub(crate) fn render_list_body<R: ResourceContract>(
     resource: &R,
     ctx: &RenderCtx<'_>,
-    header_widgets: Option<Html>,
-    body: Html,
-) -> Html {
-    let before = render_slot(resource, ctx, ResourceHook::ListBefore, None);
-    let after_widgets = render_slot(resource, ctx, ResourceHook::ListHeaderWidgetsAfter, None);
-    let after = render_slot(resource, ctx, ResourceHook::ListAfter, None);
-    if before.is_empty() && header_widgets.is_none() && after_widgets.is_empty() && after.is_empty()
-    {
-        return body;
-    }
-    let mut parts = Vec::with_capacity(before.len() + after_widgets.len() + after.len() + 2);
-    parts.extend(before);
-    if let Some(widgets) = header_widgets {
-        parts.push(widgets);
-    }
-    parts.extend(after_widgets);
-    parts.push(body);
-    parts.extend(after);
-    Html::fragment(parts)
+    header_widgets: impl RenderSsr,
+    body: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    render_slot(resource, ctx, ResourceHook::ListBefore, None, sink);
+    header_widgets.render_to(sink);
+    render_slot(
+        resource,
+        ctx,
+        ResourceHook::ListHeaderWidgetsAfter,
+        None,
+        sink,
+    );
+    body.render_to(sink);
+    render_slot(resource, ctx, ResourceHook::ListAfter, None, sink);
 }
 
 /// 新建页表单正文：`CreateFormBefore` -> `body` -> `CreateFormAfter`。
 pub(crate) fn wrap_create_body<R: ResourceContract>(
     resource: &R,
     ctx: &RenderCtx<'_>,
-    body: Html,
-) -> Html {
-    let before = render_slot(resource, ctx, ResourceHook::CreateFormBefore, None);
-    let after = render_slot(resource, ctx, ResourceHook::CreateFormAfter, None);
-    combine_parts(before, body, after)
+    body: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    render_slot(resource, ctx, ResourceHook::CreateFormBefore, None, sink);
+    body.render_to(sink);
+    render_slot(resource, ctx, ResourceHook::CreateFormAfter, None, sink);
 }
 
 /// 编辑页表单正文：`EditFormBefore` -> `body` -> `EditFormAfter`（载荷携带当前 `record`）。
@@ -148,11 +180,24 @@ pub(crate) fn wrap_edit_body<R: ResourceContract>(
     resource: &R,
     ctx: &RenderCtx<'_>,
     record: &Value,
-    body: Html,
-) -> Html {
-    let before = render_slot(resource, ctx, ResourceHook::EditFormBefore, Some(record));
-    let after = render_slot(resource, ctx, ResourceHook::EditFormAfter, Some(record));
-    combine_parts(before, body, after)
+    body: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    render_slot(
+        resource,
+        ctx,
+        ResourceHook::EditFormBefore,
+        Some(record),
+        sink,
+    );
+    body.render_to(sink);
+    render_slot(
+        resource,
+        ctx,
+        ResourceHook::EditFormAfter,
+        Some(record),
+        sink,
+    );
 }
 
 /// 详情页正文：`ViewBefore` -> `detail` -> `ViewDetailAfter` -> `relations` -> `ViewAfter`（载荷携带当前 `record`）。
@@ -160,24 +205,21 @@ pub(crate) fn render_view_body<R: ResourceContract>(
     resource: &R,
     ctx: &RenderCtx<'_>,
     record: &Value,
-    detail: Html,
-    relations: Option<Html>,
-) -> Html {
-    let before = render_slot(resource, ctx, ResourceHook::ViewBefore, Some(record));
-    let detail_after = render_slot(resource, ctx, ResourceHook::ViewDetailAfter, Some(record));
-    let after = render_slot(resource, ctx, ResourceHook::ViewAfter, Some(record));
-    if before.is_empty() && detail_after.is_empty() && relations.is_none() && after.is_empty() {
-        return detail;
-    }
-    let mut parts = Vec::with_capacity(before.len() + detail_after.len() + after.len() + 2);
-    parts.extend(before);
-    parts.push(detail);
-    parts.extend(detail_after);
-    if let Some(rel) = relations {
-        parts.push(rel);
-    }
-    parts.extend(after);
-    Html::fragment(parts)
+    detail: impl RenderSsr,
+    relations: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    render_slot(resource, ctx, ResourceHook::ViewBefore, Some(record), sink);
+    detail.render_to(sink);
+    render_slot(
+        resource,
+        ctx,
+        ResourceHook::ViewDetailAfter,
+        Some(record),
+        sink,
+    );
+    relations.render_to(sink);
+    render_slot(resource, ctx, ResourceHook::ViewAfter, Some(record), sink);
 }
 
 /// 收集详情页内嵌关联子表区域的 4 个槽位（载荷携带父记录 `record`）。
@@ -187,40 +229,11 @@ pub(crate) fn collect_relations_hooks<R: ResourceContract>(
     record: &Value,
 ) -> RelationsHooks {
     RelationsHooks {
-        before: render_slot(resource, ctx, ResourceHook::RelationsBefore, Some(record)),
-        tabs_start: render_slot(
-            resource,
-            ctx,
-            ResourceHook::RelationsTabsStart,
-            Some(record),
-        ),
-        tabs_end: render_slot(resource, ctx, ResourceHook::RelationsTabsEnd, Some(record)),
-        after: render_slot(resource, ctx, ResourceHook::RelationsAfter, Some(record)),
+        before: capture_slot(resource, ctx, ResourceHook::RelationsBefore, Some(record)),
+        tabs_start: capture_slot(resource, ctx, ResourceHook::RelationsTabsStart, Some(record)),
+        tabs_end: capture_slot(resource, ctx, ResourceHook::RelationsTabsEnd, Some(record)),
+        after: capture_slot(resource, ctx, ResourceHook::RelationsAfter, Some(record)),
     }
-}
-
-/// 拼接关联子表容器、panel 与前后的 `RelationsBefore` / `RelationsAfter`。
-pub(crate) fn wrap_relations_shell(
-    list: crate::elements::HtmlDiv,
-    active_slug: String,
-    panel_body: Html,
-    before: Vec<Html>,
-    after: Vec<Html>,
-) -> Html {
-    use crate::elements::{HtmlDiv, ToHtml};
-    let panel = HtmlDiv::new()
-        .class("kxed-tab-panel")
-        .role("tabpanel")
-        .data("kxed-relation-panel", active_slug)
-        .child(panel_body);
-    let container = HtmlDiv::new()
-        .class("kxed-tabs kxed-embedded-relations")
-        .data("kxed-embedded-relations", "true")
-        .child(list)
-        .child(panel)
-        .to_html()
-        .style(crate::sdui::style!(file: "assets/tabs.css"));
-    combine_parts(before, container, after)
 }
 
 /// 资源页错误结论统一渲染：派生带 `status_code` 的 `RenderCtx` 并调用 `ResourcePage::render_outcome`。
@@ -231,22 +244,18 @@ pub(crate) fn render_failure_outcome<R: ResourceContract>(
     error: &super::ResourceError,
     list_url: String,
     location: String,
-) -> Html {
-    use crate::sdui::SchemaRender;
+    sink: &mut RenderSink<'_>,
+) {
     let slug = resource_slug::<R>();
     let ctx = error_ctx(ctx, &slug, kind, error.page_status());
-    let back = super::feedback::back_link(R::localized_plural_label(&ctx), list_url);
-    let body = ctx.render(super::feedback::failure_view(error, Some(back), location));
-    page.render_outcome(&ctx, body)
-}
-
-fn combine_parts(before: Vec<Html>, center: Html, after: Vec<Html>) -> Html {
-    if before.is_empty() && after.is_empty() {
-        return center;
-    }
-    let mut parts = Vec::with_capacity(before.len() + 1 + after.len());
-    parts.extend(before);
-    parts.push(center);
-    parts.extend(after);
-    Html::fragment(parts)
+    page.render_outcome(
+        &ctx,
+        Lazy(|s| {
+            let back =
+                super::feedback::back_link(R::localized_plural_label(&ctx), list_url.clone());
+            let view = super::feedback::failure_view(error, Some(back), location.clone());
+            ctx.render(view, s);
+        }),
+        sink,
+    );
 }

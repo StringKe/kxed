@@ -12,8 +12,6 @@ pub(super) async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> Str
         .await
         .expect("mount page")
         .html
-        .__rendered()
-        .to_string()
 }
 
 #[tokio::test]

@@ -2,7 +2,6 @@ use super::*;
 use crate::fly::dashboard::{
     DashboardFilters, DashboardLoadCtx, TableWidget, TableWidgetColumn, ACTION_REFRESH,
 };
-use crate::sdui::elements::{HtmlSpan, ToHtml};
 use serde_json::json;
 
 #[derive(Clone)]
@@ -79,20 +78,18 @@ impl DashboardContract for SharedContextBoard {
     fn widgets(&self) -> DashboardWidgets {
         let table = TableWidget::make("Summary")
             .column_with(
-                TableWidgetColumn::make("status", "Status").format_html(|val| {
-                    HtmlSpan::new()
-                        .class("kxed-badge")
-                        .child(Html::text(val.as_str().unwrap_or("")))
-                        .to_html()
+                TableWidgetColumn::make("status", "Status").format_html(|val, sink| {
+                    sink.buf.push_static("<span class=\"kxed-badge\">");
+                    sink.buf.push_escaped(val.as_str().unwrap_or(""));
+                    sink.buf.push_static("</span>");
                 }),
             )
             .column_with(TableWidgetColumn::make("orders", "Orders").render_row_html(
-                |row, _locale| {
+                |row, _locale, sink| {
                     let count = row.get("orders").and_then(|v| v.as_u64()).unwrap_or(0);
-                    HtmlSpan::new()
-                        .class("kxed-count")
-                        .child(Html::text(&format!("{count} items")))
-                        .to_html()
+                    sink.buf.push_static("<span class=\"kxed-count\">");
+                    sink.buf.push_escaped(&format!("{count} items"));
+                    sink.buf.push_static("</span>");
                 },
             ))
             .load_with_context(|_viewer, _filters, ctx| async move {

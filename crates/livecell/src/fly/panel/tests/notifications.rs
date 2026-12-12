@@ -305,7 +305,7 @@ async fn notifications_stay_off_until_the_panel_turns_them_on() {
         .register(&runtime)
         .unwrap();
     let page = runtime.mount("/admin/work", None, alice()).await.unwrap();
-    assert!(!page.html.__rendered().contains("fly-notifications"));
+    assert!(!page.html.contains("fly-notifications"));
 }
 
 #[tokio::test]

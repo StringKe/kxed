@@ -7,8 +7,8 @@ use crate::hooks::{
     RenderHookRegistry, RenderHookRuntime, ResourceHook,
 };
 use crate::sdui::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-    RenderCtx, Stat, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
+    RenderSink, Stat, Viewer,
 };
 use std::sync::Arc;
 
@@ -26,10 +26,10 @@ impl<C: LiveComponent> LiveComponent for WithHooks<C> {
         self.inner.event(event, ctx).await
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let runtime = RenderHookRuntime::new(&self.registry, HookAmbient::new());
         let ctx = ctx.with_hook_runtime(runtime);
-        self.inner.render(ctx)
+        self.inner.render(ctx, sink);
     }
 
     fn schema_state(&self) -> serde_json::Value {
@@ -45,26 +45,34 @@ async fn list_page_fires_three_resource_hooks_and_skips_them_on_error() {
         HookScope::ResourcePage(HookResourcePageKind::List),
     ]);
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ListBefore, |_| Html::text("[list-before]"))
-            .scope(list_scope.clone()),
-    );
-    reg.add(
-        RenderHookRegistration::html(ResourceHook::ListHeaderWidgetsAfter, |_| {
-            Html::text("[after-widgets]")
+        RenderHookRegistration::new(ResourceHook::ListBefore, |_, sink| {
+            sink.buf.push_escaped("[list-before]");
         })
         .scope(list_scope.clone()),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ListAfter, |_| Html::text("[list-after]"))
-            .scope(list_scope),
+        RenderHookRegistration::new(ResourceHook::ListHeaderWidgetsAfter, |_, sink| {
+            sink.buf.push_escaped("[after-widgets]");
+        })
+        .scope(list_scope.clone()),
     );
     reg.add(
-        RenderHookRegistration::html(PageHook::ErrorPageBefore, |_| Html::text("[err-before]"))
-            .scope(HookScope::StatusError),
+        RenderHookRegistration::new(ResourceHook::ListAfter, |_, sink| {
+            sink.buf.push_escaped("[list-after]");
+        })
+        .scope(list_scope),
     );
     reg.add(
-        RenderHookRegistration::html(PageHook::ErrorPageAfter, |_| Html::text("[err-after]"))
-            .scope(HookScope::StatusCode(403)),
+        RenderHookRegistration::new(PageHook::ErrorPageBefore, |_, sink| {
+            sink.buf.push_escaped("[err-before]");
+        })
+        .scope(HookScope::StatusError),
+    );
+    reg.add(
+        RenderHookRegistration::new(PageHook::ErrorPageAfter, |_, sink| {
+            sink.buf.push_escaped("[err-after]");
+        })
+        .scope(HookScope::StatusCode(403)),
     );
     let registry = Arc::new(reg);
 
@@ -85,9 +93,7 @@ async fn list_page_fires_three_resource_hooks_and_skips_them_on_error() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let before = html.find("[list-before]").expect("ListBefore");
     let widgets = html
         .find("kxed-list-header-widgets")
@@ -106,9 +112,7 @@ async fn list_page_fires_three_resource_hooks_and_skips_them_on_error() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(!err_html.contains("[list-before]"), "{err_html}");
     assert!(!err_html.contains("[after-widgets]"), "{err_html}");
     assert!(!err_html.contains("[list-after]"), "{err_html}");
@@ -120,36 +124,36 @@ async fn list_page_fires_three_resource_hooks_and_skips_them_on_error() {
 async fn create_and_edit_pages_fire_hooks_and_edit_carries_record_payload() {
     let mut reg = RenderHookRegistry::new();
     reg.add(
-        RenderHookRegistration::html(ResourceHook::CreateFormBefore, |_| {
-            Html::text("[create-before]")
+        RenderHookRegistration::new(ResourceHook::CreateFormBefore, |_, sink| {
+            sink.buf.push_escaped("[create-before]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::Create)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::CreateFormAfter, |_| {
-            Html::text("[create-after]")
+        RenderHookRegistration::new(ResourceHook::CreateFormAfter, |_, sink| {
+            sink.buf.push_escaped("[create-after]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::Create)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::EditFormBefore, |ctx| {
+        RenderHookRegistration::new(ResourceHook::EditFormBefore, |ctx, sink| {
             let title = ctx
                 .record()
                 .and_then(|v| v.get("title"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("missing");
-            Html::text(&format!("[edit-before:{title}]"))
+            sink.buf.push_escaped(&format!("[edit-before:{title}]"));
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::Edit)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::EditFormAfter, |ctx| {
+        RenderHookRegistration::new(ResourceHook::EditFormAfter, |ctx, sink| {
             let id = ctx
                 .record()
                 .and_then(|v| v.get("id"))
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0);
-            Html::text(&format!("[edit-after:{id}]"))
+            sink.buf.push_escaped(&format!("[edit-after:{id}]"));
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::Edit)),
     );
@@ -176,9 +180,7 @@ async fn create_and_edit_pages_fire_hooks_and_edit_carries_record_payload() {
         .mount("/notes/create", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(create_html.contains("[create-before]"), "{create_html}");
     assert!(create_html.contains("[create-after]"), "{create_html}");
 
@@ -186,9 +188,7 @@ async fn create_and_edit_pages_fire_hooks_and_edit_carries_record_payload() {
         .mount("/notes/1/edit", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(
         edit_html.contains("[edit-before:First note]"),
         "EditFormBefore must carry current record: {edit_html}"
@@ -203,53 +203,58 @@ async fn create_and_edit_pages_fire_hooks_and_edit_carries_record_payload() {
 async fn view_page_and_embedded_relations_fire_all_hooks_with_isolated_child_parent_id() {
     let mut reg = RenderHookRegistry::new();
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ViewBefore, |ctx| {
+        RenderHookRegistration::new(ResourceHook::ViewBefore, |ctx, sink| {
             let title = ctx
                 .record()
                 .and_then(|v| v.get("title"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("none");
-            Html::text(&format!("[view-before:{title}]"))
+            sink.buf.push_escaped(&format!("[view-before:{title}]"));
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ViewDetailAfter, |_| {
-            Html::text("[view-detail-after]")
+        RenderHookRegistration::new(ResourceHook::ViewDetailAfter, |_, sink| {
+            sink.buf.push_escaped("[view-detail-after]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ViewAfter, |_| Html::text("[view-after]"))
-            .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
-    );
-    reg.add(
-        RenderHookRegistration::html(ResourceHook::RelationsBefore, |_| {
-            Html::text("[rel-before]")
+        RenderHookRegistration::new(ResourceHook::ViewAfter, |_, sink| {
+            sink.buf.push_escaped("[view-after]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::RelationsTabsStart, |_| {
-            Html::text("[rel-tabs-start]")
+        RenderHookRegistration::new(ResourceHook::RelationsBefore, |_, sink| {
+            sink.buf.push_escaped("[rel-before]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::RelationsTabsEnd, |_| {
-            Html::text("[rel-tabs-end]")
+        RenderHookRegistration::new(ResourceHook::RelationsTabsStart, |_, sink| {
+            sink.buf.push_escaped("[rel-tabs-start]");
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     reg.add(
-        RenderHookRegistration::html(ResourceHook::RelationsAfter, |_| Html::text("[rel-after]"))
-            .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
+        RenderHookRegistration::new(ResourceHook::RelationsTabsEnd, |_, sink| {
+            sink.buf.push_escaped("[rel-tabs-end]");
+        })
+        .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
+    );
+    reg.add(
+        RenderHookRegistration::new(ResourceHook::RelationsAfter, |_, sink| {
+            sink.buf.push_escaped("[rel-after]");
+        })
+        .scope(HookScope::ResourcePage(HookResourcePageKind::View)),
     );
     // 嵌套子 ListPage 应覆盖为 HookResourcePageKind::List 并携带 parent_id = Some("1")
     reg.add(
-        RenderHookRegistration::html(ResourceHook::ListBefore, |ctx| {
+        RenderHookRegistration::new(ResourceHook::ListBefore, |ctx, sink| {
             let parent = ctx.ambient().parent_id.unwrap_or("none");
-            Html::text(&format!("[child-list-parent:{parent}]"))
+            sink.buf
+                .push_escaped(&format!("[child-list-parent:{parent}]"));
         })
         .scope(HookScope::ResourcePage(HookResourcePageKind::List)),
     );
@@ -277,9 +282,7 @@ async fn view_page_and_embedded_relations_fire_all_hooks_with_isolated_child_par
         .mount("/notes/1", None, Viewer::anonymous())
         .await
         .unwrap()
-        .html
-        .__rendered()
-        .to_string();
+        .html;
 
     let v_before = html.find("[view-before:First note]").expect("ViewBefore");
     let v_detail_after = html.find("[view-detail-after]").expect("ViewDetailAfter");

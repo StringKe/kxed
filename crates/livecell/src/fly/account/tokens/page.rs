@@ -3,8 +3,8 @@ use super::{
     IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService, API_TOKENS_STYLE,
 };
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, Style, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
+    MountCtx, RenderCtx, RenderSink, Style, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -258,8 +258,8 @@ impl LiveComponent for ApiTokensPage {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        render::page(self, &ctx)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        render::page(self, &ctx, sink);
     }
 
     fn schema_state(&self) -> Value {

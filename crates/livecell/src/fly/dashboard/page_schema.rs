@@ -2,13 +2,12 @@
 
 use super::filters::closure_ctx;
 use super::TableWidget;
-use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::HelpAction;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IntoSchema, SchemaComponent};
 use crate::sdui::widgets::{render_widget, ChartWidget, Stat, StatWidget, Widget};
 use crate::sdui::{
-    Action, Alert, Color, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent,
-    LiveResult, RenderCtx, ResourcePage, Style, Tabs,
+    Action, Alert, Color, ComponentEvent, ComponentFuture, EventCtx, Lazy, LiveComponent,
+    LiveResult, RenderCtx, RenderSink, ResourcePage, Style, Tabs,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -20,7 +19,7 @@ type PageEventHandler =
 struct GridItem {
     span: u8,
     kind: &'static str,
-    render: Box<dyn Fn(&ClosureCtx<'_>) -> Html + Send + Sync>,
+    render: Box<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>,
 }
 
 /// 声明式组合页：类似 Filament v5 `content(Schema)`，直接实现 `LiveComponent`。
@@ -93,7 +92,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 4,
             kind: "stat",
-            render: Box::new(move |ctx| render_widget(&widget, ctx)),
+            render: Box::new(move |ctx, sink| render_widget(&widget, ctx, sink)),
         });
         self
     }
@@ -103,7 +102,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 6,
             kind: "chart",
-            render: Box::new(move |ctx| render_widget(&chart, ctx)),
+            render: Box::new(move |ctx, sink| render_widget(&chart, ctx, sink)),
         });
         self
     }
@@ -113,7 +112,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "table",
-            render: Box::new(move |ctx| render_widget(&table, ctx)),
+            render: Box::new(move |ctx, sink| render_widget(&table, ctx, sink)),
         });
         self
     }
@@ -124,11 +123,10 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "form",
-            render: Box::new(move |ctx| {
-                HtmlDiv::new()
-                    .class("kxed-page-schema-form")
-                    .child(schema.get(ctx).render(ctx))
-                    .to_html()
+            render: Box::new(move |ctx, sink| {
+                sink.buf.push_static("<div class=\"kxed-page-schema-form\">");
+                schema.get(ctx).render(ctx, sink);
+                sink.buf.push_static("</div>");
             }),
         });
         self
@@ -148,16 +146,13 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "form",
-            render: Box::new(move |ctx| {
-                HtmlDiv::new()
-                    .class("kxed-page-schema-form")
-                    .child(schema.get(ctx).render(ctx))
-                    .child(
-                        HtmlDiv::new()
-                            .class("kxed-page-schema-form-actions")
-                            .child(submit.render_schema(ctx)),
-                    )
-                    .to_html()
+            render: Box::new(move |ctx, sink| {
+                sink.buf.push_static("<div class=\"kxed-page-schema-form\">");
+                schema.get(ctx).render(ctx, sink);
+                sink.buf
+                    .push_static("<div class=\"kxed-page-schema-form-actions\">");
+                submit.render_schema(ctx, sink);
+                sink.buf.push_static("</div></div>");
             }),
         });
         self
@@ -168,7 +163,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "tabs",
-            render: Box::new(move |ctx| tabs.render_schema(ctx)),
+            render: Box::new(move |ctx, sink| tabs.render_schema(ctx, sink)),
         });
         self
     }
@@ -178,7 +173,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "alert",
-            render: Box::new(move |ctx| alert.render_schema(ctx)),
+            render: Box::new(move |ctx, sink| alert.render_schema(ctx, sink)),
         });
         self
     }
@@ -188,7 +183,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 6,
             kind: "widget",
-            render: Box::new(move |ctx| render_widget(&widget, ctx)),
+            render: Box::new(move |ctx, sink| render_widget(&widget, ctx, sink)),
         });
         self
     }
@@ -198,7 +193,7 @@ impl PageSchema {
         self.items.push(GridItem {
             span: 12,
             kind: "component",
-            render: Box::new(move |ctx| component.render_schema(ctx)),
+            render: Box::new(move |ctx, sink| component.render_schema(ctx, sink)),
         });
         self
     }
@@ -237,7 +232,7 @@ impl LiveComponent for PageSchema {
         Ok(())
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut page = ResourcePage::make(self.heading.clone()).title(self.title.clone());
         if let Some(subheading) = &self.subheading {
             page = page.subheading(subheading.clone());
@@ -246,21 +241,30 @@ impl LiveComponent for PageSchema {
             page = page.action(help.clone());
         }
         let closure_ctx = closure_ctx(&ctx, &self.state);
-        let grid = HtmlDiv::new()
-            .class(ElementKind::GRID.default_classes())
-            .class("kxed-page-schema")
-            .data("kxed-page-schema", "true")
-            .attr("style", format!("--kxed-cols:{}", self.columns))
-            .children(self.items.iter().map(|item| {
-                HtmlDiv::new()
-                    .class("kxed-page-schema-item")
-                    .data("kxed-block-kind", item.kind)
-                    .attr("style", format!("grid-column:span {}", item.span))
-                    .child((item.render)(&closure_ctx))
-                    .to_html()
-            }))
-            .to_html();
-        page.render(&ctx, grid)
+        page.render(
+            &ctx,
+            Lazy(|sink| {
+                sink.buf.push_static("<div class=\"");
+                sink.buf.push_attr_escaped(ElementKind::GRID.default_classes());
+                sink.buf.push_static(
+                    " kxed-page-schema\" data-kxed-page-schema=\"true\" style=\"--kxed-cols:",
+                );
+                sink.buf.push_u64(u64::from(self.columns));
+                sink.buf.push_static("\">");
+                for item in &self.items {
+                    sink.buf
+                        .push_static("<div class=\"kxed-page-schema-item\" data-kxed-block-kind=\"");
+                    sink.buf.push_attr_escaped(item.kind);
+                    sink.buf.push_static("\" style=\"grid-column:span ");
+                    sink.buf.push_u64(u64::from(item.span));
+                    sink.buf.push_static("\">");
+                    (item.render)(&closure_ctx, sink);
+                    sink.buf.push_static("</div>");
+                }
+                sink.buf.push_static("</div>");
+            }),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> Value {

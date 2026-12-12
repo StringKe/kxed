@@ -29,7 +29,7 @@ pub use dashboard::{
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
 pub use panel::{
     collect_shells, AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel,
-    Label, Layout, Panel, PanelAccess, PanelFrame, PanelFramer, PanelNotification,
+    Label, Layout, Panel, PanelAccess, PanelFrame, PanelFrameView, PanelFramer, PanelNotification,
     PanelNotificationPage, PanelNotificationSource, PanelShellHandle, PanelShellLayout, PanelTheme,
     Radius, TimezoneConfig, TimezoneError, TimezoneSwitcher, TopbarCtx, UtcRange, ViewerTimezone,
     NAVIGATION_DECISION_TIMEOUT,

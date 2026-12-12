@@ -6,7 +6,8 @@ use crate::hooks::{
     HookAmbient, HookLayoutKind, HookPayload, PageHook, RenderHookRuntime, ShellHook,
 };
 use crate::sdui::{
-    Html, Language, Locale, NavigationMode, RenderCtx, RenderOperation, Viewer, ViewerProfile,
+    AssetCollector, ClosureCtx, HtmlBuffer, Language, Locale, NavigationMode, RenderCtx,
+    RenderOperation, RenderSink, RenderSsr, SchemaComponent, SchemaNode, Viewer, ViewerProfile,
 };
 use serde_json::Value;
 
@@ -70,43 +71,65 @@ pub(in crate::fly::panel) fn attach_panel_hooks<'a>(
     ))
 }
 
+/// 已捕获的 HTML 片段与去重资产清单，作为 `SchemaComponent` / `RenderSsr` 传入布局插槽时完整保留资产上浮。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::fly::panel) struct RenderedFragment {
+    pub html: String,
+    pub assets: kxed_view::Assets,
+}
+
+impl RenderedFragment {
+    pub(in crate::fly::panel) fn capture(f: impl FnOnce(&mut RenderSink<'_>)) -> Self {
+        let mut buf = HtmlBuffer::new();
+        let mut assets = AssetCollector::new();
+        let mut sink = RenderSink::new(&mut buf, &mut assets);
+        f(&mut sink);
+        Self {
+            html: buf.into_string(),
+            assets: assets.finish(),
+        }
+    }
+
+    pub(in crate::fly::panel) fn into_node(self) -> SchemaNode {
+        SchemaNode::component(self)
+    }
+}
+
+impl RenderSsr for RenderedFragment {
+    fn render_to(&self, sink: &mut RenderSink<'_>) {
+        sink.buf.push_raw(&self.html);
+        for asset in self.assets.items() {
+            sink.push_asset(asset.clone());
+        }
+    }
+}
+
+impl SchemaComponent for RenderedFragment {
+    fn render_schema(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_to(sink);
+    }
+}
+
 pub(in crate::fly::panel) fn wrap_shell_slot(
     ctx: &RenderCtx<'_>,
     before: ShellHook,
-    inner: Html,
+    inner: impl FnOnce(&mut RenderSink<'_>),
     after: ShellHook,
-) -> Html {
-    let before = ctx.render_hook_html(before, HookPayload::Shell);
-    let after = ctx.render_hook_html(after, HookPayload::Shell);
-    if before.is_none() && after.is_none() {
-        return inner;
-    }
-    let mut parts = Vec::with_capacity(3);
-    if let Some(html) = before {
-        parts.push(html);
-    }
-    parts.push(inner);
-    if let Some(html) = after {
-        parts.push(html);
-    }
-    Html::fragment(parts)
+    sink: &mut RenderSink<'_>,
+) {
+    ctx.render_hook_to(before, HookPayload::Shell, sink);
+    inner(sink);
+    ctx.render_hook_to(after, HookPayload::Shell, sink);
 }
 
-pub(in crate::fly::panel) fn wrap_error_page(ctx: &RenderCtx<'_>, view: Html) -> Html {
-    let before = ctx.render_hook_html(PageHook::ErrorPageBefore, HookPayload::Page);
-    let after = ctx.render_hook_html(PageHook::ErrorPageAfter, HookPayload::Page);
-    if before.is_none() && after.is_none() {
-        return view;
-    }
-    let mut parts = Vec::with_capacity(3);
-    if let Some(html) = before {
-        parts.push(html);
-    }
-    parts.push(view);
-    if let Some(html) = after {
-        parts.push(html);
-    }
-    Html::fragment(parts)
+pub(in crate::fly::panel) fn wrap_error_page(
+    ctx: &RenderCtx<'_>,
+    view: impl FnOnce(&mut RenderSink<'_>),
+    sink: &mut RenderSink<'_>,
+) {
+    ctx.render_hook_to(PageHook::ErrorPageBefore, HookPayload::Page, sink);
+    view(sink);
+    ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
 }
 
 /// 为 `PanelFrame` 静态页统一构造带 `ViewerProfile` 与 `RenderHookRuntime` 的 `RenderCtx`。

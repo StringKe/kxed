@@ -87,9 +87,5 @@ async fn list_page_header_widgets_hide_when_access_denied() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(
-        !denied.html.__rendered().contains("Secret"),
-        "{}",
-        denied.html.__rendered()
-    );
+    assert!(!denied.html.contains("Secret"), "{}", denied.html);
 }

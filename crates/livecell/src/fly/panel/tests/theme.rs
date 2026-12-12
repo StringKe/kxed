@@ -23,7 +23,8 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     use super::{Access, Panel};
     use crate::fly::{DocumentLayout, PanelShellLayout, PanelTheme, Radius};
     use crate::sdui::{
-        Color, Html, LiveComponent, LivecellRuntime, RenderCtx, RouteSkeleton, ThemeMode, Viewer,
+        Color, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, RouteSkeleton, SchemaNode,
+        ThemeMode, Viewer,
     };
     use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
@@ -32,8 +33,8 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     struct Home;
 
     impl LiveComponent for Home {
-        fn render(&self, _: RenderCtx<'_>) -> Html {
-            Html::text("panel-home")
+        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("panel-home");
         }
     }
 
@@ -47,7 +48,7 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
     let panel = Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
         .layout(PanelShellLayout::side())
         .theme(theme.clone())
-        .sidebar_footer(Html::text("v2.4.0-prod"))
+        .sidebar_footer(SchemaNode::view("v2.4.0-prod"))
         .without_theme_switch()
         // 无前序条目时安全忽略且不 panic
         .skeleton(RouteSkeleton::Detail)
@@ -86,7 +87,9 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
 async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_works() {
     use super::Panel;
     use crate::fly::panel::{collect_shells, AccountLinks, FrameVisit, PanelAccess};
-    use crate::sdui::{Html, Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, Viewer};
+    use crate::sdui::{
+        Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, RenderSink, Viewer,
+    };
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -116,8 +119,8 @@ async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_wo
     struct Home;
 
     impl LiveComponent for Home {
-        fn render(&self, _: RenderCtx<'_>) -> Html {
-            Html::text("home")
+        fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+            sink.buf.push_static("home");
         }
     }
 
@@ -150,7 +153,7 @@ async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_wo
                 None,
                 Some(("返回后台", "/admin/home")),
                 None,
-                Html::text("profile-body"),
+                "profile-body",
             )
             .into_string();
 

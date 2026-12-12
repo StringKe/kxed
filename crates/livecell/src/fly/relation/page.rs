@@ -3,9 +3,9 @@ use crate::fly::resource::hook_bridge;
 use crate::fly::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
-    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, Link, LiveComponent, LiveError,
-    LiveResult, MountCtx, QueryCtx, RenderCtx, ResourcePage, ResultView, Schema, SchemaRender,
-    Script, Style,
+    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Lazy, Link, LiveComponent, LiveError,
+    LiveResult, MountCtx, QueryCtx, RenderCtx, RenderSink, ResourcePage, ResultView, Schema,
+    SchemaRender, Script, Style,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -134,11 +134,11 @@ where
         future
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         match &self.inner {
             Some(inner) => {
                 let ctx = hook_bridge::with_parent_id(ctx, self.parent_id.as_deref());
-                inner.render(ctx)
+                inner.render(ctx, sink);
             }
             None => {
                 let slug = hook_bridge::resource_slug::<R>();
@@ -149,18 +149,23 @@ where
                     Some((list, _)) if !list.is_empty() => list.to_string(),
                     _ => "/".to_string(),
                 };
-                let missing = ResultView::not_found()
-                    .title(crate::fly::i18n::msg("fly-record-not-found"))
-                    .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))
-                    .extra(
-                        Schema::new().component(
-                            Link::make(crate::fly::i18n::msg("fly-back-up"), list)
-                                .skeleton(crate::sdui::RouteSkeleton::List)
-                                .button(),
-                        ),
-                    );
-                ResourcePage::make(R::localized_plural_label(&ctx))
-                    .render_outcome(&ctx, ctx.render(missing))
+                ResourcePage::make(R::localized_plural_label(&ctx)).render_outcome(
+                    &ctx,
+                    Lazy(|s| {
+                        let missing = ResultView::not_found()
+                            .title(crate::fly::i18n::msg("fly-record-not-found"))
+                            .subtitle(crate::fly::i18n::msg("fly-record-id-missing"))
+                            .extra(
+                                Schema::new().component(
+                                    Link::make(crate::fly::i18n::msg("fly-back-up"), list.clone())
+                                        .skeleton(crate::sdui::RouteSkeleton::List)
+                                        .button(),
+                                ),
+                            );
+                        ctx.render(missing, s);
+                    }),
+                    sink,
+                );
             }
         }
     }

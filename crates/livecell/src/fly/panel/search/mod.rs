@@ -5,14 +5,14 @@ mod group;
 
 pub(super) use group::searcher;
 
-use super::hook_runtime::wrap_shell_slot;
+use super::hook_runtime::{wrap_shell_slot, RenderedFragment};
 use super::resource::tenant_admits;
 use super::Shared;
 use crate::fly::AUTHORIZE_CONCURRENCY;
 use crate::hooks::ShellHook;
 use crate::sdui::{
     Closure, ComponentFuture, GlobalSearch, GlobalSearchError, GlobalSearchSource,
-    GlobalSearchState, Html, Language, MountCtx, RenderCtx, ResolvedNavigation, SchemaRender,
+    GlobalSearchState, Language, MountCtx, RenderCtx, ResolvedNavigation, SchemaNode, SchemaRender,
     SearchQuery, SearchResult, Viewer, WarnWindow,
 };
 use futures_util::{stream, StreamExt};
@@ -100,7 +100,7 @@ pub(super) fn state(
     )
 }
 
-pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> Html {
+pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> SchemaNode {
     let scope = state.scope().to_vec();
     let placeholder = if scope.is_empty() {
         crate::fly::i18n::msg("fly-search-placeholder")
@@ -112,17 +112,23 @@ pub(super) fn render(ctx: &RenderCtx<'_>, state: &GlobalSearchState) -> Html {
             builtin.text_with(ctx, "fly-search-placeholder-scope", &[("scope", scope)])
         })
     };
-    let rendered = ctx.render(
-        GlobalSearch::make(state)
-            .label(crate::fly::i18n::msg("fly-search-label"))
-            .placeholder(placeholder),
-    );
-    wrap_shell_slot(
-        ctx,
-        ShellHook::GlobalSearchBefore,
-        rendered,
-        ShellHook::GlobalSearchAfter,
-    )
+    RenderedFragment::capture(|sink| {
+        wrap_shell_slot(
+            ctx,
+            ShellHook::GlobalSearchBefore,
+            |s| {
+                ctx.render(
+                    GlobalSearch::make(state)
+                        .label(crate::fly::i18n::msg("fly-search-label"))
+                        .placeholder(placeholder),
+                    s,
+                );
+            },
+            ShellHook::GlobalSearchAfter,
+            sink,
+        );
+    })
+    .into_node()
 }
 
 struct PanelSearch {

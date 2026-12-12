@@ -7,13 +7,13 @@ use clock::format_clock_full_for_tz;
 
 use super::{ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE};
 use crate::asset::{AssetSource, Script, ScriptOrder};
-use crate::elements::{HtmlSpan, ToHtml};
 use crate::fly::i18n;
 use crate::fly::panel::defaults::PanelDefaults;
+use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::panel::{TimezoneChoice, TimezoneSwitch};
 use crate::sdui::{
-    ComponentEvent, ComponentFuture, ComponentOperation, Html, MessageArg, RenderCtx, SchemaRender,
-    Viewer,
+    push_script, ComponentEvent, ComponentFuture, ComponentOperation, MessageArg, RenderCtx,
+    RenderSink, SchemaNode, SchemaRender, Viewer,
 };
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
@@ -222,11 +222,12 @@ impl TimezoneSwitcher {
         timezone.set_cookie_header_named(&self.cookie_name)
     }
 
-    pub(in crate::fly::panel) fn render(
+    pub(in crate::fly::panel) fn render_to(
         &self,
         ctx: &RenderCtx<'_>,
         current: &ViewerTimezone,
-    ) -> Html {
+        sink: &mut RenderSink<'_>,
+    ) {
         let display = self
             .options
             .iter()
@@ -247,11 +248,20 @@ impl TimezoneSwitcher {
                 current.as_str(),
             ));
         }
-        let cookie_marker = HtmlSpan::new()
-            .attr("hidden", "")
-            .data("kxed-tz-set-cookie", self.set_cookie_header(current))
-            .to_html();
-        Html::fragment([ctx.render(switch), cookie_marker]).script(timezone_cookie_script())
+        ctx.render(switch, sink);
+        sink.buf
+            .push_static("<span hidden=\"\" data-kxed-tz-set-cookie=\"");
+        sink.buf.push_attr_escaped(&self.set_cookie_header(current));
+        sink.buf.push_static("\"></span>");
+        push_script(sink, timezone_cookie_script());
+    }
+
+    pub(in crate::fly::panel) fn render(
+        &self,
+        ctx: &RenderCtx<'_>,
+        current: &ViewerTimezone,
+    ) -> SchemaNode {
+        RenderedFragment::capture(|sink| self.render_to(ctx, current, sink)).into_node()
     }
 }
 
@@ -300,21 +310,27 @@ impl crate::fly::panel::Panel {
 
 #[cfg(test)]
 mod tests {
-    use super::{TimezoneSwitcher, ViewerTimezone, TIMEZONE_COOKIE_PATH};
-    use crate::sdui::RenderCtx;
+    use super::{TimezoneSwitcher, ViewerTimezone, TIMEZONE_COOKIE_JS, TIMEZONE_COOKIE_PATH};
+    use crate::sdui::{render_with_assets, RenderCtx, ViewAsset};
 
     #[test]
     fn render_includes_cookie_marker_and_script_hook() {
         let switcher = TimezoneSwitcher::new();
         let tz = ViewerTimezone::new("Asia/Shanghai").unwrap();
-        let html = switcher.render(&RenderCtx::new("p", 0), &tz);
-        let script = html
-            .assets()
-            .file(TIMEZONE_COOKIE_PATH)
-            .expect("timezone cookie script");
-        assert!(script.contains("location.protocol==='https:'"), "{script}");
-        assert!(script.contains("; Secure"), "{script}");
-        let rendered = html.into_string();
+        let (rendered, assets) =
+            render_with_assets(|sink| switcher.render_to(&RenderCtx::new("p", 0), &tz, sink));
+        let has_script = assets.items().iter().any(|asset| {
+            matches!(asset, ViewAsset::Script { src, .. } if src.ends_with(TIMEZONE_COOKIE_PATH))
+        });
+        assert!(has_script, "timezone cookie script missing: {assets:?}");
+        assert!(
+            TIMEZONE_COOKIE_JS.contains("location.protocol==='https:'"),
+            "{TIMEZONE_COOKIE_JS}"
+        );
+        assert!(
+            TIMEZONE_COOKIE_JS.contains("; Secure"),
+            "{TIMEZONE_COOKIE_JS}"
+        );
         assert!(
             rendered.contains("data-kxed-tz-set-cookie=\"kxed_tz=Asia%2FShanghai"),
             "{rendered}"

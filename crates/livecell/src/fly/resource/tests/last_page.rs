@@ -64,9 +64,7 @@ async fn a_bookmarked_page_past_the_end_opens_the_last_page() {
         )
         .await
         .expect("mount a page past the end")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(
         html.contains("Note 3") && !html.contains("Note 1"),
         "{html}"

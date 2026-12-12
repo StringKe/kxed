@@ -6,7 +6,7 @@ mod page;
 mod render;
 mod service;
 
-pub use mcp::{render_mcp_guide, McpEndpoint, McpGuideConfig};
+pub use mcp::{render_mcp_guide, render_mcp_guide_to, McpEndpoint, McpGuideConfig};
 
 pub use model::{
     expiry_choices, is_valid_ability_code, is_valid_api_token_name, validate_ability_catalog,

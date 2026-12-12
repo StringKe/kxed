@@ -4,12 +4,9 @@ use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColu
 use crate::fly::panel::PanelDefaults;
 use crate::fly::ResourceError;
 use crate::i18n::Locale;
-use crate::sdui::elements::{
-    HtmlDiv, HtmlP, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
-};
-use crate::sdui::schema::ClosureCtx;
+use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::TableDensity;
-use crate::sdui::{ComponentFuture, Html, Viewer, Widget, WidgetChrome};
+use crate::sdui::{ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
 use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
@@ -40,7 +37,7 @@ impl Widget for TableCard {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         render_table_body(
             &self.columns,
             &self.rows,
@@ -48,7 +45,8 @@ impl Widget for TableCard {
             self.striped,
             &self.empty_message,
             ctx.locale(),
-        )
+            sink,
+        );
     }
 }
 
@@ -98,11 +96,11 @@ impl TableWidget {
         self.chrome = self.chrome.column_span(span);
         self
     }
-    pub fn extra(mut self, extra: Html) -> Self {
+    pub fn extra(mut self, extra: impl SchemaComponent) -> Self {
         self.chrome = self.chrome.extra(extra);
         self
     }
-    pub fn footer(mut self, footer: Html) -> Self {
+    pub fn footer(mut self, footer: impl SchemaComponent) -> Self {
         self.chrome = self.chrome.footer(footer);
         self
     }
@@ -187,7 +185,7 @@ impl Widget for TableWidget {
         &self.chrome
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         render_table_body(
             &self.columns,
             &self.rows,
@@ -195,7 +193,8 @@ impl Widget for TableWidget {
             self.striped,
             &self.empty_message,
             ctx.locale(),
-        )
+            sink,
+        );
     }
 }
 
@@ -259,40 +258,42 @@ fn render_table_body(
     striped: bool,
     empty_message: &str,
     locale: &Locale,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     if rows.is_empty() {
-        return HtmlP::new()
-            .class("kxed-table-widget-empty")
-            .child(Html::text(empty_message))
-            .to_html();
+        sink.buf.push_static("<p class=\"kxed-table-widget-empty\">");
+        sink.buf.push_escaped(empty_message);
+        sink.buf.push_static("</p>");
+        return;
     }
-    let header_cells = columns.iter().map(|col| {
-        HtmlTh::new()
-            .class("kxed-table-widget-th")
-            .data("align", col.align.as_str())
-            .child(Html::text(&col.label))
-            .to_html()
-    });
-    let body_rows = rows.iter().map(|row| {
-        let cells = columns.iter().map(|col| {
-            HtmlTd::new()
-                .class("kxed-table-widget-td")
-                .data("align", col.align.as_str())
-                .child(col.render_cell(row, locale))
-                .to_html()
-        });
-        HtmlTr::new().children(cells).to_html()
-    });
-    let mut table = HtmlTable::new()
-        .class("kxed-table-widget")
-        .data("density", density.as_str())
-        .child(HtmlThead::new().child(HtmlTr::new().children(header_cells)))
-        .child(HtmlTbody::new().children(body_rows));
+    sink.buf
+        .push_static("<div class=\"kxed-table-widget-scroll\"><table class=\"kxed-table-widget\" data-density=\"");
+    sink.buf.push_attr_escaped(density.as_str());
+    sink.buf.push_static("\"");
     if striped {
-        table = table.data("striped", "true");
+        sink.buf.push_static(" data-striped=\"true\"");
     }
-    HtmlDiv::new()
-        .class("kxed-table-widget-scroll")
-        .child(table)
-        .to_html()
+    sink.buf.push_static("><thead><tr>");
+    for col in columns {
+        sink.buf
+            .push_static("<th class=\"kxed-table-widget-th\" data-align=\"");
+        sink.buf.push_attr_escaped(col.align.as_str());
+        sink.buf.push_static("\">");
+        sink.buf.push_escaped(&col.label);
+        sink.buf.push_static("</th>");
+    }
+    sink.buf.push_static("</tr></thead><tbody>");
+    for row in rows {
+        sink.buf.push_static("<tr>");
+        for col in columns {
+            sink.buf
+                .push_static("<td class=\"kxed-table-widget-td\" data-align=\"");
+            sink.buf.push_attr_escaped(col.align.as_str());
+            sink.buf.push_static("\">");
+            col.render_cell(row, locale, sink);
+            sink.buf.push_static("</td>");
+        }
+        sink.buf.push_static("</tr>");
+    }
+    sink.buf.push_static("</tbody></table></div>");
 }

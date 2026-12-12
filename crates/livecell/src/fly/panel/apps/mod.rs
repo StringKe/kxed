@@ -5,7 +5,7 @@
 mod render;
 mod tree;
 
-use crate::sdui::{Html, RenderCtx};
+use crate::sdui::{IntoIcon, PreEscaped, RenderCtx, SchemaNode};
 
 /// 多应用切换器的展示形态。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,7 +49,7 @@ pub struct AppLink {
     url: String,
     slug: Option<String>,
     description: Option<String>,
-    icon: Option<Html>,
+    icon: Option<PreEscaped<String>>,
     category: Option<String>,
     parent: Option<String>,
     order: i32,
@@ -81,8 +81,8 @@ impl AppLink {
         self
     }
 
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.icon = Some(icon.into_icon());
         self
     }
 
@@ -125,7 +125,7 @@ impl AppLink {
         self.description.as_deref()
     }
 
-    pub fn icon_html(&self) -> Option<&Html> {
+    pub fn icon_html(&self) -> Option<&PreEscaped<String>> {
         self.icon.as_ref()
     }
 
@@ -192,6 +192,6 @@ pub(in crate::fly::panel) fn render(
     apps: &[AppLink],
     mode: AppSwitcherMode,
     launcher_url: Option<&str>,
-) -> Option<Html> {
+) -> Option<SchemaNode> {
     render::render(ctx, apps, mode, launcher_url)
 }

@@ -8,7 +8,7 @@ mod view;
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    cell_text, Html, Infolist, PageLanguage, Schema, Section, Surface, Table, TableQuery,
+    cell_text, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
     TableState, TextEntry,
 };
 use labels::{action_label_key, entity_label_key};
@@ -56,7 +56,7 @@ impl ResourceContract for AuditLogResource {
         text(page, "fly-audit-log-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::audit_log())
     }
 

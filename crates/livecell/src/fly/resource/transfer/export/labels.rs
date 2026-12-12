@@ -73,7 +73,9 @@ pub(super) fn visible_column_labels(
     let empty = Value::Object(Map::new());
     let ctx = ClosureCtx::for_render(&errors, &empty, viewer, RenderOperation::Direct, false)
         .with_language(language.locale(), language.catalog());
-    let html = table.render_with_context(&ctx).into_string();
+    let html = crate::sdui::render_to_string(|sink| {
+        crate::sdui::SchemaComponent::render_schema(table, &ctx, sink);
+    });
     let Some(thead_start) = html.find("<thead") else {
         return Vec::new();
     };

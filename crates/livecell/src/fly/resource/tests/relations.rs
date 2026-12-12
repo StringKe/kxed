@@ -58,8 +58,8 @@ async fn related_crud_keeps_the_owner_in_service_operations_and_navigation() {
         .mount("/projects/10/notes/2", None, viewer.clone())
         .await
         .unwrap();
-    assert!(view.html.__rendered().contains("Owned by ten"));
-    assert!(view.html.__rendered().contains("/projects/10/notes/2/edit"));
+    assert!(view.html.contains("Owned by ten"));
+    assert!(view.html.contains("/projects/10/notes/2/edit"));
     let mut create = runtime
         .test("/projects/10/notes/create", viewer.clone())
         .await
@@ -101,10 +101,9 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
         .mount("/projects/20/notes/2/edit", None, viewer.clone())
         .await
         .unwrap();
-    assert!(!denied.html.__rendered().contains("Second note"));
+    assert!(!denied.html.contains("Second note"));
     assert!(denied
         .html
-        .__rendered()
         .contains("permission to view or change these records"));
 
     first.set_access(ResourceAccess::none());
@@ -170,11 +169,11 @@ async fn binding_encodes_each_parent_parameter_and_uses_the_related_id_parameter
             .mount(&format!("{base}{suffix}"), None, Viewer::anonymous())
             .await
             .unwrap();
-        assert!(page.html.__rendered().contains(base));
-        assert!(!page.html.__rendered().contains("{tenant}"));
-        assert!(!page.html.__rendered().contains("{project}"));
+        assert!(page.html.contains(base));
+        assert!(!page.html.contains("{tenant}"));
+        assert!(!page.html.contains("{project}"));
         if suffix.starts_with("/2") {
-            assert!(page.html.__rendered().contains("Second note"));
+            assert!(page.html.contains("Second note"));
         }
     }
 }

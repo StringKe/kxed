@@ -29,7 +29,9 @@ pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
-pub use frame::{collect_shells, FrameVisit, PanelFrame, PanelFramer, PanelShellHandle};
+pub use frame::{
+    collect_shells, FrameVisit, PanelFrame, PanelFrameView, PanelFramer, PanelShellHandle,
+};
 pub use label::{IntoLabel, Label};
 pub use layout::{Layout, PanelShellLayout};
 pub use locale::LocaleSwitcher;
@@ -43,7 +45,8 @@ pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 use access::{Deadlines, ErasedPanelAccess};
 
 use crate::sdui::{
-    Brand, Closure, ComponentBox, Html, LiveResult, MountCtx, RenderCtx, RouteSkeleton, Viewer,
+    Brand, ComponentBox, LiveResult, MountCtx, RenderCtx, RenderSink, RouteSkeleton, SchemaNode,
+    Viewer,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,7 +58,8 @@ type Visibility = Arc<
         + Send
         + Sync,
 >;
-type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync>;
+type TopbarItem =
+    Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
 /// 面包屑里列表与当前页之间的一段：标题与地址，例如从详情进入的编辑页插入详情。
 type Crumb = Arc<dyn Fn(&MountCtx<'_>) -> Option<(String, String)> + Send + Sync>;
 
@@ -86,7 +90,7 @@ struct Shared {
     access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
     topbar_items: Vec<TopbarItem>,
-    sidebar_footers: Vec<Closure<Html>>,
+    sidebar_footers: Vec<SchemaNode>,
     theme_switch: bool,
     theme: Option<PanelTheme>,
     account_menu: bool,

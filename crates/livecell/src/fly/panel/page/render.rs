@@ -1,14 +1,15 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
 use super::{context, PanelPage, ACCESS_DENIED};
-use crate::fly::panel::hook_runtime::{attach_panel_hooks, panel_ambient, wrap_error_page};
+use crate::fly::panel::hook_runtime::{
+    attach_panel_hooks, panel_ambient, wrap_error_page, RenderedFragment,
+};
 use crate::fly::panel::{search, AppLink, Shared, TopbarCtx, ViewerTimezone};
-use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::LiveComponent;
 use crate::sdui::{
-    Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResolvedNavigation, ResultView,
-    SchemaRender, Viewer, ViewerProfile, WarnWindow,
+    Breadcrumb, OfflineNotice, PanelLayout, RenderCtx, RenderSink, RenderSsr, ResolvedNavigation,
+    ResultView, SchemaNode, SchemaRender, Viewer, ViewerProfile, WarnWindow,
 };
 use std::sync::LazyLock;
 
@@ -75,7 +76,7 @@ impl PanelPage {
         breadcrumb
     }
 
-    pub(super) fn render_shell(&self, ctx: RenderCtx<'_>) -> Html {
+    pub(super) fn render_shell(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let ambient = panel_ambient(
             &self.shared,
             &self.path,
@@ -90,17 +91,19 @@ impl PanelPage {
             ambient,
         );
         let content = context::scope_sync(&self.shared.defaults, &self.timezone, || {
-            self.inner.as_ref().map_or_else(
-                || {
-                    wrap_error_page(
-                        &ctx,
+            RenderedFragment::capture(|inner_sink| match self.inner.as_ref() {
+                None => wrap_error_page(
+                    &ctx,
+                    |s| {
                         ctx.render(
                             ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
-                        ),
-                    )
-                },
-                |inner| inner.render(ctx),
-            )
+                            s,
+                        );
+                    },
+                    inner_sink,
+                ),
+                Some(inner) => inner.render(ctx, inner_sink),
+            })
         });
         let mut live = Vec::new();
         if ctx.viewer().is_some() {
@@ -132,7 +135,7 @@ impl PanelPage {
             tracked: self.status() != Some(404),
             live: Some(live),
         }
-        .render(&ctx, content)
+        .render(&ctx, content, sink);
     }
 }
 
@@ -153,11 +156,16 @@ pub(in crate::fly::panel) struct Shell<'a> {
     pub tab_title: Option<String>,
     /// `false` 的页面（记录不存在）不带多标签页栏，打开它不会在栏里留下标签。
     pub tracked: bool,
-    pub live: Option<Vec<Html>>,
+    pub live: Option<Vec<SchemaNode>>,
 }
 
 impl Shell<'_> {
-    pub(in crate::fly::panel) fn render(self, ctx: &RenderCtx<'_>, content: Html) -> Html {
+    pub(in crate::fly::panel) fn render(
+        self,
+        ctx: &RenderCtx<'_>,
+        content: impl RenderSsr,
+        sink: &mut RenderSink<'_>,
+    ) {
         let topbar = ctx.viewer().map(|viewer| TopbarCtx {
             viewer,
             profile: self.profile,
@@ -239,11 +247,12 @@ impl Shell<'_> {
                 layout = layout.topbar_end(item);
             }
         }
-        let mut shell = HtmlDiv::new().class("kxed-fly");
+        sink.buf.push_static("<div class=\"kxed-fly\">");
         if offline_notice {
-            shell = shell.child(ctx.render(OfflineNotice::make()));
+            ctx.render(OfflineNotice::make(), sink);
         }
-        shell.child(ctx.render(layout)).to_html()
+        ctx.render(layout, sink);
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -285,16 +294,25 @@ pub(in crate::fly::panel) fn resolve_app_launcher_url(
 pub(in crate::fly::panel) fn wrap_impersonation_banner(
     ctx: &RenderCtx<'_>,
     topbar: Option<&TopbarCtx<'_>>,
-    content: Html,
-) -> Html {
-    match topbar.and_then(|topbar| topbar.impersonation_banner(ctx)) {
-        Some(banner) => HtmlDiv::new()
-            .class("kxed-fly-impersonating")
-            .child(banner)
-            .child(content)
-            .to_html(),
-        None => content,
+    content: impl RenderSsr,
+) -> SchemaNode {
+    let mut has_banner = false;
+    let banner = topbar.map(|topbar| {
+        RenderedFragment::capture(|sink| {
+            has_banner = topbar.render_impersonation_banner(ctx, sink);
+        })
+    });
+    if has_banner {
+        let banner = banner.unwrap_or_default();
+        return RenderedFragment::capture(|sink| {
+            sink.buf.push_static("<div class=\"kxed-fly-impersonating\">");
+            banner.render_to(sink);
+            content.render_to(sink);
+            sink.buf.push_static("</div>");
+        })
+        .into_node();
     }
+    RenderedFragment::capture(|sink| content.render_to(sink)).into_node()
 }
 
 /// 供 `PanelLayout` 与 `AppLayout` 共用的宿主顶栏右侧工具项装配：可选时区切换、语言切换、自定义 `topbar_items` 与账户菜单。
@@ -303,7 +321,7 @@ pub(in crate::fly::panel) fn host_topbar_end_items(
     ctx: &RenderCtx<'_>,
     topbar: &TopbarCtx<'_>,
     include_timezone: bool,
-) -> Vec<Html> {
+) -> Vec<SchemaNode> {
     let mut items = Vec::new();
     if include_timezone {
         if let Some(switcher) = &shared.timezone_switcher {
@@ -311,10 +329,12 @@ pub(in crate::fly::panel) fn host_topbar_end_items(
         }
     }
     if let Some(switcher) = &shared.locale_switcher {
-        items.push(switcher.render(ctx));
+        if let Some(node) = switcher.render(ctx) {
+            items.push(node);
+        }
     }
     for item in &shared.topbar_items {
-        items.push(item(ctx, topbar));
+        items.push(RenderedFragment::capture(|sink| item(ctx, topbar, sink)).into_node());
     }
     if shared.account_menu {
         items.extend(topbar.account_menu(ctx));

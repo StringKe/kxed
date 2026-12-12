@@ -202,7 +202,7 @@ async fn the_default_list_table_has_a_column_per_form_field() {
         .mount("/draft-notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
     assert!(
         html.contains(">Title<") && html.contains(">Status<"),
         "{html}"
@@ -223,7 +223,7 @@ async fn a_list_without_any_row_operation_has_no_actions_column() {
             .mount("/draft-notes", None, Viewer::anonymous())
             .await
             .unwrap();
-        let html = mounted.html.__rendered();
+        let html = mounted.html.as_str();
         assert!(html.contains(">Plan<"), "{html}");
         assert_eq!(html.contains("kxed-table-fixed-end"), expected, "{html}");
     }
@@ -232,7 +232,7 @@ async fn a_list_without_any_row_operation_has_no_actions_column() {
 #[test]
 fn the_default_infolist_lists_the_form_fields() {
     let record = json!({"title": "Plan", "status": "draft", "owner": "owner-7"});
-    let html = Drafts::infolist(&record).render().into_string();
+    let html = Drafts::infolist(&record).render_to_string();
     assert!(html.contains("Plan") && html.contains("Status"), "{html}");
     assert!(!html.contains("owner-7"), "{html}");
 }

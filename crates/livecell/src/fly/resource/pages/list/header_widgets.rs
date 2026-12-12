@@ -1,10 +1,10 @@
 //! 列表页顶部筛选联动汇总（`ExposesTableToWidgets` 语义）：顶部统计卡片接收当前列表 `TableQuery` 并随筛选/搜索/写操作实时重算。
 
 use super::ListPage;
-use crate::elements::{HtmlDiv, ToHtml};
 use crate::fly::resource::{ResourceContract, ResourceError};
 use crate::sdui::{
-    ClosureCtx, ComponentFuture, Html, RenderCtx, Stat, StatWidget, TableQuery, Viewer, Widgets,
+    ClosureCtx, ComponentFuture, RenderCtx, RenderSink, SchemaComponent, Stat, StatWidget,
+    TableQuery, Viewer, Widgets,
 };
 use std::future::Future;
 
@@ -51,10 +51,12 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
         }
     }
 
-    pub(super) fn render(&self, ctx: RenderCtx<'_>) -> Option<Html> {
-        let widgets = self.widgets.as_ref()?;
+    pub(super) fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(widgets) = self.widgets.as_ref() else {
+            return;
+        };
         if widgets.is_empty() {
-            return None;
+            return;
         }
         let closure_ctx = match (ctx.schema_state(), ctx.viewer()) {
             (Some(state), Some(viewer)) => ClosureCtx::for_render(
@@ -67,13 +69,10 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
             _ => ClosureCtx::with_validation("", None, ctx.validation_errors()),
         }
         .with_page_language(ctx);
-        Some(
-            HtmlDiv::new()
-                .class("kxed-list-header-widgets")
-                .data("kxed-header-widgets", "true")
-                .child(widgets.render_with_context(&closure_ctx))
-                .to_html(),
-        )
+        sink.buf
+            .push_static("<div class=\"kxed-list-header-widgets\" data-kxed-header-widgets=\"true\">");
+        widgets.render_schema(&closure_ctx, sink);
+        sink.buf.push_static("</div>");
     }
 }
 
@@ -124,10 +123,10 @@ impl<R: ResourceContract> ListPage<R> {
             .await;
     }
 
-    pub(super) fn render_header_widgets(&self, ctx: RenderCtx<'_>) -> Option<Html> {
+    pub(super) fn render_header_widgets(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.error.is_some() || self.trash {
-            return None;
+            return;
         }
-        self.header_widgets.render(ctx)
+        self.header_widgets.render(ctx, sink);
     }
 }

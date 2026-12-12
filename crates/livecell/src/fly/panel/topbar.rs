@@ -1,12 +1,12 @@
 //! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。持有会话 CSRF 令牌时「退出登录」直接提交 POST 表单一键退出，缺令牌时回退确认页链接；成员租户多于一个时另挂租户切换器。
 
 use super::access::ErasedPanelAccess;
-use super::hook_runtime::wrap_shell_slot;
+use super::hook_runtime::{wrap_shell_slot, RenderedFragment};
 use super::{AccountLinks, PanelDefaults, ViewerTimezone};
 use crate::hooks::ShellHook;
 use crate::sdui::{
-    Alert, Html, Link, MessageArg, PostForm, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher,
-    UserMenu, Viewer, ViewerProfile, ViewerTenant,
+    Alert, ClosureCtx, Link, MessageArg, PostForm, RenderCtx, RenderSink, SchemaNode, SchemaRender,
+    TenantChoice, TenantSwitcher, UserMenu, Viewer, ViewerProfile, ViewerTenant,
 };
 use kxed_utils::codec::encode_url_component;
 
@@ -54,7 +54,7 @@ impl<'a> TopbarCtx<'a> {
 
     /// 缺省账户菜单的各个顶栏槽位：租户切换器（成员租户多于一个时）与用户菜单，链接都带回本页地址。
     /// `without_account_menu()` 之后自己在 `topbar_item` 里组合菜单时用它；没有账户地址或 viewer 未登录时为空。
-    pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
+    pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<SchemaNode> {
         match self.links {
             Some(links) if self.viewer.is_authenticated() => {
                 let fallback_tokens = self
@@ -75,6 +75,14 @@ impl<'a> TopbarCtx<'a> {
         }
     }
 
+    /// 直接把缺省账户菜单的各个顶栏槽位渲染到 `sink`。
+    pub fn render_account_menu(&self, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        let closure_ctx = ClosureCtx::empty();
+        for node in self.account_menu(ctx) {
+            node.render(&closure_ctx, sink);
+        }
+    }
+
     /// 菜单头显示角色的称呼：`PanelAccess::role_label` 给了文案时按页面语言解析，没给时是存下的角色名。
     fn labelled_profile(&self, ctx: &RenderCtx<'_>) -> ViewerProfile {
         let mut profile = self.profile.clone();
@@ -86,11 +94,15 @@ impl<'a> TopbarCtx<'a> {
         profile
     }
 
-    /// 模拟登录期间放在内容区最上方的横幅：写出正在以谁的身份操作，带「退出模拟」链到确认页；不在模拟或没有账户地址时为 `None`。
-    pub(super) fn impersonation_banner(&self, ctx: &RenderCtx<'_>) -> Option<Html> {
-        let links = self
-            .links
-            .filter(|_| self.viewer.impersonator().is_some())?;
+    /// 模拟登录期间放在内容区最上方的横幅：写出正在以谁的身份操作，带「退出模拟」链到确认页；不在模拟或没有账户地址时返回 `false`。
+    pub(super) fn render_impersonation_banner(
+        &self,
+        ctx: &RenderCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) -> bool {
+        let Some(links) = self.links.filter(|_| self.viewer.impersonator().is_some()) else {
+            return false;
+        };
         let name = self
             .profile
             .display_name
@@ -102,7 +114,8 @@ impl<'a> TopbarCtx<'a> {
         let args = vec![("user", MessageArg::from(name))];
         let title = crate::fly::i18n::msg_with("fly-panel-impersonating", args);
         let exit = link("fly-account-stop-impersonating-title", stop).button();
-        Some(ctx.render(Alert::warning(title).banner().actions([exit])))
+        ctx.render(Alert::warning(title).banner().actions([exit]), sink);
+        true
     }
 }
 
@@ -115,19 +128,26 @@ impl AccountLinks {
         api_tokens_url: Option<&str>,
         account_tokens_url: Option<&str>,
         csrf_token: Option<&str>,
-    ) -> Vec<Html> {
+    ) -> Vec<SchemaNode> {
         let back = format!("return_to={}", encode_url_component(return_to));
         let mut slots = Vec::new();
         let mut menu = UserMenu::from_profile(profile)
             .key("fly-account")
             .align_end();
         if profile.menu_tenants.len() > 1 {
-            slots.push(wrap_shell_slot(
-                ctx,
-                ShellHook::TenantMenuBefore,
-                ctx.render(self.tenant_switcher(profile, &back)),
-                ShellHook::TenantMenuAfter,
-            ));
+            let switcher = self.tenant_switcher(profile, &back);
+            slots.push(
+                RenderedFragment::capture(|sink| {
+                    wrap_shell_slot(
+                        ctx,
+                        ShellHook::TenantMenuBefore,
+                        |s| ctx.render(switcher, s),
+                        ShellHook::TenantMenuAfter,
+                        sink,
+                    );
+                })
+                .into_node(),
+            );
         } else if let Some(tenant) = profile.current_tenant() {
             menu = menu.subtitle(tenant.name.clone());
         }
@@ -163,12 +183,18 @@ impl AccountLinks {
                 format!("{}?{back}", self.logout),
             )),
         };
-        slots.push(wrap_shell_slot(
-            ctx,
-            ShellHook::UserMenuBefore,
-            ctx.render(menu),
-            ShellHook::UserMenuAfter,
-        ));
+        slots.push(
+            RenderedFragment::capture(|sink| {
+                wrap_shell_slot(
+                    ctx,
+                    ShellHook::UserMenuBefore,
+                    |s| ctx.render(menu, s),
+                    ShellHook::UserMenuAfter,
+                    sink,
+                );
+            })
+            .into_node(),
+        );
         slots
     }
 

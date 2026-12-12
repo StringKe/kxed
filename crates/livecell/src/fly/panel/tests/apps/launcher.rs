@@ -38,7 +38,7 @@ async fn render_panel_with_launcher(
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    page.html.__rendered().to_string()
+    page.html
 }
 
 #[tokio::test]
@@ -141,7 +141,7 @@ async fn mix_layout_renders_topbar_launcher_and_switcher_without_sidebar_duplica
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.__rendered();
+    let html = page.html.as_str();
     let bar = topbar(html);
     let sidebar = aside(html);
 
@@ -195,7 +195,7 @@ async fn top_and_side_layouts_render_launcher_and_place_app_switcher_correctly()
         .mount("/admin/work", None, viewer.clone())
         .await
         .unwrap();
-    let top_html = top_page.html.__rendered();
+    let top_html = top_page.html.as_str();
     let top_bar = topbar(top_html);
     let top_drawer = aside(top_html);
 
@@ -233,7 +233,7 @@ async fn top_and_side_layouts_render_launcher_and_place_app_switcher_correctly()
         .mount("/admin/work", None, viewer)
         .await
         .unwrap();
-    let side_html = side_page.html.__rendered();
+    let side_html = side_page.html.as_str();
     let side_bar = topbar(side_html);
     let side_aside = aside(side_html);
 

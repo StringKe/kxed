@@ -1,6 +1,7 @@
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, RenderCtx, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, RenderCtx, RenderSink,
+    Viewer,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,8 +27,8 @@ impl LiveComponent for Stalling {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Stalling page")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("Stalling page");
     }
 
     async fn drop_component(&mut self) -> LiveResult {

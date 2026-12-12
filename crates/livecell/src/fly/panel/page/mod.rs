@@ -10,10 +10,10 @@ use super::notifications::Inbox;
 use super::{navigation, search, AppLink, Crumb, Factory, Shared, ViewerTimezone};
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
-    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Html, Language,
+    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Language,
     LiveComponent, LiveErrorKind, LiveResult, LiveResultExt, MountCtx, Navigation, QueryCtx,
-    RenderCtx, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage, Viewer,
-    ViewerProfile,
+    RenderCtx, RenderSink, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage,
+    Viewer, ViewerProfile,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -301,8 +301,8 @@ impl LiveComponent for PanelPage {
         future
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        self.render_shell(ctx)
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.render_shell(ctx, sink);
     }
 
     fn schema_state(&self) -> Value {

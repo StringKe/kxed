@@ -96,7 +96,7 @@ fn restores_form_values<R: ResourceContract>(
     let schema_ctx =
         ClosureCtx::for_render(&errors, record, ctx.viewer(), RenderOperation::Mount, false)
             .with_language(ctx.locale(), ctx.catalog());
-    let (_, registered) = rendered::collect(|| R::form().render(&schema_ctx));
+    let (_, registered) = rendered::collect(|| R::form().render_to_string(&schema_ctx));
     if updates.iter().any(|(path, _)| {
         !matches!(
             registered.get(*path),

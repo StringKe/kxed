@@ -4,7 +4,8 @@ use super::{
 };
 use crate::hooks::{RenderHookCtx, RenderHookRegistration, RenderHookRegistry, RenderHookSlot};
 use crate::sdui::{
-    ComponentBox, Html, IntoClosure, LiveComponent, RenderCtx, RouteSkeleton, Viewer,
+    ComponentBox, LiveComponent, RenderCtx, RenderSink, RouteSkeleton, SchemaComponent, SchemaNode,
+    Viewer,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -36,7 +37,7 @@ impl Panel {
     /// 在统一 RenderHook 注册表中注册渲染钩子（支持 `DocumentHook` / `ShellHook` / `PageHook` 等全部槽位）。
     pub fn with_render_hook<F>(mut self, slot: impl Into<RenderHookSlot>, handler: F) -> Self
     where
-        F: Fn(&RenderHookCtx<'_>) -> Option<Html> + Send + Sync + 'static,
+        F: Fn(&RenderHookCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
     {
         Arc::make_mut(&mut self.shared.render_hooks).register(slot, handler);
         self
@@ -57,7 +58,7 @@ impl Panel {
     /// 要换掉缺省菜单时先 `without_account_menu()`，再在这里用 [`TopbarCtx::account_menu`] 取它的槽位与自己的条目组合，链接同样带回本页地址。
     pub fn topbar_item(
         mut self,
-        render: impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync + 'static,
+        render: impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync + 'static,
     ) -> Self {
         self.shared.topbar_items.push(Arc::new(render));
         self
@@ -84,8 +85,10 @@ impl Panel {
     }
 
     /// 在侧栏底部追加内容（如版本号、环境标识或辅助链接），可多次调用。
-    pub fn sidebar_footer(mut self, content: impl IntoClosure<Html>) -> Self {
-        self.shared.sidebar_footers.push(content.into_closure());
+    pub fn sidebar_footer(mut self, content: impl SchemaComponent) -> Self {
+        self.shared
+            .sidebar_footers
+            .push(SchemaNode::component(content));
         self
     }
 

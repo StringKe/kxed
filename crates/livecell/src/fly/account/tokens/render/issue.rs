@@ -1,41 +1,39 @@
 use super::super::page::{ApiTokensPage, ACTION_ISSUE};
 use super::super::{expiry_choices, AbilityOption, MAX_API_TOKEN_NAME_CHARS};
-use crate::sdui::elements::{
-    HtmlButton, HtmlCode, HtmlDiv, HtmlFieldset, HtmlForm, HtmlH2, HtmlInput, HtmlLabel,
-    HtmlLegend, HtmlP, HtmlSection, HtmlSpan, ToHtml,
-};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
-use crate::sdui::{Html, MessageArg, RenderCtx};
+use crate::sdui::{MessageArg, RenderCtx, RenderSink};
 
-pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
+pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
     let max_days = page.service.max_expiry_days();
     let choices = expiry_choices(max_days);
-    let mut name_input = HtmlInput::new()
-        .class("kxed-input")
-        .r#type("text")
-        .attr("id", "kxed-fly-pat-name")
-        .attr("name", "name")
-        .attr("value", &page.name)
-        .attr("placeholder", t("fly-api-tokens-name-placeholder"))
-        .attr("maxlength", MAX_API_TOKEN_NAME_CHARS.to_string())
-        .attr("autocomplete", "off")
-        .attr("data-1p-ignore", "true")
-        .data("livecell-model", "field:name");
-    if page.impersonating {
-        name_input = name_input.attr("disabled", "");
-    }
-    let name_field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .class("kxed-label")
-                .attr("for", "kxed-fly-pat-name")
-                .child(Html::text(&t("fly-api-tokens-name"))),
-        )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(name_input));
 
-    let abilities_block = render_abilities_block(page, ctx);
+    sink.buf
+        .push_static("<section class=\"kxed-fly-pat-card\"><h2>");
+    sink.buf.push_escaped(&t("fly-api-tokens-create-heading"));
+    sink.buf
+        .push_static("</h2><form class=\"kxed-fly-pat-form\" data-livecell-submit=\"");
+    sink.buf.push_attr_escaped(ACTION_ISSUE);
+    sink.buf
+        .push_static("\"><div class=\"kxed-fly-pat-inline-fields\">");
+
+    sink.buf
+        .push_static("<div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-name\">");
+    sink.buf.push_escaped(&t("fly-api-tokens-name"));
+    sink.buf
+        .push_static("</label><div class=\"kxed-input-wrap\"><input class=\"kxed-input\" type=\"text\" id=\"kxed-fly-pat-name\" name=\"name\" value=\"");
+    sink.buf.push_attr_escaped(&page.name);
+    sink.buf.push_static("\" placeholder=\"");
+    sink.buf
+        .push_attr_escaped(&t("fly-api-tokens-name-placeholder"));
+    sink.buf.push_static("\" maxlength=\"");
+    sink.buf.push_usize(MAX_API_TOKEN_NAME_CHARS);
+    sink.buf
+        .push_static("\" autocomplete=\"off\" data-1p-ignore=\"true\" data-livecell-model=\"field:name\"");
+    if page.impersonating {
+        sink.buf.push_static(" disabled");
+    }
+    sink.buf.push_static("></div></div>");
 
     let expires_label = t("fly-api-tokens-expires-in");
     let expiry_options = choices.into_iter().map(|days| {
@@ -46,130 +44,105 @@ pub(super) fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
         );
         SimpleOption::new(days.to_string(), label)
     });
-    let select = SimpleSelect::new(&expires_label, page.expires_in_days.to_string())
+    sink.buf
+        .push_static("<div class=\"kxed-field\"><label class=\"kxed-label\" for=\"kxed-fly-pat-expiry\">");
+    sink.buf.push_escaped(&expires_label);
+    sink.buf.push_static("</label>");
+    SimpleSelect::new(&expires_label, page.expires_in_days.to_string())
         .id("kxed-fly-pat-expiry")
         .name("expires_in_days")
         .model("field:expires_in_days")
         .disabled_if(page.impersonating)
         .options(expiry_options)
-        .render();
-    let expiry_field = HtmlDiv::new()
-        .class("kxed-field")
-        .child(
-            HtmlLabel::new()
-                .class("kxed-label")
-                .attr("for", "kxed-fly-pat-expiry")
-                .child(Html::text(&expires_label)),
-        )
-        .child(select);
+        .render(sink);
+    sink.buf.push_static("</div></div>");
 
-    let mut submit = HtmlButton::new()
-        .r#type("submit")
-        .class("kxed-button kxed-color-primary")
-        .child(Html::text(&t("fly-api-tokens-create")));
+    render_abilities_block(page, ctx, sink);
+
+    sink.buf
+        .push_static("<button type=\"submit\" class=\"kxed-button kxed-color-primary\"");
     if page.impersonating {
-        submit = submit.attr("disabled", "");
+        sink.buf.push_static(" disabled");
     }
-
-    let inline_fields = HtmlDiv::new()
-        .class("kxed-fly-pat-inline-fields")
-        .child(name_field)
-        .child(expiry_field);
-
-    let form = HtmlForm::new()
-        .class("kxed-fly-pat-form")
-        .data("livecell-submit", ACTION_ISSUE)
-        .child(inline_fields)
-        .child(abilities_block)
-        .child(submit);
-
-    HtmlSection::new()
-        .class("kxed-fly-pat-card")
-        .child(HtmlH2::new().child(Html::text(&t("fly-api-tokens-create-heading"))))
-        .child(form)
-        .to_html()
+    sink.buf.push_static(">");
+    sink.buf.push_escaped(&t("fly-api-tokens-create"));
+    sink.buf.push_static("</button></form></section>");
 }
 
-fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
+fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);
     if page.abilities.is_empty() {
-        return HtmlP::new()
-            .class("kxed-account-note")
-            .child(Html::text(&t("fly-api-tokens-abilities-full-hint")))
-            .to_html();
+        sink.buf.push_static("<p class=\"kxed-account-note\">");
+        sink.buf
+            .push_escaped(&t("fly-api-tokens-abilities-full-hint"));
+        sink.buf.push_static("</p>");
+        return;
     }
     let select_all_label = t("fly-api-tokens-select-all");
     let deselect_all_label = t("fly-api-tokens-deselect-all");
     let other_group_label = t("fly-api-tokens-other-group");
     let has_groups = page.abilities.iter().any(|a| a.group.is_some());
-    let render_ability = |(index, ability): (usize, &AbilityOption)| {
+    let render_ability = |index: usize, ability: &AbilityOption, sink: &mut RenderSink<'_>| {
         let input_id = format!("kxed-fly-pat-ability-{index}");
-        let mut checkbox = HtmlInput::new()
-            .class("kxed-checkbox")
-            .r#type("checkbox")
-            .attr("id", &input_id)
-            .attr("name", "abilities")
-            .attr("value", &ability.code)
-            .data("livecell-model", "field:abilities")
-            .data("livecell-value", "array")
-            .data("livecell-events", "change");
+        sink.buf
+            .push_static("<label class=\"kxed-fly-pat-ability\" for=\"");
+        sink.buf.push_attr_escaped(&input_id);
+        sink.buf
+            .push_static("\"><input class=\"kxed-checkbox\" type=\"checkbox\" id=\"");
+        sink.buf.push_attr_escaped(&input_id);
+        sink.buf.push_static("\" name=\"abilities\" value=\"");
+        sink.buf.push_attr_escaped(&ability.code);
+        sink.buf.push_static(
+            "\" data-livecell-model=\"field:abilities\" data-livecell-value=\"array\" data-livecell-events=\"change\"",
+        );
         if page.selected_abilities.contains(&ability.code) {
-            checkbox = checkbox.attr("checked", "");
+            sink.buf.push_static(" checked");
         }
         if page.impersonating {
-            checkbox = checkbox.attr("disabled", "");
+            sink.buf.push_static(" disabled");
         }
-        let head = HtmlDiv::new()
-            .class("kxed-fly-pat-ability-head")
-            .child(
-                HtmlSpan::new()
-                    .class("kxed-fly-pat-ability-label")
-                    .child(Html::text(&ability.label)),
-            )
-            .child(
-                HtmlCode::new()
-                    .class("kxed-fly-pat-ability-code")
-                    .child(Html::text(&ability.code)),
-            );
-        let mut body = HtmlDiv::new()
-            .class("kxed-fly-pat-ability-body")
-            .child(head);
+        sink.buf
+            .push_static("><div class=\"kxed-fly-pat-ability-body\"><div class=\"kxed-fly-pat-ability-head\"><span class=\"kxed-fly-pat-ability-label\">");
+        sink.buf.push_escaped(&ability.label);
+        sink.buf
+            .push_static("</span><code class=\"kxed-fly-pat-ability-code\">");
+        sink.buf.push_escaped(&ability.code);
+        sink.buf.push_static("</code></div>");
         if !ability.description.is_empty() {
-            body = body.child(
-                HtmlP::new()
-                    .class("kxed-fly-pat-ability-desc")
-                    .child(Html::text(&ability.description)),
-            );
+            sink.buf
+                .push_static("<p class=\"kxed-fly-pat-ability-desc\">");
+            sink.buf.push_escaped(&ability.description);
+            sink.buf.push_static("</p>");
         }
-        HtmlLabel::new()
-            .class("kxed-fly-pat-ability")
-            .attr("for", &input_id)
-            .child(checkbox)
-            .child(body)
-            .to_html()
+        sink.buf.push_static("</div></label>");
     };
-    let make_toggle = |all_selected: bool| {
-        let mut btn = HtmlButton::new()
-            .r#type("button")
-            .class("kxed-button kxed-button-ghost kxed-button-xs kxed-fly-pat-group-toggle")
-            .data("kxed-pat-group-toggle", "true")
-            .data("label-select-all", &select_all_label)
-            .data("label-deselect-all", &deselect_all_label)
-            .aria("pressed", if all_selected { "true" } else { "false" })
-            .child(Html::text(if all_selected {
-                &deselect_all_label
-            } else {
-                &select_all_label
-            }));
+    let render_toggle = |all_selected: bool, sink: &mut RenderSink<'_>| {
+        sink.buf.push_static(
+            "<button type=\"button\" class=\"kxed-button kxed-button-ghost kxed-button-xs kxed-fly-pat-group-toggle\" data-kxed-pat-group-toggle=\"true\" data-label-select-all=\"",
+        );
+        sink.buf.push_attr_escaped(&select_all_label);
+        sink.buf.push_static("\" data-label-deselect-all=\"");
+        sink.buf.push_attr_escaped(&deselect_all_label);
+        sink.buf.push_static("\" aria-pressed=\"");
+        sink.buf
+            .push_static(if all_selected { "true" } else { "false" });
+        sink.buf.push_static("\"");
         if page.impersonating {
-            btn = btn.attr("disabled", "");
+            sink.buf.push_static(" disabled");
         }
-        btn.to_html()
+        sink.buf.push_static(">");
+        sink.buf.push_escaped(if all_selected {
+            &deselect_all_label
+        } else {
+            &select_all_label
+        });
+        sink.buf.push_static("</button>");
     };
 
-    let mut fieldset = HtmlFieldset::new()
-        .class("kxed-fly-pat-abilities")
-        .child(HtmlLegend::new().child(Html::text(&t("fly-api-tokens-abilities"))));
+    sink.buf
+        .push_static("<fieldset class=\"kxed-fly-pat-abilities\"><legend>");
+    sink.buf.push_escaped(&t("fly-api-tokens-abilities"));
+    sink.buf.push_static("</legend>");
 
     if has_groups {
         type AbilityGroup<'a> = (Option<&'a str>, Vec<(usize, &'a AbilityOption)>);
@@ -182,62 +155,48 @@ fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
                 groups.push((key, vec![(index, ability)]));
             }
         }
-        let rendered_groups = groups.into_iter().map(|(group_name, items)| {
+        sink.buf.push_static("<p class=\"kxed-account-note\">");
+        sink.buf
+            .push_escaped(&t("fly-api-tokens-abilities-optional-hint"));
+        sink.buf
+            .push_static("</p><div class=\"kxed-fly-pat-ability-groups\">");
+        for (group_name, items) in groups {
             let title = group_name.unwrap_or(&other_group_label);
             let all_selected = !items.is_empty()
                 && items
                     .iter()
                     .all(|(_, a)| page.selected_abilities.contains(&a.code));
-            let header = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-group-header")
-                .child(
-                    HtmlSpan::new()
-                        .class("kxed-fly-pat-ability-group-title")
-                        .child(Html::text(title)),
-                )
-                .child(make_toggle(all_selected));
-            let grid = HtmlDiv::new()
-                .class("kxed-fly-pat-ability-grid")
-                .children(items.into_iter().map(&render_ability));
-            HtmlDiv::new()
-                .class("kxed-fly-pat-ability-group")
-                .child(header)
-                .child(grid)
-                .to_html()
-        });
-        fieldset = fieldset
-            .child(
-                HtmlP::new()
-                    .class("kxed-account-note")
-                    .child(Html::text(&t("fly-api-tokens-abilities-optional-hint"))),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-fly-pat-ability-groups")
-                    .children(rendered_groups),
-            );
+            sink.buf
+                .push_static("<div class=\"kxed-fly-pat-ability-group\"><div class=\"kxed-fly-pat-ability-group-header\"><span class=\"kxed-fly-pat-ability-group-title\">");
+            sink.buf.push_escaped(title);
+            sink.buf.push_static("</span>");
+            render_toggle(all_selected, sink);
+            sink.buf
+                .push_static("</div><div class=\"kxed-fly-pat-ability-grid\">");
+            for (index, ability) in items {
+                render_ability(index, ability, sink);
+            }
+            sink.buf.push_static("</div></div>");
+        }
+        sink.buf.push_static("</div>");
     } else {
         let all_selected = !page.abilities.is_empty()
             && page
                 .abilities
                 .iter()
                 .all(|a| page.selected_abilities.contains(&a.code));
-        fieldset = fieldset
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-fly-pat-abilities-head")
-                    .child(
-                        HtmlP::new()
-                            .class("kxed-account-note")
-                            .child(Html::text(&t("fly-api-tokens-abilities-optional-hint"))),
-                    )
-                    .child(make_toggle(all_selected)),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class("kxed-fly-pat-ability-grid")
-                    .children(page.abilities.iter().enumerate().map(&render_ability)),
-            );
+        sink.buf
+            .push_static("<div class=\"kxed-fly-pat-abilities-head\"><p class=\"kxed-account-note\">");
+        sink.buf
+            .push_escaped(&t("fly-api-tokens-abilities-optional-hint"));
+        sink.buf.push_static("</p>");
+        render_toggle(all_selected, sink);
+        sink.buf
+            .push_static("</div><div class=\"kxed-fly-pat-ability-grid\">");
+        for (index, ability) in page.abilities.iter().enumerate() {
+            render_ability(index, ability, sink);
+        }
+        sink.buf.push_static("</div>");
     }
-    fieldset.to_html()
+    sink.buf.push_static("</fieldset>");
 }

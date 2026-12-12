@@ -19,8 +19,6 @@ async fn edit_page(query: Option<&str>) -> String {
         .await
         .unwrap()
         .html
-        .__rendered()
-        .to_string()
 }
 
 fn breadcrumb(html: &str) -> &str {

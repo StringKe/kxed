@@ -9,8 +9,8 @@ use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
-    cell_text, Action, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, Html, Link,
-    LiveError, LiveResult, MessageArg, RouteSkeleton, SchemaComponent, Size, Table,
+    cell_text, Action, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, Link, LiveError,
+    LiveResult, MessageArg, RenderSink, RouteSkeleton, SchemaComponent, Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -217,10 +217,10 @@ struct RestoreRow {
 }
 
 impl SchemaComponent for RestoreRow {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let id = cell_text(ctx.get(self.key_field));
         if id.is_empty() || !self.allowed.contains(&id) {
-            return Html::default();
+            return;
         }
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore"))
@@ -228,7 +228,7 @@ impl SchemaComponent for RestoreRow {
             .size(Size::Sm)
             .key(format!("{ACTION_RESTORE}:{id}"))
             .arguments([Value::String(id)])
-            .render_schema(ctx)
+            .render_schema(ctx, sink);
     }
 }
 
@@ -238,19 +238,19 @@ struct RestoreSelection {
 }
 
 impl SchemaComponent for RestoreSelection {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(ids) = ctx.get("selected").and_then(Value::as_array) else {
-            return Html::default();
+            return;
         };
         let granted = ids
             .iter()
             .all(|id| id.as_str().is_some_and(|id| self.allowed.contains(id)));
         if ids.is_empty() || !granted {
-            return Html::default();
+            return;
         }
         Action::make(ACTION_RESTORE)
             .label(msg("fly-restore-selected"))
             .key(ACTION_RESTORE)
-            .render_schema(ctx)
+            .render_schema(ctx, sink);
     }
 }

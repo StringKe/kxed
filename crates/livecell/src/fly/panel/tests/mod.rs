@@ -26,8 +26,8 @@ mod theme;
 
 use super::{Panel, PanelAccess};
 use crate::sdui::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, QueryCtx,
-    RenderCtx, TopicMessage, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, QueryCtx,
+    RenderCtx, RenderSink, TopicMessage, Viewer,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -98,8 +98,8 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _: RenderCtx<'_>) -> Html {
-        Html::text("Protected workbench")
+    fn render(&self, _: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.buf.push_static("Protected workbench");
     }
 
     async fn drop_component(&mut self) -> LiveResult {

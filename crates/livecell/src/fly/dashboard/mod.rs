@@ -23,7 +23,9 @@ pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 
 use crate::fly::ResourceError;
 use crate::sdui::panel::HelpAction;
-use crate::sdui::{ComponentFuture, Html, PageLanguage, Schema, Stat, StatWidget, Viewer, Widget};
+use crate::sdui::{
+    ComponentFuture, PageLanguage, PreEscaped, Schema, Stat, StatWidget, Viewer, Widget,
+};
 use std::any::Any;
 use std::fmt::Display;
 use std::future::Future;
@@ -36,7 +38,7 @@ pub trait DashboardContract: Send + Sync + 'static {
     fn localized_label(page: &impl PageLanguage) -> String;
 
     /// Panel 侧栏条目的图标，与 `ResourceContract::icon`、`Label::icon` 同名同义；缺省没有，桌面折叠后显示名字首字。
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         None
     }
 

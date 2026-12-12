@@ -16,7 +16,7 @@ use crate::sdui::schema::{Dehydrator, Schema, Validator};
 use crate::sdui::table::{
     FilterTabs, PaginationMode, RecordPage, SharedRecordSource, Table, TableQuery, TableState,
 };
-use crate::sdui::{Html, Link, MountReason, PageLanguage, SearchQuery, Viewer};
+use crate::sdui::{Link, MountReason, PageLanguage, PreEscaped, RenderSink, SearchQuery, Viewer};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -51,7 +51,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         Self::plural_label()
     }
     /// Panel 侧栏里列表条目的图标，例如一段内联 SVG；与 `DashboardContract::icon`、`Label::icon` 同名同义。缺省没有图标，桌面折叠侧栏后条目显示标题首字。
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         None
     }
     /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；
@@ -119,9 +119,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
         Vec::new()
     }
-    fn render_hook(&self, _: ResourceHook, _: &RenderHookCtx<'_>) -> Option<Html> {
-        None
-    }
+    fn render_hook(&self, _: ResourceHook, _: &RenderHookCtx<'_>, _: &mut RenderSink<'_>) {}
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
         Infolist::from_schema(record.clone(), Self::form())

@@ -3,8 +3,8 @@
 use super::{Access, Counter};
 use crate::fly::panel::{Layout, Panel};
 use crate::sdui::{
-    Html, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx,
-    Viewer,
+    LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx,
+    RenderSink, Viewer,
 };
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -28,7 +28,7 @@ async fn mount(runtime: &LivecellRuntime, path: &str) -> Result<String, MountErr
     let page = runtime
         .mount(path, None, Viewer::authenticated("alice"))
         .await?;
-    Ok(page.html.__rendered().to_string())
+    Ok(page.html)
 }
 
 #[tokio::test]
@@ -99,9 +99,7 @@ impl LiveComponent for Gone {
         Err(LiveError::not_found("Order not found"))
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        Html::default()
-    }
+    fn render(&self, _ctx: RenderCtx<'_>, _sink: &mut RenderSink<'_>) {}
 }
 
 fn orders(layout: Layout) -> Panel {
@@ -124,7 +122,7 @@ async fn a_page_that_reports_not_found_renders_the_missing_record_page_inside_th
         .await
         .unwrap();
     assert_eq!(page.chrome.status_or_ok(), 404);
-    let html = page.html.__rendered().to_string();
+    let html = page.html;
     assert!(html.contains("<aside"), "{html}");
     assert!(
         html.contains("Record not found") && html.contains("Order not found"),

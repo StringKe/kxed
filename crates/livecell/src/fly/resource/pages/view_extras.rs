@@ -1,11 +1,12 @@
 //! 详情页扩展能力：主标题一键复制按钮与内嵌关联子表渲染组装。
 
 use super::ViewPage;
-use crate::elements::{HtmlButton, ToHtml};
 use crate::fly::i18n;
 use crate::fly::resource::{hook_bridge, EmbeddedRelation, ResourceContract, ResourcePage};
 use crate::hooks::HookResourcePageKind;
-use crate::sdui::{Html, Language, RenderCtx, SchemaRender, Style, Text};
+use crate::sdui::{
+    render_to_string, Language, Lazy, RenderCtx, RenderSink, SchemaNode, SchemaRender, Style, Text,
+};
 use serde_json::Value;
 
 /// 详情页标题复制配置。
@@ -25,7 +26,7 @@ impl CopyableHeading {
         self.label = Some(label);
     }
 
-    pub(crate) fn render(&self, heading: &str, language: &Language) -> Option<Html> {
+    pub(crate) fn render(&self, heading: &str, language: &Language) -> Option<SchemaNode> {
         if !self.enabled || heading.is_empty() {
             return None;
         }
@@ -37,16 +38,19 @@ impl CopyableHeading {
             Some(_) => copy_word.clone(),
             None => format!("{copy_word} {heading}"),
         };
-        Some(
-            HtmlButton::new()
-                .r#type("button")
-                .class("kxed-copy-button")
-                .data("kxed-copy", heading)
-                .data("livecell-copy", heading)
-                .aria("label", aria_label)
-                .child(Html::text(&copy_word))
-                .to_html(),
-        )
+        let html = render_to_string(|sink| {
+            sink.buf
+                .push_static("<button type=\"button\" class=\"kxed-copy-button\" data-kxed-copy=\"");
+            sink.buf.push_attr_escaped(heading);
+            sink.buf.push_static("\" data-livecell-copy=\"");
+            sink.buf.push_attr_escaped(heading);
+            sink.buf.push_static("\" aria-label=\"");
+            sink.buf.push_attr_escaped(&aria_label);
+            sink.buf.push_static("\">");
+            sink.buf.push_escaped(&copy_word);
+            sink.buf.push_static("</button>");
+        });
+        Some(SchemaNode::raw_html(html))
     }
 }
 
@@ -54,21 +58,33 @@ impl CopyableHeading {
 pub(super) fn render_view_ready<R: ResourceContract>(
     page: &ViewPage<R>,
     ctx: RenderCtx<'_>,
-) -> Html {
+    sink: &mut RenderSink<'_>,
+) {
     let slug = hook_bridge::resource_slug::<R>();
     let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::View, None);
-    let detail = ctx.render(R::detail(&page.record));
     let owner = page.id.as_ref().map(ToString::to_string);
-    let relations = (!page.relations.is_empty())
-        .then(|| {
-            let hooks = hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record);
-            page.relations.render(ctx, owner.as_deref(), hooks)
-        })
-        .flatten();
-    let body = hook_bridge::render_view_body(&page.resource, &ctx, &page.record, detail, relations);
-    let body =
-        crate::fly::resource::prepend_secret_reveal(&ctx, page.revealed_secret.as_ref(), body);
-    page.chrome().render(&ctx, body)
+    let relation_hooks = (!page.relations.is_empty())
+        .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
+    page.chrome().render(
+        &ctx,
+        Lazy(|s| {
+            crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
+            hook_bridge::render_view_body(
+                &page.resource,
+                &ctx,
+                &page.record,
+                Lazy(|detail_sink| ctx.render(R::detail(&page.record), detail_sink)),
+                Lazy(|rel_sink| {
+                    if let Some(hooks) = &relation_hooks {
+                        page.relations
+                            .render(ctx, owner.as_deref(), hooks, rel_sink);
+                    }
+                }),
+                s,
+            );
+        }),
+        sink,
+    );
 }
 
 pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {

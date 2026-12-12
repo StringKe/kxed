@@ -48,7 +48,7 @@ pub(crate) use procedures::unsortable;
 pub use procedures::ResourceProcedures;
 pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;
-pub(crate) use secret_reveal::prepend_secret_reveal;
+pub(crate) use secret_reveal::render_secret_reveal;
 pub use secret_reveal::{
     OneTimeSecret, SecretReveal, SecretRevealStore, ACTION_DISMISS_SECRET, DEFAULT_SECRET_TTL,
 };

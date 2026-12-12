@@ -5,7 +5,7 @@ use super::{
 };
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    ClosureCtx, ComponentEvent, ComponentOperation, Html, Language, MountCtx, TopicMessage,
+    ClosureCtx, ComponentEvent, ComponentOperation, Language, MountCtx, RenderSink, TopicMessage,
     ViewState, Viewer, Widget, WidgetChrome, WidgetStatus,
 };
 use serde_json::Value;
@@ -161,15 +161,15 @@ impl Widget for Hosted {
         self.inner.chrome()
     }
 
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.inner.body(ctx)
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.inner.body(ctx, sink);
     }
 
     fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
         Some(self.status.clone())
     }
 
-    fn skeleton(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        self.inner.skeleton(ctx)
+    fn skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
+        self.inner.skeleton(ctx, sink)
     }
 }

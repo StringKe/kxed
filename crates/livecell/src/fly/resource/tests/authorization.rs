@@ -127,7 +127,7 @@ async fn list_rows_are_authorized_concurrently_not_one_after_another() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(page.html.__rendered().contains("/notes/2/edit"));
+    assert!(page.html.contains("/notes/2/edit"));
     assert_eq!(notes.access_peak(), 2);
 }
 
@@ -139,7 +139,7 @@ async fn a_full_page_keeps_row_and_action_authorization_within_the_concurrency_b
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(page.html.__rendered().contains("/notes/25/edit"));
+    assert!(page.html.contains("/notes/25/edit"));
     assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
     assert_eq!(notes.action_peak(), AUTHORIZE_CONCURRENCY);
 }

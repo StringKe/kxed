@@ -14,8 +14,8 @@ use crate::fly::resource::{
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
-    Color, ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RouteSkeleton, SchemaRender, Style, Text, Viewer,
+    Color, ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
+    LiveResult, MountCtx, RenderCtx, RenderSink, RouteSkeleton, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -320,7 +320,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         )))
     }
 
-    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         if let Some(error) = &self.error {
             let slug = crate::fly::resource::hook_bridge::resource_slug::<R>();
             let ctx = crate::fly::resource::hook_bridge::error_ctx(
@@ -329,11 +329,17 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 crate::hooks::HookResourcePageKind::View,
                 error.page_status(),
             );
-            let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
-            let body = ctx.render(failure_view(error, Some(back), self.location.clone()));
-            return self.chrome().render_outcome(&ctx, body);
+            self.chrome().render_outcome(
+                &ctx,
+                Lazy(|s| {
+                    let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
+                    ctx.render(failure_view(error, Some(back), self.location.clone()), s);
+                }),
+                sink,
+            );
+            return;
         }
-        render_view_ready(self, ctx)
+        render_view_ready(self, ctx, sink);
     }
 
     fn styles(&self) -> Vec<Style> {

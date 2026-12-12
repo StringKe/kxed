@@ -3,7 +3,7 @@
 use super::{Access, Counter};
 use crate::fly::panel::{Label, Layout, Panel};
 use crate::fly::resource::tests::support::Notes;
-use crate::sdui::{Html, LivecellRuntime, RouteSkeleton, Viewer};
+use crate::sdui::{LivecellRuntime, PreEscaped, RouteSkeleton, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -18,7 +18,9 @@ fn grouped(layout: Option<Layout>) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
     let mut panel = Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
         .page("work", "Workbench", counter)
-        .group(Label::new(|_| "Content").icon(Html::text("C")), |panel| {
+        .group(
+            Label::new(|_| "Content").icon(PreEscaped::new("C")),
+            |panel| {
             panel
                 .resource(Notes::seed())
                 .page("drafts", "Drafts", counter)
@@ -35,7 +37,7 @@ async fn html(runtime: &LivecellRuntime, path: &str) -> String {
         .mount(path, None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    page.html.__rendered().to_string()
+    page.html
 }
 
 fn aside(html: &str) -> &str {

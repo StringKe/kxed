@@ -133,7 +133,7 @@ async fn the_list_reads_its_procedure_as_the_page_viewer_and_derives_delete_from
         )
         .await
         .unwrap();
-    let html = mounted.html.__rendered();
+    let html = mounted.html.as_str();
     assert!(html.contains("Lamp") && html.contains("Desk"), "{html}");
     assert!(
         !html.contains("$resource.delete"),

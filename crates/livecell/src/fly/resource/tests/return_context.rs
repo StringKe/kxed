@@ -36,9 +36,7 @@ async fn list_links_carry_the_current_query_into_edit_and_create() {
         .mount("/notes", Some(LIST_QUERY), Viewer::anonymous())
         .await
         .expect("mount list")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let edit = html
         .find("/notes/1/edit?return_to=")
         .map(|start| &html[start..])
@@ -58,9 +56,7 @@ async fn list_links_carry_the_current_query_into_edit_and_create() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .expect("mount plain list")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(plain.contains("href=\"/notes/create\""), "{plain}");
     assert!(!plain.contains("return_to"), "{plain}");
 }
@@ -86,9 +82,7 @@ async fn view_and_failure_pages_keep_the_list_query() {
         .mount("/notes/1", Some(RETURN_TO), Viewer::anonymous())
         .await
         .expect("mount view")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     assert!(
         view.contains(&format!("/notes/1/edit?from=view&amp;{RETURN_TO}")),
         "{view}"
@@ -97,9 +91,7 @@ async fn view_and_failure_pages_keep_the_list_query() {
         .mount("/notes/99", Some(RETURN_TO), Viewer::anonymous())
         .await
         .expect("mount missing record")
-        .html
-        .__rendered()
-        .to_string();
+        .html;
     let extra = &missing[missing.find("kxed-result-extra").expect("result actions")..];
     assert!(extra.contains(&href(&list())), "{missing}");
 }
@@ -125,7 +117,7 @@ async fn an_edit_opened_from_the_detail_cancels_back_to_the_detail_and_deletes_t
         .await
         .expect("mount edit from the list");
     assert!(
-        !direct.html.__rendered().contains("href=\"/notes/1?"),
+        !direct.html.contains("href=\"/notes/1?"),
         "a list entry cancels to the list"
     );
 }

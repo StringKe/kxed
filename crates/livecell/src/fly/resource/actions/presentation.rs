@@ -2,8 +2,8 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::fly::resource::feedback::delete_confirm;
 use crate::fly::resource::ACTION_DELETE;
 use crate::sdui::{
-    cell_text, Action, ClosureCtx, Color, Html, Link, Menu, MenuItem, OverlayPlacement, Popconfirm,
-    RouteSkeleton, SchemaComponent, Size, Table,
+    cell_text, Action, ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm,
+    RenderSink, RouteSkeleton, SchemaComponent, SchemaComponentExt, Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -147,7 +147,7 @@ struct RowActions {
 }
 
 impl SchemaComponent for RowActions {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let id = cell_text(ctx.get(self.key_field));
         if id.is_empty() {
             if !self.actions.is_empty() || !self.record_links.is_empty() || self.delete.is_some() {
@@ -163,17 +163,17 @@ impl SchemaComponent for RowActions {
                     "Fly row actions skipped because record is missing key_field; check ResourceContract::key_field()"
                 );
             }
-            return Html::default();
+            return;
         }
         // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的链接与动作不占平铺名额。
         let record_links = self
             .record_links
             .iter()
             .filter_map(|link| link.link(&id))
-            .map(|link| (link.render_schema(ctx), MenuItem::link(link)));
+            .map(|link| (link.render_schema_with_assets(ctx), MenuItem::link(link)));
         let links = (self.links)().into_iter().map(|link| {
             let link = link.ghost().size(Size::Sm);
-            (link.render_schema(ctx), MenuItem::link(link))
+            (link.render_schema_with_assets(ctx), MenuItem::link(link))
         });
         let actions = self
             .actions
@@ -181,12 +181,15 @@ impl SchemaComponent for RowActions {
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
             .map(|(action, _)| {
                 let action = row_control(action.bound(Some(&id), vec![Value::String(id.clone())]));
-                (action.render_schema(ctx), MenuItem::action(action))
+                (
+                    action.render_schema_with_assets(ctx),
+                    MenuItem::action(action),
+                )
             });
-        let actions: Vec<(Html, MenuItem)> = record_links
+        let actions: Vec<((String, kxed_view::Assets), MenuItem)> = record_links
             .chain(links)
             .chain(actions)
-            .filter(|(html, _)| !html.__rendered().is_empty())
+            .filter(|((html, _), _)| !html.is_empty())
             .collect();
         let delete = self
             .delete
@@ -199,11 +202,11 @@ impl SchemaComponent for RowActions {
         } else {
             ROW_ACTION_LIMIT - 1 - reserved
         };
-        let mut parts = Vec::new();
         let mut folded = Vec::new();
-        for (index, (html, item)) in actions.into_iter().enumerate() {
+        for (index, ((html, assets), item)) in actions.into_iter().enumerate() {
             if index < inline {
-                parts.push(html);
+                sink.buf.push_raw(&html);
+                sink.assets.extend_assets(&assets);
             } else {
                 folded.push(item);
             }
@@ -221,19 +224,16 @@ impl SchemaComponent for RowActions {
             }
         }
         if !folded.is_empty() {
-            parts.push(more(&id, "row").items(folded).render_schema(ctx));
+            more(&id, "row").items(folded).render_schema(ctx, sink);
         }
         if let Some(delete) = delete.filter(|_| !fold_delete) {
-            parts.push(
-                row_delete(delete, &id, "")
-                    .class(WIDE_ONLY)
-                    .render_schema(ctx),
-            );
+            row_delete(delete, &id, "")
+                .class(WIDE_ONLY)
+                .render_schema(ctx, sink);
         }
         if let Some(menu) = narrow_menu {
-            parts.push(menu.render_schema(ctx));
+            menu.render_schema(ctx, sink);
         }
-        Html::fragment(parts)
     }
 }
 
@@ -272,18 +272,18 @@ struct BulkAction {
 }
 
 impl SchemaComponent for BulkAction {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Some(ids) = ctx.get("selected").and_then(Value::as_array) else {
-            return Html::default();
+            return;
         };
         let granted = ids.iter().all(|id| {
             id.as_str()
                 .is_some_and(|id| self.allowed.contains(&Some(id.to_string())))
         });
         if ids.is_empty() || !granted {
-            return Html::default();
+            return;
         }
-        self.action.bound(None, Vec::new()).render_schema(ctx)
+        self.action.bound(None, Vec::new()).render_schema(ctx, sink);
     }
 }
 

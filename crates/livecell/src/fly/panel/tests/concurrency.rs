@@ -119,10 +119,7 @@ async fn panel_navigation_decisions_stay_within_the_authorize_bound() {
         .mount("/admin/probe-0", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    assert!(mounted
-        .html
-        .__rendered()
-        .contains("href=\"/admin/probe-11\""));
+    assert!(mounted.html.contains("href=\"/admin/probe-11\""));
     assert_eq!(gate.peak.load(Ordering::SeqCst), AUTHORIZE_CONCURRENCY);
     assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
 }

@@ -142,7 +142,7 @@ fn html_render_includes_warning_copy_button_dismiss_and_localized_copy() {
 
     let zh_lang = Language::parse("zh-CN").expect("zh-CN");
     let zh_ctx = RenderCtx::new("secret-test", 0).with_locale(zh_lang.locale(), None);
-    let zh_html = card.render(&zh_ctx).into_string();
+    let zh_html = crate::sdui::render_to_string(|sink| card.render(&zh_ctx, sink));
     assert!(zh_html.contains("kxed-secret-reveal"), "{zh_html}");
     assert!(zh_html.contains("仅展示一次"), "{zh_html}");
     assert!(zh_html.contains("API Token"), "{zh_html}");
@@ -159,7 +159,7 @@ fn html_render_includes_warning_copy_button_dismiss_and_localized_copy() {
 
     let en_lang = Language::parse("en").expect("en");
     let en_ctx = RenderCtx::new("secret-test", 0).with_locale(en_lang.locale(), None);
-    let en_html = card.render(&en_ctx).into_string();
+    let en_html = crate::sdui::render_to_string(|sink| card.render(&en_ctx, sink));
     assert!(en_html.contains("Copy this secret now"), "{en_html}");
     assert!(en_html.contains("Shown only once."), "{en_html}");
     assert!(en_html.contains("Copy secret"), "{en_html}");
@@ -167,7 +167,7 @@ fn html_render_includes_warning_copy_button_dismiss_and_localized_copy() {
 
     let hi_lang = Language::parse("hi").expect("hi");
     let hi_ctx = RenderCtx::new("secret-test", 0).with_locale(hi_lang.locale(), None);
-    let hi_html = card.render(&hi_ctx).into_string();
+    let hi_html = crate::sdui::render_to_string(|sink| card.render(&hi_ctx, sink));
     assert!(hi_html.contains("इस गुप्त मान को अभी कॉपी करें"), "{hi_html}");
     assert!(hi_html.contains("केवल एक बार दिखाया जाता है"), "{hi_html}");
 }

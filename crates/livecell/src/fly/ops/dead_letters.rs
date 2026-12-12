@@ -6,7 +6,7 @@ use crate::fly::{
     ActionScope, ResourceAction, ResourceContract, ResourceError, ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, BadgeColumn, Color, DateColumn, Html, PageLanguage, Schema, Table, TableQuery,
+    cell_text, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table, TableQuery,
     TableState, Text, TextColumn, Viewer,
 };
 use serde_json::Value;
@@ -65,7 +65,7 @@ impl ResourceContract for DeadLettersResource {
         text(page, "fly-dead-letters-plural-label", &[])
     }
 
-    fn icon() -> Option<Html> {
+    fn icon() -> Option<PreEscaped<String>> {
         Some(crate::fly::icons::dead_letters())
     }
 

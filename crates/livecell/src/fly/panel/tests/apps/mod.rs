@@ -4,7 +4,7 @@ mod launcher;
 
 use super::{Access, Counter};
 use crate::fly::panel::{AppLink, AppSwitcherMode, Panel};
-use crate::sdui::{Html, LivecellRuntime, Viewer};
+use crate::sdui::{LivecellRuntime, PreEscaped, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -33,7 +33,7 @@ async fn render_panel_with_mode(apps: Vec<AppLink>, mode: Option<AppSwitcherMode
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    page.html.__rendered().to_string()
+    page.html
 }
 
 async fn render_panel(apps: Vec<AppLink>) -> String {
@@ -78,7 +78,7 @@ async fn app_switcher_renders_in_sidebar_with_external_links_and_active_state() 
     let html = render_panel(vec![
         AppLink::new("Orders", "https://orders.example.com/admin")
             .description("Order fulfillment")
-            .icon(Html::text("O"))
+            .icon(PreEscaped::new("O"))
             .active(),
         AppLink::new("Billing", "https://billing.example.com/admin")
             .description("Invoices and payouts"),
