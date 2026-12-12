@@ -1,6 +1,7 @@
 mod json_ld;
 mod render;
 mod tag;
+mod tag_write;
 #[cfg(test)]
 mod tests;
 

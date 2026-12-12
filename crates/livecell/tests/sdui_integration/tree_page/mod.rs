@@ -63,7 +63,10 @@ impl LiveComponent for CategoryPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render(TreeSelect::make("category", &self.tree).label("Category"), sink);
+        ctx.render(
+            TreeSelect::make("category", &self.tree).label("Category"),
+            sink,
+        );
     }
 }
 

@@ -58,7 +58,9 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
 #[test]
 fn viewer_locale_stats_and_entries_format_in_the_page_language() {
     use crate::sdui::i18n::Locale;
-    use crate::sdui::{render_to_string, ClosureCtx, Infolist, NumberEntry, SchemaComponentExt, Stat};
+    use crate::sdui::{
+        render_to_string, ClosureCtx, Infolist, NumberEntry, SchemaComponentExt, Stat,
+    };
     let zh = Locale::parse("zh-CN").unwrap();
     for (locale, usd) in [(Locale::en(), "-$1,234.50"), (zh, "-US$1,234.50")] {
         let ctx = ClosureCtx::empty().with_language(&locale, None);

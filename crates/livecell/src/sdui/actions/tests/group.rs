@@ -53,9 +53,7 @@ fn dropdown_group_items_are_menu_items_with_the_slide_transition() {
 
 #[test]
 fn inline_group_drops_the_trigger_and_the_menu() {
-    let html = ActionGroup::make(two_actions())
-        .inline()
-        .render_to_string();
+    let html = ActionGroup::make(two_actions()).inline().render_to_string();
     assert!(html.contains("class=\"kxed-action-group\""));
     assert!(!html.contains("x-data"));
     assert!(!html.contains("data-livecell-menu"));

@@ -9,7 +9,8 @@ fn main() {
     accepts_complete_contract::<kxed_runtime::task::storage::RedisTaskStore>();
     let config = RedisTaskStoreConfig::default().with_url("valkey://127.0.0.1:6379/0");
     config.validate().unwrap();
-    let _plugin = kxed_runtime::task::TaskPlugin::new(Default::default()).with_redis_storage(config);
+    let _plugin =
+        kxed_runtime::task::TaskPlugin::new(Default::default()).with_redis_storage(config);
     let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "redis://127.0.0.1:6379/0")
         .unwrap();

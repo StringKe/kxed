@@ -1,0 +1,249 @@
+//! 一行的渲染：拖拽把手、展开按钮、行选择、单元格与行动作。树形子行的 `index` 为 None：
+//! 拖拽重排只作用于根行，子行的把手列留空。
+
+mod controls;
+
+use super::Frame;
+use crate::sdui::schema::{ClosureCtx, ElementKind};
+use crate::sdui::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
+use crate::sdui::table::records::Record;
+use crate::sdui::table::state::RowCheckState;
+use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, Lazy, RenderSink};
+use controls::{
+    expand_cell, record_link, reorder_cell, select_cell, tree_toggle, write_lead_td_open,
+};
+
+pub(super) fn render(
+    frame: &Frame<'_>,
+    record: &Record,
+    index: Option<usize>,
+    depth: usize,
+    expanded: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let key = record.key();
+    let check = if frame.check_states.is_empty() {
+        RowCheckState::Unchecked
+    } else {
+        frame
+            .check_states
+            .get(key)
+            .copied()
+            .unwrap_or(RowCheckState::Unchecked)
+    };
+    let row_ctx = frame.ctx.for_record(record.value());
+    let link = if frame.table.rows.record_url.is_some() || frame.table.rows.record_action.is_some()
+    {
+        record_link(frame, &row_ctx, record)
+    } else {
+        RecordLink::default()
+    };
+
+    let buf = &mut sink.buf;
+    buf.push_static("<tr class=\"");
+    buf.push_raw(ElementKind::TABLE_ROW.default_classes());
+    buf.push_static("\"");
+    if check == RowCheckState::Checked {
+        buf.push_static(" aria-selected=\"true\"");
+    }
+    if frame.tree {
+        buf.push_static(" data-depth=\"");
+        buf.push_usize(depth);
+        buf.push_static("\"");
+    }
+    if !frame.added.is_empty() && frame.added.contains(key) {
+        buf.push_static(" data-livecell-added=\"\"");
+    }
+    buf.push_static(" data-livecell-key=\"row:");
+    buf.push_attr_escaped(key);
+    buf.push_static("\"");
+    if frame.reorderable {
+        if let Some(index) = index {
+            buf.push_static(" draggable=\"true\" data-livecell-reorder-index=\"");
+            buf.push_usize(index);
+            buf.push_static("\" data-livecell-reorder-key=\"");
+            buf.push_attr_escaped(key);
+            buf.push_static("\"");
+        }
+    }
+    buf.push_static(">");
+
+    let mut lead = 0;
+    if frame.reorderable {
+        match index {
+            Some(index) => reorder_cell(frame, lead, index, key, sink),
+            None => {
+                write_lead_td_open(frame, lead, ElementKind::TABLE_REORDER_HANDLE, sink.buf);
+                sink.buf.push_static("</td>");
+            }
+        }
+        lead += 1;
+    }
+    if frame.is_expandable() {
+        expand_cell(frame, lead, record, sink);
+        lead += 1;
+    }
+    if frame.table.rows.selectable {
+        select_cell(frame, lead, record, check, sink);
+    }
+    // 整行点击行为只落在标题列上：其余列是正文色的纯文本，不是一整行蓝色链接。
+    let title = frame.stack_title();
+    let plain = RecordLink::default();
+    for (position, column) in frame.columns.iter().enumerate() {
+        let tree = (frame.tree && position == 0).then_some(depth);
+        let link = if Some(position) == title {
+            &link
+        } else {
+            &plain
+        };
+        cell(
+            frame, position, *column, &row_ctx, record, link, tree, expanded, sink,
+        );
+    }
+    if let Some(source) = &frame.table.rows.actions {
+        let actions_name = format!("{}.{}", frame.field_root, key);
+        let actions_ctx = row_ctx.for_field(&actions_name, row_ctx.state());
+        let attributes = frame
+            .actions_sticky()
+            .styled(AttrBag::new().class(ElementKind::TABLE_CELL.default_classes()));
+        let actions_class = ElementKind::TABLE_ROW_ACTIONS.default_classes();
+        let actions_body = Lazy::new(|inner: &mut RenderSink<'_>| {
+            source.get(&actions_ctx).render(&actions_ctx, inner);
+        });
+        sink.render(crate::view! {
+            <td ..&attributes>
+                <div class={actions_class}>{&actions_body}</div>
+            </td>
+        });
+    }
+
+    sink.buf.push_static("</tr>");
+}
+
+/// `tree` 是首列在树里的深度：首列按深度缩进，并在内容前放展开按钮或等宽占位。
+#[allow(clippy::too_many_arguments)]
+fn cell(
+    frame: &Frame<'_>,
+    position: usize,
+    column: &dyn TableColumn,
+    ctx: &ClosureCtx<'_>,
+    record: &Record,
+    link: &RecordLink,
+    tree: Option<usize>,
+    expanded: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let chrome = column.column();
+    let prepared =
+        PreparedColumn::new(chrome, *ctx, record, &frame.field_root).with_record_link(link);
+    let meta = &frame.col_meta[position];
+    if !meta.has_dynamic_attrs && !frame.table.view.stack_narrow {
+        let buf = &mut sink.buf;
+        buf.push_raw(&meta.td_open_prefix);
+        if !meta.static_style_attr.is_empty() || tree.is_some() {
+            buf.push_static(" style=\"");
+            if !meta.static_style_attr.is_empty() {
+                buf.push_raw(&meta.static_style_attr);
+            }
+            if let Some(depth) = tree {
+                if !meta.static_style_attr.is_empty() {
+                    buf.push_static(";");
+                }
+                buf.push_static("padding-inline-start:calc(var(--kxed-table-cell-x) + ");
+                buf.push_usize(depth);
+                buf.push_static(" * ");
+                buf.push_raw(frame.tree_indent);
+                buf.push_static(")");
+            }
+            buf.push_static("\"");
+        }
+        buf.push_static(">");
+        if tree.is_some() {
+            tree_toggle(frame, record, expanded, sink);
+        }
+        if let Some(text) = &chrome.description_above {
+            write_description(&text.get(ctx), sink);
+        }
+        if chrome.tooltip.is_none() && chrome.limit.is_none() && chrome.words.is_none() {
+            column.cell(&prepared, sink);
+        } else {
+            prepared.wrap_cell_tooltip(
+                Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)),
+                sink,
+            );
+        }
+        if let Some(text) = &chrome.description_below {
+            write_description(&text.get(ctx), sink);
+        }
+        sink.buf.push_static("</td>");
+        return;
+    }
+
+    let sticky = frame.sticky(position);
+    let mut attrs = if let Some(depth) = tree {
+        let indent = css_length(&frame.table.view.tree_indent).unwrap_or("1.25rem");
+        let mut style = sticky.style.clone();
+        style.push(format!(
+            "padding-inline-start:calc(var(--kxed-table-cell-x) + {depth} * {indent})"
+        ));
+        sticky.apply(chrome.cell_attributes_with(ctx, &style))
+    } else {
+        sticky.apply(chrome.cell_attributes_with(ctx, &sticky.style))
+    };
+    let buffered_content = if frame.table.view.stack_narrow {
+        attrs = attrs.data("label", frame.header_label(position));
+        if frame.stack_title() == Some(position) {
+            attrs = attrs.data("stack-title", "");
+            None
+        } else {
+            let (html, assets) = render_with_assets(|s| {
+                prepared.wrap_cell_tooltip(
+                    Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)),
+                    s,
+                );
+            });
+            if html.is_empty() {
+                // 没有内容的格子在卡片里不留列名，否则整张卡片多出一行只有标签的空白。
+                attrs = attrs.data("stack-empty", "");
+            }
+            Some((html, assets))
+        }
+    } else {
+        None
+    };
+    let cell_body = Lazy::new(|s: &mut RenderSink<'_>| {
+        if tree.is_some() {
+            tree_toggle(frame, record, expanded, s);
+        }
+        if let Some(text) = &chrome.description_above {
+            write_description(&text.get(ctx), s);
+        }
+        if let Some((html, assets)) = &buffered_content {
+            s.assets.extend_assets(assets);
+            s.buf.push_raw(html);
+        } else {
+            prepared.wrap_cell_tooltip(
+                Lazy(|inner: &mut crate::RenderSink<'_>| column.cell(&prepared, inner)),
+                s,
+            );
+        }
+        if let Some(text) = &chrome.description_below {
+            write_description(&text.get(ctx), s);
+        }
+    });
+    sink.render(crate::view! {
+        <td ..&attrs>{&cell_body}</td>
+    });
+}
+
+fn write_description(text: &str, sink: &mut RenderSink<'_>) {
+    if text.is_empty() {
+        return;
+    }
+    let buf = &mut sink.buf;
+    buf.push_static("<div class=\"");
+    buf.push_raw(ElementKind::TABLE_DESCRIPTION.default_classes());
+    buf.push_static("\">");
+    buf.push_escaped(text);
+    buf.push_static("</div>");
+}

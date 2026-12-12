@@ -169,8 +169,8 @@ fn money_input_currency_prefix_suffix_and_scale() {
     assert!(money_errors(&kwd_field, json!("12.345")).is_empty());
     assert!(!money_errors(&kwd_field, json!("12.3456")).is_empty());
     let base = ClosureCtx::empty();
-    let kwd_hydrated = kwd_field
-        .render_schema_to_string(&base.for_record(&json!({"amount": 12345})));
+    let kwd_hydrated =
+        kwd_field.render_schema_to_string(&base.for_record(&json!({"amount": 12345})));
     assert!(kwd_hydrated.contains("value=\"12.345\""), "{kwd_hydrated}");
     let kwd_submitted = Dehydrator::new()
         .field(&kwd_field)
@@ -196,8 +196,7 @@ fn money_input_minor_units_round_trip_without_double_scaling() {
     // 后端传入整数分 1234 -> 回显为主单位 "12.34"
     let base = ClosureCtx::empty();
     let minor_state = json!({"amount": 1234});
-    let hydrated_html = field
-        .render_schema_to_string(&base.for_record(&minor_state));
+    let hydrated_html = field.render_schema_to_string(&base.for_record(&minor_state));
     assert!(hydrated_html.contains("value=\"12.34\""), "{hydrated_html}");
     assert!(
         hydrated_html.contains("data-kxed-money-minor-units=\"true\""),
@@ -206,15 +205,13 @@ fn money_input_minor_units_round_trip_without_double_scaling() {
 
     // 用户输入或校验失败重渲染时 store 为 String("12.34") -> 不二次除以 100
     let edited_state = json!({"amount": "12.34"});
-    let rerender_html = field
-        .render_schema_to_string(&base.for_record(&edited_state));
+    let rerender_html = field.render_schema_to_string(&base.for_record(&edited_state));
     assert!(rerender_html.contains("value=\"12.34\""), "{rerender_html}");
 
     // 非法输入重渲染原样保留供用户修正
     let invalid_state = json!({"amount": "12.345"});
     assert!(!money_errors(&field, json!("12.345")).is_empty());
-    let invalid_html = field
-        .render_schema_to_string(&base.for_record(&invalid_state));
+    let invalid_html = field.render_schema_to_string(&base.for_record(&invalid_state));
     assert!(invalid_html.contains("value=\"12.345\""), "{invalid_html}");
 
     // dehydrate 将主单位字符串无损转换为整数分 i64
@@ -249,8 +246,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
 
     // 1. JPY（0 位小数，¥ 前缀）：整数 1500 直接回显为 "1500"，拒绝小数位，提交保持 1500
     let jpy_record = json!({"currency": "JPY", "amount": 1500});
-    let jpy_html = field
-        .render_schema_to_string(&base.for_record(&jpy_record));
+    let jpy_html = field.render_schema_to_string(&base.for_record(&jpy_record));
     assert!(
         jpy_html.contains("data-kxed-money-scale=\"0\""),
         "{jpy_html}"
@@ -389,8 +385,7 @@ fn money_input_currency_field_falls_back_to_static_currency() {
         json!({"currency": "", "amount": 12345}),
         json!({"currency": "<img onerror=alert(1)>", "amount": 12345}),
     ] {
-        let html = field
-            .render_schema_to_string(&base.for_record(&fallback_record));
+        let html = field.render_schema_to_string(&base.for_record(&fallback_record));
         assert!(html.contains("data-kxed-money-scale=\"3\""), "{html}");
         assert!(html.contains(">KWD<"), "{html}");
         assert!(html.contains("value=\"12.345\""), "{html}");

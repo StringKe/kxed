@@ -63,7 +63,9 @@ async fn main() -> backend::Result<()> {
     let running = TestApp::start(App::new()).await?;
     let ctx = running.app().clone();
 
-    ctx.emit(Notice { value: 7 }).await.expect("event admission");
+    ctx.emit(Notice { value: 7 })
+        .await
+        .expect("event admission");
     ctx.submit(Work { value: 11 })
         .await
         .expect("task admission")

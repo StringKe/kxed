@@ -4,12 +4,12 @@ use kxed_livecell::fly::sdui::{
     Infolist, Modal, Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn,
     TextEntry, TextInput, Viewer,
 };
-use kxed_livecell::fly::seaorm::{RecordKey, SeaOrmStore, record_key};
+use kxed_livecell::fly::seaorm::{record_key, RecordKey, SeaOrmStore};
 use kxed_livecell::fly::{
     ActionScope, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceRoutes,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 #[derive(Clone)]
 pub struct Notes(pub SeaOrmStore<model::Entity>);
@@ -70,7 +70,12 @@ impl ResourceContract for Notes {
         Ok(self.0.create(viewer, data).await?)
     }
 
-    async fn update(&self, viewer: &Viewer, id: &Self::Id, data: &Value) -> Result<(), ResourceError> {
+    async fn update(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
         Ok(self.0.update(viewer, id.0, data).await?)
     }
 
@@ -88,5 +93,9 @@ pub fn rename() -> ResourceAction {
     let field = TextInput::make("title").trim().live();
     ResourceAction::new("rename", ActionScope::Record)
         .run(RENAME)
-        .configure(|action| action.label("Rename").modal(Modal::make("Rename").schema([field])))
+        .configure(|action| {
+            action
+                .label("Rename")
+                .modal(Modal::make("Rename").schema([field]))
+        })
 }

@@ -100,16 +100,14 @@ fn a_failing_step_holds_the_wizard_back_and_only_reports_after_an_attempt() {
     let viewer = Viewer::anonymous();
 
     let untouched = json!({});
-    let idle = onboarding()
-        .render_schema_to_string(&render_ctx(&errors, &untouched, &viewer));
+    let idle = onboarding().render_schema_to_string(&render_ctx(&errors, &untouched, &viewer));
     assert!(idle.contains("data-livecell-click=\"$field.next\""));
     assert!(!idle.contains("class=\"kxed-wizard-errors\""));
     assert!(!idle.contains("field is required</"));
     assert!(idle.contains("name=\"title\""));
 
     let attempted = json!({"onboarding": 1});
-    let blocked = onboarding()
-        .render_schema_to_string(&render_ctx(&errors, &attempted, &viewer));
+    let blocked = onboarding().render_schema_to_string(&render_ctx(&errors, &attempted, &viewer));
     assert!(blocked.contains("class=\"kxed-wizard-errors\""));
     assert!(blocked.contains("field is required"));
     assert!(blocked.contains("aria-describedby=\"onboarding-wizard-errors\""));
@@ -123,8 +121,7 @@ fn a_satisfied_step_lets_the_stored_target_step_through() {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let state = json!({"onboarding": 1, "title": "Ada"});
-    let html = onboarding()
-        .render_schema_to_string(&render_ctx(&errors, &state, &viewer));
+    let html = onboarding().render_schema_to_string(&render_ctx(&errors, &state, &viewer));
     assert!(html.contains("name=\"role\""));
     assert!(!html.contains("class=\"kxed-wizard-errors\""));
     assert!(html.contains("data-livecell-click=\"$field.prev\""));
@@ -144,9 +141,8 @@ fn a_submit_error_on_another_step_brings_that_step_up() {
     assert_eq!(position, Some(WizardPosition { step: 0, last: 1 }));
 
     let own = BTreeMap::from([("role".to_owned(), vec!["Role is required".to_owned()])]);
-    let (stays, position) = observe_wizard(|| {
-        onboarding().render_schema_to_string(&render_ctx(&own, &state, &viewer))
-    });
+    let (stays, position) =
+        observe_wizard(|| onboarding().render_schema_to_string(&render_ctx(&own, &state, &viewer)));
     assert!(stays.contains("Role is required"));
     assert!(position.is_some_and(|position| position.is_last()));
 }
@@ -177,8 +173,7 @@ fn step_status_follows_progress_and_marks_a_blocked_step_as_error() {
     let three = || onboarding().steps([Step::make("Done")]);
 
     let passed = json!({"onboarding": 1, "title": "Ada"});
-    let html = three()
-        .render_schema_to_string(&render_ctx(&errors, &passed, &viewer));
+    let html = three().render_schema_to_string(&render_ctx(&errors, &passed, &viewer));
     assert_eq!(step_classes(&html), vec!["finish", "process", "wait"]);
     assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Completed<!--/kx:t--></span>"));
     assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->In progress<!--/kx:t--></span>"));

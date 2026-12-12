@@ -138,8 +138,8 @@ impl LiveComponent for OrderDetail {
     }
 
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        let status = Badge::make(text(&self.order, "status_label"))
-            .color(status_color(self.status()));
+        let status =
+            Badge::make(text(&self.order, "status_label")).color(status_color(self.status()));
         let lines = Table::make(&self.lines)
             .stacked_on_narrow()
             .column(TextColumn::make("product_name").label("商品"))

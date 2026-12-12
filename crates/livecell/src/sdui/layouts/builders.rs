@@ -52,7 +52,8 @@ pub use crate::sdui::{layout_columns_builders, layout_span_builders};
 macro_rules! layout_children_builders {
     () => {
         pub fn child(mut self, child: impl $crate::sdui::schema::SchemaComponent) -> Self {
-            self.children.push($crate::sdui::schema::SchemaNode::component(child));
+            self.children
+                .push($crate::sdui::schema::SchemaNode::component(child));
             self
         }
 

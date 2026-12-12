@@ -58,11 +58,11 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
         "author-7",
         PreEscaped(Link::make("Ada", "/users/7").render_to_string()),
     )
-        .label("Ada Lovelace")
-        .open_delay(Duration::from_millis(400))
-        .close_delay(Duration::from_millis(100))
-        .schema(Schema::new().view("Mathematician"))
-        .render_to_string();
+    .label("Ada Lovelace")
+    .open_delay(Duration::from_millis(400))
+    .close_delay(Duration::from_millis(100))
+    .schema(Schema::new().view("Mathematician"))
+    .render_to_string();
     assert!(html.contains("data-livecell-key=\"hover-card:author-7\""));
     assert!(html.contains("x-data=\"kxedHover({openDelay: 400, closeDelay: 100})\""));
     assert!(html.contains("x-on:mouseenter=\"enter()\""));
@@ -165,8 +165,8 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
             && text.contains("><!--kx:t-->plain<!--/kx:t--></span>"),
         "{text}"
     );
-    let sibling_fragment = Tooltip::raw_html("Multi", "<span>a</span><span>b</span>")
-        .render_to_string();
+    let sibling_fragment =
+        Tooltip::raw_html("Multi", "<span>a</span><span>b</span>").render_to_string();
     assert!(
         sibling_fragment
             .starts_with("<span class=\"kxed-tooltip-target\" data-kxed-tooltip-text=\"Multi\""),

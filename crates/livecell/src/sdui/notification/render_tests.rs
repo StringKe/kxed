@@ -43,7 +43,8 @@ fn notification_theme_renders_list_before_and_item_after_hooks() {
 
     let records = sample_records();
     let theme = NotificationTheme::new().with_render_hooks(Arc::new(registry));
-    let html = render_to_string(|sink| theme.render_localized(&records, &Language::default(), sink));
+    let html =
+        render_to_string(|sink| theme.render_localized(&records, &Language::default(), sink));
 
     let list_before = html
         .find("[notif-list-before:none:]")

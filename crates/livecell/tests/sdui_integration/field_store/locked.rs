@@ -131,7 +131,10 @@ impl LiveComponent for PricedLines {
     fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let price = TextInput::make("price")
             .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("id") == Some(&json!("a")));
-        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)), sink);
+        ctx.render(
+            Repeater::make("lines").schema(Schema::new().component(price)),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> serde_json::Value {
@@ -186,7 +189,10 @@ impl LiveComponent for UnkeyedLines {
     fn render(&self, ctx: kxed_livecell::sdui::RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         let price = TextInput::make("price")
             .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("kind") == Some(&json!("fixed")));
-        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)), sink);
+        ctx.render(
+            Repeater::make("lines").schema(Schema::new().component(price)),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> serde_json::Value {

@@ -105,9 +105,7 @@ fn account_form_has_submit_guard_and_login_form_is_revealable_by_default() {
     let login = LoginForm::make().render_to_string();
     assert!(login.contains("type=\"button\""), "{login}");
 
-    let hidden = LoginForm::make()
-        .without_revealable()
-        .render_to_string();
+    let hidden = LoginForm::make().without_revealable().render_to_string();
     assert!(!hidden.contains("type=\"button\""), "{hidden}");
 }
 

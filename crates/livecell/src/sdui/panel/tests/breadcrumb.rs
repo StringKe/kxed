@@ -21,7 +21,10 @@ fn breadcrumb_can_follow_the_resolved_active_trail() {
     assert_eq!(breadcrumb.len(), 2);
     let html = breadcrumb.render_to_string();
     assert!(html.contains("href=\"/admin/users\""));
-    assert!(html.contains("<!--kx:t-->Roles<!--/kx:t--></span>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Roles<!--/kx:t--></span>"),
+        "{html}"
+    );
 }
 
 /// 超过五段时首段与末尾三段留下，中间折成省略号，读屏仍能读到被折叠的层级名。
@@ -34,8 +37,7 @@ fn deep_breadcrumbs_fold_the_middle_levels() {
         }
         crumb
     };
-    let html = crumbs(&["A", "B", "C", "D", "E", "F"])
-        .render_to_string();
+    let html = crumbs(&["A", "B", "C", "D", "E", "F"]).render_to_string();
     assert!(html.contains("href=\"/A\""));
     assert!(!html.contains("href=\"/B\"") && !html.contains("href=\"/C\""));
     assert!(!html.contains(" title="), "{html}");
@@ -44,8 +46,14 @@ fn deep_breadcrumbs_fold_the_middle_levels() {
         html.contains("data-kxed-tooltip-placement=\"bottom\""),
         "{html}"
     );
-    assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->B / C<!--/kx:t--></span>"), "{html}");
-    assert!(html.contains("href=\"/D\"") && html.contains("<!--kx:t-->F<!--/kx:t--></span>"), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->B / C<!--/kx:t--></span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("href=\"/D\"") && html.contains("<!--kx:t-->F<!--/kx:t--></span>"),
+        "{html}"
+    );
 
     let five = crumbs(&["A", "B", "C", "D", "E"]).render_to_string();
     assert!(!five.contains("kxed-breadcrumb-ellipsis"));

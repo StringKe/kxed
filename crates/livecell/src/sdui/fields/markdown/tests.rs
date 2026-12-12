@@ -114,7 +114,10 @@ fn toolbar_buttons_call_the_runtime_markdown_component() {
         "{toolbar}"
     );
     assert!(toolbar.contains("aria-label=\"Quote\""));
-    assert!(toolbar.contains("><!--kx:t-->Numbered<!--/kx:t--></button>"), "{toolbar}");
+    assert!(
+        toolbar.contains("><!--kx:t-->Numbered<!--/kx:t--></button>"),
+        "{toolbar}"
+    );
     assert!(toolbar.contains("type=\"button\""));
 }
 
@@ -163,18 +166,14 @@ fn appended_toolbar_button_keeps_the_default_set() {
 #[test]
 fn disabled_editor_locks_every_toolbar_button() {
     let editable = MarkdownEditor::make("body").render_to_string();
-    let locked = MarkdownEditor::make("body")
-        .disabled()
-        .render_to_string();
+    let locked = MarkdownEditor::make("body").disabled().render_to_string();
     assert!(!toolbar_of(&editable).contains("disabled"));
     assert!(toolbar_of(&locked).contains("disabled"));
 }
 
 #[test]
 fn readonly_editor_locks_the_toolbar_and_keeps_a_readonly_textarea() {
-    let html = MarkdownEditor::make("body")
-        .readonly()
-        .render_to_string();
+    let html = MarkdownEditor::make("body").readonly().render_to_string();
     assert!(toolbar_of(&html).contains("disabled"));
     let textarea = &html[html.find("<textarea").expect("textarea")..];
     let textarea = &textarea[..textarea.find('>').expect("textarea tag")];

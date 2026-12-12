@@ -104,12 +104,7 @@ impl SubNavigation {
         );
     }
 
-    fn render_entry(
-        &self,
-        item: &NavigationItem,
-        ctx: &ClosureCtx<'_>,
-        sink: &mut RenderSink<'_>,
-    ) {
+    fn render_entry(&self, item: &NavigationItem, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !item.visible.get(ctx) {
             return;
         }
@@ -128,9 +123,7 @@ impl SubNavigation {
             .attr("href", url)
             .data("livecell-navigate", "");
         if item.is_active(&self.current_path) {
-            attrs = attrs
-                .aria("current", "page")
-                .data("kxed-active", "true");
+            attrs = attrs.aria("current", "page").data("kxed-active", "true");
         }
         view! {
             <a ..&attrs>{&text}</a>

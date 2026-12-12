@@ -6,6 +6,7 @@ mod config;
 mod dashboard;
 mod defaults;
 mod frame;
+mod frame_app;
 mod hook_runtime;
 mod label;
 mod layout;
@@ -58,8 +59,7 @@ type Visibility = Arc<
         + Send
         + Sync,
 >;
-type TopbarItem =
-    Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
+type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;
 /// 面包屑里列表与当前页之间的一段：标题与地址，例如从详情进入的编辑页插入详情。
 type Crumb = Arc<dyn Fn(&MountCtx<'_>) -> Option<(String, String)> + Send + Sync>;
 

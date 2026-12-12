@@ -59,9 +59,9 @@ fn panel_is_an_accessible_alertdialog_that_returns_focus_to_its_trigger() {
         attribute(&html, "aria-labelledby"),
         Some("kxed-popconfirm-delete-7-title")
     );
-    assert!(html.contains(
-        "<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\""
-    ));
+    assert!(
+        html.contains("<p id=\"kxed-popconfirm-delete-7-title\" class=\"kxed-popconfirm-title\"")
+    );
     assert!(html.contains("><!--kx:t-->Delete this order?<!--/kx:t--></p>"));
     assert_eq!(
         attribute(&html, "aria-describedby"),
@@ -107,10 +107,7 @@ fn panel_closes_only_after_the_matching_action_completes_successfully() {
 
 #[test]
 fn authorization_hides_the_whole_popconfirm_and_primary_confirmation_is_supported() {
-    assert!(delete_row(1)
-        .authorize(false)
-        .render_to_string()
-        .is_empty());
+    assert!(delete_row(1).authorize(false).render_to_string().is_empty());
     let html = Popconfirm::make("publish")
         .confirm_color(Color::Primary)
         .render_to_string();

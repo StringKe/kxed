@@ -12,9 +12,8 @@ use kxed::plugins::livecell::fly::{
     ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Infolist,
-    PreEscaped,
-    Link, Modal, NumberColumn, NumberEntry, PageLanguage, RecordPage, RouteSkeleton, Schema,
+    BadgeColumn, Color, DateColumn, DateRangeFilter, FilterOption, FiltersLayout, Infolist, Link,
+    Modal, NumberColumn, NumberEntry, PageLanguage, PreEscaped, RecordPage, RouteSkeleton, Schema,
     SearchQuery, Section, Select, SelectFilter, SelectOption, Surface, Table, TableQuery,
     TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
 };

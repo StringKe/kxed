@@ -53,9 +53,7 @@ fn strip_kx_s(html: &str) -> String {
 
 #[test]
 fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
-    let html = Pagination::make(&orders())
-        .with_edges()
-        .render_to_string();
+    let html = Pagination::make(&orders()).with_edges().render_to_string();
     assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-livecell-key=\"pagination:orders\""), "{html}");
     assert_eq!(
         strip_kx_s(control_tag(&html, "Page 1")),
@@ -115,7 +113,9 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
         .with_total_count()
         .render_to_string();
     assert!(html.contains("class=\"kxed-pagination kxed-pagination-simple\""));
-    assert!(html.contains("<span class=\"kxed-pagination-total\"><!--kx:t-->11-20 of 95<!--/kx:t--></span>"));
+    assert!(html.contains(
+        "<span class=\"kxed-pagination-total\"><!--kx:t-->11-20 of 95<!--/kx:t--></span>"
+    ));
     assert!(html.contains(
         "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\"><!--kx:t-->2 / 10<!--/kx:t--></span>"
     ));
@@ -133,8 +133,7 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
 
 #[test]
 fn a_disabled_pagination_renders_no_actions() {
-    let html = Pagination::make(&orders().with_page(3).disable())
-        .render_to_string();
+    let html = Pagination::make(&orders().with_page(3).disable()).render_to_string();
     assert!(html.contains("data-disabled=\"\""));
     assert!(!html.contains("data-livecell-click"));
     assert!(control_tag(&html, "Page 3").contains(" disabled "));
@@ -185,9 +184,7 @@ fn the_size_is_one_attribute_shared_by_the_pages_and_the_size_changer() {
     );
 
     for (size, token) in [(Size::Sm, "sm"), (Size::Lg, "lg")] {
-        let html = Pagination::make(&orders())
-            .size(size)
-            .render_to_string();
+        let html = Pagination::make(&orders()).size(size).render_to_string();
         let attribute = format!("data-kxed-size=\"{token}\"");
         assert!(
             html.starts_with(&format!(

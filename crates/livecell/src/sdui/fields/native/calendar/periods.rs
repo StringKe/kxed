@@ -7,7 +7,9 @@ use super::{
 };
 use crate::sdui::fields::native::level::{decade_start, PanelView};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt};
+use crate::sdui::{
+    render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt,
+};
 use serde_json::Value;
 
 /// 月、年格沿用日格的外观，另带一个 class 放宽格高。
@@ -155,7 +157,11 @@ impl Calendar {
         let mut attrs = if self.level == CalendarLevel::Year {
             self.pick_button_attrs(CALENDAR_PERIOD, &content, selected, blocked)
         } else {
-            self.drill_attrs(Value::from(PanelView::months_value(year)), selected, blocked)
+            self.drill_attrs(
+                Value::from(PanelView::months_value(year)),
+                selected,
+                blocked,
+            )
         };
         if outside {
             attrs = attrs.data("kxed-outside", "true");

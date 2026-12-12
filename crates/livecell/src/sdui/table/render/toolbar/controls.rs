@@ -21,8 +21,8 @@ pub(super) fn density_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .iter()
         .zip(&view.density_labels)
         .map(|(density, text)| SimpleOption::new(density.as_str(), text.get(&frame.ctx)));
-    let control = wired_select(frame.state.density_target(), &label, current.as_str())
-        .options(options);
+    let control =
+        wired_select(frame.state.density_target(), &label, current.as_str()).options(options);
     labelled_select(frame, &label, |s| control.render(s), sink);
 }
 

@@ -104,7 +104,10 @@ pub(super) fn render(
                 .attr("x-on:click", "open = true");
         }
         if prepared.field().placeholder.is_none() {
-            input = input.attr("placeholder", ctx.sdui(kind.placeholder_key(temporal.level)));
+            input = input.attr(
+                "placeholder",
+                ctx.sdui(kind.placeholder_key(temporal.level)),
+            );
         }
         let input_ref = &input;
         let render_input = |s: &mut RenderSink<'_>| {

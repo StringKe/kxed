@@ -119,7 +119,9 @@ impl Popover {
                 });
                 let popover_attrs_ref = &popover_attrs;
                 let panel_attrs_ref = &panel_attrs;
-                let heading_ref = heading.as_ref().map(|(id, text)| (id.as_str(), text.as_str()));
+                let heading_ref = heading
+                    .as_ref()
+                    .map(|(id, text)| (id.as_str(), text.as_str()));
                 crate::view! {
                     <div ..popover_attrs_ref>
                         {trigger_view}

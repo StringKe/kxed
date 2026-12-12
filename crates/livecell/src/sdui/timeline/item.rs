@@ -124,7 +124,12 @@ impl TimelineItem {
         self.side
     }
 
-    pub(super) fn render(&self, ctx: &ClosureCtx<'_>, side: TimelineSide, sink: &mut RenderSink<'_>) {
+    pub(super) fn render(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        side: TimelineSide,
+        sink: &mut RenderSink<'_>,
+    ) {
         let item_class = format!("{} {}", TIMELINE_ITEM.default_classes(), side.class());
         let rail_class = TIMELINE_RAIL.default_classes();
         let mut dot_class = TIMELINE_DOT.default_classes().to_string();

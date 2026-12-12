@@ -8,7 +8,7 @@ const PREDICATES: &[&str] = &["is", "has", "can", "should", "may"];
 /// 改变状态后返回「是否生效」的动作首词；谓词不用这些词开头。`verify`、`authorize` 读作纯判定，不在其中。
 #[rustfmt::skip]
 const ACTIONS: &[&str] = &[
-    "adopt", "append", "apply", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "push", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
+    "adopt", "append", "apply", "begin", "cancel", "dispatch", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "push", "put", "queue", "register", "render", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
 ];
 /// 读作判定的第三人称动词首词。按词登记而不按 `s` 结尾放行，`options`、`fields_ready` 这类复数名词首词才会被拦住。
 #[rustfmt::skip]

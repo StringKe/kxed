@@ -77,7 +77,10 @@ fn generated_builders_reach_the_control() {
         html.contains(r#"data-livecell-model="field:score""#),
         "{html}"
     );
-    assert!(html.contains(" disabled") && html.contains(r#"name="score""#), "{html}");
+    assert!(
+        html.contains(" disabled") && html.contains(r#"name="score""#),
+        "{html}"
+    );
 }
 
 #[test]

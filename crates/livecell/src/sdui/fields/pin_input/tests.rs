@@ -190,7 +190,10 @@ fn errors_mark_every_cell_invalid_but_not_the_carrier() {
     }
     let carrier = inputs(&html, "data-kxed-carrier");
     assert!(!carrier[0].contains("aria-invalid"), "{}", carrier[0]);
-    assert!(html.contains("><!--kx:t-->Wrong code<!--/kx:t--></p>"), "{html}");
+    assert!(
+        html.contains("><!--kx:t-->Wrong code<!--/kx:t--></p>"),
+        "{html}"
+    );
 }
 
 #[test]

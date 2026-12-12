@@ -5,9 +5,7 @@ use crate::sdui::schema::ClosureCtx;
 use crate::sdui::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::sdui::store::FieldView;
 use crate::sdui::widgets::{Stat, StatWidget};
-use crate::sdui::{
-    render_to_string, ComponentEvent, ComponentOperation, EmptyState, ViewState,
-};
+use crate::sdui::{render_to_string, ComponentEvent, ComponentOperation, EmptyState, ViewState};
 use serde_json::{json, Value};
 
 fn update_event(target: &str, value: Value) -> ComponentEvent {

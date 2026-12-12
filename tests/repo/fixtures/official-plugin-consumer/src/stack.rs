@@ -23,7 +23,10 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .route("/auth-required", get(|| async { "private" }))
         .route("/authorization-required", get(|| async { "private" }));
     let mut running = PluginHarness::new()
-        .config_override("auth.anonymous_paths", ["/public", "/authorization-required"])
+        .config_override(
+            "auth.anonymous_paths",
+            ["/public", "/authorization-required"],
+        )
         .config_override("auth.required_paths", ["/auth-required"])
         .config_override("authorization.public_paths", ["/public", "/auth-required"])
         .plugin(AuthorizationPlugin::new())

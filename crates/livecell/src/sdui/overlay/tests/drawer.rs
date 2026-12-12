@@ -222,16 +222,16 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
         fixed
             .split("<div class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\"")
             .skip(1)
-            .any(|rest| rest
-                .split_once('>')
-                .is_some_and(|(attrs, after)| !attrs.contains("x-on:click")
-                    && after.starts_with("</div>"))),
+            .any(
+                |rest| rest
+                    .split_once('>')
+                    .is_some_and(|(attrs, after)| !attrs.contains("x-on:click")
+                        && after.starts_with("</div>"))
+            ),
         "{fixed}"
     );
 
-    let allowed = edit_drawer("allow")
-        .close_on_backdrop()
-        .render_to_string();
+    let allowed = edit_drawer("allow").close_on_backdrop().render_to_string();
     assert!(allowed.contains(
         "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"true\" x-on:click=\"kxedSet(false)\""
     ));

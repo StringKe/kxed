@@ -13,10 +13,10 @@ use crate::fly::resource::{
     ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::hooks::HookResourcePageKind;
-use crate::sdui::{Button, Color, FormState, Link};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
-    LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSink, Style, Text,
+    Button, Color, ComponentEvent, ComponentOperation, EventCtx, FormState, Language, Lazy, Link,
+    LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSink, Style,
+    Text,
 };
 use serde_json::Value;
 
@@ -294,56 +294,44 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>) {
         if let Some(error) = &self.error {
             let (l, loc) = (self.list.clone(), self.location());
-            hook_bridge::render_failure_outcome::<R>(
-                &self.page,
-                ctx,
-                HookResourcePageKind::Create,
-                error,
-                l,
-                loc,
-                sink,
-            );
+            let kind = HookResourcePageKind::Create;
+            hook_bridge::render_failure_outcome::<R>(&self.page, ctx, kind, error, l, loc, sink);
             return;
         }
         let slug = hook_bridge::resource_slug::<R>();
         let ctx = hook_bridge::resource_ctx(ctx, &slug, HookResourcePageKind::Create, None);
-        self.actions
-            .page(self.page.clone(), None, PageHeader::default())
-            .render(
-                &ctx,
-                Lazy(|s: &mut crate::RenderSink<'_>| {
-                    render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
-                    hook_bridge::wrap_create_body(
-                        &self.resource,
-                        &ctx,
-                        Lazy(|inner: &mut crate::RenderSink<'_>| {
-                            let submit = Button::make(i18n::label(&ctx, &self.submit_label))
-                                .action(ACTION_SAVE)
-                                .color(Color::Primary);
-                            let cancel = Link::make(
-                                i18n::label(&ctx, &self.cancel_label),
-                                self.list.clone(),
-                            )
+        let page = self
+            .actions
+            .page(self.page.clone(), None, PageHeader::default());
+        page.render(
+            &ctx,
+            Lazy(|s: &mut crate::RenderSink<'_>| {
+                render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+                let body = Lazy(|inner: &mut crate::RenderSink<'_>| {
+                    let submit = Button::make(i18n::label(&ctx, &self.submit_label))
+                        .action(ACTION_SAVE)
+                        .color(Color::Primary);
+                    let cancel =
+                        Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
                             .skeleton(crate::sdui::RouteSkeleton::List);
-                            form::render(
-                                &ctx,
-                                FormView {
-                                    schema: self.resource.create_form(),
-                                    key: None,
-                                    submit,
-                                    cancel,
-                                    error: self.form_error.as_deref(),
-                                    unsaved: self.form.is_dirty(),
-                                    submit_any_step: false,
-                                },
-                                inner,
-                            );
-                        }),
-                        s,
+                    form::render(
+                        &ctx,
+                        FormView {
+                            schema: self.resource.create_form(),
+                            key: None,
+                            submit,
+                            cancel,
+                            error: self.form_error.as_deref(),
+                            unsaved: self.form.is_dirty(),
+                            submit_any_step: false,
+                        },
+                        inner,
                     );
-                }),
-                sink,
-            );
+                });
+                hook_bridge::wrap_create_body(&self.resource, &ctx, body, s);
+            }),
+            sink,
+        );
     }
 
     fn schema_state(&self) -> Value {

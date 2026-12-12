@@ -62,10 +62,7 @@ fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
 
 #[test]
 fn locked_keys_stay_readonly_while_values_keep_taking_input() {
-    let html = headers()
-        .without_key_editing()
-        .live()
-        .render_to_string();
+    let html = headers().without_key_editing().live().render_to_string();
     // 两行各锁一个键输入框，值输入框不带 readonly。
     assert_eq!(html.matches(" readonly").count(), 2, "{html}");
     assert!(
@@ -118,9 +115,7 @@ fn row_buttons_share_one_actions_cell_whatever_the_row_position() {
 
 #[test]
 fn add_action_label_writes_the_same_slot_as_add_label() {
-    let html = headers()
-        .add_action_label("New header")
-        .render_to_string();
+    let html = headers().add_action_label("New header").render_to_string();
     assert!(html.contains("New header"), "{html}");
 }
 

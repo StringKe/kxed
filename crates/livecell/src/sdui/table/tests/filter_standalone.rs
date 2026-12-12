@@ -63,9 +63,7 @@ fn a_multiple_select_filter_collapses_into_a_checklist_trigger() {
     let capabilities = QueryFilter::make(&state).filter(multi()).capabilities();
     let mut state = state.declare(capabilities);
     state.read_location("/feed", Some("feed_f_status=open"));
-    let html = QueryFilter::make(&state)
-        .filter(multi())
-        .render_to_string();
+    let html = QueryFilter::make(&state).filter(multi()).render_to_string();
     assert!(!html.contains("multiple"), "{html}");
     assert!(!html.contains("<select"), "{html}");
     assert_eq!(html.matches("type=\"checkbox\"").count(), 2);

@@ -23,7 +23,12 @@ impl BlockTarget<'_> {
         sink: &mut RenderSink<'_>,
     ) {
         let params = if action.starts_with("$field.") {
-            collection_located_params(self.name, self.index, vec![json!(direction)], self.identity.as_ref())
+            collection_located_params(
+                self.name,
+                self.index,
+                vec![json!(direction)],
+                self.identity.as_ref(),
+            )
         } else {
             json!([self.index, self.key, self.kind, direction])
         };
@@ -42,10 +47,27 @@ impl BlockTarget<'_> {
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`，副本取应用那一刻的块值，登记的字段里带 `kind`。
     pub(super) fn render_clone(&self, action: &str, label: &str, sink: &mut RenderSink<'_>) {
         if action.starts_with("$field.") {
-            let params = collection_located_params(self.name, self.index, Vec::new(), self.identity.as_ref());
-            render_collection_action_button(label, crate::sdui::FIELD_DUPLICATE, &params, None, sink);
+            let params = collection_located_params(
+                self.name,
+                self.index,
+                Vec::new(),
+                self.identity.as_ref(),
+            );
+            render_collection_action_button(
+                label,
+                crate::sdui::FIELD_DUPLICATE,
+                &params,
+                None,
+                sink,
+            );
             return;
         }
-        render_collection_action_button(label, action, &json!([self.index, self.key, self.kind]), None, sink);
+        render_collection_action_button(
+            label,
+            action,
+            &json!([self.index, self.key, self.kind]),
+            None,
+            sink,
+        );
     }
 }

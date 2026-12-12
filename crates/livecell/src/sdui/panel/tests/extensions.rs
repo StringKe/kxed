@@ -137,8 +137,7 @@ fn locale_switch_renders_short_label_and_csp_safe_click() {
 fn help_action_and_timezone_switch_localize_defaults_in_zh_cn() {
     let zh = Locale::parse("zh-CN").unwrap();
     let ctx = ClosureCtx::empty().with_language(&zh, None);
-    let help = HelpAction::make("操作说明")
-        .render_schema_to_string(&ctx);
+    let help = HelpAction::make("操作说明").render_schema_to_string(&ctx);
     assert!(help.contains(">帮助<"), "{help}");
     assert!(!help.contains(">Help<"), "{help}");
 

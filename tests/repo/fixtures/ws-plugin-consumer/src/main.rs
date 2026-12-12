@@ -110,7 +110,17 @@ async fn verify_dropped_shutdown_sender(running: &RunningPluginHarness) -> Resul
     let closed = serve::dropped_shutdown_sender(route.handler.clone(), running.app_state()).await?;
     assert_eq!(closed.outcome, "ok");
     assert!(closed.close_frame);
-    assert_eq!(closed.events, ["bind:fixture-user", "join:lobby", "terminate", "leave:lobby", "unbind", "close"]);
+    assert_eq!(
+        closed.events,
+        [
+            "bind:fixture-user",
+            "join:lobby",
+            "terminate",
+            "leave:lobby",
+            "unbind",
+            "close"
+        ]
+    );
     Ok(())
 }
 

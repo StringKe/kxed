@@ -2,10 +2,10 @@
 
 use kxed::plugins::livecell::sdui::{
     Avatar, Badge, Button, Card, Collapse, CollapsePanel, Color, Infolist, Lazy, Link,
-    LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress,
-    ProgressKind, Rating, RenderCtx, RenderSink, RenderSsr as _, RingProgress, RingSection, Schema,
-    SchemaRender, SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag,
-    TextEntry, TextInput, Timeline, TimelineItem, Wizard,
+    LiveComponent, Menu, MenuItem, Pagination, PaginationState, PreEscaped, Progress, ProgressKind,
+    Rating, RenderCtx, RenderSink, RenderSsr as _, RingProgress, RingSection, Schema, SchemaRender,
+    SegmentedControl, SegmentedOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
+    TextInput, Timeline, TimelineItem, Wizard,
 };
 use kxed::serde_json::json;
 use kxed::view::view;

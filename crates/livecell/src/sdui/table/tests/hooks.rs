@@ -178,8 +178,7 @@ async fn empty_state_actions_before_hook_covers_normal_and_filtered_empty() {
     let mut filtered_state = filtered_state.declare(caps);
     filtered_state.read_location("/filtered", Some("filtered_search=missing"));
     filtered_state.load().await;
-    let filtered_html = build_filtered(&filtered_state)
-        .render_schema_to_string(&ctx);
+    let filtered_html = build_filtered(&filtered_state).render_schema_to_string(&ctx);
     let filtered_hook_pos = filtered_html
         .find("data-hook=\"empty-actions-before\"")
         .expect("filtered empty hook");

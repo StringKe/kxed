@@ -169,7 +169,7 @@ impl Widget for Hosted {
         Some(self.status.clone())
     }
 
-    fn skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
-        self.inner.skeleton(ctx, sink)
+    fn render_skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
+        self.inner.render_skeleton(ctx, sink)
     }
 }

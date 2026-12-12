@@ -108,8 +108,8 @@ impl LocaleSwitch {
                 .data("placement", "bottom-end"),
             &ids,
         );
-        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
-            .data("livecell-key", "locale-switch");
+        let menu_attrs =
+            dropdown::root(AttrBag::new().class("kxed-menu")).data("livecell-key", "locale-switch");
         let root_attrs = AttrBag::new()
             .class("kxed-locale-switch")
             .data("kxed-locale", &self.current)

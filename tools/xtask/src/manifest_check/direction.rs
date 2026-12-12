@@ -10,12 +10,18 @@ use std::path::Path;
 const LAYERS: &[(&str, &[&str])] = &[
     ("kxed-duration", &[]),
     ("kxed-i18n", &[]),
-    ("kxed-utils", &["kxed-duration"]),
+    ("kxed-view-core", &[]),
+    ("kxed-view-macros", &[]),
+    ("kxed-view", &["kxed-view-core", "kxed-view-macros"]),
+    ("kxed-utils", &["kxed-duration", "kxed-view-core"]),
     ("kxed-macros", &["kxed-duration", "kxed-utils"]),
     ("kxed-core", &["kxed-macros", "kxed-duration", "kxed-utils"]),
     ("kxed-web-site", &["kxed-core", "kxed-utils"]),
     ("kxed-cli-ops", &["kxed-core", "kxed-utils"]),
-    ("kxed-livecell", &["kxed-core", "kxed-i18n", "kxed-utils"]),
+    (
+        "kxed-livecell",
+        &["kxed-core", "kxed-i18n", "kxed-utils", "kxed-view"],
+    ),
     (
         "kxed-runtime",
         &["kxed-core", "kxed-macros", "kxed-duration", "kxed-utils"],
@@ -29,6 +35,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "kxed-duration",
             "kxed-i18n",
             "kxed-utils",
+            "kxed-view",
             "kxed-livecell",
             "kxed-runtime",
         ],
@@ -54,6 +61,7 @@ const FACADE: &str = "kxed";
 const OPTIONAL_IN_FACADE: &[&str] = &[
     "kxed-plugins",
     "kxed-livecell",
+    "kxed-view",
     "kxed-ledger",
     "kxed-spreadsheet",
 ];

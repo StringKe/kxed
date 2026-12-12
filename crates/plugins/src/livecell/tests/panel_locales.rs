@@ -117,8 +117,8 @@ mod panel_page_labels {
     #[tokio::test]
     async fn a_panel_page_label_follows_the_accept_language_of_the_first_screen() {
         let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
-        let reports = Label::new(|page| MESSAGES.text(page, "app-reports"))
-            .icon(PreEscaped("reports-icon"));
+        let reports =
+            Label::new(|page| MESSAGES.text(page, "app-reports")).icon(PreEscaped("reports-icon"));
         Panel::new("admin", "/admin", Arc::new(Open))
             .page("reports", reports, || Report)
             .page("plain", "Plain", || Report)

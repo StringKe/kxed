@@ -179,10 +179,7 @@ impl Action {
             trigger = trigger.extra_attribute("data-livecell-shortcut", bindings.clone());
         }
         let Some(modal) = &self.modal else {
-            let button = trigger
-                .action(name)
-                .arguments(arguments)
-                .metadata(metadata);
+            let button = trigger.action(name).arguments(arguments).metadata(metadata);
             if hint.is_none() {
                 button.render_with_context(ctx, sink);
                 return;

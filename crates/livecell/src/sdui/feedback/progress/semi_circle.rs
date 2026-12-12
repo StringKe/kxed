@@ -180,7 +180,9 @@ impl SemiCircleProgress {
             Some(empty) => format!("kxed-progress-rail {}", empty.class()),
             None => "kxed-progress-rail".to_owned(),
         };
-        let rail_style = self.empty.map(|empty| format!("stroke:{}", empty.css_var()));
+        let rail_style = self
+            .empty
+            .map(|empty| format!("stroke:{}", empty.css_var()));
         let arc_d = (percent > 0.0).then(|| self.path(percent / 100.0));
         let arc_class = format!("kxed-progress-arc {}", self.fill.class());
         let text_x = svg_number(CENTER);

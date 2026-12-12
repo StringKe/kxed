@@ -99,7 +99,8 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
     state.read_location("/users", Some("users_f_team=core"));
     state.load().await;
     let context = Render::empty();
-    let html = super::support::strip_kx_anchors(&table(&state).render_schema_to_string(&context.ctx()));
+    let html =
+        super::support::strip_kx_anchors(&table(&state).render_schema_to_string(&context.ctx()));
 
     assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("class=\"kxed-table-filter-panel\""));

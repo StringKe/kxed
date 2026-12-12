@@ -121,12 +121,7 @@ impl SchemaComponent for PlanCard {
             .attr("type", "radio")
             .name(&prepared.name)
             .attr("value", "a");
-        prepared.wrap(
-            view! { <input ..control> },
-            FieldChrome::Group,
-            None,
-            sink,
-        );
+        prepared.wrap(view! { <input ..control> }, FieldChrome::Group, None, sink);
     }
 }
 

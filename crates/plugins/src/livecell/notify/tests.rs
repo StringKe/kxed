@@ -103,11 +103,7 @@ impl kxed_livecell::LiveComponent for Blank {
         Ok(())
     }
 
-    fn render(
-        &self,
-        _ctx: kxed_livecell::RenderCtx<'_>,
-        sink: &mut kxed_livecell::RenderSink<'_>,
-    ) {
+    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>, sink: &mut kxed_livecell::RenderSink<'_>) {
         sink.buf.push_static("blank");
     }
 }

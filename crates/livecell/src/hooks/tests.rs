@@ -226,7 +226,11 @@ fn empty_runtime_and_record_payload_and_single_item_fast_paths_work() {
     assert!(!registry.has_any_document_hook());
     registry.add(
         RenderHookRegistration::new(ResourceHook::EditFormBefore, |ctx, sink| {
-            if let Some(id) = ctx.record().and_then(|r| r.get("id")).and_then(|v| v.as_str()) {
+            if let Some(id) = ctx
+                .record()
+                .and_then(|r| r.get("id"))
+                .and_then(|v| v.as_str())
+            {
                 sink.buf.push_escaped(id);
             }
         })

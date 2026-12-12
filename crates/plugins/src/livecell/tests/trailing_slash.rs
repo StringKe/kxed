@@ -5,9 +5,7 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink,
-};
+use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSink};
 use tower::ServiceExt;
 
 struct Plain;

@@ -121,9 +121,7 @@ fn search_form(
         ),
         None => action.clone(),
     });
-    let clear_label = head
-        .search
-        .map(|_| words.t("fly-account-clear-search"));
+    let clear_label = head.search.map(|_| words.t("fly-account-clear-search"));
     RenderedFragment::render(|sink| {
         let current = head.current.as_deref();
         let back_str = back.as_deref();

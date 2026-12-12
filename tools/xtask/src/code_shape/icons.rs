@@ -13,6 +13,7 @@ const SVG_ALLOWED_DIRS: &[&str] = &[
 
 /// 允许手写 SVG 的单文件：整页插画、空态、fuzz 样例与示例占位缩略图。
 const SVG_ALLOWED_FILES: &[&str] = &[
+    "crates/livecell/src/notification.rs",
     "crates/livecell/src/sdui/feedback/illustration.rs",
     "crates/livecell/src/sdui/feedback/empty.rs",
     "crates/livecell/src/sdui/notification/fuzz.rs",

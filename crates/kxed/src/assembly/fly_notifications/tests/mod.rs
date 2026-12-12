@@ -3,10 +3,10 @@
 use super::{cursor_query, refresh, shown};
 use kxed_core::plugin::AppState;
 use kxed_core::Uid;
+use kxed_livecell::fly::ResourceErrorKind;
 use kxed_livecell::{
     LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSink, Text, Viewer,
 };
-use kxed_livecell::fly::ResourceErrorKind;
 use kxed_plugins::notify::DatabaseNotification;
 use serde_json::json;
 use std::time::SystemTime;

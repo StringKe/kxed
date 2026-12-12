@@ -62,6 +62,9 @@ crates/                    主包与冒烟测试
   duration/                时长文本与时间戳解析格式化叶子包
   i18n/                    独立于 kxed-core 的 Fluent 目录与回退引擎（kxed-i18n）
   utils/                   零运行时依赖的通用纯算法、编解码、密码学、时间分桶与脱敏叶子包
+  view/                    统一编译期 HTML 视图引擎门面（聚合 `kxed-view-core` 与 `kxed-view-macros`）
+  view-core/               HTML 缓冲、转义、渲染槽、响应式信号与块级差分核心库
+  view-macros/             `view!` 与组件声明过程宏
   web-site/                独立站群与前端 Web 层（HTML Head/SEO/PWA/Sitemap/SitePolicy/AssetManifest/ETag）
   macros/                  query/mutation/subscription、task、event、resident、Validate 及 seaorm/settings 过程宏
   livecell/                服务端驱动 UI 引擎、SDUI 组件库、Fly 后台与应用前端构建资产

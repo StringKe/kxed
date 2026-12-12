@@ -39,6 +39,10 @@ pub use hooks::{
     PageHook, PreRenderedHook, RenderHookCtx, RenderHookRegistration, RenderHookRegistry,
     RenderHookRuntime, RenderHookSlot, ResourceHook, ShellHook, TableHook,
 };
+pub use i18n::{
+    Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
+    Text, LOCALE_COOKIE,
+};
 pub use kxed_view::{
     self, batch, diff_blocks, diff_keyed_list, effect, escape_attr_into, escape_text_into,
     is_safe_attr_name, is_safe_url, memo, on_cleanup, signal, view, with_runtime,
@@ -48,10 +52,6 @@ pub use kxed_view::{
     KeyedItemSnapshot, KeyedPatchOp, Lazy, ListKey, Memo, PatchFlags, PatchOp, PreEscaped,
     ReactiveLimits, RenderSink, RenderSsr, RenderSsrExt, ScopedRuntime, Signal, SlotId, View,
     WireTemplateDef, WireTemplateId,
-};
-pub use i18n::{
-    Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
-    Text, LOCALE_COOKIE,
 };
 pub use live::{
     current_procedures, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation,

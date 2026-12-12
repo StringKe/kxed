@@ -78,7 +78,7 @@ fn bench_view_ssr_table() {
     }
     let ms = started.elapsed().as_secs_f64() * 1_000.0;
     println!(
-        "KXED_VIEW_SSR_TABLE rows={} bytes={bytes} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
+        "KXED_BENCH_VIEW_SSR_TABLE rows={} bytes={bytes} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
         rows.len(),
         ms * 1_000.0 / iters as f64
     );
@@ -120,7 +120,7 @@ fn bench_view_block_diff() {
     old_snap.slots.clear();
     black_box(old_snap);
     println!(
-        "KXED_VIEW_BLOCK_DIFF ops={ops_len} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
+        "KXED_BENCH_VIEW_BLOCK_DIFF ops={ops_len} iters={iters} total_ms={ms:.3} per_op_us={:.3}",
         ms * 1_000.0 / iters as f64
     );
 }

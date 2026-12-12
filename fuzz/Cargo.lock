@@ -3380,7 +3380,6 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hmac 0.13.0",
- "html5ever",
  "inventory",
  "jiff 1.0.0",
  "kxed-core",
@@ -3388,6 +3387,7 @@ dependencies = [
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
  "kxed-utils",
+ "kxed-view",
  "loom",
  "metrics",
  "percent-encoding",
@@ -3450,6 +3450,7 @@ dependencies = [
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
  "kxed-utils",
+ "kxed-view",
  "kxed-web-site",
  "log",
  "loom",
@@ -3588,6 +3589,7 @@ dependencies = [
  "ipnet",
  "jiff 1.0.0",
  "kxed-duration",
+ "kxed-view-core",
  "libc",
  "loom",
  "percent-encoding",
@@ -3597,6 +3599,37 @@ dependencies = [
  "subtle",
  "unicode-normalization",
  "zeroize",
+]
+
+[[package]]
+name = "kxed-view"
+version = "0.0.19-alpha"
+dependencies = [
+ "kxed-view-core",
+ "kxed-view-macros",
+]
+
+[[package]]
+name = "kxed-view-core"
+version = "0.0.19-alpha"
+dependencies = [
+ "bitflags",
+ "itoa",
+ "postcard",
+ "serde",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
+name = "kxed-view-macros"
+version = "0.0.19-alpha"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "rstml",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4299,7 +4332,7 @@ checksum = "3c7028bdd3d43083f6d8d4d5187680d0d3560d54df4cc9d752005268b41e64d0"
 dependencies = [
  "heck 0.4.1",
  "proc-macro2",
- "proc-macro2-diagnostics",
+ "proc-macro2-diagnostics 0.10.1",
  "quote",
  "syn 2.0.119",
 ]
@@ -4755,6 +4788,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "proc-macro2-diagnostics"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df921e1ef974ebc8dd9effdb0c037a96928ae8cbf871438e02d6fd67204b595e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "version_check",
+]
+
+[[package]]
 name = "proptest"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5203,6 +5248,20 @@ dependencies = [
  "signature",
  "spki",
  "zeroize",
+]
+
+[[package]]
+name = "rstml"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6bd1bfba3c4c0b57aae906204d9e5744f3f65800ce6c75bd4cc162f2c26f3aa"
+dependencies = [
+ "derive-where",
+ "proc-macro2",
+ "proc-macro2-diagnostics 0.11.0",
+ "quote",
+ "syn 3.0.10",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

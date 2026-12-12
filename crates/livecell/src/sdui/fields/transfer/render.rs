@@ -235,12 +235,7 @@ fn target_items(transfer: &Transfer, ctx: &ClosureCtx<'_>, values: &[String]) ->
         .collect()
 }
 
-fn render_panel(
-    name: &str,
-    panel: Panel<'_>,
-    sink: &mut RenderSink<'_>,
-    body: impl RenderSsr,
-) {
+fn render_panel(name: &str, panel: Panel<'_>, sink: &mut RenderSink<'_>, body: impl RenderSsr) {
     let side = panel.side.token();
     let title_id = format!("{name}-{side}-title");
     let selectable = panel.items.iter().filter(|item| !item.disabled).count();

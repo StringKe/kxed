@@ -21,10 +21,11 @@ fn grouped(layout: Option<Layout>) -> LivecellRuntime {
         .group(
             Label::new(|_| "Content").icon(PreEscaped::new("C")),
             |panel| {
-            panel
-                .resource(Notes::seed())
-                .page("drafts", "Drafts", counter)
-        });
+                panel
+                    .resource(Notes::seed())
+                    .page("drafts", "Drafts", counter)
+            },
+        );
     if let Some(layout) = layout {
         panel = panel.layout(layout);
     }

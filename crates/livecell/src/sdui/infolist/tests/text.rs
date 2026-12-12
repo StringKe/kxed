@@ -269,14 +269,13 @@ fn boolean_json_values_render_semantic_light_badges_and_support_raw_bool() {
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
     let zh_ctx = ClosureCtx::empty().with_page_language(page);
-    let zh_html = super::strip_kx_anchors(
-        &crate::sdui::SchemaComponentExt::render_schema_to_string(
+    let zh_html =
+        super::strip_kx_anchors(&crate::sdui::SchemaComponentExt::render_schema_to_string(
             &crate::sdui::infolist::Infolist::make(record)
                 .entry(TextEntry::make("enabled"))
                 .entry(TextEntry::make("archived")),
             &zh_ctx,
-        ),
-    );
+        ));
     assert!(
         zh_html.contains(
             "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">是</span>"

@@ -54,8 +54,7 @@ async fn open(available: bool) -> (String, Option<String>) {
     Panel::new("admin", "/admin", Arc::new(Profiles { available }))
         .topbar_item(|_, topbar, sink| {
             let profile = topbar.profile();
-            sink.buf
-                .push_escaped(&format!("topbar:{}", shown(profile)));
+            sink.buf.push_escaped(&format!("topbar:{}", shown(profile)));
         })
         .page("work", "Workbench", move || Greeter {
             mounted: seen.clone(),

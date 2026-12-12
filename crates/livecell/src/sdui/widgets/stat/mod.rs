@@ -1,9 +1,9 @@
 //! 指标卡：label/value 数字块，可选前后缀、精度、金额、趋势、描述、图标、语义色、迷你图（折线、面积、柱、进度条）、页脚、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
 
 mod parts;
+mod value_row;
 
 use super::countdown::Countdown;
-use super::display_style;
 use super::sparkline::{self, Visual};
 use super::stat_value::{NumberFormat, StatNumber, StatTrend, StatValue};
 use crate::sdui::display::CURRENCY_PRECISION;
@@ -279,69 +279,6 @@ impl Stat {
             </div>
         });
         push_style(sink, super::chrome_style());
-    }
-
-    /// 只有数值本身时保持单个 `.kxed-stat-value`，前后缀与趋势出现时才包一层横排容器。
-    fn write_value_row(
-        &self,
-        ctx: &ClosureCtx<'_>,
-        trend: Option<StatTrend>,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let class = ElementKind::STAT_VALUE.default_classes();
-        let has_wrapper = self.prefix.is_some() || self.suffix.is_some() || trend.is_some();
-        let write_value = |s: &mut RenderSink<'_>| match &self.value {
-            StatValue::Text(text) => {
-                let text = text.get(ctx);
-                s.render(crate::view! {
-                    <span class={class}>{&text}</span>
-                });
-            }
-            StatValue::Number(number) => {
-                let formatted = self.format.format(*number, ctx);
-                s.render(crate::view! {
-                    <span class={class}>{&formatted}</span>
-                });
-            }
-            StatValue::Countdown(countdown) => {
-                countdown.render(class, s);
-                push_style(s, display_style());
-            }
-        };
-        if !has_wrapper {
-            write_value(sink);
-            return;
-        }
-        let trend_info = trend.map(|trend| {
-            let label = match &self.trend_label {
-                Some(label) => label.get(ctx),
-                None => trend.default_label(ctx),
-            };
-            (format!("kxed-stat-trend {}", trend.class()), label)
-        });
-        let trend_ref = trend_info.as_ref();
-        let prefix = self.prefix.as_ref().map(|p| p.get(ctx));
-        let prefix_ref = prefix.as_deref();
-        let suffix = self.suffix.as_ref().map(|s| s.get(ctx));
-        let suffix_ref = suffix.as_deref();
-        let value_view = crate::Lazy::new(write_value);
-        sink.render(crate::view! {
-            <div class="kxed-stat-value-row">
-                @if let Some((trend_class, trend_label)) = trend_ref {
-                    <span class={trend_class}>
-                        <span class="kxed-sr-only">{trend_label}</span>
-                    </span>
-                }
-                @if let Some(prefix) = prefix_ref {
-                    <span class="kxed-stat-prefix">{prefix}</span>
-                }
-                {&value_view}
-                @if let Some(suffix) = suffix_ref {
-                    <span class="kxed-stat-suffix">{suffix}</span>
-                }
-            </div>
-        });
-        push_style(sink, display_style());
     }
 }
 

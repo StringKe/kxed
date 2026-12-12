@@ -160,12 +160,7 @@ fn count_arg(count: &str) -> MessageArg {
 }
 
 /// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。
-fn render_badge_element(
-    key: Option<&str>,
-    text: &str,
-    color: Color,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_badge_element(key: Option<&str>, text: &str, color: Color, sink: &mut RenderSink<'_>) {
     let mut attrs = AttrBag::new()
         .class(ElementKind::NAV_BADGE.default_classes())
         .class("kxed-badge")
@@ -174,9 +169,7 @@ fn render_badge_element(
         .data("variant", "filled");
     if let Some(key) = key {
         let target = navigation_badge_target(key);
-        attrs = attrs
-            .id(format!("lc-{target}"))
-            .data("livecell-id", target);
+        attrs = attrs.id(format!("lc-{target}")).data("livecell-id", target);
     }
     if text.is_empty() {
         attrs = attrs.aria("hidden", "true");
@@ -301,9 +294,11 @@ mod tests {
                 "<span id=\"lc-{target}\" data-livecell-id=\"{target}\""
             ))
             .skip(1)
-            .any(|rest| rest
-                .split_once('>')
-                .is_some_and(|(_, after)| after.starts_with("<!--kx:t-->Orders<!--/kx:t--></span>"))),
+            .any(|rest| {
+                rest.split_once('>').is_some_and(|(_, after)| {
+                    after.starts_with("<!--kx:t-->Orders<!--/kx:t--></span>")
+                })
+            }),
             "{html}"
         );
         let pushed = navigation_badge_name_html(
@@ -323,8 +318,10 @@ mod tests {
             pushed.ends_with("><!--kx:t-->Orders (12)<!--/kx:t--></span>"),
             "{pushed}"
         );
-        let empty =
-            navigation_badge_name_html("orders", "Orders", "", &ClosureCtx::empty()).0;
-        assert!(empty.ends_with("<!--kx:t-->Orders<!--/kx:t--></span>"), "{empty}");
+        let empty = navigation_badge_name_html("orders", "Orders", "", &ClosureCtx::empty()).0;
+        assert!(
+            empty.ends_with("<!--kx:t-->Orders<!--/kx:t--></span>"),
+            "{empty}"
+        );
     }
 }

@@ -3,10 +3,11 @@
 
 use crate::model;
 use kxed_livecell::fly::sdui::{
-    ComponentFuture, LiveError, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind, ProcedureRunner, Viewer,
+    ComponentFuture, LiveError, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
+    ProcedureRunner, Viewer,
 };
 use kxed_livecell::fly::seaorm::SeaOrmStore;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -20,10 +21,17 @@ pub fn install(runtime: &LivecellRuntime, store: &SeaOrmStore<model::Entity>) {
 
 impl NoteProcedures {
     async fn visible(&self, viewer: &Viewer, id: &Value) -> LiveResult<Option<i64>> {
-        let Some(id) = id.as_i64().or_else(|| id.as_str().and_then(|text| text.parse().ok())) else {
+        let Some(id) = id
+            .as_i64()
+            .or_else(|| id.as_str().and_then(|text| text.parse().ok()))
+        else {
             return Ok(None);
         };
-        let found = self.0.find(viewer, id).await.map_err(|error| LiveError::unavailable(error.to_string()))?;
+        let found = self
+            .0
+            .find(viewer, id)
+            .await
+            .map_err(|error| LiveError::unavailable(error.to_string()))?;
         Ok(found.map(|_| id))
     }
 
@@ -38,13 +46,21 @@ impl NoteProcedures {
 }
 
 impl ProcedureRunner for NoteProcedures {
-    fn call<'a>(&'a self, viewer: &'a Viewer, name: &'a str, input: Value) -> ComponentFuture<'a, LiveResult<Value>> {
+    fn call<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        name: &'a str,
+        input: Value,
+    ) -> ComponentFuture<'a, LiveResult<Value>> {
         Box::pin(async move {
             if name != RENAME || !viewer.is_authenticated() {
                 return Err(LiveError::not_found(format!("no procedure `{name}`")));
             }
             let title = Self::title(&input)?;
-            let id = self.visible(viewer, &input["id"]).await?.ok_or_else(|| LiveError::not_found("no such note"))?;
+            let id = self
+                .visible(viewer, &input["id"])
+                .await?
+                .ok_or_else(|| LiveError::not_found("no such note"))?;
             self.0
                 .update(viewer, id, &json!({ "title": title }))
                 .await
@@ -53,17 +69,31 @@ impl ProcedureRunner for NoteProcedures {
         })
     }
 
-    fn admit_many<'a>(&'a self, viewer: &'a Viewer, name: &'a str, keys: Vec<Value>) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
+    fn admit_many<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        name: &'a str,
+        keys: Vec<Value>,
+    ) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
         Box::pin(async move {
             let mut admitted = Vec::with_capacity(keys.len());
             for key in &keys {
-                admitted.push(name == RENAME && viewer.is_authenticated() && self.visible(viewer, key).await?.is_some());
+                admitted.push(
+                    name == RENAME
+                        && viewer.is_authenticated()
+                        && self.visible(viewer, key).await?.is_some(),
+                );
             }
             Ok(admitted)
         })
     }
 
-    fn validate<'a>(&'a self, _: &'a Viewer, _: &'a str, input: Value) -> ComponentFuture<'a, LiveResult> {
+    fn validate<'a>(
+        &'a self,
+        _: &'a Viewer,
+        _: &'a str,
+        input: Value,
+    ) -> ComponentFuture<'a, LiveResult> {
         Box::pin(async move { Self::title(&input).map(drop) })
     }
 

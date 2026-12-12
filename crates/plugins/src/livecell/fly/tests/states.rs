@@ -21,9 +21,7 @@ fn has_stylesheet(html: &str, filename: &str) -> bool {
     html.split('<')
         .filter_map(|part| part.split_once('>').map(|(tag, _)| tag))
         .any(|tag| {
-            tag.starts_with("link ")
-                && tag.contains("rel=\"stylesheet\"")
-                && tag.contains(filename)
+            tag.starts_with("link ") && tag.contains("rel=\"stylesheet\"") && tag.contains(filename)
         })
 }
 
@@ -32,9 +30,9 @@ fn assert_alert(reply: &Reply, kind: &str, role: &str, message: &str) {
     assert!(alert.contains(&format!("data-kind=\"{kind}\"")), "{alert}");
     assert!(alert.contains(&format!("role=\"{role}\"")), "{alert}");
     assert!(
-        reply
-            .html
-            .contains(&format!("<p class=\"kxed-alert-title\"><!--kx:t-->{message}<!--/kx:t--></p>")),
+        reply.html.contains(&format!(
+            "<p class=\"kxed-alert-title\"><!--kx:t-->{message}<!--/kx:t--></p>"
+        )),
         "{}",
         reply.html
     );
@@ -206,9 +204,9 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
         );
         assert!(result.contains(&format!("role=\"{role}\"")), "{result}");
         assert!(
-            reply
-                .html
-                .contains(&format!("<h2 class=\"kxed-result-title\"><!--kx:t-->{title}<!--/kx:t--></h2>")),
+            reply.html.contains(&format!(
+                "<h2 class=\"kxed-result-title\"><!--kx:t-->{title}<!--/kx:t--></h2>"
+            )),
             "{}",
             reply.html
         );

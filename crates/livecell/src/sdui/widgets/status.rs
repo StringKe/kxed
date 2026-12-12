@@ -57,7 +57,10 @@ pub(super) fn state_name(state: &ViewState) -> Option<&'static str> {
 /// 非就绪时替代 widget body。加载中是段落骨架（`role="status"` 带读屏文案），读数到达时卡片高度变化最小；其余状态是一句话，读取失败用 `role="alert"`，带重试动作时句子后面跟一个重试按钮。
 pub(super) fn body(status: &WidgetStatus, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     if status.state == ViewState::Loading {
-        Skeleton::make().without_title().active().render_schema(ctx, sink);
+        Skeleton::make()
+            .without_title()
+            .active()
+            .render_schema(ctx, sink);
         return;
     }
     write_line(&status.state, ctx, sink);

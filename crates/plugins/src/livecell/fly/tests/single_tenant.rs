@@ -57,7 +57,9 @@ async fn sole_tenant_auto_hides_switcher_and_profile_tenants_card() {
             profile.html
         );
         assert!(
-            !profile.html.contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
+            !profile
+                .html
+                .contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
             "{url}: {}",
             profile.html
         );
@@ -116,7 +118,9 @@ async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
             profile.html
         );
         assert!(
-            !profile.html.contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
+            !profile
+                .html
+                .contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
             "{url}: {}",
             profile.html
         );
@@ -199,7 +203,9 @@ async fn multi_tenant_still_shows_topbar_switcher_and_profile_tenants_card() {
     let profile = fixture.browser.get("/account/profile").await;
     assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
     assert!(
-        profile.html.contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
+        profile
+            .html
+            .contains("><!--kx:t-->Tenants<!--/kx:t--></h2>"),
         "{}",
         profile.html
     );

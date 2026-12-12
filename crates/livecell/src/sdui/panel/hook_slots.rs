@@ -27,7 +27,9 @@ pub(crate) fn shell_hook_string(
     ctx: &ClosureCtx<'_>,
     hook: ShellHook,
 ) -> Option<(String, crate::kxed_view::Assets)> {
-    let (html, assets) = ctx.render_ctx()?.render_hook_string(hook, HookPayload::Shell);
+    let (html, assets) = ctx
+        .render_ctx()?
+        .render_hook_string(hook, HookPayload::Shell);
     if html.is_empty() && assets.is_empty() {
         None
     } else {
@@ -39,7 +41,9 @@ pub(crate) fn page_hook_string(
     ctx: &ClosureCtx<'_>,
     hook: PageHook,
 ) -> Option<(String, crate::kxed_view::Assets)> {
-    let (html, assets) = ctx.render_ctx()?.render_hook_string(hook, HookPayload::Page);
+    let (html, assets) = ctx
+        .render_ctx()?
+        .render_hook_string(hook, HookPayload::Page);
     if html.is_empty() && assets.is_empty() {
         None
     } else {

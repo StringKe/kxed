@@ -58,15 +58,20 @@ impl Walk<'_> {
         } else {
             "-1"
         };
-        let aria_expanded = node.is_expandable().then_some(if open { "true" } else { "false" });
-        let aria_selected = state.is_selectable().then_some(if view.selected.contains(&node.id) {
-            "true"
-        } else {
-            "false"
-        });
+        let aria_expanded = node
+            .is_expandable()
+            .then_some(if open { "true" } else { "false" });
+        let aria_selected = state
+            .is_selectable()
+            .then_some(if view.selected.contains(&node.id) {
+                "true"
+            } else {
+                "false"
+            });
         let aria_checked = state.is_checkable().then(|| check_value(markup, &node.id));
         let aria_disabled = node.disabled.then_some("true");
-        let draggable = (!node.disabled && markup.interactive && state.is_draggable()).then_some("true");
+        let draggable =
+            (!node.disabled && markup.interactive && state.is_draggable()).then_some("true");
         let match_attr = matched.then_some("true");
         let error = state.error(&node.id);
         let error_class = ElementKind::TREE_ERROR.default_classes();
@@ -112,11 +117,16 @@ impl Walk<'_> {
         let row_class = ElementKind::TREE_ROW.default_classes();
         let toggle_class = ElementKind::TREE_TOGGLE.default_classes();
         let toggle_state = if node.is_expandable() {
-            if open { "open" } else { "closed" }
+            if open {
+                "open"
+            } else {
+                "closed"
+            }
         } else {
             "leaf"
         };
-        let toggle_click = (node.is_expandable() && markup.interactive).then(|| state.action("toggle"));
+        let toggle_click =
+            (node.is_expandable() && markup.interactive).then(|| state.action("toggle"));
         let toggle_params = (node.is_expandable() && markup.interactive).then_some(params_ref);
 
         let checkable = state.is_checkable();
@@ -126,7 +136,11 @@ impl Walk<'_> {
         let check_click_ref = check_click.as_deref();
         let check_params = (checkable && enabled).then_some(params_ref);
 
-        let icon = if markup.show_icon { node.icon.as_ref() } else { None };
+        let icon = if markup.show_icon {
+            node.icon.as_ref()
+        } else {
+            None
+        };
         let icon_class = ElementKind::TREE_ICON.default_classes();
 
         let selects = enabled && (state.is_selectable() || state.is_checkable());

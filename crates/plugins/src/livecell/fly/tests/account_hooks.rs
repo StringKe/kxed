@@ -77,57 +77,58 @@ async fn override_bypass_and_response_skip_async_hooks_completely() {
 
     let calls_bypass = async_calls.clone();
     let calls_resp = async_calls.clone();
-    let mut app = PluginHarness::new()
-        .config_override("audit.actor_id_type", "varchar")
-        .config_override("auth.default_policy", "required")
-        .config_override("i18n.supported", json!(["en", "zh-CN"]))
-        .plugin(SessionPlugin::new())
-        .plugin(
-            AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
-                .with_sessions(),
-        )
-        .plugin(
-            FlyAccountPlugin::new(accounts.clone())
-                .with_render_hook(
-                    AccountHook::FormAfter,
-                    HookScope::AccountPage(AccountPageKind::Login),
-                    move |_ctx| {
-                        let calls = calls_bypass.clone();
-                        async move {
-                            calls.fetch_add(1, Ordering::SeqCst);
-                            Some("[should-not-run-login]")
-                        }
-                    },
-                )
-                .with_render_hook(
-                    AccountHook::PageBefore,
-                    HookScope::AccountPage(AccountPageKind::Logout),
-                    move |_ctx| {
-                        let calls = calls_resp.clone();
-                        async move {
-                            calls.fetch_add(1, Ordering::SeqCst);
-                            Some("[should-not-run-logout]")
-                        }
-                    },
-                )
-                .with_page_override_with(
-                    AccountPageKind::Login,
-                    OverrideHookMode::BypassHooks,
-                    |_ctx, page| async move {
-                        AccountPageOutcome::page(page.child("[bypass-login]"))
-                    },
-                )
-                .with_page_override(AccountPageKind::Logout, |_ctx, _page| async move {
-                    AccountPageOutcome::response(
-                        (StatusCode::OK, "custom-logout-response").into_response(),
+    let mut app =
+        PluginHarness::new()
+            .config_override("audit.actor_id_type", "varchar")
+            .config_override("auth.default_policy", "required")
+            .config_override("i18n.supported", json!(["en", "zh-CN"]))
+            .plugin(SessionPlugin::new())
+            .plugin(
+                AuthPlugin::new()
+                    .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                    .with_sessions(),
+            )
+            .plugin(
+                FlyAccountPlugin::new(accounts.clone())
+                    .with_render_hook(
+                        AccountHook::FormAfter,
+                        HookScope::AccountPage(AccountPageKind::Login),
+                        move |_ctx| {
+                            let calls = calls_bypass.clone();
+                            async move {
+                                calls.fetch_add(1, Ordering::SeqCst);
+                                Some("[should-not-run-login]")
+                            }
+                        },
                     )
-                }),
-        )
-        .plugin(LivecellPlugin::new())
-        .boot_http(Router::new(), None)
-        .await
-        .unwrap();
+                    .with_render_hook(
+                        AccountHook::PageBefore,
+                        HookScope::AccountPage(AccountPageKind::Logout),
+                        move |_ctx| {
+                            let calls = calls_resp.clone();
+                            async move {
+                                calls.fetch_add(1, Ordering::SeqCst);
+                                Some("[should-not-run-logout]")
+                            }
+                        },
+                    )
+                    .with_page_override_with(
+                        AccountPageKind::Login,
+                        OverrideHookMode::BypassHooks,
+                        |_ctx, page| async move {
+                            AccountPageOutcome::page(page.child("[bypass-login]"))
+                        },
+                    )
+                    .with_page_override(AccountPageKind::Logout, |_ctx, _page| async move {
+                        AccountPageOutcome::response(
+                            (StatusCode::OK, "custom-logout-response").into_response(),
+                        )
+                    }),
+            )
+            .plugin(LivecellPlugin::new())
+            .boot_http(Router::new(), None)
+            .await
+            .unwrap();
 
     let mut browser = Browser {
         router: app.http().unwrap(),

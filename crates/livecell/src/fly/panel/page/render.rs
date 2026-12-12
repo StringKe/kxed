@@ -1,5 +1,6 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
+use super::launcher::resolve_app_launcher_url;
 use super::{context, PanelPage, ACCESS_DENIED};
 use crate::fly::panel::hook_runtime::{
     attach_panel_hooks, panel_ambient, wrap_error_page, RenderedFragment,
@@ -265,38 +266,6 @@ impl Shell<'_> {
 
 /// 展开 `app_launcher_url` 中的 `{scheme}` / `{host}` 占位符，与 Spoke `login_url` / `AppLink` 口径一致。
 /// 无占位符时原样返回；若存在占位符但当前 `Viewer` 缺少请求 `Host` 或仍有未解析占位符则返回 `None`。
-pub(in crate::fly::panel) fn resolve_app_launcher_url(
-    raw: &str,
-    viewer: Option<&Viewer>,
-) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let needs_host = trimmed.contains("{host}");
-    let needs_scheme = trimmed.starts_with("{scheme}://");
-    if !needs_host && !needs_scheme {
-        return Some(trimmed.to_owned());
-    }
-    let viewer = viewer?;
-    let mut expanded = if let Some(rest) = trimmed.strip_prefix("{scheme}://") {
-        let scheme = viewer.request_scheme().unwrap_or("http");
-        format!("{scheme}://{rest}")
-    } else {
-        trimmed.to_owned()
-    };
-    if needs_host {
-        let host = viewer.request_host()?;
-        let formatted = if host.contains(':') && !host.starts_with('[') {
-            format!("[{host}]")
-        } else {
-            host.to_owned()
-        };
-        expanded = expanded.replacen("{host}", &formatted, 1);
-    }
-    (!expanded.contains('{') && !expanded.contains('}')).then_some(expanded)
-}
-
 /// 供 `PanelLayout`（`Shell::render`）与 `AppLayout`（`PanelFrame::render_app_page`）共用的模拟横幅包装。
 pub(in crate::fly::panel) fn wrap_impersonation_banner(
     ctx: &RenderCtx<'_>,
@@ -305,9 +274,7 @@ pub(in crate::fly::panel) fn wrap_impersonation_banner(
 ) -> SchemaNode {
     let mut has_banner = false;
     let banner = topbar.map(|topbar| {
-        RenderedFragment::capture(|sink| {
-            has_banner = topbar.render_impersonation_banner(ctx, sink);
-        })
+        RenderedFragment::capture(|sink| has_banner = topbar.render_impersonation_banner(ctx, sink))
     });
     if has_banner {
         let banner = banner.unwrap_or_default();

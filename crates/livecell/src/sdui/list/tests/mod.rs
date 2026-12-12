@@ -5,8 +5,8 @@ mod paging;
 mod selection;
 
 use super::{List, ListState, ListTexts};
-use crate::sdui::table::{record_loader, MemoryRecords, RecordError, RecordPage};
 use crate::sdui::schema::{SchemaComponent, SchemaComponentExt, SchemaNode};
+use crate::sdui::table::{record_loader, MemoryRecords, RecordError, RecordPage};
 use crate::sdui::{Action, ClosureCtx, RenderOperation, RenderSink, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -46,7 +46,8 @@ async fn ready_items_carry_avatar_title_description_extra_and_actions() {
     struct IdAvatar;
     impl SchemaComponent for IdAvatar {
         fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-            sink.buf.push_escaped(&crate::sdui::cell_text(ctx.get("id")));
+            sink.buf
+                .push_escaped(&crate::sdui::cell_text(ctx.get("id")));
         }
     }
     let html = people_list(&state)
@@ -62,7 +63,9 @@ async fn ready_items_carry_avatar_title_description_extra_and_actions() {
     assert!(html.contains("<div class=\"kxed-list-avatar\"><!--kx:t-->1<!--/kx:t--></div>"));
     assert!(html.contains("href=\"/people/2\""));
     assert!(html.contains("<!--kx:t-->User 2<!--/kx:t--></a>"));
-    assert!(html.contains("<div class=\"kxed-list-description\"><!--kx:t-->admin<!--/kx:t--></div>"));
+    assert!(
+        html.contains("<div class=\"kxed-list-description\"><!--kx:t-->admin<!--/kx:t--></div>")
+    );
     assert!(html.contains("<div class=\"kxed-list-extra\"><!--kx:t-->extra<!--/kx:t--></div>"));
     assert_eq!(html.matches("class=\"kxed-list-actions\"").count(), 2);
     assert!(!html.contains("kxed-list-select"));

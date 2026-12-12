@@ -177,10 +177,7 @@ macro_rules! entry_slot_builders {
 #[macro_export]
 macro_rules! entry_slot_builder {
     ($slot:ident) => {
-        pub fn $slot(
-            mut self,
-            content: impl $crate::sdui::IntoClosure<String>,
-        ) -> Self {
+        pub fn $slot(mut self, content: impl $crate::sdui::IntoClosure<String>) -> Self {
             self.entry.slots.$slot = Some(content.into_closure());
             self
         }

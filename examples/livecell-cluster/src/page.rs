@@ -3,8 +3,8 @@ use kxed::plugins::livecell::sdui::{
     RenderCtx, RenderSink, RenderSsr as _, Repeater, Schema, SchemaRender, Select, SelectOption,
     Step, TextInput, TopicMessage, UploadTokenKey, Wizard,
 };
-use kxed::view::view;
 use kxed::serde_json;
+use kxed::view::view;
 
 /// `LivecellRuntime::publish` 发到这个 topic 的消息由订阅页各自的 `info` 处理。
 pub const ANNOUNCEMENTS: &str = "cluster:announcements";

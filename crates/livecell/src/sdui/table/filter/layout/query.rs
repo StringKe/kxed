@@ -28,7 +28,11 @@ const TRANSITION: [(&str, &str); 4] = [
 /// 服务端按 store 里的开合渲染 `x-cloak`：打开期间的 morph 不会把已显示的抽屉重新盖住。
 fn shown(attrs: AttrBag, open: bool) -> AttrBag {
     let attrs = attrs.attr("x-show", "kxedOpen()");
-    let attrs = if open { attrs } else { attrs.attr("x-cloak", "") };
+    let attrs = if open {
+        attrs
+    } else {
+        attrs.attr("x-cloak", "")
+    };
     TRANSITION
         .into_iter()
         .fold(attrs, |attrs, (name, value)| attrs.attr(name, value))
@@ -94,13 +98,7 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         }
     });
     let actions_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_action_button(
-            area,
-            &area.text(&area.texts.reset),
-            FILTER_RESET,
-            false,
-            s,
-        );
+        write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
         write_submit_button(area, &area.text(&area.texts.submit), s);
         if collapsible {
             write_toggle(area, &id, open, s);

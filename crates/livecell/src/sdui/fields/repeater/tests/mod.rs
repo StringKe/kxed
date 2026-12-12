@@ -104,8 +104,7 @@ fn item_count_bounds_remove_the_buttons_that_would_break_them() {
 fn the_remove_button_is_marked_by_class_in_every_locale() {
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
-    let html = members()
-        .render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
+    let html = members().render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
     assert!(html.contains("aria-label=\"移除\""), "{html}");
     assert_eq!(html.matches("kxed-repeater-remove").count(), 2, "{html}");
 }

@@ -313,11 +313,7 @@ fn item_shell_attrs(
 }
 
 /// 折叠体只在可折叠时外包容器，不可折叠时直接输出条目内容，不改变外层选择器结构。
-fn render_collapsible_body(
-    plan: &ItemPlan,
-    sink: &mut RenderSink<'_>,
-    content: impl RenderSsr,
-) {
+fn render_collapsible_body(plan: &ItemPlan, sink: &mut RenderSink<'_>, content: impl RenderSsr) {
     crate::sdui::fields::render_collapsible_collection_body(
         plan.collapsible,
         ElementKind::REPEATER_BODY.default_classes(),

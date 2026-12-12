@@ -228,14 +228,12 @@ mod tests {
         let field = NumberInput::make("qty");
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"增加\""), "{zh_html}");
         assert!(zh_html.contains("aria-label=\"减少\""), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(en_html.contains("aria-label=\"Increase\""), "{en_html}");
         assert!(en_html.contains("aria-label=\"Decrease\""), "{en_html}");
     }

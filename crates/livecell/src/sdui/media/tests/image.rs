@@ -3,8 +3,7 @@ use crate::sdui::schema::SchemaNode;
 
 #[test]
 fn image_renders_frame_and_img_with_required_alt() {
-    let html = Image::make("https://example.com/cat.png", "A sleeping cat")
-        .render_to_string();
+    let html = Image::make("https://example.com/cat.png", "A sleeping cat").render_to_string();
     assert!(html.starts_with("<span class=\"kxed-image\""), "{html}");
     assert!(html.contains("role=\"img\""), "{html}");
     assert!(html.contains("aria-label=\"A sleeping cat\""), "{html}");
@@ -57,8 +56,7 @@ fn image_radius_rejects_unsafe_values_and_shortcuts_are_trusted() {
 
 #[test]
 fn image_without_safe_src_renders_default_fallback_glyph() {
-    let html = Image::make("javascript:alert(1)", "Broken")
-        .render_to_string();
+    let html = Image::make("javascript:alert(1)", "Broken").render_to_string();
     assert!(!html.contains("<img"), "{html}");
     assert!(!html.contains("javascript:"), "{html}");
     assert!(html.contains("<svg"), "{html}");
@@ -87,7 +85,9 @@ fn image_caption_wraps_output_in_a_figure() {
         "{html}"
     );
     assert!(
-        html.contains("<figcaption class=\"kxed-image-caption\">A caption &lt;with&gt; text</figcaption>"),
+        html.contains(
+            "<figcaption class=\"kxed-image-caption\">A caption &lt;with&gt; text</figcaption>"
+        ),
         "{html}"
     );
 }

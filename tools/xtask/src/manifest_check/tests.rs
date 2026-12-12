@@ -76,13 +76,26 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 14] = [
+    let base: [Fixture; 17] = [
         ("kxed-duration", "crates/duration", &[]),
         ("kxed-i18n", "crates/i18n", &[("serde", None, false)]),
+        ("kxed-view-core", "crates/view-core", &[]),
+        ("kxed-view-macros", "crates/view-macros", &[]),
+        (
+            "kxed-view",
+            "crates/view",
+            &[
+                ("kxed-view-core", None, false),
+                ("kxed-view-macros", None, false),
+            ],
+        ),
         (
             "kxed-utils",
             "crates/utils",
-            &[("kxed-duration", None, false)],
+            &[
+                ("kxed-duration", None, false),
+                ("kxed-view-core", None, false),
+            ],
         ),
         (
             "kxed-macros",
@@ -179,7 +192,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
     let cases: [(Fixture, &str); 8] = [
         (
             ("kxed-utils", "crates/utils", &[("kxed-core", None, false)]),
-            "kxed-utils -> kxed-core: kxed-utils may depend only on [kxed-duration]",
+            "kxed-utils -> kxed-core: kxed-utils may depend only on [kxed-duration, kxed-view-core]",
         ),
         (
             ("kxed-macros", "crates/macros", &[("kxed-core", None, false)]),
@@ -195,7 +208,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/livecell",
                 &[("kxed-i18n", None, false), ("kxed-plugins", None, true)],
             ),
-            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-core, kxed-i18n, kxed-utils]",
+            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-core, kxed-i18n, kxed-utils, kxed-view]",
         ),
         (
             ("kxed-core", "crates/core", &[("kxed-runtime", None, false)]),
@@ -215,7 +228,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/plugins",
                 &[("kxed-core", None, false), ("kxed", None, true)],
             ),
-            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-web-site, kxed-macros, kxed-duration, kxed-i18n, kxed-utils, kxed-livecell, kxed-runtime]",
+            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-web-site, kxed-macros, kxed-duration, kxed-i18n, kxed-utils, kxed-view, kxed-livecell, kxed-runtime]",
         ),
         (
             ("kxed", "crates/kxed", &[("kxed-plugins", None, false)]),

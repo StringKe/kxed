@@ -162,7 +162,9 @@ impl TableState {
             let source = self.source.clone();
             match source.detail(&query, &key).await {
                 Ok(value) => {
-                    Arc::make_mut(&mut self.expansion).details.insert(key, value);
+                    Arc::make_mut(&mut self.expansion)
+                        .details
+                        .insert(key, value);
                 }
                 Err(error) => return self.fail(error),
             }

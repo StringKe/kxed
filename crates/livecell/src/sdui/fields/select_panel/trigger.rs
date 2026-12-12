@@ -59,8 +59,7 @@ pub(super) fn render_trigger(
         if !selected_items.is_empty() {
             text_attrs = text_attrs.class("kxed-select-tags");
         }
-        let show_clear =
-            state.interactive && !state.required && !state.selected_values.is_empty();
+        let show_clear = state.interactive && !state.required && !state.selected_values.is_empty();
         let tag_class = format!("{} kxed-select-tag", ElementKind::TAG.default_classes());
         let target_ref = target.as_str();
         let tag_class_ref = tag_class.as_str();

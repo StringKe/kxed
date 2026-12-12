@@ -57,9 +57,15 @@ impl ResourceContract for Comments {
         if !viewer.is_authenticated() || viewer.tenant().is_none() {
             return Err(ResourceError::denied("Member required"));
         }
-        self.parents.find(viewer, self.owner.0).await?.ok_or_else(not_found)?;
+        self.parents
+            .find(viewer, self.owner.0)
+            .await?
+            .ok_or_else(not_found)?;
         if let Some(id) = id {
-            self.relation.find(viewer, self.owner.0, id.0).await?.ok_or_else(not_found)?;
+            self.relation
+                .find(viewer, self.owner.0, id.0)
+                .await?
+                .ok_or_else(not_found)?;
         }
         Ok(ResourceAccess::all())
     }
@@ -67,13 +73,24 @@ impl ResourceContract for Comments {
         self.relation.records(viewer, self.owner.0)
     }
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
-        self.relation.find(viewer, self.owner.0, id.0).await?.ok_or_else(not_found)
+        self.relation
+            .find(viewer, self.owner.0, id.0)
+            .await?
+            .ok_or_else(not_found)
     }
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
         Ok(self.relation.create(viewer, self.owner.0, data).await?)
     }
-    async fn update(&self, viewer: &Viewer, id: &Self::Id, data: &Value) -> Result<(), ResourceError> {
-        Ok(self.relation.update(viewer, self.owner.0, id.0, data).await?)
+    async fn update(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        Ok(self
+            .relation
+            .update(viewer, self.owner.0, id.0, data)
+            .await?)
     }
     async fn delete(&self, viewer: &Viewer, id: &Self::Id) -> Result<(), ResourceError> {
         Ok(self.relation.delete(viewer, self.owner.0, id.0).await?)
@@ -130,7 +147,11 @@ pub async fn verify(
         .await
         .unwrap();
     assert_eq!(response.error, None);
-    let stored = relation.find(&viewer, owner, comment).await.unwrap().unwrap();
+    let stored = relation
+        .find(&viewer, owner, comment)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(stored.text, "Saved through relation page");
     assert_eq!(stored.note_id, Some(owner));
     let foreign = runtime

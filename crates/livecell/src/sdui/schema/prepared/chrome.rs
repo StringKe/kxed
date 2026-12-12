@@ -122,7 +122,8 @@ impl PreparedField<'_> {
         action: Option<&impl RenderSsr>,
         sink: &mut RenderSink<'_>,
     ) {
-        let has_label = self.label_text(ctx).is_some() || resolved(&self.field.tooltip, ctx).is_some();
+        let has_label =
+            self.label_text(ctx).is_some() || resolved(&self.field.tooltip, ctx).is_some();
         let hint = resolved(&self.field.hint, ctx);
         let has_trailing = hint.is_some() || action.is_some();
         if !has_label && !has_trailing {

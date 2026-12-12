@@ -137,9 +137,9 @@ pub(super) fn render_bar(
             let value = resolved.to_value();
             let params = serde_json::json!([target, value]);
             let active = current == &resolved;
-            let out_of_bounds =
-                min.is_some_and(|lo| resolved.start.as_deref().is_some_and(|s| s < lo))
-                    || max.is_some_and(|hi| resolved.end.as_deref().is_some_and(|e| e > hi));
+            let out_of_bounds = min
+                .is_some_and(|lo| resolved.start.as_deref().is_some_and(|s| s < lo))
+                || max.is_some_and(|hi| resolved.end.as_deref().is_some_and(|e| e > hi));
             let start_val = resolved.start.as_deref().unwrap_or("");
             let end_val = resolved.end.as_deref().unwrap_or("");
             let mut button = AttrBag::new()

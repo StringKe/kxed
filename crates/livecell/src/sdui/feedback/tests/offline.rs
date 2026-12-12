@@ -5,8 +5,7 @@ use crate::sdui::schema::OFFLINE_ATTRIBUTE;
 /// 断线提示条首屏隐藏、由 runtime 按 `data-livecell-offline` 显示，内容是打断播报的 warning Alert，样式随组件交付。
 #[test]
 fn the_offline_notice_starts_hidden_under_the_runtime_offline_state() {
-    let (html, assets) =
-        crate::sdui::render_with_assets(|sink| OfflineNotice::make().render(sink));
+    let (html, assets) = crate::sdui::render_with_assets(|sink| OfflineNotice::make().render(sink));
     let wrapper = &html[..html.find('>').unwrap()];
     assert!(
         wrapper.contains("class=\"kxed-offline-notice\""),

@@ -215,7 +215,11 @@ async fn the_result_page_reads_the_application_catalog_first() {
             .build()
     };
     for (language, title, home) in [
-        ("en", "><!--kx:t-->No entry<!--/kx:t--></h1>", "Back to home"),
+        (
+            "en",
+            "><!--kx:t-->No entry<!--/kx:t--></h1>",
+            "Back to home",
+        ),
         (
             "ja",
             "><!--kx:t-->アクセスできません<!--/kx:t--></h1>",

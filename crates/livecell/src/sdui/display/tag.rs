@@ -56,9 +56,8 @@ impl Tag {
         let classes = ElementKind::TAG_CLOSE.default_classes();
         let label = self.close_label.get(ctx);
         let arguments = self.close_arguments.get(ctx);
-        let params = (!arguments.is_empty()).then(|| {
-            serde_json::to_string(&arguments).expect("tag close arguments serialize")
-        });
+        let params = (!arguments.is_empty())
+            .then(|| serde_json::to_string(&arguments).expect("tag close arguments serialize"));
         view! {
             <button
                 type="button"

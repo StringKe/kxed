@@ -234,72 +234,28 @@ where
 }
 
 macro_rules! tuple_into_schema {
-    ($(($type:ident, $value:ident)),+ $(,)?) => {
-        impl<$($type),+> IntoSchema for ($($type,)+)
+    (($type:ident, $value:ident)) => {
+        impl<$type: SchemaComponent> IntoSchema for ($type,) {
+            fn into_schema(self) -> SchemaSource {
+                Schema::new().component(self.0).into_schema()
+            }
+        }
+    };
+    (($first_t:ident, $first_v:ident), $(($type:ident, $value:ident)),+) => {
+        tuple_into_schema!($(($type, $value)),+);
+        impl<$first_t, $($type),+> IntoSchema for ($first_t, $($type),+)
         where
+            $first_t: SchemaComponent,
             $($type: SchemaComponent),+
         {
             fn into_schema(self) -> SchemaSource {
-                let ($($value,)+) = self;
-                Schema::new()$(.component($value))+.into_schema()
+                let ($first_v, $($value),+) = self;
+                Schema::new().component($first_v)$(.component($value))+.into_schema()
             }
         }
     };
 }
 
-tuple_into_schema!((A, a));
-tuple_into_schema!((A, a), (B, b));
-tuple_into_schema!((A, a), (B, b), (C, c));
-tuple_into_schema!((A, a), (B, b), (C, c), (D, d));
-tuple_into_schema!((A, a), (B, b), (C, c), (D, d), (E, e));
-tuple_into_schema!((A, a), (B, b), (C, c), (D, d), (E, e), (F, f));
-tuple_into_schema!((A, a), (B, b), (C, c), (D, d), (E, e), (F, f), (G, g));
-tuple_into_schema!(
-    (A, a),
-    (B, b),
-    (C, c),
-    (D, d),
-    (E, e),
-    (F, f),
-    (G, g),
-    (H, h)
-);
-tuple_into_schema!(
-    (A, a),
-    (B, b),
-    (C, c),
-    (D, d),
-    (E, e),
-    (F, f),
-    (G, g),
-    (H, h),
-    (I, i)
-);
-tuple_into_schema!(
-    (A, a),
-    (B, b),
-    (C, c),
-    (D, d),
-    (E, e),
-    (F, f),
-    (G, g),
-    (H, h),
-    (I, i),
-    (J, j)
-);
-tuple_into_schema!(
-    (A, a),
-    (B, b),
-    (C, c),
-    (D, d),
-    (E, e),
-    (F, f),
-    (G, g),
-    (H, h),
-    (I, i),
-    (J, j),
-    (K, k)
-);
 tuple_into_schema!(
     (A, a),
     (B, b),

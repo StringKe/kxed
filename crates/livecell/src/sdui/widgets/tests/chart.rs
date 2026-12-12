@@ -83,8 +83,7 @@ fn doughnut_chart_uses_ring_radius_and_splits_by_positive_total() {
 
 #[test]
 fn charts_attach_echarts_assets_on_demand_and_stat_widgets_do_not() {
-    let chart = ChartWidget::make(ChartKind::Bar)
-        .series(ChartSeries::new("Revenue", [1.0, 2.0]));
+    let chart = ChartWidget::make(ChartKind::Bar).series(ChartSeries::new("Revenue", [1.0, 2.0]));
     let (_, chart_assets) = render_with_assets(|sink| chart.render(sink));
     assert!(has_asset(&chart_assets, "vendor/echarts.min.js"));
     assert!(has_asset(&chart_assets, "echarts-driver.js"));

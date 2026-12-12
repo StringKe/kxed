@@ -12,9 +12,9 @@ use kxed::plugins::livecell::fly::{
 use kxed::plugins::livecell::sdui::{
     BadgeColumn, Cascader, CascaderOption, ChipGroup, ChipOption, Color, DateColumn, FilterOption,
     FiltersLayout, Infolist, ListEntry, MaskInput, NumberColumn, NumberEntry, PageLanguage,
-    PreEscaped,
-    RecordPage, RepeatableEntry, Schema, SearchQuery, SelectFilter, Table, TableQuery, TableState,
-    TextColumn, TextEntry, TextInput, Textarea, ToggleButtonOption, ToggleButtons, Viewer,
+    PreEscaped, RecordPage, RepeatableEntry, Schema, SearchQuery, SelectFilter, Table, TableQuery,
+    TableState, TextColumn, TextEntry, TextInput, Textarea, ToggleButtonOption, ToggleButtons,
+    Viewer,
 };
 use kxed::serde_json::Value;
 

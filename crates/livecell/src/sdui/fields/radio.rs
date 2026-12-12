@@ -121,9 +121,7 @@ impl Radio {
                     }
                     let text = OptionText::plain(&label).describe(description.as_deref());
                     let key = format!("option:{}:{value}", prepared.name);
-                    let mut item = AttrBag::new()
-                        .attr("for", &id)
-                        .data("livecell-key", &key);
+                    let mut item = AttrBag::new().attr("for", &id).data("livecell-key", &key);
                     if text.is_stacked() {
                         item = item.class(ElementKind::OPTION_STACKED.default_classes());
                     }

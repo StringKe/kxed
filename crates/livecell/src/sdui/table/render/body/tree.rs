@@ -10,12 +10,7 @@ use serde_json::Value;
 /// 树的最大渲染深度。数据源返回的树没有深度约束，这里截断以免递归失控。
 const MAX_DEPTH: usize = 32;
 
-pub(super) fn render(
-    frame: &Frame<'_>,
-    record: &Record,
-    index: usize,
-    sink: &mut RenderSink<'_>,
-) {
+pub(super) fn render(frame: &Frame<'_>, record: &Record, index: usize, sink: &mut RenderSink<'_>) {
     push(frame, record, Some(index), 0, sink);
 }
 

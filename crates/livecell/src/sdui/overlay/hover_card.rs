@@ -31,7 +31,10 @@ impl HoverCard {
         key: impl IntoClosure<String>,
         target: impl IntoClosure<PreEscaped<String>>,
     ) -> Self {
-        Self::node(key, SchemaNode::component(ClosureTarget(target.into_closure())))
+        Self::node(
+            key,
+            SchemaNode::component(ClosureTarget(target.into_closure())),
+        )
     }
 
     /// 触发区域是任意 `SchemaComponent`（如 `Link` 或 `Avatar`）。

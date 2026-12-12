@@ -328,5 +328,3 @@ fn clock(display: &str) -> String {
         .unwrap_or("00:00")
         .to_string()
 }
-
-

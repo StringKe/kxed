@@ -69,7 +69,7 @@ pub trait Widget: Send + Sync + 'static {
     }
 
     /// 加载中与最终布局同形的占位。返回 `true` 表示已写入自定义骨架；缺省 `false` 由外壳画段落骨架。
-    fn skeleton(&self, _ctx: &ClosureCtx<'_>, _sink: &mut RenderSink<'_>) -> bool {
+    fn render_skeleton(&self, _ctx: &ClosureCtx<'_>, _sink: &mut RenderSink<'_>) -> bool {
         false
     }
 }
@@ -83,14 +83,19 @@ pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>, sink: &mut Rende
     let status = widget.status(ctx).unwrap_or_else(|| chrome.status(ctx));
     match status.state {
         crate::sdui::ViewState::Ready => {
-            chrome.card_with(ctx, Lazy(|s: &mut crate::RenderSink<'_>| widget.body(ctx, s)), status, sink);
+            chrome.card_with(
+                ctx,
+                Lazy(|s: &mut crate::RenderSink<'_>| widget.body(ctx, s)),
+                status,
+                sink,
+            );
         }
         crate::sdui::ViewState::Loading => {
             let mut skeleton_buf = HtmlBuffer::new();
             let mut skeleton_assets = AssetCollector::new();
             let has_custom = {
                 let mut sub = RenderSink::new(&mut skeleton_buf, &mut skeleton_assets);
-                widget.skeleton(ctx, &mut sub)
+                widget.render_skeleton(ctx, &mut sub)
             };
             if has_custom {
                 let html = skeleton_buf.into_string();
@@ -140,4 +145,10 @@ macro_rules! schema_widget {
     )+};
 }
 
-schema_widget!(ChartWidget, JsIsland, StatWidget, GaugeChart, HeatmapOverlay);
+schema_widget!(
+    ChartWidget,
+    JsIsland,
+    StatWidget,
+    GaugeChart,
+    HeatmapOverlay
+);

@@ -41,10 +41,7 @@ fn section_writes_each_surface_on_both_shells() {
             .surface(surface)
             .render_to_string()
     });
-    assert_eq!(
-        surface_of(&Section::make("A").render_to_string()),
-        "auto"
-    );
+    assert_eq!(surface_of(&Section::make("A").render_to_string()), "auto");
 }
 
 #[test]

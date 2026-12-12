@@ -120,9 +120,7 @@ async fn mount_tickets<const ADJUSTABLE: bool>() -> String {
         })
         .expect("tickets route");
     let mounted = runtime.mount("/tickets", None, Viewer::anonymous()).await;
-    mounted
-        .expect("mount tickets")
-        .html
+    mounted.expect("mount tickets").html
 }
 
 /// 登记了筛选器的默认筛选是用户可调的初始值：结果为空时保留表格、工具条与清除筛选，不是首次使用。

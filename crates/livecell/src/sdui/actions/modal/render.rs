@@ -160,12 +160,7 @@ fn write_header(
                     aria-label={label.as_str()}
                     x-on:click={CLOSE_EXPRESSION}
                 >
-                    <span class="kxed-close-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M18 6 6 18"></path>
-                            <path d="m6 6 12 12"></path>
-                        </svg>
-                    </span>
+                    {crate::sdui::close_icon()}
                 </button>
             }
         </div>

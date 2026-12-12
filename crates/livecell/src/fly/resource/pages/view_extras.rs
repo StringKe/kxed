@@ -74,7 +74,9 @@ pub(super) fn render_view_ready<R: ResourceContract>(
                 &page.resource,
                 &ctx,
                 &page.record,
-                Lazy(|detail_sink: &mut crate::RenderSink<'_>| ctx.render(R::detail(&page.record), detail_sink)),
+                Lazy(|detail_sink: &mut crate::RenderSink<'_>| {
+                    ctx.render(R::detail(&page.record), detail_sink)
+                }),
                 Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
                     if let Some(hooks) = &relation_hooks {
                         page.relations

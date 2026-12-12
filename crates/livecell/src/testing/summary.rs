@@ -69,9 +69,7 @@ fn collect_attr_values(html: &str, prefix: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        view, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, RenderSsr, Viewer,
-    };
+    use crate::{view, LiveComponent, LivecellRuntime, RenderCtx, RenderSink, RenderSsr, Viewer};
 
     struct OrderForm;
 

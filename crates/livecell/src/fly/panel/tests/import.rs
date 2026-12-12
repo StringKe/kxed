@@ -160,11 +160,7 @@ async fn the_shell_loads_the_layout_scripts_in_order() {
         );
         index
     };
-    let order = [
-        at("theme.js"),
-        at("runtime.js"),
-        at("alpine-csp.min.js"),
-    ];
+    let order = [at("theme.js"), at("runtime.js"), at("alpine-csp.min.js")];
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
     let tokens = page
         .find("/tokens.css\" rel=\"stylesheet\"")

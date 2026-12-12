@@ -176,18 +176,9 @@ async fn livecell_stream_replays_last_event_id_and_emits_lagged_on_overflow() {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
 
-    runtime
-        .realtime("topic:a", "region", "m1")
-        .await
-        .unwrap();
-    runtime
-        .realtime("topic:a", "region", "m2")
-        .await
-        .unwrap();
-    runtime
-        .realtime("topic:a", "region", "m3")
-        .await
-        .unwrap();
+    runtime.realtime("topic:a", "region", "m1").await.unwrap();
+    runtime.realtime("topic:a", "region", "m2").await.unwrap();
+    runtime.realtime("topic:a", "region", "m3").await.unwrap();
 
     let app = test_router(runtime.clone(), Duration::from_secs(15));
     let response = app

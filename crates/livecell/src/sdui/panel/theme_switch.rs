@@ -70,8 +70,8 @@ impl ThemeSwitch {
                 .data("placement", "bottom-end"),
             &ids,
         );
-        let menu_attrs = dropdown::root(AttrBag::new().class("kxed-menu"))
-            .data("livecell-key", "theme-switch");
+        let menu_attrs =
+            dropdown::root(AttrBag::new().class("kxed-menu")).data("livecell-key", "theme-switch");
 
         let switch_class = ElementKind::THEME_SWITCH.default_classes();
         view! {

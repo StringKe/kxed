@@ -80,7 +80,14 @@ impl TableState {
         let mut loaded_count = 0usize;
         let mut visible_rows = 0usize;
         if selected.is_empty() {
-            count_tree_rows(self, self.records(), 0, true, &mut loaded_count, &mut visible_rows);
+            count_tree_rows(
+                self,
+                self.records(),
+                0,
+                true,
+                &mut loaded_count,
+                &mut visible_rows,
+            );
             return SelectionSummary {
                 check_states: FnvHashMap::default(),
                 loaded_count,
@@ -231,8 +238,16 @@ fn count_tree_rows(
             }
         }
         if let Some(children) = record.children() {
-            let child_visible = visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
-            count_tree_rows(state, children, depth + 1, child_visible, loaded_count, visible_rows);
+            let child_visible =
+                visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
+            count_tree_rows(
+                state,
+                children,
+                depth + 1,
+                child_visible,
+                loaded_count,
+                visible_rows,
+            );
         }
     }
 }
@@ -260,7 +275,8 @@ fn collect_selection_summary<'a>(
             }
         }
         let child_selected = record.children().is_some_and(|children| {
-            let child_visible = visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
+            let child_visible =
+                visible && depth < MAX_TREE_DEPTH && state.is_record_expanded(record);
             collect_selection_summary(
                 state,
                 children,

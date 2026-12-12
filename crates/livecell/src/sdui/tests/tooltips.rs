@@ -9,7 +9,9 @@ fn assert_sdui_tooltip(html: &str, text: &str) {
     let is_inline = html.contains(&format!("data-kxed-tooltip-text=\"{escaped}\""));
     let is_panel = html.contains("role=\"tooltip\"")
         && (html.contains(&format!(">{text}</span>"))
-            || html.contains(&format!("<!--kx:t-->{text}<!--/kx:t--><!--/kx:b:3--></span>"))
+            || html.contains(&format!(
+                "<!--kx:t-->{text}<!--/kx:t--><!--/kx:b:3--></span>"
+            ))
             || html.contains(&format!("<!--kx:t-->{text}<!--/kx:t--></span>")))
         && html.contains("aria-describedby=\"kxed-tooltip-");
     assert!(is_inline || is_panel, "no SDUI Tooltip for {text}: {html}");

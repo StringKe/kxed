@@ -101,8 +101,14 @@ fn a_rich_notification_keeps_icon_and_actions_across_processes() {
     assert_eq!(refused, 0);
     let html = render(resealed);
     assert!(html.contains(ICON), "{html}");
-    assert!(html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"), "{html}");
-    assert!(html.contains("<!--kx:t-->Order 42<!--/kx:t--></p>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<!--kx:t-->Order 42<!--/kx:t--></p>"),
+        "{html}"
+    );
     assert!(html.contains("kxed-color-success"), "{html}");
     assert!(
         !html.contains("x-data="),
@@ -134,7 +140,10 @@ fn the_receiver_drops_fragments_its_check_refuses() {
     assert_eq!(refused, 1);
     let html = render(resealed);
     assert!(!html.contains("onerror"), "{html}");
-    assert!(html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Undo<!--/kx:t--></button>"),
+        "{html}"
+    );
 }
 
 #[test]

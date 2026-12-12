@@ -9,8 +9,7 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
-    RenderSink,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSink,
 };
 use serde_json::json;
 use tower::ServiceExt;

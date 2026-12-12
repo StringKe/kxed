@@ -41,13 +41,13 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 
 ## 打包依赖顺序
 
-下表列出没有 `publish = false` 的 13 个 crate 及 4 个 `third_party/` 上游副本（共 17 个可发布 crate），按前置第 `0` 批与工作区第 `1 -> 7` 层拓扑顺序发布。`cargo xtask docs-check` 会自动比对工作区各 `Cargo.toml`（含 normal、optional、dev、build 及平台专属依赖）：工作区第 `1 -> 7` 层中每一层只依赖更小层号的包、同层互不依赖；第 `0` 批的 4 个上游副本中 `kxed-sea-orm-migration` 依赖 `kxed-sea-orm`，因此 `cargo xtask publish-plan` 固定按表内先后顺序先发布 `kxed-sea-orm` 再发布 `kxed-sea-orm-migration`（在分层架构视图中 `kxed-sea-orm-migration` 归属 Layer 1，见 [仓库布局](LAYOUT.md#1-分层和依赖方向)）。
+下表列出没有 `publish = false` 的 16 个 crate 及 4 个 `third_party/` 上游副本（共 20 个可发布 crate），按前置第 `0` 批与工作区第 `1 -> 7` 层拓扑顺序发布。`cargo xtask docs-check` 会自动比对工作区各 `Cargo.toml`（含 normal、optional、dev、build 及平台专属依赖）：工作区第 `1 -> 7` 层中每一层只依赖更小层号的包、同层互不依赖；第 `0` 批的 4 个上游副本中 `kxed-sea-orm-migration` 依赖 `kxed-sea-orm`，因此 `cargo xtask publish-plan` 固定按表内先后顺序先发布 `kxed-sea-orm` 再发布 `kxed-sea-orm-migration`（在分层架构视图中 `kxed-sea-orm-migration` 归属 Layer 1，见 [仓库布局](LAYOUT.md#1-分层和依赖方向)）。
 
 | 顺序 | crate |
 |---|---|
 | 0 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration` |
-| 1 | `kxed-duration`、`kxed-i18n` |
-| 2 | `kxed-macros`、`kxed-utils` |
+| 1 | `kxed-duration`、`kxed-i18n`、`kxed-view-core`、`kxed-view-macros` |
+| 2 | `kxed-macros`、`kxed-utils`、`kxed-view` |
 | 3 | `kxed-core` |
 | 4 | `kxed-cli-ops`、`kxed-livecell`、`kxed-runtime`、`kxed-web-site` |
 | 5 | `kxed-plugins` |

@@ -256,14 +256,12 @@ mod tests {
         let field = ColorPicker::make("accent");
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"饱和度与亮度\""), "{zh_html}");
         assert!(zh_html.contains("aria-label=\"色相\""), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
-        let en_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(
             en_html.contains("aria-label=\"Saturation and brightness\""),
             "{en_html}"

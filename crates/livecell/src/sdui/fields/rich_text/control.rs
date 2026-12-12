@@ -71,7 +71,9 @@ pub(super) fn render_editor(
         ],
     );
     // `<trix-editor>` 不是 labelable 元素，`<label for>` 指过来也不会成为它的名称。
-    let mut attributes = AttrBag::new().id(&ids.editor).merge(&prepared.labelled(control));
+    let mut attributes = AttrBag::new()
+        .id(&ids.editor)
+        .merge(&prepared.labelled(control));
     // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住；aria 状态区分禁用与只读，读屏与外框样式据此取不同的外观。
     if field.is_disabled(ctx) {
         attributes = attributes

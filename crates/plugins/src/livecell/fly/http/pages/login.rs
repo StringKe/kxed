@@ -147,7 +147,8 @@ fn login_form(
     };
     let dev_login = accounts.dev_login();
     let page = if dev_login.is_some() {
-        let banner = kxed_livecell::sdui::Alert::warning(t("fly-account-dev-login-banner")).banner();
+        let banner =
+            kxed_livecell::sdui::Alert::warning(t("fly-account-dev-login-banner")).banner();
         status::with(page, banner)
     } else {
         page

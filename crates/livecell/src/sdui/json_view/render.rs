@@ -64,14 +64,7 @@ struct Walker<'a, 'c> {
 }
 
 impl Walker<'_, '_> {
-    fn node(
-        &mut self,
-        key: &str,
-        path: &str,
-        value: &Value,
-        depth: usize,
-        buf: &mut HtmlBuffer,
-    ) {
+    fn node(&mut self, key: &str, path: &str, value: &Value, depth: usize, buf: &mut HtmlBuffer) {
         self.nodes += 1;
         let mut copy_buf = HtmlBuffer::new();
         if self.view.copy_paths {

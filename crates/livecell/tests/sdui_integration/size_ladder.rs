@@ -36,15 +36,11 @@ fn display_components_write_every_tier_and_leave_md_unwritten() {
     assert_ladder("Badge", |size| {
         Badge::make("New").size(size).render_to_string()
     });
-    assert_ladder("Tag", |size| {
-        Tag::make("New").size(size).render_to_string()
-    });
+    assert_ladder("Tag", |size| Tag::make("New").size(size).render_to_string());
     assert_ladder("Avatar", |size| {
         Avatar::make("Ada Lovelace").size(size).render_to_string()
     });
-    assert_ladder("Spin", |size| {
-        Spin::make().size(size).render_to_string()
-    });
+    assert_ladder("Spin", |size| Spin::make().size(size).render_to_string());
 }
 
 #[test]

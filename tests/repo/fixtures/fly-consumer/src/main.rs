@@ -68,7 +68,12 @@ impl ResourceContract for Catalog {
         Err(ResourceError::denied("Read-only catalog"))
     }
 
-    async fn update(&self, _viewer: &Viewer, _id: &u64, _data: &Value) -> Result<(), ResourceError> {
+    async fn update(
+        &self,
+        _viewer: &Viewer,
+        _id: &u64,
+        _data: &Value,
+    ) -> Result<(), ResourceError> {
         Err(ResourceError::denied("Read-only catalog"))
     }
 

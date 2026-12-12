@@ -59,7 +59,10 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
         .render_to_string();
     assert!(!loaded.contains("kxed-skeleton"));
     assert!(loaded.contains("name=\"name\""), "{loaded}");
-    assert!(Skeleton::make().loading(false).render_to_string().is_empty());
+    assert!(Skeleton::make()
+        .loading(false)
+        .render_to_string()
+        .is_empty());
 }
 
 #[test]
@@ -69,15 +72,11 @@ fn empty_state_renders_title_description_and_actions_or_a_compact_form() {
         .description("Orders appear here after checkout")
         .actions(Schema::new().component(Button::make("Create order").action("create")))
         .render_to_string();
-    assert!(
-        html.contains("<p class=\"kxed-empty-title\"><!--kx:t-->No orders yet<!--/kx:t--></p>")
-    );
+    assert!(html.contains("<p class=\"kxed-empty-title\"><!--kx:t-->No orders yet<!--/kx:t--></p>"));
     assert!(html.contains(
         "<p class=\"kxed-empty-description\"><!--kx:t-->Orders appear here after checkout<!--/kx:t--></p>"
     ));
-    assert!(
-        html.contains("<div class=\"kxed-empty-icon\" aria-hidden=\"true\"><!--kx:t--><svg")
-    );
+    assert!(html.contains("<div class=\"kxed-empty-icon\" aria-hidden=\"true\"><!--kx:t--><svg"));
     assert!(html.contains("data-livecell-click=\"create\""));
     let simple = EmptyState::make()
         .title("ignored")

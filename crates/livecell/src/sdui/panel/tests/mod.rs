@@ -58,9 +58,7 @@ fn panel_renders_three_regions_and_pins_the_content_width() {
 
 #[test]
 fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
-    let collapsible = PanelLayout::make()
-        .collapsed_sidebar()
-        .render_to_string();
+    let collapsible = PanelLayout::make().collapsed_sidebar().render_to_string();
     assert!(collapsible.contains("data-kxed-sidebar=\"collapsed\""));
     assert!(collapsible.contains("x-bind:data-kxed-sidebar"));
     assert!(collapsible.contains("class=\"kxed-panel-toggle\""));
@@ -79,9 +77,7 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
 /// 窄屏打开的侧栏是一个模态区域：Escape 与遮罩点击关闭、Tab 困在侧栏里、背后内容 inert，关闭键与 `close()` 把焦点还给触发按钮。
 #[test]
 fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
-    let html = PanelLayout::make()
-        .collapsed_sidebar()
-        .render_to_string();
+    let html = PanelLayout::make().collapsed_sidebar().render_to_string();
     let tag = |class: &str| -> String {
         let start = html.find(class).expect(class);
         let open = html[..start].rfind('<').expect("tag start");

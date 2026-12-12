@@ -29,7 +29,10 @@ pub(super) fn rows() -> Vec<Row> {
             page: Page {
                 state: json!({"docs": [file("a.txt"), file("b.txt"), file("c.txt")]}),
                 render: |ctx, sink| {
-                    ctx.render(FileUpload::make("docs").unverified_tokens().multiple(), sink);
+                    ctx.render(
+                        FileUpload::make("docs").unverified_tokens().multiple(),
+                        sink,
+                    );
                 },
             },
             actions: |html| {

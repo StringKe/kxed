@@ -261,9 +261,9 @@ fn field_carries_trix_and_the_rich_text_stylesheet() {
     let (_, assets) =
         RichText::make("body").render_schema_with_assets(&crate::sdui::schema::ClosureCtx::empty());
     let style = |name: &str| {
-        assets.iter().any(|asset| {
-            matches!(asset, ViewAsset::StyleSheet { href, .. } if href.ends_with(name))
-        })
+        assets.iter().any(
+            |asset| matches!(asset, ViewAsset::StyleSheet { href, .. } if href.ends_with(name)),
+        )
     };
     assert!(style("richtext.css"), "{assets:?}");
     assert!(style("overlay.css"), "toolbar tooltips: {assets:?}");

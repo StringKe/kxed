@@ -51,25 +51,17 @@ pub(super) fn entry_content(
     push_assets(sink, &chrome.assets);
 }
 
-fn write_value(
-    entry: &dyn InfolistEntry,
-    prepared: &PreparedEntry<'_>,
-    sink: &mut RenderSink<'_>,
-) {
+fn write_value(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     let chrome = prepared.entry();
     let ctx = prepared.ctx();
     let slots = &chrome.slots;
     let attrs = value_attributes(chrome, ctx);
     let body = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
-        write_slot(
-            ElementKind::SLOT_ABOVE_CONTENT,
-            &slots.above_content,
-            ctx,
-            sink,
-        );
-        write_slot(
-            ElementKind::SLOT_BEFORE_CONTENT,
-            &slots.before_content,
+        write_slots(
+            &[
+                (ElementKind::SLOT_ABOVE_CONTENT, &slots.above_content),
+                (ElementKind::SLOT_BEFORE_CONTENT, &slots.before_content),
+            ],
             ctx,
             sink,
         );
@@ -79,15 +71,11 @@ fn write_value(
             |s| write_decorated(chrome, ctx, |inner| entry.value(prepared, inner), s),
             sink,
         );
-        write_slot(
-            ElementKind::SLOT_AFTER_CONTENT,
-            &slots.after_content,
-            ctx,
-            sink,
-        );
-        write_slot(
-            ElementKind::SLOT_BELOW_CONTENT,
-            &slots.below_content,
+        write_slots(
+            &[
+                (ElementKind::SLOT_AFTER_CONTENT, &slots.after_content),
+                (ElementKind::SLOT_BELOW_CONTENT, &slots.below_content),
+            ],
             ctx,
             sink,
         );
@@ -231,41 +219,29 @@ fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> AttrBag {
 fn write_label(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let slots = &entry.slots;
     // `<dl>` 要求每个 dd 都有配对的 dt，隐藏 label 因此只做视觉隐藏，不删节点。
+    let base = ElementKind::INFOLIST_ENTRY_LABEL.default_classes();
     let class = if entry.hidden_label.get(ctx) {
-        format!(
-            "{} kxed-sr-only",
-            ElementKind::INFOLIST_ENTRY_LABEL.default_classes()
-        )
+        format!("{base} kxed-sr-only")
     } else {
-        ElementKind::INFOLIST_ENTRY_LABEL
-            .default_classes()
-            .to_string()
+        base.to_string()
     };
     let label_text = entry.label_text(ctx);
     let before = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_slot(
-            ElementKind::SLOT_ABOVE_LABEL,
-            &slots.above_label,
-            ctx,
-            s,
-        );
-        write_slot(
-            ElementKind::SLOT_BEFORE_LABEL,
-            &slots.before_label,
+        write_slots(
+            &[
+                (ElementKind::SLOT_ABOVE_LABEL, &slots.above_label),
+                (ElementKind::SLOT_BEFORE_LABEL, &slots.before_label),
+            ],
             ctx,
             s,
         );
     });
     let after = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_slot(
-            ElementKind::SLOT_AFTER_LABEL,
-            &slots.after_label,
-            ctx,
-            s,
-        );
-        write_slot(
-            ElementKind::SLOT_BELOW_LABEL,
-            &slots.below_label,
+        write_slots(
+            &[
+                (ElementKind::SLOT_AFTER_LABEL, &slots.after_label),
+                (ElementKind::SLOT_BELOW_LABEL, &slots.below_label),
+            ],
             ctx,
             s,
         );
@@ -336,18 +312,19 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
 }
 
 /// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。
-fn write_slot(
-    kind: ElementKind,
-    slot: &Option<Closure<String>>,
+fn write_slots(
+    slots: &[(ElementKind, &Option<Closure<String>>)],
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let Some(slot) = slot else {
-        return;
-    };
-    let class = kind.default_classes();
-    let html = crate::PreEscaped(slot.get(ctx));
-    sink.render(crate::view! {
-        <div class={class}>{&html}</div>
-    });
+    for &(kind, slot) in slots {
+        let Some(slot) = slot else {
+            continue;
+        };
+        let class = kind.default_classes();
+        let html = crate::PreEscaped(slot.get(ctx));
+        sink.render(crate::view! {
+            <div class={class}>{&html}</div>
+        });
+    }
 }

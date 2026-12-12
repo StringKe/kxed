@@ -15,13 +15,14 @@ pub use kxed_plugins::livecell::sdui;
 pub use kxed_plugins::livecell::LiveBrowser;
 pub use kxed_plugins::livecell::{
     check_asset_directory, content_hash, current_procedures, hooks, idle_metrics, into_live_error,
-    mesh, negotiate, not_found_page, page_head_tags, runtime_error_of, runtime_metrics, script,
-    sse_response, sse_response_with_heartbeat, store, style, url, AddressError, AppCtxLivecell,
-    AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
-    AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind,
-    ClientMessage, CommandError, CommandTransport, ComponentBox, ComponentCall, ComponentEvent,
-    ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
-    DecodedMessage, Dispatch, Document, DocumentError, Effect, EffectDelivery, EventCtx, FieldErrors, ForwardConfig, HeadTag, I18nError, InboxFuture,
+    kxed_view, mesh, negotiate, not_found_page, page_head_tags, runtime_error_of, runtime_metrics,
+    script, sse_response, sse_response_with_heartbeat, store, style, url, AddressError,
+    AppCtxLivecell, AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError,
+    AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog,
+    CatalogBuilder, ClientKind, ClientMessage, CommandError, CommandTransport, ComponentBox,
+    ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation, ComponentUpdate,
+    ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch, Document, DocumentError, Effect,
+    EffectDelivery, EventCtx, FieldErrors, ForwardConfig, HeadTag, I18nError, InboxFuture,
     Language, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveProcedures,
     LiveResult, LiveResultExt, LiveStream, LiveTest, Livecell, LivecellAppCtx, LivecellConfig,
     LivecellCookieConfig, LivecellForward, LivecellInbound, LivecellLimits,
@@ -32,22 +33,13 @@ pub use kxed_plugins::livecell::{
     PageChrome, PageLanguage, ProcedureInfo, ProcedureKind, ProcedureRunner, ProcedureUsage,
     Procedures, ProtocolError, PushReplay, PushTransport, QueryCtx, RecoveryConfig, RemountReason,
     Remounted, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script,
-    ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StreamAt, StreamItem, StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadHandler,
-    UploadLocality, UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer,
-    ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
-    FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
-    FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES,
-    PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
-};
-pub use kxed_view::{
-    self, batch, diff_blocks, diff_keyed_list, effect, escape_attr_into, escape_text_into,
-    is_safe_attr_name, is_safe_url, memo, on_cleanup, signal, view, with_runtime,
-    Asset as ViewAsset, AssetCollector, AttrBag, BinaryPatchFrame, BlockArena, BlockSnapshot,
-    BoxView, CompiledView, ComponentCache, DepEpoch, DepStore, DepTracker, DynView, DynamicSlot,
-    EvalMode, GlobalAttributes, HtmlBuffer, HtmlElement, HydrateManifest, JsonPatchFrame,
-    KeyedItemSnapshot, KeyedPatchOp, Lazy, ListKey, Memo, PatchFlags, PatchOp, PreEscaped,
-    ReactiveLimits, RenderSink, RenderSsr, RenderSsrExt, ScopedRuntime, Signal, SlotId, View,
-    WireTemplateDef, WireTemplateId,
+    ScriptOrder, ServerMessage, Slot, SseWriteError, SseWriter, StreamAt, StreamItem, StreamSpec,
+    Style, Text, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
+    UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant,
+    ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
+    FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
+    FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
+    RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -71,3 +63,13 @@ pub use kxed_plugins::livecell::{
 #[cfg(feature = "livecell-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
 pub use kxed_plugins::livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};
+pub use kxed_view::{
+    batch, diff_blocks, diff_keyed_list, effect, escape_attr_into, escape_text_into,
+    is_safe_attr_name, is_safe_url, memo, on_cleanup, signal, view, with_runtime,
+    Asset as ViewAsset, AssetCollector, AttrBag, BinaryPatchFrame, BlockArena, BlockSnapshot,
+    BoxView, CompiledView, ComponentCache, DepEpoch, DepStore, DepTracker, DynView, DynamicSlot,
+    EvalMode, GlobalAttributes, HtmlBuffer, HtmlElement, HydrateManifest, JsonPatchFrame,
+    KeyedItemSnapshot, KeyedPatchOp, Lazy, ListKey, Memo, PatchFlags, PatchOp, PreEscaped,
+    ReactiveLimits, RenderSink, RenderSsr, RenderSsrExt, ScopedRuntime, Signal, SlotId, View,
+    WireTemplateDef, WireTemplateId,
+};

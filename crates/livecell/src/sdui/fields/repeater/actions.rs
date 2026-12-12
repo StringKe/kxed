@@ -62,7 +62,12 @@ impl ItemActions<'_> {
 
     fn render_step(&self, direction: i8, label: &str, sink: &mut RenderSink<'_>) {
         let params = if self.reorder.starts_with("$field.") {
-            collection_located_params(self.name, self.index, vec![json!(direction)], self.identity.as_ref())
+            collection_located_params(
+                self.name,
+                self.index,
+                vec![json!(direction)],
+                self.identity.as_ref(),
+            )
         } else {
             json!([self.index, self.key, direction])
         };
@@ -88,11 +93,28 @@ impl ItemActions<'_> {
     /// 自定义动作仍收到下标与 key，由组件自己找回记录。
     fn render_clone_button(&self, label: &str, sink: &mut RenderSink<'_>) {
         if self.add.starts_with("$field.") {
-            let params = collection_located_params(self.name, self.index, Vec::new(), self.identity.as_ref());
-            render_collection_action_button(label, crate::sdui::FIELD_DUPLICATE, &params, None, sink);
+            let params = collection_located_params(
+                self.name,
+                self.index,
+                Vec::new(),
+                self.identity.as_ref(),
+            );
+            render_collection_action_button(
+                label,
+                crate::sdui::FIELD_DUPLICATE,
+                &params,
+                None,
+                sink,
+            );
             return;
         }
-        render_collection_action_button(label, &self.add, &json!([self.index, self.key]), None, sink);
+        render_collection_action_button(
+            label,
+            &self.add,
+            &json!([self.index, self.key]),
+            None,
+            sink,
+        );
     }
 }
 

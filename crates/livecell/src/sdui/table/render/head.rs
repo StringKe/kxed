@@ -39,11 +39,7 @@ fn header_row(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     });
 }
 
-pub(super) fn leading_headers(
-    frame: &Frame<'_>,
-    rowspan: Option<u32>,
-    sink: &mut RenderSink<'_>,
-) {
+pub(super) fn leading_headers(frame: &Frame<'_>, rowspan: Option<u32>, sink: &mut RenderSink<'_>) {
     let mut lead = 0;
     if frame.reorderable {
         labelled_header(
@@ -64,11 +60,7 @@ pub(super) fn leading_headers(
     }
 }
 
-pub(super) fn actions_header(
-    frame: &Frame<'_>,
-    rowspan: Option<u32>,
-    sink: &mut RenderSink<'_>,
-) {
+pub(super) fn actions_header(frame: &Frame<'_>, rowspan: Option<u32>, sink: &mut RenderSink<'_>) {
     if frame.table.rows.actions.is_none() {
         return;
     }

@@ -81,8 +81,8 @@ impl LiveComponent for EventsPage {
                     ),
             );
         let save_action = json!({ "method": "save" }).to_string();
-        let state = json!({"values":self.values,"actions":self.actions,"counts":self.counts})
-            .to_string();
+        let state =
+            json!({"values":self.values,"actions":self.actions,"counts":self.counts}).to_string();
         view! {
             <section>
                 <h1>"Live events"</h1>

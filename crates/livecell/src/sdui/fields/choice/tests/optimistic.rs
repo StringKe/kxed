@@ -38,9 +38,7 @@ fn an_empty_single_select_keeps_the_placeholder_inside_the_replaceable_label() {
         .nth(1)
         .expect("selected label element");
     assert!(
-        label.starts_with(
-            "<span class=\"kxed-tree-select-placeholder\">Pick one</span></span>"
-        ),
+        label.starts_with("<span class=\"kxed-tree-select-placeholder\">Pick one</span></span>"),
         "{html}"
     );
 }

@@ -51,12 +51,7 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_
     push_assets(sink, &list.assets);
 }
 
-fn render_items(
-    list: &List,
-    ctx: &ClosureCtx<'_>,
-    selected: &[String],
-    sink: &mut RenderSink<'_>,
-) {
+fn render_items(list: &List, ctx: &ClosureCtx<'_>, selected: &[String], sink: &mut RenderSink<'_>) {
     let ul_class = if list.is_grid() {
         "kxed-list kxed-list-grid"
     } else if list.bordered {
@@ -66,10 +61,13 @@ fn render_items(
     };
     let aria_label = list.label.get(ctx);
     let density = list.density.as_str();
-    let style = list.is_grid().then(|| {
-        let declarations = list.grid.declarations(ctx);
-        (!declarations.is_empty()).then(|| declarations.join(";"))
-    }).flatten();
+    let style = list
+        .is_grid()
+        .then(|| {
+            let declarations = list.grid.declarations(ctx);
+            (!declarations.is_empty()).then(|| declarations.join(";"))
+        })
+        .flatten();
     let aria_busy = matches!(list.state.status(), LoadStatus::Loading).then_some("true");
     view! {
         <ul
@@ -187,7 +185,10 @@ fn render_select_box(
     } else {
         format!("{prefix} {title}")
     };
-    let input_class = format!("{} kxed-list-select", ElementKind::CHECKBOX.default_classes());
+    let input_class = format!(
+        "{} kxed-list-select",
+        ElementKind::CHECKBOX.default_classes()
+    );
     let model = list.state.selected_target();
     view! {
         <input

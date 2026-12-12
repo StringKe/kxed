@@ -36,12 +36,7 @@ impl ColumnEdit {
         column
     }
 
-    fn attributes(
-        &self,
-        cell: &PreparedColumn<'_>,
-        kind: ElementKind,
-        events: &str,
-    ) -> AttrBag {
+    fn attributes(&self, cell: &PreparedColumn<'_>, kind: ElementKind, events: &str) -> AttrBag {
         cell.control(kind, events, self.debounce)
     }
 

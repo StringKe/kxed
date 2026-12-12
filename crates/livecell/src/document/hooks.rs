@@ -129,10 +129,16 @@ impl DocumentHooks {
         let payload = HookPayload::Document { title, is_static };
         Self {
             head_start: ctx.render_hook_string(DocumentHook::HeadStart, payload).0,
-            styles_before: ctx.render_hook_string(DocumentHook::StylesBefore, payload).0,
+            styles_before: ctx
+                .render_hook_string(DocumentHook::StylesBefore, payload)
+                .0,
             styles_after: ctx.render_hook_string(DocumentHook::StylesAfter, payload).0,
-            scripts_before: ctx.render_hook_string(DocumentHook::ScriptsBefore, payload).0,
-            scripts_after: ctx.render_hook_string(DocumentHook::ScriptsAfter, payload).0,
+            scripts_before: ctx
+                .render_hook_string(DocumentHook::ScriptsBefore, payload)
+                .0,
+            scripts_after: ctx
+                .render_hook_string(DocumentHook::ScriptsAfter, payload)
+                .0,
             head_end: ctx.render_hook_string(DocumentHook::HeadEnd, payload).0,
             body_start: ctx.render_hook_string(DocumentHook::BodyStart, payload).0,
             body_end: ctx.render_hook_string(DocumentHook::BodyEnd, payload).0,

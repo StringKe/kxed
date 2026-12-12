@@ -119,9 +119,7 @@ impl SegmentedControl {
                 let icon = option.icon.as_ref().map(|icon| icon.get(&ctx));
                 let label_text = option.label.get(&ctx);
                 let key = format!("option:{}:{opt_value}", prepared.name);
-                let label_attrs = AttrBag::new()
-                    .attr("for", &id)
-                    .data("livecell-key", &key);
+                let label_attrs = AttrBag::new().attr("for", &id).data("livecell-key", &key);
                 (key, label_attrs, input, icon, label_text)
             })
             .collect();

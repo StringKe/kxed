@@ -11,10 +11,10 @@ mod tags;
 
 use kxed_livecell::fly::sdui::{LivecellRuntime, Viewer};
 use kxed_livecell::fly::seaorm::{
-    ColumnRule, DataScope, SeaOrmStore,
     sea_orm::{ConnectionTrait, Database, Schema},
+    ColumnRule, DataScope, SeaOrmStore,
 };
-use kxed_livecell::fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceError};
+use kxed_livecell::fly::{EditPage, ListPage, ResourceContract, ResourceError, ACTION_SAVE};
 use serde_json::json;
 
 #[tokio::main(flavor = "current_thread")]
@@ -52,7 +52,10 @@ async fn main() {
         .page("/notes/{id}/edit", move || EditPage::make(resource.clone()))
         .unwrap();
     let mut edit = runtime
-        .test(&resource::Notes::routes().edit(&id.to_string()), alpha.clone())
+        .test(
+            &resource::Notes::routes().edit(&id.to_string()),
+            alpha.clone(),
+        )
         .await
         .unwrap();
     let response = edit

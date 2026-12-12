@@ -110,9 +110,7 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
     assert!(closed.contains("x-on:click=\"kxedSet(true)\""));
     assert!(closed.contains("<span class=\"kxed-query-filter-count\">2</span>"));
     assert_eq!(
-        closed
-            .matches("x-show=\"kxedOpen()\" x-cloak=\"\"")
-            .count(),
+        closed.matches("x-show=\"kxedOpen()\" x-cloak=\"\"").count(),
         2,
         "抽屉与遮罩收起时盖住"
     );
@@ -237,5 +235,9 @@ async fn panel_layout_deduplicates_matching_custom_filter_label() {
             Schema::new().component(TextInput::make(filter.field_name("entity")).label("对象"))
         }));
     let html = table.render_schema_to_string(&ClosureCtx::empty());
-    assert_eq!(html.matches("<!--kx:t-->对象<!--/kx:t-->").count(), 1, "{html}");
+    assert_eq!(
+        html.matches("<!--kx:t-->对象<!--/kx:t-->").count(),
+        1,
+        "{html}"
+    );
 }

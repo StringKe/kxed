@@ -126,8 +126,8 @@ impl RingProgress {
             }
         });
         let center_html = self.center.as_ref().map(|center| center.get(ctx));
-        let default_center = (center_html.is_none() && used > 0.0)
-            .then(|| format!("{}%", svg_number(used)));
+        let default_center =
+            (center_html.is_none() && used > 0.0).then(|| format!("{}%", svg_number(used)));
         let default_center_ref = default_center.as_deref();
         crate::view! {
             <div ..attrs>

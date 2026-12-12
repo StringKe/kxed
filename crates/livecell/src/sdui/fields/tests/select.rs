@@ -96,9 +96,7 @@ fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
 #[test]
 fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridden() {
     let options = || [SelectOption::new("team", "Team")];
-    let plain = Select::make("plan")
-        .options(options())
-        .render_to_string();
+    let plain = Select::make("plan").options(options()).render_to_string();
     assert!(!plain.contains("<select"), "{plain}");
     assert!(!plain.contains("type=\"search\""), "{plain}");
     assert!(plain.contains("role=\"combobox\""), "{plain}");

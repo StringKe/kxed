@@ -8,9 +8,9 @@ use crate::shop::{yuan, CURRENCY};
 use kxed::plugins::livecell::sdui::{
     render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, Lazy,
     NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr as _, ResourcePage,
-    RingProgress, RingSection, Schema, SchemaComponent, SchemaNode, SchemaRender,
-    SegmentedControl, SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState,
-    TextColumn, Widget, WidgetChrome, Widgets,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaNode, SchemaRender, SegmentedControl,
+    SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState, TextColumn,
+    Widget, WidgetChrome, Widgets,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,

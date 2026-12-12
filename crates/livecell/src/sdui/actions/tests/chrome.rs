@@ -1,7 +1,5 @@
 use crate::sdui::actions::{Action, Button, IconPosition, Link};
-use crate::sdui::{
-    render_to_string, ClosureCtx, Color, PreEscaped, RenderOperation, Size, Viewer,
-};
+use crate::sdui::{render_to_string, ClosureCtx, Color, PreEscaped, RenderOperation, Size, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 

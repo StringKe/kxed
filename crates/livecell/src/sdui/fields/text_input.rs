@@ -236,8 +236,7 @@ mod tests {
         let field = TextInput::make("secret").password().revealable();
 
         let zh = Locale::parse("zh-CN").unwrap();
-        let zh_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
+        let zh_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
         assert!(zh_html.contains("aria-label=\"显示\""), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye"), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye-off"), "{zh_html}");
@@ -247,8 +246,7 @@ mod tests {
         );
 
         let en = Locale::parse("en").unwrap();
-        let en_html =
-            field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
+        let en_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(en_html.contains("aria-label=\"Show\""), "{en_html}");
         assert!(
             en_html.contains(":aria-label=\"reveal ? &quot;Hide&quot; : &quot;Show&quot;\""),

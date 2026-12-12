@@ -291,7 +291,8 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
                         .as_str()
                         .unwrap_or("none")
                         .to_string();
-                    sink.buf.push_escaped(&format!("{} / {text}", row.record.key()));
+                    sink.buf
+                        .push_escaped(&format!("{} / {text}", row.record.key()));
                 }),
         )
     };

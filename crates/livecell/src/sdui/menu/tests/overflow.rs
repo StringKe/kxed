@@ -41,7 +41,10 @@ fn overflow_keeps_the_first_visible_actions_inline_and_folds_the_rest_into_a_men
     );
     let trigger = &menu[menu.find("<button").unwrap()..];
     assert_eq!(attribute(trigger, "aria-haspopup"), Some("menu"));
-    assert!(trigger.contains("<!--kx:t-->More<!--/kx:t--></button>"), "{html}");
+    assert!(
+        trigger.contains("<!--kx:t-->More<!--/kx:t--></button>"),
+        "{html}"
+    );
     assert!(html.contains("data-placement=\"bottom-end\""));
 }
 

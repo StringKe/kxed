@@ -101,9 +101,7 @@ impl Brand {
             wordmark: self.wordmark.is_some(),
         };
         let url = self.url.as_ref().map(|u| u.get(ctx));
-        let is_link = url
-            .as_deref()
-            .is_some_and(crate::sdui::url::is_safe_href);
+        let is_link = url.as_deref().is_some_and(crate::sdui::url::is_safe_href);
         let mut attrs = AttrBag::new().class(ElementKind::BRAND.default_classes());
         if let Some(href) = url.as_deref().filter(|_| is_link) {
             attrs = attrs.attr("href", href).data("livecell-navigate", "");

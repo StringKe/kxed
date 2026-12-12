@@ -35,10 +35,7 @@ fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
     assert!(html.starts_with("<dl class=\"kxed-infolist\" data-kxed-surface=\"auto\">"));
     assert!(!styled(&assets));
     assert!(!styled(
-        &descriptions(|infolist| infolist
-            .size(Size::Md)
-            .layout(DescriptionsLayout::Vertical))
-        .1
+        &descriptions(|infolist| infolist.size(Size::Md).layout(DescriptionsLayout::Vertical)).1
     ));
 }
 

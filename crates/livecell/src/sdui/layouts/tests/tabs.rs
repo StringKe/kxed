@@ -119,7 +119,8 @@ fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
     let list_end = html
         .find("<div id=\"account_tabs-panel-0\"")
         .expect("first panel");
-    let ink = html.find("<span class=\"kxed-tab-ink\" aria-hidden=\"true\"></span><!--/kx:b:2--></div>");
+    let ink =
+        html.find("<span class=\"kxed-tab-ink\" aria-hidden=\"true\"></span><!--/kx:b:2--></div>");
     assert!(ink.is_some_and(|at| at < list_end), "{html}");
     let persisted = account_tabs()
         .persist_tab()

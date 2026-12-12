@@ -15,7 +15,10 @@ fn badge_carries_semantic_color_variant_and_size() {
     );
     assert_eq!(attribute(&html, "data-variant"), Some("filled"));
     assert_eq!(attribute(&html, "data-kxed-size"), Some("sm"));
-    assert!(html.ends_with("<!--kx:t-->Active<!--/kx:t--></span>"), "{html}");
+    assert!(
+        html.ends_with("<!--kx:t-->Active<!--/kx:t--></span>"),
+        "{html}"
+    );
 }
 
 #[test]

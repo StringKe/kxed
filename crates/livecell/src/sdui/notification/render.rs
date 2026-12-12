@@ -227,12 +227,7 @@ fn write_close_button(id: &str, label: &str, sink: &mut RenderSink<'_>) {
     crate::view! {
         <button ..attrs>
             <span aria-hidden="true">
-                <span class="kxed-close-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 6 6 18"></path>
-                        <path d="m6 6 12 12"></path>
-                    </svg>
-                </span>
+                {crate::sdui::close_icon()}
             </span>
         </button>
     }
@@ -266,7 +261,10 @@ fn with_timer(attrs: AttrBag, id: &str, payload: &NotificationPayload) -> AttrBa
     }
     let milliseconds = payload.duration.wire();
     attrs
-        .attr("x-data", format!("kxedNotification({{ms: {milliseconds}}})"))
+        .attr(
+            "x-data",
+            format!("kxedNotification({{ms: {milliseconds}}})"),
+        )
         .attr("x-on:mouseenter", "stop()")
         .attr("x-on:mouseleave", "start()")
         .attr("x-on:focusin", "stop()")

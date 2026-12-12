@@ -194,6 +194,7 @@ features!(
     "ledger",
     "ledger-sql",
     "cluster-backends",
+    "view",
     "livecell",
     "livecell-sdui",
     "livecell-fly",

@@ -103,12 +103,7 @@ fn render_groups(results: &[SearchResult], panel_id: &str, sink: &mut RenderSink
 }
 
 /// 一条结果是普通链接：键盘回车走的是它自己的 click，与鼠标点击是同一条路径。
-fn render_option(
-    result: &SearchResult,
-    panel_id: &str,
-    index: usize,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_option(result: &SearchResult, panel_id: &str, index: usize, sink: &mut RenderSink<'_>) {
     let safe = crate::sdui::url::is_safe_href(result.url());
     let mut anchor = AttrBag::new()
         .id(format!("{panel_id}-{index}"))

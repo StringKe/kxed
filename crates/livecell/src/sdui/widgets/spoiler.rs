@@ -77,7 +77,10 @@ impl Spoiler {
         let labels = serde_json::to_string(&[&show, &hide]).expect("labels serialize");
 
         let style = format!("--kxed-spoiler-max:{}", self.max_height);
-        let x_data = format!("kxedSpoiler({{open: {}}})", if open { "true" } else { "false" });
+        let x_data = format!(
+            "kxedSpoiler({{open: {}}})",
+            if open { "true" } else { "false" }
+        );
         let body_class = if open {
             "kxed-spoiler-body"
         } else {

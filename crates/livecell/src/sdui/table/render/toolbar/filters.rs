@@ -76,8 +76,7 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             active += 1;
         }
         let label = filter.label(&frame.ctx);
-        let (control_html, control_assets) =
-            render_with_assets(|s| filter.control(&prepared, s));
+        let (control_html, control_assets) = render_with_assets(|s| filter.control(&prepared, s));
         controls.push((label, control_html, control_assets));
     }
     let details_class = ElementKind::TABLE_FILTER_PANEL.default_classes();

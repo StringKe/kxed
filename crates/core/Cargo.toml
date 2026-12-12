@@ -22,7 +22,7 @@ testing = ["dep:http-body"]
 [dependencies]
 axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri", "multipart"] }
 base64 = { workspace = true, default-features = true }
-bitflags = "2"
+bitflags = { workspace = true }
 blake3 = { workspace = true }
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 ciborium.workspace = true

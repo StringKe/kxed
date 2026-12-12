@@ -63,7 +63,12 @@ impl SchemaComponent for Rating {
             .render_to(&mut group_sink);
         }
         sink.merge_assets(&group_assets.finish());
-        prepared.wrap(PreEscaped(group_buf.into_string()), FieldChrome::Group, None, sink);
+        prepared.wrap(
+            PreEscaped(group_buf.into_string()),
+            FieldChrome::Group,
+            None,
+            sink,
+        );
     }
 }
 

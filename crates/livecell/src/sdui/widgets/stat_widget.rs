@@ -53,7 +53,7 @@ impl Widget for StatWidget {
         });
     }
 
-    fn skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
+    fn render_skeleton(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) -> bool {
         if self.stats.is_empty() {
             return false;
         }

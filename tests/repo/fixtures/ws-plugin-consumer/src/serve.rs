@@ -44,11 +44,18 @@ struct Server {
 
 impl Server {
     async fn outcome(&mut self) -> String {
-        self.finished.recv().await.unwrap_or_else(|| "dropped".to_owned())
+        self.finished
+            .recv()
+            .await
+            .unwrap_or_else(|| "dropped".to_owned())
     }
 }
 
-async fn serve(handler: WsHandlerFn, app: AppState, hold_shutdown: bool) -> Result<Server, BoxError> {
+async fn serve(
+    handler: WsHandlerFn,
+    app: AppState,
+    hold_shutdown: bool,
+) -> Result<Server, BoxError> {
     let events = SinkEvents::default();
     let (done, finished) = mpsc::unbounded_channel();
     let state = ServeState {
@@ -88,7 +95,10 @@ pub async fn round_trip(
 }
 
 /// host 丢弃 shutdown sender 时客户端一帧不发，handler 也必须自行结束并由服务端发出 Close。
-pub async fn dropped_shutdown_sender(handler: WsHandlerFn, app: AppState) -> Result<ServerClose, BoxError> {
+pub async fn dropped_shutdown_sender(
+    handler: WsHandlerFn,
+    app: AppState,
+) -> Result<ServerClose, BoxError> {
     let mut server = serve(handler, app, false).await?;
     let (mut client, _) = tokio_tungstenite::connect_async(&server.url).await?;
     let outcome = tokio::time::timeout(Duration::from_secs(5), server.outcome()).await?;

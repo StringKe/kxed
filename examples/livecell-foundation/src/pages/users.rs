@@ -121,10 +121,7 @@ fn users_table(state: &TableState) -> Table {
         .column(
             IconColumn::make("active")
                 .label("Active")
-                .boolean(
-                    PreEscaped("yes".to_owned()),
-                    PreEscaped("no".to_owned()),
-                )
+                .boolean(PreEscaped("yes".to_owned()), PreEscaped("no".to_owned()))
                 .align_center()
                 .width("6rem"),
         )

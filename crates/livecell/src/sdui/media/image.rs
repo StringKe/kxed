@@ -1,7 +1,9 @@
 //! `Image`：独立图片组件。`src` 走 `is_safe_href` 白名单，被拒或运行期加载失败都回退到 `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
+};
 use crate::sdui::widgets::css_length;
 use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
 

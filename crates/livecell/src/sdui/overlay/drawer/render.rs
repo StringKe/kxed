@@ -221,7 +221,10 @@ fn write_panel(
 fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut RenderSink<'_>) {
     let heading = drawer.heading.get(ctx);
     let close_label = drawer.closable.then(|| drawer.close_label.get(ctx));
-    let close_class = format!("kxed-drawer-close kxed-close-button {}", Color::Default.class());
+    let close_class = format!(
+        "kxed-drawer-close kxed-close-button {}",
+        Color::Default.class()
+    );
     let close_class_ref = close_class.as_str();
     crate::view! {
         <header class="kxed-drawer-header">
@@ -233,12 +236,7 @@ fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut Ren
                     aria-label={label.as_str()}
                     x-on:click="kxedSet(false)"
                 >
-                    <span class="kxed-close-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M18 6 6 18"></path>
-                            <path d="m6 6 12 12"></path>
-                        </svg>
-                    </span>
+                    {crate::sdui::close_icon()}
                 </button>
             }
         </header>

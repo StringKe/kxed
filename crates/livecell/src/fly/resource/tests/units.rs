@@ -194,11 +194,7 @@ async fn a_record_named_like_the_create_segment_opens_its_view_page() {
         .mount(&view, None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(
-        mounted.html.contains("view:create"),
-        "{}",
-        mounted.html
-    );
+    assert!(mounted.html.contains("view:create"), "{}", mounted.html);
 }
 
 #[test]

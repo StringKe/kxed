@@ -114,8 +114,13 @@ pub(crate) fn render_slot<R: ResourceContract>(
         runtime.render_slot_to(ctx, slot, payload, sink)
     } else {
         let mut pre = runtime.pre_rendered().to_vec();
-        pre.push(PreRenderedHook::new(slot.clone(), 0, u64::MAX, contract_html).with_assets(contract_assets));
-        runtime.registry().render_slot_to(&slot, &hook_ctx, &pre, sink)
+        pre.push(
+            PreRenderedHook::new(slot.clone(), 0, u64::MAX, contract_html)
+                .with_assets(contract_assets),
+        );
+        runtime
+            .registry()
+            .render_slot_to(&slot, &hook_ctx, &pre, sink)
     }
 }
 
@@ -230,7 +235,12 @@ pub(crate) fn collect_relations_hooks<R: ResourceContract>(
 ) -> RelationsHooks {
     RelationsHooks {
         before: capture_slot(resource, ctx, ResourceHook::RelationsBefore, Some(record)),
-        tabs_start: capture_slot(resource, ctx, ResourceHook::RelationsTabsStart, Some(record)),
+        tabs_start: capture_slot(
+            resource,
+            ctx,
+            ResourceHook::RelationsTabsStart,
+            Some(record),
+        ),
         tabs_end: capture_slot(resource, ctx, ResourceHook::RelationsTabsEnd, Some(record)),
         after: capture_slot(resource, ctx, ResourceHook::RelationsAfter, Some(record)),
     }

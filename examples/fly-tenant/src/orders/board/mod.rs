@@ -76,7 +76,9 @@ fn actions(language: &Language) -> ActionSet {
         )
 }
 
-fn status(key: &'static str) -> impl Fn(&ClosureCtx<'_>) -> PreEscaped<String> + Send + Sync + 'static {
+fn status(
+    key: &'static str,
+) -> impl Fn(&ClosureCtx<'_>) -> PreEscaped<String> + Send + Sync + 'static {
     move |ctx| {
         let mut out = String::new();
         escape_text_into(&mut out, &MESSAGES.text(ctx, key));

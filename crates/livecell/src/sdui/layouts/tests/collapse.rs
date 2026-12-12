@@ -39,11 +39,8 @@ fn toggle(store: &mut Value, path: &str, open: bool) {
 
 #[test]
 fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summary() {
-    let html = crate::sdui::strip_kx_anchors(
-        &faq()
-            .open(vec!["billing".to_string()])
-            .render_to_string(),
-    );
+    let html =
+        crate::sdui::strip_kx_anchors(&faq().open(vec!["billing".to_string()]).render_to_string());
 
     assert!(html.starts_with("<div class=\"kxed-collapse\" data-kxed-surface=\"auto\" data-livecell-key=\"collapse:faq\">"));
     assert_eq!(

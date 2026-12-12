@@ -202,11 +202,7 @@ fn render_link(
 }
 
 /// 条数下拉立即回传，不做静默；选项只来自状态声明的可选条数，服务端按同一份列表复核。
-fn render_size_changer(
-    pagination: &Pagination,
-    ctx: &ClosureCtx<'_>,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_size_changer(pagination: &Pagination, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let state = &pagination.state;
     let options = state.per_page_choices();
     if pagination.simple || !pagination.size_changer || options.is_empty() {

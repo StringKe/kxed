@@ -28,7 +28,10 @@ pub(super) fn render(
     let mut form_buf = HtmlBuffer::new();
     {
         let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);
-        modal.schema.get(&form_ctx).render(&form_ctx, &mut form_sink);
+        modal
+            .schema
+            .get(&form_ctx)
+            .render(&form_ctx, &mut form_sink);
     }
     let form_html = form_buf.into_string();
     let backdrop_close = modal.resolve_backdrop_close(ctx, &form_html);

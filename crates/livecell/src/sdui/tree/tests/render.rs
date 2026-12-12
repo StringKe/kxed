@@ -225,7 +225,8 @@ fn lazy_nodes_render_collapsed_with_a_toggle_and_icons_go_into_their_slot() {
         Tree::make(&TreeState::new("t", [])).empty_message("Nothing here"),
     );
     assert!(
-        empty.contains("<!--kx:t-->Nothing here<!--/kx:t--></p>") && empty.contains("role=\"status\""),
+        empty.contains("<!--kx:t-->Nothing here<!--/kx:t--></p>")
+            && empty.contains("role=\"status\""),
         "{empty}"
     );
 }

@@ -14,9 +14,7 @@ use super::page_header::{HelpAction, PageHeader};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
-use crate::sdui::schema::{
-    Closure, IntoClosure, IntoSchema, SchemaComponent, SchemaNode,
-};
+use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaComponent, SchemaNode};
 use crate::sdui::{Script, Style};
 
 pub struct PanelLayout {

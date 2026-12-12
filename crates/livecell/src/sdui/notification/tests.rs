@@ -218,9 +218,8 @@ fn a_plain_text_message_still_renders_as_a_title() {
         message: "Deploy queued".to_string(),
         read: false,
     }]);
-    assert!(
-        html.contains("<p class=\"kxed-notification-title\"><!--kx:t-->Deploy queued<!--/kx:t--></p>")
-    );
+    assert!(html
+        .contains("<p class=\"kxed-notification-title\"><!--kx:t-->Deploy queued<!--/kx:t--></p>"));
     assert!(html.contains("data-level=\"info\""));
     assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
 }
@@ -250,9 +249,7 @@ fn notifications_beyond_the_limit_wait_in_delivery_order() {
         two.contains("data-notification-id=\"n3\"") && two.contains("data-notification-id=\"n4\"")
     );
     assert!(!two.contains("data-notification-id=\"n5\""));
-    let zero = NotificationTheme::new()
-        .limit(0)
-        .render_to_string(&records);
+    let zero = NotificationTheme::new().limit(0).render_to_string(&records);
     assert!(
         zero.contains("data-notification-id=\"n0\"")
             && !zero.contains("data-notification-id=\"n1\"")

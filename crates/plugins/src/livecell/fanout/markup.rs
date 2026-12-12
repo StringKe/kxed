@@ -59,7 +59,9 @@ fn skip_kxed_anchor(html: &str, start: usize) -> Option<usize> {
     if body.contains("--") {
         return None;
     }
-    let inner = body.strip_prefix("kx:").or_else(|| body.strip_prefix("/kx:"))?;
+    let inner = body
+        .strip_prefix("kx:")
+        .or_else(|| body.strip_prefix("/kx:"))?;
     if inner.is_empty()
         || !inner
             .bytes()

@@ -154,15 +154,13 @@ async fn zero_active_filters_never_renders_zero_badge() {
     state.read_location("/items", None);
     state.load().await;
 
-    let panel_empty = build(&state, FiltersLayout::Panel)
-        .render_to_string();
+    let panel_empty = build(&state, FiltersLayout::Panel).render_to_string();
     assert!(
         !panel_empty.contains("kxed-table-filter-count"),
         "{panel_empty}"
     );
 
-    let query_empty = build(&state, FiltersLayout::Query)
-        .render_to_string();
+    let query_empty = build(&state, FiltersLayout::Query).render_to_string();
     assert!(
         !query_empty.contains("kxed-query-filter-count"),
         "{query_empty}"
@@ -170,9 +168,8 @@ async fn zero_active_filters_never_renders_zero_badge() {
 
     state.read_location("/items", Some("items_f_name=C1"));
     state.load().await;
-    let panel_active = super::support::strip_kx_anchors(
-        &build(&state, FiltersLayout::Panel).render_to_string(),
-    );
+    let panel_active =
+        super::support::strip_kx_anchors(&build(&state, FiltersLayout::Panel).render_to_string());
     assert!(
         panel_active.contains("<span class=\"kxed-table-filter-count\">1</span>"),
         "{panel_active}"

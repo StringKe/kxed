@@ -20,12 +20,14 @@ impl Visibility {
     fn attributes(&self, ctx: &ClosureCtx<'_>, class: &str) -> Option<AttrBag> {
         match self {
             Self::Server(visible) => visible.get(ctx).then(|| AttrBag::new().class(class)),
-            Self::InFlight(state) => Some(state.apply(
-                AttrBag::new()
-                    .class(class)
-                    .boolean("hidden", true)
-                    .aria("hidden", "true"),
-            )),
+            Self::InFlight(state) => Some(
+                state.apply(
+                    AttrBag::new()
+                        .class(class)
+                        .boolean("hidden", true)
+                        .aria("hidden", "true"),
+                ),
+            ),
         }
     }
 
@@ -34,12 +36,7 @@ impl Visibility {
     }
 }
 
-fn render_indicator(
-    size: Size,
-    label: &str,
-    tip: Option<&str>,
-    sink: &mut RenderSink<'_>,
-) {
+fn render_indicator(size: Size, label: &str, tip: Option<&str>, sink: &mut RenderSink<'_>) {
     let mut attrs = AttrBag::new().class("kxed-spin");
     if let Some(size) = size.data_value() {
         attrs = attrs.data(Size::DATA, size);

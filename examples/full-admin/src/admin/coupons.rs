@@ -10,9 +10,8 @@ use kxed::plugins::livecell::fly::{
 };
 use kxed::plugins::livecell::sdui::{
     Infolist, ListEntry, MemoryRecords, NumberColumn, NumberEntry, NumberInput, PageLanguage,
-    PreEscaped,
-    RangePicker, RecordPage, RecordSource, Rule, Schema, Table, TableQuery, TableState, TextColumn,
-    TextEntry, TextInput, Toggle, ToggleColumn, Transfer, TransferItem, Viewer,
+    PreEscaped, RangePicker, RecordPage, RecordSource, Rule, Schema, Table, TableQuery, TableState,
+    TextColumn, TextEntry, TextInput, Toggle, ToggleColumn, Transfer, TransferItem, Viewer,
 };
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
 use kxed::serde_json::{json, Value};

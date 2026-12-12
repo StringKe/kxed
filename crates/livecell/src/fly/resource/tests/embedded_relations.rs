@@ -41,9 +41,7 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .await
         .unwrap();
     assert!(
-        custom
-            .html
-            .contains("aria-label=\"Copy note title\""),
+        custom.html.contains("aria-label=\"Copy note title\""),
         "{}",
         custom.html
     );
@@ -53,11 +51,7 @@ async fn view_page_copyable_heading_renders_semantic_copy_button_and_aria_label(
         .mount("/notes/999", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(
-        !missing.html.contains("data-kxed-copy"),
-        "{}",
-        missing.html
-    );
+    assert!(!missing.html.contains("data-kxed-copy"), "{}", missing.html);
 }
 
 #[tokio::test]
@@ -171,9 +165,7 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
     assert_eq!(primary_builds.load(Ordering::Relaxed), 0);
     assert_eq!(secondary_builds.load(Ordering::Relaxed), 1);
     assert!(
-        direct
-            .html
-            .contains("data-kxed-relation-panel=\"audit\""),
+        direct.html.contains("data-kxed-relation-panel=\"audit\""),
         "{}",
         direct.html
     );

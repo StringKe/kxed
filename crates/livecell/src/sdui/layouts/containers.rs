@@ -1,7 +1,9 @@
 //! 无状态容器：`Fieldset` 给一组字段加语义边框与 legend，`Grid` 声明栅格列数。两者都只写 `--kxed-cols*` 与 `--kxed-span*` 变量，断点规则在 layout.css 里。
 
 use super::builders::layout_children_builders;
-use super::span::{layouts_style, render_children, span_declarations, style_attribute, GridColumns};
+use super::span::{
+    layouts_style, render_children, span_declarations, style_attribute, GridColumns,
+};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
     IntoSchema, Schema, SchemaNode, SchemaSource, Surface,

@@ -267,13 +267,7 @@ impl FileList {
         sink.render(view! { <button ..attrs>{label}</button> });
     }
 
-    fn render_rejected(
-        &self,
-        name: &str,
-        reason: &str,
-        index: usize,
-        sink: &mut RenderSink<'_>,
-    ) {
+    fn render_rejected(&self, name: &str, reason: &str, index: usize, sink: &mut RenderSink<'_>) {
         let item_attrs = AttrBag::new()
             .class(ElementKind::FILE_ITEM.default_classes())
             .class(ElementKind::FILE_REJECTED.default_classes())

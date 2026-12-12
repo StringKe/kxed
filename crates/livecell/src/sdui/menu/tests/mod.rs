@@ -91,15 +91,16 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     assert!(html.contains("data-livecell-click=\"archive\""));
     assert!(html.contains("href=\"/orders/7\""));
     assert!(html.contains("data-livecell-navigate"));
-    assert!(html.contains("<!--kx:t-->Order actions<!--/kx:t--></button>"), "{html}");
+    assert!(
+        html.contains("<!--kx:t-->Order actions<!--/kx:t--></button>"),
+        "{html}"
+    );
 }
 
 #[test]
 fn custom_trigger_node_is_named_by_the_menu_label() {
     let html = Menu::make("Account")
-        .trigger(SchemaNode::raw_html(
-            "<span class=\"avatar\">AL</span>",
-        ))
+        .trigger(SchemaNode::raw_html("<span class=\"avatar\">AL</span>"))
         .action(Action::make("logout").label("Sign out"))
         .render_to_string();
     let trigger = &html[html.find("<button").unwrap()..];
@@ -133,6 +134,8 @@ fn menu_ships_its_stylesheet() {
     let mut buf = crate::HtmlBuffer::new();
     let mut assets = crate::AssetCollector::new();
     let mut sink = crate::RenderSink::new(&mut buf, &mut assets);
-    Menu::make("More").action(Action::make("edit")).render(&mut sink);
+    Menu::make("More")
+        .action(Action::make("edit"))
+        .render(&mut sink);
     assert!(!assets.finish().is_empty());
 }

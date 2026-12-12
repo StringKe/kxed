@@ -116,17 +116,11 @@ macro_rules! field_builders {
                 }));
                 self
             }
-            pub fn prefix_html(
-                mut self,
-                prefix: impl $crate::sdui::IntoClosure<String>,
-            ) -> Self {
+            pub fn prefix_html(mut self, prefix: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.field.prefix = Some(prefix.into_closure());
                 self
             }
-            pub fn suffix_html(
-                mut self,
-                suffix: impl $crate::sdui::IntoClosure<String>,
-            ) -> Self {
+            pub fn suffix_html(mut self, suffix: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.field.suffix = Some(suffix.into_closure());
                 self
             }
