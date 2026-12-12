@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink, Style};
+use crate::sdui::{view, AttrBagExt, RenderSink, Style};
 
 mod group;
 
@@ -54,7 +54,7 @@ impl Chip {
             attrs = attrs.boolean("checked", true);
         }
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &attrs)),
+            view! { <input ..attrs> },
             FieldChrome::Boolean,
             Some(CHIP_SINGLE.default_classes()),
             sink,

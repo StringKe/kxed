@@ -5,7 +5,7 @@ use super::render::View;
 use super::tree::{self, Node, Path};
 use crate::sdui::fields::autocomplete::listbox;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 
 const COLUMNS: ElementKind = ElementKind::new("kxed-cascader-columns");
 const CHEVRON: ElementKind = ElementKind::new("kxed-cascader-chevron");
@@ -18,32 +18,37 @@ pub(super) fn render_columns(view: &View<'_>, name: &str, sink: &mut RenderSink<
         None if !view.multiple => view.paths.first().cloned().unwrap_or_default(),
         None => Vec::new(),
     };
-    let attrs = AttrBag::new().class(COLUMNS.default_classes());
-    write_el(sink, "div", &attrs, |s| {
-        render_column(view, &[], &view.roots, &active, 0, s);
-        let mut level = view.roots.as_slice();
-        let mut pending = false;
-        for (depth, segment) in active.iter().enumerate() {
-            let Some(node) = level.iter().find(|node| &node.value == segment) else {
-                break;
-            };
-            if node.children.is_empty() {
-                pending = node.lazy;
-                break;
-            }
-            render_column(
-                view,
-                &active[..=depth],
-                &node.children,
-                &active,
-                depth + 1,
-                s,
-            );
-            level = &node.children;
-        }
-        if pending {
-            listbox::status(&view.cascader.texts.loading_message.get(&view.ctx), s);
-        }
+    let columns_class = COLUMNS.default_classes();
+    let active_ref = active.as_slice();
+    sink.render(view! {
+        <div class=columns_class>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                render_column(view, &[], &view.roots, active_ref, 0, s);
+                let mut level = view.roots.as_slice();
+                let mut pending = false;
+                for (depth, segment) in active_ref.iter().enumerate() {
+                    let Some(node) = level.iter().find(|node| &node.value == segment) else {
+                        break;
+                    };
+                    if node.children.is_empty() {
+                        pending = node.lazy;
+                        break;
+                    }
+                    render_column(
+                        view,
+                        &active_ref[..=depth],
+                        &node.children,
+                        active_ref,
+                        depth + 1,
+                        s,
+                    );
+                    level = &node.children;
+                }
+                if pending {
+                    listbox::status(&view.cascader.texts.loading_message.get(&view.ctx), s);
+                }
+            })}
+        </div>
     });
     view.roots.is_empty()
 }
@@ -57,38 +62,43 @@ fn render_column(
     sink: &mut RenderSink<'_>,
 ) {
     let list_id = format!("{}-{depth}", view.popup_id);
-    let ul_attrs = AttrBag::new()
-        .id(&list_id)
-        .class(listbox::LIST.default_classes())
-        .role("listbox")
-        .aria(
-            "label",
-            view.ctx.sdui_with(
-                "sdui-cascader-level",
-                &[("level", ((depth + 1) as f64).into())],
-            ),
-        )
-        .aria("multiselectable", view.multiple.to_string());
-    write_el(sink, "ul", &ul_attrs, |s| {
-        for (index, node) in nodes.iter().enumerate() {
-            let mut path = prefix.to_vec();
-            path.push(node.value.clone());
-            let expanded = active.get(..path.len()) == Some(path.as_slice());
-            let id = listbox::option_id(&list_id, index);
-            if node.disabled {
-                render_option_disabled(id, &path, &node.label, s);
-            } else {
-                render_option(
-                    view,
-                    id,
-                    &path,
-                    node,
-                    &node.label,
-                    Placement::Column { expanded },
-                    s,
-                );
-            }
-        }
+    let list_class = listbox::LIST.default_classes();
+    let aria_label = view.ctx.sdui_with(
+        "sdui-cascader-level",
+        &[("level", ((depth + 1) as f64).into())],
+    );
+    let multiselectable = view.multiple.to_string();
+    let list_id_ref = list_id.as_str();
+    sink.render(view! {
+        <ul
+            id=list_id_ref
+            class=list_class
+            role="listbox"
+            aria-label=aria_label.as_str()
+            aria-multiselectable=multiselectable.as_str()
+        >
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                for (index, node) in nodes.iter().enumerate() {
+                    let mut path = prefix.to_vec();
+                    path.push(node.value.clone());
+                    let expanded = active.get(..path.len()) == Some(path.as_slice());
+                    let id = listbox::option_id(list_id_ref, index);
+                    if node.disabled {
+                        render_option_disabled(id, &path, &node.label, s);
+                    } else {
+                        render_option(
+                            view,
+                            id,
+                            &path,
+                            node,
+                            &node.label,
+                            Placement::Column { expanded },
+                            s,
+                        );
+                    }
+                }
+            })}
+        </ul>
     });
 }
 
@@ -117,22 +127,31 @@ pub(super) fn render_search_results(
         .take(view.cascader.search_limit.get(&view.ctx))
         .collect();
     let empty = matches.is_empty();
-    let ul_attrs = AttrBag::new()
-        .id(&list_id)
-        .class(listbox::LIST.default_classes())
-        .role("listbox")
-        .aria("label", view.ctx.sdui("sdui-cascader-search-results"))
-        .aria("multiselectable", view.multiple.to_string());
-    write_el(sink, "ul", &ul_attrs, |s| {
-        for (index, (path, nodes, label)) in matches.into_iter().enumerate() {
-            let id = listbox::option_id(&list_id, index);
-            match nodes.last() {
-                Some(node) if nodes.iter().all(|node| !node.disabled) => {
-                    render_option(view, id, &path, node, &label, Placement::Search, s);
+    let list_class = listbox::LIST.default_classes();
+    let aria_label = view.ctx.sdui("sdui-cascader-search-results");
+    let multiselectable = view.multiple.to_string();
+    let list_id_ref = list_id.as_str();
+    let matches_ref = matches.as_slice();
+    sink.render(view! {
+        <ul
+            id=list_id_ref
+            class=list_class
+            role="listbox"
+            aria-label=aria_label.as_str()
+            aria-multiselectable=multiselectable.as_str()
+        >
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                for (index, (path, nodes, label)) in matches_ref.iter().enumerate() {
+                    let id = listbox::option_id(list_id_ref, index);
+                    match nodes.last() {
+                        Some(node) if nodes.iter().all(|node| !node.disabled) => {
+                            render_option(view, id, path, node, label, Placement::Search, s);
+                        }
+                        _ => render_option_disabled(id, path, label, s),
+                    }
                 }
-                _ => render_option_disabled(id, &path, &label, s),
-            }
-        }
+            })}
+        </ul>
     });
     empty
 }
@@ -203,32 +222,37 @@ fn render_option(
     if expandable {
         item_attrs = item_attrs.data("kxed-expand", "");
     }
-    write_el(sink, "li", &item_attrs, |s| {
-        if let Some(check) = &check_attrs {
-            write_el(s, "span", check, |_| {});
-        }
-        write_el(s, "span", &AttrBag::new(), |s2| s2.buf.push_escaped(label));
-        if expandable {
-            let chevron_attrs = AttrBag::new()
-                .class(CHEVRON.default_classes())
-                .aria("hidden", "true");
-            write_el(s, "span", &chevron_attrs, |s2| {
-                crate::sdui::icons::chevron_right().render_to(s2);
-            });
-        }
+    let check_ref = check_attrs.as_ref();
+    let chevron_class = CHEVRON.default_classes();
+    sink.render(view! {
+        <li ..item_attrs>
+            @match check_ref {
+                Some(check) => { <span ..check></span> },
+                None => {},
+            }
+            <span>{label}</span>
+            @if expandable {
+                <span class=chevron_class aria-hidden="true">
+                    {Lazy::new(|s: &mut RenderSink<'_>| crate::sdui::icons::chevron_right().render_to(s))}
+                </span>
+            }
+        </li>
     });
 }
 
 fn render_option_disabled(id: String, path: &Path, label: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .id(id)
-        .class(listbox::OPTION.default_classes())
-        .role("option")
-        .aria("selected", "false")
-        .aria("disabled", "true")
-        .data(
-            "livecell-key",
-            format!("cascader-disabled:{}", path.join("/")),
-        );
-    write_el(sink, "li", &attrs, |s| s.buf.push_escaped(label));
+    let class = listbox::OPTION.default_classes();
+    let key = format!("cascader-disabled:{}", path.join("/"));
+    sink.render(view! {
+        <li
+            id=id.as_str()
+            class=class
+            role="option"
+            aria-selected="false"
+            aria-disabled="true"
+            data-livecell-key=key.as_str()
+        >
+            {label}
+        </li>
+    });
 }

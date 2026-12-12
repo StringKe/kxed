@@ -46,7 +46,7 @@ fn plain_select_folds_adjacent_groups_and_renders_descriptions_without_native_se
     assert!(html.contains("aria-label=\"UAE\""), "{html}");
     assert!(html.contains("aria-label=\"UK\""), "{html}");
     assert!(
-        html.contains("kxed-option-description\">Emirate</span>"),
+        html.contains("kxed-option-description\"><!--kx:t-->Emirate<!--/kx:t--></span>"),
         "{html}"
     );
     assert!(

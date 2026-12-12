@@ -2,7 +2,7 @@
 
 use crate::sdui::actions::Action;
 use crate::sdui::schema::{field::Field, Closure};
-use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, SchemaComponentExt};
+use crate::sdui::{render_to_string, view, PreEscaped, SchemaComponentExt};
 
 pub(super) fn attach_hint_action(field: &mut Field, action: Action) {
     attach_hint_actions(field, [action]);
@@ -25,14 +25,12 @@ pub(super) fn attach_hint_actions(field: &mut Field, actions: impl IntoIterator<
             .filter(|html| !html.is_empty())
             .collect();
         if !rendered.is_empty() {
-            let attrs = AttrBag::new()
-                .class("kxed-field-hint-action")
-                .data("kxed-hint-action", "");
+            let combined = rendered.concat();
             out.push_str(&render_to_string(|sink| {
-                write_el(sink, "span", &attrs, |s| {
-                    for fragment in &rendered {
-                        s.buf.push_raw(fragment);
-                    }
+                sink.render(view! {
+                    <span class="kxed-field-hint-action" data-kxed-hint-action="">
+                        {PreEscaped(combined.as_str())}
+                    </span>
                 });
             }));
         }

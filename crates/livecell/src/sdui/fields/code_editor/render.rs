@@ -4,7 +4,7 @@
 use super::syntax::CodeSyntax;
 use super::CodeEditor;
 use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
 
 impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -21,19 +21,18 @@ impl CodeEditor {
             (wrap_attrs, show_line_numbers, textarea_attrs)
         };
         let syntax = self.syntax;
+        let value_ref = value.as_str();
+        let textarea_value = format!("\n{value}");
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &wrap_attrs, |s2| {
-                    if show_line_numbers {
-                        render_gutter(&value, s2);
+            view! {
+                <div ..wrap_attrs>
+                    @if show_line_numbers {
+                        {Lazy::new(|s: &mut RenderSink<'_>| render_gutter(value_ref, s))}
                     }
-                    render_highlight(syntax, &value, s2);
-                    write_el(s2, "textarea", &textarea_attrs, |s3| {
-                        s3.buf.push_raw("\n");
-                        s3.buf.push_escaped(&value);
-                    });
-                });
-            }),
+                    {Lazy::new(|s: &mut RenderSink<'_>| render_highlight(syntax, value_ref, s))}
+                    <textarea ..textarea_attrs>{textarea_value.as_str()}</textarea>
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -43,12 +42,11 @@ impl CodeEditor {
 
 /// 行号是装饰而不是内容：真源是 textarea 的行数，输入时由 Alpine 重算，因此对辅助技术隐藏。
 fn render_gutter(value: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::CODE_EDITOR_GUTTER.default_classes())
-        .aria("hidden", "true")
-        .attr("x-ref", "gutter");
+    let class = ElementKind::CODE_EDITOR_GUTTER.default_classes();
     let numbers = line_numbers(value);
-    write_el(sink, "div", &attrs, |s| s.buf.push_escaped(&numbers));
+    sink.render(view! {
+        <div class=class aria-hidden="true" x-ref="gutter">{numbers.as_str()}</div>
+    });
 }
 
 /// 与浏览器侧 `Array.from(...).join('\n')` 同一种拼法：行号之间只有换行，末尾不留空行，首屏与重绘后的行号列因此逐行对齐。
@@ -63,14 +61,12 @@ fn line_numbers(value: &str) -> String {
 /// 浏览器随后改的是 `<code>` 的 textContent，代码里的标记因此始终是文本节点。
 /// Prism 给没有 tabindex 的 `<pre>` 补 `tabindex="0"`，显式写 -1 才能让这层镜像不进 Tab 序。
 fn render_highlight(syntax: CodeSyntax, value: &str, sink: &mut RenderSink<'_>) {
-    let pre_attrs = AttrBag::new()
-        .class(ElementKind::CODE_EDITOR_HIGHLIGHT.default_classes())
-        .aria("hidden", "true")
-        .tabindex(-1)
-        .attr("x-ref", "highlight");
-    let code_attrs = AttrBag::new().class(syntax.class()).attr("x-ref", "code");
-    write_el(sink, "pre", &pre_attrs, |s| {
-        write_el(s, "code", &code_attrs, |s2| s2.buf.push_escaped(value));
+    let pre_class = ElementKind::CODE_EDITOR_HIGHLIGHT.default_classes();
+    let code_class = syntax.class();
+    sink.render(view! {
+        <pre class=pre_class aria-hidden="true" tabindex="-1" x-ref="highlight">
+            <code class=code_class x-ref="code">{value}</code>
+        </pre>
     });
 }
 

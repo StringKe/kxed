@@ -199,7 +199,7 @@ fn display_can_show_only_the_last_level() {
         &region().display_last_level(),
         json!({"region": ["zj", "hz"]}),
     );
-    assert!(html.contains("<span>Hangzhou</span>"), "{html}");
+    assert!(html.contains("<span><!--kx:t-->Hangzhou<!--/kx:t--></span>"), "{html}");
     assert!(!html.contains("Zhejiang / Hangzhou"), "{html}");
 }
 

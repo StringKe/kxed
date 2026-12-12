@@ -1,6 +1,6 @@
 //! Builder 块操作按钮的定位参数。
 
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, RenderSink};
 use serde_json::{json, Value};
 
 /// 一块的定位信息。`$field.*` 带路径、下标与块身份，服务端按身份在应用时的合并视图里找块；自定义动作则需要 key 与 kind 才能自己找回记录。
@@ -61,12 +61,17 @@ impl BlockTarget<'_> {
 }
 
 fn render_button(label: &str, action: &str, params: &Value, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .aria("label", label)
-        .data("livecell-click", action)
-        .data("livecell-params", encode(params));
-    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(label));
+    let encoded = encode(params);
+    sink.render(view! {
+        <button
+            type="button"
+            aria-label=label
+            data-livecell-click=action
+            data-livecell-params=encoded.as_str()
+        >
+            {label}
+        </button>
+    });
 }
 
 pub(super) fn encode(params: &Value) -> String {

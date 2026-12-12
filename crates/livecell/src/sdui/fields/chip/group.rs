@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
 
 const CHIP_GROUP: ElementKind = ElementKind::new("kxed-chip-group");
 const CHIP_TEXT: ElementKind = ElementKind::new("kxed-chip-text");
@@ -123,19 +123,19 @@ impl ChipGroup {
             }
             items
         };
-        let group_attrs = AttrBag::new().class(CHIP_GROUP.default_classes());
-        let text_attrs = AttrBag::new().class(CHIP_TEXT.default_classes());
+        let group_class = CHIP_GROUP.default_classes();
+        let text_class = CHIP_TEXT.default_classes();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &group_attrs, |s2| {
-                    for (item_attrs, input_attrs, label) in &items {
-                        write_el(s2, "label", item_attrs, |s3| {
-                            write_void_el(s3.buf, "input", input_attrs);
-                            write_el(s3, "span", &text_attrs, |s4| s4.buf.push_escaped(label));
-                        });
+            view! {
+                <div class=group_class>
+                    @for (idx, (item_attrs, input_attrs, label)) in items.iter().enumerate() key=idx {
+                        <label ..item_attrs>
+                            <input ..input_attrs>
+                            <span class=text_class>{label.as_str()}</span>
+                        </label>
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,

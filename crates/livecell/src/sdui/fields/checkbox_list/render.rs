@@ -3,9 +3,7 @@ use crate::sdui::fields::choice::{apply_grid, OptionText};
 use crate::sdui::schema::{
     field::FieldChrome, prepared::PreparedField, ChoiceControlKind, ClosureCtx, ElementKind,
 };
-use crate::sdui::{
-    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, PreEscaped, RenderSink,
-};
+use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 
 impl CheckboxList {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -104,27 +102,32 @@ impl CheckboxList {
         if searchable {
             group_attrs = group_attrs.attr("x-data", "{search:''}");
         }
+        let resolved_ref = resolved_options.as_slice();
         let content = render_to_string(|s| {
-            write_el(s, "div", &group_attrs, |s2| {
-                if searchable {
-                    self.render_search_input(prepared, ctx, s2);
-                }
-                for (index, (value, label, description, disabled)) in
-                    resolved_options.iter().enumerate()
-                {
-                    render_option(
-                        prepared,
-                        &format!("{}-{index}", prepared.name),
-                        value,
-                        label,
-                        description.as_deref(),
-                        values.iter().any(|selected| selected == value),
-                        *disabled,
-                        searchable,
-                        None,
-                        s2,
-                    );
-                }
+            s.render(view! {
+                <div ..group_attrs>
+                    @if searchable {
+                        {Lazy::new(|s2: &mut RenderSink<'_>| self.render_search_input(prepared, ctx, s2))}
+                    }
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        for (index, (value, label, description, disabled)) in
+                            resolved_ref.iter().enumerate()
+                        {
+                            render_option(
+                                prepared,
+                                &format!("{}-{index}", prepared.name),
+                                value,
+                                label,
+                                description.as_deref(),
+                                values.iter().any(|selected| selected == value),
+                                *disabled,
+                                searchable,
+                                None,
+                                s2,
+                            );
+                        }
+                    })}
+                </div>
             });
         });
         let header_action = (bulk && !option_values.is_empty()).then(|| {
@@ -169,104 +172,120 @@ impl CheckboxList {
         if searchable {
             root_attrs = root_attrs.attr("x-data", "{search:''}");
         }
-        write_el(sink, "div", &root_attrs, |s| {
-            if searchable {
-                self.render_search_input(prepared, ctx, s);
-            }
-            for (group_idx, group) in groups.iter().enumerate() {
-                let heading = group.heading.get(ctx);
-                let description = group.description.as_ref().map(|d| d.get(ctx));
-                let mut toggle_values = Vec::with_capacity(group.options.len());
-                let mut search_haystack = vec![heading.clone()];
-                let mut resolved_opts = Vec::with_capacity(group.options.len());
-
-                for option in &group.options {
-                    let value = option.value.get(ctx);
-                    let label = option.label.get(ctx);
-                    let desc = option.description_text(ctx);
-                    let disabled = option.disabled.get(ctx);
-                    if !disabled {
-                        toggle_values.push(value.clone());
-                    }
-                    search_haystack.push(label.clone());
-                    search_haystack.push(value.clone());
-                    if let Some(d) = &desc {
-                        search_haystack.push(d.clone());
-                    }
-                    resolved_opts.push((value, label, desc, disabled));
+        sink.render(view! {
+            <div ..root_attrs>
+                @if searchable {
+                    {Lazy::new(|s: &mut RenderSink<'_>| self.render_search_input(prepared, ctx, s))}
                 }
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    for (group_idx, group) in groups.iter().enumerate() {
+                        let heading = group.heading.get(ctx);
+                        let description = group.description.as_ref().map(|d| d.get(ctx));
+                        let mut toggle_values = Vec::with_capacity(group.options.len());
+                        let mut search_haystack = vec![heading.clone()];
+                        let mut resolved_opts = Vec::with_capacity(group.options.len());
 
-                let mut card_attrs = AttrBag::new()
-                    .class("kxed-checkbox-group")
-                    .data("kxed-checkbox-group", &heading)
-                    .attr(
-                        "style",
-                        "border:1px solid var(--kxed-border, #e5e7eb);border-radius:0.5rem;padding:0.75rem;margin-bottom:0.75rem;",
-                    );
-                if searchable {
-                    let joined = search_haystack.join(" ");
-                    card_attrs = card_attrs.attr("x-show", show_expression(&joined));
-                }
-
-                let header_attrs = AttrBag::new()
-                    .class("kxed-checkbox-group-header")
-                    .attr(
-                        "style",
-                        "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;",
-                    );
-                let grid_attrs = apply_grid(
-                    AttrBag::new().class("kxed-checkbox-group-options"),
-                    &self.grid,
-                    ctx,
-                    group.options.len(),
-                    0,
-                );
-
-                write_el(s, "div", &card_attrs, |s2| {
-                    write_el(s2, "div", &header_attrs, |s3| {
-                        write_el(s3, "div", &AttrBag::new(), |s4| {
-                            let h_attrs = AttrBag::new()
-                                .class("kxed-checkbox-group-heading")
-                                .attr("style", "font-weight:600;");
-                            write_el(s4, "span", &h_attrs, |s5| s5.buf.push_escaped(&heading));
-                            if let Some(desc) = &description {
-                                let d_attrs = AttrBag::new()
-                                    .class("kxed-checkbox-group-description")
-                                    .attr("style", "margin-left:0.5rem;opacity:0.75;font-size:0.875em;");
-                                write_el(s4, "span", &d_attrs, |s5| s5.buf.push_escaped(desc));
+                        for option in &group.options {
+                            let value = option.value.get(ctx);
+                            let label = option.label.get(ctx);
+                            let desc = option.description_text(ctx);
+                            let disabled = option.disabled.get(ctx);
+                            if !disabled {
+                                toggle_values.push(value.clone());
                             }
+                            search_haystack.push(label.clone());
+                            search_haystack.push(value.clone());
+                            if let Some(d) = &desc {
+                                search_haystack.push(d.clone());
+                            }
+                            resolved_opts.push((value, label, desc, disabled));
+                        }
+
+                        let mut card_attrs = AttrBag::new()
+                            .class("kxed-checkbox-group")
+                            .data("kxed-checkbox-group", &heading)
+                            .attr(
+                                "style",
+                                "border:1px solid var(--kxed-border, #e5e7eb);border-radius:0.5rem;padding:0.75rem;margin-bottom:0.75rem;",
+                            );
+                        if searchable {
+                            let joined = search_haystack.join(" ");
+                            card_attrs = card_attrs.attr("x-show", show_expression(&joined));
+                        }
+
+                        let grid_attrs = apply_grid(
+                            AttrBag::new().class("kxed-checkbox-group-options"),
+                            &self.grid,
+                            ctx,
+                            group.options.len(),
+                            0,
+                        );
+                        let heading_ref = heading.as_str();
+                        let desc_ref = description.as_deref();
+                        let toggle_values_ref = toggle_values.as_slice();
+                        let resolved_opts_ref = resolved_opts.as_slice();
+                        let show_bulk = bulk && !toggle_values.is_empty();
+
+                        s.render(view! {
+                            <div ..card_attrs>
+                                <div
+                                    class="kxed-checkbox-group-header"
+                                    style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;"
+                                >
+                                    <div>
+                                        <span class="kxed-checkbox-group-heading" style="font-weight:600;">
+                                            {heading_ref}
+                                        </span>
+                                        @match desc_ref {
+                                            Some(desc) => {
+                                                <span
+                                                    class="kxed-checkbox-group-description"
+                                                    style="margin-left:0.5rem;opacity:0.75;font-size:0.875em;"
+                                                >
+                                                    {desc}
+                                                </span>
+                                            },
+                                            None => {},
+                                        }
+                                    </div>
+                                    @if show_bulk {
+                                        {Lazy::new(|s3: &mut RenderSink<'_>| {
+                                            render_bulk_toggle_button(
+                                                &prepared.name,
+                                                toggle_values_ref,
+                                                values,
+                                                select_all_label,
+                                                deselect_all_label,
+                                                s3,
+                                            );
+                                        })}
+                                    }
+                                </div>
+                                <div ..grid_attrs>
+                                    {Lazy::new(|s3: &mut RenderSink<'_>| {
+                                        for (opt_idx, (value, label, desc, disabled)) in
+                                            resolved_opts_ref.iter().enumerate()
+                                        {
+                                            render_option(
+                                                prepared,
+                                                &format!("{}-g{group_idx}-{opt_idx}", prepared.name),
+                                                value,
+                                                label,
+                                                desc.as_deref(),
+                                                values.iter().any(|selected| selected == value),
+                                                *disabled,
+                                                searchable,
+                                                Some(heading_ref),
+                                                s3,
+                                            );
+                                        }
+                                    })}
+                                </div>
+                            </div>
                         });
-                        if bulk && !toggle_values.is_empty() {
-                            render_bulk_toggle_button(
-                                &prepared.name,
-                                &toggle_values,
-                                values,
-                                select_all_label,
-                                deselect_all_label,
-                                s3,
-                            );
-                        }
-                    });
-                    write_el(s2, "div", &grid_attrs, |s3| {
-                        for (opt_idx, (value, label, desc, disabled)) in
-                            resolved_opts.iter().enumerate()
-                        {
-                            render_option(
-                                prepared,
-                                &format!("{}-g{group_idx}-{opt_idx}", prepared.name),
-                                value,
-                                label,
-                                desc.as_deref(),
-                                values.iter().any(|selected| selected == value),
-                                *disabled,
-                                searchable,
-                                Some(&heading),
-                                s3,
-                            );
-                        }
-                    });
-                });
-            }
+                    }
+                })}
+            </div>
         });
     }
 
@@ -276,13 +295,18 @@ impl CheckboxList {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let attrs = AttrBag::new()
-            .class(ElementKind::OPTIONS_SEARCH.default_classes())
-            .attr("type", "search")
-            .attr("placeholder", self.search_placeholder.get(ctx))
-            .aria("label", prepared.search_label())
-            .attr("x-model", "search");
-        write_void_el(sink.buf, "input", &attrs);
+        let class = ElementKind::OPTIONS_SEARCH.default_classes();
+        let placeholder = self.search_placeholder.get(ctx);
+        let aria_label = prepared.search_label();
+        sink.render(view! {
+            <input
+                class=class
+                type="search"
+                placeholder=placeholder.as_str()
+                aria-label=aria_label.as_str()
+                x-model="search"
+            >
+        });
     }
 }
 
@@ -328,9 +352,11 @@ fn render_option(
         };
         item_attrs = item_attrs.attr("x-show", show_expression(&hay));
     }
-    write_el(sink, "label", &item_attrs, |s| {
-        write_void_el(s.buf, "input", &input_attrs);
-        text.render(s);
+    sink.render(view! {
+        <label ..item_attrs>
+            <input ..input_attrs>
+            {Lazy::new(|s: &mut RenderSink<'_>| text.render(s))}
+        </label>
     });
 }
 
@@ -357,14 +383,19 @@ fn render_bulk_toggle_button(
         "selectAllLabel": select_all_label,
         "deselectAllLabel": deselect_all_label,
     });
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .class("kxed-checkbox-bulk-toggle")
-        .data("kxed-bulk-toggle", field_name)
-        .attr("x-data", format!("kxedCheckboxBulk({options})"))
-        .attr("x-on:click", "toggle()")
-        .attr("x-text", "label()");
-    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(initial_label));
+    let x_data = format!("kxedCheckboxBulk({options})");
+    sink.render(view! {
+        <button
+            type="button"
+            class="kxed-checkbox-bulk-toggle"
+            data-kxed-bulk-toggle=field_name
+            x-data=x_data.as_str()
+            x-on:click="toggle()"
+            x-text="label()"
+        >
+            {initial_label}
+        </button>
+    });
 }
 
 /// 本地过滤：搜索词为空时全部显示，否则按标签做大小写无关的子串匹配。

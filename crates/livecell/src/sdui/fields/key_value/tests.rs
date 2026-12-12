@@ -16,7 +16,7 @@ fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
     let html = headers().key_label("Header").render_to_string();
     assert!(html.contains("class=\"kxed-key-value-head\""), "{html}");
     assert!(
-        html.contains("class=\"kxed-key-value-heading\">Header<"),
+        html.contains("class=\"kxed-key-value-heading\"><!--kx:t-->Header<!--/kx:t--></span>"),
         "{html}"
     );
     assert_eq!(html.matches("kxed-key-value-heading").count(), 3, "{html}");
@@ -155,8 +155,8 @@ fn currency_money_renders_select_and_decimal_inputs_and_round_trips_json_object(
     let html = field.render_schema_to_string(&ctx);
 
     assert!(html.contains("<select"), "{html}");
-    assert!(html.contains("selected value=\"USD\""), "{html}");
-    assert!(html.contains("selected value=\"JPY\""), "{html}");
+    assert!(html.contains("value=\"USD\" selected"), "{html}");
+    assert!(html.contains("value=\"JPY\" selected"), "{html}");
     assert!(html.contains("value=\"12.50\""), "{html}");
     assert!(html.contains("value=\"500\""), "{html}");
     assert!(html.contains("inputmode=\"decimal\""), "{html}");
@@ -205,7 +205,7 @@ fn json_object_round_trips_plain_strings_without_money_mode() {
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
     let html = field.render_schema_to_string(&ctx);
-    assert!(html.contains("selected value=\"region\""), "{html}");
+    assert!(html.contains("value=\"region\" selected"), "{html}");
     assert!(html.contains("value=\"ap-east-1\""), "{html}");
     assert!(!html.contains("inputmode=\"decimal\""), "{html}");
 

@@ -4,9 +4,7 @@ use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{
-    render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, PreEscaped, RenderSink,
-};
+use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use serde_json::{json, Value};
 
 const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
@@ -60,32 +58,62 @@ impl KeyValue {
             } else {
                 json!([prepared.name.as_str()])
             };
-            let control_attrs = AttrBag::new().class(ElementKind::KEY_VALUE.default_classes());
+            let control_class = ElementKind::KEY_VALUE.default_classes();
+            let add_class = ElementKind::KEY_VALUE_ADD.default_classes();
+            let add_params_str = encode(&add_params);
+            let add_text = plan.interactive.then(|| self.add_text(&ctx));
+            let headings = self.headings(&ctx);
+            let prepared_ref = &prepared;
+            let ctx_ref = &ctx;
+            let plan_ref = &plan;
+            let target_ref = target.as_str();
+            let resolved_ref = resolved.as_slice();
+            let identities_ref = identities.as_slice();
+            let keys_ref = keys.as_slice();
+            let add_ref = add.as_str();
+            let add_params_ref = add_params_str.as_str();
+            let add_text_ref = add_text.as_deref();
+            let headings_ref = headings.as_ref();
             render_to_string(|s| {
-                write_el(s, "div", &control_attrs, |s2| {
-                    if let Some((key, value)) = self.headings(&ctx) {
-                        render_headings(&key, &value, s2);
-                    }
-                    let rows = resolved.iter().zip(identities).zip(keys).enumerate();
-                    for (index, (((key, value), identity), morph)) in rows {
-                        let row = Row {
-                            entry: (key.as_str(), value.as_str()),
-                            index,
-                            morph,
-                            identity,
-                            target: &target,
-                        };
-                        self.render_row(&prepared, &ctx, &row, &plan, s2);
-                    }
-                    if plan.interactive {
-                        let btn_attrs = AttrBag::new()
-                            .class(ElementKind::KEY_VALUE_ADD.default_classes())
-                            .attr("type", "button")
-                            .data("livecell-click", add)
-                            .data("livecell-params", encode(&add_params));
-                        let add_text = self.add_text(&ctx);
-                        write_el(s2, "button", &btn_attrs, |s3| s3.buf.push_escaped(&add_text));
-                    }
+                s.render(view! {
+                    <div class=control_class>
+                        @match headings_ref {
+                            Some((key, value)) => {
+                                {Lazy::new(|s2: &mut RenderSink<'_>| render_headings(key, value, s2))}
+                            },
+                            None => {},
+                        }
+                        {Lazy::new(|s2: &mut RenderSink<'_>| {
+                            let rows = resolved_ref
+                                .iter()
+                                .zip(identities_ref.iter().cloned())
+                                .zip(keys_ref.iter().cloned())
+                                .enumerate();
+                            for (index, (((key, value), identity), morph)) in rows {
+                                let row = Row {
+                                    entry: (key.as_str(), value.as_str()),
+                                    index,
+                                    morph,
+                                    identity,
+                                    target: target_ref,
+                                };
+                                self.render_row(prepared_ref, ctx_ref, &row, plan_ref, s2);
+                            }
+                        })}
+                        @match add_text_ref {
+                            Some(add_text) => {
+                                <button
+                                    class=add_class
+                                    type="button"
+                                    data-livecell-click=add_ref
+                                    data-livecell-params=add_params_ref
+                                >
+                                    {add_text}
+                                </button>
+                            },
+                            None => {},
+                        }
+                    </div>
                 });
             })
         };
@@ -134,28 +162,36 @@ impl KeyValue {
                 .attr("inputmode", "decimal")
                 .attr("style", MONEY_VALUE_STYLE);
         }
-        let row_attrs = AttrBag::new()
-            .class(ElementKind::KEY_VALUE_ROW.default_classes())
-            .data("livecell-key", format!("key-value:{name}:{}", row.morph));
-        let actions_attrs = AttrBag::new().class(KEY_VALUE_ACTIONS);
+        let row_class = ElementKind::KEY_VALUE_ROW.default_classes();
+        let row_key = format!("key-value:{name}:{}", row.morph);
+        let key_attrs = cell("key");
         let target = row.target;
-        write_el(sink, "div", &row_attrs, |s| {
-            render_key_control(cell("key"), name, index, key, plan, s);
-            write_void_el(s.buf, "input", &value_attrs);
-            write_el(s, "div", &actions_attrs, |s2| {
-                if plan.reorderable {
-                    let reorder = self.reorder_name(ctx);
-                    if index > 0 {
-                        render_step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1, s2);
+        let key_attrs_cell = std::cell::Cell::new(Some(key_attrs));
+        sink.render(view! {
+            <div class=row_class data-livecell-key=row_key.as_str()>
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    if let Some(attrs) = key_attrs_cell.take() {
+                        render_key_control(attrs, name, index, key, plan, s);
                     }
-                    if index + 1 < plan.count {
-                        render_step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1, s2);
-                    }
-                }
-                if plan.interactive {
-                    render_delete_button(&self.delete_name(ctx), target, row, ctx, s2);
-                }
-            });
+                })}
+                <input ..value_attrs>
+                <div class=KEY_VALUE_ACTIONS>
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        if plan.reorderable {
+                            let reorder = self.reorder_name(ctx);
+                            if index > 0 {
+                                render_step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1, s2);
+                            }
+                            if index + 1 < plan.count {
+                                render_step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1, s2);
+                            }
+                        }
+                        if plan.interactive {
+                            render_delete_button(&self.delete_name(ctx), target, row, ctx, s2);
+                        }
+                    })}
+                </div>
+            </div>
         });
     }
 }
@@ -184,21 +220,24 @@ impl Row<'_> {
 
 /// 表头与行共用同一套列，因此第三格必须存在，否则动作列会把值列挤到表头之外。
 fn render_headings(key: &str, value: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new().class(ElementKind::KEY_VALUE_HEAD.default_classes());
-    write_el(sink, "div", &attrs, |s| {
-        render_heading(key, s);
-        render_heading(value, s);
-        render_heading("", s);
+    let head_class = ElementKind::KEY_VALUE_HEAD.default_classes();
+    sink.render(view! {
+        <div class=head_class>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                render_heading(key, s);
+                render_heading(value, s);
+                render_heading("", s);
+            })}
+        </div>
     });
 }
 
 fn render_heading(text: &str, sink: &mut RenderSink<'_>) {
-    let mut attrs = AttrBag::new().class(ElementKind::KEY_VALUE_HEADING.default_classes());
+    let class = ElementKind::KEY_VALUE_HEADING.default_classes();
     if text.is_empty() {
-        attrs = attrs.aria("hidden", "true");
-        write_el(sink, "span", &attrs, |_| {});
+        sink.render(view! { <span class=class aria-hidden="true"></span> });
     } else {
-        write_el(sink, "span", &attrs, |s| s.buf.push_escaped(text));
+        sink.render(view! { <span class=class>{text}</span> });
     }
 }
 
@@ -215,13 +254,19 @@ fn render_step(
     } else {
         json!([row.index, row.entry.0, direction])
     };
-    let attrs = AttrBag::new()
-        .class(ElementKind::KEY_VALUE_REORDER.default_classes())
-        .attr("type", "button")
-        .aria("label", label)
-        .data("livecell-click", action)
-        .data("livecell-params", encode(&params));
-    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(label));
+    let class = ElementKind::KEY_VALUE_REORDER.default_classes();
+    let encoded = encode(&params);
+    sink.render(view! {
+        <button
+            class=class
+            type="button"
+            aria-label=label
+            data-livecell-click=action
+            data-livecell-params=encoded.as_str()
+        >
+            {label}
+        </button>
+    });
 }
 
 fn render_delete_button(
@@ -236,14 +281,21 @@ fn render_delete_button(
     } else {
         json!([row.index, row.entry.0])
     };
-    let attrs = AttrBag::new()
-        .class(ElementKind::KEY_VALUE_DELETE.default_classes())
-        .attr("type", "button")
-        .aria("label", ctx.sdui("sdui-key-value-remove"))
-        .data("livecell-click", action)
-        .data("livecell-params", encode(&params));
+    let class = ElementKind::KEY_VALUE_DELETE.default_classes();
+    let aria_label = ctx.sdui("sdui-key-value-remove");
+    let encoded = encode(&params);
     let label = ctx.sdui("sdui-remove");
-    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+    sink.render(view! {
+        <button
+            class=class
+            type="button"
+            aria-label=aria_label.as_str()
+            data-livecell-click=action
+            data-livecell-params=encoded.as_str()
+        >
+            {label.as_str()}
+        </button>
+    });
 }
 
 fn declared_items(resolved: &[(String, String)]) -> Vec<Value> {
@@ -270,34 +322,28 @@ fn render_key_control(
             let select_attrs = attrs
                 .name(format!("{name}[{index}][key]"))
                 .aria("label", &plan.key_aria_label);
-            write_el(sink, "select", &select_attrs, |s| {
-                if !plan.key_placeholder.is_empty() {
-                    let mut p_attrs = AttrBag::new();
-                    if key.is_empty() {
-                        p_attrs = p_attrs.boolean("selected", true);
+            let show_placeholder = !plan.key_placeholder.is_empty();
+            let placeholder_selected = key.is_empty();
+            let placeholder_text = plan.key_placeholder.as_str();
+            let matched = key.is_empty() || options.iter().any(|(opt_val, _, _)| opt_val == key);
+            sink.render(view! {
+                <select ..select_attrs>
+                    @if show_placeholder {
+                        <option value="" selected=placeholder_selected>{placeholder_text}</option>
                     }
-                    p_attrs = p_attrs.attr("value", "");
-                    write_el(s, "option", &p_attrs, |s2| {
-                        s2.buf.push_escaped(&plan.key_placeholder);
-                    });
-                }
-                let mut matched = key.is_empty();
-                for (opt_val, opt_label, disabled) in options {
-                    let mut o_attrs = AttrBag::new();
-                    if *disabled {
-                        o_attrs = o_attrs.boolean("disabled", true);
+                    @for (opt_idx, (opt_val, opt_label, disabled)) in options.iter().enumerate() key=opt_idx {
+                        <option
+                            value=opt_val.as_str()
+                            disabled=*disabled
+                            selected={opt_val == key}
+                        >
+                            {opt_label.as_str()}
+                        </option>
                     }
-                    if opt_val == key {
-                        o_attrs = o_attrs.boolean("selected", true);
-                        matched = true;
+                    @if !matched {
+                        <option value=key selected=true>{key}</option>
                     }
-                    o_attrs = o_attrs.attr("value", opt_val);
-                    write_el(s, "option", &o_attrs, |s2| s2.buf.push_escaped(opt_label));
-                }
-                if !matched {
-                    let o_attrs = AttrBag::new().boolean("selected", true).attr("value", key);
-                    write_el(s, "option", &o_attrs, |s2| s2.buf.push_escaped(key));
-                }
+                </select>
             });
             return;
         }
@@ -311,5 +357,5 @@ fn render_key_control(
     if !plan.editable_keys {
         input_attrs = input_attrs.boolean("readonly", true);
     }
-    write_void_el(sink.buf, "input", &input_attrs);
+    sink.render(view! { <input ..input_attrs> });
 }

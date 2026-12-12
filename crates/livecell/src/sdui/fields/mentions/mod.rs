@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 
 const MENTIONS: ElementKind = ElementKind::input_control("kxed-mentions");
 
@@ -241,20 +241,21 @@ impl Mentions {
             };
             (textarea_attrs, root_attrs, query_input_attrs, popup_data)
         };
+        let list_id_ref = list_id.as_str();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &root_attrs, |s2| {
-                    write_el(s2, "textarea", &textarea_attrs, |s3| {
-                        s3.buf.push_escaped(&text);
-                    });
-                    if let Some(q_attrs) = &query_input_attrs {
-                        write_void_el(s2.buf, "input", q_attrs);
+            view! {
+                <div ..root_attrs>
+                    <textarea ..textarea_attrs>{text.as_str()}</textarea>
+                    @match &query_input_attrs {
+                        Some(q_attrs) => { <input ..q_attrs> },
+                        None => {},
                     }
-                    if let Some(popup) = &popup_data {
-                        render_mention_popup(popup, &list_id, s2);
+                    @match &popup_data {
+                        Some(popup) => { {Lazy::new(|s: &mut RenderSink<'_>| render_mention_popup(popup, list_id_ref, s))} },
+                        None => {},
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -298,35 +299,37 @@ struct MentionPopup {
 
 /// 没有查询时浮层整体 hidden：可见性完全由服务端决定，插件清空查询词后下一次渲染即收起。
 fn render_mention_popup(popup: &MentionPopup, list_id: &str, sink: &mut RenderSink<'_>) {
-    let mut attrs = AttrBag::new().class(POPUP.default_classes());
-    if popup.hidden {
-        attrs = attrs.boolean("hidden", true);
-    }
-    write_el(sink, "div", &attrs, |s| {
-        listbox::listbox(
-            list_id,
-            &popup.list_label,
-            |s2| {
-                for (index, (value, label, disabled)) in popup.options.iter().enumerate() {
-                    // 插入值挂在选项上，由浏览器插件在光标处替换查询词；选项本身不发服务端调用。
-                    ListOption {
-                        id: listbox::option_id(list_id, index),
-                        key: format!("option:{list_id}:{value}"),
-                        label,
-                        selected: false,
-                        disabled: *disabled,
-                        action: None,
-                        close: false,
-                        data: vec![("kxed-mention-value", value.clone())],
-                    }
-                    .render(s2);
-                }
-            },
-            s,
-        );
-        if let Some(status) = &popup.status {
-            listbox::status(status, s);
-        }
+    let class = POPUP.default_classes();
+    sink.render(view! {
+        <div class=class hidden=popup.hidden>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                listbox::listbox(
+                    list_id,
+                    &popup.list_label,
+                    |s2| {
+                        for (index, (value, label, disabled)) in popup.options.iter().enumerate() {
+                            // 插入值挂在选项上，由浏览器插件在光标处替换查询词；选项本身不发服务端调用。
+                            ListOption {
+                                id: listbox::option_id(list_id, index),
+                                key: format!("option:{list_id}:{value}"),
+                                label,
+                                selected: false,
+                                disabled: *disabled,
+                                action: None,
+                                close: false,
+                                data: vec![("kxed-mention-value", value.clone())],
+                            }
+                            .render(s2);
+                        }
+                    },
+                    s,
+                );
+            })}
+            @match &popup.status {
+                Some(status) => { {Lazy::new(|s: &mut RenderSink<'_>| listbox::status(status, s))} },
+                None => {},
+            }
+        </div>
     });
 }
 

@@ -7,7 +7,7 @@ use super::tree::{self, Node, Path};
 use super::Cascader;
 use crate::sdui::fields::autocomplete::listbox::{self, CLOSE_ON_PICK, POPUP, ROOT, TAG_LIST};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, PreparedField, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
 
 const PLACEHOLDER: ElementKind = ElementKind::new("kxed-cascader-placeholder");
 
@@ -77,14 +77,22 @@ pub(super) fn render(
             .attr("x-on:keydown.escape", "escape($event)");
     }
     let removable = list_id.as_deref().filter(|_| interactive);
-    write_el(sink, "div", &root_attrs, |s| {
-        if let Some(list_id) = &list_id {
-            render_tag_list(&view, list_id, &target, interactive, s);
-        }
-        render_trigger(&view, prepared, removable, interactive, s);
-        if interactive {
-            render_popup(&view, name, &target, s);
-        }
+    let list_id_ref = list_id.as_deref();
+    let target_ref = target.as_str();
+    let view_ref = &view;
+    sink.render(view! {
+        <div ..root_attrs>
+            @match list_id_ref {
+                Some(list_id) => {
+                    {Lazy::new(|s: &mut RenderSink<'_>| render_tag_list(view_ref, list_id, target_ref, interactive, s))}
+                },
+                None => {},
+            }
+            {Lazy::new(|s: &mut RenderSink<'_>| render_trigger(view_ref, prepared, removable, interactive, s))}
+            @if interactive {
+                {Lazy::new(|s: &mut RenderSink<'_>| render_popup(view_ref, name, target_ref, s))}
+            }
+        </div>
     });
 }
 
@@ -137,24 +145,34 @@ fn render_trigger(
             .aria("readonly", readonly.to_string())
     };
     attributes = attributes.id(&prepared.name).attr("type", "button");
-    write_el(sink, "button", &attributes, |s| {
-        match view.paths.first().filter(|_| !view.multiple) {
-            Some(path) => {
-                let text = display(view, path);
-                write_el(s, "span", &AttrBag::new(), |s2| s2.buf.push_escaped(&text));
+    let selected_text = view
+        .paths
+        .first()
+        .filter(|_| !view.multiple)
+        .map(|path| display(view, path));
+    let placeholder_text = selected_text.is_none().then(|| {
+        view.cascader
+            .field
+            .placeholder
+            .as_ref()
+            .map(|text| text.get(&view.ctx))
+            .unwrap_or_else(|| view.ctx.sdui("sdui-select-placeholder"))
+    });
+    let selected_ref = selected_text.as_deref();
+    let placeholder_ref = placeholder_text.as_deref();
+    let placeholder_class = PLACEHOLDER.default_classes();
+    sink.render(view! {
+        <button ..attributes>
+            @match selected_ref {
+                Some(text) => { <span>{text}</span> },
+                None => {
+                    @match placeholder_ref {
+                        Some(placeholder) => { <span class=placeholder_class>{placeholder}</span> },
+                        None => {},
+                    }
+                },
             }
-            None => {
-                let placeholder = view
-                    .cascader
-                    .field
-                    .placeholder
-                    .as_ref()
-                    .map(|text| text.get(&view.ctx))
-                    .unwrap_or_else(|| view.ctx.sdui("sdui-select-placeholder"));
-                let ph_attrs = AttrBag::new().class(PLACEHOLDER.default_classes());
-                write_el(s, "span", &ph_attrs, |s2| s2.buf.push_escaped(&placeholder));
-            }
-        }
+        </button>
     });
 }
 
@@ -166,37 +184,45 @@ fn render_tag_list(
     interactive: bool,
     sink: &mut RenderSink<'_>,
 ) {
-    let list_attrs = AttrBag::new().id(id).class(TAG_LIST.default_classes());
-    write_el(sink, "div", &list_attrs, |s| {
-        for path in view.paths {
+    let list_class = TAG_LIST.default_classes();
+    let tag_class = ElementKind::TAG.default_classes();
+    let tags: Vec<_> = view
+        .paths
+        .iter()
+        .map(|path| {
             let label = display(view, path);
-            let tag_attrs = AttrBag::new()
-                .class(ElementKind::TAG.default_classes())
-                .data(
-                    "livecell-key",
-                    format!("cascader-tag:{target}:{}", path.join("/")),
-                );
-            write_el(s, "span", &tag_attrs, |s2| {
-                s2.buf.push_escaped(&label);
-                if interactive {
-                    let rest: Vec<&Path> =
-                        view.paths.iter().filter(|other| *other != path).collect();
-                    let extra = AttrBag::new()
-                        .data("livecell-click", crate::sdui::FIELD_SELECT)
-                        .data(
-                            "livecell-params",
-                            serde_json::to_string(&(target, rest))
-                                .expect("cascader tag params serialize"),
-                        );
-                    listbox::remove_key(
-                        view.ctx
-                            .sdui_with("sdui-remove-item", &[("item", label.clone().into())]),
-                        extra,
-                        s2,
+            let key = format!("cascader-tag:{target}:{}", path.join("/"));
+            let remove_data = interactive.then(|| {
+                let rest: Vec<&Path> = view.paths.iter().filter(|other| *other != path).collect();
+                let extra = AttrBag::new()
+                    .data("livecell-click", crate::sdui::FIELD_SELECT)
+                    .data(
+                        "livecell-params",
+                        serde_json::to_string(&(target, rest))
+                            .expect("cascader tag params serialize"),
                     );
-                }
+                let aria_label = view
+                    .ctx
+                    .sdui_with("sdui-remove-item", &[("item", label.clone().into())]);
+                (aria_label, extra)
             });
-        }
+            (key, label, remove_data)
+        })
+        .collect();
+    sink.render(view! {
+        <div id=id class=list_class>
+            @for (key, label, remove_data) in &tags key=key.as_str() {
+                <span class=tag_class data-livecell-key=key.as_str()>
+                    {label.as_str()}
+                    @match remove_data {
+                        Some((aria_label, extra)) => {
+                            {Lazy::new(|s: &mut RenderSink<'_>| listbox::remove_key(aria_label.as_str(), extra.clone(), s))}
+                        },
+                        None => {},
+                    }
+                </span>
+            }
+        </div>
     });
 }
 
@@ -210,38 +236,47 @@ fn render_popup(view: &View<'_>, name: &str, target: &str, sink: &mut RenderSink
         .attr("x-show", "open")
         .attr("x-cloak", "")
         .attr("x-on:click", CLOSE_ON_PICK);
-    write_el(sink, "div", &popup_attrs, |s| {
-        if view.cascader.searchable.get(ctx) {
-            let placeholder = view.cascader.texts.search_placeholder.get(ctx);
-            let search_attrs = listbox::combobox(AttrBag::new(), &view.popup_id)
-                .class(ElementKind::OPTIONS_SEARCH.default_classes())
-                .attr("type", "search")
-                .attr("value", &search)
-                .attr("placeholder", &placeholder)
-                .aria("label", &view.search_label)
-                .aria("autocomplete", "list")
-                .data("livecell-model", format!("field:{target}:search"))
-                .data("livecell-events", "input")
-                .data(
-                    "livecell-debounce",
-                    view.cascader
-                        .field
-                        .debounce
-                        .get(ctx)
-                        .as_millis()
-                        .to_string(),
-                );
-            write_void_el(s.buf, "input", &search_attrs);
-        }
-        let empty = if search.trim().is_empty() {
-            render_columns(view, name, s)
-        } else {
-            render_search_results(view, &search, s)
-        };
-        if view.cascader.texts.loading.get(ctx) {
-            listbox::status(&view.cascader.texts.loading_message.get(ctx), s);
-        } else if empty {
-            listbox::status(&view.cascader.texts.empty.get(ctx), s);
-        }
+    let search_attrs = view.cascader.searchable.get(ctx).then(|| {
+        let placeholder = view.cascader.texts.search_placeholder.get(ctx);
+        listbox::combobox(AttrBag::new(), &view.popup_id)
+            .class(ElementKind::OPTIONS_SEARCH.default_classes())
+            .attr("type", "search")
+            .attr("value", &search)
+            .attr("placeholder", &placeholder)
+            .aria("label", &view.search_label)
+            .aria("autocomplete", "list")
+            .data("livecell-model", format!("field:{target}:search"))
+            .data("livecell-events", "input")
+            .data(
+                "livecell-debounce",
+                view.cascader
+                    .field
+                    .debounce
+                    .get(ctx)
+                    .as_millis()
+                    .to_string(),
+            )
+    });
+    let search_attrs_ref = search_attrs.as_ref();
+    let search_ref = search.as_str();
+    sink.render(view! {
+        <div ..popup_attrs>
+            @match search_attrs_ref {
+                Some(attrs) => { <input ..attrs> },
+                None => {},
+            }
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                let empty = if search_ref.trim().is_empty() {
+                    render_columns(view, name, s)
+                } else {
+                    render_search_results(view, search_ref, s)
+                };
+                if view.cascader.texts.loading.get(ctx) {
+                    listbox::status(&view.cascader.texts.loading_message.get(ctx), s);
+                } else if empty {
+                    listbox::status(&view.cascader.texts.empty.get(ctx), s);
+                }
+            })}
+        </div>
     });
 }

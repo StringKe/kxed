@@ -3,7 +3,7 @@
 use super::alpine::insert_call;
 use crate::sdui::i18n::msg;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{render_to_string, write_el, AttrBag, AttrBagExt, RenderSink, Tooltip};
+use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, Lazy, RenderSink, Tooltip};
 
 /// 插入方式，取值与 runtime `kxedMarkdown` 的 mode 分支一一对应：`Wrap` 包裹选区，`Line` 给选中的每一行加前缀，`Block` 让前后标记各占一行。
 #[derive(Clone, Copy)]
@@ -141,11 +141,11 @@ impl MarkdownButton {
         }
         // 缩写按钮的完整名称与其他纯图标控件一样走 SDUI Tooltip；文字本身就是全名时不额外包裹 Tooltip。
         if title == label {
-            write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+            sink.render(view! { <button ..attrs>{label.as_str()}</button> });
             return;
         }
         let button_html = render_to_string(|s| {
-            write_el(s, "button", &attrs, |s2| s2.buf.push_escaped(&label));
+            s.render(view! { <button ..attrs>{label.as_str()}</button> });
         });
         Tooltip::raw_html(title, button_html)
             .key(key)
@@ -161,12 +161,14 @@ pub(super) fn render(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = AttrBag::new()
-        .class(ElementKind::MARKDOWN_TOOLBAR.default_classes())
-        .role("toolbar");
-    write_el(sink, "div", &attrs, |s| {
-        for (index, button) in buttons.iter().enumerate() {
-            button.render(locked, format!("{field}-markdown-{index}"), ctx, s);
-        }
+    let class = ElementKind::MARKDOWN_TOOLBAR.default_classes();
+    sink.render(view! {
+        <div class=class role="toolbar">
+            @for (index, button) in buttons.iter().enumerate() key=index {
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    button.render(locked, format!("{field}-markdown-{index}"), ctx, s);
+                })}
+            }
+        </div>
     });
 }

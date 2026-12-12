@@ -11,7 +11,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
 };
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
 
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
@@ -188,17 +188,24 @@ impl Autocomplete {
             };
             (interactive, target, input_attrs, root_attrs, popup_data)
         };
+        let list_id_ref = list_id.as_str();
+        let target_ref = target.as_str();
+        let text_ref = text.as_str();
+        let popup_ref = popup_data.as_ref();
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &root_attrs, |s2| {
-                    write_void_el(s2.buf, "input", &input_attrs);
-                    if interactive {
-                        if let Some(popup) = &popup_data {
-                            render_popup(popup, &list_id, &target, &text, s2);
+            view! {
+                <div ..root_attrs>
+                    <input ..input_attrs>
+                    @if interactive {
+                        @match popup_ref {
+                            Some(popup) => {
+                                {Lazy::new(|s: &mut RenderSink<'_>| render_popup(popup, list_id_ref, target_ref, text_ref, s))}
+                            },
+                            None => {},
                         }
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -273,32 +280,37 @@ fn render_popup(
         .attr("x-show", "open")
         .attr("x-cloak", "")
         .attr("x-on:click", CLOSE_ON_PICK);
-    write_el(sink, "div", &attrs, |s| {
-        listbox::listbox(
-            list_id,
-            &popup.list_label,
-            |s2| {
-                for (index, option) in popup.options.iter().enumerate() {
-                    let params = serde_json::to_string(&[target, option.value.as_str()])
-                        .expect("autocomplete option params serialize");
-                    ListOption {
-                        id: listbox::option_id(list_id, index),
-                        key: format!("option:{list_id}:{}", option.value),
-                        label: &option.label,
-                        selected: option.value == text,
-                        disabled: option.disabled,
-                        action: Some((crate::sdui::FIELD_SELECT, params)),
-                        close: true,
-                        data: Vec::new(),
-                    }
-                    .render(s2);
-                }
-            },
-            s,
-        );
-        if let Some(status) = &popup.status {
-            listbox::status(status, s);
-        }
+    sink.render(view! {
+        <div ..attrs>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                listbox::listbox(
+                    list_id,
+                    &popup.list_label,
+                    |s2| {
+                        for (index, option) in popup.options.iter().enumerate() {
+                            let params = serde_json::to_string(&[target, option.value.as_str()])
+                                .expect("autocomplete option params serialize");
+                            ListOption {
+                                id: listbox::option_id(list_id, index),
+                                key: format!("option:{list_id}:{}", option.value),
+                                label: &option.label,
+                                selected: option.value == text,
+                                disabled: option.disabled,
+                                action: Some((crate::sdui::FIELD_SELECT, params)),
+                                close: true,
+                                data: Vec::new(),
+                            }
+                            .render(s2);
+                        }
+                    },
+                    s,
+                );
+            })}
+            @match &popup.status {
+                Some(status) => { {Lazy::new(|s: &mut RenderSink<'_>| listbox::status(status, s))} },
+                None => {},
+            }
+        </div>
     });
 }
 

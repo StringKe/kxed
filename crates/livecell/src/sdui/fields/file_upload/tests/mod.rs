@@ -269,7 +269,7 @@ fn display_names_keep_only_their_last_path_segment() {
         json!({"docs": [file("t/a.txt", "../../etc/passwd", "text/plain", 10)]}),
         linked("docs"),
     );
-    assert!(html.contains(">passwd</span>"));
+    assert!(html.contains("><!--kx:t-->passwd<!--/kx:t--></span>"));
     assert!(!html.contains("etc/passwd"));
 }
 

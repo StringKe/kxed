@@ -4,7 +4,7 @@
 mod tests;
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, Style};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
 
 /// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,18 +117,22 @@ impl<'a> OptionText<'a> {
         if !self.wrap {
             attrs = attrs.class(ElementKind::OPTION_NOWRAP.default_classes());
         }
-        write_el(sink, "span", &attrs, |s| {
-            let label_attrs = AttrBag::new().class(ElementKind::OPTION_LABEL.default_classes());
-            write_el(s, "span", &label_attrs, |s2| {
-                self.write_markup(self.label, s2);
-            });
-            if let Some(description) = self.description {
-                let desc_attrs =
-                    AttrBag::new().class(ElementKind::OPTION_DESCRIPTION.default_classes());
-                write_el(s, "span", &desc_attrs, |s2| {
-                    self.write_markup(description, s2);
-                });
-            }
+        let label_class = ElementKind::OPTION_LABEL.default_classes();
+        let desc_class = ElementKind::OPTION_DESCRIPTION.default_classes();
+        sink.render(view! {
+            <span ..attrs>
+                <span class=label_class>
+                    {Lazy::new(|s: &mut RenderSink<'_>| self.write_markup(self.label, s))}
+                </span>
+                @match self.description {
+                    Some(description) => {
+                        <span class=desc_class>
+                            {Lazy::new(|s: &mut RenderSink<'_>| self.write_markup(description, s))}
+                        </span>
+                    },
+                    None => {},
+                }
+            </span>
         });
     }
 

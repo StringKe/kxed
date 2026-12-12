@@ -3,7 +3,7 @@
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
 use serde_json::Value;
 
 const FILE_DELETE: &str = "kxed-file-delete";
@@ -71,15 +71,19 @@ impl FileList {
         if self.avatar {
             attrs = attrs.class(ElementKind::FILE_AVATAR.default_classes());
         }
-        write_el(sink, "ul", &attrs, |s| {
-            for (index, entry) in entries.iter().enumerate() {
-                match entry {
-                    FileEntry::Accepted(file) => self.render_item(ctx, file, index, entries.len(), s),
-                    FileEntry::Rejected { name, reason } => {
-                        self.render_rejected(name, &ctx.sdui(reason), index, s);
+        sink.render(view! {
+            <ul ..attrs>
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    for (index, entry) in entries.iter().enumerate() {
+                        match entry {
+                            FileEntry::Accepted(file) => self.render_item(ctx, file, index, entries.len(), s),
+                            FileEntry::Rejected { name, reason } => {
+                                self.render_rejected(name, &ctx.sdui(reason), index, s);
+                            }
+                        }
                     }
-                }
-            }
+                })}
+            </ul>
         });
     }
 
@@ -97,28 +101,35 @@ impl FileList {
             outbound(self.file_url.as_ref(), &scoped).or_else(|| file.url().map(str::to_string));
         let preview = outbound(self.preview_url.as_ref(), &scoped)
             .or_else(|| href.clone().filter(|_| file.is_image()));
-        let item_attrs = AttrBag::new()
-            .class(ElementKind::FILE_ITEM.default_classes())
-            .data(
-                "livecell-key",
-                format!("file:{}:{}", self.name, file.token()),
-            );
-        write_el(sink, "li", &item_attrs, |s| {
-            if self.previewable && file.is_image() {
-                if let Some(source) = preview.filter(|source| !source.is_empty()) {
-                    let mut img_attrs = AttrBag::new()
-                        .class(ElementKind::FILE_PREVIEW.default_classes())
-                        .attr("src", source)
-                        .attr("alt", file.name())
-                        .attr("loading", "lazy");
-                    if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
-                        img_attrs = img_attrs.data("aspect-ratio", ratio);
-                    }
-                    write_void_el(s.buf, "img", &img_attrs);
+        let item_class = ElementKind::FILE_ITEM.default_classes();
+        let item_key = format!("file:{}:{}", self.name, file.token());
+        let img_attrs = (self.previewable && file.is_image())
+            .then(|| preview.filter(|source| !source.is_empty()))
+            .flatten()
+            .map(|source| {
+                let mut img_attrs = AttrBag::new()
+                    .class(ElementKind::FILE_PREVIEW.default_classes())
+                    .attr("src", source)
+                    .attr("alt", file.name())
+                    .attr("loading", "lazy");
+                if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
+                    img_attrs = img_attrs.data("aspect-ratio", ratio);
                 }
-            }
-            self.render_info(file, href.as_deref(), s);
-            self.render_actions(file, index, count, href.as_deref(), s);
+                img_attrs
+            });
+        let img_attrs_ref = img_attrs.as_ref();
+        let href_ref = href.as_deref();
+        sink.render(view! {
+            <li class=item_class data-livecell-key=item_key.as_str()>
+                @match img_attrs_ref {
+                    Some(img_attrs) => { <img ..img_attrs> },
+                    None => {},
+                }
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    self.render_info(file, href_ref, s);
+                    self.render_actions(file, index, count, href_ref, s);
+                })}
+            </li>
         });
     }
 
@@ -128,25 +139,28 @@ impl FileList {
         href: Option<&str>,
         sink: &mut RenderSink<'_>,
     ) {
-        let info_attrs = AttrBag::new().class(ElementKind::FILE_INFO.default_classes());
-        write_el(sink, "div", &info_attrs, |s| {
-            match (self.openable, href) {
-                (true, Some(href)) if !href.is_empty() => {
-                    let a_attrs = AttrBag::new()
-                        .class(ElementKind::FILE_NAME.default_classes())
-                        .attr("href", href)
-                        .attr("target", "_blank")
-                        .attr("rel", "noopener noreferrer");
-                    write_el(s, "a", &a_attrs, |s2| s2.buf.push_escaped(file.name()));
+        let info_class = ElementKind::FILE_INFO.default_classes();
+        let name_class = ElementKind::FILE_NAME.default_classes();
+        let meta_class = ElementKind::FILE_META.default_classes();
+        let meta_text = meta(file);
+        let link_href = self
+            .openable
+            .then(|| href.filter(|h| !h.is_empty()))
+            .flatten();
+        sink.render(view! {
+            <div class=info_class>
+                @match link_href {
+                    Some(href) => {
+                        <a class=name_class href=href target="_blank" rel="noopener noreferrer">
+                            {file.name()}
+                        </a>
+                    },
+                    None => {
+                        <span class=name_class>{file.name()}</span>
+                    },
                 }
-                _ => {
-                    let span_attrs = AttrBag::new().class(ElementKind::FILE_NAME.default_classes());
-                    write_el(s, "span", &span_attrs, |s2| s2.buf.push_escaped(file.name()));
-                }
-            }
-            let meta_attrs = AttrBag::new().class(ElementKind::FILE_META.default_classes());
-            let meta_text = meta(file);
-            write_el(s, "span", &meta_attrs, |s2| s2.buf.push_escaped(&meta_text));
+                <span class=meta_class>{meta_text.as_str()}</span>
+            </div>
         });
     }
 
@@ -169,34 +183,43 @@ impl FileList {
             return;
         }
         let identity = serde_json::json!({"token": file.token()});
-        let attrs = AttrBag::new().class(ElementKind::FILE_ACTIONS.default_classes());
-        write_el(sink, "div", &attrs, |s| {
-            if can_up {
-                let params = serde_json::json!([self.target, index, -1, identity]);
-                self.render_wire(&self.labels.move_up, crate::sdui::FIELD_REORDER, params, None, s);
-            }
-            if can_down {
-                let params = serde_json::json!([self.target, index, 1, identity]);
-                self.render_wire(
-                    &self.labels.move_down,
-                    crate::sdui::FIELD_REORDER,
-                    params,
-                    None,
-                    s,
-                );
-            }
-            if let Some(href) = download_href {
-                let a_attrs = AttrBag::new()
-                    .class(ElementKind::FILE_ACTION.default_classes())
-                    .attr("href", href)
-                    .attr("download", file.name());
-                write_el(s, "a", &a_attrs, |s2| {
-                    s2.buf.push_escaped(&self.labels.download);
-                });
-            }
-            if self.deletable {
-                self.render_delete(index, Some(identity), s);
-            }
+        let identity_ref = &identity;
+        let actions_class = ElementKind::FILE_ACTIONS.default_classes();
+        let action_class = ElementKind::FILE_ACTION.default_classes();
+        sink.render(view! {
+            <div class=actions_class>
+                @if can_up {
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        let params = serde_json::json!([self.target, index, -1, identity_ref]);
+                        self.render_wire(&self.labels.move_up, crate::sdui::FIELD_REORDER, params, None, s);
+                    })}
+                }
+                @if can_down {
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        let params = serde_json::json!([self.target, index, 1, identity_ref]);
+                        self.render_wire(
+                            &self.labels.move_down,
+                            crate::sdui::FIELD_REORDER,
+                            params,
+                            None,
+                            s,
+                        );
+                    })}
+                }
+                @match download_href {
+                    Some(href) => {
+                        <a class=action_class href=href download=file.name()>
+                            {self.labels.download.as_str()}
+                        </a>
+                    },
+                    None => {},
+                }
+                @if self.deletable {
+                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                        self.render_delete(index, Some(identity_ref.clone()), s);
+                    })}
+                }
+            </div>
         });
     }
 
@@ -241,7 +264,7 @@ impl FileList {
         if let Some(class) = extra_class {
             attrs = attrs.class(class);
         }
-        write_el(sink, "button", &attrs, |s| s.buf.push_escaped(label));
+        sink.render(view! { <button ..attrs>{label}</button> });
     }
 
     fn render_rejected(
@@ -255,20 +278,21 @@ impl FileList {
             .class(ElementKind::FILE_ITEM.default_classes())
             .class(ElementKind::FILE_REJECTED.default_classes())
             .role("alert");
-        write_el(sink, "li", &item_attrs, |s| {
-            if !name.is_empty() {
-                let name_attrs = AttrBag::new().class(ElementKind::FILE_NAME.default_classes());
-                write_el(s, "span", &name_attrs, |s2| s2.buf.push_escaped(name));
-            }
-            let meta_attrs = AttrBag::new().class(ElementKind::FILE_META.default_classes());
-            write_el(s, "span", &meta_attrs, |s2| s2.buf.push_escaped(reason));
-            if self.deletable {
-                let actions_attrs =
-                    AttrBag::new().class(ElementKind::FILE_ACTIONS.default_classes());
-                write_el(s, "div", &actions_attrs, |s2| {
-                    self.render_delete(index, None, s2);
-                });
-            }
+        let name_class = ElementKind::FILE_NAME.default_classes();
+        let meta_class = ElementKind::FILE_META.default_classes();
+        let actions_class = ElementKind::FILE_ACTIONS.default_classes();
+        sink.render(view! {
+            <li ..item_attrs>
+                @if !name.is_empty() {
+                    <span class=name_class>{name}</span>
+                }
+                <span class=meta_class>{reason}</span>
+                @if self.deletable {
+                    <div class=actions_class>
+                        {Lazy::new(|s: &mut RenderSink<'_>| self.render_delete(index, None, s))}
+                    </div>
+                }
+            </li>
         });
     }
 }

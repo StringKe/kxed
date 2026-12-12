@@ -11,7 +11,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    render_with_assets, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr,
+    render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -55,15 +55,24 @@ impl Builder {
                     .collect(),
             };
             plan.target = ctx.item_path(&prepared.name);
-            let control_attrs = AttrBag::new().class(ElementKind::BUILDER.default_classes());
+            let control_class = ElementKind::BUILDER.default_classes();
+            let prepared_ref = &prepared;
+            let ctx_ref = &ctx;
+            let plan_ref = &plan;
+            let blocks_ref = blocks.as_slice();
+            let identities_ref = identities.as_slice();
             render_with_assets(|s| {
-                write_el(s, "div", &control_attrs, |s2| {
-                    for (index, (block, identity)) in blocks.iter().zip(&identities).enumerate() {
-                        self.render_block(&prepared, &ctx, block, identity, index, &plan, s2);
-                    }
-                    if plan.addable {
-                        self.render_picker(&plan, &ctx, s2);
-                    }
+                s.render(view! {
+                    <div class=control_class>
+                        {Lazy::new(|s2: &mut RenderSink<'_>| {
+                            for (index, (block, identity)) in blocks_ref.iter().zip(identities_ref).enumerate() {
+                                self.render_block(prepared_ref, ctx_ref, block, identity, index, plan_ref, s2);
+                            }
+                        })}
+                        @if plan_ref.addable {
+                            {Lazy::new(|s2: &mut RenderSink<'_>| self.render_picker(plan_ref, ctx_ref, s2))}
+                        }
+                    </div>
                 });
             })
         };
@@ -133,13 +142,21 @@ impl Builder {
         for asset in body_assets.items() {
             sink.push_asset(asset.clone());
         }
-        write_el(sink, "div", &shell_attrs, |s| {
-            let header_attrs = AttrBag::new().class(ElementKind::BUILDER_HEADER.default_classes());
-            write_el(s, "div", &header_attrs, |s2| {
-                self.render_block_header_inner(block, kind, &block_ctx, plan, s2);
-                self.render_block_actions(prepared, ctx, identity, index, plan, rendered, s2);
-            });
-            s.buf.push_raw(&body_html);
+        let header_class = ElementKind::BUILDER_HEADER.default_classes();
+        let block_ctx_ref = &block_ctx;
+        let rendered_cell = std::cell::Cell::new(Some(rendered));
+        sink.render(view! {
+            <div ..shell_attrs>
+                <div class=header_class>
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        self.render_block_header_inner(block, kind, block_ctx_ref, plan, s2);
+                        if let Some(rendered) = rendered_cell.take() {
+                            self.render_block_actions(prepared, ctx, identity, index, plan, rendered, s2);
+                        }
+                    })}
+                </div>
+                {PreEscaped(body_html.as_str())}
+            </div>
         });
     }
 
@@ -155,15 +172,17 @@ impl Builder {
             render_toggle_button(block_ctx, sink);
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
-            let icon_attrs = AttrBag::new()
-                .class(ElementKind::BUILDER_ICON.default_classes())
-                .aria("hidden", "true");
+            let icon_class = ElementKind::BUILDER_ICON.default_classes();
             let icon_html = icon.get(block_ctx);
-            write_el(sink, "span", &icon_attrs, |s| icon_html.render_to(s));
+            sink.render(view! {
+                <span class=icon_class aria-hidden="true">
+                    {Lazy::new(|s: &mut RenderSink<'_>| icon_html.render_to(s))}
+                </span>
+            });
         }
-        let label_attrs = AttrBag::new().class(ElementKind::BUILDER_LABEL.default_classes());
+        let label_class = ElementKind::BUILDER_LABEL.default_classes();
         let title = self.block_title(block, kind, block_ctx);
-        write_el(sink, "span", &label_attrs, |s| s.buf.push_escaped(&title));
+        sink.render(view! { <span class=label_class>{title.as_str()}</span> });
     }
 
     /// 预览与表单互斥：只有声明了 preview 的块才换成只读形态。
@@ -180,9 +199,13 @@ impl Builder {
             self.block_preview(block, kind, block_ctx),
         ) {
             (true, Some(preview)) => {
-                let attrs = AttrBag::new().class(ElementKind::BUILDER_PREVIEW.default_classes());
+                let preview_class = ElementKind::BUILDER_PREVIEW.default_classes();
                 let preview_html = preview.get(block_ctx);
-                write_el(s, "div", &attrs, |s2| preview_html.render_to(s2));
+                s.render(view! {
+                    <div class=preview_class>
+                        {Lazy::new(|s2: &mut RenderSink<'_>| preview_html.render_to(s2))}
+                    </div>
+                });
             }
             _ => block.schema.get(block_ctx).render(block_ctx, s),
         };
@@ -198,7 +221,11 @@ impl Builder {
                     .attr("x-show", "open"),
                 |body, (name, value)| body.attr(name, value),
             );
-        write_el(sink, "div", &body_attrs, render_inner);
+        sink.render(view! {
+            <div ..body_attrs>
+                {Lazy::new(|s: &mut RenderSink<'_>| render_inner(s))}
+            </div>
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -225,21 +252,25 @@ impl Builder {
             identity: plan.identities.get(index).cloned().flatten(),
         };
         let reorder = self.reorder_name(ctx);
-        let actions_attrs = AttrBag::new().class(ElementKind::BUILDER_ACTIONS.default_classes());
-        write_el(sink, "div", &actions_attrs, |s| {
-            if !plan.interactive {
-                return;
-            }
-            if index > 0 {
-                target.render_step(&reorder, &ctx.sdui("sdui-move-up"), -1, s);
-            }
-            if index + 1 < plan.count {
-                target.render_step(&reorder, &ctx.sdui("sdui-move-down"), 1, s);
-            }
-            if plan.cloneable {
-                target.render_clone(&self.add_name(ctx), &ctx.sdui("sdui-clone"), s);
-            }
-            target.render_remove(&self.delete_name(ctx), &ctx.sdui("sdui-remove"), s);
+        let actions_class = ElementKind::BUILDER_ACTIONS.default_classes();
+        sink.render(view! {
+            <div class=actions_class>
+                {Lazy::new(|s: &mut RenderSink<'_>| {
+                    if !plan.interactive {
+                        return;
+                    }
+                    if index > 0 {
+                        target.render_step(&reorder, &ctx.sdui("sdui-move-up"), -1, s);
+                    }
+                    if index + 1 < plan.count {
+                        target.render_step(&reorder, &ctx.sdui("sdui-move-down"), 1, s);
+                    }
+                    if plan.cloneable {
+                        target.render_clone(&self.add_name(ctx), &ctx.sdui("sdui-clone"), s);
+                    }
+                    target.render_remove(&self.delete_name(ctx), &ctx.sdui("sdui-remove"), s);
+                })}
+            </div>
         });
     }
 
@@ -250,31 +281,44 @@ impl Builder {
         }
         let add = self.add_name(ctx);
         let target = &plan.target;
-        let types_attrs = AttrBag::new().class(ElementKind::BUILDER_TYPES.default_classes());
-        write_el(sink, "div", &types_attrs, |s| {
-            for block_type in self.block_types() {
+        let types_class = ElementKind::BUILDER_TYPES.default_classes();
+        let icon_class = ElementKind::BUILDER_ICON.default_classes();
+        let buttons: Vec<_> = self
+            .block_types()
+            .iter()
+            .map(|block_type| {
                 let kind = block_type.name.get(ctx);
                 let params = if add.starts_with("$field.") {
                     json!([target, kind])
                 } else {
                     json!([kind])
                 };
-                let btn_attrs = AttrBag::new()
-                    .attr("type", "button")
-                    .data("livecell-click", add.as_str())
-                    .data("livecell-params", encode(&params));
                 let label = block_type.label.get(ctx);
-                write_el(s, "button", &btn_attrs, |s2| {
-                    if let Some(icon) = &block_type.icon {
-                        let icon_attrs = AttrBag::new()
-                            .class(ElementKind::BUILDER_ICON.default_classes())
-                            .aria("hidden", "true");
-                        let icon_html = icon.get(ctx);
-                        write_el(s2, "span", &icon_attrs, |s3| icon_html.render_to(s3));
-                    }
-                    s2.buf.push_escaped(&label);
-                });
-            }
+                let icon_html = block_type.icon.as_ref().map(|icon| icon.get(ctx));
+                (encode(&params), label, icon_html)
+            })
+            .collect();
+        let add_ref = add.as_str();
+        sink.render(view! {
+            <div class=types_class>
+                @for (idx, (params, label, icon_html)) in buttons.iter().enumerate() key=idx {
+                    <button
+                        type="button"
+                        data-livecell-click=add_ref
+                        data-livecell-params=params.as_str()
+                    >
+                        @match icon_html {
+                            Some(icon_html) => {
+                                <span class=icon_class aria-hidden="true">
+                                    {Lazy::new(|s: &mut RenderSink<'_>| icon_html.render_to(s))}
+                                </span>
+                            },
+                            None => {},
+                        }
+                        {label.as_str()}
+                    </button>
+                }
+            </div>
         });
     }
 
@@ -328,12 +372,18 @@ impl Builder {
 }
 
 fn render_toggle_button(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .attr("type", "button")
-        .class(ElementKind::BUILDER_TOGGLE.default_classes())
-        .attr("x-on:click", "open=!open")
-        .attr(":aria-expanded", "open")
-        .aria("label", ctx.sdui("sdui-builder-toggle-block"));
+    let class = ElementKind::BUILDER_TOGGLE.default_classes();
+    let aria_label = ctx.sdui("sdui-builder-toggle-block");
     let label = ctx.sdui("sdui-toggle");
-    write_el(sink, "button", &attrs, |s| s.buf.push_escaped(&label));
+    sink.render(view! {
+        <button
+            type="button"
+            class=class
+            x-on:click="open=!open"
+            :aria-expanded="open"
+            aria-label=aria_label.as_str()
+        >
+            {label.as_str()}
+        </button>
+    });
 }

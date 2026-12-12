@@ -47,7 +47,7 @@ fn block_type_icons_reach_both_the_picker_and_the_block_header() {
         "{html}"
     );
     assert!(
-        html.contains("class=\"kxed-builder-label\">Hero<"),
+        html.contains("class=\"kxed-builder-label\"><!--kx:t-->Hero<!--/kx:t--></span>"),
         "{html}"
     );
 }
@@ -131,7 +131,7 @@ fn cloning_a_previewed_block_leaves_out_the_form_the_page_did_not_render() {
         },
     );
     assert!(
-        html.contains("class=\"kxed-builder-preview\">Ship it<"),
+        html.contains("class=\"kxed-builder-preview\"><!--kx:t-->Ship it<!--/kx:t--></div>"),
         "{html}"
     );
     assert!(
@@ -184,7 +184,7 @@ fn block_label_falls_back_to_content_before_the_kind() {
         },
     );
     assert!(
-        named.contains("class=\"kxed-builder-label\">Ship it<"),
+        named.contains("class=\"kxed-builder-label\"><!--kx:t-->Ship it<!--/kx:t--></span>"),
         "{named}"
     );
 
@@ -197,7 +197,7 @@ fn block_label_falls_back_to_content_before_the_kind() {
         },
     );
     assert!(
-        bare.contains("class=\"kxed-builder-label\">hero<"),
+        bare.contains("class=\"kxed-builder-label\"><!--kx:t-->hero<!--/kx:t--></span>"),
         "{bare}"
     );
 }
@@ -241,7 +241,7 @@ fn previews_only_replace_the_form_of_blocks_that_declare_one() {
     );
     assert_eq!(html.matches("kxed-builder-preview").count(), 1, "{html}");
     assert!(
-        html.contains("class=\"kxed-builder-preview\">Ship it<"),
+        html.contains("class=\"kxed-builder-preview\"><!--kx:t-->Ship it<!--/kx:t--></div>"),
         "{html}"
     );
     assert!(!html.contains("name=\"content.0.headline\""), "{html}");
@@ -261,7 +261,7 @@ fn a_preview_is_rendered_as_the_html_the_closure_returns() {
     );
     // hero 的 preview 闭包已对文本做 HTML 转义，因此记录里的标记留在预览里也只是文本。
     assert!(
-        html.contains("class=\"kxed-builder-preview\">&lt;b&gt;bold&lt;/b&gt;<"),
+        html.contains("class=\"kxed-builder-preview\"><!--kx:t-->&lt;b&gt;bold&lt;/b&gt;<!--/kx:t--></div>"),
         "{html}"
     );
     assert!(!html.contains("<b>bold</b>"), "{html}");

@@ -6,7 +6,7 @@ use crate::sdui::schema::{
     },
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{push_assets, write_void_el, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{push_assets, view, AttrBag, AttrBagExt, RenderSink};
 
 pub struct Hidden {
     pub(super) field: Field,
@@ -64,6 +64,6 @@ impl Hidden {
             .name(&prepared.name)
             .attr("value", value);
         push_assets(sink, &self.field.assets);
-        write_void_el(sink.buf, "input", &attrs);
+        sink.render(view! { <input ..attrs> });
     }
 }

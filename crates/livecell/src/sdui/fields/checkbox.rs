@@ -3,7 +3,7 @@ use crate::sdui::schema::{
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBagExt, RenderSink};
 
 pub struct Checkbox {
     pub(super) field: Field,
@@ -34,7 +34,7 @@ impl Checkbox {
             attrs = attrs.boolean("checked", true);
         }
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| write_void_el(s.buf, "input", &attrs)),
+            view! { <input ..attrs> },
             FieldChrome::Boolean,
             Some(ElementKind::CHECKBOX_FIELD.default_classes()),
             sink,

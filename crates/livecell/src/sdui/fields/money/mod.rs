@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::value::cell_text;
-use crate::sdui::{write_el, write_void_el, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use kxed_utils::money::{parse_minor_units_i128, Currency, Money};
 use std::sync::{Arc, RwLock};
 use validation::{
@@ -248,28 +248,39 @@ impl MoneyInput {
 
         let prefix_raw = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
         let suffix_raw = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
-        let wrap_attrs = AttrBag::new().class(ElementKind::INPUT_WRAP.default_classes());
+        let prefix_ref = prefix_raw.as_deref();
+        let suffix_ref = suffix_raw.as_deref();
+        let currency_symbol_ref = currency_symbol.as_deref();
+        let wrap_class = ElementKind::INPUT_WRAP.default_classes();
 
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_el(s, "div", &wrap_attrs, |s2| {
-                    if let Some(prefix) = &prefix_raw {
-                        render_affix_raw(prefix, false, s2);
-                    } else if !currency_as_suffix {
-                        if let Some(symbol) = &currency_symbol {
-                            render_affix_text(symbol, true, s2);
-                        }
+            view! {
+                <div class=wrap_class>
+                    @match prefix_ref {
+                        Some(prefix) => { {Lazy::new(|s: &mut RenderSink<'_>| render_affix_raw(prefix, false, s))} },
+                        None => {
+                            @if !currency_as_suffix {
+                                @match currency_symbol_ref {
+                                    Some(symbol) => { {Lazy::new(|s: &mut RenderSink<'_>| render_affix_text(symbol, true, s))} },
+                                    None => {},
+                                }
+                            }
+                        },
                     }
-                    write_void_el(s2.buf, "input", &input_attrs);
-                    if let Some(suffix) = &suffix_raw {
-                        render_affix_raw(suffix, false, s2);
-                    } else if currency_as_suffix {
-                        if let Some(symbol) = &currency_symbol {
-                            render_affix_text(symbol, true, s2);
-                        }
+                    <input ..input_attrs>
+                    @match suffix_ref {
+                        Some(suffix) => { {Lazy::new(|s: &mut RenderSink<'_>| render_affix_raw(suffix, false, s))} },
+                        None => {
+                            @if currency_as_suffix {
+                                @match currency_symbol_ref {
+                                    Some(symbol) => { {Lazy::new(|s: &mut RenderSink<'_>| render_affix_text(symbol, true, s))} },
+                                    None => {},
+                                }
+                            }
+                        },
                     }
-                });
-            }),
+                </div>
+            },
             FieldChrome::Group,
             None,
             sink,
@@ -278,19 +289,23 @@ impl MoneyInput {
 }
 
 fn render_affix_raw(content: &str, currency: bool, sink: &mut RenderSink<'_>) {
-    let mut attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    if currency {
-        attrs = attrs.data("kxed-money-currency", "");
-    }
-    write_el(sink, "span", &attrs, |s| s.buf.push_raw(content));
+    let class = ElementKind::AFFIX.default_classes();
+    let currency_attr = currency.then_some("");
+    sink.render(view! {
+        <span class=class data-kxed-money-currency=currency_attr>
+            {PreEscaped(content)}
+        </span>
+    });
 }
 
 fn render_affix_text(content: &str, currency: bool, sink: &mut RenderSink<'_>) {
-    let mut attrs = AttrBag::new().class(ElementKind::AFFIX.default_classes());
-    if currency {
-        attrs = attrs.data("kxed-money-currency", "");
-    }
-    write_el(sink, "span", &attrs, |s| s.buf.push_escaped(content));
+    let class = ElementKind::AFFIX.default_classes();
+    let currency_attr = currency.then_some("");
+    sink.render(view! {
+        <span class=class data-kxed-money-currency=currency_attr>
+            {content}
+        </span>
+    });
 }
 
 field_builders!(MoneyInput);

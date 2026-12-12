@@ -2,7 +2,7 @@
 //! 焦点始终留在 combobox 控件上，选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{write_el, AttrBag, AttrBagExt, RenderSink, RenderSsr, Style};
+use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, Style};
 
 /// 控件与浮层的共同容器，边框画在这里：`FieldChrome::Input` 的 overflow 会裁掉浮层。
 pub(in crate::sdui::fields) const ROOT: ElementKind = ElementKind::new("kxed-picker-root");
@@ -37,13 +37,12 @@ pub(in crate::sdui::fields) fn remove_key(
         .class(ElementKind::TAG_CLOSE.default_classes())
         .aria("label", label)
         .merge(&extra);
-    write_el(sink, "button", &attrs, |s| {
-        let icon_attrs = AttrBag::new()
-            .class("kxed-close-icon")
-            .aria("hidden", "true");
-        write_el(s, "span", &icon_attrs, |s2| {
-            crate::sdui::icons::x().render_to(s2);
-        });
+    sink.render(view! {
+        <button ..attrs>
+            <span class="kxed-close-icon" aria-hidden="true">
+                {Lazy::new(|s: &mut RenderSink<'_>| crate::sdui::icons::x().render_to(s))}
+            </span>
+        </button>
     });
 }
 
@@ -112,7 +111,7 @@ impl ListOption<'_> {
                 attrs = attrs.data("kxed-close", "");
             }
         }
-        write_el(sink, "li", &attrs, |s| s.buf.push_escaped(self.label));
+        sink.render(view! { <li ..attrs>{self.label}</li> });
     }
 }
 
@@ -122,20 +121,23 @@ pub(in crate::sdui::fields) fn listbox(
     body: impl FnOnce(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = AttrBag::new()
-        .id(id)
-        .class(LIST.default_classes())
-        .role("listbox")
-        .aria("label", label);
-    write_el(sink, "ul", &attrs, body);
+    let body = std::cell::Cell::new(Some(body));
+    let class = LIST.default_classes();
+    sink.render(view! {
+        <ul id=id class=class role="listbox" aria-label=label>
+            {Lazy::new(|s: &mut RenderSink<'_>| {
+                if let Some(f) = body.take() {
+                    f(s);
+                }
+            })}
+        </ul>
+    });
 }
 
 /// 加载中与空结果的提示。两者都是 live region，屏幕阅读器在服务端重渲染后读出变化。
 pub(in crate::sdui::fields) fn status(text: &str, sink: &mut RenderSink<'_>) {
-    let attrs = AttrBag::new()
-        .class(STATUS.default_classes())
-        .role("status");
-    write_el(sink, "p", &attrs, |s| s.buf.push_escaped(text));
+    let class = STATUS.default_classes();
+    sink.render(view! { <p class=class role="status">{text}</p> });
 }
 
 pub(in crate::sdui::fields) fn store_text(ctx: &ClosureCtx<'_>, path: &str) -> String {

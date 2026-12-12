@@ -12,7 +12,7 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{write_void_el, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{view, AttrBagExt, PreEscaped, RenderSink};
 use pattern::Mask;
 use serde_json::Value;
 
@@ -98,10 +98,10 @@ impl MaskInput {
             carrier::carrier(prepared_ref, &carried, s);
         });
         prepared.wrap(
-            Lazy(|s: &mut crate::RenderSink<'_>| {
-                write_void_el(s.buf, "input", &input_attrs);
-                s.buf.push_raw(&carrier_html);
-            }),
+            view! {
+                <input ..input_attrs>
+                {PreEscaped(carrier_html.as_str())}
+            },
             FieldChrome::Input,
             None,
             sink,

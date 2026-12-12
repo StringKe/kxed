@@ -12,8 +12,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    push_style, render_to_string, write_el, write_void_el, AttrBag, AttrBagExt, PreEscaped,
-    RenderSink,
+    push_style, render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
 };
 
 pub(super) fn render_upload(
@@ -56,25 +55,42 @@ pub(super) fn render_upload(
             remove_label: &delete_label,
             aspect_ratio: aspect_ratio.as_deref(),
         };
-        let root_attrs = AttrBag::new().class(ElementKind::FILE_UPLOAD.default_classes());
+        let root_class = ElementKind::FILE_UPLOAD.default_classes();
+        let prepared_ref = &prepared;
+        let ctx_ref = &ctx;
+        let policy_ref = &policy;
+        let target_ref = target.as_str();
+        let hints_ref = hints.as_ref();
+        let status_config_ref = &status_config;
+        let list_ref = &list;
+        let entries_ref = entries.as_slice();
         render_to_string(|s| {
-            write_el(s, "div", &root_attrs, |s2| {
-                render_input(
-                    field,
-                    core,
-                    &prepared,
-                    &ctx,
-                    &policy,
-                    multiple,
-                    entries.len(),
-                    &target,
-                    s2,
-                );
-                if let Some(hints) = hints.as_ref() {
-                    render_image_hints(hints, s2);
-                }
-                status::render_progress(&status_config, &ctx, s2);
-                list.render(&ctx, &entries, s2);
+            s.render(view! {
+                <div class=root_class>
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        render_input(
+                            field,
+                            core,
+                            prepared_ref,
+                            ctx_ref,
+                            policy_ref,
+                            multiple,
+                            entries_ref.len(),
+                            target_ref,
+                            s2,
+                        );
+                    })}
+                    @match hints_ref {
+                        Some(hints) => {
+                            {Lazy::new(|s2: &mut RenderSink<'_>| render_image_hints(hints, s2))}
+                        },
+                        None => {},
+                    }
+                    {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        status::render_progress(status_config_ref, ctx_ref, s2);
+                        list_ref.render(ctx_ref, entries_ref, s2);
+                    })}
+                </div>
             });
         })
     };
@@ -88,20 +104,21 @@ fn render_image_hints(hints: &ImageHints, sink: &mut RenderSink<'_>) {
     if ratio.is_none() && dim.is_none() {
         return;
     }
-    let bar_attrs = AttrBag::new().class("kxed-image-upload-hints");
-    write_el(sink, "div", &bar_attrs, |s| {
-        if let Some(ratio) = ratio {
-            let attrs = AttrBag::new()
-                .class("kxed-image-upload-hint")
-                .data("hint-kind", "aspect-ratio");
-            write_el(s, "span", &attrs, |s2| s2.buf.push_escaped(ratio));
-        }
-        if let Some(dim) = dim {
-            let attrs = AttrBag::new()
-                .class("kxed-image-upload-hint")
-                .data("hint-kind", "dimensions");
-            write_el(s, "span", &attrs, |s2| s2.buf.push_escaped(dim));
-        }
+    sink.render(view! {
+        <div class="kxed-image-upload-hints">
+            @match ratio {
+                Some(ratio) => {
+                    <span class="kxed-image-upload-hint" data-hint-kind="aspect-ratio">{ratio}</span>
+                },
+                None => {},
+            }
+            @match dim {
+                Some(dim) => {
+                    <span class="kxed-image-upload-hint" data-hint-kind="dimensions">{dim}</span>
+                },
+                None => {},
+            }
+        </div>
     });
 }
 
@@ -172,7 +189,7 @@ fn render_input(
             attrs = attrs.data("livecell-upload-mode", "append");
         }
     }
-    write_void_el(sink.buf, "input", &attrs);
+    sink.render(view! { <input ..attrs> });
 }
 
 fn safe_endpoint(endpoint: Option<&Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {

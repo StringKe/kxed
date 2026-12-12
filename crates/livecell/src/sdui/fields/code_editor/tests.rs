@@ -74,7 +74,7 @@ fn gutter_line_numbers_match_the_value_line_count() {
         .value("a\nb\nc")
         .with_line_numbers()
         .render_to_string();
-    assert!(markup.contains(">1\n2\n3</div>"));
+    assert!(markup.contains("><!--kx:t-->1\n2\n3<!--/kx:t--></div>"));
     assert!(!CodeEditor::make("snippet")
         .value("a\nb")
         .render_to_string()

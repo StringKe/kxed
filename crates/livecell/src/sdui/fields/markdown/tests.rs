@@ -36,7 +36,7 @@ fn preview_is_rendered_on_the_server_from_the_current_value() {
 #[test]
 fn preview_container_stays_empty_for_a_blank_value() {
     let html = MarkdownEditor::make("body").render_to_string();
-    assert!(html.contains("<div class=\"kxed-markdown-preview\"></div>"));
+    assert!(html.contains("<div class=\"kxed-markdown-preview\"><!--kx:t--><!--/kx:t--></div>"));
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn toolbar_buttons_call_the_runtime_markdown_component() {
         "{toolbar}"
     );
     assert!(toolbar.contains("aria-label=\"Quote\""));
-    assert!(toolbar.contains(">Numbered</button>"), "{toolbar}");
+    assert!(toolbar.contains("><!--kx:t-->Numbered<!--/kx:t--></button>"), "{toolbar}");
     assert!(toolbar.contains("type=\"button\""));
 }
 

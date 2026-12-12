@@ -15,7 +15,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
 };
 use crate::sdui::{
-    render_to_string, write_el, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr,
+    render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
 };
 use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
 use std::time::Duration;
@@ -92,23 +92,27 @@ impl MarkdownEditor {
             let ctx = prepared.ctx();
             let locked = !prepared.field().is_interactive(&ctx);
             let show_preview = self.preview.get(&ctx);
-            let wrap_attrs = AttrBag::new().class(ElementKind::MARKDOWN_WRAP.default_classes());
+            let wrap_class = ElementKind::MARKDOWN_WRAP.default_classes();
+            let preview_class = ElementKind::MARKDOWN_PREVIEW.default_classes();
             let editor_attrs = self.editor_attributes(&prepared, &ctx);
+            let field_name = prepared.name.as_str();
+            let value_ref = value.as_str();
+            let ctx_ref = &ctx;
             render_to_string(|s| {
-                write_el(s, "div", &wrap_attrs, |s2| {
-                    if !self.buttons.is_empty() {
-                        toolbar::render(&self.buttons, locked, &prepared.name, &ctx, s2);
-                    }
-                    write_el(s2, "textarea", &editor_attrs, |s3| {
-                        s3.buf.push_escaped(&value);
-                    });
-                    if show_preview {
-                        let preview_attrs =
-                            AttrBag::new().class(ElementKind::MARKDOWN_PREVIEW.default_classes());
-                        write_el(s2, "div", &preview_attrs, |s3| {
-                            markdown_body(&value).render_to(s3);
-                        });
-                    }
+                s.render(view! {
+                    <div class=wrap_class>
+                        @if !self.buttons.is_empty() {
+                            {Lazy::new(|s2: &mut RenderSink<'_>| {
+                                toolbar::render(&self.buttons, locked, field_name, ctx_ref, s2);
+                            })}
+                        }
+                        <textarea ..editor_attrs>{value_ref}</textarea>
+                        @if show_preview {
+                            <div class=preview_class>
+                                {Lazy::new(|s2: &mut RenderSink<'_>| markdown_body(value_ref).render_to(s2))}
+                            </div>
+                        }
+                    </div>
                 });
             })
         };
