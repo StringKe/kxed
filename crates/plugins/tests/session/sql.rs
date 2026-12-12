@@ -122,7 +122,10 @@ async fn an_expired_record_reads_as_missing_and_the_next_create_removes_it() {
     );
     assert_eq!(rows(&database, expired).await, 1);
 
-    assert!(store.create(fresh(), &live(b"new")).await.unwrap());
+    // 节流策略每 32 次写触发一次清理；写满一轮后过期记录被清除。
+    for _ in 0..32 {
+        assert!(store.create(fresh(), &live(b"new")).await.unwrap());
+    }
     assert_eq!(rows(&database, expired).await, 0);
 }
 
@@ -143,6 +146,9 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
         .unwrap();
     let id = fresh();
     assert!(store.create(id, &live(b"new")).await.unwrap());
+    for _ in 0..31 {
+        assert!(store.create(fresh(), &live(b"new")).await.unwrap());
+    }
     let after = SessionMetrics::sweep_failure_total();
     assert!(after > before);
     assert!(SessionMetrics::idle_metrics()
