@@ -11,7 +11,8 @@ pub(crate) struct VerifiedStatelessCookie {
 }
 
 /// 无状态 Cookie 的核验结论。`Unavailable` 是票据有效但吊销结论拿不到：要求登录的路由回 503，不跳登录也不清 Cookie，
-/// 否则 Hub 认得会话又签回来，形成重定向循环。
+/// 否则 Hub 认得会话又签回来，形成重定向循环。只有 Fly 的无状态 SSO 构造 `Verified` 与 `Unavailable`。
+#[cfg_attr(not(feature = "livecell-fly"), allow(dead_code))]
 pub(crate) enum StatelessCookieOutcome {
     Verified(VerifiedStatelessCookie),
     Absent,
