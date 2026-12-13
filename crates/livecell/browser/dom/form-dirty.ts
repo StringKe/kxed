@@ -78,6 +78,14 @@ export function markControlDirty(control: Element, explicitPath?: string): numbe
     }
     entries.set(path, version)
     dirtyControls.set(control, version)
+    // 同组单选项各自带键。回写原选项的 checked 也会取消用户刚选的值，整组要一起保护。
+    const input = control as HTMLInputElement
+    if (input.type === 'radio' && input.name) {
+      const group = input.closest('[data-livecell-field]') || scope
+      for (const option of group.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+        if (option.name === input.name && resolveFormScope(option) === scope && resolveFieldPath(option) === path) dirtyControls.set(option, version)
+      }
+    }
   } else {
     anonymousEntries.set(control, version)
   }

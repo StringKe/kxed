@@ -310,3 +310,30 @@ test('#1.2b FullSync isolates sibling forms by id, data-livecell-form, name, ord
     await opened.close()
   }
 })
+
+test('同组单选项有独立键时，更新其他字段不会选回原值', async () => {
+  const body = `<div id="host"><form id="customer">
+    <div data-livecell-field="level">
+      <label data-livecell-key="option:level:normal"><input type="radio" name="level" data-livecell-bind="field:level" value="normal" checked></label>
+      <label data-livecell-key="option:level:silver"><input type="radio" name="level" data-livecell-bind="field:level" value="silver"></label>
+    </div>
+    <button type="button">地区</button>
+  </form></div>`
+  const opened = await openPage(browser, body)
+  try {
+    const result = await opened.page.evaluate((html) => {
+      const host = document.getElementById('host')
+      window.Kxed.viewPatcher(host, { initialSeq: 0 })
+      host.querySelector('[value="silver"]').click()
+      host.querySelector('button').focus()
+      window.Kxed.patchDomTree(host, html.replace('地区', '广东'))
+      const selected = host.querySelector('input:checked')?.value
+      host.querySelector('form').reset()
+      return [selected, host.querySelector('button').textContent, host.querySelector('input:checked')?.value]
+    }, body)
+    assert.deepEqual(result, ['silver', '广东', 'normal'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
