@@ -9,7 +9,7 @@
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
 
-- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。注册了 `MeshPlugin` 的子应用在测试里要把 `fly.accounts.sso.revocation.mode` 设为 `off`。
+- **stateless SSO 子应用的测试身份（`kxed`：`testing` + `livecell-fly`）**。`TestApp::acting_as_sso(&claims)` 按指定用户、租户和岗位封出与 Hub 同格式的 SSO Cookie，返回带着它的会话客户端。Cookie 照常验签、查吊销和同步岗位，应用不用起 Hub 就能断言受限岗位访问接口得到 403。测试里启用了 `MeshPlugin`（`mesh.enabled = true`）又没有 Hub 时，要把 `fly.accounts.sso.revocation.mode` 设为 `off`；`mesh.enabled = false` 时不核对吊销，无需设置。
 
 - **切换表格标签时清空筛选（`kxed-livecell`：`sdui`）**。`FilterTabs::reset_filters_on_switch()` 让切换到另一个标签时同时清空筛选、全局搜索和单列搜索，`table_defaults` 里的固定范围、排序、分组、每页条数和列设置保留；点当前标签不清空。缺省行为不变，仍保留筛选。
 
