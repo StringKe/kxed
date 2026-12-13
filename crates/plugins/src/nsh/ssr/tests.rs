@@ -150,11 +150,11 @@ async fn the_render_budget_covers_a_slow_loader() {
         .await
         .expect("a stuck loader must hit the render budget");
     assert_eq!(response.status(), 504);
-    assert_eq!(
-        get(&ssr, "/notes").await.status(),
-        200,
-        "the permit is released"
-    );
+    let permit = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ssr.permits.acquire())
+        .await
+        .expect("the timed-out loader releases its permit")
+        .unwrap();
+    drop(permit);
 }
 
 #[tokio::test]

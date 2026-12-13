@@ -384,7 +384,8 @@ async fn sql_nsh_store_with_custom_table_prefix_round_trips_and_enforces_guards(
 #[tokio::test]
 async fn nsh_web_caches_only_content_hashed_files_for_a_year() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+    // 部署目录自己带时间戳，不能让里面的固定名文件变成长缓存。
+    let root = &dir.path().join("release.20261214093000");
     std::fs::create_dir_all(root.join("browser.51da39d2f0")).unwrap();
     std::fs::create_dir_all(root.join("assets")).unwrap();
     for name in [
