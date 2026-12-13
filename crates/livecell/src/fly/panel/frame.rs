@@ -67,6 +67,15 @@ impl PanelShellHandle {
     pub fn matches_path(&self, path: &str) -> bool {
         matches_panel_path(&self.base, path)
     }
+
+    /// Panel 根路径的非空路径段数，用于多 Panel 共存时按最长前缀优先匹配（如 `/ops` 优先于 `/`）。
+    pub fn base_depth(&self) -> usize {
+        self.base
+            .trim_matches('/')
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .count()
+    }
 }
 
 thread_local! {

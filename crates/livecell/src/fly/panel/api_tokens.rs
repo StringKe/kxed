@@ -64,10 +64,10 @@ impl ApiTokenService for CatalogCheckedService {
 }
 
 impl Panel {
-    /// 启用后台个人 API Token（PAT）自助管理页（`{base}/account/tokens`），数据面取自 `PanelAccess::api_tokens()`；默认关闭。
+    /// 启用后台个人 API Token（PAT）自助管理页（`{base}/account/tokens`，若与账户中心前缀冲突则回退为 `{base}/tokens`），数据面取自 `PanelAccess::api_tokens()`；默认关闭。
     pub fn with_api_tokens(mut self, abilities: impl IntoIterator<Item = AbilityOption>) -> Self {
         let abilities: Arc<[AbilityOption]> = abilities.into_iter().collect();
-        let pattern = routes::join(&self.base, API_TOKENS_SUBPATH);
+        let pattern = api_tokens_pattern(&self.base, self.shared.account_links.as_ref());
         self.shared.api_tokens = Some(ApiTokensConfig {
             abilities,
             service: None,
@@ -83,7 +83,7 @@ impl Panel {
         service: impl ApiTokenService,
     ) -> Self {
         let abilities: Arc<[AbilityOption]> = abilities.into_iter().collect();
-        let pattern = routes::join(&self.base, API_TOKENS_SUBPATH);
+        let pattern = api_tokens_pattern(&self.base, self.shared.account_links.as_ref());
         self.shared.api_tokens = Some(ApiTokensConfig {
             abilities,
             service: Some(SharedApiTokenService::new(service)),
@@ -136,9 +136,28 @@ impl Panel {
     }
 }
 
+fn api_tokens_pattern(base: &str, account_links: Option<&super::AccountLinks>) -> String {
+    let default = routes::join(base, API_TOKENS_SUBPATH);
+    let collides_with_account = account_links
+        .and_then(|links| links.profile.rsplit_once('/'))
+        .map(|(account_base, _)| account_base.trim_end_matches('/'))
+        .filter(|account_base| !account_base.is_empty())
+        .is_some_and(|account_base| {
+            default == account_base
+                || default
+                    .strip_prefix(account_base)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        });
+    if collides_with_account {
+        routes::join(base, "tokens")
+    } else {
+        default
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::CatalogCheckedService;
+    use super::{api_tokens_pattern, CatalogCheckedService};
     use crate::fly::account::{
         ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest, IssuedApiToken,
         SharedApiTokenService,
@@ -183,5 +202,28 @@ mod tests {
             abilities: Arc::from([]),
         };
         assert_eq!(active.token_issuance_paused_reason(), None);
+    }
+
+    #[test]
+    fn root_panel_avoids_account_tokens_route_collision() {
+        let make_links = |base: &str| crate::fly::panel::AccountLinks {
+            profile: format!("{base}/profile"),
+            sessions: format!("{base}/sessions"),
+            logout: format!("{base}/logout"),
+            tenant: format!("{base}/tenant"),
+            stop_impersonating: format!("{base}/stop-impersonating"),
+        };
+        let account_links = make_links("/account");
+        assert_eq!(
+            api_tokens_pattern("/admin", Some(&account_links)),
+            "/admin/account/tokens"
+        );
+        assert_eq!(api_tokens_pattern("/", Some(&account_links)), "/tokens");
+        assert_eq!(api_tokens_pattern("/", None), "/account/tokens");
+        let custom_links = make_links("/auth");
+        assert_eq!(
+            api_tokens_pattern("/", Some(&custom_links)),
+            "/account/tokens"
+        );
     }
 }

@@ -142,11 +142,19 @@ impl FlyAccounts {
             return None;
         }
         if let Some(target) = return_to.and_then(|raw| self.return_path(raw)) {
-            if let Some(matched) = guard.iter().find(|shell| shell.matches_path(&target)) {
+            if let Some(matched) = guard
+                .iter()
+                .filter(|shell| shell.matches_path(&target))
+                .max_by_key(|shell| shell.base_depth())
+            {
                 return Some(matched.clone());
             }
         }
-        if let Some(matched) = guard.iter().find(|shell| shell.matches_path(&self.home)) {
+        if let Some(matched) = guard
+            .iter()
+            .filter(|shell| shell.matches_path(&self.home))
+            .max_by_key(|shell| shell.base_depth())
+        {
             return Some(matched.clone());
         }
         guard.first().cloned()

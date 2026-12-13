@@ -165,6 +165,11 @@ impl Action {
             .map(|modal| modal.schema_source().clone())
     }
 
+    /// 当前行/页上下文下是否需要渲染此动作（`visible`/`hidden` 判定）。
+    pub(crate) fn is_rendered(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.chrome.is_rendered(ctx)
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if !self.chrome.is_rendered(ctx) {
             return;

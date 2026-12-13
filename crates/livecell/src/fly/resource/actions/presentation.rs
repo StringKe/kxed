@@ -3,7 +3,7 @@ use crate::fly::resource::feedback::delete_confirm;
 use crate::fly::resource::ACTION_DELETE;
 use crate::sdui::{
     cell_text, Action, ClosureCtx, Color, Link, Menu, MenuItem, OverlayPlacement, Popconfirm,
-    RenderSink, RouteSkeleton, SchemaComponent, SchemaComponentExt, Size, Table,
+    RenderSink, RouteSkeleton, SchemaComponent, Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -165,31 +165,28 @@ impl SchemaComponent for RowActions {
             }
             return;
         }
-        // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的链接与动作不占平铺名额。
+        // 先按 `is_rendered` 过滤再计数：不提前整树渲染弹窗，避免被收进「更多」的动作重复渲染两遍。
         let record_links = self
             .record_links
             .iter()
             .filter_map(|link| link.link(&id))
-            .map(|link| (link.render_schema_with_assets(ctx), MenuItem::link(link)));
-        let links = (self.links)().into_iter().map(|link| {
-            let link = link.ghost().size(Size::Sm);
-            (link.render_schema_with_assets(ctx), MenuItem::link(link))
-        });
+            .map(RowControl::Link);
+        let links = (self.links)()
+            .into_iter()
+            .map(|link| RowControl::Link(link.ghost().size(Size::Sm)));
         let actions = self
             .actions
             .iter()
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
             .map(|(action, _)| {
-                let action = row_control(action.bound(Some(&id), vec![Value::String(id.clone())]));
-                (
-                    action.render_schema_with_assets(ctx),
-                    MenuItem::action(action),
-                )
+                RowControl::Action(row_control(
+                    action.bound(Some(&id), vec![Value::String(id.clone())]),
+                ))
             });
-        let actions: Vec<((String, kxed_view::Assets), MenuItem)> = record_links
+        let actions: Vec<RowControl> = record_links
             .chain(links)
             .chain(actions)
-            .filter(|((html, _), _)| !html.is_empty())
+            .filter(|control| control.is_rendered(ctx))
             .collect();
         let delete = self
             .delete
@@ -203,12 +200,11 @@ impl SchemaComponent for RowActions {
             ROW_ACTION_LIMIT - 1 - reserved
         };
         let mut folded = Vec::new();
-        for (index, ((html, assets), item)) in actions.into_iter().enumerate() {
+        for (index, control) in actions.into_iter().enumerate() {
             if index < inline {
-                sink.buf.push_raw(&html);
-                sink.assets.extend_assets(&assets);
+                control.render_inline(ctx, sink);
             } else {
-                folded.push(item);
+                folded.push(control.into_menu_item());
             }
         }
         // 宽屏的删除贴在行内；窄屏的卡片把它收进「更多」，避免常驻删除入口误触。两份同一个动作，样式只显示其一，行里已有「更多」时并进同一个菜单。
@@ -287,8 +283,40 @@ impl SchemaComponent for BulkAction {
     }
 }
 
+enum RowControl {
+    Link(Link),
+    Action(Action),
+}
+
+impl RowControl {
+    fn is_rendered(&self, ctx: &ClosureCtx<'_>) -> bool {
+        match self {
+            Self::Link(link) => link.is_rendered(ctx),
+            Self::Action(action) => action.is_rendered(ctx),
+        }
+    }
+
+    fn render_inline(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        match self {
+            Self::Link(link) => link.render_schema(ctx, sink),
+            Self::Action(action) => action.render_schema(ctx, sink),
+        }
+    }
+
+    fn into_menu_item(self) -> MenuItem {
+        match self {
+            Self::Link(link) => MenuItem::link(link),
+            Self::Action(action) => MenuItem::action(action),
+        }
+    }
+}
+
 impl ResourceAction {
     pub(super) fn bound(&self, id: Option<&str>, arguments: Vec<Value>) -> Action {
         self.action.clone().key(self.key(id)).arguments(arguments)
     }
 }
+
+#[cfg(test)]
+#[path = "presentation_tests.rs"]
+mod presentation_tests;

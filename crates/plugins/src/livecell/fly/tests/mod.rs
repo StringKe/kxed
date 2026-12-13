@@ -61,6 +61,7 @@ mod remember;
 mod revocation;
 mod revoked_hub_sso_leak;
 mod revoked_session_redirect;
+mod root_panel;
 mod roster;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod seaorm;
