@@ -1,0 +1,156 @@
+use super::*;
+use crate::nsh::{sha256_hex, web, NshWebConfig};
+use axum::body::{to_bytes, Body};
+use serde_json::json;
+use std::fs;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+const APP: &str = r#"
+import { element, append, prop, component, text } from "nsh:rt";
+import { host, mount } from "nsh";
+import { Window } from "nsh/desktop";
+function Page() {
+  const node = element("text");
+  prop(node, "testID", "greeting");
+  append(node, text(host.params.message));
+  host.post("kx:head", {title: host.params.message, jsonLd: {name: host.params.message}});
+  return node;
+}
+mount(() => component(Window, {id: "main", get children() { return Page; }}));
+"#;
+
+fn site(source: &str) -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, data: &str| fs::write(dir.path().join(name), data).unwrap();
+    fs::create_dir(dir.path().join("web")).unwrap();
+    fs::create_dir(dir.path().join("server")).unwrap();
+    let index = r#"<!doctype html><html lang="en"><head><title>test</title></head>
+<body><div id="app"></div><noscript>JS</noscript>
+<script type="application/json" id="nsh-app">{"base":"/","rust":false}</script></body></html>"#;
+    let id = sha256_hex(format!("{source}\0{index}").as_bytes());
+    let stamp = format!("<meta name=\"kx-nsh-build\" content=\"{id}\">\n</head>");
+    write("web/index.html", &index.replace("</head>", &stamp));
+    write("web/app.js", "browser");
+    write("server/bundle.js", source);
+    write("server/build-id", &id);
+    dir
+}
+
+fn load(dir: &TempDir) -> io::Result<NshSsr> {
+    NshSsr::load(dir.path(), "https://site.test", |req| async move {
+        let message = match req.uri().path() {
+            "/private" => return Err(AppErr::forbidden()),
+            "/missing" => return Err(AppErr::not_found()),
+            "/" => "A&<script></script>\"",
+            _ => "第二页",
+        };
+        Ok(NshPage::new("默认标题", json!({"message": message})).description(message))
+    })
+}
+
+async fn get(ssr: &NshSsr, path: &str) -> Response {
+    let config = NshWebConfig::static_dir("/", ssr.web_dir());
+    web::ssr_router(&config, ssr.clone())
+        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn html(response: Response) -> String {
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    String::from_utf8(
+        to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn requests_render_isolated_dom_head_and_params() {
+    let dir = site(APP);
+    let ssr = load(&dir).unwrap();
+    let (first, second) = tokio::join!(get(&ssr, "/?ref=private"), get(&ssr, "/notes/2"));
+    let first = html(first).await;
+    assert!(
+        first.contains(r#"<title>A&amp;&lt;script&gt;&lt;/script&gt;&quot;</title>"#),
+        "{first}"
+    );
+    assert!(first.contains(r#"href="https://site.test/""#));
+    assert!(!first.contains("ref=private"));
+    assert!(first.contains(r#"data-testid="greeting""#));
+    assert!(first.contains(r#"A\u0026\u003cscript\u003e\u003c/script\u003e"#));
+    assert!(!first.contains("<script></script>"));
+    assert!(!first.contains("第二页"));
+    let second = html(second).await;
+    assert!(second.contains("<title>第二页</title>"));
+    assert!(second.contains(">第二页</span>"));
+    assert!(!second.contains("A&amp;"));
+}
+
+#[tokio::test]
+async fn http_errors_and_assets_do_not_render() {
+    let dir = site(APP);
+    let ssr = load(&dir)
+        .unwrap()
+        .with_limits(1, Duration::from_secs(2))
+        .unwrap();
+    let busy = ssr.permits.acquire().await.unwrap();
+    for (path, status) in [
+        ("/private", 403),
+        ("/missing", 404),
+        ("/app.js", 200),
+        ("/server/bundle.js", 404),
+        ("/missing.wasm", 404),
+        ("/", 503),
+    ] {
+        assert_eq!(get(&ssr, path).await.status(), status, "{path}");
+    }
+    drop(busy);
+    assert_eq!(get(&ssr, "/").await.status(), 200);
+}
+
+#[tokio::test]
+async fn expired_render_returns_504_and_releases_capacity() {
+    let dir = site(APP);
+    let ssr = load(&dir)
+        .unwrap()
+        .with_limits(1, Duration::from_nanos(1))
+        .unwrap();
+    assert_eq!(get(&ssr, "/").await.status(), 504);
+    let permit = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ssr.permits.acquire())
+        .await
+        .unwrap()
+        .unwrap();
+    drop(permit);
+}
+
+#[tokio::test]
+async fn bad_application_does_not_produce_a_successful_empty_page() {
+    let dir = site("throw Error('private error');");
+    let response = get(&load(&dir).unwrap(), "/").await;
+    assert_eq!(response.status(), 500);
+    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    assert!(!String::from_utf8_lossy(&body).contains("private error"));
+}
+
+#[test]
+fn rejects_mixed_builds_and_invalid_render_limits() {
+    let dir = site(APP);
+    assert!(load(&dir)
+        .unwrap()
+        .with_limits(0, Duration::from_secs(1))
+        .is_err());
+    assert!(load(&dir).unwrap().with_limits(1, Duration::ZERO).is_err());
+    fs::write(dir.path().join("server/bundle.js"), "other").unwrap();
+    assert!(load(&dir).is_err());
+    fs::write(dir.path().join("server/bundle.js"), APP).unwrap();
+    fs::write(dir.path().join("server/build-id"), "0".repeat(64)).unwrap();
+    assert!(load(&dir).is_err());
+}

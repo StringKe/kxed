@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 struct WebState {
+    #[cfg(feature = "nsh-ssr")]
+    ssr: Option<super::NshSsr>,
     dist_dir: Option<PathBuf>,
     dev_proxy_url: Option<String>,
     http_client: reqwest::Client,
@@ -20,7 +22,22 @@ struct WebState {
 /// 挂载 NSH Web 静态托管（`nsh package --target web`，含 `.wasm` MIME、哈希资产长缓存、`index.html` SPA 回退与路径穿越拦截）
 /// 或本地 `nsh dev` 反向代理。
 pub(crate) fn router(config: &NshWebConfig) -> Router {
+    routes(
+        config,
+        #[cfg(feature = "nsh-ssr")]
+        None,
+    )
+}
+
+#[cfg(feature = "nsh-ssr")]
+pub(super) fn ssr_router(config: &NshWebConfig, ssr: super::NshSsr) -> Router {
+    routes(config, Some(ssr))
+}
+
+fn routes(config: &NshWebConfig, #[cfg(feature = "nsh-ssr")] ssr: Option<super::NshSsr>) -> Router {
     let state = Arc::new(WebState {
+        #[cfg(feature = "nsh-ssr")]
+        ssr,
         dist_dir: config.dist_dir.clone(),
         dev_proxy_url: config
             .dev_proxy_url
@@ -49,14 +66,29 @@ pub(crate) fn router(config: &NshWebConfig) -> Router {
     }
 }
 
-async fn serve_root(State(state): State<Arc<WebState>>) -> Result<Response, AppErr> {
+async fn serve_root(
+    State(state): State<Arc<WebState>>,
+    _request: Request,
+) -> Result<Response, AppErr> {
+    #[cfg(feature = "nsh-ssr")]
+    if let Some(ssr) = &state.ssr {
+        return ssr.respond(_request).await;
+    }
     serve_static(&state, "").await
 }
 
 async fn serve_wildcard(
     State(state): State<Arc<WebState>>,
     Path(path): Path<String>,
+    _request: Request,
 ) -> Result<Response, AppErr> {
+    #[cfg(feature = "nsh-ssr")]
+    if let Some(ssr) = &state.ssr {
+        let safe = sanitize_relative_path(&path)?;
+        if !looks_like_static_asset(&safe) {
+            return ssr.respond(_request).await;
+        }
+    }
     serve_static(&state, &path).await
 }
 

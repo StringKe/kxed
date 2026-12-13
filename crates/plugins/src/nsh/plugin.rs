@@ -1,6 +1,8 @@
 use crate::nsh::crypto::NshSigningKey;
 use crate::nsh::store::{MemoryNshStore, NshStore, NshTables};
-use crate::nsh::{http, web, NshConfig, NshHandle, NshTablesError, NshWebConfig};
+#[cfg(feature = "nsh-sql")]
+use crate::nsh::NshTablesError;
+use crate::nsh::{http, web, NshConfig, NshHandle, NshWebConfig};
 use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
@@ -23,6 +25,8 @@ pub struct NshPlugin {
     store: Option<Arc<dyn NshStore>>,
     signing_key: Option<NshSigningKey>,
     web: Option<NshWebConfig>,
+    #[cfg(feature = "nsh-ssr")]
+    ssr: Option<super::NshSsr>,
     tables: NshTables,
     #[cfg(feature = "nsh-sql")]
     use_sql_store: bool,
@@ -62,30 +66,37 @@ impl NshPlugin {
     /// 挂载 NSH Web 静态托管或开发代理配置。
     #[must_use]
     pub fn with_web(mut self, web: NshWebConfig) -> Self {
+        #[cfg(feature = "nsh-ssr")]
+        {
+            self.ssr = None;
+        }
         self.web = Some(web);
+        self
+    }
+
+    /// 挂载同一版本的服务端应用和 Web 资源。页面路由由应用加载器决定。
+    #[cfg(feature = "nsh-ssr")]
+    #[must_use]
+    pub fn with_ssr(mut self, ssr: super::NshSsr) -> Self {
+        self.web = Some(NshWebConfig::static_dir("/", ssr.web_dir()));
+        self.ssr = Some(ssr);
         self
     }
 
     /// 快捷挂载 `nsh package --target web` 静态产物目录。
     #[must_use]
-    pub fn with_web_dir(
-        mut self,
-        mount_path: impl Into<String>,
-        dist_dir: impl Into<PathBuf>,
-    ) -> Self {
-        self.web = Some(NshWebConfig::static_dir(mount_path, dist_dir));
-        self
+    pub fn with_web_dir(self, mount_path: impl Into<String>, dist_dir: impl Into<PathBuf>) -> Self {
+        self.with_web(NshWebConfig::static_dir(mount_path, dist_dir))
     }
 
     /// 快捷挂载本地 `nsh dev` 反向代理。
     #[must_use]
     pub fn with_web_dev_proxy(
-        mut self,
+        self,
         mount_path: impl Into<String>,
         upstream_url: impl Into<String>,
     ) -> Self {
-        self.web = Some(NshWebConfig::dev_proxy(mount_path, upstream_url));
-        self
+        self.with_web(NshWebConfig::dev_proxy(mount_path, upstream_url))
     }
 
     /// 启用默认 SQL 持久化后端（[`crate::nsh::SqlNshStore`]，复用 `SeaOrmPlugin` 连接，使用当前 [`NshTables`]）。
@@ -236,7 +247,13 @@ impl Plugin for NshPlugin {
         ctx.provide((*handle).clone())?;
 
         let api_router = http::router(handle);
-        let mounted = match self.effective_web(&config).as_ref().map(web::router) {
+        let mounted = match self.effective_web(&config).as_ref().map(|web| {
+            #[cfg(feature = "nsh-ssr")]
+            if let Some(ssr) = &self.ssr {
+                return web::ssr_router(web, ssr.clone());
+            }
+            web::router(web)
+        }) {
             Some(web) => api_router.merge(web),
             None => api_router,
         };

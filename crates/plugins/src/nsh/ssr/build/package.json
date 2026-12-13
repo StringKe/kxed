@@ -1,0 +1,19 @@
+{
+  "name": "@kxed/nsh-build",
+  "version": "0.0.19-alpha",
+  "private": true,
+  "description": "kxed 的 nsh 服务端渲染与水合构建工具",
+  "type": "module",
+  "engines": {
+    "node": ">=22.3"
+  },
+  "scripts": {
+    "test": "node --test build.test.mjs ../web/hydration.test.mjs"
+  },
+  "dependencies": {
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4"
+  }
+}

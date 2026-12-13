@@ -1,0 +1,136 @@
+mod engine;
+mod page;
+#[cfg(test)]
+mod tests;
+mod tree;
+
+pub use page::NshPage;
+
+use axum::extract::Request;
+use axum::http::{header, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use kxed_core::AppErr;
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
+use url::Url;
+
+type Load =
+    dyn Fn(Request) -> Pin<Box<dyn Future<Output = Result<NshPage, AppErr>> + Send>> + Send + Sync;
+
+/// 将同一次构建的 QuickJS 源码和 Web 资源用于按请求渲染。
+#[derive(Clone)]
+pub struct NshSsr {
+    web: PathBuf,
+    base: Url,
+    template: Arc<page::Template>,
+    source: Arc<str>,
+    load: Arc<Load>,
+    permits: Arc<Semaphore>,
+    budget: Duration,
+}
+
+impl NshSsr {
+    /// `dir` 是双端构建的输出目录，`origin` 是站点公开源。加载器只处理页面请求，负责鉴权和首屏数据。
+    pub fn load<F, Fut>(dir: impl AsRef<Path>, origin: &str, loader: F) -> io::Result<Self>
+    where
+        F: Fn(Request) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<NshPage, AppErr>> + Send + 'static,
+    {
+        let base = Url::parse(origin).map_err(io::Error::other)?;
+        if !matches!(base.scheme(), "http" | "https")
+            || !base.username().is_empty()
+            || base.password().is_some()
+            || base.path() != "/"
+            || base.query().is_some()
+            || base.fragment().is_some()
+        {
+            return Err(io::Error::other(
+                "nsh SSR 需要不含路径和凭证的 HTTP(S) 站点源",
+            ));
+        }
+        let web = dir.as_ref().join("web");
+        let server = dir.as_ref().join("server");
+        let id = std::fs::read_to_string(server.join("build-id"))?;
+        let source = std::fs::read_to_string(server.join("bundle.js"))?;
+        if source.trim().is_empty() {
+            return Err(io::Error::other("nsh SSR 服务端应用为空"));
+        }
+        let template = page::Template::parse(
+            std::fs::read_to_string(web.join("index.html"))?,
+            id.trim(),
+            &source,
+        )?;
+        Ok(Self {
+            web,
+            base,
+            source: source.into(),
+            template: Arc::new(template),
+            load: Arc::new(move |req| Box::pin(loader(req))),
+            permits: Arc::new(Semaphore::new(4)),
+            budget: Duration::from_secs(2),
+        })
+    }
+
+    /// 并发数限制同时执行的 VM 数量，单次预算覆盖阻塞队列、引擎启动和渲染。
+    pub fn with_limits(mut self, parallelism: usize, budget: Duration) -> io::Result<Self> {
+        if !(1..=Semaphore::MAX_PERMITS).contains(&parallelism)
+            || budget.is_zero()
+            || budget > Duration::from_secs(60)
+        {
+            return Err(io::Error::other(
+                "nsh SSR 需要有效的并发数和 0 至 60 秒的正渲染预算",
+            ));
+        }
+        self.permits = Arc::new(Semaphore::new(parallelism));
+        self.budget = budget;
+        Ok(self)
+    }
+
+    pub(super) fn web_dir(&self) -> &Path {
+        &self.web
+    }
+
+    pub(super) async fn respond(&self, req: Request) -> Result<Response, AppErr> {
+        let mut url = self.base.clone();
+        url.set_path(req.uri().path());
+        url.set_query(req.uri().query());
+        let page = (self.load)(req).await?;
+        let permit = self
+            .permits
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "nsh renderer busy"))?;
+        let template = self.template.clone();
+        let source = self.source.clone();
+        let deadline = tokio::time::Instant::now() + self.budget;
+        let base = self.base.clone();
+        let mut render = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let budget = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if budget.is_zero() {
+                return Err("nsh 渲染超时".to_owned());
+            }
+            let output = engine::render(&source, &page, &url, &base, budget, &template.assets)?;
+            template.document(&page, output, url)
+        });
+        let result = tokio::time::timeout_at(deadline, &mut render).await;
+        let html = match result {
+            Ok(result) if tokio::time::Instant::now() < deadline => result
+                .map_err(AppErr::internal)?
+                .map_err(AppErr::internal)?,
+            _ => {
+                render.abort();
+                return Err(AppErr::new(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "nsh render timed out",
+                ));
+            }
+        };
+        Ok(([(header::CACHE_CONTROL, "private, no-store")], Html(html)).into_response())
+    }
+}

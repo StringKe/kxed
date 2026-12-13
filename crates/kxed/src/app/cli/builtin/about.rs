@@ -209,6 +209,7 @@ features!(
     "notify-webpush",
     "nsh",
     "nsh-sql",
+    "nsh-ssr",
     "object-store",
     "object-store-tus",
     "openapi",

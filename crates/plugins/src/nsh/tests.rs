@@ -1,7 +1,7 @@
 use super::{
     generate_nsh_rpc_client, http, sha256_hex, verify_ed25519_signature, web, MemoryNshStore,
     NewNshAppRelease, NewNshPackage, NshError, NshHandle, NshPlatformAsset, NshRevocationList,
-    NshRpcClientOptions, NshSigningKey, NshStore, NshTables, NshWebConfig,
+    NshRpcClientOptions, NshSigningKey, NshStore, NshWebConfig,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -333,7 +333,7 @@ async fn sql_nsh_store_with_custom_table_prefix_round_trips_and_enforces_guards(
     use crate::seaorm::sea_orm::Database;
 
     let db = Database::connect("sqlite::memory:").await.unwrap();
-    let tables = NshTables::with_prefix("hub").unwrap();
+    let tables = super::NshTables::with_prefix("hub").unwrap();
     assert_eq!(tables.packages, "hub_nsh_packages");
     assert_eq!(tables.app_releases, "hub_nsh_app_releases");
     assert_eq!(tables.revocations, "hub_nsh_revocations");

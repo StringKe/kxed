@@ -1,0 +1,4 @@
+{
+  "extends": "./.nsh/tsconfig.json",
+  "include": ["*.tsx", "../../../../plugins/src/nsh/ssr/build/kxed-nsh.d.ts"]
+}

@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
+
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
 

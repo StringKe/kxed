@@ -115,8 +115,8 @@ export interface NshRpcQueryState<T> {
   refetch: () => Promise<T | undefined>;
 }
 
-export function createNshRpcQuery<T>(fetcher: () => Promise<T>): NshRpcQueryState<T> {
-  const data = signal<T | undefined>(undefined);
+export function createNshRpcQuery<T>(fetcher: () => Promise<T>, initial?: { data: T }): NshRpcQueryState<T> {
+  const data = signal<T | undefined>(initial?.data);
   const loading = signal<boolean>(false);
   const error = signal<NshRpcError | Error | null>(null);
 
@@ -135,7 +135,7 @@ export function createNshRpcQuery<T>(fetcher: () => Promise<T>): NshRpcQueryStat
     }
   };
 
-  void refetch();
+  if (initial === undefined) void refetch();
   return {
     data: () => data(),
     loading: () => loading(),

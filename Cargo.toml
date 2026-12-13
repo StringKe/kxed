@@ -183,6 +183,9 @@ metrics = { version = "0.24.6", default-features = false }
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 moka = { version = "0.12.16", default-features = false, features = ["future"] }
 nix = { version = "0.32.0", default-features = false }
+nsh-base = { version = "=0.9.0", default-features = false }
+nsh-core = { version = "=0.9.0", default-features = false }
+nsh-engine = { version = "=0.9.0", default-features = false, features = ["js-core"] }
 notify-fs = { package = "notify", version = "8", default-features = false }
 object_store = { version = "0.14.2", default-features = false }
 parking_lot = { version = "0.12.5", default-features = false }

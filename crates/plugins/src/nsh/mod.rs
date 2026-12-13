@@ -9,6 +9,8 @@ mod http;
 mod model;
 mod plugin;
 mod rpc;
+#[cfg(feature = "nsh-ssr")]
+mod ssr;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -28,6 +30,8 @@ pub use model::{
 };
 pub use plugin::{NshCapability, NshPlugin};
 pub use rpc::{generate_nsh_rpc_client, NshRpcClientOptions, NSH_RPC_RUNTIME_TS};
+#[cfg(feature = "nsh-ssr")]
+pub use ssr::{NshPage, NshSsr};
 #[cfg(feature = "nsh-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "nsh-sql")))]
 pub use store::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};

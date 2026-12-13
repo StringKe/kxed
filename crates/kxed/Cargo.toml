@@ -121,6 +121,7 @@ session-sql = ["session", "kxed-plugins/session-sql"]
 settings = ["dep:kxed-plugins", "kxed-plugins/settings"]
 settings-fly = ["settings", "dep:kxed-livecell", "kxed-livecell/fly", "kxed-plugins/settings-fly"]
 nsh = ["dep:kxed-plugins", "kxed-plugins/nsh"]
+nsh-ssr = ["nsh", "kxed-plugins/nsh-ssr"]
 nsh-sql = ["nsh", "seaorm-migration", "kxed-plugins/nsh-sql"]
 spreadsheet = ["dep:kxed-spreadsheet"]
 spreadsheet-xlsx = ["spreadsheet", "kxed-spreadsheet/xlsx"]
@@ -247,6 +248,11 @@ loom = { workspace = true, features = ["futures"] }
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[[example]]
+name = "nsh-ssr"
+path = "examples/nsh-ssr/main.rs"
+required-features = ["nsh-ssr"]
 
 [lints]
 workspace = true

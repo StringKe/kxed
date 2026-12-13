@@ -12,3 +12,6 @@ pub use kxed_plugins::nsh::{
 #[cfg(feature = "nsh-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "nsh-sql")))]
 pub use kxed_plugins::nsh::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
+#[cfg(feature = "nsh-ssr")]
+#[cfg_attr(docsrs, doc(cfg(feature = "nsh-ssr")))]
+pub use kxed_plugins::nsh::{NshPage, NshSsr};
