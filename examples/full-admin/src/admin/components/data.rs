@@ -1,6 +1,6 @@
 //! 盘点清单：按类目树挑商品并逐个规格勾选已盘点（勾选仅保存在本页），覆盖类目树、可勾选列、颜色列、评级列、库存区间筛选、加载遮罩、按钮组与吸顶操作条。
 
-use crate::admin::page::{field, memory_list, PageCtx};
+use crate::admin::page::{field, filtered_page, PageCtx};
 use crate::seed::catalog::CATEGORIES;
 use crate::shop::entity::{product, sku};
 use kxed::plugins::livecell::fly::ResourceError;
@@ -128,10 +128,7 @@ impl Stocktake {
                     let stock = row["stock"].as_i64().unwrap_or_default();
                     low.is_none_or(|low| stock >= low) && high.is_none_or(|high| stock <= high)
                 });
-                let mut rest = query.clone();
-                rest.clear_filter("stock_min");
-                rest.clear_filter("stock_max");
-                Ok(memory_list(rows.collect(), &rest, &["product", "code"]).await?)
+                Ok(filtered_page(rows, &query, &["product", "code"]).await?)
             }
         })
     }
