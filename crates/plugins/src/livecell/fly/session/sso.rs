@@ -3,6 +3,8 @@ use crate::auth::{
     AuthBackendKind, AuthConfig, AuthSessions, CedarAuthorizer, StatelessCookieFallback,
 };
 use crate::livecell::fly::sso::{self, FlySsoConfig};
+use crate::livecell::fly::sso_revocation::SsoRevocationMode;
+use crate::livecell::fly::sso_stateless::mesh_revocation::SsoRevokedEvent;
 use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
 use crate::session::{Session, SessionConfig};
 use axum::http::{HeaderMap, HeaderValue};
@@ -95,6 +97,7 @@ pub(in crate::livecell::fly) fn install_sso(
             runtime = runtime.with_entity_store(cedar.store().clone());
         }
         let runtime = Arc::new(runtime);
+        wire_mesh_sso_revocation(context, &auth_cfg, sso, is_stateless_spoke, &runtime)?;
         if let Some(fallback) = context.app_state().get::<StatelessCookieFallback>() {
             fallback.install(runtime.clone());
             *fallback_slot = Some(fallback);
@@ -153,6 +156,39 @@ impl FlyAccounts {
             );
             self.enrich_viewer(viewer, None)
         }))
+    }
+
+    /// Hub 侧在业务推进用户吊销水位（如 `sso_revoked_before`、离职、强制下线）后主动向已连接 Spoke 推送失效通知；
+    /// 即使漏推或丢包，Spoke 也会在 `cache_ttl_secs`（默认 15s）内经 Mesh RPC 自动拉取权威结论。
+    pub fn notify_sso_user_revoked(&self, user_id: &str, revoked_before: i64) {
+        if let Ok(installed) = self.installed() {
+            if let Some(rt) = &installed.stateless_sso {
+                rt.evict_user(user_id);
+                rt.broadcast_revoked(SsoRevokedEvent::UserRevokedBefore {
+                    user_id: user_id.to_owned(),
+                    revoked_before,
+                });
+            }
+        }
+    }
+
+    pub(in crate::livecell::fly) fn notify_sso_session_revoked(
+        &self,
+        user_id: &str,
+        session_id: &str,
+    ) {
+        if let Ok(installed) = self.installed() {
+            if let Some(rt) = &installed.stateless_sso {
+                rt.evict_session(user_id, session_id);
+                let now = now_unix().unwrap_or(0);
+                let exp = now.saturating_add(i64::try_from(rt.ttl().as_secs()).unwrap_or(86_400));
+                rt.broadcast_revoked(SsoRevokedEvent::SessionRevoked {
+                    user_id: user_id.to_owned(),
+                    session_id: session_id.to_owned(),
+                    exp,
+                });
+            }
+        }
     }
 
     pub(in crate::livecell) fn stateless_claims(
@@ -219,5 +255,83 @@ impl FlyAccounts {
             rt.evict_user(subject);
         }
         rt.clear_cookie_header()
+    }
+}
+
+fn wire_mesh_sso_revocation(
+    context: &PluginRun,
+    auth_cfg: &AuthConfig,
+    sso: &FlySsoConfig,
+    is_stateless_spoke: bool,
+    runtime: &Arc<StatelessSsoRuntime>,
+) -> PluginResult {
+    if sso.revocation.mode == SsoRevocationMode::Off {
+        return Ok(());
+    }
+    #[cfg(feature = "mesh")]
+    {
+        use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
+            build_spoke_hook, register_hub_rpc, HubRevocationBroadcaster,
+        };
+        use crate::mesh::client::MeshRuntime;
+        use crate::mesh::plugin::MeshHandlerRegistrar;
+
+        let state = context.app_state();
+        let mesh_rt = state.get::<MeshRuntime>();
+        let registrar = state.get::<MeshHandlerRegistrar>();
+        let is_hub = sso.login_url.is_none() && !is_stateless_spoke;
+
+        if is_hub {
+            if let (Some(mesh_rt), Some(registrar)) = (mesh_rt, registrar) {
+                register_hub_rpc(&registrar, Arc::downgrade(runtime));
+                runtime.install_hub_broadcaster(HubRevocationBroadcaster::new(
+                    mesh_rt,
+                    kxed_core::AppCtx::new(state),
+                ));
+            } else if sso.revocation.mode == SsoRevocationMode::Mesh {
+                return Err(PluginError::config(
+                    "fly.accounts.sso.revocation.mode = 'mesh' requires MeshPlugin on Hub",
+                ));
+            }
+            return Ok(());
+        }
+
+        if let Some(mesh_rt) = mesh_rt {
+            let hub_peer = sso
+                .revocation
+                .hub_peer
+                .clone()
+                .or_else(|| auth_cfg.sync.hub_peer.clone())
+                .unwrap_or_else(|| "hub".to_owned());
+            let hook = build_spoke_hook(
+                mesh_rt,
+                kxed_core::AppCtx::new(state),
+                hub_peer,
+                &sso.revocation,
+                registrar.as_deref(),
+                Arc::downgrade(runtime),
+            );
+            runtime.install_mesh_revocation_check(hook);
+        } else if sso.revocation.mode == SsoRevocationMode::Mesh {
+            return Err(PluginError::config(
+                "fly.accounts.sso.revocation.mode = 'mesh' requires MeshPlugin on Spoke",
+            ));
+        } else {
+            tracing::warn!(
+                target: "kxed::livecell::sso",
+                "stateless SSO spoke started without MeshPlugin; remote revocation checks are inactive"
+            );
+        }
+        Ok(())
+    }
+    #[cfg(not(feature = "mesh"))]
+    {
+        let _ = (context, auth_cfg, is_stateless_spoke, runtime);
+        if sso.revocation.mode == SsoRevocationMode::Mesh {
+            return Err(PluginError::config(
+                "fly.accounts.sso.revocation.mode = 'mesh' requires the `mesh` feature",
+            ));
+        }
+        Ok(())
     }
 }

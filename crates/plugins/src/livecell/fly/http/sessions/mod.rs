@@ -179,6 +179,7 @@ pub(super) async fn revoke(
     if let Some(sso) = &installed.stateless_sso {
         sso.evict_session(subject, &form.session_id);
     }
+    accounts.notify_sso_session_revoked(subject, &form.session_id);
     tracing::info!(
         target: "kxed::livecell::admin",
         guard = %auth.guard(),
@@ -226,6 +227,7 @@ pub(super) async fn revoke_others(
                 if let Some(sso) = &installed.stateless_sso {
                     sso.evict_session(subject, &id);
                 }
+                accounts.notify_sso_session_revoked(subject, &id);
             }
         }
         Ok::<(), Failure>(())

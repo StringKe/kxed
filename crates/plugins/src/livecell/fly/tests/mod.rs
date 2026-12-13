@@ -75,6 +75,7 @@ mod source;
 mod spoke_access_and_sso_roles;
 mod sso;
 mod sso_csp;
+mod sso_mesh_revocation;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod sso_multi_db;
 mod sso_multihost;

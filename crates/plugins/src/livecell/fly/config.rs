@@ -115,7 +115,13 @@ impl ConfigSection for FlyAccountConfig {
             "sso": {
                 "enabled": false,
                 "stateless": false,
-                "allowed_redirect_hosts": []
+                "allowed_redirect_hosts": [],
+                "revocation": {
+                    "mode": "auto",
+                    "cache_ttl_secs": 15,
+                    "timeout_ms": 1500,
+                    "on_hub_unavailable": "fail_closed"
+                }
             }
         })
     }

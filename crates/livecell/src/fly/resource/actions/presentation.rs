@@ -170,18 +170,18 @@ impl SchemaComponent for RowActions {
             .record_links
             .iter()
             .filter_map(|link| link.link(&id))
-            .map(RowControl::Link);
+            .map(|link| RowControl::Link(Box::new(link)));
         let links = (self.links)()
             .into_iter()
-            .map(|link| RowControl::Link(link.ghost().size(Size::Sm)));
+            .map(|link| RowControl::Link(Box::new(link.ghost().size(Size::Sm))));
         let actions = self
             .actions
             .iter()
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
             .map(|(action, _)| {
-                RowControl::Action(row_control(
+                RowControl::Action(Box::new(row_control(
                     action.bound(Some(&id), vec![Value::String(id.clone())]),
-                ))
+                )))
             });
         let actions: Vec<RowControl> = record_links
             .chain(links)
@@ -284,8 +284,8 @@ impl SchemaComponent for BulkAction {
 }
 
 enum RowControl {
-    Link(Link),
-    Action(Action),
+    Link(Box<Link>),
+    Action(Box<Action>),
 }
 
 impl RowControl {
@@ -305,8 +305,8 @@ impl RowControl {
 
     fn into_menu_item(self) -> MenuItem {
         match self {
-            Self::Link(link) => MenuItem::link(link),
-            Self::Action(action) => MenuItem::action(action),
+            Self::Link(link) => MenuItem::link(*link),
+            Self::Action(action) => MenuItem::action(*action),
         }
     }
 }

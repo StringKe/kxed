@@ -1,4 +1,5 @@
 mod claims;
+pub(crate) mod mesh_revocation;
 mod roles;
 
 pub(crate) use claims::{now_unix, RevocationHook};
@@ -36,6 +37,9 @@ pub(crate) struct StatelessSsoRuntime {
     guard: GuardName,
     principal_type: Option<String>,
     revocation_check: Option<RevocationHook>,
+    pub(super) mesh_revocation_check: RwLock<Option<RevocationHook>>,
+    #[cfg(feature = "mesh")]
+    pub(super) hub_broadcaster: RwLock<Option<mesh_revocation::wire::HubRevocationBroadcaster>>,
     local_sessions: Option<Arc<AuthSessions>>,
     entity_store: Option<Arc<dyn EntityStore>>,
     verified: RwLock<HashMap<String, StatelessSsoClaims>>,
@@ -70,6 +74,9 @@ impl StatelessSsoRuntime {
             guard,
             principal_type: sso.principal_type.clone(),
             revocation_check: sso.revocation_check.clone(),
+            mesh_revocation_check: RwLock::new(None),
+            #[cfg(feature = "mesh")]
+            hub_broadcaster: RwLock::new(None),
             local_sessions: None,
             entity_store: None,
             verified: RwLock::new(HashMap::new()),
@@ -136,11 +143,22 @@ impl StatelessSsoRuntime {
         Some(claims)
     }
 
-    async fn is_revoked_or_inactive(&self, claims: &StatelessSsoClaims) -> bool {
+    pub(crate) async fn is_revoked_or_inactive(&self, claims: &StatelessSsoClaims) -> bool {
         if let Some(hook) = &self.revocation_check {
             if (hook.0)(claims).await {
                 self.evict_user(&claims.user_id);
                 self.revoke_synced_roles(&claims.user_id).await;
+                return true;
+            }
+        }
+        let mesh_hook = self
+            .mesh_revocation_check
+            .read()
+            .ok()
+            .and_then(|slot| slot.clone());
+        if let Some(hook) = mesh_hook {
+            if (hook.0)(claims).await {
+                self.evict_matching(claims);
                 return true;
             }
         }

@@ -1,3 +1,4 @@
+use super::sso_revocation::FlySsoRevocationConfig;
 use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
 pub(crate) use super::sso_validate::diagnose_topology;
 pub(super) use super::sso_validate::valid_allowed_host;
@@ -60,6 +61,9 @@ pub struct FlySsoConfig {
     /// 无状态 SSO 主体的 Cedar 实体类型（如 `"Employee"`）；省略时回退 `auth.principal_type`、Cookie 载荷或 guard 名。
     #[serde(default)]
     pub principal_type: Option<String>,
+    /// 无状态 SSO 跨应用退出与吊销校验配置（`[fly.accounts.sso.revocation]`）。
+    #[serde(default)]
+    pub revocation: FlySsoRevocationConfig,
     #[serde(skip)]
     pub(crate) revocation_check: Option<RevocationHook>,
     #[serde(skip)]
@@ -131,6 +135,12 @@ impl FlySsoConfig {
         self
     }
 
+    /// 配置无状态 SSO 跨应用退出与吊销校验策略（默认 `mode = "auto"`, `cache_ttl_secs = 15`, `fail_closed`）。
+    pub fn with_revocation(mut self, revocation: FlySsoRevocationConfig) -> Self {
+        self.revocation = revocation;
+        self
+    }
+
     /// 注册无状态 SSO 票据撤销检查钩子（返回 `true` 表示已撤销，拒绝放行）。
     pub fn with_revocation_check<F, Fut>(mut self, check: F) -> Self
     where
@@ -173,6 +183,7 @@ impl FlySsoConfig {
     }
 
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
+        self.revocation.validate()?;
         validate_sso_config(self)
     }
 

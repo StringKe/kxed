@@ -49,9 +49,10 @@ pub use kxed_plugins::livecell::{
     AsyncAccountHookRegistry, AuditLogPresenter, CronAdmin, CronSchedulePageView, CronScheduleView,
     CronSchedulesResource, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError,
     FlyAccounts, FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig,
-    FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig, OverrideHookMode, PasswordHasher,
-    PasswordParams, RecoveryCodeEntry, RequireTotpPolicy, SecurityStamp, SsoRevocationCheck,
-    SsoStrictOriginCheck, StatelessSsoClaims, Tenancy, TotpEngine, TotpSealer,
+    FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
+    OverrideHookMode, PasswordHasher, PasswordParams, RecoveryCodeEntry, RequireTotpPolicy,
+    SecurityStamp, SsoRevocationCheck, SsoRevocationMode, SsoStrictOriginCheck,
+    SsoUnavailablePolicy, StatelessSsoClaims, Tenancy, TotpEngine, TotpSealer,
     FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]

@@ -220,6 +220,8 @@ pub(super) async fn revoke(
     if let Err(error) = auth.logout(session).await {
         tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but signing out the current session failed");
     }
+    let now = crate::livecell::fly::sso_stateless::now_unix().unwrap_or(i64::MAX);
+    accounts.notify_sso_user_revoked(subject, now);
     let clear = accounts.clear_stateless_cookie(Some(viewer));
     Ok(super::attach_cookie(
         signed_out(accounts, session, notice).await?,

@@ -31,6 +31,7 @@ mod seaorm;
 mod session;
 mod sso;
 mod sso_csp;
+mod sso_revocation;
 mod sso_stateless;
 mod sso_validate;
 mod stateless_spoke;
@@ -81,6 +82,7 @@ pub use session::{
     FLY_PANEL_ACCESS_ACTION,
 };
 pub use sso::{FlySsoConfig, SsoStrictOriginCheck};
+pub use sso_revocation::{FlySsoRevocationConfig, SsoRevocationMode, SsoUnavailablePolicy};
 pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
 pub use stateless_spoke::FlyStatelessSpokePlugin;
 #[cfg(feature = "livecell-fly-seaorm")]

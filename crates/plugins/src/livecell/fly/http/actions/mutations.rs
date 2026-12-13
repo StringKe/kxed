@@ -24,6 +24,14 @@ pub(in crate::livecell::fly::http) async fn account_action(
             .flatten();
         session.remove_value(session::PENDING_KEY).await?;
         accounts.installed()?.auth.logout(&session).await?;
+        if let Some(subject) = viewer.as_ref().and_then(kxed_livecell::Viewer::subject) {
+            if let Some(sid) = viewer
+                .as_ref()
+                .and_then(kxed_livecell::Viewer::auth_session)
+            {
+                accounts.notify_sso_session_revoked(subject, sid);
+            }
+        }
         let clear = accounts.clear_stateless_cookie(viewer.as_ref());
         let response =
             super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await?;
