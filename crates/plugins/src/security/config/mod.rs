@@ -88,6 +88,7 @@ impl ConfigSection for SecurityConfig {
                 "allow_credentials": false,
                 "enforce_websocket_origin": true,
                 "websocket_origin_exempt_paths": [],
+                "exempt_path_prefixes": [],
                 "allow_headers": ["accept", "authorization", "content-type", "x-csrf-token"]
             },
             "csrf": {

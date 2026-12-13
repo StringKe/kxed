@@ -8,7 +8,7 @@ use url::Url;
 const MAX_CORS_ORIGINS: usize = 128;
 const MAX_CORS_HEADERS: usize = 64;
 const MAX_ORIGIN_BYTES: usize = 2_048;
-const MAX_WS_ORIGIN_EXEMPT_PATHS: usize = 64;
+const MAX_EXEMPT_PATHS: usize = 64;
 
 /// `security.cors` 配置：控制允许跨源访问的 `Origin` 列表、凭据携带、请求头白名单与 WebSocket 握手同源校验。
 #[derive(Clone, Deserialize)]
@@ -24,6 +24,10 @@ pub struct CorsConfig {
     /// 豁免 WebSocket 握手 `Origin` 校验的精确路径列表（用于非浏览器服务端长连接端点，最多 64 项，仅精确匹配）。
     #[serde(default)]
     pub websocket_origin_exempt_paths: Vec<String>,
+    /// 整个绕过 CORS 层的路径前缀列表（按段边界匹配，最多 64 项）：命中的响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，
+    /// 用于带内容哈希的静态资源目录，避免 CDN 按 `Origin` 分裂缓存。
+    #[serde(default)]
+    pub exempt_path_prefixes: Vec<String>,
     /// 跨源预检允许的请求头名称列表（不支持 `*`，最多 64 项）。
     pub allow_headers: Vec<String>,
 }
@@ -54,7 +58,11 @@ impl CorsConfig {
                 return Err(section_error("cors.allow_origins contains a duplicate"));
             }
         }
-        validate_exempt_paths(&self.websocket_origin_exempt_paths)?;
+        validate_paths(
+            "websocket_origin_exempt_paths",
+            &self.websocket_origin_exempt_paths,
+        )?;
+        validate_paths("exempt_path_prefixes", &self.exempt_path_prefixes)?;
         Ok(())
     }
 
@@ -121,23 +129,21 @@ fn validate_origin(origin: &str) -> Result<(), ConfigError> {
     validate_header("cors.allow_origins", origin)
 }
 
-fn validate_exempt_paths(paths: &[String]) -> Result<(), ConfigError> {
-    if paths.len() > MAX_WS_ORIGIN_EXEMPT_PATHS {
+fn validate_paths(field: &str, paths: &[String]) -> Result<(), ConfigError> {
+    if paths.len() > MAX_EXEMPT_PATHS {
         return Err(section_error(format!(
-            "cors.websocket_origin_exempt_paths must contain at most {MAX_WS_ORIGIN_EXEMPT_PATHS} entries"
+            "cors.{field} must contain at most {MAX_EXEMPT_PATHS} entries"
         )));
     }
     let mut unique = HashSet::with_capacity(paths.len());
     for (index, path) in paths.iter().enumerate() {
         if !kxed_core::is_path_rule(path) || path == "/" {
             return Err(section_error(format!(
-                "cors.websocket_origin_exempt_paths[{index}] must be a non-root canonical path without trailing slash, dot segments, or percent escapes"
+                "cors.{field}[{index}] must be a non-root canonical path without trailing slash, dot segments, or percent escapes"
             )));
         }
         if !unique.insert(path) {
-            return Err(section_error(
-                "cors.websocket_origin_exempt_paths contains a duplicate",
-            ));
+            return Err(section_error(format!("cors.{field} contains a duplicate")));
         }
     }
     Ok(())

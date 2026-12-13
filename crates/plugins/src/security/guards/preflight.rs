@@ -2,17 +2,25 @@ use axum::http::header::{ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
 use axum::http::{Method, Request, Response};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower::{Layer, Service};
 use tower_http::cors::{Cors, CorsLayer, ResponseFuture};
 
-/// 仅将同时携带 `Origin` 与 `Access-Control-Request-Method` 的预检请求交由 CORS 层直接应答，普通 `OPTIONS` 请求继续进入限流与业务路由。
+/// 仅将同时携带 `Origin` 与 `Access-Control-Request-Method` 的预检请求交由 CORS 层直接应答，普通 `OPTIONS` 请求继续进入限流与业务路由；
+/// 命中 `exempt_path_prefixes` 的请求整个绕过 CORS 层。
 #[derive(Clone)]
-pub(crate) struct PreflightLayer(CorsLayer);
+pub(crate) struct PreflightLayer {
+    cors: CorsLayer,
+    exempt: Arc<[String]>,
+}
 
 impl PreflightLayer {
-    pub(crate) fn new(cors: CorsLayer) -> Self {
-        Self(cors)
+    pub(crate) fn new(cors: CorsLayer, exempt: Vec<String>) -> Self {
+        Self {
+            cors,
+            exempt: exempt.into(),
+        }
     }
 }
 
@@ -21,8 +29,9 @@ impl<S: Clone> Layer<S> for PreflightLayer {
 
     fn layer(&self, inner: S) -> Self::Service {
         PreflightSwitch {
-            cors: self.0.layer(inner.clone()),
+            cors: self.cors.layer(inner.clone()),
             inner,
+            exempt: Arc::clone(&self.exempt),
         }
     }
 }
@@ -31,6 +40,19 @@ impl<S: Clone> Layer<S> for PreflightLayer {
 pub(crate) struct PreflightSwitch<S> {
     cors: Cors<S>,
     inner: S,
+    exempt: Arc<[String]>,
+}
+
+impl<S> PreflightSwitch<S> {
+    /// 路径无法规范化时不豁免，避免 `%2f`、点段等写法借道。
+    fn is_exempt(&self, path: &str) -> bool {
+        !self.exempt.is_empty()
+            && kxed_core::canonical_path(path).is_some_and(|path| {
+                self.exempt
+                    .iter()
+                    .any(|prefix| kxed_core::matches_path_prefix(&path, prefix))
+            })
+    }
 }
 
 impl<S, ReqBody, ResBody> Service<Request<ReqBody>> for PreflightSwitch<S>
@@ -51,7 +73,9 @@ where
     }
 
     fn call(&mut self, request: Request<ReqBody>) -> Self::Future {
-        if request.method() == Method::OPTIONS && !is_preflight(&request) {
+        if (request.method() == Method::OPTIONS && !is_preflight(&request))
+            || self.is_exempt(request.uri().path())
+        {
             PreflightFuture::Route(self.inner.call(request))
         } else {
             PreflightFuture::Cors(self.cors.call(request))

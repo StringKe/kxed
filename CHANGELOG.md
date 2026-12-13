@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **CORS 按路径前缀跳过（`kxed`：`security`）**。`security.cors.exempt_path_prefixes`（默认 `[]`，最多 64 项，按段边界匹配）命中的请求不经过 CORS 层，响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，带内容哈希的静态目录不再被 CDN 按 `Origin` 分裂缓存。
+
 - **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
 
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：

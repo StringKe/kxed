@@ -255,7 +255,10 @@ fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
     } else {
         cors.allow_origin(AllowOrigin::list(origins))
     };
-    Ok(Some(PreflightLayer::new(cors)))
+    Ok(Some(PreflightLayer::new(
+        cors,
+        config.cors.exempt_path_prefixes.clone(),
+    )))
 }
 
 fn header(name: &'static str, value: &str) -> PluginResult<(HeaderName, HeaderValue)> {

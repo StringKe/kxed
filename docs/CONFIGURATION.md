@@ -1041,6 +1041,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [Security](../crates/plugins/docs/SECURITY.md) |
+| `security.cors.exempt_path_prefixes` | `[]` | 整个绕过 CORS 层的非根规范路径前缀列表（最多 64 项，按段边界匹配，路径无法规范化时不豁免）；命中的响应不带 `Vary: Origin` 与 `Access-Control-Allow-*`，用于带内容哈希的静态资源目录，避免 CDN 按 `Origin` 分裂缓存 | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配；启用 `MeshPlugin` 时自动豁免 `mesh.path`） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.csrf.enabled` | `true` | 基于现代浏览器 `Sec-Fetch-Site` 与 `Origin` 头自动拦截跨站写请求（无需表单隐藏 token，反向代理须保留原始 `Host` 头） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst }`（最多 32 档），集群内必须一致 | [Security](../crates/plugins/docs/SECURITY.md) |
