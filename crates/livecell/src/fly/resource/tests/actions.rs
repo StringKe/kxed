@@ -1,6 +1,6 @@
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::fly::{ActionScope, ResourceAction};
+use crate::fly::{ActionScope, ResourceAction, ResourceError};
 use crate::sdui::{modal_field, Effect, Viewer};
 use serde_json::json;
 
@@ -60,6 +60,43 @@ async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     assert!(reply.error.is_none());
     assert_eq!(notes.titles(), ["Updated", "Second note"]);
     assert!(reply.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("value=\"Kept input\""))));
+}
+
+/// 返回 (弹框里登记了这条错误, 右上角通知里出现了这条错误)。
+async fn failed_rename(error: ResourceError) -> (bool, bool) {
+    let notes = Notes::seed();
+    notes.allow_action("rename", Some(1), true);
+    let text = error.message().to_string();
+    notes.fail_actions_with(error);
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    let reply = page
+        .set(rename_field("1"), "Attempt")
+        .call("$resource.action.rename", [json!("1")])
+        .await
+        .unwrap();
+    assert_eq!(notes.titles(), ["First note", "Second note"]);
+    let in_modal = reply.effects.iter().any(|effect| {
+        matches!(effect, Effect::Validation { errors } if errors.to_string().contains(&text))
+    });
+    let toasted = reply.effects.iter().any(|effect| {
+        matches!(effect, Effect::Morph { target, html } if target == "livecell-notifications" && html.contains(&text))
+    });
+    (in_modal, toasted)
+}
+
+#[tokio::test]
+async fn a_failed_modal_action_shows_its_error_once_inside_the_modal() {
+    let shown = failed_rename(ResourceError::conflict("Cannot change these notes")).await;
+    assert_eq!(shown, (true, false));
+    let shown = failed_rename(ResourceError::validation("title", "Title is taken")).await;
+    assert_eq!(shown, (true, false));
+}
+
+#[tokio::test]
+async fn a_failed_modal_action_still_notifies_when_its_field_is_not_in_the_modal() {
+    let (_, toasted) = failed_rename(ResourceError::validation("slug", "Slug is taken")).await;
+    assert!(toasted);
 }
 
 #[tokio::test]

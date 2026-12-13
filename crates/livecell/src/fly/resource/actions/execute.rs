@@ -101,7 +101,7 @@ impl ActionState {
         let called = resource
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await;
-        Ok(Self::call_outcome(action.scope, &key, called, ctx))
+        Ok(Self::call_outcome(action, &key, called, ctx))
     }
 
     /// 放行按 `refresh` 时 procedure 的 `admit` 结果先核对一遍，调用时服务端再走完整流水线。
@@ -145,12 +145,12 @@ impl ActionState {
                 Ok(ActionOutcome::Succeeded)
             }
             Ok(_) => Ok(ActionOutcome::Succeeded),
-            Err(error) => Ok(Self::call_outcome(action.scope, key, Err(error), ctx)),
+            Err(error) => Ok(Self::call_outcome(action, key, Err(error), ctx)),
         }
     }
 
     fn call_outcome(
-        scope: ActionScope,
+        action: &ResourceAction,
         key: &str,
         called: Result<(), ResourceError>,
         ctx: &mut EventCtx<'_>,
@@ -158,6 +158,7 @@ impl ActionState {
         let Err(error) = called else {
             return ActionOutcome::Succeeded;
         };
+        let (scope, in_modal) = (action.scope, action.modal_shows(&error));
         if scope == ActionScope::Bulk {
             if let Some(report) = error.bulk_report() {
                 let message = format_bulk_report(report, Some(&error), ctx);
@@ -177,7 +178,10 @@ impl ActionState {
             ),
             None => ctx.add_error(modal_scope(key), message),
         }
-        notify_error(ctx, &error);
+        // 批量动作失败后列表会重载，弹框里的错误留不住，仍要通知。
+        if scope == ActionScope::Bulk || !in_modal {
+            notify_error(ctx, &error);
+        }
         match scope {
             ActionScope::Bulk => ActionOutcome::BulkCallFailed,
             _ => ActionOutcome::NoReload,
