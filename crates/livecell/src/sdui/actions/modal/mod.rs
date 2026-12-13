@@ -238,6 +238,7 @@ impl Modal {
         metadata: serde_json::Value,
         sink: &mut RenderSink<'_>,
     ) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let heading = self.resolve_heading(ctx, label);
         render::render(
             self,
@@ -266,6 +267,7 @@ impl Modal {
         metadata: serde_json::Value,
         sink: &mut RenderSink<'_>,
     ) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let heading = self.resolve_heading(ctx, label);
         slide_over::render(
             self, ctx, chrome, shortcut, hint, key, action, &heading, arguments, metadata, sink,

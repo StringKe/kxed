@@ -22,6 +22,8 @@ pub(super) fn render_upload(
     parent_ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_upload(sink);
     let prepared = field.prepare(parent_ctx);
     let control = {
         let ctx = prepared.ctx();

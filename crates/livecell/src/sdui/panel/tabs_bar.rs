@@ -20,6 +20,7 @@ pub(crate) struct TabsBar<'a> {
 
 impl TabsBar<'_> {
     pub(crate) fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         wrap_shell(
             ctx,
             ShellHook::TabsBarBefore,

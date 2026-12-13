@@ -197,6 +197,7 @@ pub(crate) fn search_input(
 
 /// `role="tree"` 列表本体。没有节点或搜索没有命中时换成 `role="status"` 的提示。
 pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
+    crate::sdui::bundles::push_ui_extras(sink);
     let index = TreeIndex::new(markup.state.nodes());
     let filter = TreeFilter::new(&index, &markup.view.search);
     if markup.state.nodes().is_empty() {

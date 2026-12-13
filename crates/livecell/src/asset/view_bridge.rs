@@ -21,6 +21,11 @@ pub(crate) fn view_assets_to_descriptors(assets: &kxed_view::Assets) -> Vec<Asse
                 is_module,
                 ..
             } if crate::is_safe_url(src) => {
+                let order = if src.ends_with("/kxed-sdui-components.js") {
+                    ScriptOrder::BeforeAlpine
+                } else {
+                    ScriptOrder::Application
+                };
                 out.push(AssetDescriptor::Script {
                     key: item.dedup_key(),
                     source: AssetDescriptorSource::Remote {
@@ -28,7 +33,7 @@ pub(crate) fn view_assets_to_descriptors(assets: &kxed_view::Assets) -> Vec<Asse
                     },
                     defer: *defer,
                     module: *is_module,
-                    order: ScriptOrder::Application,
+                    order,
                 });
             }
             _ => {}
@@ -62,6 +67,12 @@ pub(crate) fn view_assets_to_head_tags(assets: &kxed_view::Assets) -> Vec<HeadTa
                 let mut attrs = std::collections::BTreeMap::new();
                 attrs.insert("src".to_owned(), src.clone());
                 attrs.insert("data-kxed-asset".to_owned(), item.dedup_key());
+                if src.ends_with("/kxed-sdui-components.js") {
+                    attrs.insert(
+                        "data-kxed-asset-order".to_owned(),
+                        "before_alpine".to_owned(),
+                    );
+                }
                 if *is_module {
                     attrs.insert("type".to_owned(), "module".to_owned());
                 }

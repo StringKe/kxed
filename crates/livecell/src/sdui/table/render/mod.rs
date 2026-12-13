@@ -31,6 +31,9 @@ pub fn table_view_style() -> Style {
 }
 
 pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_table_grid(sink);
+    crate::sdui::bundles::push_ui_extras(sink);
     let selected = table.state.selected(ctx);
     let summary = table.state.selection_summary(&selected);
     let columns = visible_columns(table, ctx);

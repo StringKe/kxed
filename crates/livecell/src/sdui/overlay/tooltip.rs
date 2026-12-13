@@ -116,6 +116,7 @@ impl Tooltip {
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_ui_extras(sink);
         let text = self.text.get(ctx);
         if text.is_empty() {
             self.target.render(ctx, sink);

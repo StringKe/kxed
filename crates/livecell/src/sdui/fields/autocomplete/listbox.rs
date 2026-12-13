@@ -90,6 +90,8 @@ pub(in crate::sdui::fields) struct ListOption<'a> {
 
 impl ListOption<'_> {
     pub fn render(self, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         let mut attrs = AttrBag::new()
             .id(self.id)
             .class(OPTION.default_classes())

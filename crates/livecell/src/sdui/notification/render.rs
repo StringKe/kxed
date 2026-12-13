@@ -54,6 +54,7 @@ impl NotificationTheme {
 
     /// 脱离 runtime 按英文渲染，等同 `render_localized(notifications, &Language::default(), sink)`。
     pub fn render(&self, notifications: &[NotificationRecord], sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         self.render_localized(notifications, &Language::default(), sink);
     }
 

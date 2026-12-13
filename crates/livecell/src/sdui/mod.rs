@@ -4,6 +4,7 @@ pub mod account;
 pub mod action_bar;
 pub mod actions;
 pub mod anchor;
+pub mod bundles;
 pub mod card;
 pub mod display;
 pub mod feedback;

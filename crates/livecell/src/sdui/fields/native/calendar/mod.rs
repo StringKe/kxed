@@ -51,6 +51,8 @@ pub(super) fn render_picker(
     active_tz: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_form_widgets(sink);
     let calendar = Calendar::resolve(prepared, ctx, temporal, kind, display);
     let options = &temporal.calendar;
     let interactive = prepared.field().is_interactive(ctx);

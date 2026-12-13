@@ -8,6 +8,7 @@ use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
 
 impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let (wrap_attrs, show_line_numbers, textarea_attrs) = {
             let ctx = prepared.ctx();

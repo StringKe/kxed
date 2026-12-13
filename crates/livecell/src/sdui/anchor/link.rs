@@ -97,6 +97,7 @@ pub(super) fn render_list(
     level: &Level<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_ui_extras(sink);
     // `list-style: none` 会让 Safari 丢掉列表语义，显式 role 把它补回来。
     let items = Lazy::new(|s: &mut RenderSink<'_>| {
         for link in links {

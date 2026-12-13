@@ -89,6 +89,7 @@ impl GlobalSearch {
 
     /// 关闭判定挂在外壳而不是面板上：挂在面板上时点输入框算「点在面板之外」，聚焦刚打开的面板会被同一次点击立刻关掉。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         push_assets(sink, &self.assets);
         let panel_id = format!("kxed-search-{}-panel", self.state.name());
         let has_content = panel::has_content(self);

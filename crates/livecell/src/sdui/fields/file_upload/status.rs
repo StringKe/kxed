@@ -14,6 +14,8 @@ pub(super) fn render_progress(
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_upload(sink);
     let failed_label = ctx.sdui("sdui-upload-failed");
     let options = serde_json::json!({ "field": config.target });
     let mut root_attrs = AttrBag::new()

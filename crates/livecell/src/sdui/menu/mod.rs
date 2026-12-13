@@ -137,6 +137,8 @@ impl Menu {
 
     /// 没有任何可见菜单项时连触发按钮也不渲染，用户不会点开一个空菜单。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_ui_extras(sink);
         if !self.chrome.is_rendered(ctx) {
             return;
         }

@@ -1,6 +1,6 @@
 import { hasActiveOrDirtyForm } from '../client/expired-notice'
 import { saveFormDraft } from '../client/form-draft'
-import { scheduleScrollLock, syncScrollLock } from '../components/alpine'
+import { scheduleScrollLock, syncScrollLock } from './scroll-lock'
 import { KxedHooks } from '../extensions'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { WireMessage } from '../protocol'

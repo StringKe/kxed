@@ -106,6 +106,8 @@ impl SimpleSelect {
     }
 
     pub(crate) fn render(self, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         let current_label = self
             .options
             .iter()

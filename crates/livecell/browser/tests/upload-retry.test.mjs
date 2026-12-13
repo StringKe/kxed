@@ -145,7 +145,10 @@ test('files that were stored before a later file failed are written to the field
     }
   }
   const events = []
-  globalThis.window = { dispatchEvent: (event) => (events.push(event), true) }
+  globalThis.window = {
+    dispatchEvent: (event) => (events.push(event), true),
+    Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) },
+  }
   const { sent, reply } = scriptedUploads()
   const dispatched = []
   const requests = new KxedRequests(

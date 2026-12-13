@@ -47,6 +47,8 @@ impl ColorPicker {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);

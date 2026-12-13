@@ -155,6 +155,12 @@ impl Layout {
         self
     }
 
+    /// 显式附加按需拆出的 `window.Kxed.clients` 多协议客户端 SDK 脚本（`kxed-clients.js`）。
+    #[cfg(feature = "sdui")]
+    pub fn with_clients_sdk(self) -> Self {
+        self.with_scripts([crate::sdui::bundles::CLIENTS_SCRIPT])
+    }
+
     /// head 里的 `<link>` 与 `<script>` 改指这个前缀，形如 `<prefix>/<hash>/<public path>`，与 `publish_assets_to` 写出的目录逐段对应。
     /// 只作用于 Layout 自己注册并导出的资产，组件在渲染期带进来的那些继续走 `/_livecell/assets/` fallback 路由，否则会 404。
     pub fn with_asset_base_url(mut self, base_url: impl Into<String>) -> Self {

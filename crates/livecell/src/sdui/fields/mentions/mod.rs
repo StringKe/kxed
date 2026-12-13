@@ -178,6 +178,7 @@ impl Mentions {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, text) = self.field.bind(&self.value, ctx);
         let list_id = listbox::list_id(&prepared.name);
         let (textarea_attrs, root_attrs, query_input_attrs, popup_data) = {

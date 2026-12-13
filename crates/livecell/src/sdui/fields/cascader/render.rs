@@ -49,6 +49,7 @@ pub(super) fn render(
     multiple: bool,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_form_widgets(sink);
     let ctx = prepared.ctx();
     let name = prepared.name.as_str();
     let target = ctx.item_path(name);

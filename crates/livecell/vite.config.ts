@@ -1,5 +1,16 @@
 import { defineConfig } from 'vite-plus'
 
+const BUNDLES = [
+  ['browser/index.ts', 'runtime.js'],
+  ['browser/bundles/sdui-components.ts', 'kxed-sdui-components.js'],
+  ['browser/bundles/form-widgets.ts', 'kxed-form-widgets.js'],
+  ['browser/bundles/table-grid.ts', 'kxed-table-grid.js'],
+  ['browser/bundles/passkey.ts', 'kxed-passkey.js'],
+  ['browser/bundles/upload.ts', 'kxed-upload.js'],
+  ['browser/bundles/ui-extras.ts', 'kxed-ui-extras.js'],
+  ['browser/bundles/clients.ts', 'kxed-clients.js'],
+] as const
+
 export default defineConfig({
   fmt: {
     printWidth: 320,
@@ -13,26 +24,25 @@ export default defineConfig({
     // Alpine 调方法时把 this 绑到求值元素的合并作用域，嵌套组件的同名状态会遮住本组件；组件在 init 里记下自己根元素上的 this，后续方法都经它读写。
     overrides: [{ files: ['browser/components/**'], rules: { 'typescript/no-this-alias': 'off' } }],
   },
-  // 只有一条产物链。runtime 的接入点是页面里的 window.$kxed，第三方用普通脚本注册插件，不安装 npm 包也不消费类型声明，因此既不需要 globalName 也不需要 dts。
-  pack: {
-    entry: 'browser/index.ts',
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2022',
+  // 核心 runtime.js 与按需功能包共用同一套 IIFE 打包规则：不发布独立 SDK、不产出 dts，也不开启 clean 以免删掉同目录 vendor 与 CSS。
+  pack: BUNDLES.map(([entry, fileName]) => ({
+    entry,
+    format: 'iife' as const,
+    platform: 'browser' as const,
+    target: 'es2022' as const,
     dts: false,
     sourcemap: true,
-    // minify 是硬要求：code-shape 对 assets/runtime.js 同样限 350 行，未压缩产物是三千行。
+    // minify 是硬要求：code-shape 对 assets/*.js 同样限 350 行。
     minify: true,
-    // outDir 与仓库内 vendor IIFE、主题 CSS 共用 assets/，clean 会把它们一并删掉。
     clean: false,
     hash: false,
     outDir: 'assets',
     outputOptions: (options) => ({
       ...options,
       comments: false,
-      entryFileNames: 'runtime.js',
+      entryFileNames: fileName,
     }),
-  },
+  })),
   test: {
     include: ['browser/**/*.test.mjs'],
     hookTimeout: 60_000,
@@ -44,7 +54,7 @@ export default defineConfig({
         command: 'vp pack',
         cache: {
           input: ['browser/**/*.ts', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts'],
-          output: ['assets/runtime.js', 'assets/runtime.js.map'],
+          output: BUNDLES.flatMap(([, fileName]) => [`assets/${fileName}`, `assets/${fileName}.map`]),
         },
       },
     },

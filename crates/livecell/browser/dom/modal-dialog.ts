@@ -1,4 +1,4 @@
-import { syncScrollLock } from '../components/alpine'
+import { syncScrollLock } from './scroll-lock'
 import { node } from './node'
 import { modalStack, type StackEntry } from './stack-manager'
 

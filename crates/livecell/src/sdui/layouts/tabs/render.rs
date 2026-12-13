@@ -11,6 +11,7 @@ use crate::sdui::{
 impl Tabs {
     /// 方向键、Home/End 与 Delete 由 runtime 的 `data-livecell-tabs` 处理：只移动焦点不切换页签，Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致；同一扩展把 ink 移到选中页签下。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_ui_extras(sink);
         let name = token(&self.name.get(ctx), "tabs");
         let active = self.resolve_active(ctx);
         let ids: Vec<Ids> = (0..self.tabs.len())

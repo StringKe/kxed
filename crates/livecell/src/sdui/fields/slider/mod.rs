@@ -153,6 +153,7 @@ impl Slider {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));

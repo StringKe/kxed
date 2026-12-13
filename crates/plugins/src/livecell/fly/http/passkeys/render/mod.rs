@@ -31,6 +31,7 @@ pub(in crate::livecell::fly::http) fn login_passkey_block(
     let finish_url = accounts.path("login/passkey/finish");
     let button_label = words.t("fly-passkeys-sign-in-button");
     RenderedFragment::render(|sink| {
+        kxed_livecell::sdui::bundles::push_passkey(sink);
         sink.render(kxed_view::view! {
             <div class="kxed-passkey-login">
                 <button
@@ -103,6 +104,7 @@ fn register_card(accounts: &FlyAccounts, words: &Words, csrf: &str) -> RenderedF
     let finish_url = accounts.path("passkeys/register/finish");
     let register_button = words.t("fly-passkeys-register-button");
     RenderedFragment::render(|sink| {
+        kxed_livecell::sdui::bundles::push_passkey(sink);
         sink.render(kxed_view::view! {
             <div class="kxed-passkey-register">
                 <h2>{heading.as_str()}</h2>

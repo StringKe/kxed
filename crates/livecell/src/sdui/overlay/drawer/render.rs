@@ -22,6 +22,7 @@ const TRANSITION: [(&str, &str); 4] = [
 ];
 
 pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    crate::sdui::bundles::push_sdui_components(sink);
     let key = state_key(&drawer.key.get(ctx), "drawer");
     let path = drawer_field(&key);
     let open = drawer.is_open(ctx);

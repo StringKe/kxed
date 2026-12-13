@@ -43,6 +43,8 @@ pub(super) fn render_combobox(
     state: ComboboxState<'_>,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_form_widgets(sink);
     if state.multiple && field.field.visible.get(ctx) {
         register_toggled(ctx, &state);
     }

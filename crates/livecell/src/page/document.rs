@@ -41,6 +41,10 @@ impl Layout {
 
     pub fn with_push_transport(mut self, transport: PushTransport) -> Self {
         self.push_transport = transport;
+        #[cfg(feature = "sdui")]
+        if transport == PushTransport::WebTransport {
+            self = self.with_clients_sdk();
+        }
         self
     }
 
@@ -135,8 +139,26 @@ impl Layout {
                         }
                     }
                 }
+                let view_tags = crate::asset::view_assets_to_head_tags(&mounted.view_assets);
+                let (before_alpine, other_view): (Vec<_>, Vec<_>) =
+                    view_tags.into_iter().partition(|tag| {
+                        tag.attributes()
+                            .get("data-kxed-asset-order")
+                            .is_some_and(|order| order == "before_alpine")
+                    });
+                if !before_alpine.is_empty() {
+                    let insert_at = head_assets
+                        .iter()
+                        .position(|tag| {
+                            tag.attributes()
+                                .get("data-kxed-asset-order")
+                                .is_some_and(|order| order == "alpine")
+                        })
+                        .unwrap_or(head_assets.len());
+                    head_assets.splice(insert_at..insert_at, before_alpine);
+                }
                 tags.extend(head_assets);
-                tags.extend(crate::asset::view_assets_to_head_tags(&mounted.view_assets));
+                tags.extend(other_view);
                 tags
             },
             body_attributes: Default::default(),

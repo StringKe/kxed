@@ -12,6 +12,7 @@ pub(super) struct Countdown {
 
 impl Countdown {
     pub fn render(&self, class: &str, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let deadline_ms = unix_ms(self.deadline);
         let remaining = deadline_ms
             .saturating_sub(unix_ms(SystemTime::now()))

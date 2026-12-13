@@ -1,4 +1,4 @@
-import { registerComponents } from '../components'
+import type { KxedComponentRegistrar } from '../globals'
 import { KxedClient, type KxedClientHost } from './kxed-client'
 import { clearLeaveFeedback, playLeave } from '../dom/entrance'
 import { ClientValidation } from '../dom/client-validation'
@@ -8,8 +8,9 @@ import { FullPageNavFeedback } from '../dom/nav-feedback'
 import { OptimisticFields } from '../dom/optimistic'
 import { previewCurrent } from '../dom/nav-preview'
 import { KxedTheme, type KxedThemeControl } from '../dom/theme'
-import { KxedEffects, KxedHooks, KxedIslands } from '../extensions'
-import type { KxedBrowser, KxedDispose, KxedIslandDriver } from '../extensions'
+import { KxedEffects } from '../extensions/effects'
+import { KxedHooks, type KxedBrowser, type KxedDispose } from '../extensions/hooks'
+import { KxedIslands, type KxedIslandDriver } from '../extensions/islands'
 import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
@@ -47,6 +48,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly navFeedback: FullPageNavFeedback
   private transportStarted = false
   private dropped = false
+  private alpineReady = false
+  private readonly pendingComponents: KxedComponentRegistrar[] = []
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
 
@@ -272,13 +275,17 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   remount() {
     return this.remountController.request()
   }
-
   setLocale(locale: string) {
     return switchLocale(this.state.endpoint, locale, () => this.remount())
+  }
+  registerComponents(register: KxedComponentRegistrar) {
+    if (this.alpineReady && window.Alpine) return register(window.Alpine, this.api)
+    this.pendingComponents.push(register)
   }
 
   private initializeAlpine() {
     const alpine = window.Alpine
+    this.alpineReady = true
     this.fields.attach(alpine)
     alpine.magic('kxed', () => this.api)
     // $get/$set 让联动表达式直接读写 field store，不发请求。表达式字符串由服务端生成，绝不能拼接用户输入，拼接等于把 XSS 送进 Alpine 求值器。
@@ -286,7 +293,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
     // $theme 让切换按钮直接写 <html> 上的 data-kxed-theme，配色是纯 UI 偏好，不发请求。
     alpine.magic('theme', () => this.theme)
-    registerComponents(alpine, this.api)
+    for (const register of this.pendingComponents.splice(0)) register(alpine, this.api)
     window.$kxed = this.api
     this.effects.ready()
     this.startTransport()

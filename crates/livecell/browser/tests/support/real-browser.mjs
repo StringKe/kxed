@@ -19,7 +19,7 @@ export function bundle(entry) {
       configFile: false,
       logLevel: 'silent',
       root: ENGINE,
-      build: { write: false, minify: false, target: 'es2017', rollupOptions: { input: ENGINE + entry, output: { format: 'iife' } } },
+      build: { write: false, minify: false, target: 'es2022', rollupOptions: { input: ENGINE + entry, output: { format: 'iife' } } },
     }).then((result) => (Array.isArray(result) ? result[0] : result).output.find((chunk) => chunk.type === 'chunk').code)
     bundles.set(entry, built)
   }
@@ -27,6 +27,15 @@ export function bundle(entry) {
 }
 
 const runtimeBundle = () => bundle('browser/index.ts')
+const BEFORE_ALPINE_BUNDLES = [['/kxed-sdui-components.js', 'browser/bundles/sdui-components.ts']]
+const AFTER_ALPINE_BUNDLES = [
+  ['/kxed-form-widgets.js', 'browser/bundles/form-widgets.ts'],
+  ['/kxed-table-grid.js', 'browser/bundles/table-grid.ts'],
+  ['/kxed-passkey.js', 'browser/bundles/passkey.ts'],
+  ['/kxed-upload.js', 'browser/bundles/upload.ts'],
+  ['/kxed-ui-extras.js', 'browser/bundles/ui-extras.ts'],
+  ['/kxed-clients.js', 'browser/bundles/clients.ts'],
+]
 
 const vendor = (name) => readFileSync(ENGINE + 'assets/vendor/' + name, 'utf8')
 
@@ -51,7 +60,14 @@ export async function openPage(browser, body, { head = '', application = '', fil
   })
   if (init) await page.addInitScript(init)
   const scripts = { '/runtime.js': await runtimeBundle(), '/alpine.js': vendor('alpine-csp.min.js') }
-  const html = `<!doctype html><html><head><meta charset="utf-8">${head}${runtime ? '<script defer src="/runtime.js"></script>' : ''}<script defer src="/alpine.js"></script>${application}</head><body>${body}</body></html>`
+  if (runtime) {
+    for (const [routePath, entry] of [...BEFORE_ALPINE_BUNDLES, ...AFTER_ALPINE_BUNDLES]) {
+      scripts[routePath] = await bundle(entry)
+    }
+  }
+  const beforeTags = runtime ? ['<script defer src="/runtime.js"></script>', ...BEFORE_ALPINE_BUNDLES.map(([p]) => `<script defer src="${p}"></script>`)].join('') : ''
+  const afterTags = runtime ? AFTER_ALPINE_BUNDLES.map(([p]) => `<script defer src="${p}"></script>`).join('') : ''
+  const html = `<!doctype html><html><head><meta charset="utf-8">${head}${beforeTags}<script defer src="/alpine.js"></script>${afterTags}${application}</head><body>${body}</body></html>`
   await page.route(ORIGIN + '/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (scripts[path] !== undefined) return route.fulfill({ contentType: 'text/javascript', body: scripts[path] })

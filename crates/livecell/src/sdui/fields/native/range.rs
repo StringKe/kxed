@@ -166,6 +166,8 @@ impl RangePicker {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         let (prepared, display) = self.field.bind(&self.value, ctx);
         let (control_html, control_assets) = render_with_assets(|s| {
             let ctx = prepared.ctx();

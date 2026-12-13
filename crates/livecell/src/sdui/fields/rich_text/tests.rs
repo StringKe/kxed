@@ -274,8 +274,18 @@ fn field_carries_trix_and_the_rich_text_stylesheet() {
             _ => None,
         })
         .collect();
-    assert_eq!(scripts.len(), 1, "{assets:?}");
-    assert!(scripts[0].ends_with("vendor/trix.umd.min.js"));
+    assert!(
+        scripts
+            .iter()
+            .any(|src| src.ends_with("vendor/trix.umd.min.js")),
+        "{assets:?}"
+    );
+    assert!(
+        scripts
+            .iter()
+            .any(|src| src.ends_with("kxed-sdui-components.js")),
+        "{assets:?}"
+    );
 }
 
 /// 打开重挂捕获的一次渲染：runtime 只从 input、select、textarea 读值，因此 wire 属性必须全部落在 hidden input 上。

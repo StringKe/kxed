@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { bootstrap } from '../bootstrap.ts'
-import { ClientRegistry, HttpClient, SseClient, WebTransportClient, WsClient, clients, composeClient } from '../index.ts'
+import { ClientRegistry, HttpClient, SseClient, WebTransportClient, WsClient, clients, composeClient } from '../clients/index.ts'
 import { PageSession } from '../client/page-session.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, settleFrames } from './support/remount-harness.mjs'
@@ -245,7 +245,7 @@ test('data-livecell-push="webtransport" degrades to SseClient when WebTransport 
   assert.equal(streamCalls[0].headers['X-Livecell-Page'], 'page-a')
 })
 
-test('bootstrap exposes window.Kxed.clients with all protocol clients and default shared registry', () => {
+test('bootstrap exposes window.Kxed.clients with all protocol clients and default shared registry', async () => {
   const root = makePushRoot('none')
   bootPushBrowser(root)
   globalThis.document.querySelectorAll = () => []
@@ -261,6 +261,7 @@ test('bootstrap exposes window.Kxed.clients with all protocol clients and defaul
   delete window.Kxed
 
   bootstrap()
+  await import('../bundles/clients.ts')
 
   assert.ok(window.Kxed?.clients)
   assert.equal(window.Kxed.clients.HttpClient, HttpClient)

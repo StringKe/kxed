@@ -217,6 +217,7 @@ impl Popconfirm {
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         if !self.chrome.is_rendered(ctx) {
             return;
         }

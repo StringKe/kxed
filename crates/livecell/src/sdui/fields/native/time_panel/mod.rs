@@ -65,6 +65,8 @@ pub(super) fn render_picker(
     display: &str,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_form_widgets(sink);
     let interactive = prepared.field().is_interactive(ctx);
     let min = temporal
         .min

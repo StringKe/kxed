@@ -70,6 +70,7 @@ impl Spoiler {
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let open = self.expanded.get(ctx);
         let body_id = format!("{}-spoiler", self.key);
         let show = self.show_label.get(ctx);

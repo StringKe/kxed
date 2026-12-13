@@ -113,22 +113,22 @@ impl AssetDescriptor {
 }
 
 impl Script {
-    pub fn with_defer(mut self, defer: bool) -> Self {
+    pub const fn with_defer(mut self, defer: bool) -> Self {
         self.defer = defer;
         self
     }
 
-    pub fn with_module(mut self, module: bool) -> Self {
+    pub const fn with_module(mut self, module: bool) -> Self {
         self.module = module;
         self
     }
 
-    pub fn before_alpine(mut self) -> Self {
+    pub const fn before_alpine(mut self) -> Self {
         self.order = ScriptOrder::BeforeAlpine;
         self
     }
 
-    pub fn alpine_core(mut self) -> Self {
+    pub const fn alpine_core(mut self) -> Self {
         self.order = ScriptOrder::Alpine;
         self
     }

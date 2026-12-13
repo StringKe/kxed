@@ -1,6 +1,5 @@
 import { node } from '../dom/node'
 import { noticeText, requestIdText } from '../dom/notice-text'
-import { performCopy } from '../extensions/copy'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { ActiveCommand, Command } from '../protocol'
 import { LivecellHttpError, LivecellResponseFormatError } from '../transports/http'
@@ -70,7 +69,8 @@ export class FailureNotice {
       )
       copyButton.addEventListener('click', (event) => {
         event?.stopPropagation?.()
-        performCopy(copyButton, requestId)
+        if (window.Kxed?.copy) window.Kxed.copy(copyButton, requestId)
+        else void Promise.resolve(navigator.clipboard?.writeText?.(requestId)).then(() => copyButton.setAttribute('data-kxed-copied', 'true'))
       })
       extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton))
     }

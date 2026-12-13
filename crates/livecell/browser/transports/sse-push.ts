@@ -1,6 +1,6 @@
 import { SseClient, SseHttpError } from '../clients/sse-client'
 import type { HeaderMap, SseEvent } from '../clients/types'
-import { WebTransportClient } from '../clients/webtransport-client'
+import type { WebTransportClient } from '../clients/webtransport-client'
 import type { TransportReceiver } from './types'
 
 export type PushTransportMode = 'none' | 'sse' | 'websocket' | 'webtransport'
@@ -65,7 +65,7 @@ export class SsePushTransport {
     const creds = this.credentials()
     if (!creds.endpoint) return
     const gen = this.generation
-    if (mode === 'webtransport' && WebTransportClient.isSupported() && creds.wtUrl) {
+    if (mode === 'webtransport' && window.Kxed?.clients?.WebTransportClient?.isSupported() && creds.wtUrl) {
       this.startWebTransport(creds.wtUrl, gen)
       return
     }
@@ -156,7 +156,12 @@ export class SsePushTransport {
   }
 
   private startWebTransport(url: string, gen: number): void {
-    const client = new WebTransportClient({ url })
+    const Wt = window.Kxed?.clients?.WebTransportClient
+    if (!Wt) {
+      this.lifecycle.malformed(new Error('WebTransportClient requires kxed-clients.js'))
+      return
+    }
+    const client = new Wt({ url })
     client.onState((state) => {
       if (gen === this.generation && state === 'open') this.lifecycle.connected?.()
     })

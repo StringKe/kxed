@@ -146,6 +146,7 @@ test('append-mode uploads ask the server to append instead of writing a browser-
     send() {}
   }
   const dispatched = []
+  globalThis.window = { ...globalThis.window, Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['post'] }),
@@ -200,6 +201,7 @@ test('an upload aborted by a remount is sent again to the remounted page', async
   }
   let remounts = 0
   const dispatched = []
+  globalThis.window = { ...globalThis.window, Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['post'] }),
@@ -279,6 +281,7 @@ test('request.upload failure is visible on the matching FileUpload field', async
     send() {}
   }
 
+  globalThis.window = { ...globalThis.window, Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
   const requests = new KxedRequests(
     {
       capabilities: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }),

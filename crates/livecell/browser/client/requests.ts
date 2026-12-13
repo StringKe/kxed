@@ -1,7 +1,13 @@
 import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
 import type { KxedHooks } from '../extensions'
 import { FIELD_PREFIX } from '../dom/field-path'
-import { DEFAULT_UPLOAD_DEADLINES, type KxedUploadedFile, LivecellUploadGoneError, type UploadDeadlines, UploadTransport } from '../transports/upload'
+import type { KxedUploadedFile, UploadDeadlines, UploadTransport } from '../transports/upload'
+
+const DEFAULT_UPLOAD_DEADLINES: UploadDeadlines = { idleMs: 30_000, responseMs: 120_000 }
+
+function isUploadGoneError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'LivecellUploadGoneError'
+}
 
 const FIELD_APPEND = '$field.append'
 
@@ -13,12 +19,21 @@ export interface KxedRequestHost {
 
 export class KxedRequests implements KxedRequestBrowser {
   private uploadDeadlines: UploadDeadlines = DEFAULT_UPLOAD_DEADLINES
-  private readonly uploads = new UploadTransport(() => this.uploadDeadlines)
+  private uploads: UploadTransport | null = null
 
   constructor(
     private readonly host: KxedRequestHost,
     private readonly hooks: KxedHooks,
   ) {}
+
+  private uploadTransport(): UploadTransport {
+    if (!this.uploads) {
+      const factory = typeof window !== 'undefined' ? window.Kxed?.createUploadTransport : undefined
+      if (!factory) throw new Error('Livecell upload requires kxed-upload.js')
+      this.uploads = factory(() => this.uploadDeadlines)
+    }
+    return this.uploads
+  }
 
   get() {
     return this.host.capabilities()
@@ -53,7 +68,7 @@ export class KxedRequests implements KxedRequestBrowser {
   }
 
   abortUploads() {
-    this.uploads.stop()
+    this.uploads?.stop()
   }
 
   private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean) {
@@ -67,18 +82,19 @@ export class KxedRequests implements KxedRequestBrowser {
     let committing = false
     try {
       const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
-      for (const file of selected) uploaded.push(await this.uploads.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
+      const transport = this.uploadTransport()
+      for (const file of selected) uploaded.push(await transport.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
       committing = true
       const result = await this.commitUploads(field, uploaded, options)
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {
       // page_gone 或被进行中的重挂中止：等重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
-      if (allowRetry && !options.signal?.aborted && error instanceof LivecellUploadGoneError && (await this.host.remount())) {
+      if (allowRetry && !options.signal?.aborted && isUploadGoneError(error) && (await this.host.remount())) {
         return this.uploadOnce(field, files, options, false)
       }
       // 得到 200 的文件已在服务端提交、没有归还接口：写进字段才不会成为只能等存储回收的孤儿。
-      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !(error instanceof LivecellUploadGoneError)
+      const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error)
       const commitError: unknown = partial
         ? await this.commitUploads(field, uploaded, options).then(
             () => null,

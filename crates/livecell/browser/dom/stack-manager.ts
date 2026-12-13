@@ -280,4 +280,11 @@ export class ModalStack {
   }
 }
 
-export const modalStack = new ModalStack()
+// 跨按需脚本包（runtime.js 与 kxed-sdui-components.js）共享同一份 ModalStack 单例，确保 morph 前后 suspendPortals/resumePortals 覆盖所有已挂门户的对话框与抽屉。
+export const modalStack: ModalStack = (() => {
+  const host = typeof window !== 'undefined' ? (window as Window & { __kxedModalStack?: ModalStack }) : null
+  if (host?.__kxedModalStack) return host.__kxedModalStack
+  const stack = new ModalStack()
+  if (host) host.__kxedModalStack = stack
+  return stack
+})()

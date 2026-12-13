@@ -132,6 +132,8 @@ impl TagsInput {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_form_widgets(sink);
         let prepared = self.field.prepare(ctx);
         let ctx = prepared.ctx();
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。

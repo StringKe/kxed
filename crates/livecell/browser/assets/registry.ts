@@ -24,7 +24,7 @@ export class KxedAssetRegistry {
       for (const asset of assets) {
         if (asset.kind !== 'script' || asset.order !== order || this.known.has(asset.key) || seenScripts.has(asset.key)) continue
         seenScripts.add(asset.key)
-        if (asset.order !== 'application' && window.Alpine) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
+        if (asset.order !== 'application' && window.Alpine && !isLateRegistrableBundle(asset)) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
         batch.push(asset)
       }
       if (batch.length > 0) await Promise.all(batch.map((asset) => this.installOne(asset, endpoint)))
@@ -89,6 +89,10 @@ function appendExternal(element: HTMLLinkElement | HTMLScriptElement, key: strin
     element.addEventListener('error', () => settle(false), { once: true })
     document.head.appendChild(element)
   })
+}
+
+function isLateRegistrableBundle(asset: Extract<WireAsset, { kind: 'script' }>) {
+  return asset.order === 'before_alpine' && asset.source.kind === 'file' && /\/kxed-[^/]+\.js$/.test(asset.source.url)
 }
 
 function mark(element: HTMLElement, key: string) {

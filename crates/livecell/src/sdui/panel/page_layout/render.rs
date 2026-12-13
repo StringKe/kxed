@@ -12,6 +12,8 @@ use crate::sdui::{
 
 impl PageLayout {
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
+        crate::sdui::bundles::push_ui_extras(sink);
         let mut root_attrs = AttrBag::new()
             .class("kxed-page-layout")
             .data("kxed-layout", "page")

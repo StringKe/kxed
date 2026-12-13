@@ -56,6 +56,7 @@ pub(super) fn render_editor(
     ids: &Ids,
     sink: &mut RenderSink<'_>,
 ) {
+    crate::sdui::bundles::push_sdui_components(sink);
     let field = prepared.field();
     let control = without_attrs(
         &prepared.control_attributes(),
