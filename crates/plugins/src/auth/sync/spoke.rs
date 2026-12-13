@@ -68,7 +68,8 @@ impl AuthSyncSpoke {
         }
 
         let prepared = if !delta.policies.is_empty() || delta.is_full {
-            let mut combined = String::new();
+            let mut combined = self.authorizer.base_policies().to_owned();
+            combined.push('\n');
             for p in &delta.policies {
                 if p.enabled {
                     combined.push_str(&p.source);
