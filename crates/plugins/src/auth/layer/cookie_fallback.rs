@@ -10,12 +10,20 @@ pub(crate) struct VerifiedStatelessCookie {
     pub(crate) principal_type: Option<String>,
 }
 
+/// 无状态 Cookie 的核验结论。`Unavailable` 是票据有效但吊销结论拿不到：要求登录的路由回 503，不跳登录也不清 Cookie，
+/// 否则 Hub 认得会话又签回来，形成重定向循环。
+pub(crate) enum StatelessCookieOutcome {
+    Verified(VerifiedStatelessCookie),
+    Absent,
+    Unavailable(kxed_core::GuardName),
+}
+
 /// 无状态加密 Cookie 身份核验接口：当本地会话与 Bearer 均未命中时，作为认证层回退解析跨应用自包含 SSO Cookie。
 pub(crate) trait StatelessCookieVerifier: Send + Sync {
     fn verify<'a>(
         &'a self,
         headers: &'a HeaderMap,
-    ) -> Pin<Box<dyn Future<Output = Option<VerifiedStatelessCookie>> + Send + 'a>>;
+    ) -> Pin<Box<dyn Future<Output = StatelessCookieOutcome> + Send + 'a>>;
 
     /// 复查无状态身份是否仍然有效（过期、撤销钩子等）：`Some(true)` 有效，`Some(false)` 失效，`None` 表示校验依赖不可用。
     fn revalidate<'a>(
@@ -53,9 +61,12 @@ impl StatelessCookieFallback {
         }
     }
 
-    pub(crate) async fn verify(&self, headers: &HeaderMap) -> Option<VerifiedStatelessCookie> {
-        let verifier = self.verifier.read().ok().and_then(|slot| slot.clone())?;
-        verifier.verify(headers).await
+    pub(crate) async fn verify(&self, headers: &HeaderMap) -> StatelessCookieOutcome {
+        let verifier = self.verifier.read().ok().and_then(|slot| slot.clone());
+        match verifier {
+            Some(verifier) => verifier.verify(headers).await,
+            None => StatelessCookieOutcome::Absent,
+        }
     }
 
     pub(crate) async fn revalidate(&self, identity: &Identity) -> Option<bool> {

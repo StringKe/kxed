@@ -1,22 +1,20 @@
 mod claims;
+pub(crate) mod hub_logout;
 pub(crate) mod mesh_revocation;
 mod roles;
+mod verify;
 
 pub(crate) use claims::{now_unix, RevocationHook};
 pub use claims::{SsoRevocationCheck, StatelessSsoClaims};
 
 use super::sso::FlySsoConfig;
-use crate::auth::{
-    AuthKind, AuthSessions, EntityStore, StatelessCookieVerifier, VerifiedStatelessCookie,
-};
-use axum::http::{HeaderMap, HeaderValue};
-use claims::{extract_cookie, CLAIMS_VERSION};
+use crate::auth::{AuthSessions, EntityStore};
+use axum::http::HeaderValue;
+use claims::CLAIMS_VERSION;
 use kxed_core::auth::EntityUid;
 use kxed_core::crypto::{AppKey, Crypto};
 use kxed_core::{ExposeSecret, GuardName};
 use std::collections::{BTreeSet, HashMap};
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tower_cookies::cookie::SameSite;
@@ -37,7 +35,8 @@ pub(crate) struct StatelessSsoRuntime {
     guard: GuardName,
     principal_type: Option<String>,
     revocation_check: Option<RevocationHook>,
-    pub(super) mesh_revocation_check: RwLock<Option<RevocationHook>>,
+    pub(super) mesh_revocation_check: RwLock<Option<mesh_revocation::MeshRevocationHook>>,
+    hub_session_ender: RwLock<Option<hub_logout::HubSessionEnder>>,
     #[cfg(feature = "mesh")]
     pub(super) hub_broadcaster: RwLock<Option<mesh_revocation::wire::HubRevocationBroadcaster>>,
     local_sessions: Option<Arc<AuthSessions>>,
@@ -75,6 +74,7 @@ impl StatelessSsoRuntime {
             principal_type: sso.principal_type.clone(),
             revocation_check: sso.revocation_check.clone(),
             mesh_revocation_check: RwLock::new(None),
+            hub_session_ender: RwLock::new(None),
             #[cfg(feature = "mesh")]
             hub_broadcaster: RwLock::new(None),
             local_sessions: None,
@@ -143,106 +143,6 @@ impl StatelessSsoRuntime {
         Some(claims)
     }
 
-    pub(crate) async fn is_revoked_or_inactive(&self, claims: &StatelessSsoClaims) -> bool {
-        if let Some(hook) = &self.revocation_check {
-            if (hook.0)(claims).await {
-                self.evict_user(&claims.user_id);
-                self.revoke_synced_roles(&claims.user_id).await;
-                return true;
-            }
-        }
-        let mesh_hook = self
-            .mesh_revocation_check
-            .read()
-            .ok()
-            .and_then(|slot| slot.clone());
-        if let Some(hook) = mesh_hook {
-            if (hook.0)(claims).await {
-                self.evict_matching(claims);
-                return true;
-            }
-        }
-        if let Some(auth) = &self.local_sessions {
-            let active = if let Some(sid) = claims.session_id.as_deref() {
-                matches!(
-                    auth.session_in_store(sid).await,
-                    Ok(Some(rec))
-                        if rec.kind == AuthKind::Session
-                            && rec.subject == claims.user_id
-                            && rec.tenant.as_deref() == claims.tenant.as_deref()
-                )
-            } else {
-                matches!(
-                    auth.sessions(&claims.user_id).await,
-                    Ok(list)
-                        if list.iter().any(|rec| {
-                            rec.kind == AuthKind::Session
-                                && rec.subject == claims.user_id
-                                && rec.tenant.as_deref() == claims.tenant.as_deref()
-                        })
-                )
-            };
-            if !active {
-                self.evict_matching(claims);
-                return true;
-            }
-        }
-        false
-    }
-
-    pub(crate) async fn verify_token(&self, token: &str) -> Option<StatelessSsoClaims> {
-        let now = now_unix()?;
-        let claims = self.unseal(token, now)?;
-        if self.is_revoked_or_inactive(&claims).await {
-            return None;
-        }
-        self.remember(&claims, now);
-        self.sync_roles_to_entity_store(&claims).await;
-        Some(claims)
-    }
-
-    pub(crate) async fn verify_headers(&self, headers: &HeaderMap) -> Option<StatelessSsoClaims> {
-        let token = extract_cookie(headers, &self.cookie_name)?;
-        self.verify_token(&token).await
-    }
-
-    pub(crate) fn cached_claims(
-        &self,
-        user_id: &str,
-        tenant: Option<&str>,
-    ) -> Option<StatelessSsoClaims> {
-        let now = now_unix()?;
-        let guard = self.verified.read().ok()?;
-        let claims = guard.get(user_id)?;
-        if claims.exp <= now || claims.tenant.as_deref() != tenant {
-            return None;
-        }
-        Some(claims.clone())
-    }
-
-    pub(crate) async fn is_claims_valid(&self, user_id: &str, tenant: Option<&str>) -> bool {
-        let Some(claims) = self.cached_claims(user_id, tenant) else {
-            return false;
-        };
-        !self.is_revoked_or_inactive(&claims).await
-    }
-
-    pub(crate) async fn revalidate_identity(&self, identity: &kxed_core::Identity) -> Option<bool> {
-        if identity.is_expired_at(kxed_core::clock::now()) {
-            return Some(false);
-        }
-        if identity.scheme() != "sso" || identity.guard() != &self.guard {
-            return Some(true);
-        }
-        if self.revocation_check.is_none() && self.local_sessions.is_none() {
-            return Some(true);
-        }
-        let claims = self
-            .cached_claims(identity.subject(), identity.tenant())
-            .unwrap_or_else(|| claims::claims_from_identity(identity));
-        Some(!self.is_revoked_or_inactive(&claims).await)
-    }
-
     pub(crate) fn evict_user(&self, user_id: &str) {
         if let Ok(mut guard) = self.verified.write() {
             guard.remove(user_id);
@@ -309,37 +209,5 @@ impl StatelessSsoRuntime {
             }
             guard.insert(claims.user_id.clone(), claims.clone());
         }
-    }
-}
-
-impl StatelessCookieVerifier for StatelessSsoRuntime {
-    fn verify<'a>(
-        &'a self,
-        headers: &'a HeaderMap,
-    ) -> Pin<Box<dyn Future<Output = Option<VerifiedStatelessCookie>> + Send + 'a>> {
-        Box::pin(async move {
-            let claims = self.verify_headers(headers).await?;
-            let principal_type = self
-                .principal_type
-                .clone()
-                .or_else(|| claims.principal_type.clone());
-            let identity = claims.to_identity(self.guard.clone())?;
-            Some(VerifiedStatelessCookie {
-                identity,
-                principal_type,
-            })
-        })
-    }
-
-    fn revalidate<'a>(
-        &'a self,
-        identity: &'a kxed_core::Identity,
-    ) -> Pin<Box<dyn Future<Output = Option<bool>> + Send + 'a>> {
-        Box::pin(async move { self.revalidate_identity(identity).await })
-    }
-
-    fn clear_cookie_header(&self, headers: &HeaderMap) -> Option<HeaderValue> {
-        extract_cookie(headers, &self.cookie_name)?;
-        StatelessSsoRuntime::clear_cookie_header(self)
     }
 }

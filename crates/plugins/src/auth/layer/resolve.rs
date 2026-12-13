@@ -1,7 +1,7 @@
 use super::AuthRuntime;
 #[cfg(feature = "auth-session")]
 use crate::auth::UnavailableCause;
-use crate::auth::{AuthError, AuthMetrics, AuthOutcome};
+use crate::auth::{AuthError, AuthMetrics, AuthOutcome, StatelessCookieOutcome};
 use axum::extract::Request;
 use axum::http::header::AUTHORIZATION;
 use axum::http::StatusCode;
@@ -84,11 +84,18 @@ pub(super) async fn resolve(
     }
     let mut cookie_principal_type: Option<String> = None;
     if identities.is_empty() && !context.has_identity() {
-        if let Some(verified) = runtime.cookie_fallback.verify(headers).await {
-            cookie_principal_type = verified.principal_type;
-            identities
-                .insert(Arc::new(verified.identity))
-                .map_err(|_| Rejection::Conflict)?;
+        match runtime.cookie_fallback.verify(headers).await {
+            StatelessCookieOutcome::Verified(verified) => {
+                cookie_principal_type = verified.principal_type;
+                identities
+                    .insert(Arc::new(verified.identity))
+                    .map_err(|_| Rejection::Conflict)?;
+            }
+            StatelessCookieOutcome::Unavailable(_) if required => {
+                return Err(Rejection::Unavailable);
+            }
+            StatelessCookieOutcome::Unavailable(guard) => identities.mark_unavailable(guard),
+            StatelessCookieOutcome::Absent => {}
         }
     }
     if context.has_identity() {

@@ -253,8 +253,18 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                       words: Words,
                       session: Session,
                       headers: axum::http::HeaderMap,
+                      scheme: Option<axum::Extension<kxed_core::RequestScheme>>,
                       forms::PostedForm(fields): forms::PostedForm| async move {
-                    actions::account_action(accounts, words, session, headers, fields, action).await
+                    let scheme = scheme.map(|ext| ext.0);
+                    actions::account_action(
+                        accounts,
+                        words,
+                        session,
+                        (headers, scheme),
+                        fields,
+                        action,
+                    )
+                    .await
                 },
             ),
         );

@@ -116,3 +116,62 @@ async fn non_local_environment_rejects_private_or_cidr_allowed_hosts_at_startup(
         .to_string();
     assert!(err.contains("KXED_ENV=local"), "{err}");
 }
+
+/// `{host}` 模板与 `private` 规则启动期解不出来源；退出后 303 跨端口回总台时，浏览器按 form-action 检查跳转目标。
+#[tokio::test]
+async fn a_templated_login_url_lets_the_spoke_form_action_reach_the_hub_of_this_request() {
+    let store = Arc::new(MemoryAuthStore::new(64).unwrap());
+    let directory = Arc::new(Directory::default());
+    let accounts = Arc::new(FlyAccounts::new("/account", "/admin/work", directory).unwrap());
+    let sso = FlySsoConfig::enabled()
+        .with_login_url("http://{host}:18000/account/login")
+        .with_allowed_redirect_hosts(["private"]);
+    let mut spoke = PluginHarness::new()
+        .environment("local")
+        .config_override("app.slug", "spoke")
+        .config_override("app.key", b64_key(92).as_str())
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("session.backend", "cookie")
+        .config_override("session.cookie.secure", false)
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts).with_sso(sso))
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = spoke.http().unwrap();
+    let form_action = |host: &'static str| {
+        let router = router.clone();
+        async move {
+            use tower::ServiceExt;
+            let request = axum::http::Request::get("/account/login")
+                .header(axum::http::header::HOST, host)
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            response
+                .headers()
+                .get(axum::http::header::CONTENT_SECURITY_POLICY)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .split(';')
+                .map(str::trim)
+                .find(|part| part.starts_with("form-action"))
+                .map(str::to_owned)
+                .unwrap_or_default()
+        }
+    };
+
+    let local = form_action("127.0.0.1:18100").await;
+    assert!(local.contains("http://127.0.0.1:18000"), "{local}");
+    let lan = form_action("192.168.1.20:18100").await;
+    assert!(lan.contains("http://192.168.1.20:18000"), "{lan}");
+    assert!(!lan.contains("127.0.0.1"), "{lan}");
+    let public = form_action("evil.example.com").await;
+    assert!(!public.contains("evil.example.com"), "{public}");
+    spoke.shutdown().await.unwrap();
+}

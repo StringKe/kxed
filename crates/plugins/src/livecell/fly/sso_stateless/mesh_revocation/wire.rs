@@ -1,9 +1,11 @@
 use super::{
-    SpokeRevocationCache, SsoCheckRevocationRequest, SsoCheckRevocationResponse, SsoRevokedEvent,
-    MESH_METHOD_SSO_CHECK_REVOCATION, MESH_TOPIC_SSO_REVOKED,
+    MeshRevocationHook, SpokeRevocationCache, SsoCheckRevocationRequest,
+    SsoCheckRevocationResponse, SsoEndSessionRequest, SsoEndSessionResponse, SsoRevokedEvent,
+    MESH_METHOD_SSO_CHECK_REVOCATION, MESH_METHOD_SSO_END_SESSION, MESH_TOPIC_SSO_REVOKED,
 };
 use crate::livecell::fly::sso_revocation::FlySsoRevocationConfig;
-use crate::livecell::fly::sso_stateless::{RevocationHook, StatelessSsoRuntime};
+use crate::livecell::fly::sso_stateless::hub_logout::HubSessionEnder;
+use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
 use crate::mesh::client::{MeshClient, MeshRuntime};
 use crate::mesh::plugin::MeshHandlerRegistrar;
 use kxed_core::{AppCtx, AppErr};
@@ -58,6 +60,7 @@ pub(crate) fn register_hub_rpc(
     registrar: &MeshHandlerRegistrar,
     runtime: Weak<StatelessSsoRuntime>,
 ) {
+    let runtime_for_logout = runtime.clone();
     registrar.register_call(
         MESH_METHOD_SSO_CHECK_REVOCATION,
         move |_caller, req: SsoCheckRevocationRequest| {
@@ -72,6 +75,45 @@ pub(crate) fn register_hub_rpc(
             }
         },
     );
+    registrar.register_call(
+        MESH_METHOD_SSO_END_SESSION,
+        move |_caller, req: SsoEndSessionRequest| {
+            let runtime = runtime_for_logout.clone();
+            async move {
+                let Some(rt) = runtime.upgrade() else {
+                    return Err(AppErr::internal("stateless SSO runtime unavailable"));
+                };
+                let ended = rt.end_session_from_ticket(&req.ticket).await?;
+                Ok(SsoEndSessionResponse { ended })
+            }
+        },
+    );
+}
+
+/// Spoke 退出时请 Hub 结束票据所属会话；票据由 Hub 验签，Mesh peer 不能凭裸用户 ID 让别人下线。
+pub(crate) fn build_spoke_session_ender(
+    mesh_runtime: Arc<MeshRuntime>,
+    app_ctx: AppCtx,
+    hub_peer: String,
+    config: &FlySsoRevocationConfig,
+) -> HubSessionEnder {
+    let timeout = config.timeout();
+    HubSessionEnder(Arc::new(move |ticket| {
+        let client = MeshClient::new(Some(Arc::clone(&mesh_runtime)), &app_ctx);
+        let hub_peer = hub_peer.clone();
+        Box::pin(async move {
+            let resp: SsoEndSessionResponse = client
+                .peer(&hub_peer)
+                .timeout(timeout)
+                .call(
+                    MESH_METHOD_SSO_END_SESSION,
+                    &SsoEndSessionRequest { ticket },
+                )
+                .await
+                .map_err(|err| err.to_string())?;
+            Ok(resp.ended)
+        })
+    }))
 }
 
 pub(crate) fn build_spoke_hook(
@@ -81,7 +123,7 @@ pub(crate) fn build_spoke_hook(
     config: &FlySsoRevocationConfig,
     registrar: Option<&MeshHandlerRegistrar>,
     sso_runtime_evict: Weak<StatelessSsoRuntime>,
-) -> RevocationHook {
+) -> MeshRevocationHook {
     let cache = Arc::new(SpokeRevocationCache::new(config));
     let timeout = config.timeout();
     if let Some(reg) = registrar {
@@ -111,7 +153,7 @@ pub(crate) fn build_spoke_hook(
             },
         );
     }
-    RevocationHook(Arc::new(move |claims| {
+    MeshRevocationHook(Arc::new(move |claims| {
         let cache = Arc::clone(&cache);
         let mesh_runtime = Arc::clone(&mesh_runtime);
         let app_ctx = app_ctx.clone();

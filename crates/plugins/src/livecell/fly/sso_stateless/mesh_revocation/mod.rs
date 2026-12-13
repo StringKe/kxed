@@ -6,14 +6,28 @@ pub(crate) mod wire;
 
 use super::{now_unix, StatelessSsoClaims};
 use crate::livecell::fly::sso_revocation::{FlySsoRevocationConfig, SsoUnavailablePolicy};
+use kxed_core::auth::BoxFuture;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use tokio::sync::watch;
 
 pub(crate) const MESH_METHOD_SSO_CHECK_REVOCATION: &str = "kxed.sso.check_revocation";
 pub(crate) const MESH_TOPIC_SSO_REVOKED: &str = "kxed.sso.revoked";
+pub(crate) const MESH_METHOD_SSO_END_SESSION: &str = "kxed.sso.end_session";
+
+/// Spoke 退出时上送的原始 SSO 票据；Hub 验签后只结束票据里的会话。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SsoEndSessionRequest {
+    pub ticket: String,
+}
+
+/// `ended = false` 表示票据不带会话 ID，Hub 无从定位要结束的会话。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SsoEndSessionResponse {
+    pub ended: bool,
+}
 
 const MAX_ACTIVE_CACHE_ENTRIES: usize = 8_192;
 const MAX_REVOKED_ENTRIES: usize = 8_192;
@@ -71,6 +85,30 @@ pub(crate) enum SsoRevokedEvent {
     },
 }
 
+/// 吊销结论。`Unavailable` 只在 `fail_closed` 下出现：Hub 失联时拒绝放行，但这不是吊销，调用方不能据此清 Cookie 或跳登录。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RevocationVerdict {
+    Active,
+    Revoked,
+    Unavailable,
+}
+
+impl RevocationVerdict {
+    fn of(revoked: bool) -> Self {
+        if revoked {
+            Self::Revoked
+        } else {
+            Self::Active
+        }
+    }
+}
+
+type VerdictFn = dyn Fn(&StatelessSsoClaims) -> BoxFuture<'static, RevocationVerdict> + Send + Sync;
+
+/// Spoke 经 Mesh 向 Hub 查询吊销结论的钩子。
+#[derive(Clone)]
+pub(crate) struct MeshRevocationHook(pub(crate) Arc<VerdictFn>);
+
 type CacheKey = (String, Option<String>, i64);
 
 #[derive(Default)]
@@ -78,7 +116,7 @@ struct CacheState {
     active: HashMap<CacheKey, i64>,
     revoked_sessions: HashMap<(String, String), i64>,
     revoked_before: HashMap<String, i64>,
-    in_flight: HashMap<CacheKey, watch::Receiver<Option<bool>>>,
+    in_flight: HashMap<CacheKey, watch::Receiver<Option<RevocationVerdict>>>,
 }
 
 /// Spoke 侧吊销缓存：热路径 0ms 读内存，未命中经 single-flight 合并为单次 RPC，收到 Push 立即驱逐。
@@ -201,17 +239,24 @@ impl SpokeRevocationCache {
     }
 
     /// 校验票据是否已吊销：先查本地吊销表与 active 缓存，未命中经 single-flight 调用远程 `fetch`。
-    pub(crate) async fn check_with<F, Fut>(&self, claims: &StatelessSsoClaims, fetch: F) -> bool
+    pub(crate) async fn check_with<F, Fut>(
+        &self,
+        claims: &StatelessSsoClaims,
+        fetch: F,
+    ) -> RevocationVerdict
     where
         F: FnOnce(SsoCheckRevocationRequest) -> Fut,
         Fut: Future<Output = Result<bool, String>>,
     {
         let now = now_unix().unwrap_or(0);
         if let Some(decision) = self.check_local(claims, now) {
-            return decision;
+            return RevocationVerdict::of(decision);
         }
         let key = cache_key(claims);
-        let fallback = matches!(self.on_hub_unavailable, SsoUnavailablePolicy::FailClosed);
+        let fallback = match self.on_hub_unavailable {
+            SsoUnavailablePolicy::FailClosed => RevocationVerdict::Unavailable,
+            SsoUnavailablePolicy::FailOpen => RevocationVerdict::Active,
+        };
         let (tx, mut rx) = {
             let Ok(mut state) = self.state.write() else {
                 return fallback;
@@ -234,11 +279,11 @@ impl SpokeRevocationCache {
         };
         let req = SsoCheckRevocationRequest::from_claims(claims);
         let outcome = fetch(req).await;
-        let revoked = match outcome {
+        let verdict = match outcome {
             Ok(revoked) => {
                 let now = now_unix().unwrap_or(now);
                 self.record_remote(claims, revoked, now);
-                revoked
+                RevocationVerdict::of(revoked)
             }
             Err(error) => {
                 tracing::warn!(
@@ -254,8 +299,8 @@ impl SpokeRevocationCache {
         if let Ok(mut state) = self.state.write() {
             state.in_flight.remove(&key);
         }
-        let _ = tx.send(Some(revoked));
-        revoked
+        let _ = tx.send(Some(verdict));
+        verdict
     }
 }
 
@@ -268,7 +313,7 @@ fn cache_key(claims: &StatelessSsoClaims) -> CacheKey {
 }
 
 impl super::StatelessSsoRuntime {
-    pub(crate) fn install_mesh_revocation_check(&self, hook: super::RevocationHook) {
+    pub(crate) fn install_mesh_revocation_check(&self, hook: MeshRevocationHook) {
         if let Ok(mut slot) = self.mesh_revocation_check.write() {
             *slot = Some(hook);
         }

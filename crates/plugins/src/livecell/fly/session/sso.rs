@@ -271,7 +271,7 @@ fn wire_mesh_sso_revocation(
     #[cfg(feature = "mesh")]
     {
         use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
-            build_spoke_hook, register_hub_rpc, HubRevocationBroadcaster,
+            build_spoke_hook, build_spoke_session_ender, register_hub_rpc, HubRevocationBroadcaster,
         };
         use crate::mesh::client::MeshRuntime;
         use crate::mesh::plugin::MeshHandlerRegistrar;
@@ -303,6 +303,12 @@ fn wire_mesh_sso_revocation(
                 .clone()
                 .or_else(|| auth_cfg.sync.hub_peer.clone())
                 .unwrap_or_else(|| "hub".to_owned());
+            runtime.install_hub_session_ender(build_spoke_session_ender(
+                Arc::clone(&mesh_rt),
+                kxed_core::AppCtx::new(state.clone()),
+                hub_peer.clone(),
+                &sso.revocation,
+            ));
             let hook = build_spoke_hook(
                 mesh_rt,
                 kxed_core::AppCtx::new(state),

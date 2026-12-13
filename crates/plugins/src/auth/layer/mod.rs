@@ -10,7 +10,9 @@ pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub(crate) use cookie_fallback::SessionCookieClear;
 pub(crate) use cookie_fallback::StatelessCookieFallback;
 #[cfg(feature = "livecell-fly")]
-pub(crate) use cookie_fallback::{StatelessCookieVerifier, VerifiedStatelessCookie};
+pub(crate) use cookie_fallback::{
+    StatelessCookieOutcome, StatelessCookieVerifier, VerifiedStatelessCookie,
+};
 #[cfg(feature = "fuzz")]
 pub(crate) use resolve::{bearer_token, Rejection};
 

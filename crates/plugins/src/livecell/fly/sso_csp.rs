@@ -101,26 +101,55 @@ pub(crate) fn csp_layer(
     ))
 }
 
+/// 静态可知的来源与按请求展开的登录地址来源。
+struct FormActionSources {
+    fixed: Vec<String>,
+    templated_login: Option<FlySsoConfig>,
+}
+
 /// 当 SSO 存在跨站/跨端口来源时，自动扩展主路由上 Livecell / Fly 面板响应的 `form-action` CSP 指令。
-pub(crate) fn apply_form_action_middleware(router: Router, origins: Vec<String>) -> Router {
-    let safe: Vec<String> = origins
-        .into_iter()
-        .filter(|source| is_safe_form_action_source(source))
-        .collect();
-    if safe.is_empty() {
+/// `login_url` 含 `{host}`/`{scheme}` 时启动期解不出 origin，改为按请求展开，与跳转用同一份展开结果。
+pub(crate) fn apply_form_action_middleware(router: Router, sso: &FlySsoConfig) -> Router {
+    let fixed = form_action_origins(sso);
+    let templated_login = (sso.enabled
+        && sso
+            .login_url
+            .as_deref()
+            .is_some_and(|url| url.contains('{')))
+    .then(|| sso.clone());
+    if fixed.is_empty() && templated_login.is_none() {
         return router;
     }
     router.layer(axum::middleware::from_fn_with_state(
-        Arc::new(safe),
+        Arc::new(FormActionSources {
+            fixed,
+            templated_login,
+        }),
         rewrite_form_action_csp,
     ))
 }
 
 async fn rewrite_form_action_csp(
-    State(origins): State<Arc<Vec<String>>>,
+    State(sources): State<Arc<FormActionSources>>,
     request: Request,
     next: Next,
 ) -> Response {
+    let mut origins = sources.fixed.clone();
+    if let Some(sso) = &sources.templated_login {
+        let scheme = request
+            .extensions()
+            .get::<kxed_core::RequestScheme>()
+            .copied();
+        if let Some(origin) = sso
+            .resolve_login_url(request.headers(), scheme)
+            .and_then(|url| origin_of_url(&url))
+        {
+            push_unique_ci(&mut origins, origin);
+        }
+    }
+    if origins.is_empty() {
+        return next.run(request).await;
+    }
     let mut response = next.run(request).await;
     let Some(policy) = response
         .headers()

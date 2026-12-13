@@ -80,7 +80,7 @@ impl Plugin for FlyAccountPlugin {
         sso.validate_for_environment(&env_name)
             .map_err(PluginError::config)?;
         let csp = sso_csp::csp_layer(&livecell, &sso)?;
-        let form_action_origins = sso.form_action_origins();
+        let form_action_sso = sso.clone();
         let runtime = context
             .app_state()
             .get::<crate::livecell::LivecellRuntime>();
@@ -160,7 +160,7 @@ impl Plugin for FlyAccountPlugin {
                 };
                 graphs
                     .merge_main(merged)
-                    .map_main(|m| sso_csp::apply_form_action_middleware(m, form_action_origins))
+                    .map_main(|m| sso_csp::apply_form_action_middleware(m, &form_action_sso))
                     .map_main(move |m| {
                         http::session_redirect::apply(m, accounts_for_redirect, cookie_clear)
                     })
