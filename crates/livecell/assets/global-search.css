@@ -11,7 +11,7 @@
   height: var(--kxed-control-height-md);
   min-height: var(--kxed-control-height-md);
   padding-inline: var(--kxed-control-height-md) calc(var(--kxed-control-height-md) + var(--kxed-space-2));
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);

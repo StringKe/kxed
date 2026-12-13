@@ -1,4 +1,4 @@
-/* 自定义 Select 与筛选下拉：触发器与 TreeSelect 同形，外框与聚焦态取 pickers.css 的 kxed-picker-root，浮层里是可选搜索框与选项列表，或一列勾选项。 */
+/* 自定义 Select 与筛选下拉：触发器与 TreeSelect 同形，外框取 pickers.css，聚焦态取 livecell.css，浮层里是可选搜索框与选项列表，或一列勾选项。 */
 
 /* 触发器带下拉箭头，与表单输入同高并保持单行省略。 */
 .kxed-select-trigger,
@@ -75,23 +75,6 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-picker-root > .kxed-select-trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"], [aria-readonly="true"]) {
-  border-color: var(--kxed-primary);
-}
-
-.kxed-picker-root > .kxed-select-trigger:is(:disabled, [aria-disabled="true"]) {
-  border-color: var(--kxed-disabled-border);
-  background-color: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  opacity: 1;
-  cursor: not-allowed;
-}
-
-.kxed-picker-root > .kxed-select-trigger[aria-readonly="true"] {
-  background-color: var(--kxed-readonly);
-  cursor: default;
-}
-
 .kxed-select-dropdown {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
@@ -157,7 +140,7 @@
   place-items: center;
   width: var(--kxed-icon-size-md);
   height: var(--kxed-icon-size-md);
-  border: 1px solid var(--kxed-border-hover);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius-xs);
   background: var(--kxed-surface);
   color: var(--kxed-primary-fg);

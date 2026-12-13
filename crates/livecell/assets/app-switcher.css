@@ -99,7 +99,7 @@
   width: 100%;
   min-height: var(--kxed-control-height-sm);
   padding: var(--kxed-space-1) var(--kxed-space-7) var(--kxed-space-1) var(--kxed-space-7);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: var(--kxed-text);
@@ -107,7 +107,7 @@
   font-size: var(--kxed-font-size-sm);
 }
 .kxed-fly .kxed-fly-app-switcher-search-input::placeholder { color: var(--kxed-placeholder); }
-.kxed-fly .kxed-fly-app-switcher-search-input:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-fly .kxed-fly-app-switcher-search-input:focus-visible { outline: none; }
 .kxed-fly .kxed-fly-app-switcher-search-input::-webkit-search-cancel-button { display: none; }
 .kxed-fly .kxed-fly-app-switcher-search-clear {
   position: absolute;

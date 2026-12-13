@@ -17,10 +17,6 @@
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-:is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select):hover:not(:focus-within, :focus, :disabled, .kxed-field-invalid *) {
-  border-color: var(--kxed-control-border-hover);
-}
-
 .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);

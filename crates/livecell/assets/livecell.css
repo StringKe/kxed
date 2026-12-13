@@ -123,19 +123,24 @@ body { margin: 0; font-size: var(--kxed-font-size-sm); line-height: var(--kxed-l
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-/* 文本与下拉控件聚焦只换主色边框，不叠 outline：套 .kxed-input-wrap 的看 :focus-within，外框画在自身的看 :focus。不用 :focus-visible，鼠标点开的原生 select 不匹配它。各组件的这条规则只写在这里。 */
-.kxed-input-wrap:focus-within,
+/* 选择器展开后焦点可移入浮层，触发器仍显示聚焦边框。 */
+:is(.kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor):focus-within,
 :is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus,
 .kxed-select-panel .kxed-select:focus,
 .kxed-options-search:focus,
 .kxed-table-search:focus,
-.kxed-picker-root > .kxed-input:focus,
+.kxed-picker-root > .kxed-input:is(:focus-within, [aria-expanded="true"]):not(:where(:disabled, [aria-disabled="true"])),
+.kxed-fly .kxed-fly-app-switcher-search-input:focus,
 .kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
 .kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); box-shadow: var(--kxed-focus-ring-shadow); }
-.kxed-field-invalid .kxed-input-wrap,
-.kxed-field-invalid .kxed-input-wrap:focus-within { border-color: var(--kxed-danger); }
-.kxed-field-invalid .kxed-input-wrap:focus-within { box-shadow: var(--kxed-danger-ring-shadow); }
+.kxed-field-invalid :is(
+  .kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor,
+  .kxed-picker-root > .kxed-input, .kxed-key-value-row input, .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select
+) {
+  border-color: var(--kxed-danger);
+  --kxed-focus-ring-shadow: var(--kxed-danger-ring-shadow);
+}
 .kxed-affix {
   display: inline-flex;
   align-items: center;
@@ -225,7 +230,7 @@ body { margin: 0; font-size: var(--kxed-font-size-sm); line-height: var(--kxed-l
   box-sizing: border-box;
   width: 100%;
   min-height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-input-px);
   background: var(--kxed-surface);

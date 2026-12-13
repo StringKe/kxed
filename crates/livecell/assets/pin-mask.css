@@ -9,7 +9,7 @@
   width: var(--kxed-input-height);
   height: var(--kxed-input-height);
   padding: 0;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: inherit;
@@ -35,9 +35,6 @@
   cursor: not-allowed;
 }
 
-.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell {
-  border-color: var(--kxed-danger);
-}
 
 input[data-kxed-carrier] {
   display: none;

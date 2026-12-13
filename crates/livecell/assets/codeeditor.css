@@ -5,20 +5,12 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-code-editor-wrap:focus-within {
-  border-color: var(--kxed-primary);
-}
-
-.kxed-field-invalid .kxed-code-editor-wrap,
-.kxed-field-invalid .kxed-code-editor-wrap:focus-within {
-  border-color: var(--kxed-danger);
-}
 
 .kxed-code-editor-wrap:has(> .kxed-code-editor:disabled) {
   border-color: var(--kxed-disabled-border);

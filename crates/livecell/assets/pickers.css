@@ -8,7 +8,7 @@
 
 .kxed-picker-root > .kxed-input {
   min-height: var(--kxed-input-height);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   text-align: start;
@@ -19,20 +19,20 @@
   padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
 }
 
-.kxed-picker-root > .kxed-input:disabled {
+.kxed-picker-root > .kxed-input:is(:disabled, [aria-disabled="true"]) {
   border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
+  background-color: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
+  opacity: 1;
   cursor: not-allowed;
 }
 
 /* 只读外观与 TextInput 同源，只换 --kxed-readonly 底色；Cascader 触发器不是原生输入框，读 aria-readonly。 */
-.kxed-picker-root > .kxed-input:is([readonly], [aria-readonly="true"]):not(:disabled) {
-  background: var(--kxed-readonly);
+.kxed-picker-root > .kxed-input:is([readonly], [aria-readonly="true"]):not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--kxed-readonly);
   cursor: default;
 }
 
-.kxed-field-invalid .kxed-picker-root > .kxed-input,
 .kxed-field-invalid .kxed-transfer-panel {
   border-color: var(--kxed-danger);
 }
@@ -188,7 +188,7 @@
   place-content: center;
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-control-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);

@@ -243,7 +243,7 @@
   opacity: 0.5;
 }
 
-/* 根节点带 kxed-picker-root，外框、聚焦主色边框与校验失败红框和 Cascader、Autocomplete 同取 pickers.css。 */
+/* 根节点带 kxed-picker-root，与 Cascader、Autocomplete 共用外框和交互状态。 */
 .kxed-tree-select-trigger,
 .kxed-picker-root > .kxed-tree-select-trigger {
   display: flex;
@@ -264,18 +264,6 @@
 .kxed-tree-select-trigger:dir(rtl),
 .kxed-picker-root > .kxed-tree-select-trigger:dir(rtl) {
   background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
-}
-
-.kxed-picker-root > .kxed-tree-select-trigger[aria-disabled="true"] {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-tree-select-trigger[aria-readonly="true"] {
-  background: var(--kxed-readonly);
-  cursor: default;
 }
 
 /* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
