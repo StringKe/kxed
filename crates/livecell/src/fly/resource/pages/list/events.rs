@@ -28,8 +28,11 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     /// 写入之后重新取数。删光或审批清空末页时表格回到上一页，地址随之改写，同时刷新标签角标计数。
+    /// 标签取不到时沿用旧标签并通知，列表本身照常刷新。
     pub(super) async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
-        self.init_tabs(ctx.viewer());
+        if let Err(error) = self.init_tabs(ctx.viewer()).await {
+            notify_error(ctx, &error);
+        }
         self.table.load().await;
         if !self.table.matches_location() {
             self.table.sync_url(ctx);

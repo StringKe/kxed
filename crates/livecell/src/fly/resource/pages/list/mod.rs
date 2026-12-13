@@ -140,7 +140,6 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let effective = PanelDefaults::current().apply_to_table_query(self.base_defaults.clone());
         self.table = self.table.clone().with_defaults(effective);
-        self.init_tabs(ctx.viewer());
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
@@ -165,6 +164,12 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 return super::mount_outcome(ctx, self.error.as_ref());
             }
         }
+        // 标签可能要查应用的库，放在授权之后；`?tab=` 要等标签登记后才能解码，所以重读地址。
+        if let Err(error) = self.init_tabs(ctx.viewer()).await {
+            self.reject(error);
+            return super::mount_outcome(ctx, self.error.as_ref());
+        }
+        self.table.read_location(&path, query.as_deref());
         self.table.set_source(ScopedRecords::source(
             self.resource.clone(),
             ctx.viewer().clone(),

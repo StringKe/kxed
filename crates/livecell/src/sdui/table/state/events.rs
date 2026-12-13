@@ -131,10 +131,12 @@ impl TableState {
             KEY_GROUP_DIRECTION => self.apply_group_direction(value),
             KEY_TAB => {
                 let tab = text(value);
-                if tab.is_empty() {
-                    self.query.set_tab(None);
-                } else if self.capabilities().allows_tab_in(&tab, &self.defaults) {
-                    self.query.set_tab(Some(tab));
+                let allowed =
+                    tab.is_empty() || self.capabilities().allows_tab_in(&tab, &self.defaults);
+                if allowed {
+                    let mut query = std::mem::take(&mut self.query);
+                    self.switch_tab(&mut query, (!tab.is_empty()).then_some(tab));
+                    self.query = query;
                 }
             }
             KEY_COLUMNS => self.query.set_visible_columns(Some(strings(value))),

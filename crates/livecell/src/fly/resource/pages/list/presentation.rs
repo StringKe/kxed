@@ -3,7 +3,7 @@ use crate::fly::i18n::{msg, msg_with};
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
-use crate::fly::resource::{ResourceContract, ResourceOperation, ResourcePage};
+use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
 use crate::sdui::table::{LoadStatus, SortDirection, TableSort, TableState};
 use crate::sdui::{
@@ -116,11 +116,14 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
-    pub(super) fn init_tabs(&mut self, viewer: &crate::sdui::Viewer) {
-        self.tabs = self.resource.filter_tabs(viewer);
-        if !self.tabs.is_empty() {
-            self.table.declare_tabs(&self.tabs);
-        }
+    /// 取不到标签时保留上一次的标签组，由调用方决定报错方式。
+    pub(super) async fn init_tabs(
+        &mut self,
+        viewer: &crate::sdui::Viewer,
+    ) -> Result<(), ResourceError> {
+        self.tabs = self.resource.filter_tabs(viewer).await?;
+        self.table.declare_tabs(&self.tabs);
+        Ok(())
     }
 
     /// 回收站为空或停在非默认标签页时不是首次使用：保留表格与标签栏供用户切换。

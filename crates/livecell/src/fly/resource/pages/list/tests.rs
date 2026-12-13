@@ -12,6 +12,7 @@ use crate::sdui::table::{
 };
 use crate::sdui::{Effect, LivecellRuntime, ServerMessage, TextColumn, Viewer};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const ACTION_APPROVE: &str = "approve";
@@ -19,17 +20,30 @@ const ACTION_APPROVE: &str = "approve";
 #[derive(Clone)]
 struct ReviewQueue<const SIMPLE: bool> {
     rows: Arc<Mutex<Vec<Value>>>,
+    tabs_fail: Arc<AtomicBool>,
+    tab_calls: Arc<AtomicUsize>,
+    denied: Arc<AtomicBool>,
+    /// 只为现有状态生成标签、不带「全部」，模拟按 viewer 可见站点生成的动态标签组。
+    tabs_from_rows: bool,
 }
 
 impl<const SIMPLE: bool> ReviewQueue<SIMPLE> {
     fn seeded() -> Self {
+        Self::with_rows(vec![
+            json!({"id": 1, "title": "Order 1", "region": "us", "status": "pending"}),
+            json!({"id": 2, "title": "Order 2", "region": "us", "status": "pending"}),
+            json!({"id": 3, "title": "Order 3", "region": "eu", "status": "pending"}),
+            json!({"id": 4, "title": "Order 4", "region": "us", "status": "approved"}),
+        ])
+    }
+
+    fn with_rows(rows: Vec<Value>) -> Self {
         Self {
-            rows: Arc::new(Mutex::new(vec![
-                json!({"id": 1, "title": "Order 1", "region": "us", "status": "pending"}),
-                json!({"id": 2, "title": "Order 2", "region": "us", "status": "pending"}),
-                json!({"id": 3, "title": "Order 3", "region": "eu", "status": "pending"}),
-                json!({"id": 4, "title": "Order 4", "region": "us", "status": "approved"}),
-            ])),
+            rows: Arc::new(Mutex::new(rows)),
+            tabs_fail: Arc::new(AtomicBool::new(false)),
+            tab_calls: Arc::new(AtomicUsize::new(0)),
+            denied: Arc::new(AtomicBool::new(false)),
+            tabs_from_rows: false,
         }
     }
 
@@ -59,9 +73,21 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
         }
     }
 
-    fn filter_tabs(&self, _viewer: &Viewer) -> FilterTabs {
+    async fn filter_tabs(&self, _viewer: &Viewer) -> Result<FilterTabs, ResourceError> {
+        self.tab_calls.fetch_add(1, Ordering::SeqCst);
+        if self.tabs_fail.load(Ordering::SeqCst) {
+            return Err(ResourceError::failed("Tab source is down"));
+        }
+        if self.tabs_from_rows {
+            return Ok(FilterTabs::make(
+                ["pending", "approved", "rejected"]
+                    .into_iter()
+                    .filter(|status| self.count_status(status) > 0)
+                    .map(|status| TableTab::make(status, status).filter("status", json!(status))),
+            ));
+        }
         let total = self.rows.lock().expect("rows lock").len() as u64;
-        FilterTabs::make([
+        Ok(FilterTabs::make([
             TableTab::make("all", "All").badge_count(total),
             TableTab::make("pending", "Pending")
                 .badge_count(self.count_status("pending"))
@@ -73,7 +99,7 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
             TableTab::make("rejected", "Rejected")
                 .badge_count(self.count_status("rejected"))
                 .filter("status", json!("rejected")),
-        ])
+        ]))
     }
 
     fn table(state: &TableState) -> Table {
@@ -101,7 +127,10 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
     }
 
     async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
-        Ok(ResourceAccess::all())
+        match self.denied.load(Ordering::SeqCst) {
+            true => Err(ResourceError::denied("Reviews are off limits")),
+            false => Ok(ResourceAccess::all()),
+        }
     }
 
     async fn authorize_action(
@@ -258,5 +287,85 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
     assert!(
         filtered_empty.contains("<span class=\"kxed-table-filter-count\">1</span>"),
         "{filtered_empty}"
+    );
+}
+
+#[tokio::test]
+async fn a_viewer_denied_the_list_never_reaches_the_tab_source() {
+    let queue = ReviewQueue::<false>::seeded();
+    queue.denied.store(true, Ordering::SeqCst);
+    let html = runtime_for(&queue)
+        .mount("/reviews", Some("tab=pending"), Viewer::anonymous())
+        .await
+        .expect("mount denied list")
+        .html;
+    assert!(!html.contains("<table"), "{html}");
+    assert_eq!(queue.tab_calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_failing_tab_source_fails_the_mount_but_only_notifies_after_a_write() {
+    let queue = ReviewQueue::<false>::seeded();
+    let runtime = runtime_for(&queue);
+    queue.tabs_fail.store(true, Ordering::SeqCst);
+    let failed = runtime
+        .mount("/reviews", None, Viewer::anonymous())
+        .await
+        .expect("mount with failing tabs")
+        .html;
+    assert!(!failed.contains("<table"), "{failed}");
+    assert!(failed.contains("Tab source is down"), "{failed}");
+
+    queue.tabs_fail.store(false, Ordering::SeqCst);
+    let mut page = runtime
+        .test("/reviews?tab=pending", Viewer::anonymous())
+        .await
+        .expect("mount review list");
+    queue.tabs_fail.store(true, Ordering::SeqCst);
+    let reply = page
+        .call("$resource.action.approve", [json!("1")])
+        .await
+        .expect("approve with failing tabs");
+    assert_eq!(reply.error, None);
+    assert!(
+        reply.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Morph { target, .. } if target == "livecell-notifications"
+        )),
+        "{:?}",
+        reply.effects
+    );
+    page.assert_see("Order 2").assert_dont_see("Order 1");
+}
+
+#[tokio::test]
+async fn a_tab_that_disappears_after_a_write_falls_back_to_the_default_tab_for_rows_and_highlight()
+{
+    let mut queue = ReviewQueue::<false>::with_rows(vec![
+        json!({"id": 1, "title": "Order 1", "region": "eu", "status": "rejected"}),
+        json!({"id": 2, "title": "Order 2", "region": "us", "status": "pending"}),
+        json!({"id": 3, "title": "Order 3", "region": "us", "status": "approved"}),
+    ]);
+    queue.tabs_from_rows = true;
+    let runtime = runtime_for(&queue);
+    let mut page = runtime
+        .test("/reviews?tab=pending", Viewer::anonymous())
+        .await
+        .expect("mount pending tab");
+    page.assert_see("Order 2").assert_dont_see("Order 1");
+
+    page.call("$resource.action.approve", [json!("2")])
+        .await
+        .expect("approve the only pending row");
+    // 每页 2 条：不带默认标签的筛选时会列出 Order 1、2，带上 approved 筛选才是 Order 2、3。
+    let html = crate::fly::strip_kx_anchors(page.html());
+    assert!(!html.contains("data-tab=\"pending\""), "{html}");
+    assert!(
+        html.contains("data-tab=\"approved\" data-kxed-active=\"true\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("Order 3") && !html.contains("Order 1"),
+        "{html}"
     );
 }

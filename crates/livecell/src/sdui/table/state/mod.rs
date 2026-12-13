@@ -65,6 +65,7 @@ pub struct TableState {
     filters_open: bool,
     tab_filters: BTreeMap<String, BTreeMap<String, Value>>,
     default_tab: Option<String>,
+    tabs_reset_filters: bool,
 }
 
 impl TableState {
@@ -89,6 +90,7 @@ impl TableState {
             filters_open: false,
             tab_filters: BTreeMap::new(),
             default_tab: None,
+            tabs_reset_filters: false,
         }
     }
 

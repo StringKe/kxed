@@ -110,7 +110,7 @@ impl TableQuery {
         self.tab.as_deref()
     }
 
-    /// 切换顶部标签页，保留现有筛选器并复位分页。
+    /// 写入激活的顶部标签页并复位分页；切换时是否清空筛选由 `TableState` 按标签组的声明决定。
     pub fn set_tab(&mut self, tab: Option<String>) {
         self.tab = tab.filter(|key| !key.is_empty());
         self.reset_pagination();
@@ -193,6 +193,14 @@ impl TableQuery {
 
     pub fn clear_filters(&mut self) {
         self.filters.clear();
+        self.reset_pagination();
+    }
+
+    /// 筛选、全局搜索与单列搜索回到 `base` 的取值；排序、分组、每页条数与列设置不算筛选，保留。
+    pub fn reset_filters_to(&mut self, base: &Self) {
+        self.filters.clone_from(&base.filters);
+        self.search.clone_from(&base.search);
+        self.column_searches.clone_from(&base.column_searches);
         self.reset_pagination();
     }
 
