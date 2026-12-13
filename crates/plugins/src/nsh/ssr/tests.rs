@@ -42,6 +42,12 @@ fn load(dir: &TempDir) -> io::Result<NshSsr> {
         let message = match req.uri().path() {
             "/private" => return Err(AppErr::forbidden()),
             "/missing" => return Err(AppErr::not_found()),
+            "/stuck" => std::future::pending().await,
+            "/sold-out" => {
+                return Ok(
+                    NshPage::new("已下架", json!({"message": "已下架"})).status(StatusCode::GONE)
+                )
+            }
             "/" => "A&<script></script>\"",
             _ => "第二页",
         };
@@ -102,9 +108,9 @@ async fn http_errors_and_assets_do_not_render() {
         .with_limits(1, Duration::from_secs(2))
         .unwrap();
     let busy = ssr.permits.acquire().await.unwrap();
+    // 满载时 loader 不跑：本该 403 的页面也直接 503。
     for (path, status) in [
-        ("/private", 403),
-        ("/missing", 404),
+        ("/private", 503),
         ("/app.js", 200),
         ("/server/bundle.js", 404),
         ("/missing.wasm", 404),
@@ -113,7 +119,42 @@ async fn http_errors_and_assets_do_not_render() {
         assert_eq!(get(&ssr, path).await.status(), status, "{path}");
     }
     drop(busy);
-    assert_eq!(get(&ssr, "/").await.status(), 200);
+    for (path, status) in [("/private", 403), ("/missing", 404), ("/", 200)] {
+        assert_eq!(get(&ssr, path).await.status(), status, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_can_render_with_404_or_410() {
+    let dir = site(APP);
+    let response = get(&load(&dir).unwrap(), "/sold-out").await;
+    assert_eq!(response.status(), StatusCode::GONE);
+    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("已下架"));
+}
+
+#[test]
+#[should_panic(expected = "only accepts 2xx, 404 or 410")]
+fn a_page_rejects_redirect_and_server_error_status() {
+    let _ = NshPage::new("x", json!({})).status(StatusCode::FOUND);
+}
+
+#[tokio::test]
+async fn the_render_budget_covers_a_slow_loader() {
+    let dir = site(APP);
+    let ssr = load(&dir)
+        .unwrap()
+        .with_limits(1, Duration::from_millis(50))
+        .unwrap();
+    let response = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, get(&ssr, "/stuck"))
+        .await
+        .expect("a stuck loader must hit the render budget");
+    assert_eq!(response.status(), 504);
+    assert_eq!(
+        get(&ssr, "/notes").await.status(),
+        200,
+        "the permit is released"
+    );
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。
+- **Native Shell 服务端渲染与水合**。启用 `nsh-ssr` 后，`NshPlugin::with_ssr` 可在 kxed 进程内执行 TSX，按请求返回 HTML、页面元数据和首屏数据。浏览器复用匹配的 DOM，重新测量布局并绘制 Canvas。支持 `ClientOnly` 和 `ServerOnly`，详见 [接入示例](crates/kxed/examples/nsh-ssr/README.md)。加载器返回的 `NshPage` 可用 `.status()` 以 404 或 410 渲染页面；请求先占渲染名额再运行加载器，`with_limits` 的预算覆盖加载器和渲染。
 
 - **SPA 页面导航放宽 `Accept` 判定（`kxed`：`static-files`）**：
   - `static_files.spa.navigation_accept_any` / `spas[].navigation_accept_any`（默认 `false`）开启后，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index` 并带 SPA CSP，供链接预览与广告审核爬虫抓取落地页；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。
@@ -37,6 +37,8 @@
 - **集群测试冻结节点（`kxed`：`testing`）**。在 Linux 上，`TestCluster::stop` 和 xtask 可靠性场景冻结节点前改用 `F_GETLK` 检查节点是否持有共享 SQLite 的写锁，不再读 `/proc/locks`。并行测试频繁加锁、放锁时，`/proc/locks` 会漏掉条目，偶尔会冻住正持写锁的节点，让其余节点的写入一直卡住。
 
 - **Livecell 表单保留单选值**。带独立键的单选项在其他字段更新时保留当前选择。
+
+- **NSH Web 静态托管的缓存头（`kxed`：`nsh`）**。只有文件名或目录名带内容哈希的产物（如 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`）返回一年 `immutable`，`sw.js`、`manifest.webmanifest` 等固定名改为 `no-cache`，发版后浏览器不再一直用旧的 Service Worker。
 
 - **示例后台翻页**。`full-admin` 的客户、商品和盘点列表在处理筛选后保留请求的页码，第二页能显示下一批记录。
 

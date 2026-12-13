@@ -19,7 +19,7 @@ struct WebState {
     http_client: reqwest::Client,
 }
 
-/// 挂载 NSH Web 静态托管（`nsh package --target web`，含 `.wasm` MIME、哈希资产长缓存、`index.html` SPA 回退与路径穿越拦截）
+/// 挂载 NSH Web 静态托管（`nsh package --target web`，含 `.wasm` MIME、带内容哈希的产物长缓存、`index.html` SPA 回退与路径穿越拦截）
 /// 或本地 `nsh dev` 反向代理。
 pub(crate) fn router(config: &NshWebConfig) -> Router {
     routes(
@@ -116,14 +116,11 @@ async fn serve_static(state: &WebState, rel_path: &str) -> Result<Response, AppE
         .await
         .map_err(|_| AppErr::not_found())?;
     let content_type = web_content_type(&target);
-    let cache_control = if target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("index.html"))
-    {
-        "no-cache"
-    } else {
+    let served = target.strip_prefix(root).unwrap_or(&target);
+    let cache_control = if is_content_hashed(served) {
         "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
     };
     let mut resp = (StatusCode::OK, bytes).into_response();
     resp.headers_mut()
@@ -201,6 +198,18 @@ fn sanitize_relative_path(raw: &str) -> Result<PathBuf, AppErr> {
         }
     }
     Ok(out)
+}
+
+/// 文件名或所在目录名里带内容哈希才能长缓存：`nsh package` 产出 `nsh.3ba3676485.wasm`、`browser.51da39d2f0/`，
+/// kxed 构建产出 `assets/kx.<sha256>.png`；`index.html`、`manifest.webmanifest`、`sw.js` 等固定名必须每次回源。
+fn is_content_hashed(path: &StdPath) -> bool {
+    path.components().any(|part| {
+        part.as_os_str().to_str().is_some_and(|name| {
+            name.split('.')
+                .skip(1)
+                .any(|token| token.len() >= 10 && token.bytes().all(|b| b.is_ascii_hexdigit()))
+        })
+    })
 }
 
 fn looks_like_static_asset(path: &StdPath) -> bool {

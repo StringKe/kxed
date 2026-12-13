@@ -1,4 +1,5 @@
 use super::engine::Output;
+use axum::http::StatusCode;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, io};
@@ -12,6 +13,7 @@ pub struct NshPage {
     pub(super) lang: String,
     pub(super) params: Value,
     pub(super) viewport: (u16, u16),
+    pub(super) status: StatusCode,
 }
 
 impl NshPage {
@@ -23,7 +25,20 @@ impl NshPage {
             lang: "zh-CN".into(),
             params,
             viewport: (390, 844),
+            status: StatusCode::OK,
         }
+    }
+
+    /// 页面本身的状态码，如商品下架渲染 410 页面让爬虫不收录。只接受 2xx、404、410，其他状态码 panic：
+    /// 重定向和服务端错误要由 loader 直接返回 `Err(AppErr)`。
+    #[must_use]
+    pub fn status(mut self, status: StatusCode) -> Self {
+        assert!(
+            status.is_success() || status == StatusCode::NOT_FOUND || status == StatusCode::GONE,
+            "NshPage::status only accepts 2xx, 404 or 410, got {status}"
+        );
+        self.status = status;
+        self
     }
 
     #[must_use]

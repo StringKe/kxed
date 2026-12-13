@@ -76,7 +76,7 @@ impl NshSsr {
         })
     }
 
-    /// 并发数限制同时执行的 VM 数量，单次预算覆盖阻塞队列、引擎启动和渲染。
+    /// 并发数限制同时处理的页面请求数（含 loader），单次预算覆盖 loader、阻塞队列、引擎启动和渲染。
     pub fn with_limits(mut self, parallelism: usize, budget: Duration) -> io::Result<Self> {
         if !(1..=Semaphore::MAX_PERMITS).contains(&parallelism)
             || budget.is_zero()
@@ -99,15 +99,19 @@ impl NshSsr {
         let mut url = self.base.clone();
         url.set_path(req.uri().path());
         url.set_query(req.uri().query());
-        let page = (self.load)(req).await?;
+        // 先占渲染名额再跑 loader，同一个期限覆盖 loader 与渲染：满载时不再先查库后才 503，慢 loader 也不会拖过预算。
         let permit = self
             .permits
             .clone()
             .try_acquire_owned()
             .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "nsh renderer busy"))?;
+        let deadline = tokio::time::Instant::now() + self.budget;
+        let page = tokio::time::timeout_at(deadline, (self.load)(req))
+            .await
+            .map_err(|_| timed_out())??;
+        let status = page.status;
         let template = self.template.clone();
         let source = self.source.clone();
-        let deadline = tokio::time::Instant::now() + self.budget;
         let base = self.base.clone();
         let mut render = tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -125,12 +129,18 @@ impl NshSsr {
                 .map_err(AppErr::internal)?,
             _ => {
                 render.abort();
-                return Err(AppErr::new(
-                    StatusCode::GATEWAY_TIMEOUT,
-                    "nsh render timed out",
-                ));
+                return Err(timed_out());
             }
         };
-        Ok(([(header::CACHE_CONTROL, "private, no-store")], Html(html)).into_response())
+        Ok((
+            status,
+            [(header::CACHE_CONTROL, "private, no-store")],
+            Html(html),
+        )
+            .into_response())
     }
+}
+
+fn timed_out() -> AppErr {
+    AppErr::new(StatusCode::GATEWAY_TIMEOUT, "nsh render timed out")
 }
